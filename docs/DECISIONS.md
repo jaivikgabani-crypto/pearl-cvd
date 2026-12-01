@@ -43,3 +43,8 @@
 - 2026-12-01 Grow count is increased when the final cycle ends (Phase 2), not again at PKT receive.
 - 2026-12-01 Outside party charge = rate × received input ct (per_ct) or × received pieces (per_piece).
 - 2026-12-01 Masma ↔ Sachin transfers moved to the inter-company phase (they need GST challan / job-work documents between Pearl and Authentic).
+- 2026-12-01 Owner feedback: tapping a running machine opens the reading screen directly (if the person may add readings); "Readings round" starts at the most overdue machine; "Save & next" moves to the next running machine (oldest reading first).
+- 2026-12-01 Reading screen shows Power, Pressure, Moly temp, H2, CH4 first; the rest under "More"; changed values highlighted; reading photos stored (entity 'reading').
+- 2026-12-01 Batch layout by height: list available pieces in a height range (lowest first); auto-arrange puts lowest heights in the centre cells and highest at the edge, cell numbers from the centre outward.
+- 2026-12-01 Rights model: permissions catalogue + role defaults + per-person overrides (admin only). Defaults: operator = floor work + see laser/stock; laser = laser issue/receive + dept transfer + see stock; supervisor = all except admin; polish = see machines/stock; viewer = see everything incl. reports; admin = all.
+- 2026-12-01 Photo uploads never overwrite; "already exists" = uploaded (lost replies on bad Wi-Fi no longer block the queue).

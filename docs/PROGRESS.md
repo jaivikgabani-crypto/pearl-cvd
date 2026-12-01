@@ -56,5 +56,11 @@
 - [x] Department transfers DT/nnnn (piece location, ledger 'transferred'); Admin → Parties (outside laser/polish parties, suppliers)
 - [x] Works offline (phone-made job/input ids; numbers given at sync)
 - [x] Tests: 26 unit · 65 database (incl. 19 laser: the real PE20 family end to end) · e2e Phase 1 (11), 2 (14), 3 (11), 4 (10)
+- [x] Owner feedback (01-12-2026): one-tap readings (tap a running machine → reading screen), readings round with "Save & next", photos inside the machine, End cycle on the reading screen
+- [x] Batch by height: height range filter, tick pieces, auto-arrange (lowest in centre, highest at edge, numbered from centre), heights shown/shaded in the grid
+- [x] Per-person rights: predefined per role, admin switches single rights per person (Admin → People → Rights); enforced in the database on every synced action and office read
+- [x] Help page with plain steps per task (shows only tasks the person may do)
+- [x] Fixed: stuck photo upload could block later entries on a phone
+- [x] Tests: 28 unit · 75 database (incl. 10 permissions) · e2e Phase 1–4 + feedback test (14)
 - [ ] Owner check, then merge to main
 - [→] Masma ↔ Sachin transfers moved to the inter-company phase (with GST challans / job work)

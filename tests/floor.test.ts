@@ -78,3 +78,22 @@ describe('grid and labels', () => {
     expect(suggestRunNo('PE01', 2, new Date('2026-11-30T20:00:00Z'))).toBe('PE01/DEC03-26');   // 01:30 IST on 1 Dec
   });
 });
+
+import { autoArrange } from '../src/lib/floor';
+describe('auto layout by height', () => {
+  it('lowest pieces go to the centre, highest to the edge; numbered 1..n from the centre', () => {
+    const pieces = [1.6, 1.3, 1.5, 1.35, 1.45, 1.55, 1.4].map((h, i) => ({ id: `p${i}`, height: h }));
+    const out = autoArrange(pieces, 10, 80)!;
+    expect(out.map((c) => c.cell_no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(out[0].height).toBe(1.3);
+    const dist = (c: { row: number; col: number }) => Math.hypot(c.row - 4.5, c.col - 4.5);
+    expect(dist(out[0])).toBeLessThanOrEqual(dist(out[6]));
+    expect(out[6].height).toBe(1.6);
+    // heights never go down as we move outward
+    for (let i = 1; i < out.length; i++) expect(out[i].height).toBeGreaterThanOrEqual(out[i - 1].height);
+    expect(new Set(out.map((c) => `${c.row}-${c.col}`)).size).toBe(7);
+  });
+  it('refuses more pieces than cells', () => {
+    expect(autoArrange(Array.from({ length: 53 }, () => ({ height: 1 })), 10, 80)).toBeNull();
+  });
+});

@@ -11,7 +11,7 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
-  last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number };
+  last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null } }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null }
@@ -52,9 +52,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         break;
       case 'cycle.start': {
         const prevFinal = m.batch?.last_cycle?.final_heights ?? null;
+        const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
         const sh: Record<string, number | null> = {};
-        for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
+        for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
         const cycNo = (m.batch?.cycles_done ?? 0) + 1;
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 ? 'batch' : 'chocolate', start_heights: sh,
           weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0) : m.batch?.last_cycle?.chocolate?.weight ?? null };
@@ -160,4 +161,15 @@ export function stackingText(ms: Floor['molies']): string {
     const g = m.moly_no.match(/\((G\d+)\)/)?.[1] ?? 'G';
     return `${d}*${t}*${m.button ?? ''}(${g})`;
   }).join(' & ');
+}
+
+/** Auto layout for a batch: lowest pieces in the centre, highest at the edge. Cells are numbered from the centre outward
+ *  (1..n, no gaps), which also matches how the floor fills the holder. Returns null if there are more pieces than cells. */
+export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, holderSize: number): (P & { row: number; col: number; cell_no: number })[] | null {
+  const { n, cells } = gridCells(seedSize, holderSize);
+  if (!n || pieces.length > cells.length) return null;
+  const mid = (n + 1) / 2;
+  const order = [...cells].sort((a, b) => ((a.row - mid) ** 2 + (a.col - mid) ** 2) - ((b.row - mid) ** 2 + (b.col - mid) ** 2) || a.row - b.row || a.col - b.col);
+  const byHeight = [...pieces].sort((a, b) => (a.height ?? 0) - (b.height ?? 0));
+  return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, cell_no: i + 1 }));
 }

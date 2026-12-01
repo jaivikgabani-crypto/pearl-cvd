@@ -18,7 +18,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const [inputId, setInputId] = useState<string | null>(null); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const pending = job.inputs.filter((i) => i.status === 'pending');
   const sel = pending.find((i) => i.id === inputId);
-  const isSup = person && ['admin', 'supervisor'].includes(person.role);
+  const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
   return (
     <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4">
       <div className="flex items-center gap-3">
@@ -26,8 +26,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
         <div><h1 className="text-lg font-bold">Receive {job.job_no ?? '(new job)'} · {OP[job.operation]}</h1>
           <p className="text-sm text-slate-600">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
       </div>
-      {job.operation === 'facing' && <Facing job={job} inputs={pending} done={done} />}
-      {job.operation === 'pkt' && !sel && (
+      {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
+      {canRecv && job.operation === 'facing' && <Facing job={job} inputs={pending} done={done} />}
+      {canRecv && job.operation === 'pkt' && !sel && (
         <ul className="space-y-2">{pending.map((i) => (
           <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
             <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → seed removal' : i.has_seed === false ? 'Block → slice plate' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}

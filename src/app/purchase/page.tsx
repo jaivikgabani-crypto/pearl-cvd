@@ -14,7 +14,7 @@ const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
-  const { person, boot, online } = useSession(); const router = useRouter();
+  const { person, boot, online, can } = useSession(); const router = useRouter();
   const [kind, setKind] = useState<'seed' | 'moly' | 'consumable'>('seed');
   const [date, setDate] = useState(today()); const [party, setParty] = useState(''); const [price, setPrice] = useState(''); const [notes, setNotes] = useState('');
   const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
@@ -45,7 +45,7 @@ export default function Purchase() {
   useEffect(() => { if (masters && !rows.length) setRows([blank]); }, [masters, blank, rows.length]);
 
   if (!online) return <p className="p-6">Purchases need internet (numbers and barcodes are given by the server).</p>;
-  if (!person || !['admin', 'supervisor'].includes(person.role)) return <p className="p-6">Only a supervisor or admin can enter purchases.</p>;
+  if (!person || !can('stock.purchase')) return <p className="p-6">You do not have the right to enter purchases. Ask the admin.</p>;
   if (!masters) return <p className="p-6 text-slate-500">Loading…</p>;
 
   const fam = family.split('/').map(Number);

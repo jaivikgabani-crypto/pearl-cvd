@@ -18,7 +18,7 @@ const PAGE = 100;
 const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
-  const { person, online } = useSession(); const router = useRouter();
+  const { online, can } = useSession(); const router = useRouter();
   const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState('');
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
@@ -40,7 +40,7 @@ export default function Stock() {
 
   if (!online) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);
-  const canBuy = person && ['admin', 'supervisor'].includes(person.role);
+  const canBuy = can('stock.purchase');
   return (
     <main className="mx-auto max-w-5xl p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">

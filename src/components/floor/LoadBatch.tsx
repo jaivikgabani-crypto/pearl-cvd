@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
-import { act, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
+import { act, autoArrange, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -19,13 +19,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
   const [cells, setCells] = useState<FullCell[]>([]);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [hMin, setHMin] = useState(''); const [hMax, setHMax] = useState(''); const [kind, setKind] = useState<'all' | 'seed' | 'block'>('all');
+  const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
 
   const ss = Number(seedSize), hs = Number(holderSize);
   const sizeOk = ss >= 1 && hs <= 200 && ss < hs;
   const grid = useMemo(() => gridCells(ss, hs), [ss, hs]);
   const pickedMolies = molyIds.map((id) => floor.molies.find((x) => x.id === id)).filter(Boolean) as Floor['molies'];
   const stack = stackEdited ?? stackingText(pickedMolies);
-  const usedIds = new Set(cells.map((c) => c.piece_id));
+  const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
   const totalW = cells.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
 
@@ -36,6 +38,26 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
     setPicking(null);
   };
   const remove = (cell: FullCell) => setCells((cs) => cs.filter((x) => x !== cell).map((x, i) => ({ ...x, cell_no: i + 1 })));
+  // available pieces in the height range, lowest first
+  const inRange = useMemo(() => {
+    if (!pieces || (hMin === '' && hMax === '')) return [];
+    const lo = hMin === '' ? -Infinity : Number(hMin), hi = hMax === '' ? Infinity : Number(hMax);
+    const ok = (r: PieceRow) => r[6] != null && Number(r[6]) >= lo && Number(r[6]) <= hi && !usedIds.has(r[0]);
+    return [...(kind !== 'block' ? pieces.seeds.filter(ok).map((r) => ({ type: 'seed' as const, row: r })) : []),
+            ...(kind !== 'seed' ? pieces.blocks.filter(ok).map((r) => ({ type: 'block' as const, row: r })) : [])]
+      .sort((a, b) => Number(a.row[6]) - Number(b.row[6]));
+  }, [pieces, hMin, hMax, kind, usedIds]);
+  const ticked = Object.values(tick);
+  const arrange = (extra: { type: 'seed' | 'block'; row: PieceRow }[]) => {
+    const all = [...cells.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
+      ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_width: row[5], start_height: row[6], height: row[6] }))];
+    const out = autoArrange(all, ss, hs);
+    if (!out) return setErr(`Too many pieces for this holder (${all.length} pieces, ${grid.cells.length} cells).`);
+    setErr(null); setCells(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
+      start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height }))); setTick({});
+  };
+  const placedH = cells.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
+  const shade = (h: number | null) => { if (h == null || maxH <= minH) return '#0ea5e9'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${62 - t * 30}%)`; };
 
   const save = async () => {
     setErr(null);
@@ -79,8 +101,38 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="mb-2 text-sm font-medium">1 · Pieces of the same height</div>
+        <div className="grid grid-cols-3 gap-2">
+          <Num label="Height from" unit="mm" value={hMin} onChange={setHMin} />
+          <Num label="to" unit="mm" value={hMax} onChange={setHMax} />
+          <label className="block text-sm font-medium">Type<select className={`${input} mt-1`} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+            <option value="all">All</option><option value="seed">Seeds</option><option value="block">Blocks</option></select></label>
+        </div>
+        {(hMin !== '' || hMax !== '') && <>
+          <div className="mt-2 flex items-center justify-between text-sm">
+            <span>{inRange.length} available{ticked.length ? ` · ${ticked.length} ticked` : ''}</span>
+            <span className="flex gap-2">
+              <button className="h-10 rounded-lg border border-slate-300 px-3" onClick={() => setTick(Object.fromEntries(inRange.slice(0, Math.max(0, grid.cells.length - cells.length)).map((x) => [x.row[0], x])))}>Tick all that fit</button>
+              {ticked.length > 0 && <button className="h-10 rounded-lg border border-slate-300 px-3" onClick={() => setTick({})}>Clear</button>}
+            </span>
+          </div>
+          <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+            {inRange.slice(0, 200).map((x) => (
+              <li key={x.row[0]}><label className="flex min-h-12 items-center gap-3 px-3 py-1.5">
+                <input type="checkbox" className="h-6 w-6" checked={!!tick[x.row[0]]} onChange={(e) => setTick((t) => { const nt = { ...t }; if (e.target.checked) nt[x.row[0]] = x; else delete nt[x.row[0]]; return nt; })} />
+                <span className="w-14 text-lg font-bold">{x.row[6]}</span>
+                <span className="min-w-0 flex-1"><b>{shortCode(x.type, x.row[2])}</b> <span className="text-xs">{x.row[1]}</span><span className="block text-xs text-slate-500">{x.type} · {x.row[3] ?? '—'} ct · w {x.row[5] ?? '—'}</span></span>
+              </label></li>))}
+            {!inRange.length && <li className="p-3 text-sm text-slate-500">No available pieces in this height range.</li>}
+          </ul>
+          <button disabled={!ticked.length} onClick={() => arrange(ticked)} className="mt-2 h-14 w-full rounded-2xl bg-sky-700 font-semibold text-white disabled:opacity-40">
+            Auto-arrange {ticked.length + cells.length} pcs · lowest in centre, highest at edge</button>
+        </>}
+      </section>
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-sm font-medium">Grid · tap a cell, then pick the piece</span>
+          <span className="text-sm font-medium">2 · Grid · tap an empty cell to add, a filled cell to remove</span>
           <span className="text-sm font-semibold">{cells.length} pcs · {totalW.toFixed(2)} ct</span>
         </div>
         {sizeOk && n > 0 ? (
@@ -92,12 +144,13 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
                 return (
                   <g key={`${row}-${col}`} onClick={() => (c ? remove(c) : setPicking({ row, col }))} role="gridcell" aria-label={c ? `Cell ${c.cell_no} ${c.piece_no}` : `Empty r${row} c${col}`} className="cursor-pointer">
                     <rect x={(col - 1) * S + 2} y={(row - 1) * S + 2} width={S - 4} height={S - 4} rx={6}
-                          fill={c ? (c.piece_type === 'seed' ? '#0ea5e9' : '#8b5cf6') : sel ? '#fde68a' : '#ffffff'} stroke="#64748b" strokeWidth={1} />
-                    {c && <text x={(col - 0.5) * S} y={(row - 0.5) * S + 5} textAnchor="middle" fontSize={14} fontWeight={700} fill="#fff">{c.cell_no}</text>}
+                          fill={c ? (c.piece_type === 'seed' ? shade(c.start_height) : '#8b5cf6') : sel ? '#fde68a' : '#ffffff'} stroke="#64748b" strokeWidth={1} />
+                    {c && <><text x={(col - 0.5) * S} y={(row - 0.5) * S - 1} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">{c.cell_no}</text>
+                      <text x={(col - 0.5) * S} y={(row - 0.5) * S + 11} textAnchor="middle" fontSize={9} fill="#fff">{c.start_height ?? ''}</text></>}
                   </g>);
               })}
             </svg>
-            <p className="mt-1 text-center text-xs text-slate-500">Blue = seed · Purple = block · Tap a filled cell to remove it (numbers close up).</p>
+            <p className="mt-1 text-center text-xs text-slate-500">Each cell shows its number and height. Darker blue = higher seed · Purple = block.{cells.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
           </div>
         ) : <p className="text-sm text-red-600">Enter a seed size smaller than the holder size.</p>}
         {cells.length > 0 && (
@@ -111,20 +164,22 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({cells.length} pcs)</button>
 
-      {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => setPicking(null)} cellNo={cells.length + 1} />}
+      {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => setPicking(null)} cellNo={cells.length + 1} hMin={hMin} hMax={hMax} />}
     </div>
   );
 }
 
-function PiecePicker({ pieces, used, onPick, onClose, cellNo }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number }) {
+function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin: string; hMax: string }) {
   const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null);
   const ql = q.trim().toLowerCase();
   const results = useMemo(() => {
     if (!pieces || ql.length < 2) return [];
     const code = fromShortCode(q);
-    const match = (r: PieceRow) => !used.has(r[0]) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code);
+    const lo = hMin === '' ? -Infinity : Number(hMin), hi = hMax === '' ? Infinity : Number(hMax);
+    const inH = (r: PieceRow) => hMin === '' && hMax === '' ? true : r[6] != null && Number(r[6]) >= lo && Number(r[6]) <= hi;
+    const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code);
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
-  }, [pieces, ql, q, used]);
+  }, [pieces, ql, q, used, hMin, hMax]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 sm:rounded-3xl">
@@ -136,7 +191,7 @@ function PiecePicker({ pieces, used, onPick, onClose, cellNo }: { pieces: Pieces
             <li key={r[0]}><button onClick={() => onPick(t, r)} className="min-h-14 w-full py-2 text-left">
               <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
               <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
-              <span className="block text-xs text-slate-500">{r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} × {r[6] ?? '—'} mm</span></button></li>))}
+              <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span></button></li>))}
           {ql.length >= 2 && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
         </ul>
       </div>

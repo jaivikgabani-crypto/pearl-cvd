@@ -1,0 +1,37 @@
+'use client';
+import { useSession } from '@/lib/session';
+
+// Short, plain steps for training floor staff. Each card shows only if the person may do that task.
+const TASKS: { title: string; need?: string; steps: string[] }[] = [
+  { title: 'Start your work on a phone', steps: ['Tap your name.', 'Type your 4-digit PIN.', 'When you finish, tap your name at the top → Switch, so the next person uses their own PIN.'] },
+  { title: 'Take readings (every round)', need: 'floor.reading', steps: ['On Machines, tap the black "Readings round" bar (or tap any green running machine).',
+    'The last values are already filled. Change only what is different.', 'Tap 📷 to add photos inside the machine.', 'Tap "Save & next" — the next machine opens by itself.'] },
+  { title: 'End a cycle', need: 'floor.end_cycle', steps: ['Open the running machine (or tap "End cycle" on the reading screen).', 'Choose the reason, type each cell\'s final height (Enter jumps to the next cell).',
+    'Type chocolate weight and size, take the result photo.', 'Check the growth number shown, then sign with your PIN.'] },
+  { title: 'Cleaning checklist', need: 'floor.checklist', steps: ['Open a machine showing "Prep needed".', 'Tap each step when it is done → sign with PIN (a supervisor can sign their step).', 'After step 8 the machine is "Available".'] },
+  { title: 'Make a batch (same height)', need: 'floor.load_batch', steps: ['Open an "Available" machine → Load batch.', 'Type the height range (for example 1.30 to 1.60). Only pieces of that height are shown.',
+    'Tick the pieces (or "Tick all that fit") → Auto-arrange. Lowest pieces go to the centre, highest to the edge.', 'Check the grid (each cell shows its height), add molies, Save.'] },
+  { title: 'Start a cycle', need: 'floor.start_cycle', steps: ['Open the "Loaded" machine → Start cycle.', 'Run number and time are filled. If you enter it late, write why.', 'Take the plotting photo, sign with PIN.'] },
+  { title: 'Send to laser', need: 'laser.issue', steps: ['Laser → Issue → choose Facing or Cutting/PKT.', 'Type or scan the code on the label (like C527 or B3462).', 'Choose the operator or outside party, sign with PIN. The piece is locked until it comes back.'] },
+  { title: 'Receive from laser', need: 'laser.receive', steps: ['Laser → Pending → tap the job.', 'Facing: type new weight and size. PKT: one row per cell (or paste from Excel); tick "broken" for broken pieces.',
+    'Block: choose Seed removal or Slice plate.', 'Check the loss shown, sign with PIN. New block numbers are given automatically.'] },
+  { title: 'Find any piece', need: 'stock.view', steps: ['Tap Scan and point the camera at the barcode, or type the short code (S3684 / B3462 / C527).', 'You see where it came from, every step, and photos.'] },
+  { title: 'Buy seeds and print labels', need: 'stock.purchase', steps: ['Stock → New purchase.', 'Add seed rows (or paste from Excel). Size is picked from the height.', 'Save → Print labels on the TSC printer (50 × 25 mm).'] },
+  { title: 'What the coloured sync button means', steps: ['Green "Synced": everything is saved on the server.', 'Grey "Offline · 3 waiting": no internet. Keep working — it is saved on the phone and sends itself later.',
+    'Red "needs review": the server refused an entry. Tap it to see why and tell your supervisor.'] },
+];
+
+export default function Help() {
+  const { can } = useSession();
+  return (
+    <main className="mx-auto max-w-2xl space-y-3 p-4">
+      <h1 className="text-xl font-bold">How to use Pearl CVD</h1>
+      {TASKS.filter((t) => !t.need || can(t.need)).map((t) => (
+        <section key={t.title} className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="mb-2 text-lg font-bold">{t.title}</h2>
+          <ol className="space-y-2">{t.steps.map((s, i) => (
+            <li key={i} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">{i + 1}</span><span className="pt-0.5">{s}</span></li>))}</ol>
+        </section>))}
+    </main>
+  );
+}

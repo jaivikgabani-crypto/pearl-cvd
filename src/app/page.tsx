@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { fmtHours, hoursSince, type Machine, STATE_COLOR, STATE_LABEL, useFloor } from '@/lib/floor';
+import { useSession } from '@/lib/session';
 
 const READING_OVERDUE_H = 4;
 
 export default function MachineBoard() {
-  const { floor, cached } = useFloor();
+  const { floor, cached } = useFloor(); const { can } = useSession();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!floor) return <p className="p-6 text-slate-500">Loading machines… (first time needs internet)</p>;
@@ -16,8 +17,17 @@ export default function MachineBoard() {
   for (const m of [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) {
     const k = m.area ?? 'No area'; groups.set(k, [...(groups.get(k) ?? []), m]);
   }
+  const running = floor.machines.filter((m) => m.state === 'operational');
+  // readings round starts at the machine whose last reading is oldest
+  const firstDue = [...running].sort((a, b) => (hoursSince(b.last_reading?.taken_at, now) ?? 1e9) - (hoursSince(a.last_reading?.taken_at, now) ?? 1e9))[0];
+  const dueCount = running.filter((m) => { const h = hoursSince(m.last_reading?.taken_at, now); return h == null || h > READING_OVERDUE_H; }).length;
   return (
     <main className="p-3 sm:p-4">
+      {can('floor.reading') && firstDue && (
+        <Link href={`/machine?code=${firstDue.code}&do=reading`} className="mb-3 flex min-h-16 items-center justify-between rounded-2xl bg-slate-900 px-5 text-white shadow-sm active:opacity-80">
+          <span><span className="block text-lg font-bold">Readings round</span><span className="text-sm text-slate-300">{running.length} running · {dueCount} due · starts at {firstDue.code}</span></span>
+          <span className="text-2xl" aria-hidden>→</span>
+        </Link>)}
       <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="mr-auto text-xl font-bold">Machines <span className="text-base font-normal text-slate-500">({floor.machines.length})</span></h1>
         <span className="text-xs text-slate-600">Running {counts.operational ?? 0} · Prep {counts.prep_needed ?? 0} · Down {counts.down ?? 0}</span>
@@ -32,7 +42,7 @@ export default function MachineBoard() {
               const readAge = hoursSince(m.last_reading?.taken_at, now);
               const overdue = m.state === 'operational' && (readAge == null || readAge > READING_OVERDUE_H);
               return (
-                <Link key={m.id} href={`/machine?code=${m.code}`} className={`relative rounded-2xl border p-2.5 shadow-sm active:opacity-80 ${STATE_COLOR[m.state]}`}>
+                <Link key={m.id} href={m.state === 'operational' && can('floor.reading') ? `/machine?code=${m.code}&do=reading` : `/machine?code=${m.code}`} className={`relative rounded-2xl border p-2.5 shadow-sm active:opacity-80 ${STATE_COLOR[m.state]}`}>
                   {!!m.pending && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-sky-500 ring-2 ring-white" title="Not synced yet" />}
                   <div className="text-lg font-bold leading-tight">{m.code}</div>
                   <div className="text-[11px] font-semibold uppercase leading-tight">{STATE_LABEL[m.state]}{m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}</div>

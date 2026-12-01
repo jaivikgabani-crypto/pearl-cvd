@@ -8,19 +8,25 @@ const big = 'flex min-h-16 w-full items-center justify-between rounded-2xl px-5 
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person } = useSession();
+  const { person, can } = useSession();
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false);
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
   const actions: { label: string; sub?: string; view: View; primary?: boolean }[] = [];
-  if (m.state === 'prep_needed') actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', primary: true });
-  if (m.state === 'cleaning') actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', primary: true });
-  if (m.state === 'available' && !m.batch) actions.push({ label: 'Load batch', sub: 'Grid, molies, pieces', view: 'load', primary: true });
-  if (m.state === 'available' && m.batch) actions.push({ label: `Start cycle ${nextCycle}`, sub: `Chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''} goes back in`, view: 'start', primary: true });
-  if (m.state === 'loaded') actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', primary: true });
-  if (m.state === 'loaded' || m.state === 'available') actions.push({ label: 'Pre-process data', view: 'preprocess' });
-  if (m.state === 'operational') { actions.push({ label: 'Add reading', sub: 'Takes ~15 seconds', view: 'reading', primary: true }); actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' }); }
-  actions.push({ label: 'Machine photos', view: 'photos' });
+  if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', primary: true });
+  if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', primary: true });
+  if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Load batch', sub: 'Pick pieces by height, auto layout', view: 'load', primary: true });
+  if (m.state === 'available' && m.batch && can('floor.start_cycle')) {
+    const atLaser = m.batch.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
+    actions.push({ label: `Start cycle ${nextCycle}`, sub: atLaser ? `Chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first` : `Chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''} goes back in`, view: 'start', primary: !atLaser });
+  }
+  if (m.state === 'loaded' && can('floor.start_cycle')) actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', primary: true });
+  if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess' });
+  if (m.state === 'operational') {
+    if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', primary: true });
+    if (can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
+  }
+  if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos' });
 
   return (
     <div className="space-y-4">
@@ -41,13 +47,14 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
       </section>
 
       <div className="space-y-2">
+        {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
         {actions.map((a) => (
           <button key={a.label} onClick={() => go(a.view)} className={`${big} ${a.primary ? 'bg-slate-900 text-white' : 'bg-white text-slate-900'}`}>
             <span>{a.label}{a.sub && <span className={`block text-xs font-normal ${a.primary ? 'text-slate-300' : 'text-slate-500'}`}>{a.sub}</span>}</span><span aria-hidden>→</span>
           </button>))}
       </div>
 
-      {m.state !== 'operational' && person && (
+      {m.state !== 'operational' && person && can('floor.machine_status') && (
         m.state === 'down'
           ? <button className="h-12 w-full rounded-xl border border-emerald-600 font-semibold text-emerald-700" onClick={() => void act('machine.up', { machine_id: m.id }, person.id)}>Machine back up</button>
           : askDown

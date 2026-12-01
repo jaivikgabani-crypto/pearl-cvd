@@ -10,7 +10,7 @@ import { checkPinOffline } from './pin';
 import { setPersonSessionHeader, supabase } from './supabase';
 
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
-export interface BootPerson { id: string; name: string; role: Role; pin_hash: string | null; has_pin: boolean; locked_until: string | null }
+export interface BootPerson { id: string; name: string; role: Role; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
 export interface Boot { device: { id: string; label: string; site_id: string }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
 export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean }
 
@@ -23,6 +23,8 @@ interface Ctx {
   signOutPerson(): Promise<void>;
   refreshBoot(): Promise<void>;
   syncNow(): Promise<void>;
+  /** Does the signed-in person have this right? (from the server's role defaults + admin overrides; works offline) */
+  can(code: string): boolean;
 }
 const SessionCtx = createContext<Ctx | null>(null);
 export const useSession = () => { const c = useContext(SessionCtx); if (!c) throw new Error('no session'); return c; };
@@ -140,7 +142,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await applyPerson(null);
   }, [person, applyPerson]);
 
-  const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow }),
-    [ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow]);
+  const can = useCallback((code: string) => {
+    if (!person) return false;
+    if (person.role === 'admin') return true;
+    const me = boot?.people.find((p) => p.id === person.personId);
+    return !!me?.perms?.includes(code);
+  }, [person, boot]);
+
+  const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can }),
+    [ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }

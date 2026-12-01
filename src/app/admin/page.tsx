@@ -13,7 +13,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
 const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-50';
 
 export default function Admin() {
-  const { person, refreshBoot } = useSession();
+  const { refreshBoot, can } = useSession();
   const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties'>('people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
@@ -30,7 +30,7 @@ export default function Admin() {
     setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
-  if (person?.role !== 'admin') return <p className="p-6">Admin only.</p>;
+  if (!can('admin.manage')) return <p className="p-6">Admin only.</p>;
   const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? '—';
   const done = async (m: string) => { setMsg(m); await load(); await refreshBoot(); };
 
@@ -74,6 +74,7 @@ function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; peop
         {people.map((p) => (
           <li key={p.id} className="flex items-center gap-3 p-3">
             <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+            <RightsButton person={p} done={done} setMsg={setMsg} />
             <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
               const nn = window.prompt('New name', p.name)?.trim(); if (!nn || nn === p.name) return;
               const { error } = await supabase().from('people').update({ name: nn }).eq('id', p.id);
@@ -120,6 +121,48 @@ function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: S
       </ul>
     </>
   );
+}
+
+function RightsButton({ person, done, setMsg }: { person: Person; done: Done; setMsg: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [perms, setPerms] = useState<{ code: string; label: string; grp: string }[]>([]);
+  const [roleSet, setRoleSet] = useState<Set<string>>(new Set()); const [over, setOver] = useState<Record<string, boolean>>({});
+  const load = useCallback(async () => {
+    const sb = supabase();
+    const [a, b, c] = await Promise.all([sb.from('permissions').select('code, label, grp').order('sort_order'),
+      sb.from('role_permissions').select('code').eq('role', person.role), sb.from('person_permissions').select('code, allowed').eq('person_id', person.id)]);
+    setPerms(a.data ?? []); setRoleSet(new Set((b.data ?? []).map((x) => x.code))); setOver(Object.fromEntries((c.data ?? []).map((x) => [x.code, x.allowed])));
+  }, [person.id, person.role]);
+  useEffect(() => { if (open) void load(); }, [open, load]);
+  const setRight = async (code: string, allowed: boolean | null) => {
+    const { error } = await supabase().rpc('set_person_permission', { p_person: person.id, p_code: code, p_allowed: allowed });
+    if (error) setMsg(error.message); else { await load(); await done(`Rights updated for ${person.name}.`); }
+  };
+  if (person.role === 'admin') return null;
+  return (<>
+    <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={() => setOpen(true)}>Rights</button>
+    {open && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+      <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl">
+        <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Rights · {person.name} ({person.role})</h2>
+          <button onClick={() => setOpen(false)} className="min-h-12 px-3 text-slate-500">Close</button></div>
+        <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>
+        {[...new Set(perms.map((x) => x.grp))].map((g) => (
+          <div key={g} className="mb-3"><div className="mb-1 text-xs font-bold uppercase text-slate-500">{g}</div>
+            {perms.filter((x) => x.grp === g).map((x) => {
+              const hasOver = x.code in over; const on = hasOver ? over[x.code] : roleSet.has(x.code);
+              return (
+                <div key={x.code} className="flex min-h-12 items-center gap-2 border-b border-slate-100">
+                  <button onClick={() => void setRight(x.code, !on)} aria-label={`${x.label}: ${on ? 'on' : 'off'}`}
+                    className={`h-8 w-14 shrink-0 rounded-full p-1 transition ${on ? (hasOver ? 'bg-emerald-600' : 'bg-emerald-300') : (hasOver ? 'bg-red-500' : 'bg-slate-300')}`}>
+                    <span className={`block h-6 w-6 rounded-full bg-white transition ${on ? 'translate-x-6' : ''}`} /></button>
+                  <span className="flex-1 text-sm">{x.label}</span>
+                  {hasOver && <button className="text-xs text-sky-700 underline" onClick={() => void setRight(x.code, null)}>reset</button>}
+                </div>);
+            })}
+          </div>))}
+      </div>
+    </div>}
+  </>);
 }
 
 function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {

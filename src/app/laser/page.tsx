@@ -6,12 +6,13 @@ import Receive from '@/components/laser/Receive';
 import Transfer from '@/components/laser/Transfer';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
+import { useSession } from '@/lib/session';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 export default function LaserPage() {
-  const { laser, issuedIds } = useLaser();
+  const { laser, issuedIds } = useLaser(); const { can } = useSession();
   const [tab, setTab] = useState<Tab>('pending'); const [jobId, setJobId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -21,7 +22,8 @@ export default function LaserPage() {
   return (
     <main className="mx-auto max-w-3xl p-3 sm:p-4">
       <div className="mb-3 flex gap-1 overflow-x-auto">
-        {([['pending', `Pending (${laser.pending.length})`], ['issue', 'Issue'], ['transfer', 'Dept transfer'], ['loss', 'Loss report']] as [Tab, string][]).map(([t, label]) => (
+        {([['pending', `Pending (${laser.pending.length})`], ...(can('laser.issue') ? [['issue', 'Issue']] : []), ...(can('transfer.dept') ? [['transfer', 'Dept transfer']] : []),
+          ...(can('reports.view') ? [['loss', 'Loss report']] : [])] as [Tab, string][]).map(([t, label]) => (
           <button key={t} onClick={() => setTab(t)} className={`h-11 shrink-0 rounded-xl px-4 font-semibold ${tab === t ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{label}</button>))}
       </div>
       {tab === 'pending' && (
@@ -31,7 +33,7 @@ export default function LaserPage() {
             const age = hoursSince(j.issued_at, now) ?? 0; const late = age > laser.alert_hours;
             const left = j.inputs.filter((i) => i.status === 'pending');
             return (
-              <li key={j.id}><button onClick={() => setJobId(j.id)} className={`w-full rounded-2xl border p-3 text-left shadow-sm ${late ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'}`}>
+              <li key={j.id}><button onClick={() => (can('laser.receive') || can('laser.supervise') ? setJobId(j.id) : undefined)} className={`w-full rounded-2xl border p-3 text-left shadow-sm ${late ? 'border-red-300 bg-red-50' : 'border-slate-200 bg-white'}`}>
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="font-bold">{j.job_no ?? 'New job (no. on sync)'} · {OP[j.operation]}</span>
                   <span className={`text-sm font-semibold ${late ? 'text-red-700' : 'text-slate-600'}`}>{fmtHours(age)}{late ? ' ⚠' : ''}</span>

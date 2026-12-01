@@ -16,7 +16,7 @@ const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 function PieceInner() {
   const q = useSearchParams().get('q') ?? ''; const router = useRouter();
-  const { person, online } = useSession();
+  const { person, online, can } = useSession();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -35,7 +35,7 @@ function PieceInner() {
   if (data === undefined) return <p className="p-6 text-slate-500">Looking up {q}…</p>;
   if (data === null) return <div className="p-6"><p className="mb-3">Nothing found for <b>{q}</b>.</p><Link href="/scan" className="underline">Scan again</Link></div>;
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
-  const canScrap = person && ['admin', 'supervisor'].includes(person.role) && data.type !== 'chocolate';
+  const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4">
       <div>

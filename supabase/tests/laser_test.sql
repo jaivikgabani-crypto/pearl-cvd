@@ -3,7 +3,7 @@
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA');
-  u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; laser uuid; s_op uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid();
+  u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; laser uuid; s_op uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_las uuid := gen_random_uuid();
   mach uuid := (select id from machines where code = 'PE07'); party uuid;
   s1 uuid; s2 uuid; bx blocks; bat uuid := gen_random_uuid(); bno text; cyc1 uuid := gen_random_uuid(); cyc2 uuid := gen_random_uuid();
   choc1 uuid; choc2 uuid; j uuid; r jsonb; b2 blocks; n int; inp uuid; loc uuid; c cycles; rid uuid; jo laser_jobs;
@@ -16,7 +16,8 @@ begin
   insert into people(name, role, home_site_id) values ('TEST Laser', 'laser', masma) returning id into laser;
   insert into parties(name, kind) values ('TEST Laser Party', 'laser_party') returning id into party;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values
-    (s_op, op, dev, now() - interval '400 hours', now() + interval '1 hour'), (s_sup, sup, dev, now() - interval '400 hours', now() + interval '1 hour');
+    (s_op, op, dev, now() - interval '400 hours', now() + interval '1 hour'), (s_sup, sup, dev, now() - interval '400 hours', now() + interval '1 hour'),
+    (s_las, laser, dev, now() - interval '400 hours', now() + interval '1 hour');
   insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values
     ('TEST/SEED/1', '1999999991', masma, 1.33, 11.05, 9.53, 0.82, 'available') returning id into s1;
   insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values
@@ -53,15 +54,15 @@ begin
   else failed := failed || ('T0 setup ' || r::text); end if;
 
   -- T1 a non-final chocolate cannot go to PKT
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '199 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '199 hours',
          'payload', jsonb_build_object('job_id', gen_random_uuid(), 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'chocolate', 'piece_id', choc1))))))->0;
   if r->>'error' like 'ONLY_FINAL_CHOCOLATES_GO_TO_PKT%' then passed := passed + 1; else failed := failed || ('T1 ' || r::text); end if;
 
   -- T2 FACING between cycles: issue chocolate → locked (cannot issue again, cannot start the next cycle)
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '199 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '199 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'facing', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'chocolate', 'piece_id', choc1))))))->0;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '199 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '199 hours',
          'payload', jsonb_build_object('job_id', gen_random_uuid(), 'operation', 'facing', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'chocolate', 'piece_id', choc1))))))->0;
   if (select status from chocolates where id = choc1) = 'at_laser' and r->>'error' like 'NOT_AVAILABLE%' and (select job_no from laser_jobs where id = j) ~ '^LJ/\d{4}$'
   then passed := passed + 1; else failed := failed || ('T2 ' || r::text); end if;
@@ -78,12 +79,12 @@ begin
 
   -- T4 facing receive: weight cannot grow
   select id into inp from laser_job_inputs where job_id = j;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_op, 'device_time', now() - interval '197 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_las, 'device_time', now() - interval '197 hours',
          'payload', jsonb_build_object('job_id', j, 'rows', jsonb_build_array(jsonb_build_object('input_id', inp, 'weight', 150, 'height', 2.92))))))->0;
   if r->>'error' like 'WEIGHT_CANNOT_GROW%' then passed := passed + 1; else failed := failed || ('T4 ' || r::text); end if;
 
   -- T5 facing receive (real CH_517 numbers: 140.145 → 107.32 ct, 3.08 → 2.92 mm) → same chocolate back, loss tracked, event 'faced'
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_op, 'device_time', now() - interval '196 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_las, 'device_time', now() - interval '196 hours',
          'payload', jsonb_build_object('job_id', j, 'rows', jsonb_build_array(jsonb_build_object('input_id', inp, 'weight', 107.32, 'length', 70, 'width', 70, 'height', 2.92))))))->0;
   select * into jo from laser_jobs where id = j;
   if (select status from chocolates where id = choc1) = 'available' and (select current_weight from chocolates where id = choc1) = 107.32
@@ -110,14 +111,14 @@ begin
   insert into blocks(block_no, barcode, site_id, weight, status) values (bno || '/B1', '3999999990', masma, 1, 'available');
   set local role authenticated;
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '9 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '9 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'chocolate', 'piece_id', choc2))))));
   select id into inp from laser_job_inputs where job_id = j;
   -- more out than in is refused
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_chocolate', 'person_session_id', s_op, 'device_time', now() - interval '8 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_chocolate', 'person_session_id', s_las, 'device_time', now() - interval '8 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'rows', '[{"cell_no":1,"weight":100},{"cell_no":2,"weight":100}]'::jsonb))))->0;
   if r->>'error' like 'OUTPUT_WEIGHT_MORE_THAN_CHOCOLATE%' then passed := passed + 1; else failed := failed || ('T7a ' || r::text); end if;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_chocolate', 'person_session_id', s_op, 'device_time', now() - interval '8 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_chocolate', 'person_session_id', s_las, 'device_time', now() - interval '8 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'rows', jsonb_build_array(
             jsonb_build_object('cell_no', 1, 'weight', 5.77, 'length', 9.9, 'width', 9.7, 'height', 4.43),
             jsonb_build_object('cell_no', 2, 'weight', 6.10, 'length', 9.8, 'width', 9.6, 'height', 4.50),
@@ -137,10 +138,10 @@ begin
   -- T8 PKT on B2 (grown on purchased seed s1): seed separated → seed back to available seeds with new size; block marked seed separated
   select * into b2 from blocks where block_no = bno || '/B2';
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '7 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '7 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
   select id into inp from laser_job_inputs where job_id = j;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_op, 'device_time', now() - interval '6 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '6 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'seed_removal',
            'main', '{"weight": 4.40, "height": 3.60}'::jsonb, 'other', '{"weight": 1.28, "length": 9.30, "width": 8.85, "height": 0.83}'::jsonb))))->0;
   if r->>'status' = 'applied' and (select status from seeds where id = s1) = 'available' and (select weight from seeds where id = s1) = 1.28
@@ -150,14 +151,14 @@ begin
 
   -- T9 the recovered seed can be loaded again (status available) — and B2 has no seed any more: seed removal refused, plate slicing → B2/1
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '5 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '5 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
   select id into inp from laser_job_inputs where job_id = j;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_op, 'device_time', now() - interval '4 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '4 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'seed_removal', 'main', '{"weight": 3}'::jsonb, 'other', '{"weight": 1}'::jsonb))))->0;
   if r->>'error' like 'NO_SEED_ATTACHED%' then passed := passed + 1; else failed := failed || ('T9a ' || r::text); end if;
   -- real numbers: 4.40 ct ×3.60 → parent 3.86 mm + new plate 0.57 mm
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_op, 'device_time', now() - interval '4 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '4 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'plate', 'main', '{"weight": 3.50, "height": 3.00}'::jsonb, 'other', '{"weight": 0.84, "height": 0.57}'::jsonb))))->0;
   if r->'result'->>'child_no' = bno || '/B2/1' and (select parent_block_id from blocks where block_no = bno || '/B2/1') = b2.id
      and (select height from blocks where id = b2.id) = 3.00 and (select status from blocks where block_no = bno || '/B2/1') = 'available'
@@ -165,20 +166,20 @@ begin
 
   -- T10 a second slice gives /2 (next free child number)
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '3 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '3 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
   select id into inp from laser_job_inputs where job_id = j;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_op, 'device_time', now() - interval '2 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '2 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'plate', 'main', '{"weight": 2.80}'::jsonb, 'other', '{"weight": 0.60}'::jsonb))))->0;
   if r->'result'->>'child_no' = bno || '/B2/2' then passed := passed + 1; else failed := failed || ('T10 ' || r::text); end if;
 
   -- T11 cancel: operator refused; supervisor cancels → piece unlocked
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now() - interval '1 hour',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '1 hour',
          'payload', jsonb_build_object('job_id', j, 'operation', 'facing', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', bx.id))))));
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.cancel', 'person_session_id', s_op, 'device_time', now(),
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.cancel', 'person_session_id', s_las, 'device_time', now(),
          'payload', jsonb_build_object('job_id', j, 'reason', 'wrong piece'))))->0;
-  if r->>'error' like 'ONLY_SUPERVISOR%' then passed := passed + 1; else failed := failed || ('T11a ' || r::text); end if;
+  if r->>'error' like 'NOT_ALLOWED%' then passed := passed + 1; else failed := failed || ('T11a ' || r::text); end if;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.cancel', 'person_session_id', s_sup, 'device_time', now(),
          'payload', jsonb_build_object('job_id', j, 'reason', 'wrong piece'))))->0;
   if r->>'status' = 'applied' and (select status from blocks where id = bx.id) = 'available' and (select status from laser_jobs where id = j) = 'cancelled'
@@ -186,18 +187,18 @@ begin
 
   -- T12 outside party, per-ct rate: charge = rate × input weight; challan stored; gate-in set on receive
   j := gen_random_uuid();
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', now(),
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now(),
          'payload', jsonb_build_object('job_id', j, 'operation', 'facing', 'party_id', party, 'challan_no', 'CH-77', 'rate_basis', 'per_ct', 'rate', 10, 'gate_out_at', now(),
            'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', bx.id))))));
   select id into inp from laser_job_inputs where job_id = j;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_op, 'device_time', now(),
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_facing', 'person_session_id', s_las, 'device_time', now(),
          'payload', jsonb_build_object('job_id', j, 'rows', jsonb_build_array(jsonb_build_object('input_id', inp, 'weight', 6.9, 'height', 6.5))))))->0;
   select * into jo from laser_jobs where id = j;
   if jo.charge = 72.00 and jo.challan_no = 'CH-77' and jo.gate_in_at is not null then passed := passed + 1;
   else failed := failed || format('T12 charge=%s %s', jo.charge, r); end if;
 
   -- T13 department transfer: seed moves to the Laser vault, ledger 'transferred'; a piece at the laser cannot move
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'transfer.dept', 'person_session_id', s_op, 'device_time', now(),
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'transfer.dept', 'person_session_id', s_las, 'device_time', now(),
          'payload', jsonb_build_object('transfer_id', gen_random_uuid(), 'to_location_id', loc, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'seed', 'piece_id', s1))))))->0;
   if (r->'result'->>'transfer_no') ~ '^DT/\d{4}$' and (select location_id from seeds where id = s1) = loc
      and exists (select 1 from piece_events where piece_id = s1 and event_type = 'transferred') then passed := passed + 1;
@@ -212,7 +213,8 @@ begin
      and exists (select 1 from piece_events where piece_id = bx.id and event_type = 'received_grown')
   then passed := passed + 1; else failed := failed || ('T14 ledger: choc2=' || (select string_agg(event_type, ',') from piece_events where piece_id = choc2) || ' b2=' || (select string_agg(event_type, ',') from piece_events where piece_id = b2.id) || ' bx=' || (select string_agg(event_type, ',') from piece_events where piece_id = bx.id))::text; end if;
 
-  -- T15 laser snapshot + loss report work for the device
+  -- T15 laser snapshot + loss report work for the device (report needs the reports right: supervisor)
+  perform set_config('request.headers', json_build_object('x-person-session', s_sup)::text, true);
   r := laser_snapshot();
   if r ? 'pending' and jsonb_array_length(r->'operators') >= 1 and (laser_loss_report(current_date - 30, current_date)->'jobs') is not null then passed := passed + 1;
   else failed := failed || 'T15 snapshot/report'::text; end if;
