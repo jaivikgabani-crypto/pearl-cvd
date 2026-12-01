@@ -37,8 +37,10 @@ export function uploadPendingPhotos(): Promise<number> {
     let n = 0;
     try {
       for (const p of await db().photos.where('status').equals('pending').toArray()) {
-        const { error } = await supabase().storage.from('photos').upload(p.path, p.blob, { contentType: 'image/jpeg', upsert: true });
-        if (error && !/exists/i.test(error.message)) break;
+        // never overwrite: each photo has its own unique path. If the server already has it (an earlier upload whose reply was lost
+        // on bad Wi-Fi), it is the same photo, so count it as uploaded instead of retrying forever.
+        const { error } = await supabase().storage.from('photos').upload(p.path, p.blob, { contentType: 'image/jpeg', upsert: false });
+        if (error && !/exist|duplicate|409/i.test(`${error.message} ${(error as { statusCode?: string }).statusCode ?? ''}`)) break;
         await db().photos.update(p.id, { status: 'uploaded' }); n++;
       }
     } finally { uploading = null; }
