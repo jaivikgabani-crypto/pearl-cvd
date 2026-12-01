@@ -20,16 +20,19 @@ export type PushFn = (items: Pick<OutboxItem, 'client_id' | 'kind' | 'payload' |
   Promise<{ client_id: string; status: string; error?: string | null }[]>;
 
 let flushing: Promise<FlushResult> | null = null;
-export interface FlushResult { sent: number; conflicts: number; failed: boolean }
+export interface FlushResult { sent: number; conflicts: number; failed: boolean; waiting?: number }
 
 /** Push pending items in creation order, in batches. Safe to call often; only one flush runs at a time. */
-export function flush(push: PushFn, batchSize = 50): Promise<FlushResult> {
+export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) => boolean | Promise<boolean> = () => true): Promise<FlushResult> {
   if (flushing) return flushing;
   flushing = (async () => {
     let sent = 0, conflicts = 0;
     try {
       for (;;) {
-        const batch = await db().outbox.where('status').equals('pending').sortBy('created_at').then((a) => a.slice(0, batchSize));
+        const all = await db().outbox.where('status').equals('pending').sortBy('created_at').then((a) => a.slice(0, batchSize));
+        // keep order: stop at the first item that is not ready yet (e.g. its photo has not uploaded)
+        const batch: OutboxItem[] = [];
+        for (const it of all) { if (!(await ready(it))) break; batch.push(it); }
         if (!batch.length) break;
         let res;
         try {
@@ -48,6 +51,7 @@ export function flush(push: PushFn, batchSize = 50): Promise<FlushResult> {
           }
         });
         if (res.length < batch.length) return { sent, conflicts, failed: true };
+        if (batch.length < all.length) return { sent, conflicts, failed: false, waiting: all.length - batch.length };
       }
       if (sent) await setLastSync(new Date());
       return { sent, conflicts, failed: false };
@@ -55,6 +59,10 @@ export function flush(push: PushFn, batchSize = 50): Promise<FlushResult> {
   })();
   return flushing;
 }
+
+export async function pendingItems() { return db().outbox.where('status').equals('pending').sortBy('created_at'); }
+export async function conflictItems() { return db().outbox.where('status').equals('conflict').reverse().sortBy('created_at'); }
+export async function dismissConflict(id: string) { const it = await db().outbox.get(id); if (it) { await db().outbox.put({ ...it, status: 'sent', error: `dismissed: ${it.error}` }); notify(); } }
 
 export async function counts() {
   const [pending, conflict] = await Promise.all([

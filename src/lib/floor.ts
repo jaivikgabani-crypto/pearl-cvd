@@ -1,0 +1,163 @@
+'use client';
+// Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
+// action applied on top (same rules as the server), so the screen is always up to date, online or not.
+import { useCallback, useEffect, useState } from 'react';
+import { kvGet, kvSet, type OutboxItem } from './db';
+import { enqueue, pendingItems, subscribe } from './outbox';
+import { supabase } from './supabase';
+
+export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
+export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string;
+  start_weight: number | null; start_width: number | null; start_height: number | null }
+export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
+  status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
+  last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number };
+    final_heights: Record<string, number | null> | null } }
+export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
+  start_heights: Record<string, number | null> | null; weight_entering: number | null }
+export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
+export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
+  state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
+  batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number }
+export interface Floor { server_time: string; machines: Machine[]; recipes: { id: string; name: string }[];
+  reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
+  colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
+  molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
+export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null];
+export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[] }
+
+/** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
+export function project(base: Floor, items: OutboxItem[]): Floor {
+  const f: Floor = structuredClone(base);
+  const byId = new Map(f.machines.map((m) => [m.id, m]));
+  const usedMolies = new Set<string>();
+  for (const it of items) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
+    const p = it.payload as Record<string, any>;
+    const m = byId.get(p.machine_id) ?? f.machines.find((x) => x.checklist_run_id === p.run_id || x.cycle?.id === p.cycle_id);
+    if (!m) continue;
+    m.pending = (m.pending ?? 0) + 1;
+    switch (it.kind) {
+      case 'checklist.start': m.state = 'cleaning'; m.checklist_run_id = p.run_id; m.checklist_done = []; m.checklist_complete = false; m.since = it.device_time; break;
+      case 'checklist.step':
+        if (!m.checklist_done.includes(p.step_no)) m.checklist_done = [...m.checklist_done, p.step_no];
+        if (m.checklist_done.length >= f.checklist_steps.length) { m.state = 'available'; m.checklist_complete = true; m.since = it.device_time; }
+        break;
+      case 'batch.load':
+        m.state = 'loaded'; m.since = it.device_time;
+        m.batch = { id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null,
+          moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
+          total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null };
+        (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id));
+        break;
+      case 'cycle.start': {
+        const prevFinal = m.batch?.last_cycle?.final_heights ?? null;
+        const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
+        const sh: Record<string, number | null> = {};
+        for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
+        const cycNo = (m.batch?.cycles_done ?? 0) + 1;
+        m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 ? 'batch' : 'chocolate', start_heights: sh,
+          weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0) : m.batch?.last_cycle?.chocolate?.weight ?? null };
+        m.state = 'operational'; m.since = p.start_at; m.runs_this_month += 1;
+        if (m.batch) m.batch.status = 'growing';
+        break;
+      }
+      case 'reading.add': m.last_reading = { ...p, id: p.reading_id, taken_at: p.taken_at ?? it.device_time, record_type: p.record_type }; break;
+      case 'cycle.end':
+        if (m.batch && m.cycle) {
+          m.batch.cycles_done += 1;
+          m.batch.last_cycle = { cycle_no: m.cycle.cycle_no, is_final: !!p.is_final, end_at: p.end_at,
+            chocolate: { chocolate_no: null, weight: p.chocolate?.weight, length: p.chocolate?.length, width: p.chocolate?.width, height: p.chocolate?.height },
+            final_heights: Object.fromEntries((p.heights ?? []).map((h: { cell_no: number; final: number }) => [String(h.cell_no), h.final])) };
+        }
+        m.cycle = null; m.state = 'prep_needed'; m.since = p.end_at; m.checklist_run_id = null; m.checklist_done = []; m.checklist_complete = false;
+        if (p.is_final) m.batch = null;
+        break;
+      case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
+      case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
+    }
+  }
+  f.molies = f.molies.filter((x) => !usedMolies.has(x.id));
+  return f;
+}
+
+/** Remove pieces already used by queued batch loads from the local "available" list. */
+export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pieces | null {
+  if (!pieces) return null;
+  const used = new Set<string>();
+  for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])) };
+}
+
+export async function refreshFloor(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  const [{ data: snap, error: e1 }, { data: pcs, error: e2 }] = await Promise.all([supabase().rpc('floor_snapshot'), supabase().rpc('floor_pieces')]);
+  if (!e1 && snap) await kvSet('floor', snap);
+  if (!e2 && pcs) await kvSet('pieces', pcs);
+  notifyFloor();
+  return !e1;
+}
+
+const listeners = new Set<() => void>();
+const notifyFloor = () => listeners.forEach((f) => f());
+
+export function useFloor() {
+  const [floor, setFloor] = useState<Floor | null>(null);
+  const [pieces, setPieces] = useState<Pieces | null>(null);
+  const [cached, setCached] = useState(false);
+  const recompute = useCallback(async () => {
+    const [base, pcs, items] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), pendingItems()]);
+    if (base) setFloor(project(base, items));
+    setPieces(availablePieces(pcs ?? null, items));
+  }, []);
+  useEffect(() => {
+    void recompute();
+    void refreshFloor().then((ok) => setCached(!ok));
+    const un1 = subscribe(() => { void recompute(); });
+    listeners.add(recompute);
+    const t = setInterval(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
+    return () => { un1(); listeners.delete(recompute); clearInterval(t); };
+  }, [recompute]);
+  return { floor, pieces, cached, refresh: refreshFloor };
+}
+
+/** Queue a floor action for the current person and try to sync right away. */
+export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date()) {
+  const id = await enqueue(kind, payload, personSessionId, at);
+  window.dispatchEvent(new Event('pearl-sync'));
+  return id;
+}
+
+// ───── display helpers ─────
+export const STATE_LABEL: Record<MState, string> = { prep_needed: 'Prep needed', cleaning: 'Cleaning', available: 'Available', loaded: 'Loaded', operational: 'Running', down: 'Down' };
+export const STATE_COLOR: Record<MState, string> = {
+  prep_needed: 'bg-amber-100 text-amber-900 border-amber-300', cleaning: 'bg-sky-100 text-sky-900 border-sky-300',
+  available: 'bg-emerald-100 text-emerald-900 border-emerald-300', loaded: 'bg-violet-100 text-violet-900 border-violet-300',
+  operational: 'bg-green-600 text-white border-green-700', down: 'bg-red-600 text-white border-red-700' };
+export const hoursSince = (iso: string | null | undefined, now = Date.now()) => (iso ? (now - new Date(iso).getTime()) / 3_600_000 : null);
+export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
+const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+/** Standard run number, e.g. PE01/SEP01-26 (the nth run of that machine this month). */
+export function suggestRunNo(code: string, runsThisMonth: number, d = new Date()) {
+  const ist = new Date(d.getTime() + 5.5 * 3_600_000);
+  return `${code}/${MON[ist.getUTCMonth()]}${String(runsThisMonth + 1).padStart(2, '0')}-${String(ist.getUTCFullYear()).slice(2)}`;
+}
+/** Circle grid cells (1-based row/col) that fall inside the round holder, as on the server. */
+export function gridCells(seedSize: number, holderSize: number) {
+  const n = Math.floor(holderSize / seedSize); const out: { row: number; col: number }[] = [];
+  if (!(seedSize >= 1 && holderSize <= 200 && seedSize < holderSize)) return { n: 0, cells: out };
+  for (let r = 1; r <= n; r++) for (let c = 1; c <= n; c++) {
+    const x = (c - 0.5) * seedSize - holderSize / 2, y = (r - 0.5) * seedSize - holderSize / 2;
+    if (Math.sqrt(x * x + y * y) <= holderSize / 2) out.push({ row: r, col: c });
+  }
+  return { n, cells: out };
+}
+/** "80*4(F) & 64*4*0.5(G45)" from the picked molies (editable afterwards). */
+export function stackingText(ms: Floor['molies']): string {
+  return ms.map((m) => {
+    const d = Number(m.diameter), t = Number(m.thickness);
+    if ((m.kind ?? '').toLowerCase().startsWith('f')) return `${d}*${t}(F)`;
+    const g = m.moly_no.match(/\((G\d+)\)/)?.[1] ?? 'G';
+    return `${d}*${t}*${m.button ?? ''}(${g})`;
+  }).join(' & ');
+}

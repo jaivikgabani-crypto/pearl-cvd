@@ -3,6 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kvGet, kvSet } from './db';
 import { enqueue, flush, uuid } from './outbox';
+import { photosUploaded, uploadPendingPhotos } from './photos';
+import { refreshFloor } from './floor';
 import { checkPinOffline } from './pin';
 import { setPersonSessionHeader, supabase } from './supabase';
 
@@ -55,11 +57,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (syncing.current || !navigator.onLine) return;
     syncing.current = true;
     try {
-      await flush(async (items) => {
+      await uploadPendingPhotos();
+      const r = await flush(async (items) => {
         const { data, error } = await supabase().rpc('sync_push', { p_items: items });
         if (error) throw error;
         return data as { client_id: string; status: string; error?: string | null }[];
-      });
+      }, 50, (it) => photosUploaded(((it.payload as { photos?: { id: string }[] })?.photos ?? []).map((p) => p.id)));
+      if (r.sent || r.conflicts) await refreshFloor();
     } finally { syncing.current = false; }
   }, []);
 
@@ -77,10 +81,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     })();
     const on = () => { setOnline(true); void refreshBoot(); void syncNow(); };
     const off = () => setOnline(false);
-    window.addEventListener('online', on); window.addEventListener('offline', off);
+    const kick = () => { void syncNow(); };
+    window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('pearl-sync', kick);
     const t = setInterval(() => { if (navigator.onLine) void syncNow(); }, 30_000);
     const { data: sub } = supabase().auth.onAuthStateChange((_e, s) => setSignedIn(!!s));
-    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); clearInterval(t); sub.subscription.unsubscribe(); };
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('pearl-sync', kick); clearInterval(t); sub.subscription.unsubscribe(); };
   }, [applyPerson, refreshBoot, syncNow]);
 
   // Person session expiry check.

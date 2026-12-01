@@ -23,4 +23,12 @@
 - [ ] Vercel Deployment Protection: production must be reachable by phones without a Vercel login (owner to change)
 - [ ] Install on an Android phone, sign in, switch person by PIN, see 30 machines (owner check)
 
-## Phase 2 · Machine floor core — next
+## Phase 2 · Machine floor core — BUILT on branch `phase-2`, awaiting owner OK
+- [x] Schema: machine_state + log, checklist runs/steps, batches + cells + molies, cycles + per-cell heights + metrics, readings (PLC-ready), photos; minimal seeds/blocks/chocolates/molies
+- [x] Kodllin piece snapshot loaded for loading batches (3,644 seeds, 3,450 blocks, 217 molies); 13 duplicate Kodllin block numbers found (PE19/P00048/B31–B43) → decide in Phase 6
+- [x] Server rules on sync: state order, checklist before start, cells 1..n inside round holder, piece in one active batch, seed < holder size, plotting/result photos required, late-start reason, metrics with Kodllin formulas, chocolate CH_ + barcode, batch PEnn/Pnnnnn after P00335
+- [x] Screens: live machine board, machine page (actions in order), 8-step checklist with PIN per step, load batch (round grid + piece search + moly stack builder), start cycle, readings (prefilled), end cycle (live µm/h, MKB, net weight), machine photos, mark down/up, sync/conflicts page
+- [x] Photos compressed on phone (≤1600 px), queued offline, uploaded to Supabase Storage before their entry syncs
+- [x] Admin: edit machine kW/area, rename people
+- [x] Tests: 21 unit · 35 database (17 floor cycle + 18 RLS) · Phase 1 e2e 11 · Phase 2 airplane-mode e2e 14 (full cycle offline → syncs, metrics 7.64 µm/h match)
+- [ ] Owner check on a phone, then merge to main (production)

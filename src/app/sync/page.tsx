@@ -1,0 +1,47 @@
+'use client';
+import { useEffect, useState } from 'react';
+import type { OutboxItem } from '@/lib/db';
+import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
+import { pendingPhotoCount } from '@/lib/photos';
+import { useSession } from '@/lib/session';
+
+const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', 'checklist.step': 'Checklist step', 'batch.load': 'Batch loaded', 'cycle.start': 'Cycle started',
+  'reading.add': 'Reading', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'machine.photos': 'Machine photos',
+  'person_session.open_offline': 'Sign-in (offline)' };
+const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+export default function SyncPage() {
+  const { syncNow, online } = useSession();
+  const [pending, setPending] = useState<OutboxItem[]>([]); const [conf, setConf] = useState<OutboxItem[]>([]);
+  const [photos, setPhotos] = useState(0); const [last, setLast] = useState<Date | null>(null); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const load = async () => { setPending(await pendingItems()); setConf(await conflictItems()); setPhotos(await pendingPhotoCount()); setLast((await counts()).lastSync); };
+    void load(); return subscribe(() => { void load(); });
+  }, []);
+  return (
+    <main className="mx-auto max-w-2xl space-y-4 p-4">
+      <h1 className="text-xl font-bold">Sync</h1>
+      <div className="rounded-2xl bg-white p-4 shadow-sm text-sm">
+        <p>{online ? 'Online' : 'Offline'} · last sync {last ? t(last.toISOString()) : 'never'}</p>
+        <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
+        <button disabled={busy || !online} onClick={async () => { setBusy(true); await syncNow(); setBusy(false); }}
+                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? 'Syncing…' : 'Sync now'}</button>
+      </div>
+      {conf.length > 0 && <section>
+        <h2 className="mb-2 font-bold text-red-700">Needs review ({conf.length})</h2>
+        <p className="mb-2 text-sm text-slate-600">The server refused these entries. They are kept here and on the server for the supervisor. Fix the cause (e.g. redo the step), then dismiss.</p>
+        <ul className="space-y-2">{conf.map((c) => (
+          <li key={c.client_id} className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm">
+            <div className="font-semibold">{KIND[c.kind] ?? c.kind} · {t(c.device_time)}</div>
+            <div className="text-red-800">{c.error}</div>
+            <button onClick={() => void dismissConflict(c.client_id)} className="mt-2 min-h-11 rounded-lg border border-red-300 bg-white px-3">Dismiss</button>
+          </li>))}</ul>
+      </section>}
+      {pending.length > 0 && <section>
+        <h2 className="mb-2 font-bold">Waiting to sync</h2>
+        <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{pending.map((p) => (
+          <li key={p.client_id} className="flex justify-between p-3"><span>{KIND[p.kind] ?? p.kind}</span><span className="text-slate-500">{t(p.device_time)}</span></li>))}</ul>
+      </section>}
+    </main>
+  );
+}

@@ -17,3 +17,12 @@
 - 2026-12-01 Migrations applied with scripts/db_apply.mjs through the Supabase Management API; tracked in `public._migrations`.
 - 2026-12-01 Hosting: Vercel project pearl-cvd (Node 22), auto-deploys from main; env vars set for production + preview (service key stored as sensitive).
 - 2026-12-01 Next.js pinned to 15.5.29 (15.5.4 blocked by Vercel for CVE-2025-66478).
+- 2026-12-01 Floor actions are queued on the phone and applied by sync_push → floor_* SQL functions that re-check every rule; the phone shows a local projection (src/lib/floor.ts) until sync.
+- 2026-12-01 Checklist/start/end sign-off = PIN checked on the phone against the cached hash (works offline); recorded as pin_verified. Another person (e.g. supervisor) may sign a checklist step.
+- 2026-12-01 Start cycle allowed from 'loaded' (cycle 1) or 'available' (next chocolate cycle), only after a completed checklist since the last cycle ended.
+- 2026-12-01 Late start: if entered >15 min after the start time, reason required (default "Entered late"); real entry time stored separately.
+- 2026-12-01 Grid: n = floor(holder/seed) square grid, cell inside the round holder if its centre is within holder/2; cell numbers = fill order 1..n; removing a cell renumbers.
+- 2026-12-01 Run no suggested as PEnn/MONnn-yy (nth run of that machine in the IST month); editable. Kodllin run nos were inconsistent.
+- 2026-12-01 Next chocolate cycle: start heights default to previous final heights (editable; Phase 4 facing will supply received heights).
+- 2026-12-01 Final chocolate: batch completed, molies freed, seeds/blocks marked consumed (PKT in Phase 4 creates the blocks).
+- 2026-12-01 Piece snapshot from Kodllin (Active→available, Scrap→scrapped) is provisional; Phase 6 import replaces states. Number sequences are re-set from the final Kodllin import before go-live.

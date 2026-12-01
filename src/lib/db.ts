@@ -13,13 +13,16 @@ export interface OutboxItem {
   created_at: number;
 }
 export interface KV { key: string; value: unknown }
+export interface PhotoItem { id: string; blob: Blob; path: string; status: 'pending' | 'uploaded'; created_at: number; taken_at: string }
 
 class PearlDB extends Dexie {
   outbox!: Table<OutboxItem, string>;
   kv!: Table<KV, string>;
+  photos!: Table<PhotoItem, string>;
   constructor(name = 'pearl-cvd') {
     super(name);
     this.version(1).stores({ outbox: 'client_id, status, created_at', kv: 'key' });
+    this.version(2).stores({ outbox: 'client_id, status, created_at', kv: 'key', photos: 'id, status, created_at' });
   }
 }
 let _db: PearlDB | null = null;

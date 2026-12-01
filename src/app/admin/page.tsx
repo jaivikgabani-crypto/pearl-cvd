@@ -7,7 +7,7 @@ interface Site { id: string; code: string; name: string; active: boolean }
 interface Area { id: string; site_id: string; name: string }
 interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean }
 interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null }
-interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null }
+interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area_id: string | null }
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
 const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
 const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-50';
@@ -25,7 +25,7 @@ export default function Admin() {
       sb.from('areas').select('id, site_id, name').order('sort_order'),
       sb.from('people').select('id, name, role, home_site_id, active').is('deleted_at', null).order('name'),
       sb.from('devices').select('id, label, site_id, kind, last_seen_at').order('label'),
-      sb.from('machines').select('id, code, site_id, capacity_kw').order('code'),
+      sb.from('machines').select('id, code, site_id, capacity_kw, area_id').order('code'),
     ]);
     setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
   }, []);
@@ -74,6 +74,11 @@ function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; peop
           <li key={p.id} className="flex items-center gap-3 p-3">
             <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
             <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
+              const nn = window.prompt('New name', p.name)?.trim(); if (!nn || nn === p.name) return;
+              const { error } = await supabase().from('people').update({ name: nn }).eq('id', p.id);
+              if (error) setMsg(error.message); else await done(`Renamed to ${nn}.`);
+            }}>Rename</button>
+            <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
               const { error } = await supabase().rpc('reset_person_pin', { p_person_id: p.id });
               if (error) setMsg(error.message); else await done(`PIN cleared for ${p.name}. They choose a new one next time.`);
             }}>Reset PIN</button>
@@ -108,9 +113,28 @@ function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: S
         <p className="text-xs text-slate-500">Code is suggested from the site&apos;s prefix (Sachin prefix still to be decided; can be changed per site).</p>
         <button disabled={!site || !code} className={btn}>Add machine</button>
       </form>
-      <p className="text-sm text-slate-600">{machines.length} machines: {sites.map((s) => `${siteName(s.id)} ${machines.filter((m) => m.site_id === s.id).length}`).join(' · ')}</p>
+      <p className="mb-2 text-sm text-slate-600">{machines.length} machines: {sites.map((s) => `${siteName(s.id)} ${machines.filter((m) => m.site_id === s.id).length}`).join(' · ')}</p>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {[...machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((m) => <MachineRow key={m.id} m={m} areas={areas.filter((a) => a.site_id === m.site_id)} done={done} setMsg={setMsg} />)}
+      </ul>
     </>
   );
+}
+
+function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; done: Done; setMsg: (m: string) => void }) {
+  const [kw, setKw] = useState(m.capacity_kw == null ? '' : String(m.capacity_kw)); const [area, setArea] = useState(m.area_id ?? '');
+  const dirty = kw !== (m.capacity_kw == null ? '' : String(m.capacity_kw)) || area !== (m.area_id ?? '');
+  return (
+    <li className="flex items-center gap-2 p-2">
+      <span className="w-14 font-semibold">{m.code}</span>
+      <input className="h-11 w-20 rounded-lg border border-slate-300 px-2" inputMode="decimal" placeholder="kW" value={kw} onChange={(e) => setKw(e.target.value)} aria-label={`${m.code} kW`} />
+      <select className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-2" value={area} onChange={(e) => setArea(e.target.value)} aria-label={`${m.code} area`}>
+        <option value="">No area</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      <button disabled={!dirty} className="h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-30" onClick={async () => {
+        const { error } = await supabase().from('machines').update({ capacity_kw: kw === '' ? null : Number(kw), area_id: area || null }).eq('id', m.id);
+        if (error) setMsg(error.message); else await done(`${m.code} saved.`);
+      }}>Save</button>
+    </li>);
 }
 
 function Devices({ sites, devices, siteName, done, setMsg }: { sites: Site[]; devices: Device[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {

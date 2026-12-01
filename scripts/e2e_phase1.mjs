@@ -34,7 +34,7 @@ try {
   await page.getByRole('button', { name: /E2E Admin/ }).click(); await pin('1234');
   await page.getByText('Machines', { exact: false }).first().waitFor();
   await page.getByText('PE30', { exact: true }).waitFor();
-  const tiles = await page.locator('main .grid > div').count();
+  const tiles = await page.locator('main .grid > a').count();
   check('admin sees 30 machines after PIN', tiles === 30, `tiles=${tiles}`);
   await page.screenshot({ path: 'scripts/.shots/2-board.png' });
 
