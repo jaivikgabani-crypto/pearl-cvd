@@ -26,3 +26,10 @@
 - 2026-12-01 Next chocolate cycle: start heights default to previous final heights (editable; Phase 4 facing will supply received heights).
 - 2026-12-01 Final chocolate: batch completed, molies freed, seeds/blocks marked consumed (PKT in Phase 4 creates the blocks).
 - 2026-12-01 Piece snapshot from Kodllin (Active→available, Scrap→scrapped) is provisional; Phase 6 import replaces states. Number sequences are re-set from the final Kodllin import before go-live.
+- 2026-12-01 Purchases are office work and need internet (numbers/barcodes must be final for labels); floor actions stay offline-first.
+- 2026-12-01 Seed number format kept from Kodllin: DDMMYY/<size band>/SC01/PS<purchase no>_<k>; purchase no PUR/DDMMYY/nnnn continues at 276.
+- 2026-12-01 Moly numbers: <moly type code>/nnnn, counter per type continuing from Kodllin's highest.
+- 2026-12-01 Genealogy ledger (piece_events) is filled by triggers, so every code path records history; functions name events precisely via app.event_type (laser, Phase 4).
+- 2026-12-01 Only available pieces can be scrapped; reason + supervisor/admin required; undo allowed and recorded.
+- 2026-12-01 Labels: Code128, 50×25 mm thermal default; JsBarcode bundled (works offline).
+- 2026-12-01 Commits use a neutral author (pearl-cvd@users.noreply.github.com).

@@ -124,6 +124,11 @@ begin
   then passed := passed + 1;
   else failed := failed || format('T13 %s hours=%s net=%s rate=%s max=%s min=%s mkb=%s state=%s', r, c.run_hours, c.net_height, c.avg_growth_rate, c.max_growth_rate, c.min_growth_rate, c.mkb_pct, ms.state); end if;
 
+  -- T13b genealogy ledger: seed 'loaded' into this batch; chocolate 'grown' from this cycle
+  if exists (select 1 from piece_events where piece_id = s1.id and event_type = 'loaded' and batch_id = bat and person_id = op)
+     and exists (select 1 from piece_events e join chocolates ch on ch.id = e.piece_id where ch.batch_id = bat and e.event_type = 'grown' and e.cycle_id = cyc)
+  then passed := passed + 1; else failed := failed || 'T13b ledger events missing'; end if;
+
   -- T14 next cycle (chocolate input) needs a new cleaning checklist first
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
          'payload', jsonb_build_object('cycle_id', cyc2, 'machine_id', mach, 'start_at', now(), 'photos', '[{"id":"00000000-0000-4000-8000-000000000002","path":"x"}]'::jsonb))))->0;
@@ -144,6 +149,7 @@ begin
   if c.cycle_no = 2 and c.input_type = 'chocolate' and c.input_chocolate_id is not null and c.late_start_reason is null
      and (select avg(start_height) from cycle_cell_heights where cycle_id = cyc2) = 2.6
      and (select status from chocolates where id = c.input_chocolate_id) = 'in_machine'
+     and exists (select 1 from piece_events where piece_id = c.input_chocolate_id and event_type = 'loaded')
   then passed := passed + 1; else failed := failed || ('T15 ' || r::text); end if;
 
   -- T16 state log recorded every change with the person

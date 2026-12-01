@@ -1,0 +1,159 @@
+'use client';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
+import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
+import { openLabels } from '@/lib/labels';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+interface SeedRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string }
+interface Band { id: string; label: string; length: number; width: number; thickness_min: number | null; thickness_max: number | null }
+const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
+const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
+const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
+export default function Purchase() {
+  const { person, boot, online } = useSession(); const router = useRouter();
+  const [kind, setKind] = useState<'seed' | 'moly' | 'consumable'>('seed');
+  const [date, setDate] = useState(today()); const [party, setParty] = useState(''); const [price, setPrice] = useState(''); const [notes, setNotes] = useState('');
+  const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
+    molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] } | null>(null);
+  const [site, setSite] = useState(''); const [family, setFamily] = useState('10/10');
+  const [rows, setRows] = useState<SeedRow[]>([]); const [paste, setPaste] = useState('');
+  const [molyType, setMolyType] = useState(''); const [molyQ, setMolyQ] = useState(''); const [qty, setQty] = useState('1');
+  const [lines, setLines] = useState([{ item: '', qty: '', unit: '', rate: '' }]);
+  const [result, setResult] = useState<{ purchase_no: string; items: { no: string; barcode?: string; weight?: number }[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!online) return;
+    (async () => {
+      const sb = supabase();
+      const [b, c, s, p, m, si] = await Promise.all([
+        sb.from('size_bands').select('id, label, length, width, thickness_min, thickness_max').eq('active', true).order('label'),
+        sb.from('colors').select('id, code').order('sort_order'), sb.from('stress_types').select('id, code').order('sort_order'),
+        sb.from('parties').select('id, name').eq('kind', 'supplier').eq('active', true).order('name'),
+        sb.from('moly_types').select('id, code').eq('active', true).order('code'), sb.from('sites').select('id, name').eq('active', true).order('code')]);
+      setMasters({ bands: (b.data ?? []) as Band[], colors: c.data ?? [], stress: s.data ?? [], parties: p.data ?? [], molyTypes: m.data ?? [], sites: si.data ?? [] });
+      setSite(boot?.site.id ?? si.data?.[0]?.id ?? ''); setParty(p.data?.[0]?.id ?? '');
+    })();
+  }, [online, boot?.site.id]);
+
+  const blank = useMemo<SeedRow>(() => ({ size_band_id: '', color_id: masters?.colors.find((c) => c.code === 'WHITE')?.id ?? '',
+    stress_id: masters?.stress.find((s) => s.code === 'T2')?.id ?? '', weight: '', length: '', width: '', height: '', lot_no: '' }), [masters]);
+  useEffect(() => { if (masters && !rows.length) setRows([blank]); }, [masters, blank, rows.length]);
+
+  if (!online) return <p className="p-6">Purchases need internet (numbers and barcodes are given by the server).</p>;
+  if (!person || !['admin', 'supervisor'].includes(person.role)) return <p className="p-6">Only a supervisor or admin can enter purchases.</p>;
+  if (!masters) return <p className="p-6 text-slate-500">Loading…</p>;
+
+  const fam = family.split('/').map(Number);
+  const sbands: SizeBand[] = masters.bands.map((b) => ({ label: b.label, length: Number(b.length), width: Number(b.width), thicknessMin: b.thickness_min == null ? null : Number(b.thickness_min), thicknessMax: b.thickness_max == null ? null : Number(b.thickness_max) }));
+  const bandFor = (h: string) => { const sbd = h ? sizeBandForHeight(Number(h), sbands, { length: fam[0], width: fam[1] }) : undefined; return masters.bands.find((b) => b.label === sbd?.label)?.id ?? ''; };
+  const setRow = (i: number, k: keyof SeedRow, v: string) => setRows((rs) => rs.map((r, j) => {
+    if (j !== i) return r;
+    const n = { ...r, [k]: k === 'lot_no' || k.endsWith('_id') ? v : v.replace(',', '.').replace(/[^0-9.]/g, '') };
+    if (k === 'height' && (!r.size_band_id || r.size_band_id === bandFor(r.height))) n.size_band_id = bandFor(n.height);   // band follows height unless changed by hand
+    return n;
+  }));
+  const applyPaste = () => {
+    const parsed = paste.trim().split(/\r?\n/).map((l) => l.split(/\t|;|,(?=\s*\d)/).map((x) => x.trim())).filter((c) => c[0]);
+    const add = parsed.map((c) => ({ ...blank, weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '', size_band_id: bandFor(c[3] ?? ''), lot_no: c[4] ?? '' }));
+    setRows((rs) => [...rs.filter((r) => r.weight), ...add]); setPaste('');
+  };
+  const totalW = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0);
+
+  const submit = async () => {
+    setErr(null); setBusy(true);
+    const p: Record<string, unknown> = { kind, site_id: site, purchase_date: date, party_id: party || null, price_ct: price ? Number(price) : null, notes: notes.trim() || null };
+    if (kind === 'seed') {
+      const good = rows.filter((r) => r.weight);
+      const bad = good.findIndex((r) => !r.size_band_id);
+      if (!good.length) { setBusy(false); return setErr('Enter at least one seed.'); }
+      if (bad >= 0) { setBusy(false); return setErr(`Row ${bad + 1}: choose the size band.`); }
+      p.seeds = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
+    } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
+    else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
+    const { data, error } = await supabase().rpc('create_purchase', { p });
+    setBusy(false);
+    if (error) return setErr(error.message.replace(/_/g, ' '));
+    setResult(data as typeof result);
+  };
+
+  if (result) return (
+    <main className="mx-auto max-w-2xl space-y-3 p-4">
+      <h1 className="text-xl font-bold">Saved {result.purchase_no}</h1>
+      <p className="text-sm text-slate-600">{result.items.length} item(s) numbered.</p>
+      <ul className="max-h-[50dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
+        {result.items.map((it) => <li key={it.no} className="flex justify-between p-2"><span className="break-all font-semibold">{it.no}</span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
+      {kind === 'seed' && <button onClick={() => openLabels(result.items.map((i) => ({ no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct` })), router)}
+        className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
+      <button onClick={() => { setResult(null); setRows([blank]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
+    </main>);
+
+  return (
+    <main className="mx-auto max-w-4xl space-y-4 p-4">
+      <h1 className="text-xl font-bold">New purchase</h1>
+      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-4">
+        <label className="text-sm font-medium">Type<select className={`${input} mt-1`} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
+          <option value="seed">Seeds</option><option value="moly">Molies</option><option value="consumable">Consumables</option></select></label>
+        <label className="text-sm font-medium">Date<input type="date" className={`${input} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} /></label>
+        <label className="text-sm font-medium">Supplier<select className={`${input} mt-1`} value={party} onChange={(e) => setParty(e.target.value)}>
+          <option value="">—</option>{masters.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="text-sm font-medium">Site<select className={`${input} mt-1`} value={site} onChange={(e) => setSite(e.target.value)}>{masters.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+        {kind === 'seed' && <label className="text-sm font-medium">Price per ct<input className={`${input} mt-1`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
+        <label className="col-span-2 text-sm font-medium sm:col-span-3">Notes<input className={`${input} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      </section>
+
+      {kind === 'seed' && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto font-bold">Seeds ({rows.filter((r) => r.weight).length} · {totalW.toFixed(3)} ct)</h2>
+          <label className="text-sm">Size family <select className="h-11 rounded-lg border border-slate-300 px-2" value={family} onChange={(e) => setFamily(e.target.value)}>
+            {['10/10', '15/15', '20/20'].map((f) => <option key={f}>{f}</option>)}</select></label>
+        </div>
+        <p className="mb-2 text-xs text-slate-500">Size band is picked from the height (e.g. 1.46 → {family}/1.21-2.00); change it if needed. Default color WHITE, stress T2.</p>
+        <div className="space-y-2">
+          {rows.map((r, i) => (
+            <div key={i} className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-100 p-2 sm:grid-cols-9">
+              <span className="col-span-4 text-xs font-semibold text-slate-500 sm:col-span-1 sm:self-center">#{i + 1}</span>
+              <input className={cellIn} inputMode="decimal" placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
+              <input className={cellIn} inputMode="decimal" placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
+              <input className={cellIn} inputMode="decimal" placeholder="W" aria-label={`Row ${i + 1} width`} value={r.width} onChange={(e) => setRow(i, 'width', e.target.value)} />
+              <input className={cellIn} inputMode="decimal" placeholder="H" aria-label={`Row ${i + 1} height`} value={r.height} onChange={(e) => setRow(i, 'height', e.target.value)} />
+              <select className={`${cellIn} col-span-2 sm:col-span-1`} aria-label={`Row ${i + 1} size band`} value={r.size_band_id} onChange={(e) => setRow(i, 'size_band_id', e.target.value)}>
+                <option value="">size…</option>{masters.bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
+              <select className={cellIn} aria-label={`Row ${i + 1} color`} value={r.color_id} onChange={(e) => setRow(i, 'color_id', e.target.value)}>{masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
+              <select className={cellIn} aria-label={`Row ${i + 1} stress`} value={r.stress_id} onChange={(e) => setRow(i, 'stress_id', e.target.value)}>{masters.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
+              <button className="h-11 rounded-lg text-red-600" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>
+            </div>))}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setRows((rs) => [...rs, { ...blank, size_band_id: rs.at(-1)?.size_band_id ?? '', color_id: rs.at(-1)?.color_id ?? blank.color_id, stress_id: rs.at(-1)?.stress_id ?? blank.stress_id }])}>+ Add row</button>
+        </div>
+        <details className="mt-3"><summary className="min-h-10 cursor-pointer text-sm font-medium">Paste from Excel (weight, L, W, H, lot)</summary>
+          <textarea className="mt-1 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'1.33\t11.05\t9.53\t1.46\n1.20\t10.90\t9.40\t1.40'} />
+          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>
+      </section>}
+
+      {kind === 'moly' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+        <input className={input} placeholder="Search moly type (e.g. F/80)" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
+        <select className={input} size={6} value={molyType} onChange={(e) => setMolyType(e.target.value)} aria-label="Moly type">
+          {masters.molyTypes.filter((m) => m.code.toLowerCase().includes(molyQ.toLowerCase())).map((m) => <option key={m.id} value={m.id}>{m.code}</option>)}</select>
+        <label className="block text-sm font-medium">Quantity<input className={`${input} mt-1`} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></label>
+      </section>}
+
+      {kind === 'consumable' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
+        {lines.map((l, i) => <div key={i} className="grid grid-cols-4 gap-2">
+          <input className={`${cellIn} col-span-4 sm:col-span-1`} placeholder="Item" value={l.item} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, item: e.target.value } : x))} />
+          <input className={cellIn} inputMode="decimal" placeholder="Qty" value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+          <input className={cellIn} placeholder="Unit" value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} />
+          <input className={cellIn} inputMode="decimal" placeholder="Rate" value={l.rate} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, rate: e.target.value } : x))} />
+        </div>)}
+        <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setLines((ls) => [...ls, { item: '', qty: '', unit: '', rate: '' }])}>+ Add line</button>
+      </section>}
+
+      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+      <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save purchase'}</button>
+    </main>
+  );
+}

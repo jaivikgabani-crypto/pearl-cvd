@@ -1,0 +1,106 @@
+'use client';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import { openLabels } from '@/lib/labels';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
+const EV: Record<string, string> = { purchased: 'Purchased', imported: 'From Kodllin', created: 'Created', grown: 'Grown (chocolate made)', loaded: 'Loaded into batch',
+  grown_into_chocolate: 'Grown into chocolate', consumed: 'Consumed', completed: 'Completed', scrapped: 'Scrapped', unscrapped: 'Scrap undone',
+  measured: 'Re-measured', status_changed: 'Status changed', issued: 'Issued', received: 'Received', faced: 'Faced', cut: 'Cut', seed_removed: 'Seed removed', polished: 'Polished' };
+const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.length ?? '—'} × ${p.width ?? '—'} × ${p.height ?? '—'} mm`;
+const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
+
+function PieceInner() {
+  const q = useSearchParams().get('q') ?? ''; const router = useRouter();
+  const { person, online } = useSession();
+  const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const { data: d, error } = await supabase().rpc('piece_history', { p_query: q });
+    if (error) { setMsg(error.message); setData(null); return; }
+    setData(d);
+    const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
+    if (paths.length) {
+      const { data: signed } = await supabase().storage.from('photos').createSignedUrls(paths, 3600);
+      setUrls(Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path!, s.signedUrl])));
+    }
+  }, [q]);
+  useEffect(() => { if (online) void load(); }, [load, online]);
+
+  if (!online) return <p className="p-6">Piece history needs internet.</p>;
+  if (data === undefined) return <p className="p-6 text-slate-500">Looking up {q}…</p>;
+  if (data === null) return <div className="p-6"><p className="mb-3">Nothing found for <b>{q}</b>.</p><Link href="/scan" className="underline">Scan again</Link></div>;
+  const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
+  const canScrap = person && ['admin', 'supervisor'].includes(person.role) && data.type !== 'chocolate';
+  return (
+    <main className="mx-auto max-w-2xl space-y-4 p-4">
+      <div>
+        <span className={`mr-2 rounded px-2 py-0.5 text-xs font-bold uppercase text-white ${data.type === 'seed' ? 'bg-sky-600' : data.type === 'block' ? 'bg-violet-600' : 'bg-amber-700'}`}>{data.type}</span>
+        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold">{p.status}</span>
+        <h1 className="mt-1 break-all text-xl font-bold">{no}</h1>
+        <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
+      </div>
+
+      <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm">
+        {p.purchase && <div>Purchase: <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
+        {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine}</div>}
+        {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
+        {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
+        {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}>{p.chocolate.no}</Link></div>}
+        {p.grow_count != null && data.type !== 'chocolate' && <div>Grown {p.grow_count} time{p.grow_count === 1 ? '' : 's'}</div>}
+        {p.scrap_reason && <div className="text-red-700">Scrap reason: {p.scrap_reason}</div>}
+        {(data.children ?? []).length > 0 && <div>{data.type === 'seed' ? 'Blocks grown on it' : 'Child pieces'}: {data.children.map((c: any) => (
+          <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline">{c.no}</Link>))}</div>}
+        <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct` }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
+      </section>
+
+      {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-bold">Batches</h2>
+        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}>{b.batch_no} · cell {b.cell_no} · {b.machine} · {b.status}</li>)}</ul>
+      </section>}
+
+      {(data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-bold">Cycles</h2>
+        <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (
+          <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {c.run_no ?? ''} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
+      </section>}
+
+      {(data.photos ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-bold">Photos</h2>
+        <div className="grid grid-cols-3 gap-2">{data.photos.map((ph: any) => urls[ph.path] && (
+          <a key={ph.path} href={urls[ph.path]} target="_blank" rel="noreferrer" className="block">
+            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
+            <img src={urls[ph.path]} alt={ph.kind} className="aspect-square w-full rounded-lg object-cover" /><span className="text-xs">{ph.kind}</span></a>))}</div>
+      </section>}
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-bold">History</h2>
+        <ol className="relative space-y-3 border-l-2 border-slate-200 pl-4">
+          {data.events.map((e: any) => (
+            <li key={e.id} className="text-sm">
+              <span className="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-slate-400" />
+              <div className="font-semibold">{EV[e.event_type] ?? e.event_type}<span className="ml-2 font-normal text-slate-500">{t(e.at)}</span></div>
+              <div className="text-slate-600">{e.weight != null ? `${Number(e.weight)} ct` : ''}{e.height != null ? ` · h ${e.height}` : ''}{e.to_status ? ` · ${e.to_status}` : ''}{e.note ? ` · ${e.note}` : ''}</div>
+            </li>))}
+        </ol>
+      </section>
+
+      {canScrap && <section className="rounded-2xl border border-red-200 bg-red-50 p-4">
+        {p.status === 'scrapped'
+          ? <button className="h-12 w-full rounded-xl border border-emerald-600 bg-white font-semibold text-emerald-700" onClick={async () => {
+              const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: null, p_undo: true });
+              if (!error) await load(); setMsg(error ? error.message : 'Scrap undone.'); }}>Undo scrap</button>
+          : <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Scrap reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <button disabled={!reason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40" onClick={async () => {
+                const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: reason.trim() });
+                if (!error) { setReason(''); await load(); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); }}>Scrap</button></div>}
+      </section>}
+      {msg && <p className="text-sm font-medium" role="status">{msg}</p>}
+    </main>
+  );
+}
+export default function PiecePage() { return <Suspense fallback={<p className="p-6">Loading…</p>}><PieceInner /></Suspense>; }
