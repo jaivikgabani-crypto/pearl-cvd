@@ -38,6 +38,16 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
+  // reading tiles + number pad (owner UI 01-12-2026)
+  // "Next" opens the following value's pad by itself, so type into an open pad if it is already the right one
+  const enterValue = async (label, value) => {
+    const pad = page.getByRole('dialog', { name: `${label} keypad` });
+    if (!(await pad.isVisible())) { await closePad(); await page.getByRole('button', { name: new RegExp(`^${label} `) }).click(); }
+    for (const c of value) await page.getByRole('button', { name: `key ${c}`, exact: true }).click();
+    await page.getByRole('button', { name: /^(Next: .*|Done ✓)$/ }).click(); };
+  const closePad = async () => { if (await page.getByRole('dialog').isVisible()) { await page.mouse.click(20, 120); await page.getByRole('dialog').waitFor({ state: 'hidden' }); } };
+  const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
+    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
   const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click();
     await page.getByRole('link', { name: 'Help' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(300); };   // signed in (nav shown)
   const syncWait = async () => {
@@ -56,25 +66,31 @@ try {
   // 1. readings round starts at the machine with no reading (TST04 is most overdue among the test machines... the real floor may have others)
   await page.getByText('Readings round').waitFor();
   await page.goto('http://localhost:3000/machine?code=TST04&do=reading');
-  await page.getByText(/^Reading$/).waitFor();
+  await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
   check('one tap on a running machine opens the reading screen', true);
-  check('reading screen has an End cycle button', await page.getByRole('button', { name: 'End cycle' }).isVisible());
-  await page.getByRole('textbox', { name: /^Power/ }).fill('5.4'); await page.getByRole('textbox', { name: /^Pressure/ }).fill('185');
+  check('reading screen shows only the 6 values that change (Pcs temp, Power, Pressure, Plenum, RP, H2)', (await page.locator('main .grid > button').count()) === 6);
+  check('reading screen has an End cycle link', await page.getByRole('button', { name: 'End this cycle →' }).isVisible());
+  await enterValue('Power', '5.4'); await enterValue('Pressure', '185');
+  check('changed tiles show the change against the last value', await page.getByRole('button', { name: /^Power 5\.4/ }).isVisible());
+  await closePad(); await page.getByText(/Photo inside machine/).click();
   await page.locator('input[type=file]').setInputFiles(jpeg); await page.getByAltText('Photos inside the machine').waitFor();
   await page.screenshot({ path: 'scripts/.shots/ux-1-reading.png', fullPage: true });
+  await closePad();
   const nextBtn = page.getByRole('button', { name: /^Save & next:/ });
   const nextLabel = await nextBtn.textContent();
   await nextBtn.click();
   await page.waitForURL(/do=reading/); await page.waitForTimeout(500);
   const url = page.url(); const nextCode = url.match(/code=([A-Z0-9]+)/)?.[1];
   check('"Save & next" opens the next running machine\'s reading', nextCode && nextCode !== 'TST04' && nextLabel.includes(nextCode), `${nextLabel} → ${nextCode}`);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByText(/^Reading$/).waitFor();
-  check('values pre-filled from the last reading (power 5)', (await page.getByRole('textbox', { name: /^Power/ }).inputValue()) === '5');
-  await page.getByRole('button', { name: 'End cycle' }).click();
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
+  check('values carried over from the last reading (power 5)', await page.getByRole('button', { name: 'Power 5', exact: true }).isVisible());
+  await page.getByRole('button', { name: 'End this cycle →' }).click();
   await page.getByText(/^End cycle 1/).waitFor();
   check('End cycle opens from the reading screen', true);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByText(/^Reading$/).waitFor();
-  await page.getByRole('button', { name: 'Save reading' }).click(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
+  await saveOnly();
+  check('saving with nothing changed shows a warning first', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
+  await page.getByRole('button', { name: 'Save anyway' }).click(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
   await syncWait();
   const rd = (await sql(`select (select count(*) from readings r join machines m on m.id = r.machine_id where m.code in ('TST03','TST04') and r.taken_at > '${t0}') n,
       (select count(*) from photos where entity_type = 'reading' and entity_id in (select r.id from readings r join machines m on m.id = r.machine_id where m.code = 'TST04')) ph,

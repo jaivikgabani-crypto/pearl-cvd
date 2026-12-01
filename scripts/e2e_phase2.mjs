@@ -32,6 +32,16 @@ try {
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
+  // reading tiles + number pad (owner UI 01-12-2026)
+  // "Next" opens the following value's pad by itself, so type into an open pad if it is already the right one
+  const enterValue = async (label, value) => {
+    const pad = page.getByRole('dialog', { name: `${label} keypad` });
+    if (!(await pad.isVisible())) { await closePad(); await page.getByRole('button', { name: new RegExp(`^${label} `) }).click(); }
+    for (const c of value) await page.getByRole('button', { name: `key ${c}`, exact: true }).click();
+    await page.getByRole('button', { name: /^(Next: .*|Done ✓)$/ }).click(); };
+  const closePad = async () => { if (await page.getByRole('dialog').isVisible()) { await page.mouse.click(20, 120); await page.getByRole('dialog').waitFor({ state: 'hidden' }); } };
+  const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
+    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
   const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
 
   // ── online: sign in, cache the floor + piece list ──
@@ -89,8 +99,8 @@ try {
 
   // 4. Reading
   await page.getByRole('button', { name: /Add reading/ }).click();
-  await page.getByRole('textbox', { name: /^Power/ }).fill('5.2'); await page.getByRole('textbox', { name: /^Pressure/ }).fill('180');
-  await page.getByRole('button', { name: 'Save reading' }).click();
+  await enterValue('Power', '5.2'); await enterValue('Pressure', '180');
+  await saveOnly();
   await page.getByText(/Last reading/).waitFor(); await page.getByText(/^\d+ min ago$|^0 min ago$/).first().waitFor();
 
   // board tile shows Running offline
@@ -102,8 +112,8 @@ try {
   await page.getByRole('link', { name: /TST01/ }).click();
 
   // 5. End cycle: heights 2.5/2.7/2.6 → 7.64 µm/h live, chocolate, result photo, PIN
-  await page.getByRole('button', { name: /End cycle/ }).click();
-  await page.getByRole('button', { name: 'Duration Completed' }).click();
+  await page.getByRole('button', { name: 'End this cycle →' }).click();   // a running machine opens on the reading screen
+  await page.getByLabel('End reason').selectOption({ label: 'Duration Completed' });
   const ends = await page.locator('input[inputmode=decimal]').all();
   const startTexts = await page.getByText(/· start /).allTextContents();
   // set start heights are the seeds' heights; to hit the fixture we type final = start + 1.6 average

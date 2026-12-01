@@ -14,7 +14,7 @@ const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3
 export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const { person } = useSession();
   const cells = m.batch?.cells ?? [];
-  const [reasonId, setReasonId] = useState(''); const [rq, setRq] = useState('');
+  const [reasonId, setReasonId] = useState('');
   const [end, setEnd] = useState(toLocalInput(new Date())); const [remark, setRemark] = useState('');
   const [finals, setFinals] = useState<Record<string, string>>({});
   const [ch, setCh] = useState({ weight: '', length: '', width: '', height: '' });
@@ -23,8 +23,9 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   const [isFinal, setIsFinal] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const refs = useRef<(HTMLInputElement | null)[]>([]);
-  const reasons = useMemo(() => [...floor.reasons].sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name))
-    .filter((r) => !rq || r.name.toLowerCase().includes(rq.toLowerCase()) || (r.code ?? '').toLowerCase() === rq.toLowerCase()), [floor.reasons, rq]);
+  // dropdown: most-used reasons first, then all A–Z
+  const allReasons = useMemo(() => [...floor.reasons].sort((a, b) => a.name.localeCompare(b.name)), [floor.reasons]);
+  const topReasons = useMemo(() => [...floor.reasons].filter((r) => r.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 6), [floor.reasons]);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
   const endDate = fromLocalInput(end);
@@ -49,12 +50,13 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
     <div className="space-y-4">
       <h2 className="text-lg font-bold">End cycle {m.cycle.cycle_no} · {m.batch.batch_no ?? 'new batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div className="text-sm font-medium">End reason</div>
-        <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Search reason" value={rq} onChange={(e) => setRq(e.target.value)} />
-        <div className="flex max-h-44 flex-wrap gap-2 overflow-y-auto">
-          {reasons.slice(0, 24).map((r) => (
-            <button key={r.id} onClick={() => setReasonId(r.id)} className={`min-h-11 rounded-full border px-3 text-sm ${reasonId === r.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>{r.name}</button>))}
-        </div>
+        <label className="block text-sm font-medium">End reason
+          <select className={input} value={reasonId} onChange={(e) => setReasonId(e.target.value)} aria-label="End reason">
+            <option value="">Choose the reason…</option>
+            {topReasons.length > 0 && <optgroup label="Most used">{topReasons.map((r) => <option key={`t${r.id}`} value={r.id}>{r.name}</option>)}</optgroup>}
+            <optgroup label="All reasons">{allReasons.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
+          </select>
+        </label>
         <label className="block text-sm font-medium">End time<input type="datetime-local" className={input} value={end} onChange={(e) => setEnd(e.target.value)} /></label>
       </section>
 
