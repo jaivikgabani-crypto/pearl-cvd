@@ -1,0 +1,645 @@
+{
+ "origin": "https://pearl.kodllin.com",
+ "perPage": 1000,
+ "concurrency": 4,
+ "delayMs": 50,
+ "photoBases": [
+  "https://pearl.kodllin.com/apis/storage/app/seed_img/",
+  "https://pearl.kodllin.com/apis/storage/app/public/"
+ ],
+ "expect": {
+  "machine": 30,
+  "growing-batchs": 334,
+  "chocolate": 526,
+  "block": 3463,
+  "seeds": 3644,
+  "moly": 217,
+  "purchase-seed": 182,
+  "get-pre-process-data": 1255,
+  "get-checklist-data": 545,
+  "chiller": 1314,
+  "hydrogen_generator": 544,
+  "gas": 507,
+  "get-machine-images": 99,
+  "cylinder-history": 22,
+  "employee": 11,
+  "issue_trans": 1546,
+  "process-receive": 2871,
+  "reason": 41,
+  "growing-batch-details": 334,
+  "chocolate-details": 526,
+  "seed-transactions": 3644,
+  "block-transactions": 3463,
+  "chocolate-transactions": 526,
+  "chocolate-seeds": 526
+ },
+ "_safety": "Only GET lists and read-only detail POSTs (growing-batch-details, chocolate-details, report/*) checked in Kodllin's code. All change-*, delete*, add*, create*, update*, approve/cancel/withdraw endpoints are excluded.",
+ "endpoints": [
+  {
+   "name": "user_details",
+   "method": "GET",
+   "path": "/apis/api/user_details",
+   "query": {},
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "machine",
+   "method": "GET",
+   "path": "/apis/api/machine",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "machine-status-list",
+   "method": "GET",
+   "path": "/apis/api/machine-status-list",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "growing-batchs",
+   "method": "GET",
+   "path": "/apis/api/growing-batchs",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "completed_batch",
+   "method": "GET",
+   "path": "/apis/api/completed_batch",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "chocolate",
+   "method": "GET",
+   "path": "/apis/api/chocolate",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "block",
+   "method": "GET",
+   "path": "/apis/api/block",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "seeds",
+   "method": "GET",
+   "path": "/apis/api/seeds",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "seed-stock",
+   "method": "GET",
+   "path": "/apis/api/seed-stock",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "moly",
+   "method": "GET",
+   "path": "/apis/api/moly",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "moly-stock",
+   "method": "GET",
+   "path": "/apis/api/moly-stock",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "moly-type",
+   "method": "GET",
+   "path": "/apis/api/moly-type",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "seed-size",
+   "method": "GET",
+   "path": "/apis/api/seed-size",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "purchase-seed",
+   "method": "GET",
+   "path": "/apis/api/purchase-seed",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-all-purchase-seed-list",
+   "method": "GET",
+   "path": "/apis/api/get-all-purchase-seed-list",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "purchase-order",
+   "method": "GET",
+   "path": "/apis/api/purchase-order",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "issue_trans",
+   "method": "GET",
+   "path": "/apis/api/issue_trans",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "process-receive",
+   "method": "GET",
+   "path": "/apis/api/process-receive",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-pre-process-data",
+   "method": "GET",
+   "path": "/apis/api/get-pre-process-data",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-checklist-data",
+   "method": "GET",
+   "path": "/apis/api/get-checklist-data",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "checklist",
+   "method": "GET",
+   "path": "/apis/api/checklist",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-all-checklist",
+   "method": "GET",
+   "path": "/apis/api/get-all-checklist",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-machine-images",
+   "method": "GET",
+   "path": "/apis/api/get-machine-images",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "machine-data",
+   "method": "GET",
+   "path": "/apis/api/machine-data",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "get-all-process",
+   "method": "GET",
+   "path": "/apis/api/get-all-process",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "reason",
+   "method": "GET",
+   "path": "/apis/api/reason",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "rough-type",
+   "method": "GET",
+   "path": "/apis/api/rough-type",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "stress-type",
+   "method": "GET",
+   "path": "/apis/api/stress-type",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "department",
+   "method": "GET",
+   "path": "/apis/api/department",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "shift",
+   "method": "GET",
+   "path": "/apis/api/shift",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "consumable",
+   "method": "GET",
+   "path": "/apis/api/consumable",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "cylinder-history",
+   "method": "GET",
+   "path": "/apis/api/cylinder-history",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "cylinder-type",
+   "method": "GET",
+   "path": "/apis/api/cylinder-type",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "chiller",
+   "method": "GET",
+   "path": "/apis/api/chiller",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "chiller-data",
+   "method": "GET",
+   "path": "/apis/api/chiller-data",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "hydrogen_generator",
+   "method": "GET",
+   "path": "/apis/api/hydrogen_generator",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "gas",
+   "method": "GET",
+   "path": "/apis/api/gas",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "ro_water",
+   "method": "GET",
+   "path": "/apis/api/ro_water",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "tank",
+   "method": "GET",
+   "path": "/apis/api/tank",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "employee",
+   "method": "GET",
+   "path": "/apis/api/employee",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "list_account_employe",
+   "method": "GET",
+   "path": "/apis/api/list_account_employe",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "list_account_operator",
+   "method": "GET",
+   "path": "/apis/api/list_account_operator",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "list_account_supplier",
+   "method": "GET",
+   "path": "/apis/api/list_account_supplier",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "list_manager_type",
+   "method": "GET",
+   "path": "/apis/api/list_manager_type",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "operator_by_process",
+   "method": "GET",
+   "path": "/apis/api/operator_by_process",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "branch",
+   "method": "GET",
+   "path": "/apis/api/branch",
+   "query": {},
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "mec-li",
+   "method": "GET",
+   "path": "/apis/api/mec-li",
+   "query": {
+    "branch_id": "15"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "growing-batch-details",
+   "method": "POST",
+   "path": "/apis/api/growing-batch-details",
+   "query": {},
+   "body": {
+    "id": "{id}"
+   },
+   "type": "detail",
+   "idsFrom": "growing-batchs",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "chocolate-details",
+   "method": "POST",
+   "path": "/apis/api/chocolate-details",
+   "query": {},
+   "body": {
+    "id": "{id}"
+   },
+   "type": "detail",
+   "idsFrom": "chocolate",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "chocolate-seeds",
+   "method": "GET",
+   "path": "/apis/api/get-chocolate-seeds/{id}",
+   "query": {},
+   "type": "detail",
+   "idsFrom": "chocolate",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "seed-transactions",
+   "method": "GET",
+   "path": "/apis/api/get-seed-transaction",
+   "query": {
+    "seed_id": "{id}",
+    "page": "1",
+    "limit": "1000"
+   },
+   "type": "detail",
+   "idsFrom": "seeds",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "block-transactions",
+   "method": "GET",
+   "path": "/apis/api/get-block-transaction",
+   "query": {
+    "seed_id": "{id}",
+    "page": "1",
+    "limit": "1000"
+   },
+   "type": "detail",
+   "idsFrom": "block",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "chocolate-transactions",
+   "method": "GET",
+   "path": "/apis/api/get-chocolate-transaction",
+   "query": {
+    "seed_id": "{id}",
+    "page": "1",
+    "limit": "1000"
+   },
+   "type": "detail",
+   "idsFrom": "chocolate",
+   "idField": "id",
+   "enabled": true
+  },
+  {
+   "name": "report_machine-status-history",
+   "method": "POST",
+   "path": "/apis/api/report/machine-status-history",
+   "query": {},
+   "body": {
+    "branch_id": 15,
+    "from_date": "2024-01-01",
+    "to_date": "2026-12-31"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "report_machines-down-time",
+   "method": "POST",
+   "path": "/apis/api/report/machines-down-time",
+   "query": {},
+   "body": {
+    "branch_id": 15,
+    "from_date": "2024-01-01",
+    "to_date": "2026-12-31"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "report_machine-shutdown",
+   "method": "POST",
+   "path": "/apis/api/report/machine-shutdown",
+   "query": {},
+   "body": {
+    "branch_id": 15,
+    "from_date": "2024-01-01",
+    "to_date": "2026-12-31"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "report_machines-status",
+   "method": "POST",
+   "path": "/apis/api/report/machines-status",
+   "query": {},
+   "body": {
+    "branch_id": 15,
+    "from_date": "2024-01-01",
+    "to_date": "2026-12-31"
+   },
+   "type": "list",
+   "enabled": true
+  },
+  {
+   "name": "end-jobs",
+   "method": "GET",
+   "path": "/apis/api/end-job-edit/{id}",
+   "query": {},
+   "type": "detail",
+   "idsFrom": "issue_trans",
+   "idField": "id",
+   "enabled": true
+  }
+ ]
+}
