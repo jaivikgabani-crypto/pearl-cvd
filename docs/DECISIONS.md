@@ -48,3 +48,10 @@
 - 2026-12-01 Batch layout by height: list available pieces in a height range (lowest first); auto-arrange puts lowest heights in the centre cells and highest at the edge, cell numbers from the centre outward.
 - 2026-12-01 Rights model: permissions catalogue + role defaults + per-person overrides (admin only). Defaults: operator = floor work + see laser/stock; laser = laser issue/receive + dept transfer + see stock; supervisor = all except admin; polish = see machines/stock; viewer = see everything incl. reports; admin = all.
 - 2026-12-01 Photo uploads never overwrite; "already exists" = uploaded (lost replies on bad Wi-Fi no longer block the queue).
+- 2026-12-01 Owner: Kodllin duplicate blocks PE19/P00048/B31–B43 → later (April) records named -2; barcodes/short codes unchanged.
+- 2026-12-01 Owner: import merged directly into live tables (safety copy in schema pre_import first).
+- 2026-12-01 Owner: parallel run with Kodllin → new-app number ranges P01001 / CH_1001 / barcodes …20001 / PS1001 / moly …0501; numbers already issued kept.
+- 2026-12-01 Import: cycles come from Kodllin cycle histories (true times); jobs only give run no / remarks. Running cycles from each machine's current Kodllin job (kodllin_id = 900000000 + job id).
+- 2026-12-01 Import: Kodllin End Job records list cells twice (second copy with the start height overwritten); start = lowest recorded height, final = highest final. Records where all cells start = final are not used for recomputation.
+- 2026-12-01 Import: Kodllin batch status is unreliable; real state = growing/loaded if it is a machine's current batch, completed if it ran cycles, otherwise never used.
+- 2026-12-01 Import: bulk import switches off audit/ledger triggers (app.importing) and records the run in import_runs; piece history comes from Kodllin's own transactions.

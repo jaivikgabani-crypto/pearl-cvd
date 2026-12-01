@@ -68,7 +68,7 @@ begin
                                       jsonb_build_object('cell_no', 3, 'row', 5, 'col', 4, 'piece_type', 'seed', 'piece_id', s3.id))));
   r := sync_push(jsonb_build_array(item))->0;
   select * into ms from machine_state where machine_id = mach;
-  if r->>'status' = 'applied' and ms.state = 'loaded' and (r->'result'->>'batch_no') ~ '^PE05/P0033[6-9]|^PE05/P00[3-9]\d\d'
+  if r->>'status' = 'applied' and ms.state = 'loaded' and (r->'result'->>'batch_no') ~ '^PE05/P0[1-9]\d{3}$'
      and (select status from seeds where id = s1.id) = 'in_batch' and (select status from molies where id = moly) = 'in_use'
   then passed := passed + 1; else failed := failed || ('T6 ' || r::text || ' state ' || ms.state); end if;
 

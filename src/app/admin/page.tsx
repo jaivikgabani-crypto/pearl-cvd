@@ -14,7 +14,7 @@ const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled
 
 export default function Admin() {
   const { refreshBoot, can } = useSession();
-  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties'>('people');
+  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties' | 'import'>('people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function Admin() {
   return (
     <main className="mx-auto max-w-3xl p-4">
       <div className="mb-4 flex gap-2">
-        {(['people', 'machines', 'devices', 'parties'] as const).map((t) => (
+        {(['people', 'machines', 'devices', 'parties', 'import'] as const).map((t) => (
           <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 flex-1 rounded-xl font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
         ))}
       </div>
@@ -47,6 +47,7 @@ export default function Admin() {
       {tab === 'machines' && <Machines sites={sites} areas={areas} machines={machines} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'devices' && <Devices sites={sites} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
+      {tab === 'import' && <ImportReport />}
     </main>
   );
 }
@@ -163,6 +164,42 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
       </div>
     </div>}
   </>);
+}
+
+function ImportReport() {
+  const [run, setRun] = useState<{ id: number; started_at: string; finished_at: string | null; source: string; summary: { counts: Record<string, number>; expected: Record<string, number> } | null } | null>(null);
+  const [rows, setRows] = useState<{ entity: string; label: string | null; field: string; kodllin_value: string | null; new_value: string | null; note: string | null }[]>([]);
+  const [filter, setFilter] = useState('all');
+  useEffect(() => { void (async () => {
+    const { data: r } = await supabase().from('import_runs').select('id, started_at, finished_at, source, summary').not('finished_at', 'is', null).order('id', { ascending: false }).limit(1).maybeSingle();
+    setRun(r);
+    if (r) { const { data } = await supabase().from('import_mismatches').select('entity, label, field, kodllin_value, new_value, note').eq('run_id', r.id).order('field').limit(2000); setRows(data ?? []); }
+  })(); }, []);
+  if (!run) return <p className="text-slate-600">No Kodllin import yet.</p>;
+  const groups = rows.reduce<Record<string, number>>((m, r) => ({ ...m, [`${r.field}: ${r.note ?? ''}`]: (m[`${r.field}: ${r.note ?? ''}`] ?? 0) + 1 }), {});
+  const shown = filter === 'all' ? rows : rows.filter((r) => `${r.field}: ${r.note ?? ''}` === filter);
+  const c = run.summary?.counts ?? {}; const e = run.summary?.expected ?? {};
+  return (
+    <div className="space-y-3">
+      <div className="rounded-2xl bg-white p-4 text-sm shadow-sm">
+        <div className="font-bold">Last Kodllin import · run {run.id}</div>
+        <div className="text-slate-600">{new Date(run.finished_at ?? run.started_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} · data {run.source}</div>
+        <table className="mt-2 w-full"><tbody>
+          {[['Purchases', c.purchases, e.purchases], ['Seeds', c.seeds, e.seeds], ['Blocks', c.blocks, e.blocks], ['Chocolates', c.chocolates, e.chocolates], ['Batches', c.batches, e.batches_in_kodllin],
+            ['Cycles (from Kodllin cycle history)', c.cycles, null], ['Readings', c.readings, e.readings], ['Checklists', c.checklists, e.checklists], ['Piece history entries', c.history_events, null]].map(([k, a, b]) => (
+            <tr key={String(k)} className="border-t border-slate-100"><td className="py-1">{k}</td><td className="text-right font-semibold">{a ?? '—'}</td><td className="text-right text-slate-500">{b != null ? `Kodllin ${b}` : ''}</td></tr>))}
+        </tbody></table>
+      </div>
+      <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={filter} onChange={(ev) => setFilter(ev.target.value)} aria-label="Filter differences">
+        <option value="all">All differences and skipped records ({rows.length})</option>
+        {Object.entries(groups).sort((a, b) => b[1] - a[1]).map(([k, n]) => <option key={k} value={k}>{n} · {k}</option>)}
+      </select>
+      <ul className="max-h-[60dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
+        {shown.slice(0, 500).map((r, i) => <li key={i} className="p-2"><b>{r.label ?? r.entity}</b> · {r.field}
+          {r.kodllin_value != null && <span> · Kodllin {r.kodllin_value} → app {r.new_value}</span>}<span className="block text-xs text-slate-500">{r.note}</span></li>)}
+      </ul>
+    </div>
+  );
 }
 
 function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {

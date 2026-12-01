@@ -45,7 +45,7 @@
 - [x] Tests: 21 unit · 46 database · e2e Phase 1 (11), Phase 2 (14), Phase 3 (10)
 - [x] Owner OK, merged to main; label print fix (no blank labels) and short codes S/B/C live
 
-## Phase 4 · Laser & transfers — BUILT on branch `phase-4`, awaiting owner OK
+## Phase 4 · Laser & transfers — DONE (owner OK 01-12-2026, live)
 - [x] Laser jobs LJ/nnnn: issue (facing or cutting/PKT) to in-house operator or outside party (challan, rate per ct/piece, gate-out/in, charge); pieces locked at laser
 - [x] Receive FACING: same piece back, new weight/L/W/H, live loss; faced chocolate height becomes every cell's start height for the next cycle; chocolate at laser cannot start a cycle
 - [x] Receive PKT chocolate → blocks: one row per grid cell; seed cell → new block <batch>/Bn (lowest free n, fills gaps, continues Kodllin numbers), block cell → same number; broken bits as scrap rows; chocolate consumed
@@ -62,5 +62,19 @@
 - [x] Help page with plain steps per task (shows only tasks the person may do)
 - [x] Fixed: stuck photo upload could block later entries on a phone
 - [x] Tests: 28 unit · 75 database (incl. 10 permissions) · e2e Phase 1–4 + feedback test (14)
-- [ ] Owner check, then merge to main
+- [x] Owner OK, merged to main (incl. owner feedback + photo fix)
 - [→] Masma ↔ Sachin transfers moved to the inter-company phase (with GST challans / job work)
+
+## Phase 6 · Kodllin history import — RUN on the live database (01-12-2026), app view on branch `phase-6`
+- [x] Fresh Kodllin download (data) + End Job records (per-cell heights; Kodllin returns them for 69 recent cycles)
+- [x] Owner decisions: April duplicate blocks → "-2"; merge directly; parallel run with Kodllin (new app numbers from P01001 / CH_1001 / S20001 / B20001 / PS1001)
+- [x] Imported: 182 purchases, 3,644 seeds, 3,463 blocks (13 renamed -2), 530 chocolates, 337 batches with 8,733 grid cells, 528 cycles (522 completed = every Kodllin cycle-history row + cycles running now), 1,255 readings, 547 checklists, 29,984 piece history entries
+- [x] Cycles built from Kodllin's cycle histories (real times; Kodllin jobs are often typed in later as backlog); metrics recomputed where per-cell heights exist, Kodllin's stored figures kept otherwise
+- [x] Spot check: 10/10 random batches match cells + chocolates; 16/17 cycle growth rates identical (1 small difference listed); PE20/P00072/B64 → B64/2 → B64/2/1 family with links and history
+- [x] Rules: new-app-touched pieces never overwritten; per machine, Kodllin records after the machine's first new-app use are compared, not imported; clashes get a K suffix (0 so far); 72 pre-batch Kodllin jobs kept as raw records
+- [x] Machine board mirrors Kodllin for machines not yet run in the new app
+- [x] Monitoring logs, laser/receive transactions, machine images, shutdowns kept as raw records for the reports phase
+- [x] Safety copy of all affected tables before the first import (schema pre_import)
+- [x] Admin → Import tab: last run counts + every difference / skipped record
+- [ ] Photos from Kodllin (14 GB): waiting for owner decision on storage
+- [ ] Daily top-up runs during the parallel period (script is re-runnable)

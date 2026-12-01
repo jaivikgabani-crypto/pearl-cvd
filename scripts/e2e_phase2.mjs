@@ -141,7 +141,7 @@ try {
     left join chocolates ch on ch.id = c.output_chocolate_id where m.code = 'TST01'`))[0];
   console.log(db);
   const expMkb = Math.round(1.6 * 100 / Math.max(...seeds.map((s) => Number(s.width))) * 100) / 100;
-  check('server: batch numbered after Kodllin + 3 pieces', /^TST01\/P00\d{3}$/.test(db.batch_no) && db.total_pieces === 3);
+  check('server: batch numbered after Kodllin + 3 pieces', /^TST01\/P0[1-9]\d{3}$/.test(db.batch_no) && db.total_pieces === 3);
   check('server: 8 checklist steps, 1 reading, 2 photos, 0 conflicts', db.steps == 8 && db.readings == 1 && db.photos == 2 && db.conflicts == 0, `${db.steps}/${db.readings}/${db.photos}/${db.conflicts}`);
   check('server: metrics 209.55 h, 1.60 mm, 7.64 µm/h, MKB as formula', Number(db.run_hours) >= 209.5 && Number(db.net_height) === 1.6 && Number(db.avg_growth_rate) >= 7.6 && Number(db.avg_growth_rate) <= 7.65 && Number(db.mkb_pct) === expMkb,
         `${db.run_hours} ${db.net_height} ${db.avg_growth_rate} ${db.mkb_pct} (exp ${expMkb})`);

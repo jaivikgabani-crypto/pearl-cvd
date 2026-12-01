@@ -257,37 +257,72 @@ await chunked('chocolates', K.chocolates.map((c) => ({ k: c.id, no: c.chocolate_
     height = case when ${TOUCHED('chocolates')} then chocolates.height else excluded.height end, status = case when ${TOUCHED('chocolates')} then chocolates.status else excluded.status end`);
 await sql(IMPORTING + `update blocks k set chocolate_id = c.id from chocolates c where c.kodllin_id = (select (b->>'chocolate_id')::int from jsonb_array_elements(${lit(K.blocks.filter((b) => b.chocolate_id).map((b) => ({ id: b.id, chocolate_id: b.chocolate_id })))}) b where (b->>'id')::int = k.kodllin_id limit 1) and k.kodllin_id is not null and k.chocolate_id is null`);
 
-// 8. cycles (growing jobs) + per-cell heights from the End Job records
-const hist = new Map(); for (const c of K.chocolates) for (const h of c.batch_process_histories ?? []) hist.set(`${h.batch_id}:${h.cycle_no}`, h);
-const reasonsByName = new Map(); // name → kodllin id resolved in SQL by name
-const growing = K.issues.filter((i) => i.process?.process_name === 'Growing' || i.process_id === 1).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+// 8. cycles — built from Kodllin's cycle histories (real start/end times, cycle numbers, stored figures, chocolate).
+//    Kodllin jobs are often typed in later as backlog, so their own dates are entry dates; they only supply run no / remarks.
+const hist = new Map(); for (const c of K.chocolates) for (const h of c.batch_process_histories ?? []) hist.set(h.id, { ...h, chocolate_id: h.chocolate_id ?? c.id });
+const growing = K.issues.filter((i) => i.process?.process_name === 'Growing' || i.process_id === 1).sort((a, b) => a.id - b.id);
 const current = new Map(K.status.map((m) => [m.id, m.crstatus]));
-const cycNoCount = new Map(); const usedCycleNo = new Map(); const cycleRows = []; const heightRows = [];
+const ejByBatchCycle = new Map(); for (const j of endJobs.values()) if (j?.status === 'success') ejByBatchCycle.set(`${j.data.batch_no}:${Number(j.data.cycle_no)}`, j.data);
+const jobsByBatch = new Map(); for (const i of growing) if (i.batch_id) { const a = jobsByBatch.get(i.batch_id) ?? []; a.push(i); jobsByBatch.set(i.batch_id, a); }
+const histByBatch = new Map(); for (const h of hist.values()) { const a = histByBatch.get(h.batch_id) ?? []; a.push(h); histByBatch.set(h.batch_id, a); }
+const cycleRows = []; const heightRows = []; const jobToCycleKid = new Map(); const usedCycleNo = new Map();
+const RUNNING_OFFSET = 900000000;   // running cycles have no history yet: kodllin_id = offset + job id
+for (const [bid, hs] of histByBatch) {
+  const b = batchOf.get(bid); if (!b || !batchRows.some((x) => x.k === bid)) continue;
+  const jobs = (jobsByBatch.get(bid) ?? []).filter((i) => st(i) === 'Completed');
+  hs.sort((x, y) => Number(x.cycle_no) - Number(y.cycle_no));
+  hs.forEach((h, idx) => {
+    const cno = Number(h.cycle_no); const key = `${bid}:${cno}`;
+    if (afterCutoff(b.machine_id, h.job_start_time)) { skipped.push({ entity: 'cycle', k: h.id, label: `${b.batch_no} C${cno}`, note: 'after new-app start on this machine (compare, not imported)' }); return; }
+    if (usedCycleNo.has(key)) { skipped.push({ entity: 'cycle', k: h.id, label: `${b.batch_no} C${cno}`, note: `cycle number ${cno} appears twice in Kodllin history for this batch` }); return; }
+    usedCycleNo.set(key, h.id);
+    const job = jobs[idx] ?? null; if (job) jobToCycleKid.set(job.id, h.id);
+    const e = ejByBatchCycle.get(`${b.batch_no}:${cno}`) ?? null;
+    cycleRows.push({ k: h.id, job: e?.job_no ?? job?.transaction_no ?? null, b: bid, m: h.machine_id ?? b.machine_id, no: cno, run: txt(e?.run_no ?? job?.run_no),
+      it: cno === 1 ? 'batch' : 'chocolate', sa: ist(h.job_start_time), ea: ist(h.job_end_time),
+      late: txt(job?.late_start_reason === 'NA' ? null : job?.late_start_reason), rem: txt(job?.remark), endrem: txt(e?.remark ?? h.remark),
+      rid: e?.reason_id ?? null, rname: txt(h.reason), fin: !!(e?.is_final || /final/i.test(h.type ?? '')), s: h.job_end_time ? 'completed' : 'running', choc: h.chocolate_id,
+      sb: txt(e?.created_by ?? users.get(Number(h.start_by)) ?? null), eb: txt(users.get(Number(e?.job_end_by ?? h.end_by)) ?? null),
+      stored: { avg_growth_rate: num(h.avg_growth_rate), mkb: num(h.mkb_value), net_height: num(h.net_height), run_hours: num(h.run_hours), net_weight: num(h.net_weight),
+        avg_growth: num(h.avg_growth), max_seed_size: num(h.max_seed_size), weight_entering: num(h.total_chocolate_weight_entering) } });
+    const cellsE = e?.selected_seed ?? [];
+    const allSame = cellsE.length > 0 && cellsE.every((c) => num(c.height) === num(c.r_height));
+    if (!allSame) for (const c of cellsE) heightRows.push({ cyc: h.id, b: bid, no: Number(c.cell_no ?? c.cell?.no), sh: num(c.height), fh: num(c.r_height) });
+  });
+}
+// cycles running now in Kodllin (current machine job, no history row yet)
+for (const [mk, cr] of current) {
+  const j = cr?.last_job; if (!j || !/operational/i.test(cr?.cr_status?.statusDisplay ?? '') || !batchRows.some((x) => x.k === j.batch_id)) continue;
+  if (cutoffs.has(mk)) continue;
+  const b = batchOf.get(j.batch_id); const cno = (histByBatch.get(j.batch_id) ?? []).reduce((m, h) => Math.max(m, Number(h.cycle_no)), 0) + 1;
+  const kid = RUNNING_OFFSET + j.id; jobToCycleKid.set(j.id, kid);
+  cycleRows.push({ k: kid, job: j.transaction_no, b: j.batch_id, m: mk, no: cno, run: txt(j.run_no), it: cno === 1 ? 'batch' : 'chocolate', sa: ist(cr.job_start_time ?? j.created_at), ea: null,
+    late: txt(j.late_start_reason === 'NA' ? null : j.late_start_reason), rem: txt(j.remark), endrem: null, rid: null, rname: null, fin: false, s: 'running', choc: null,
+    sb: txt(users.get(Number(j.issue_by)) ?? null), eb: null, stored: null });
+  usedCycleNo.set(`${j.batch_id}:${cno}`, kid); void b;
+}
+// Kodllin jobs that are not represented (withdrawn / cancelled / pre-batch / no history) → listed for review
 for (const i of growing) {
-  const ej = endJobs.get(String(i.id)); const e = ej?.status === 'success' ? ej.data : null;
-  const startAt = e?.job_start_time ?? i.issue_on ?? i.created_at;
-  if (!batchRows.some((b) => b.k === i.batch_id)) { if (afterCutoff(i.machine_id, startAt)) skipped.push({ entity: 'cycle', k: i.id, label: `${i.transaction_no} ${i.batch_no ?? ''}`, note: 'after new-app start on this machine (compare, not imported)' }); continue; }
-  if (afterCutoff(i.machine_id, startAt)) { skipped.push({ entity: 'cycle', k: i.id, label: `${i.transaction_no} ${i.batch_no ?? ''}`, note: 'after new-app start on this machine (compare, not imported)' }); continue; }
-  const n = (cycNoCount.get(i.batch_id) ?? 0) + 1; cycNoCount.set(i.batch_id, n);
-  const cno = Number(e?.cycle_no ?? n); const h = hist.get(`${i.batch_id}:${cno}`);
-  const key = `${i.batch_id}:${cno}`;
-  if (usedCycleNo.has(key)) { skipped.push({ entity: 'cycle', k: i.id, label: `${i.transaction_no} ${i.batch_no ?? ''} C${cno}`, note: `cycle number ${cno} already used in this batch by ${usedCycleNo.get(key)} (cancelled or duplicate job in Kodllin)` }); continue; }
-  usedCycleNo.set(key, i.transaction_no);
-  const cr = current.get(i.machine_id);
-  const status = e?.job_end_time ? 'completed' : (cr?.last_job?.id === i.id && /operational/i.test(cr?.cr_status?.statusDisplay ?? '') ? 'running' : 'cancelled');
-  cycleRows.push({ k: i.id, job: i.transaction_no, b: i.batch_id, m: i.machine_id, no: cno, run: txt(i.run_no), it: i.bunch_type === 2 ? 'chocolate' : 'batch',
-    sa: ist(startAt), ea: ist(e?.job_end_time ?? h?.job_end_time ?? null), late: txt(i.late_start_reason === 'NA' ? null : i.late_start_reason), rem: txt(i.remark), endrem: txt(e?.remark ?? h?.remark),
-    rid: e?.reason_id ?? null, rname: txt(h?.reason), fin: !!(e?.is_final || h?.type === 'Final Chocolate'), s: status, choc: h?.chocolate_id ?? null,
-    sb: txt(e?.created_by ?? users.get(Number(h?.start_by)) ?? null), eb: txt(users.get(Number(e?.job_end_by ?? h?.end_by)) ?? null),
-    stored: e || h ? { avg_growth_rate: num(e?.avg_growth_rate ?? h?.avg_growth_rate), mkb: num(e?.mkb_value ?? h?.mkb_value), net_height: num(e?.net_height ?? h?.net_height),
-      run_hours: num(e?.run_hours ?? h?.run_hours), net_weight: num(e?.net_weight ?? h?.net_weight), avg_growth: num(e?.avg_growth ?? h?.avg_growth), max_seed_size: num(e?.max_seed_size ?? h?.max_seed_size),
-      weight_entering: num(e?.total_chocolate_weight_entering ?? h?.total_chocolate_weight_entering) } : null });
-  for (const c of e?.selected_seed ?? []) heightRows.push({ cyc: i.id, b: i.batch_id, no: Number(c.cell_no ?? c.cell?.no), sh: num(c.height), fh: num(c.r_height) });
+  if (jobToCycleKid.has(i.id)) continue;
+  const why = !i.batch_id ? 'early Kodllin job from before batches existed (kept as raw record)' : !batchOf.has(i.batch_id) ? 'its batch no longer exists in Kodllin (kept as raw record)'
+    : st(i) === 'Completed' ? 'completed job without a Kodllin cycle-history row (kept as raw record)' : `job ${st(i)} in Kodllin (not a cycle)`;
+  skipped.push({ entity: 'job', k: i.id, label: `${i.transaction_no} ${i.batch_no ?? ''}`, note: why });
+}
+if (process.argv.includes('--reset-cycles')) {
+  // reload imported cycles from scratch (new-app cycles are never touched)
+  await sql(IMPORTING + `update machine_state set cycle_id = null where cycle_id in (select id from cycles where kodllin_id is not null);
+    update chocolates set origin_cycle_id = null where origin_cycle_id in (select id from cycles where kodllin_id is not null);
+    update readings set cycle_id = null where cycle_id in (select id from cycles where kodllin_id is not null);
+    update cycles set input_chocolate_id = null, output_chocolate_id = null where kodllin_id is not null;
+    delete from cycles where kodllin_id is not null;`);
+  log('  imported cycles cleared for a clean reload');
 }
 await chunked('cycles', cycleRows, (D) => `
   insert into cycles(id, batch_id, machine_id, site_id, cycle_no, run_no, input_type, start_at, start_entered_at, late_start_reason, start_remark, end_at, end_entered_at, end_reason_id, end_remark,
                      is_final, status, started_by_name, ended_by_name, kodllin_stored, kodllin_job_no, kodllin_id)
-  select gen_random_uuid(), b.id, m.id, m.site_id, x.no, x.run, x.it, (x.sa::timestamp at time zone 'Asia/Kolkata'), (x.sa::timestamp at time zone 'Asia/Kolkata'), x.late, x.rem,
+  select gen_random_uuid(), b.id, m.id, m.site_id, x.no, x.run, x.it,
+         coalesce(x.sa::timestamp at time zone 'Asia/Kolkata', (x.ea::timestamp at time zone 'Asia/Kolkata') - make_interval(secs => coalesce((x.stored->>'run_hours')::numeric, 0) * 3600), now()),
+         coalesce(x.sa::timestamp at time zone 'Asia/Kolkata', x.ea::timestamp at time zone 'Asia/Kolkata', now()), x.late, x.rem,
          (x.ea::timestamp at time zone 'Asia/Kolkata'), (x.ea::timestamp at time zone 'Asia/Kolkata'),
          coalesce((select id from closure_reasons where kodllin_id = x.rid), (select id from closure_reasons where lower(name) = lower(x.rname) limit 1)), x.endrem,
          x.fin, x.s, x.sb, x.eb, x.stored, x.job, x.k
@@ -303,7 +338,17 @@ await chunked('cycle → chocolate links', cycleRows.filter((c) => c.choc).map((
   update chocolates ch set origin_cycle_id = cy.id from cycles cy where cy.output_chocolate_id = ch.id and ch.origin_cycle_id is null`);
 await sql(IMPORTING + `update cycles c set input_chocolate_id = p.output_chocolate_id from cycles p where c.kodllin_id is not null and c.input_type = 'chocolate' and c.input_chocolate_id is null
   and p.batch_id = c.batch_id and p.cycle_no = c.cycle_no - 1`);
-await chunked('cell heights', heightRows, (D) => `
+// Kodllin End Job records sometimes list a cell twice: keep the last entry per cycle + cell
+// (a second copy carries the start height already overwritten with the final): start = lowest recorded height, final = highest final
+const hmap = new Map();
+for (const h of heightRows.filter((x) => x.no)) {
+  const key = `${h.cyc}:${h.no}`; const cur = hmap.get(key);
+  if (!cur) { hmap.set(key, { ...h }); continue; }
+  if (h.sh != null && (cur.sh == null || h.sh < cur.sh)) cur.sh = h.sh;
+  if (h.fh != null && (cur.fh == null || h.fh > cur.fh)) cur.fh = h.fh;
+}
+const heightUnique = [...hmap.values()];
+await chunked('cell heights', heightUnique, (D) => `
   insert into cycle_cell_heights(cycle_id, cell_id, start_height, final_height)
   select cy.id, bc.id, x.sh, x.fh from jsonb_to_recordset(${D}) x(cyc int, b int, no int, sh numeric, fh numeric)
   join cycles cy on cy.kodllin_id = x.cyc join batch_cells bc on bc.batch_id = cy.batch_id and bc.cell_no = x.no
@@ -324,11 +369,16 @@ await sql(IMPORTING + `with m as (
     weight_entering = (c.kodllin_stored->>'weight_entering')::numeric,
     net_weight = (select coalesce(current_weight, weight) from chocolates where id = c.output_chocolate_id) - (c.kodllin_stored->>'weight_entering')::numeric
   from m where m.id = c.id`);
-log('  metrics recomputed with the app formulas');
+// cycles without per-cell heights in Kodllin (older End Jobs) keep Kodllin's stored figures
+await sql(IMPORTING + `update cycles c set run_hours = (c.kodllin_stored->>'run_hours')::numeric, avg_growth = (c.kodllin_stored->>'avg_growth')::numeric,
+    net_height = (c.kodllin_stored->>'net_height')::numeric, avg_growth_rate = (c.kodllin_stored->>'avg_growth_rate')::numeric, mkb_pct = (c.kodllin_stored->>'mkb')::numeric,
+    max_seed_size = (c.kodllin_stored->>'max_seed_size')::numeric, weight_entering = (c.kodllin_stored->>'weight_entering')::numeric, net_weight = (c.kodllin_stored->>'net_weight')::numeric
+  where c.kodllin_id is not null and c.kodllin_stored is not null and not exists (select 1 from cycle_cell_heights h where h.cycle_id = c.id)`);
+log('  metrics recomputed with the app formulas (cycles with per-cell heights); Kodllin figures kept for the rest');
 
 // 9. readings
 await chunked('readings', K.readings.filter((r) => { const when = `${r.start_date} ${r.start_time ?? '00:00:00'}`; if (afterCutoff(r.machine_id, when)) { skipped.push({ entity: 'reading', k: r.id, label: `${r.start_date}`, note: 'after new-app start on this machine' }); return false; } return true; })
-  .map((r) => ({ k: r.id, m: r.machine_id, j: r.job_id, t: r.record_type === 1 ? 'pre_process' : 'hourly', at: `${r.start_date}T${r.start_time ?? '00:00:00'}`,
+  .map((r) => ({ k: r.id, m: r.machine_id, j: jobToCycleKid.get(r.job_id) ?? null, t: r.record_type === 1 ? 'pre_process' : 'hourly', at: `${r.start_date}T${r.start_time ?? '00:00:00'}`,
     mh: num(r.moly_h), mt: num(r.moly_temp), mtorr: num(r.m_torr), pcs: num(r.total_pcs), pw: num(r.power), rp: num(r.ref_power), ch: num(r.chamber), pl: num(r.planum), h2: num(r.h2),
     ch4: num(r.che), o2: num(r.o2), n2: num(r.n2), rem: [r.size ? `size ${r.size}` : null, r.remark].filter(Boolean).join(' · ') || null })), (D) => `
   insert into readings(id, machine_id, site_id, cycle_id, record_type, taken_at, moly_h, moly_temp, m_torr, total_pcs, power, ref_power, chamber, plenum, h2, ch4, o2, n2, remark, source, kodllin_id)
@@ -336,7 +386,7 @@ await chunked('readings', K.readings.filter((r) => { const when = `${r.start_dat
          x.h2, x.ch4, x.o2, x.n2, x.rem, 'manual', x.k
   from jsonb_to_recordset(${D}) x(k int, m int, j int, t text, at text, mh numeric, mt numeric, mtorr numeric, pcs int, pw numeric, rp numeric, ch numeric, pl numeric, h2 numeric, ch4 numeric, o2 numeric, n2 numeric, rem text)
   join machines m on m.kodllin_id = x.m
-  on conflict (kodllin_id) where kodllin_id is not null do nothing`);
+  on conflict (kodllin_id) where kodllin_id is not null do update set cycle_id = excluded.cycle_id`);
 
 // 10. checklists (Kodllin keeps who completed them, not each step)
 await chunked('checklists', K.checklists.filter((c) => { if (afterCutoff(c.machine_id, c.created_at)) { skipped.push({ entity: 'checklist', k: c.id, label: c.created_at, note: 'after new-app start on this machine' }); return false; } return true; })
@@ -378,7 +428,7 @@ await sql(`delete from piece_events e where e.event_type = 'imported' and e.note
 const mirror = K.status.filter((m) => !cutoffs.has(m.id)).map((m) => {
   const s = (m.crstatus?.cr_status?.statusDisplay ?? '').toLowerCase();
   const state = s.includes('operational') ? 'operational' : s.includes('available') ? 'available' : s.includes('prep') ? 'prep_needed' : s.includes('down') ? 'down' : 'prep_needed';
-  return { m: m.id, s: state, b: m.crstatus?.batch_id ?? null, j: state === 'operational' ? m.crstatus?.last_job?.id ?? null : null, since: ist(m.crstatus?.updated_at ?? null) };
+  return { m: m.id, s: state, b: m.crstatus?.batch_id ?? null, j: state === 'operational' ? jobToCycleKid.get(m.crstatus?.last_job?.id) ?? null : null, since: ist(m.crstatus?.updated_at ?? null) };
 });
 await sql(IMPORTING + `update machine_state ms set state = x.s::machine_state_t,
     batch_id = (select id from batches where kodllin_id = x.b and status in ('loaded','growing','completed')),
@@ -390,12 +440,12 @@ log(`  machine board mirrored from Kodllin for ${mirror.length} machines (others
 // 13. raw records for later phases (monitoring logs, laser transactions, machine images, cylinders)
 for (const [entity, list] of [['chiller', rows('chiller')], ['hydrogen_generator', rows('hydrogen_generator')], ['gas', rows('gas')], ['cylinder_history', rows('cylinder-history')],
   ['machine_images', rows('get-machine-images')], ['laser_issue', K.issues.filter((i) => [2, 13].includes(i.process_id) || ['Laser Cutting', 'Laser Cutting Pkt'].includes(i.process?.process_name))],
-  ['receive', rows('process-receive')], ['dept_transfer', K.issues.filter((i) => !i.process_id && !i.process)], ['machine_shutdown', rows('report_machine-shutdown')],
+  ['receive', rows('process-receive')], ['growing_job', growing], ['dept_transfer', K.issues.filter((i) => !i.process_id && !i.process)], ['machine_shutdown', rows('report_machine-shutdown')],
   ['machine_status_history', rows('report_machine-status-history')]]) {
   if (!list.length) continue;
   await chunked(`raw ${entity}`, list.map((r) => ({ e: entity, k: r.id, d: r })), (D) => `
     insert into import_raw(entity, kodllin_id, data) select x.e, x.k, x.d from jsonb_to_recordset(${D}) x(e text, k int, d jsonb)
-    on conflict (entity, kodllin_id) do update set data = excluded.data, imported_at = now()`, 500);
+    on conflict (entity, kodllin_id) do update set data = excluded.data, imported_at = now()`, entity === 'growing_job' || entity === 'laser_issue' || entity === 'receive' ? 60 : 400);
 }
 
 // 14. mismatch report
