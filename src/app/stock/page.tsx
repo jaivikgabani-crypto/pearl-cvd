@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { openLabels } from '@/lib/labels';
+import { shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -71,13 +72,13 @@ export default function Stock() {
         </ul>
       ) : (<>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input className={`${input} min-w-0 flex-1`} placeholder="Search number or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={`${input} min-w-0 flex-1`} placeholder="Search code (S3684), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className={input} value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES[tab].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>
           {(tab === 'seed' || tab === 'block') && <select className={input} value={band} onChange={(e) => setBand(e.target.value)}><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}
         </div>
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
           <span>{total} found{selList.length ? ` · ${selList.length} selected` : ''}</span>
-          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '' })), router)}
+          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
@@ -86,7 +87,7 @@ export default function Stock() {
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               <Link href={tab === 'moly' ? '#' : `/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1">
-                <span className="block truncate font-semibold">{r.no}</span>
+                <span className="block truncate font-semibold">{tab !== 'moly' && <b className="mr-2 text-slate-900">{shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no)}</b>}<span className="font-normal">{r.no}</span></span>
                 <span className="text-xs text-slate-500">{tab === 'moly' ? r.type : `${r.weight ?? '—'} ct · ${r.length ?? '—'}×${r.width ?? '—'}×${r.height ?? '—'}`}{r.band ? ` · ${r.band}` : ''}{r.batch ? ` · ${r.batch}` : ''} · {r.status.replace('_', ' ')}</span>
               </Link>
             </li>))}

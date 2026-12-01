@@ -66,7 +66,7 @@ try {
   const spots = [['4', '4'], ['4', '5'], ['5', '4']];
   for (let i = 0; i < 3; i++) {
     await page.getByRole('gridcell', { name: `Empty r${spots[i][0]} c${spots[i][1]}` }).click();
-    await page.getByPlaceholder('Type seed/block no or barcode').fill(seeds[i].seed_no);
+    await page.getByPlaceholder(/Code \(S3684/).fill(seeds[i].seed_no);
     await page.getByRole('button', { name: new RegExp(seeds[i].seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   }
   await shot(page, '1-grid');

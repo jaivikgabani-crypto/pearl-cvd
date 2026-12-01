@@ -5,8 +5,8 @@ import { type LabelItem, readLabels } from '@/lib/labels';
 
 function Code128({ value }: { value: string }) {
   const ref = useRef<SVGSVGElement>(null);
-  useEffect(() => { if (ref.current) JsBarcode(ref.current, value, { format: 'CODE128', height: 30, width: 1.4, margin: 0, displayValue: false }); }, [value]);
-  return <svg ref={ref} className="h-[9mm] w-full" preserveAspectRatio="none" />;
+  useEffect(() => { if (ref.current) JsBarcode(ref.current, value, { format: 'CODE128', height: 24, width: 1.4, margin: 0, displayValue: false }); }, [value]);
+  return <svg ref={ref} className="h-[7mm] w-full" preserveAspectRatio="none" />;
 }
 
 export default function Labels() {
@@ -33,9 +33,10 @@ export default function Labels() {
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
         {items.map((it, i) => (
           <div key={i} className="label flex h-[25mm] w-[50mm] flex-col justify-between overflow-hidden rounded border border-slate-300 bg-white px-[2mm] py-[1.5mm]">
-            <div className="line-clamp-2 break-all text-[7.5pt] font-bold leading-[1.15]">{it.no}</div>
+            <div className="flex items-baseline gap-[1.5mm] leading-none"><span className="text-[13pt] font-black">{it.code ?? ''}</span><span className="truncate text-[7pt]">{it.line2}</span></div>
+            <div className="line-clamp-2 break-all text-[6.5pt] leading-[1.1]">{it.no}</div>
             {it.barcode ? <Code128 value={it.barcode} /> : <div className="text-[7pt] text-slate-500">no barcode</div>}
-            <div className="flex justify-between text-[7pt] leading-tight"><span>{it.barcode}</span><span>{it.line2}</span></div>
+            <div className="text-[6.5pt] leading-none">{it.barcode}</div>
           </div>))}
       </div>
     </main>

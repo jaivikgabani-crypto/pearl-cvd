@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
 import { act, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
+import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -120,20 +121,21 @@ function PiecePicker({ pieces, used, onPick, onClose, cellNo }: { pieces: Pieces
   const ql = q.trim().toLowerCase();
   const results = useMemo(() => {
     if (!pieces || ql.length < 2) return [];
-    const match = (r: PieceRow) => !used.has(r[0]) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim());
+    const code = fromShortCode(q);
+    const match = (r: PieceRow) => !used.has(r[0]) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code);
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
   }, [pieces, ql, q, used]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3><button onClick={onClose} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
-        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Type seed/block no or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Code (S3684 / B3462), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
         {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
         <ul className="mt-2 flex-1 divide-y divide-slate-100 overflow-y-auto">
           {results.map(([t, r]) => (
             <li key={r[0]}><button onClick={() => onPick(t, r)} className="min-h-14 w-full py-2 text-left">
               <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
-              <span className="font-semibold">{r[1]}</span>
+              <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
               <span className="block text-xs text-slate-500">{r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} × {r[6] ?? '—'} mm</span></button></li>))}
           {ql.length >= 2 && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
         </ul>

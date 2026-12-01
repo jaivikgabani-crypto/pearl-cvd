@@ -41,7 +41,8 @@ function PieceInner() {
       <div>
         <span className={`mr-2 rounded px-2 py-0.5 text-xs font-bold uppercase text-white ${data.type === 'seed' ? 'bg-sky-600' : data.type === 'block' ? 'bg-violet-600' : 'bg-amber-700'}`}>{data.type}</span>
         <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold">{p.status}</span>
-        <h1 className="mt-1 break-all text-xl font-bold">{no}</h1>
+        <h1 className="mt-1 text-3xl font-black">{p.short_code}</h1>
+        <p className="break-all font-semibold">{no}</p>
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
       </div>
 
@@ -55,7 +56,7 @@ function PieceInner() {
         {p.scrap_reason && <div className="text-red-700">Scrap reason: {p.scrap_reason}</div>}
         {(data.children ?? []).length > 0 && <div>{data.type === 'seed' ? 'Blocks grown on it' : 'Child pieces'}: {data.children.map((c: any) => (
           <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline">{c.no}</Link>))}</div>}
-        <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct` }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
+        <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">

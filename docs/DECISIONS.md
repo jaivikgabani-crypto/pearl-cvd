@@ -33,3 +33,5 @@
 - 2026-12-01 Only available pieces can be scrapped; reason + supervisor/admin required; undo allowed and recorded.
 - 2026-12-01 Labels: Code128, 50×25 mm thermal default; JsBarcode bundled (works offline).
 - 2026-12-01 Commits use a neutral author (pearl-cvd@users.noreply.github.com).
+- 2026-12-01 Owner chose option B: short piece codes added (seed S+barcode counter e.g. S3684, block B+barcode counter e.g. B3462, chocolate C+CH number e.g. C527); generated in the database, unique, never change; accepted by every search/scan; printed large on labels. All Kodllin long numbers kept unchanged. No check letter (can be added later).
+- 2026-12-01 Labels: print CSS hides the app frame and breaks pages only between labels (1 label = 1 page on the TSC TTP-244 Pro, 50×25 mm).

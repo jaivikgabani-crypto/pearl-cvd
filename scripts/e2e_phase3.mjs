@@ -42,19 +42,22 @@ try {
   const exp = `PUR/${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(8, 10)}${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(5, 7)}${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(2, 4)}/${String(Number(seqBefore.find((s) => s.kind === 'purchase_no').last_value) + 1).padStart(4, '0')}`;
   check('purchase number continues Kodllin series', title === `Saved ${exp}`, `${title} vs ${exp}`);
   const items = await page.locator('main ul li').allTextContents();
-  const seedNo = items[0].match(/^(\S+?)(1\d{9})$/)?.[1]; const barcode = items[0].match(/(1\d{9})$/)?.[1];
+  const first = page.locator('main ul li').first();
+  const seedNo = (await first.locator('span.break-all').textContent())?.trim(); const barcode = (await first.locator('span.text-slate-500').textContent())?.trim();
   check('seed numbers in Kodllin format + barcodes', items.length === 2 && /^\d{6}\/10\/10\/1\.21-2\.00\/SC01\/PS\d+_1$/.test(seedNo ?? ''), items.join(' | '));
   await page.screenshot({ path: 'scripts/.shots/p3-1-purchase.png' });
 
   await page.getByRole('button', { name: /Print 2 labels/ }).click();
   await page.locator('.label').first().waitFor();
   const bars = await page.locator('.label svg rect').count();
-  check('label sheet shows 2 labels with Code128 barcodes', (await page.locator('.label').count()) === 2 && bars > 20, `rects=${bars}`);
+  check('label sheet shows 2 labels with Code128 barcodes + short code', (await page.locator('.label').count()) === 2 && bars > 20 && /^S\d+/.test(await page.locator('.label').first().textContent()), `rects=${bars}`);
   await page.screenshot({ path: 'scripts/.shots/p3-2-labels.png' });
 
   await page.getByRole('link', { name: 'Scan' }).click();
-  await page.getByPlaceholder(/Barcode or number/).fill(barcode); await page.getByRole('button', { name: 'Open' }).click();
-  await page.getByRole('heading', { name: seedNo }).waitFor();
+  const code = `S${Number(barcode.slice(1))}`;
+  await page.getByPlaceholder(/barcode or number/).fill(code.toLowerCase()); await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('heading', { name: code }).waitFor();
+  check('short code (typed lower-case) opens the seed; long number shown too', await page.getByText(seedNo, { exact: true }).isVisible(), code);
   await page.getByText(/^Purchased/).first().waitFor(); check('scan/lookup by barcode opens the seed with purchase + history', await page.getByText(exp).isVisible());
 
   await page.getByPlaceholder('Scrap reason').fill('Cracked edge'); await page.getByRole('button', { name: 'Scrap', exact: true }).click();
@@ -65,7 +68,7 @@ try {
   await page.screenshot({ path: 'scripts/.shots/p3-3-piece.png', fullPage: true });
 
   await page.getByRole('link', { name: 'Stock' }).click();
-  await page.getByPlaceholder('Search number or barcode').fill(barcode);
+  await page.getByPlaceholder(/Search code/).fill(code);
   await page.getByText('1 found').waitFor({ timeout: 10000 });
   check('stock search finds the new seed', true);
 
@@ -74,7 +77,7 @@ try {
   await page.getByRole('button', { name: /E2E3 Operator/ }).click(); await pin('8642');
   await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/available/).first().waitFor();
   check('operator sees no "New purchase"', !(await page.getByRole('link', { name: 'New purchase' }).isVisible()));
-  await page.goto(`http://localhost:3000/piece?q=${barcode}`); await page.getByRole('heading', { name: seedNo }).waitFor();
+  await page.goto(`http://localhost:3000/piece?q=${barcode}`); await page.getByRole('heading', { name: code }).waitFor();
   check('operator cannot scrap', !(await page.getByPlaceholder('Scrap reason').isVisible()));
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n')[0]); }
