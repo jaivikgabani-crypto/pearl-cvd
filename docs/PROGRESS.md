@@ -17,8 +17,10 @@
 - [x] Machine board grouped by site → area (offline copy)
 - [x] Admin: people, add machine (code suggestion), devices (server route creates sign-in account)
 - [x] Tests: 15 unit (formulas, IDs, outbox, PIN) · 18 database (RLS/PIN/sync) · 11 end-to-end on phone viewport incl. offline
-- [ ] Push to GitHub (waiting for repo `pearl-cvd`)
-- [ ] Deploy to Vercel + install on an Android phone (waiting for Vercel access)
-- [ ] Create first office device + owner admin
+- [x] Pushed to GitHub (jaivikgabani-crypto/pearl-cvd)
+- [x] Deployed to Vercel: https://pearl-cvd.vercel.app (Next.js upgraded to 15.5.29 for CVE-2025-66478)
+- [x] First office device (Office PC 1) + Admin person created
+- [ ] Vercel Deployment Protection: production must be reachable by phones without a Vercel login (owner to change)
+- [ ] Install on an Android phone, sign in, switch person by PIN, see 30 machines (owner check)
 
 ## Phase 2 · Machine floor core — next

@@ -15,3 +15,5 @@
 - 2026-12-01 Kodllin "division" (1st Floor) mapped to `areas`.
 - 2026-12-01 shadcn/ui CLI not used yet (registry not reachable here); plain Tailwind components in the same style. Can switch later.
 - 2026-12-01 Migrations applied with scripts/db_apply.mjs through the Supabase Management API; tracked in `public._migrations`.
+- 2026-12-01 Hosting: Vercel project pearl-cvd (Node 22), auto-deploys from main; env vars set for production + preview (service key stored as sensitive).
+- 2026-12-01 Next.js pinned to 15.5.29 (15.5.4 blocked by Vercel for CVE-2025-66478).
