@@ -1,0 +1,149 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import { useSession, type Role } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+interface Site { id: string; code: string; name: string; active: boolean }
+interface Area { id: string; site_id: string; name: string }
+interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean }
+interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null }
+interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null }
+const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
+const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
+const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-50';
+
+export default function Admin() {
+  const { person, refreshBoot } = useSession();
+  const [tab, setTab] = useState<'people' | 'machines' | 'devices'>('people');
+  const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
+  const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const sb = supabase();
+    const [s, a, p, d, m] = await Promise.all([
+      sb.from('sites').select('id, code, name, active').order('code'),
+      sb.from('areas').select('id, site_id, name').order('sort_order'),
+      sb.from('people').select('id, name, role, home_site_id, active').is('deleted_at', null).order('name'),
+      sb.from('devices').select('id, label, site_id, kind, last_seen_at').order('label'),
+      sb.from('machines').select('id, code, site_id, capacity_kw').order('code'),
+    ]);
+    setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  if (person?.role !== 'admin') return <p className="p-6">Admin only.</p>;
+  const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? '—';
+  const done = async (m: string) => { setMsg(m); await load(); await refreshBoot(); };
+
+  return (
+    <main className="mx-auto max-w-3xl p-4">
+      <div className="mb-4 flex gap-2">
+        {(['people', 'machines', 'devices'] as const).map((t) => (
+          <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 flex-1 rounded-xl font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
+        ))}
+      </div>
+      {msg && <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-emerald-900" role="status">{msg}</p>}
+
+      {tab === 'people' && <People sites={sites} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
+      {tab === 'machines' && <Machines sites={sites} areas={areas} machines={machines} siteName={siteName} done={done} setMsg={setMsg} />}
+      {tab === 'devices' && <Devices sites={sites} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
+    </main>
+  );
+}
+
+type Done = (m: string) => Promise<void>;
+function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const [name, setName] = useState(''); const [role, setRole] = useState<Role>('operator'); const [site, setSite] = useState('');
+  useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
+  return (
+    <>
+      <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+        e.preventDefault();
+        const { error } = await supabase().from('people').insert({ name: name.trim(), role, home_site_id: site });
+        if (error) setMsg(error.message); else { setName(''); await done(`${name.trim()} added. They set their own PIN the first time they tap their name.`); }
+      }}>
+        <h2 className="font-bold">Add person</h2>
+        <input className={input} placeholder="Name" required value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="grid grid-cols-2 gap-2">
+          <select className={input} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+          <select className={input} value={site} onChange={(e) => setSite(e.target.value)}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+        </div>
+        <button disabled={!site} className={btn}>Add</button>
+      </form>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {people.map((p) => (
+          <li key={p.id} className="flex items-center gap-3 p-3">
+            <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+            <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
+              const { error } = await supabase().rpc('reset_person_pin', { p_person_id: p.id });
+              if (error) setMsg(error.message); else await done(`PIN cleared for ${p.name}. They choose a new one next time.`);
+            }}>Reset PIN</button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: Site[]; areas: Area[]; machines: Machine[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const [site, setSite] = useState(''); const [code, setCode] = useState(''); const [kw, setKw] = useState('12'); const [area, setArea] = useState('');
+  useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
+  useEffect(() => { if (site) void supabase().rpc('suggest_machine_code', { p_site_id: site }).then(({ data }) => setCode((data as string) ?? '')); }, [site, machines.length]);
+  return (
+    <>
+      <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+        e.preventDefault();
+        const { error } = await supabase().from('machines').insert({ site_id: site, code: code.trim().toUpperCase(), capacity_kw: Number(kw) || null, area_id: area || null,
+          sort_order: machines.length });
+        if (error) setMsg(error.message.includes('duplicate') ? `${code} already exists` : error.message); else await done(`${code} added. It appears on the machine board.`);
+      }}>
+        <h2 className="font-bold">Add machine</h2>
+        <div className="grid grid-cols-2 gap-2">
+          <select className={input} value={site} onChange={(e) => { setSite(e.target.value); setArea(''); }}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select className={input} value={area} onChange={(e) => setArea(e.target.value)}>
+            <option value="">No area</option>{areas.filter((a) => a.site_id === site).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+          </select>
+          <input className={input} required value={code} onChange={(e) => setCode(e.target.value)} aria-label="Machine code" />
+          <input className={input} inputMode="decimal" value={kw} onChange={(e) => setKw(e.target.value)} aria-label="Capacity kW" placeholder="kW" />
+        </div>
+        <p className="text-xs text-slate-500">Code is suggested from the site&apos;s prefix (Sachin prefix still to be decided; can be changed per site).</p>
+        <button disabled={!site || !code} className={btn}>Add machine</button>
+      </form>
+      <p className="text-sm text-slate-600">{machines.length} machines: {sites.map((s) => `${siteName(s.id)} ${machines.filter((m) => m.site_id === s.id).length}`).join(' · ')}</p>
+    </>
+  );
+}
+
+function Devices({ sites, devices, siteName, done, setMsg }: { sites: Site[]; devices: Device[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const [label, setLabel] = useState(''); const [site, setSite] = useState(''); const [kind, setKind] = useState('phone');
+  const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
+  return (
+    <>
+      <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+        e.preventDefault(); setBusy(true);
+        const { data: { session } } = await supabase().auth.getSession();
+        const ps = (await import('@/lib/db').then((m) => m.kvGet<{ id: string }>('person_session')))?.id ?? '';
+        const r = await fetch('/api/admin/devices', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps },
+          body: JSON.stringify({ label, site_id: site, kind, email, password }) });
+        const j = await r.json(); setBusy(false);
+        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); await done(`Device "${j.device.label}" created. Sign in on that phone with ${email}.`); }
+      }}>
+        <h2 className="font-bold">Add device (phone / PC)</h2>
+        <input className={input} placeholder='Label, e.g. "Masma floor phone 1"' required value={label} onChange={(e) => setLabel(e.target.value)} />
+        <div className="grid grid-cols-2 gap-2">
+          <select className={input} value={site} onChange={(e) => setSite(e.target.value)}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
+          <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}><option value="phone">Phone</option><option value="tablet">Tablet</option><option value="office_pc">Office PC</option></select>
+        </div>
+        <input className={input} type="email" placeholder="Device sign-in email (e.g. masma-phone1@pearl.local)" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+        <button disabled={busy || !site} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
+      </form>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {devices.map((d) => (
+          <li key={d.id} className="p-3"><div className="font-semibold">{d.label}</div>
+            <div className="text-xs text-slate-500">{d.kind} · {siteName(d.site_id)} · last seen {d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'never'}</div></li>
+        ))}
+      </ul>
+    </>
+  );
+}

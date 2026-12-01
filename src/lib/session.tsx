@@ -1,0 +1,140 @@
+'use client';
+// App-wide session: the device (signed in once), the acting person (PIN), and background sync.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { kvGet, kvSet } from './db';
+import { enqueue, flush, uuid } from './outbox';
+import { checkPinOffline } from './pin';
+import { setPersonSessionHeader, supabase } from './supabase';
+
+export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
+export interface BootPerson { id: string; name: string; role: Role; pin_hash: string | null; has_pin: boolean; locked_until: string | null }
+export interface Boot { device: { id: string; label: string; site_id: string }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
+export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean }
+
+interface Ctx {
+  ready: boolean; signedIn: boolean; boot: Boot | null; person: PersonSession | null; online: boolean; bootError: string | null;
+  signInDevice(email: string, password: string): Promise<string | null>;
+  signOutDevice(): Promise<void>;
+  signInPerson(p: BootPerson, pin: string): Promise<string | null>;
+  setFirstPin(p: BootPerson, pin: string): Promise<string | null>;
+  signOutPerson(): Promise<void>;
+  refreshBoot(): Promise<void>;
+  syncNow(): Promise<void>;
+}
+const SessionCtx = createContext<Ctx | null>(null);
+export const useSession = () => { const c = useContext(SessionCtx); if (!c) throw new Error('no session'); return c; };
+
+const APP_VERSION = '0.1.0';
+const errMsg: Record<string, string> = {
+  WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first',
+};
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [signedIn, setSignedIn] = useState(false);
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const [bootError, setBootError] = useState<string | null>(null);
+  const [person, setPerson] = useState<PersonSession | null>(null);
+  const [online, setOnline] = useState(true);
+  const syncing = useRef(false);
+
+  const applyPerson = useCallback(async (p: PersonSession | null) => {
+    setPersonSessionHeader(p?.id ?? null); setPerson(p); await kvSet('person_session', p);
+  }, []);
+
+  const refreshBoot = useCallback(async () => {
+    const { data, error } = await supabase().rpc('device_bootstrap', { p_app_version: APP_VERSION });
+    if (error) {
+      if (error.message?.includes('NOT_A_DEVICE')) setBootError('This account is not registered as a device. Ask the admin.');
+      return; // offline: keep the cached copy
+    }
+    setBootError(null); setBoot(data as Boot); await kvSet('boot', data);
+  }, []);
+
+  const syncNow = useCallback(async () => {
+    if (syncing.current || !navigator.onLine) return;
+    syncing.current = true;
+    try {
+      await flush(async (items) => {
+        const { data, error } = await supabase().rpc('sync_push', { p_items: items });
+        if (error) throw error;
+        return data as { client_id: string; status: string; error?: string | null }[];
+      });
+    } finally { syncing.current = false; }
+  }, []);
+
+  // Start-up: restore cached device data + person session (works offline).
+  useEffect(() => {
+    (async () => {
+      const [{ data }, cachedBoot, cachedPerson] = await Promise.all([
+        supabase().auth.getSession(), kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]);
+      setSignedIn(!!data.session);
+      if (cachedBoot) setBoot(cachedBoot);
+      if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date()) await applyPerson(cachedPerson);
+      setOnline(navigator.onLine);
+      setReady(true);
+      if (data.session && navigator.onLine) { await refreshBoot(); void syncNow(); }
+    })();
+    const on = () => { setOnline(true); void refreshBoot(); void syncNow(); };
+    const off = () => setOnline(false);
+    window.addEventListener('online', on); window.addEventListener('offline', off);
+    const t = setInterval(() => { if (navigator.onLine) void syncNow(); }, 30_000);
+    const { data: sub } = supabase().auth.onAuthStateChange((_e, s) => setSignedIn(!!s));
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); clearInterval(t); sub.subscription.unsubscribe(); };
+  }, [applyPerson, refreshBoot, syncNow]);
+
+  // Person session expiry check.
+  useEffect(() => {
+    if (!person) return;
+    const ms = new Date(person.expiresAt).getTime() - Date.now();
+    const t = setTimeout(() => { void applyPerson(null); }, Math.max(0, ms));
+    return () => clearTimeout(t);
+  }, [person, applyPerson]);
+
+  const signInDevice = useCallback(async (email: string, password: string) => {
+    const { error } = await supabase().auth.signInWithPassword({ email, password });
+    if (error) return error.message;
+    setSignedIn(true); await refreshBoot(); return null;
+  }, [refreshBoot]);
+
+  const signOutDevice = useCallback(async () => {
+    await applyPerson(null); await supabase().auth.signOut(); await kvSet('boot', null); setBoot(null); setSignedIn(false);
+  }, [applyPerson]);
+
+  const signInPerson = useCallback(async (p: BootPerson, pin: string) => {
+    const sessionId = uuid();
+    const make = (offline: boolean, role: Role = p.role): PersonSession =>
+      ({ id: sessionId, personId: p.id, name: p.name, role, offline, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() });
+    if (navigator.onLine) {
+      const { data, error } = await supabase().rpc('open_person_session', { p_session_id: sessionId, p_person_id: p.id, p_pin: pin });
+      if (!error) {
+        const r = data as { ok: boolean; error?: string; role?: Role; tries_left?: number };
+        if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.tries_left} tries left)` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
+        await applyPerson(make(false, r.role)); return null;
+      }
+      // network/server problem → fall through to the offline check
+    }
+    const r = await checkPinOffline(p.id, pin, p.pin_hash);
+    if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : errMsg[r.error];
+    await enqueue('person_session.open_offline', { session_id: sessionId, person_id: p.id }, sessionId);
+    await applyPerson(make(true));
+    return null;
+  }, [applyPerson]);
+
+  const setFirstPin = useCallback(async (p: BootPerson, pin: string) => {
+    if (!navigator.onLine) return 'Setting a PIN needs internet. Connect and try again.';
+    const { error } = await supabase().rpc('set_person_pin', { p_person_id: p.id, p_new_pin: pin });
+    if (error) return error.message.includes('NOT_ALLOWED') ? 'Only a supervisor can change an existing PIN.' : error.message;
+    await refreshBoot();
+    return null;
+  }, [refreshBoot]);
+
+  const signOutPerson = useCallback(async () => {
+    if (person && navigator.onLine) await supabase().rpc('close_person_session', { p_session_id: person.id });
+    await applyPerson(null);
+  }, [person, applyPerson]);
+
+  const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow }),
+    [ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow]);
+  return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
+}

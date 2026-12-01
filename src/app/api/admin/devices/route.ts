@@ -1,0 +1,32 @@
+// Creates a device sign-in account + devices row. Runs on the server with the service key,
+// and only after checking (with the caller's own token + person session) that the caller is an admin.
+import { createClient } from '@supabase/supabase-js';
+import { NextResponse } from 'next/server';
+
+const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!, ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+
+export async function POST(req: Request) {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  const personSession = req.headers.get('x-person-session');
+  if (!token || !personSession) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
+
+  const asCaller = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}`, 'x-person-session': personSession } }, auth: { persistSession: false } });
+  const { data: who, error: whoErr } = await asCaller.rpc('whoami');
+  const me = who as { person?: { id: string; role: string } } | null;
+  if (whoErr || me?.person?.role !== 'admin') return NextResponse.json({ error: 'Admin only' }, { status: 403 });
+
+  const body = await req.json().catch(() => null) as { label?: string; site_id?: string; kind?: string; email?: string; password?: string } | null;
+  if (!body?.label || !body.site_id || !body.email || !body.password || body.password.length < 8)
+    return NextResponse.json({ error: 'Label, site, email and a password of at least 8 characters are needed' }, { status: 400 });
+
+  const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!service) return NextResponse.json({ error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
+  const admin = createClient(URL_, service, { auth: { persistSession: false } });
+  const { data: u, error: uErr } = await admin.auth.admin.createUser({ email: body.email, password: body.password, email_confirm: true });
+  if (uErr || !u.user) return NextResponse.json({ error: uErr?.message ?? 'Could not create account' }, { status: 400 });
+  const { data: dev, error: dErr } = await admin.from('devices')
+    .insert({ auth_user_id: u.user.id, site_id: body.site_id, label: body.label, kind: body.kind ?? 'phone', created_by: me.person.id, updated_by: me.person.id })
+    .select('id, label').single();
+  if (dErr) { await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: dErr.message }, { status: 400 }); }
+  return NextResponse.json({ ok: true, device: dev });
+}

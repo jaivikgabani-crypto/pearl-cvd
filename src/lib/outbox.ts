@@ -1,0 +1,71 @@
+// Offline mutation queue. Every entry is written locally first, then pushed in order.
+// The server (sync_push) is idempotent, so re-sending after a dropped connection is safe.
+// Nothing is ever silently dropped: rejected items stay as 'conflict' and show in the badge.
+import { db, type OutboxItem } from './db';
+
+export function uuid(): string {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID()
+    : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
+}
+
+export async function enqueue(kind: string, payload: unknown, personSessionId: string | null, at = new Date()): Promise<string> {
+  const item: OutboxItem = { client_id: uuid(), kind, payload, device_time: at.toISOString(), person_session_id: personSessionId,
+                             status: 'pending', attempts: 0, created_at: Date.now() };
+  await db().outbox.add(item);
+  notify();
+  return item.client_id;
+}
+
+export type PushFn = (items: Pick<OutboxItem, 'client_id' | 'kind' | 'payload' | 'device_time' | 'person_session_id'>[]) =>
+  Promise<{ client_id: string; status: string; error?: string | null }[]>;
+
+let flushing: Promise<FlushResult> | null = null;
+export interface FlushResult { sent: number; conflicts: number; failed: boolean }
+
+/** Push pending items in creation order, in batches. Safe to call often; only one flush runs at a time. */
+export function flush(push: PushFn, batchSize = 50): Promise<FlushResult> {
+  if (flushing) return flushing;
+  flushing = (async () => {
+    let sent = 0, conflicts = 0;
+    try {
+      for (;;) {
+        const batch = await db().outbox.where('status').equals('pending').sortBy('created_at').then((a) => a.slice(0, batchSize));
+        if (!batch.length) break;
+        let res;
+        try {
+          res = await push(batch.map(({ client_id, kind, payload, device_time, person_session_id }) => ({ client_id, kind, payload, device_time, person_session_id })));
+        } catch {
+          await db().outbox.bulkPut(batch.map((b) => ({ ...b, attempts: b.attempts + 1 })));
+          return { sent, conflicts, failed: true };
+        }
+        const byId = new Map(res.map((r) => [r.client_id, r]));
+        await db().transaction('rw', db().outbox, async () => {
+          for (const b of batch) {
+            const r = byId.get(b.client_id);
+            if (!r) { await db().outbox.put({ ...b, attempts: b.attempts + 1 }); continue; }
+            if (r.status === 'applied') { await db().outbox.put({ ...b, status: 'sent', error: null }); sent++; }
+            else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; }
+          }
+        });
+        if (res.length < batch.length) return { sent, conflicts, failed: true };
+      }
+      if (sent) await setLastSync(new Date());
+      return { sent, conflicts, failed: false };
+    } finally { flushing = null; notify(); }
+  })();
+  return flushing;
+}
+
+export async function counts() {
+  const [pending, conflict] = await Promise.all([
+    db().outbox.where('status').equals('pending').count(),
+    db().outbox.where('status').equals('conflict').count(),
+  ]);
+  const last = (await db().kv.get('last_sync'))?.value as string | undefined;
+  return { pending, conflict, lastSync: last ? new Date(last) : null };
+}
+async function setLastSync(d: Date) { await db().kv.put({ key: 'last_sync', value: d.toISOString() }); }
+
+const listeners = new Set<() => void>();
+export const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+function notify() { listeners.forEach((f) => f()); }

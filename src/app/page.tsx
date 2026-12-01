@@ -1,103 +1,54 @@
-import Image from "next/image";
+'use client';
+import { useEffect, useState } from 'react';
+import { kvGet, kvSet } from '@/lib/db';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
-export default function Home() {
+interface Machine { id: string; code: string; capacity_kw: number | null; status: string; sort_order: number;
+  site: { code: string; name: string } | null; area: { name: string; sort_order: number } | null }
+
+export default function MachineBoard() {
+  const { online, person } = useSession();
+  const [machines, setMachines] = useState<Machine[] | null>(null);
+  const [fromCache, setFromCache] = useState(false);
+  useEffect(() => {
+    (async () => {
+      const cached = await kvGet<Machine[]>('machines');
+      if (cached) { setMachines(cached); setFromCache(true); }
+      if (!navigator.onLine) return;
+      const { data, error } = await supabase().from('machines')
+        .select('id, code, capacity_kw, status, sort_order, site:sites(code, name), area:areas(name, sort_order)')
+        .is('deleted_at', null).order('sort_order');
+      if (!error && data) { const m = data as unknown as Machine[]; setMachines(m); setFromCache(false); await kvSet('machines', m); }
+    })();
+  }, [online, person?.id]);
+
+  if (!machines) return <p className="p-6 text-slate-500">Loading machines…</p>;
+  const groups = new Map<string, Machine[]>();
+  for (const m of [...machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) {
+    const k = `${m.site?.name ?? ''} · ${m.area?.name ?? 'No area'}`;
+    groups.set(k, [...(groups.get(k) ?? []), m]);
+  }
   return (
-    <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="font-mono list-inside list-decimal text-sm/6 text-center sm:text-left">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] font-mono font-semibold px-1 py-0.5 rounded">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
-    </div>
+    <main className="p-4">
+      <div className="mb-3 flex items-baseline justify-between">
+        <h1 className="text-xl font-bold">Machines <span className="text-base font-normal text-slate-500">({machines.length})</span></h1>
+        {fromCache && <span className="text-xs text-slate-500">Saved copy (offline)</span>}
+      </div>
+      {[...groups.entries()].map(([g, ms]) => (
+        <section key={g} className="mb-6">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{g}</h2>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">
+            {ms.map((m) => (
+              <div key={m.id} className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+                <div className="text-lg font-bold">{m.code}</div>
+                <div className="text-xs text-slate-500">{m.capacity_kw ? `${m.capacity_kw} kW` : 'kW not set'}</div>
+                <div className="mt-2 rounded-lg bg-slate-100 px-2 py-1 text-center text-[11px] font-medium text-slate-600">State: Phase 2</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </main>
   );
 }
