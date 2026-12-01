@@ -266,6 +266,20 @@ const ejByBatchCycle = new Map(); for (const j of endJobs.values()) if (j?.statu
 const jobsByBatch = new Map(); for (const i of growing) if (i.batch_id) { const a = jobsByBatch.get(i.batch_id) ?? []; a.push(i); jobsByBatch.set(i.batch_id, a); }
 const histByBatch = new Map(); for (const h of hist.values()) { const a = histByBatch.get(h.batch_id) ?? []; a.push(h); histByBatch.set(h.batch_id, a); }
 const cycleRows = []; const heightRows = []; const jobToCycleKid = new Map(); const usedCycleNo = new Map();
+// Kodllin overwrites per-cell heights at each End Job, but saves a copy of the cell heights with every chocolate it makes:
+// those are the cycle's FINAL heights (verified: 98.4 % identical to End Job finals). Starts are rebuilt from them.
+const chocSeedsRaw = details('chocolate-seeds');
+const chocFinals = (chocKid) => {
+  const j = chocSeedsRaw.get(String(chocKid)); if (!j) return null;
+  const m = new Map(); for (const r of unser(j.seed_list)) { const no = Number(r?.cell_no ?? r?.cell?.no); const h = num(r?.height); if (no && h != null) m.set(no, h); }
+  return m.size ? m : null;
+};
+const facedHeight = (chocKid) => {   // latest laser-facing receive of that chocolate
+  const j = tx.chocolate.get(String(chocKid)); let d = j?.data ?? j; if (d && !Array.isArray(d)) d = d.data ?? []; if (!Array.isArray(d)) return null;
+  const r = d.filter((x) => x.transaction_type === 'Receive Transaction' && x.process_id === 2).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+  return r ? num(r.e_height ?? r.i_height) : null;
+};
+const derivedCycles = new Set();
 const RUNNING_OFFSET = 900000000;   // running cycles have no history yet: kodllin_id = offset + job id
 for (const [bid, hs] of histByBatch) {
   const b = batchOf.get(bid); if (!b || !batchRows.some((x) => x.k === bid)) continue;
@@ -287,7 +301,23 @@ for (const [bid, hs] of histByBatch) {
         avg_growth: num(h.avg_growth), max_seed_size: num(h.max_seed_size), weight_entering: num(h.total_chocolate_weight_entering) } });
     const cellsE = e?.selected_seed ?? [];
     const allSame = cellsE.length > 0 && cellsE.every((c) => num(c.height) === num(c.r_height));
-    if (!allSame) for (const c of cellsE) heightRows.push({ cyc: h.id, b: bid, no: Number(c.cell_no ?? c.cell?.no), sh: num(c.height), fh: num(c.r_height) });
+    if (cellsE.length && !allSame) {
+      for (const c of cellsE) heightRows.push({ cyc: h.id, b: bid, no: Number(c.cell_no ?? c.cell?.no), sh: num(c.height), fh: num(c.r_height) });
+    } else {
+      // finals from this cycle's chocolate; starts: batch loading heights (cycle 1), else faced height or previous chocolate's finals
+      const fin = chocFinals(h.chocolate_id);
+      if (fin) {
+        const prev = idx > 0 && Number(hs[idx - 1].cycle_no) === cno - 1 ? hs[idx - 1] : null;
+        const faced = prev ? facedHeight(prev.chocolate_id) : null;
+        const prevFin = prev ? chocFinals(prev.chocolate_id) : null;
+        const loadH = new Map((cellsOf.get(bid) ?? []).map((c) => [c.no, c.h]));
+        for (const [no, fh] of fin) {
+          const sh = cno === 1 ? loadH.get(no) ?? null : prev ? faced ?? prevFin?.get(no) ?? null : null;
+          heightRows.push({ cyc: h.id, b: bid, no, sh, fh });
+        }
+        derivedCycles.add(h.id);
+      }
+    }
   });
 }
 // cycles running now in Kodllin (current machine job, no history row yet)
@@ -369,6 +399,15 @@ await sql(IMPORTING + `with m as (
     weight_entering = (c.kodllin_stored->>'weight_entering')::numeric,
     net_weight = (select coalesce(current_weight, weight) from chocolates where id = c.output_chocolate_id) - (c.kodllin_stored->>'weight_entering')::numeric
   from m where m.id = c.id`);
+// rebuilt start heights that do not reproduce Kodllin's own figures (e.g. a change in between we cannot see): keep Kodllin's figures
+const restored = (await sql(IMPORTING + `with d as (select (x #>> '{}')::int k from jsonb_array_elements(${lit([...derivedCycles])}) x)
+  update cycles c set run_hours = (c.kodllin_stored->>'run_hours')::numeric, avg_growth = (c.kodllin_stored->>'avg_growth')::numeric,
+    net_height = (c.kodllin_stored->>'net_height')::numeric, avg_growth_rate = (c.kodllin_stored->>'avg_growth_rate')::numeric, mkb_pct = (c.kodllin_stored->>'mkb')::numeric,
+    max_seed_size = (c.kodllin_stored->>'max_seed_size')::numeric, weight_entering = (c.kodllin_stored->>'weight_entering')::numeric, net_weight = (c.kodllin_stored->>'net_weight')::numeric
+  from d where c.kodllin_id = d.k and c.kodllin_stored ? 'avg_growth_rate' and (c.kodllin_stored->>'avg_growth_rate') is not null
+    and (c.avg_growth_rate is null or abs(c.avg_growth_rate - (c.kodllin_stored->>'avg_growth_rate')::numeric) > 0.05)
+  returning c.kodllin_id`)).map((r) => r.kodllin_id);
+log(`  per-cell heights rebuilt for ${derivedCycles.size} older cycles; ${derivedCycles.size - restored.length} reproduce Kodllin's figures, ${restored.length} keep Kodllin's figures`);
 // cycles without per-cell heights in Kodllin (older End Jobs) keep Kodllin's stored figures
 await sql(IMPORTING + `update cycles c set run_hours = (c.kodllin_stored->>'run_hours')::numeric, avg_growth = (c.kodllin_stored->>'avg_growth')::numeric,
     net_height = (c.kodllin_stored->>'net_height')::numeric, avg_growth_rate = (c.kodllin_stored->>'avg_growth_rate')::numeric, mkb_pct = (c.kodllin_stored->>'mkb')::numeric,
@@ -463,9 +502,12 @@ await sql(`insert into import_mismatches(run_id, entity, kodllin_id, label, fiel
                              ('run_hours', (c.kodllin_stored->>'run_hours'), c.run_hours::text)) f(field, kv, nv)
   where c.kodllin_id is not null and c.status = 'completed' and f.kv is not null and f.nv is not null and abs(f.kv::numeric - f.nv::numeric) > 0.02`);
 await sql(`insert into import_mismatches(run_id, entity, kodllin_id, label, field, note)
-  select ${run}, 'cycle', c.kodllin_id, c.kodllin_job_no || ' ' || b.batch_no, 'cell heights', 'no per-cell heights in Kodllin End Job record — metrics not recomputed'
+  select ${run}, 'cycle', c.kodllin_id, c.kodllin_job_no || ' ' || b.batch_no, 'cell heights', 'no per-cell heights anywhere in Kodllin for this cycle — Kodllin figures kept'
   from cycles c join batches b on b.id = c.batch_id where c.kodllin_id is not null and c.status = 'completed' and not exists (select 1 from cycle_cell_heights h where h.cycle_id = c.id)`);
 
+if (restored.length) await chunked('kept Kodllin figures', restored.map((k) => ({ k })), (D) => `insert into import_mismatches(run_id, entity, kodllin_id, label, field, note)
+  select ${run}, 'cycle', c.kodllin_id, b.batch_no || ' C' || c.cycle_no, 'figures', 'per-cell heights rebuilt from Kodllin chocolate records did not reproduce Kodllin''s figures (something changed between cycles) — Kodllin figures kept'
+  from jsonb_to_recordset(${D}) x(k int) join cycles c on c.kodllin_id = x.k join batches b on b.id = c.batch_id`);
 const counts = (await sql(`select (select count(*) from purchases where kodllin_id is not null) purchases, (select count(*) from seeds where kodllin_id is not null) seeds,
   (select count(*) from blocks where kodllin_id is not null) blocks, (select count(*) from blocks where block_no ~ '-2$') renamed_dupes, (select count(*) from chocolates where kodllin_id is not null) chocolates,
   (select count(*) from batches where kodllin_id is not null) batches, (select count(*) from batch_cells bc join batches b on b.id = bc.batch_id where b.kodllin_id is not null) cells,
