@@ -14,7 +14,7 @@ const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled
 
 export default function Admin() {
   const { person, refreshBoot } = useSession();
-  const [tab, setTab] = useState<'people' | 'machines' | 'devices'>('people');
+  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties'>('people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export default function Admin() {
   return (
     <main className="mx-auto max-w-3xl p-4">
       <div className="mb-4 flex gap-2">
-        {(['people', 'machines', 'devices'] as const).map((t) => (
+        {(['people', 'machines', 'devices', 'parties'] as const).map((t) => (
           <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 flex-1 rounded-xl font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
         ))}
       </div>
@@ -46,6 +46,7 @@ export default function Admin() {
       {tab === 'people' && <People sites={sites} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'machines' && <Machines sites={sites} areas={areas} machines={machines} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'devices' && <Devices sites={sites} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
+      {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
     </main>
   );
 }
@@ -117,6 +118,32 @@ function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: S
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
         {[...machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((m) => <MachineRow key={m.id} m={m} areas={areas.filter((a) => a.site_id === m.site_id)} done={done} setMsg={setMsg} />)}
       </ul>
+    </>
+  );
+}
+
+function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {
+  const [list, setList] = useState<{ id: string; name: string; kind: string; mobile: string | null }[]>([]);
+  const [name, setName] = useState(''); const [kind, setKind] = useState('laser_party'); const [mobile, setMobile] = useState('');
+  const load = useCallback(async () => { const { data } = await supabase().from('parties').select('id, name, kind, mobile').eq('active', true).order('kind').order('name'); setList(data ?? []); }, []);
+  useEffect(() => { void load(); }, [load]);
+  return (
+    <>
+      <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+        e.preventDefault();
+        const { error } = await supabase().from('parties').insert({ name: name.trim(), kind, mobile: mobile.trim() || null });
+        if (error) setMsg(error.message); else { setName(''); setMobile(''); await load(); await done(`${name.trim()} added.`); }
+      }}>
+        <h2 className="font-bold">Add party</h2>
+        <input className={input} placeholder="Name" required value={name} onChange={(e) => setName(e.target.value)} />
+        <div className="grid grid-cols-2 gap-2">
+          <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="laser_party">Outside laser party</option><option value="polish_party">Outside polish party</option><option value="supplier">Supplier</option><option value="customer">Customer</option></select>
+          <input className={input} placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+        </div>
+        <button className={btn}>Add</button>
+      </form>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{list.map((p) => <li key={p.id} className="p-3"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.kind.replace('_', ' ')}{p.mobile ? ` · ${p.mobile}` : ''}</div></li>)}</ul>
     </>
   );
 }

@@ -1,7 +1,7 @@
 // Pearl CVD service worker: keeps the app shell available offline.
 // Data entry offline is handled by IndexedDB + the outbox, not by this cache. Supabase calls are never cached here.
-const CACHE = 'pearl-shell-v3';
-const SHELL = ['/', '/setup', '/admin', '/machine', '/sync', '/scan', '/stock', '/piece', '/labels', '/purchase', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'pearl-shell-v4';
+const SHELL = ['/', '/setup', '/admin', '/machine', '/sync', '/laser', '/scan', '/stock', '/piece', '/labels', '/purchase', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

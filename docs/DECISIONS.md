@@ -35,3 +35,11 @@
 - 2026-12-01 Commits use a neutral author (pearl-cvd@users.noreply.github.com).
 - 2026-12-01 Owner chose option B: short piece codes added (seed S+barcode counter e.g. S3684, block B+barcode counter e.g. B3462, chocolate C+CH number e.g. C527); generated in the database, unique, never change; accepted by every search/scan; printed large on labels. All Kodllin long numbers kept unchanged. No check letter (can be added later).
 - 2026-12-01 Labels: print CSS hides the app frame and breaks pages only between labels (1 label = 1 page on the TSC TTP-244 Pro, 50×25 mm).
+- 2026-12-01 Laser jobs get their own series LJ/nnnn (Kodllin used the shared PMI/nnnn series; kept in history).
+- 2026-12-01 Facing: only non-final chocolates (between cycles) and blocks; PKT: only final chocolates and blocks. Issued pieces are 'at_laser' (locked) until received or cancelled.
+- 2026-12-01 After chocolate facing, the next cycle's start height for every cell = the faced chocolate height (unless typed per cell).
+- 2026-12-01 New block numbers <batch>/Bn and child plates <block>/n use the lowest free n (fills gaps), checked against all existing numbers incl. Kodllin's.
+- 2026-12-01 Block has a removable seed when seed_id is set, not yet separated, and it is not a child plate; otherwise only plate slicing.
+- 2026-12-01 Grow count is increased when the final cycle ends (Phase 2), not again at PKT receive.
+- 2026-12-01 Outside party charge = rate × received input ct (per_ct) or × received pieces (per_piece).
+- 2026-12-01 Masma ↔ Sachin transfers moved to the inter-company phase (they need GST challan / job-work documents between Pearl and Authentic).

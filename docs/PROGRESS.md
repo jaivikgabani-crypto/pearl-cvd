@@ -33,7 +33,7 @@
 - [x] Tests: 21 unit · 35 database (17 floor cycle + 18 RLS) · Phase 1 e2e 11 · Phase 2 airplane-mode e2e 14 (full cycle offline → syncs, metrics 7.64 µm/h match)
 - [x] Owner OK, merged to main (production)
 
-## Phase 3 · Pieces & stock — BUILT on branch `phase-3`, awaiting owner OK
+## Phase 3 · Pieces & stock — DONE (owner OK 01-12-2026, live)
 - [x] Purchases (seed / moly / consumable) by supervisor/admin; numbers continue Kodllin: PUR/DDMMYY/0276, PS276, seeds DDMMYY/L/W/band/SC01/PS276_k, barcodes 1xxxxxxxxx, molies <type code>/nnnn per type
 - [x] Seed entry: rows with defaults WHITE/T2, size band auto from height (family 10/15/20), paste from Excel
 - [x] piece_events ledger written by database triggers on every seed/block/chocolate change; 7,094 starting rows for the Kodllin snapshot
@@ -43,4 +43,18 @@
 - [x] Scan: camera barcode reader or typed number → piece page with links, batches, cycles, photos, full history
 - [x] Navigation for everyone: Machines · Scan · Stock (+ Admin)
 - [x] Tests: 21 unit · 46 database · e2e Phase 1 (11), Phase 2 (14), Phase 3 (10)
+- [x] Owner OK, merged to main; label print fix (no blank labels) and short codes S/B/C live
+
+## Phase 4 · Laser & transfers — BUILT on branch `phase-4`, awaiting owner OK
+- [x] Laser jobs LJ/nnnn: issue (facing or cutting/PKT) to in-house operator or outside party (challan, rate per ct/piece, gate-out/in, charge); pieces locked at laser
+- [x] Receive FACING: same piece back, new weight/L/W/H, live loss; faced chocolate height becomes every cell's start height for the next cycle; chocolate at laser cannot start a cycle
+- [x] Receive PKT chocolate → blocks: one row per grid cell; seed cell → new block <batch>/Bn (lowest free n, fills gaps, continues Kodllin numbers), block cell → same number; broken bits as scrap rows; chocolate consumed
+- [x] Receive PKT block: seed removal (seed back to available seeds, re-banded) or plate slicing (child <block>/n, parent link); defaults WHITE/T2/size from height
+- [x] Rules: output ≤ input (refused), L/W growth warned; supervisor cancel + correct (audited); every step in the piece history ledger
+- [x] Pending-at-laser list with ageing and alert after the configured hours; laser loss report by operation / operator-party / piece type (+ CSV)
+- [x] Fast entry: Excel paste in cell order, CSV template, photos auto-matched by name B (n) / S (n)
+- [x] Department transfers DT/nnnn (piece location, ledger 'transferred'); Admin → Parties (outside laser/polish parties, suppliers)
+- [x] Works offline (phone-made job/input ids; numbers given at sync)
+- [x] Tests: 26 unit · 65 database (incl. 19 laser: the real PE20 family end to end) · e2e Phase 1 (11), 2 (14), 3 (11), 4 (10)
 - [ ] Owner check, then merge to main
+- [→] Masma ↔ Sachin transfers moved to the inter-company phase (with GST challans / job work)

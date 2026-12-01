@@ -1,0 +1,87 @@
+'use client';
+import { useMemo, useState } from 'react';
+import SignOff from '@/components/SignOff';
+import { act, useFloor } from '@/lib/floor';
+import type { Laser } from '@/lib/laser';
+import { uuid } from '@/lib/outbox';
+import { useSession } from '@/lib/session';
+import { fromShortCode, shortCode } from '@/lib/shortcode';
+
+interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
+const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
+
+export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
+  const { person } = useSession(); const { pieces } = useFloor();
+  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
+  const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
+  const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
+  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const results = useMemo<Pick[]>(() => {
+    const t = q.trim().toLowerCase(); if (t.length < 2) return [];
+    const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
+    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : !c[7]) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t))
+      .slice(0, 15).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
+    const blk = (pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code))
+      .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] }));
+    return [...choc, ...blk];
+  }, [q, op, laser.chocolates, pieces, picked, issuedIds]);
+  if (!person) return null;
+  const total = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
+  const go = () => {
+    setErr(null);
+    if (!picked.length) return setErr('Add at least one piece.');
+    if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
+    setSigning(true);
+  };
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {(['facing', 'pkt'] as const).map((o) => (
+          <button key={o} onClick={() => { setOp(o); setPicked([]); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+            <span className="block font-bold">{o === 'facing' ? 'Laser facing' : 'Laser cutting / PKT'}</span>
+            <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → seed / plate'}</span>
+          </button>))}
+      </div>
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <input className={input} placeholder="Scan or type code (C527 / B3462), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+          {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
+            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
+            <b>{r.code}</b> {r.piece_no}<span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
+        </ul>}
+        {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
+        <ul className="mt-3 divide-y divide-slate-100">
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><b>{p.code}</b> {p.piece_no} · {p.weight} ct</span>
+            <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
+        </ul>
+        <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct</p>
+      </section>
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex gap-2">
+          <button onClick={() => { setOutside(false); setTo(''); }} className={`h-11 flex-1 rounded-xl font-semibold ${!outside ? 'bg-slate-900 text-white' : 'border border-slate-300'}`}>In-house operator</button>
+          <button onClick={() => { setOutside(true); setTo(''); }} className={`h-11 flex-1 rounded-xl font-semibold ${outside ? 'bg-slate-900 text-white' : 'border border-slate-300'}`}>Outside party</button>
+        </div>
+        <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Issue to">
+          <option value="">{outside ? 'Choose party…' : 'Choose operator…'}</option>
+          {(outside ? laser.parties : laser.operators).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select>
+        {outside && laser.parties.length === 0 && <p className="text-xs text-amber-700">No outside laser party yet. Admin adds one under Admin → Parties.</p>}
+        {outside && <div className="grid grid-cols-3 gap-2">
+          <input className={input} placeholder="Challan no" value={challan} onChange={(e) => setChallan(e.target.value)} />
+          <select className={input} value={basis} onChange={(e) => setBasis(e.target.value as typeof basis)}><option value="per_ct">Rate per ct</option><option value="per_piece">Rate per piece</option></select>
+          <input className={input} inputMode="decimal" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} />
+        </div>}
+        <input className={input} placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+      </section>
+      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
+      {signing && <SignOff title="Issue to laser" onCancel={() => setSigning(false)} onSigned={async () => {
+        await act('laser.issue', { job_id: uuid(), operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
+          challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
+          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null,
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })) }, person.id);
+        setSigning(false); done();
+      }} />}
+    </div>
+  );
+}

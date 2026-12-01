@@ -5,6 +5,7 @@ import { kvGet, kvSet } from './db';
 import { enqueue, flush, uuid } from './outbox';
 import { photosUploaded, uploadPendingPhotos } from './photos';
 import { refreshFloor } from './floor';
+import { refreshLaser } from './laser';
 import { checkPinOffline } from './pin';
 import { setPersonSessionHeader, supabase } from './supabase';
 
@@ -63,7 +64,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (error) throw error;
         return data as { client_id: string; status: string; error?: string | null }[];
       }, 50, (it) => photosUploaded(((it.payload as { photos?: { id: string }[] })?.photos ?? []).map((p) => p.id)));
-      if (r.sent || r.conflicts) await refreshFloor();
+      if (r.sent || r.conflicts) await Promise.all([refreshFloor(), refreshLaser()]);
     } finally { syncing.current = false; }
   }, []);
 

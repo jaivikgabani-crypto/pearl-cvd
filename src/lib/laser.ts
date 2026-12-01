@@ -1,0 +1,87 @@
+'use client';
+// Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
+import { useCallback, useEffect, useState } from 'react';
+import { kvGet, kvSet, type OutboxItem } from './db';
+import { pendingItems, subscribe } from './outbox';
+import { supabase } from './supabase';
+
+export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null }
+export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
+  weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
+  seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; cells: LaserCell[] | null }
+export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
+  challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean }
+export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null];
+export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
+export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
+  chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[] }
+
+export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
+  const l: Laser = structuredClone(base);
+  const issued = new Set<string>();
+  for (const it of items) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shape depends on kind
+    const p = it.payload as Record<string, any>;
+    if (it.kind === 'laser.issue') {
+      for (const pc of p.pieces) issued.add(pc.piece_id);
+      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, status: 'issued', issued_at: it.device_time, pending: true,
+        to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
+        challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
+        inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
+          code: x.code ?? null, status: 'pending', weight: x.weight ?? null, length: x.length ?? null, width: x.width ?? null, height: x.height ?? null,
+          has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });
+    } else if (it.kind.startsWith('laser.receive')) {
+      const job = l.pending.find((j) => j.id === p.job_id); if (!job) continue;
+      const ids: string[] = it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
+      for (const inp of job.inputs) if (ids.includes(inp.id)) inp.status = 'received';
+      job.pending = true;
+    } else if (it.kind === 'laser.cancel') {
+      const job = l.pending.find((j) => j.id === p.job_id); if (job) job.inputs.forEach((i) => { if (i.status === 'pending') i.status = 'cancelled'; });
+    }
+  }
+  l.pending = l.pending.filter((j) => j.inputs.some((i) => i.status === 'pending'));
+  l.chocolates = l.chocolates.filter((c) => !issued.has(c[0]));
+  return l;
+}
+
+export async function refreshLaser() {
+  if (!navigator.onLine) return false;
+  const { data, error } = await supabase().rpc('laser_snapshot');
+  if (!error && data) { await kvSet('laser', data); listeners.forEach((f) => f()); }
+  return !error;
+}
+const listeners = new Set<() => void>();
+
+export function useLaser() {
+  const [laser, setLaser] = useState<Laser | null>(null); const [issuedIds, setIssuedIds] = useState<Set<string>>(new Set());
+  const recompute = useCallback(async () => {
+    const [base, items] = await Promise.all([kvGet<Laser>('laser'), pendingItems()]);
+    if (base) setLaser(projectLaser(base, items));
+    setIssuedIds(new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id))));
+  }, []);
+  useEffect(() => {
+    void recompute(); void refreshLaser();
+    const un = subscribe(() => { void recompute(); }); listeners.add(recompute);
+    const t = setInterval(() => { void refreshLaser(); }, 60_000);
+    return () => { un(); listeners.delete(recompute); clearInterval(t); };
+  }, [recompute]);
+  return { laser, issuedIds };
+}
+
+/** Size band from height, preferring the 10/10 family (same rule as the server's band_for_height). */
+export function bandFor(h: number | null | undefined, bands: Band[], len = 10): Band | undefined {
+  if (h == null || Number.isNaN(h)) return undefined;
+  const fits = bands.filter((b) => b.min != null && b.max != null && Number(b.min) < Number(b.max) && h >= Number(b.min) && h <= Number(b.max));
+  return fits.find((b) => Number(b.length) === len) ?? fits.sort((a, b) => Number(a.length) - Number(b.length))[0];
+}
+/** Match photo files named like "B (3).jpg", "b3.jpg", "S (1).jpeg" to row numbers. */
+export function photoNumber(name: string, letter: 'B' | 'S'): number | null {
+  const m = name.match(new RegExp(`(?:^|[^a-z])${letter}\\s*\\(?\\s*(\\d+)\\s*\\)?`, 'i'));
+  return m ? Number(m[1]) : null;
+}
+/** Parse rows pasted from Excel (tab/semicolon separated): ct, L, W, H. */
+export function parsePasted(text: string): { weight: string; length: string; width: string; height: string }[] {
+  return text.trim().split(/\r?\n/).map((l) => l.split(/\t|;/).map((x) => x.trim().replace(',', '.')))
+    .filter((c) => c[0] && !Number.isNaN(Number(c[0]))).map((c) => ({ weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '' }));
+}
+export const lossText = (inW: number, outW: number) => `${(inW - outW).toFixed(3)} ct (${inW > 0 ? (((inW - outW) * 100) / inW).toFixed(2) : '0.00'} %)`;
