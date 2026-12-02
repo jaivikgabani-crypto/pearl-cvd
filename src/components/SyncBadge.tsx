@@ -22,8 +22,8 @@ export default function SyncBadge() {
   const color = c.conflict ? 'bg-red-600' : !online ? 'bg-slate-500' : stale ? 'bg-amber-500' : c.pending ? 'bg-sky-600' : 'bg-emerald-600';
   const label = c.conflict ? `${c.conflict} need review` : !online ? `Offline · ${c.pending} waiting` : c.pending ? `${c.pending} to sync` : 'Synced';
   return (
-    <button onClick={() => { void syncNow(); router.push('/sync'); }} className={`${color} rounded-full px-3 py-1.5 text-left text-xs font-semibold leading-tight text-white`} aria-label="Sync status">
-      {label}<span className="block text-[10px] font-normal opacity-90">last sync {ago(c.lastSync)}</span>
+    <button onClick={() => { void syncNow(); router.push('/sync'); }} className={`${color} flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white`} aria-label="Sync status" title={`Last sync ${ago(c.lastSync)}`}>
+      {label}
     </button>
   );
 }

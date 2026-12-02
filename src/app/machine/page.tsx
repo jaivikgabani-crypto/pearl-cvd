@@ -10,7 +10,10 @@ import MachinePhotos from '@/components/floor/MachinePhotos';
 import Overview, { type View } from '@/components/floor/Overview';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
-import { STATE_COLOR, STATE_LABEL, useFloor } from '@/lib/floor';
+import { Pill, type Tone } from '@/components/ui';
+import { type MState, STATE_LABEL, useFloor } from '@/lib/floor';
+
+const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'amber', cleaning: 'blue', available: 'neutral', loaded: 'violet' };
 
 function MachineInner() {
   const params = useSearchParams(); const code = params.get('code') ?? ''; const doParam = params.get('do') as View | null;
@@ -20,15 +23,15 @@ function MachineInner() {
   useEffect(() => { setView(doParam ?? 'overview'); window.scrollTo(0, 0); }, [code, doParam]);
   if (!floor) return <p className="p-6 text-slate-500">Loading…</p>;
   const m = floor.machines.find((x) => x.code === code);
-  if (!m) return <p className="p-6">Machine {code} not found. <Link href="/" className="underline">Back</Link></p>;
+  if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
   return (
-    <main className="mx-auto max-w-2xl p-3 sm:p-4">
-      <div className="mb-3 flex items-center gap-3">
-        <button onClick={() => (view === 'overview' ? history.back() : back())} className="h-12 rounded-xl bg-white px-4 text-slate-700 shadow-sm" aria-label="Back">←</button>
-        <h1 className="text-2xl font-bold">{m.code}</h1>
-        <span className={`rounded-full border px-3 py-1 text-sm font-semibold ${STATE_COLOR[m.state]}`}>{STATE_LABEL[m.state]}</span>
-        <span className="ml-auto text-xs text-slate-500">{m.capacity_kw ? `${m.capacity_kw} kW` : ''}</span>
+    <main className="mx-auto w-full max-w-2xl px-4 pb-6 pt-4 lg:pb-10">
+      <div className="mb-4 flex items-center gap-3">
+        <button onClick={() => (view === 'overview' ? (history.length > 1 ? history.back() : router.push('/machines')) : back())} aria-label="Back"
+          className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
+        <h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
+        <Pill tone={TONE[m.state]}>{STATE_LABEL[m.state]}</Pill>
       </div>
       {view === 'overview' && <Overview m={m} floor={floor} go={setView} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}

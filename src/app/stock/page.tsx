@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
+import { Button, Page, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -50,21 +51,12 @@ export default function Stock() {
   const selList = Object.values(sel);
   const canBuy = can('stock.purchase');
   return (
-    <main className="mx-auto max-w-5xl p-4">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-bold">Stock</h1>
-        {canBuy && <Link href="/purchase" className="flex h-12 items-center rounded-xl bg-slate-900 px-4 font-semibold text-white">+ Purchase seeds / blocks / moly</Link>}
-      </div>
-      {sum && <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-        {(['seeds', 'blocks', 'chocolates', 'molies'] as const).map((k) => (
-          <div key={k} className="rounded-2xl bg-white p-3 shadow-sm"><div className="text-xs uppercase text-slate-500">{k}</div>
-            <div className="text-2xl font-bold">{sum.totals[k]?.available ?? 0}</div><div className="text-xs text-slate-500">available{sum.totals[k]?.scrapped ? ` · ${sum.totals[k]!.scrapped} scrap` : ''}</div></div>))}
-      </div>}
-      <div className="mb-3 flex gap-1 overflow-x-auto">
-        {(['seed', 'block', 'chocolate', 'moly', 'purchases'] as Tab[]).map((t) => (
-          <button key={t} onClick={() => { setTab(t); setStatus('available'); setBand(''); setF({}); }} className={`h-11 shrink-0 rounded-xl px-4 font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{t === 'purchases' ? 'Purchases' : `${t}s`}</button>))}
-      </div>
-
+    <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
+      action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
+      <Tabs value={tab} onChange={(t) => { setTab(t); setStatus('available'); setBand(''); setF({}); }} items={[
+        ['seed', `Seeds ${sum?.totals.seeds?.available ?? ''}`], ['block', `Blocks ${sum?.totals.blocks?.available ?? ''}`],
+        ['chocolate', `Chocolates ${sum?.totals.chocolates?.available ?? ''}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />
+      <div>
       {tab === 'purchases' ? (
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">
           {purchases.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 p-3"><span><b>{p.purchase_no}</b> · {p.kind} · {p.party?.name ?? ''}</span>
@@ -132,6 +124,7 @@ export default function Stock() {
           <span className="self-center text-sm">Page {page + 1} / {Math.ceil(total / PAGE)}</span>
           <button disabled={(page + 1) * PAGE >= total} onClick={() => setPage((p) => p + 1)} className="h-11 rounded-xl border border-slate-300 bg-white px-4 disabled:opacity-40">Next →</button></div>}
       </>)}
-    </main>
+      </div>
+    </Page>
   );
 }
