@@ -1,0 +1,109 @@
+'use client';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { avgHeight, LayoutDots } from '@/components/floor/GrowingBatches';
+import PhotoView from '@/components/PhotoView';
+import { Button, Card, Empty, List, Page, Pill, Row, Section, Stat } from '@/components/ui';
+import { fmtHours, hoursSince, STATE_LABEL, useFloor } from '@/lib/floor';
+import { photoUrl } from '@/lib/photos';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean };
+type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
+type Detail = { batch_no: string | null; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
+const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
+const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+
+/** Batch details (owner 02-12-2026): total pieces, height, colour and the photos of the batch. Opened from Growing batches. */
+function BatchInner() {
+  const id = useSearchParams().get('id') ?? '';
+  const { floor } = useFloor(); const { online } = useSession();
+  const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
+  const [d, setD] = useState<Detail | null | undefined>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [all, setAll] = useState(false);
+  const [signed, setSigned] = useState(false); const [bad, setBad] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (!online || !id) return;
+    let stop = false;
+    void supabase().rpc('batch_detail', { p_batch_id: id }).then(async ({ data }) => {
+      if (stop) return; const det = (data ?? null) as Detail | null; setD(det);
+      const ph = det?.photos ?? []; const out: Record<string, string> = {}; const remote: Photo[] = [];
+      for (const p of ph) { const local = await photoUrl(p.id); if (local) out[p.id] = local; else remote.push(p); }
+      if (remote.length) {
+        const { data: signed } = await supabase().storage.from('photos').createSignedUrls(remote.map((p) => p.path), 3600);
+        for (const s of signed ?? []) { const p = remote.find((x) => x.path === s.path); if (p && s.signedUrl) out[p.id] = s.signedUrl; }
+      }
+      if (!stop) { setUrls(out); setSigned(true); }
+    });
+    return () => { stop = true; };
+  }, [id, online]);
+
+  // pieces: from the server when online (with colour and latest height), else from the board copy on this phone
+  const pieces: Piece[] = useMemo(() => d?.pieces ?? (m?.batch?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
+    start_height: c.start_height, height: m?.cycle?.start_heights?.[String(c.cell_no)] ?? c.start_height, held: false })), [d, m]);
+  const inMachine = pieces.filter((p) => !p.held);
+  const hs = inMachine.map((p) => p.height).filter((x): x is number => x != null).map(Number);
+  const h = hs.length ? hs.reduce((s, x) => s + x, 0) / hs.length : (m ? avgHeight(m) : null);
+  const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
+  const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
+
+  if (!floor && d === undefined) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!m && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
+  const batchNo = d?.batch_no ?? m?.batch?.batch_no ?? 'New batch';
+  const run = m?.state === 'operational' && m.cycle;
+  const photos = d?.photos ?? [];
+  const shown = all ? inMachine : inMachine.slice(0, 8);
+
+  return (
+    <Page back title={batchNo} sub={[d?.machine ?? m?.code, m ? STATE_LABEL[m.state] : d?.status].filter(Boolean).join(' · ')}>
+      {/* photos first: the plotting photo is how people recognise a batch */}
+      <Section title={`Photos${photos.length ? ` (${photos.length})` : ''}`}>
+        {photos.length ? (
+          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+            {photos.map((p) => (
+              <figure key={p.id} className="w-56 shrink-0 snap-start">
+                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${KIND[p.kind] ?? p.kind} photo, cycle ${p.cycle_no}`} className="block aspect-[4/3] w-56 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
+                  : signed ? <div className="flex aspect-[4/3] w-56 items-center justify-center rounded-2xl bg-slate-100 p-4 text-center text-xs text-slate-500">Photo not uploaded yet — it uploads from the phone that took it</div>
+                  : <div className="aspect-[4/3] w-56 animate-pulse rounded-2xl bg-slate-200" />}
+                <figcaption className="mt-1 px-1 text-xs text-slate-500">{KIND[p.kind] ?? p.kind} · cycle {p.cycle_no}</figcaption>
+              </figure>))}
+          </div>
+        ) : (
+          <Card className="flex items-center gap-4">
+            {m ? <div className="h-24 w-24 shrink-0 rounded-xl bg-slate-100"><LayoutDots m={m} /></div> : null}
+            <p className="text-sm text-slate-500">{online ? 'No photo yet. The plotting photo is taken when the cycle starts.' : 'Photos need internet.'}</p>
+          </Card>)}
+      </Section>
+
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label="Total pieces" value={inMachine.length || m?.batch?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : undefined} />
+        <Stat label="Height" value={h != null ? h.toFixed(2) : '—'} sub={hs.length > 1 ? `mm · ${Math.min(...hs).toFixed(2)} – ${Math.max(...hs).toFixed(2)}` : 'mm average'} />
+        <Stat label="Weight" value={weight ? weight.toFixed(2) : '—'} sub="ct at loading" />
+        <Stat label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles done'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(m?.batch?.cycles_done ?? '—')} sub={run ? 'growing' : undefined} />
+      </div>
+
+      <Section title="Colour">
+        <Card>
+          {online || d ? <div className="flex flex-wrap gap-2">{colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}{!colours.length && <span className="text-sm text-slate-500">No pieces.</span>}</div>
+            : <p className="text-sm text-slate-500">Colour needs internet.</p>}
+        </Card>
+      </Section>
+
+      {inMachine.length > 0 && (
+        <Section title={`Pieces (${inMachine.length})`}>
+          <List>{shown.map((p) => (
+            <Row key={p.cell_no} lead={<span className="w-8 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-400">{p.cell_no}</span>}
+              title={<span className="font-mono text-sm">{p.no ?? '—'}</span>} sub={[p.type, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}
+              right={<span><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span>} />))}</List>
+          {inMachine.length > 8 && <div className="mt-2"><Button kind="ghost" full onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${inMachine.length} pieces`}</Button></div>}
+        </Section>)}
+
+      <div className="grid grid-cols-2 gap-3">
+        {batchNo !== 'New batch' && <Button kind="secondary" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</Button>}
+        {(d?.machine ?? m?.code) && <Button kind="secondary" href={`/machine?code=${d?.machine ?? m!.code}`}>Open machine</Button>}
+      </div>
+    </Page>
+  );
+}
+export default function BatchPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchInner /></Suspense>; }

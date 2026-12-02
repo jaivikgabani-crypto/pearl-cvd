@@ -11,6 +11,9 @@ export default function MachinesPage() {
   const { floor, cached } = useFloor(); const { can } = useSession();
   const [now, setNow] = useState(() => Date.now()); const [view, setView] = useState<'board' | 'growing'>('board');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  // keep the open tab in the address so Back from a batch returns to Growing batches
+  useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') setView('growing'); }, []);
+  const pick = (v: 'board' | 'growing') => { setView(v); history.replaceState(null, '', v === 'growing' ? '/machines?view=growing' : '/machines'); };
   if (!floor) return <p className="p-6 text-slate-500">Loading machines… (first time needs internet)</p>;
   const groups = new Map<string, Machine[]>();
   for (const m of [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) groups.set(m.area ?? 'Machines', [...(groups.get(m.area ?? 'Machines') ?? []), m]);
@@ -18,7 +21,7 @@ export default function MachinesPage() {
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
     <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
-      <Tabs value={view} onChange={setView} items={[['board', 'All machines'], ['growing', `Growing batches (${running})`]]} />
+      <Tabs value={view} onChange={pick} items={[['board', 'All machines'], ['growing', `Growing batches (${running})`]]} />
       {view === 'growing' ? <GrowingBatches machines={floor.machines} now={now} /> : [...groups.entries()].map(([g, ms]) => (
         <Section key={g} title={g}>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">

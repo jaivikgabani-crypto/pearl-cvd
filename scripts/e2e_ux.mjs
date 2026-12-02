@@ -106,11 +106,17 @@ try {
   await page.goto('http://localhost:3000/machines'); await page.getByRole('tab', { name: /Growing batches/ }).click();
   await page.getByText(/^Growing now/).waitFor();
   const gb = await page.locator('main').textContent();
-  check('board → Growing batches lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1 · /.test(gb), gb.slice(0, 160));
+  check('board → Growing batches lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1/.test(gb) && /\d+ pcs/.test(gb), gb.slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/ux-growing.png', fullPage: true });
   await page.getByRole('textbox', { name: 'Search growing batches' }).fill('tst03');
   const only = await page.locator('main ul').allTextContents();
   check('growing batches search: "tst03" shows only TST03', only.join(' ').includes('TST03') && !only.join(' ').includes('TST04'), only.join(' | ').slice(0, 120));
+  // tapping a batch card opens the batch details (pieces, height, colour, photos), not the load / start screen
+  await page.getByRole('link', { name: 'Batch TST03/P99003' }).click();
+  await page.getByRole('heading', { name: 'TST03/P99003' }).waitFor();
+  await page.getByText('Total pieces').waitFor();
+  const bd = await page.locator('main').textContent();
+  check('batch card → batch details page (pieces, height, colour), no load/start button', /Total pieces/.test(bd) && /Height/.test(bd) && /Colour/.test(bd) && !/Load batch|Start cycle/.test(bd), bd.slice(0, 200));
   await page.goto('http://localhost:3000/machine?code=TST03'); await page.getByRole('button', { name: /Batch history · TST03/ }).click();
   check('machine page → Batch history shows the batch (opens Result sheet)', await page.getByRole('link', { name: /TST03\/P99003/ }).waitFor({ timeout: 15000 }).then(() => true, () => false));
 
