@@ -25,7 +25,9 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
+  let lastPin = '';
+  const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
+  const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
   const syncWait = async () => {
     await page.waitForTimeout(300); await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(async () => {
@@ -53,13 +55,13 @@ try {
   await page.keyboard.type('200/6.8');
   await page.getByRole('group', { name: 'Alarm' }).getByRole('button', { name: 'YES' }).click();
   await page.screenshot({ path: 'scripts/.shots/util-2-entry.png', fullPage: true });
-  await page.getByRole('button', { name: /Save & next: TC-2/ }).click();
+  await page.getByRole('button', { name: /Save & next: TC-2/ }).click(); await pinIfAsked();
   await page.getByRole('heading', { name: /E2E Compressor · TC-2/ }).waitFor();
   check('save & next goes to the next unit that is due', true);
   await page.getByRole('button', { name: /^Save/ }).first().click();
   check('empty reading refused', await page.getByText('Enter at least one value.').isVisible());
   await page.getByRole('textbox', { name: 'Pressure', exact: true }).fill('7');
-  await page.getByRole('button', { name: /^Save/ }).first().click();
+  await page.getByRole('button', { name: /^Save/ }).first().click(); await pinIfAsked();
   await comp().waitFor();
   check('offline: list shows "waiting to sync"', await comp().getByText(/waiting to sync/).first().isVisible());
 
@@ -75,7 +77,7 @@ try {
   check('reopen: last values prefilled, "same as last"', (await page.getByRole('textbox', { name: 'Pressure', exact: true }).inputValue()) === '7.5' && await page.getByText('same as last').first().isVisible());
   await page.getByRole('button', { name: /^Save/ }).first().click();
   check('nothing changed → warning', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
-  await page.getByRole('button', { name: 'Save anyway' }).click(); await comp().waitFor(); await syncWait();
+  await page.getByRole('button', { name: 'Save anyway' }).click(); await pinIfAsked(); await comp().waitFor(); await syncWait();
   check('save anyway → stored', Number((await sql(`select count(*) n from utility_readings r join utility_forms f on f.id = r.form_id where f.code = 'e2e_comp'`))[0].n) === 3);
 
   // history table

@@ -1,4 +1,5 @@
 'use client';
+import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useState } from 'react';
 import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
@@ -9,7 +10,7 @@ const big = 'flex min-h-16 w-full items-center justify-between rounded-2xl px-5 
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person, can } = useSession();
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false);
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
@@ -57,12 +58,13 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
 
       {m.state !== 'operational' && person && can('floor.machine_status') && (
         m.state === 'down'
-          ? <button className="h-12 w-full rounded-xl border border-emerald-600 font-semibold text-emerald-700" onClick={() => void act('machine.up', { machine_id: m.id }, person.id)}>Machine back up</button>
+          ? <button className="h-12 w-full rounded-xl border border-emerald-600 font-semibold text-emerald-700" onClick={() => gate(`${m.code} back up`, async () => { await act('machine.up', { machine_id: m.id }, person.id); })}>Machine back up</button>
           : askDown
             ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-slate-300 px-3" placeholder="Why is it down?" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
                 <button disabled={!downReason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
-                        onClick={async () => { await act('machine.down', { machine_id: m.id, reason: downReason.trim() }, person.id); setAskDown(false); }}>Mark down</button></div>
+                        onClick={() => gate(`Mark ${m.code} down`, async () => { await act('machine.down', { machine_id: m.id, reason: downReason.trim() }, person.id); setAskDown(false); })}>Mark down</button></div>
             : <button className="h-12 w-full rounded-xl border border-red-300 text-red-700" onClick={() => setAskDown(true)}>Mark machine down</button>)}
+      {pinEl}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
-import { TwoSignOff } from '@/components/SignOff';
+import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
 import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
@@ -18,6 +18,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const [inputId, setInputId] = useState<string | null>(null); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const pending = job.inputs.filter((i) => i.status === 'pending');
   const sel = pending.find((i) => i.id === inputId);
+  const { gate, pinEl } = usePinGate();
   const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
   return (
     <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4">
@@ -37,8 +38,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       {isSup && !sel && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
-              onClick={async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); }}>Cancel job</button></div>
+              onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); })}>Cancel job</button></div>
         : <button onClick={() => setAskCancel(true)} className="h-12 w-full rounded-xl border border-red-300 text-red-700">Cancel pending pieces (supervisor)</button>)}
+      {pinEl}
     </main>
   );
 }

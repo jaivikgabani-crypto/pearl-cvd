@@ -1,4 +1,5 @@
 'use client';
+import { usePinGate } from '@/components/SignOff';
 import { useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
@@ -10,7 +11,7 @@ import { fromShortCode, shortCode, weightMatch } from '@/lib/shortcode';
 
 interface P { piece_type: 'seed' | 'block' | 'chocolate'; piece_id: string; piece_no: string; code: string | null; weight: number | null }
 export default function Transfer({ laser, done }: { laser: Laser; done: () => void }) {
-  const { person } = useSession(); const { pieces } = useFloor();
+  const { person } = useSession(); const { pieces } = useFloor(); const { gate, pinEl } = usePinGate();
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<P[]>([]); const [loc, setLoc] = useState(''); const [notes, setNotes] = useState(''); const [scan, setScan] = useState(false); const touch = useTouch();
   const results = useMemo<P[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
@@ -48,8 +49,9 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
       <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={loc} onChange={(e) => setLoc(e.target.value)} aria-label="To department">
         <option value="">Move to…</option>{laser.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <button disabled={!picked.length || !loc} onClick={async () => { await act('transfer.dept', { transfer_id: uuid(), to_location_id: loc, notes: notes.trim() || null, pieces: picked }, person.id); done(); }}
+      <button disabled={!picked.length || !loc} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { await act('transfer.dept', { transfer_id: uuid(), to_location_id: loc, notes: notes.trim() || null, pieces: picked }, person.id); done(); })}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">Transfer {picked.length} pcs</button>
+      {pinEl}
     </div>
   );
 }

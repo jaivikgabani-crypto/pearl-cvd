@@ -1,4 +1,5 @@
 'use client';
+import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
@@ -16,7 +17,7 @@ const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 function PieceInner() {
   const q = useSearchParams().get('q') ?? ''; const router = useRouter();
-  const { person, online, can } = useSession();
+  const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(async () => {
@@ -92,15 +93,16 @@ function PieceInner() {
 
       {canScrap && <section className="rounded-2xl border border-red-200 bg-red-50 p-4">
         {p.status === 'scrapped'
-          ? <button className="h-12 w-full rounded-xl border border-emerald-600 bg-white font-semibold text-emerald-700" onClick={async () => {
+          ? <button className="h-12 w-full rounded-xl border border-emerald-600 bg-white font-semibold text-emerald-700" onClick={() => gate('Undo scrap', async () => {
               const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: null, p_undo: true });
-              if (!error) await load(); setMsg(error ? error.message : 'Scrap undone.'); }}>Undo scrap</button>
+              if (!error) await load(); setMsg(error ? error.message : 'Scrap undone.'); })}>Undo scrap</button>
           : <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Scrap reason" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button disabled={!reason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40" onClick={async () => {
+              <button disabled={!reason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40" onClick={() => gate(`Scrap ${no}`, async () => {
                 const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: reason.trim() });
-                if (!error) { setReason(''); await load(); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); }}>Scrap</button></div>}
+                if (!error) { setReason(''); await load(); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); })}>Scrap</button></div>}
       </section>}
       {msg && <p className="text-sm font-medium" role="status">{msg}</p>}
+      {pinEl}
     </main>
   );
 }

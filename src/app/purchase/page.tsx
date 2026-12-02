@@ -1,4 +1,5 @@
 'use client';
+import { usePinGate } from '@/components/SignOff';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
@@ -14,7 +15,7 @@ const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
-  const { person, boot, online, can } = useSession(); const router = useRouter();
+  const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
   const [kind, setKind] = useState<'seed' | 'moly' | 'consumable'>('seed');
   const [date, setDate] = useState(today()); const [party, setParty] = useState(''); const [price, setPrice] = useState(''); const [notes, setNotes] = useState('');
   const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
@@ -75,10 +76,14 @@ export default function Purchase() {
       p.seeds = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
     } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
     else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
-    const { data, error } = await supabase().rpc('create_purchase', { p });
+    gate('Save purchase', async () => {
+      setBusy(true);
+      const { data, error } = await supabase().rpc('create_purchase', { p });
+      setBusy(false);
+      if (error) return setErr(error.message.replace(/_/g, ' '));
+      setResult(data as typeof result);
+    }, () => setBusy(false));
     setBusy(false);
-    if (error) return setErr(error.message.replace(/_/g, ' '));
-    setResult(data as typeof result);
   };
 
   if (result) return (
@@ -155,6 +160,7 @@ export default function Purchase() {
 
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save purchase'}</button>
+      {pinEl}
     </main>
   );
 }

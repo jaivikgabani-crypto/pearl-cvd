@@ -42,8 +42,10 @@ try {
   const enterValue = async (label, value) => { await page.getByRole('textbox', { name: label, exact: true }).fill(value); };
   const closePad = async () => {};   // values use the device keyboard now
   const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
-    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
-  const pin = async (d) => { await page.getByRole('textbox', { name: 'PIN', exact: true }).last().fill(d);
+    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); await pinIfAsked(); };
+  let lastPin = '';
+  const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
+  const pin = async (d) => { lastPin = d; await page.getByRole('textbox', { name: 'PIN', exact: true }).last().fill(d);
     await page.getByRole('link', { name: 'Help' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(300); };   // signed in (nav shown)
   const syncWait = async () => {
     await page.waitForTimeout(1500); await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -73,7 +75,7 @@ try {
   await closePad();
   const nextBtn = page.getByRole('button', { name: /^Save & next:/ });
   const nextLabel = await nextBtn.textContent();
-  await nextBtn.click();
+  await nextBtn.click(); await pinIfAsked();
   await page.waitForURL(/do=reading/); await page.waitForTimeout(500);
   const url = page.url(); const nextCode = url.match(/code=([A-Z0-9]+)/)?.[1];
   check('"Save & next" opens the next running machine\'s reading', nextCode && nextCode !== 'TST04' && nextLabel.includes(nextCode), `${nextLabel} → ${nextCode}`);
@@ -85,7 +87,7 @@ try {
   await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('textbox', { name: 'Temp', exact: true }).waitFor();
   await saveOnly();
   check('saving with nothing changed shows a warning first', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
-  await page.getByRole('button', { name: 'Save anyway' }).click(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
+  await page.getByRole('button', { name: 'Save anyway' }).click(); await pinIfAsked(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
   await syncWait();
   const rd = (await sql(`select (select count(*) from readings r join machines m on m.id = r.machine_id where m.code in ('TST03','TST04') and r.taken_at > '${t0}') n,
       (select count(*) from photos where entity_type = 'reading' and entity_id in (select r.id from readings r join machines m on m.id = r.machine_id where m.code = 'TST04')) ph,
@@ -112,7 +114,7 @@ try {
   const c1 = await page.getByRole('gridcell', { name: /^Cell 1 / }).getAttribute('aria-label');
   check('auto-arrange: cell 1 holds the lowest seed (7.31 → UX/SEED/2)', /UX\/SEED\/2$/.test(c1 ?? ''), c1);
   await page.screenshot({ path: 'scripts/.shots/ux-2-layout.png', fullPage: true });
-  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await page.getByText('New (number on sync)').waitFor();
+  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked(); await page.getByText('New (number on sync)').waitFor();
   await syncWait();
   const lay = await sql(`select bc.cell_no, s.height from batch_cells bc join seeds s on s.id = bc.seed_id join batches b on b.id = bc.batch_id join machines m on m.id = b.machine_id where m.code = 'TST05' order by bc.cell_no`);
   check('server: batch saved, heights rise from cell 1 outward', lay.length === 7 && lay.every((r, i) => i === 0 || Number(r.height) >= Number(lay[i - 1].height)), lay.map((r) => r.height).join(','));

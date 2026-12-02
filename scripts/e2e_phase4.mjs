@@ -36,7 +36,9 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
+  let lastPin = '';
+  const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
+  const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
   // register book: issue = laser takes + lab hands over; receive = laser returns + lab receives (two PINs each)
   const issueSign = async () => { await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444'); };
   const receiveSign = async () => { await page.getByRole('button', { name: /E2E4 Laser \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444'); };
@@ -182,7 +184,7 @@ try {
   await page.getByRole('link', { name: 'Laser' }).click();
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /Cancel pending pieces/ }).click();
-  await page.getByPlaceholder('Why cancel?').fill('wrong piece'); await page.getByRole('button', { name: 'Cancel job' }).click();
+  await page.getByPlaceholder('Why cancel?').fill('wrong piece'); await page.getByRole('button', { name: 'Cancel job' }).click(); await pinIfAsked();
   await syncWait();
   const bst = (await sql(`select status from blocks where block_no = 'E2E4/P00002/B1'`))[0].status;
   check('supervisor cancel → block available again', bst === 'available', bst);

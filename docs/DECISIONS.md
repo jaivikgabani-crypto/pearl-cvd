@@ -117,3 +117,7 @@
 ## 02-12-2026 · Device keyboard only (owner: "no software separate keyboard")
 - The on-screen PIN keypad and the reading/utility number pad are removed. PIN = one box with the device keyboard (phone number keyboard via inputmode=numeric, PC keyboard); the digits are never drawn (transparent text, 4 dots show the count), continues by itself after 4 digits; Esc cancels.
 - Reading and utility tiles are real inputs (ValueTile): tap selects the old value so typing replaces it; Enter / "Next" on the keyboard moves to the next value (Set values skipped); change ▲/▼ shown as before. Gas "200/6.8" fields use the normal keyboard (needs "/").
+
+## 02-12-2026 · Every save is confirmed with PIN (owner)
+- usePinGate(): machine reading, pre-process, utility reading, load batch, machine photos, mark machine down / back up, dept transfer, laser job cancel, purchase, scrap / undo scrap now ask the signed-in person's PIN before saving (checked offline against the cached PIN hash, like the existing PIN steps). Checklist steps, start/end cycle and laser issue/receive already had PIN signatures.
+- Admin screens (people, machines, rights, forms) stay on the admin's sign-in.

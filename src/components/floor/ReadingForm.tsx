@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
+import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
@@ -19,7 +20,7 @@ const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'm
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
 export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   { m: Machine; floor: Floor; type: 'hourly' | 'pre_process'; done: () => void; goEnd: () => void; goNext: (code: string) => void }) {
-  const { person, can } = useSession();
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const MORE = type === 'pre_process' ? PRE : [];
   const ALL = [...MAIN, H2, ...MORE];
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
@@ -34,13 +35,15 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
     if (!changedKeys.length && !force && type === 'hourly') { setConfirmSame({ thenNext }); return; }
-    setSaving(true);
     const at = (when && sheetTime(when)) || new Date();
-    if (m.cycle && at < new Date(m.cycle.start_at)) { setSaving(false); setAskTime(true); return; }
+    if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
+    gate(`Save reading ${m.code}`, async () => {
+    setSaving(true);
     const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: remark.trim() || null, photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     await act('reading.add', payload, person.id);
     if (thenNext && next) goNext(next.code); else done();
+    }, () => setConfirmSame(null));
   };
   const order = fields.filter((f) => !f.set).map((f) => f.key);
   const withNext = !!next && type === 'hourly';
@@ -95,6 +98,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {m.state === 'operational' && can('floor.end_cycle') && (
         <button onClick={goEnd} className="w-full py-3 text-center text-sm font-semibold text-red-700 underline">End this cycle →</button>)}
 
+      {pinEl}
     </div>
   );
 }

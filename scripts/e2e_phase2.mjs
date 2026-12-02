@@ -37,8 +37,10 @@ try {
   const enterValue = async (label, value) => { await page.getByRole('textbox', { name: label, exact: true }).fill(value); };
   const closePad = async () => {};   // values use the device keyboard now
   const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
-    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
-  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
+    if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); await pinIfAsked(); };
+  let lastPin = '';
+  const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
+  const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
 
   // ── online: sign in, cache the floor + piece list ──
   await page.goto('http://localhost:3000/setup');
@@ -79,7 +81,7 @@ try {
   await page.getByRole('textbox', { name: /^Seed make/ }).fill('MSV'); await page.getByRole('textbox', { name: /^Treatment time/ }).fill('11:04');
   await page.getByRole('button', { name: 'Side DLC' }).click();
   await shot(page, '1-grid');
-  await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click();
+  await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click(); await pinIfAsked();
   await page.getByText('New (number on sync)').waitFor();
   check('batch loaded offline (number pending sync)', true);
 

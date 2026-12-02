@@ -21,7 +21,9 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
+  let lastPin = '';
+  const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
+  const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
 
   await page.goto('http://localhost:3000/setup');
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
@@ -36,7 +38,7 @@ try {
   await page.getByRole('button', { name: 'Add pasted rows' }).click();
   const band = await page.getByLabel('Row 1 size band').evaluate((el) => el.options[el.selectedIndex].text);
   check('size band picked from height 1.46 → 10/10/1.21-2.00', band === '10/10/1.21-2.00', band);
-  await page.getByRole('button', { name: 'Save purchase' }).click();
+  await page.getByRole('button', { name: 'Save purchase' }).click(); await pinIfAsked();
   await page.getByText(/^Saved PUR\//).waitFor();
   const title = await page.getByText(/^Saved PUR\//).textContent();
   const exp = `PUR/${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(8, 10)}${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(5, 7)}${new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(2, 4)}/${String(Number(seqBefore.find((s) => s.kind === 'purchase_no').last_value) + 1).padStart(4, '0')}`;
@@ -60,10 +62,10 @@ try {
   check('short code (typed lower-case) opens the seed; long number shown too', await page.getByText(seedNo, { exact: true }).isVisible(), code);
   await page.getByText(/^Purchased/).first().waitFor(); check('scan/lookup by barcode opens the seed with purchase + history', await page.getByText(exp).isVisible());
 
-  await page.getByPlaceholder('Scrap reason').fill('Cracked edge'); await page.getByRole('button', { name: 'Scrap', exact: true }).click();
+  await page.getByPlaceholder('Scrap reason').fill('Cracked edge'); await page.getByRole('button', { name: 'Scrap', exact: true }).click(); await pinIfAsked();
   await page.getByText('Scrapped.', { exact: true }).waitFor();
   await page.getByText(/^Scrapped\d/).or(page.getByText(/^Scrapped$/)).first().waitFor(); check('supervisor scraps with reason → history shows it', await page.getByText(/scrapped · Cracked edge/).isVisible());
-  await page.getByRole('button', { name: 'Undo scrap' }).click(); await page.getByText('Scrap undone.').waitFor();
+  await page.getByRole('button', { name: 'Undo scrap' }).click(); await pinIfAsked(); await page.getByText('Scrap undone.').waitFor();
   await page.getByText(/^Scrap undone\d/).first().waitFor(); check('undo scrap → history shows "Scrap undone" and status available', await page.getByText('available', { exact: true }).first().isVisible());
   await page.screenshot({ path: 'scripts/.shots/p3-3-piece.png', fullPage: true });
 

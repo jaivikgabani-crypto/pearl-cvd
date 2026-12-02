@@ -1,4 +1,5 @@
 'use client';
+import { usePinGate } from '@/components/SignOff';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
 import { act, autoArrange, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
@@ -10,7 +11,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 type FullCell = Cell & { piece_id: string };
 
 export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
-  const { person } = useSession();
+  const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [recipe, setRecipe] = useState(floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useState('10'); const [holderSize, setHolderSize] = useState('80');
   const [dep, setDep] = useState('80'); const [diag, setDiag] = useState('');
@@ -65,15 +66,16 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
     if (!person) return;
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
-    await act('batch.load', { batch_id: uuid(), machine_id: m.id, recipe_id: recipe || null, seed_size: ss, holder_size: hs,
+    gate(`Load batch on ${m.code}`, async () => { await act('batch.load', { batch_id: uuid(), machine_id: m.id, recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep ? Number(dep) : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
-      notes: notes.trim() || null, seed_make: seedMake.trim() || null, separation: sep || null, treatment_time: treat.trim() || null, cells }, person.id);
-    done();
+      notes: notes.trim() || null, seed_make: seedMake.trim() || null, separation: sep || null, treatment_time: treat.trim() || null, cells }, person!.id);
+    done(); });
   };
 
   const n = grid.n; const S = 36;
   return (
     <div className="space-y-4">
+      {pinEl}
       <h2 className="text-lg font-bold">Load batch on {m.code}</h2>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe

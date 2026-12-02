@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
+import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { act, fmtHours } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -10,7 +11,7 @@ import { ageHours, isDue, type UField, type UForm } from '@/lib/utility';
 
 /** One utility reading: big tiles + number pad (like machine readings), chips for yes/no and choices; warns when nothing changed. */
 export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: string | null; onDone: (nextUnitId?: string) => void }) {
-  const { person } = useSession();
+  const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const last = form.last.find((l) => l.unit_id === unitId);
   const repeat = Number(form.every_hours) > 0;   // periodic readings start from the last values; one-off entries start empty
   const start = useMemo(() => Object.fromEntries(form.fields.map((f) => [f.key, repeat && last?.vals[f.key] != null ? String(last.vals[f.key]) : ''])), [form.fields, last, repeat]);
@@ -38,10 +39,12 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
     const bad = form.fields.find((f) => f.type === 'number' && v[f.key] !== '' && !/^-?\d+(\.\d+)?$/.test(v[f.key]));
     if (bad) return setErr(`${bad.label}: "${v[bad.key]}" is not a number.`);
     if (repeat && last && !changed.length && !force) return setConfirm({ next: thenNext });
+    gate(`Save ${form.name}${unit ? ` · ${unit.name}` : ''}`, async () => {
     setSaving(true);
     await act('utility.add', { reading_id: uuid(), form_id: form.id, unit_id: unitId, taken_at: new Date().toISOString(), remark: remark.trim() || null, photos,
       vals: Object.fromEntries(form.fields.filter((f) => v[f.key] !== '').map((f) => [f.key, v[f.key]])) }, person.id);
     onDone(thenNext ? nextUnit?.id : undefined);
+    }, () => setConfirm(null));
   };
   const tile = (f: UField) => {
     const ch = v[f.key] !== start[f.key];
@@ -102,6 +105,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
           {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
         </div>)}
 
+      {pinEl}
     </main>
   );
 }

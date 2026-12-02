@@ -42,3 +42,12 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
   if (a === undefined) return <SignOff title={first!.title} signer={first!.signer} allowOther={!first!.signer} onCancel={onCancel} onSigned={(p) => setA(p)} />;
   return <SignOff key="second" title={second.title} signer={second.signer} allowOther={second.allowOther} onCancel={onCancel} onSigned={(p) => onSigned(a, p)} />;
 }
+
+/** Every save is confirmed with the signed-in person's PIN (owner 02-12-2026): gate('Save reading', async () => { …save… }); render {pinEl}. */
+export function usePinGate() {
+  const [pending, setPending] = useState<{ title: string; run: (p: BootPerson) => void | Promise<void>; onCancel?: () => void } | null>(null);
+  const gate = (title: string, run: (p: BootPerson) => void | Promise<void>, onCancel?: () => void) => setPending({ title, run, onCancel });
+  const pinEl = pending ? <SignOff key={pending.title} title={pending.title} onCancel={() => { pending.onCancel?.(); setPending(null); }}
+    onSigned={async (p) => { const job = pending; setPending(null); await job.run(p); }} /> : null;
+  return { gate, pinEl };
+}
