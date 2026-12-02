@@ -1,5 +1,7 @@
 # Progress
 
+## 02-12-2026 · Utilities: chiller, H2 generator, gas bank, RO water, water tank, cylinder change + admin-made forms; Kodllin history imported. DB tests 87, e2e utilities = 11.
+
 ## 02-12-2026 · Scanning works on all phones (bundled reader, offline), 📷 scan-many in Laser Issue/Transfer, labels printed at exact 3-dot bars with quiet zones. e2e scan = 5.
 
 ## 02-12-2026 · Laser chocolate PKT: cell by cell with a photo each, then review (paste from Excel kept as shortcut). e2e phase 4 = 14.

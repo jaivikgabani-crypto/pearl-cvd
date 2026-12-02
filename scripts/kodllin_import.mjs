@@ -476,6 +476,46 @@ await sql(IMPORTING + `update machine_state ms set state = x.s::machine_state_t,
   from jsonb_to_recordset(${lit(mirror)}) x(m int, s text, b int, j int, since text) join machines m on m.kodllin_id = x.m where ms.machine_id = m.id`);
 log(`  machine board mirrored from Kodllin for ${mirror.length} machines (others are run in the new app)`);
 
+// 12b. utilities monitoring logs → utility_readings (one per Kodllin record; tank rows split per tank)
+{
+  const nul = (v) => (v == null || ['', 'null', 'NA', 'N/A', '-'].includes(String(v).trim()) ? null : String(v).trim());
+  const yn = (v) => { const t = nul(v)?.toUpperCase(); return !t ? null : /^(Y|YES|YAS)$/.test(t) ? 'YES' : /^(N|NO)$/.test(t) ? 'NO' : t; };
+  const at = (r) => `${String(r.date).slice(0, 10)}T${r.time ?? '00:00:00'}`;
+  const by = (r) => nul(r.monitoring_by) ?? nul(r.checked_by) ?? nul(r.entry_by) ?? (r.creator ? [r.creator.first_name, r.creator.last_name].filter(Boolean).join(' ') : null) ?? users.get(r.created_by) ?? null;
+  const pick = (r, map) => Object.fromEntries(Object.entries(map).map(([k, src]) => [k, typeof src === 'function' ? src(r) : nul(r[src])]).filter(([, v]) => v != null));
+  const U = [];
+  for (const r of rows('chiller')) U.push({ f: 'chiller', k: r.id, unit: r.chiller_id, at: at(r), by: by(r), rem: null,
+    v: pick(r, { set_point: 'set_point', tank_temp: 'tank_temp', amps: 'amps', fla: 'fla', exv: 'exv', ssh: 'ssh', dsh: 'dsh', st: 'st', dt: 'dt', sst: 'sst', sct: 'sct', ea: 'ea', ca: 'ca',
+      alarm: (x) => yn(x.alarm), state: (x) => nul(x.remarks)?.toUpperCase() }) });
+  for (const r of rows('hydrogen_generator')) U.push({ f: 'h2_generator', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+    v: pick(r, { lg_220: (x) => nul(String(x.lg_220 ?? '').replace('%', '')), rs_209: 'rs_209', pt_307: 'pt_307', pt_312: 'pt_312', h1_slpm: 'h1_slpm', te_218: 'te_218',
+      in_water_tds: 'in_water_tds', out_water_tds: 'out_water_tds', alarm: (x) => yn(x.alarm) }) });
+  for (const r of rows('gas')) U.push({ f: 'gas', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+    v: pick(r, { h2_c1: 'h2_c1', h2_c2: 'h2_c2', ch4_c1: 'ch4_c1', ch4_c2: 'ch4_c2', n2_c1: 'n2_c1', n2_c2: 'n2_c2', o2_c1: 'o2_c1', o2_c2: 'o2_c2', ar_c1: 'ar_c1', ar_c2: 'ar_c2',
+      cda_bank: 'cda_press_gas_bank', cda_line1: 'cda_press_gas_line1', cda_line2: 'cda_press_gas_line2', cda_line3: 'cda_press_gas_line3' }) });
+  for (const r of rows('ro_water')) U.push({ f: 'ro_water', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+    v: pick(r, { tds: 'tds', ph: 'ph', inlet: 'inlet_water', outlet: 'outlet_water', amp: 'amp', visual: 'visual_check' }) });
+  for (const r of rows('tank')) for (let n = 1; n <= 5; n++) {
+    const v = pick(r, { tds: `tank${n}_tds`, qty: `tank${n}_qty`, ph: `tank${n}_ph`, visual: `tank${n}_visual_check` });
+    if (Object.keys(v).length) U.push({ f: 'tank', k: r.id * 10 + n, unitName: `Tank ${n}`, at: at(r), by: by(r), rem: nul(r.remarks), v });
+  }
+  for (const r of rows('cylinder-history')) U.push({ f: 'cylinder', k: r.id, at: `${String(r.cylinder_added_at).slice(0, 10)}T09:00:00`, by: nul(r.entry_by), rem: null,
+    v: pick(r, { cylinder: (x) => x.cylinder?.cylinder_type ?? null, capacity: 'cylinder_cap', qty: (x) => nul(x.cylinder_qty), supplier: 'remark' }) });
+  // numbers where the form says number (Kodllin keeps text)
+  const forms = await sql(`select code, fields from utility_forms`); const numKeys = new Map(forms.map((f) => [f.code, new Set(f.fields.filter((x) => x.type === 'number').map((x) => x.key))]));
+  for (const u of U) for (const [key, val] of Object.entries(u.v)) if (numKeys.get(u.f)?.has(key)) { const n = num(val); if (n == null) delete u.v[key]; else u.v[key] = n; }
+  const masma = "(select id from sites where code = 'MASMA')";
+  await chunked('utilities readings', U.filter((u) => Object.keys(u.v).length), (D) => `
+    insert into utility_readings(id, form_id, unit_id, site_id, taken_at, shift, vals, remark, by_name, kodllin_id)
+    select gen_random_uuid(), f.id, un.id, ${masma}, x.at::timestamp at time zone 'Asia/Kolkata',
+           case when extract(hour from x.at::timestamp) >= 9 and extract(hour from x.at::timestamp) < 21 then 'Day' else 'Night' end, x.v, x.rem, x.by, x.k
+    from jsonb_to_recordset(${D}) x(f text, k int, unit int, "unitName" text, at text, by text, rem text, v jsonb)
+    join utility_forms f on f.code = x.f
+    left join utility_units un on un.form_id = f.id and un.site_id = ${masma} and (un.kodllin_id = x.unit or un.name = x."unitName")
+    on conflict (form_id, kodllin_id) where kodllin_id is not null do update set vals = excluded.vals, remark = excluded.remark, by_name = excluded.by_name,
+      taken_at = excluded.taken_at, unit_id = excluded.unit_id, shift = excluded.shift`, 1000);
+}
+
 // 13. raw records for later phases (monitoring logs, laser transactions, machine images, cylinders)
 for (const [entity, list] of [['chiller', rows('chiller')], ['hydrogen_generator', rows('hydrogen_generator')], ['gas', rows('gas')], ['cylinder_history', rows('cylinder-history')],
   ['machine_images', rows('get-machine-images')], ['laser_issue', K.issues.filter((i) => [2, 13].includes(i.process_id) || ['Laser Cutting', 'Laser Cutting Pkt'].includes(i.process?.process_name))],
@@ -515,6 +555,7 @@ const counts = (await sql(`select (select count(*) from purchases where kodllin_
   (select count(*) from cycle_cell_heights h join cycles c on c.id = h.cycle_id where c.kodllin_id is not null) cell_heights,
   (select count(*) from readings where kodllin_id is not null) readings, (select count(*) from checklist_runs where kodllin_id is not null) checklists,
   (select count(*) from piece_events where kodllin_ref is not null) history_events,
+  (select count(*) from utility_readings where kodllin_id is not null) utility_readings,
   (select count(*) from import_mismatches where run_id = ${run} and field = 'not imported') skipped_parallel,
   (select count(*) from import_mismatches where run_id = ${run} and field in ('avg_growth_rate','mkb_pct','net_height','run_hours')) metric_diffs,
   (select count(*) from import_mismatches where run_id = ${run} and field = 'cell heights') cycles_without_heights`))[0];

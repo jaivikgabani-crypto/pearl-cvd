@@ -32,7 +32,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {!person ? <PersonPicker /> : (
         <>
           <nav className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-white px-3 py-2 text-sm">
-            {[...(can('machines.view') ? [['/', 'Machines']] : []), ...(can('laser.view') ? [['/laser', 'Laser']] : []), ...(can('stock.view') ? [['/scan', 'Scan'], ['/stock', 'Stock']] : []),
+            {[...(can('machines.view') ? [['/', 'Machines']] : []), ...(can('laser.view') ? [['/laser', 'Laser']] : []), ...(can('utility.entry') || can('reports.view') ? [['/utilities', 'Utilities']] : []), ...(can('stock.view') ? [['/scan', 'Scan'], ['/stock', 'Stock']] : []),
               ...(can('admin.manage') ? [['/admin', 'Admin']] : []), ['/help', 'Help']].map(([href, label]) => {
               const on = href === '/' ? path === '/' || path === '/machine' : path.startsWith(href) || (href === '/stock' && (path === '/purchase' || path === '/piece' || path === '/labels'));
               return <Link key={href} href={href} className={`shrink-0 rounded-lg px-3 py-2 font-medium ${on ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>{label}</Link>;

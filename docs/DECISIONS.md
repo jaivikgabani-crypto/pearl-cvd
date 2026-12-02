@@ -71,3 +71,10 @@
 - Labels: Code 128 bar module = exactly 3 dots of the 203-dpi TSC (0.375 mm), never stretched, 10-module quiet zone each side (~41 mm wide for a 10-digit barcode).
 - Test: scripts/e2e_scan.mjs films a printed label with a fake camera and the built-in reader removed.
 - Labels (owner 02-12-2026): long piece number removed (it was cut off); scan the label for all details. Barcode 11 mm tall.
+
+## 02-12-2026 · Utilities readings (owner: "chiller readings, H2 generator readings and other readings are not there")
+- Kodllin Monitoring forms rebuilt as data-driven forms (`utility_forms` fields list; per-unit forms pick the unit): Chiller ×3 (set point, tank temp, amps, FLA, EXV, SSH, DSH, ST, DT, SST, SCT, EA, CA, alarm, running state), H2 generator (LG-220, RS-209, PT-307, PT-312, flow, TE-218, TDS in/out, alarm), Gas bank (10 cylinders as "pressure/value" pairs like Kodllin's 200/6.8, CDA bank + 3 lines), RO water, Water tank ×5, Gas cylinder change.
+- Entry = same big tiles + number pad as machine readings, chips for yes/no and choices, last values prefilled, "nothing changed" warning, Save & next unit, photo + remark; offline (outbox `utility.add`), right `utility.entry` (operator, supervisor).
+- Due reminder per form (every_hours; chiller/H2/gas 12 h; RO, tank, cylinder none). History table per form with CSV.
+- Admin → Utilities: add any new reading form (fields, units, reminder) — e.g. compressor, UPS, DG.
+- Kodllin history imported (`kodllin_id` per form) and topped up nightly.

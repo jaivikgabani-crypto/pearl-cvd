@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import UtilityForms from '@/components/admin/UtilityForms';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -14,7 +15,7 @@ const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled
 
 export default function Admin() {
   const { refreshBoot, can } = useSession();
-  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties' | 'import'>('people');
+  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties' | 'utilities' | 'import'>('people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -36,9 +37,9 @@ export default function Admin() {
 
   return (
     <main className="mx-auto max-w-3xl p-4">
-      <div className="mb-4 flex gap-2">
-        {(['people', 'machines', 'devices', 'parties', 'import'] as const).map((t) => (
-          <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 flex-1 rounded-xl font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
+      <div className="mb-4 flex gap-2 overflow-x-auto">
+        {(['people', 'machines', 'devices', 'parties', 'utilities', 'import'] as const).map((t) => (
+          <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 shrink-0 flex-1 rounded-xl px-3 font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
         ))}
       </div>
       {msg && <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-emerald-900" role="status">{msg}</p>}
@@ -47,6 +48,7 @@ export default function Admin() {
       {tab === 'machines' && <Machines sites={sites} areas={areas} machines={machines} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'devices' && <Devices sites={sites} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
+      {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
       {tab === 'import' && <ImportReport />}
     </main>
   );
