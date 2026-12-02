@@ -49,7 +49,7 @@ function ResultInner() {
         <span><span className="text-slate-500">Run no </span><b>{cyc[0]?.run_no ?? '—'}</b></span>
         <span><span className="text-slate-500">Seed size &amp; qty </span><b>{r.seed_size ?? '—'} · {r.total_pieces}</b></span>
         <span><span className="text-slate-500">Seed make </span><b>{r.seed_make ?? '—'}</b></span>
-        <span><span className="text-slate-500">Purpose / recipe </span><b>{r.recipe ?? '—'}{r.separation ? ` · ${r.separation === 'side_dlc' ? 'Side DLC' : 'All separate'}` : ''}</b></span>
+        <span><span className="text-slate-500">Purpose / recipe </span><b>{r.recipe ?? '—'}</b></span>
       </div>
       <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
         <table className="min-w-full border-collapse text-sm">

@@ -17,7 +17,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
   const [dep, setDep] = useState('80'); const [diag, setDiag] = useState('');
   const [molyIds, setMolyIds] = useState<string[]>([]); const [molyQ, setMolyQ] = useState('');
   const [stackEdited, setStackEdited] = useState<string | null>(null); const [notes, setNotes] = useState('');
-  const [seedMake, setSeedMake] = useState(''); const [sep, setSep] = useState<'' | 'side_dlc' | 'all_separate'>(''); const [treat, setTreat] = useState('');
+  const [seedMake, setSeedMake] = useState(''); const [treat, setTreat] = useState('');
   const [cells, setCells] = useState<FullCell[]>([]);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
     if (!cells.length) return setErr('Put at least one piece in the grid.');
     gate(`Load batch on ${m.code}`, async () => { await act('batch.load', { batch_id: uuid(), machine_id: m.id, recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep ? Number(dep) : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
-      notes: notes.trim() || null, seed_make: seedMake.trim() || null, separation: sep || null, treatment_time: treat.trim() || null, cells }, person!.id);
+      notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells }, person!.id);
     done(); });
   };
 
@@ -87,11 +87,6 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
         <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
         <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
         <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
-        <div className="col-span-2 flex gap-2" role="group" aria-label="Side DLC / All separate">
-          {([['side_dlc', 'Side DLC'], ['all_separate', 'All separate']] as const).map(([k, l]) => (
-            <button key={k} onClick={() => setSep((x) => (x === k ? '' : k))} aria-pressed={sep === k}
-              className={`h-12 flex-1 rounded-xl font-semibold ${sep === k ? 'bg-slate-900 text-white' : 'bg-slate-100'}`}>{l}</button>))}
-        </div>
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">

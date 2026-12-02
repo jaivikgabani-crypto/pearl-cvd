@@ -88,7 +88,7 @@
 
 ## 02-12-2026 · Main sheet header (owner photo of the sheet filled before a batch)
 - Already covered: M/c, Run no, Cycle, Start date & time, Recipe, Moly details (moly + stacking), Total pcs, Remark, layout with cell heights, and the 8 sign-offs (Window cleaned … Final approved after recipe start) = cleaning checklist.
-- Added: batch Seed make (default = supplier of the batch's seeds), Side DLC / All separate, Treatment time; cycle start Microscope checked by; checklist Pre leak rate value; cycle end Post leak rate ("Closed run & approved by" = the PIN signer). Migration 0022 (wrappers around the floor functions).
+- Added: batch Seed make (default = supplier of the batch's seeds), Treatment time (Side DLC / All separate is a laser process — chosen in Laser → Issue, not at loading; owner); cycle start Microscope checked by; checklist Pre leak rate value; cycle end Post leak rate ("Closed run & approved by" = the PIN signer). Migration 0022 (wrappers around the floor functions).
 - Initial Hg / Initial SW (cycle 1) and Re-growth Hg / R.SW (later cycles) are shown on Start cycle, worked out from the cell heights and weights — not typed.
 
 ## 02-12-2026 · Result sheet (owner photo of the "Result Data" sheet + final-height drawing)

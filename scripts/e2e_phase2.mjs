@@ -79,7 +79,6 @@ try {
     await page.getByRole('button', { name: new RegExp(seeds[i].seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   }
   await page.getByRole('textbox', { name: /^Seed make/ }).fill('MSV'); await page.getByRole('textbox', { name: /^Treatment time/ }).fill('11:04');
-  await page.getByRole('button', { name: 'Side DLC' }).click();
   await shot(page, '1-grid');
   await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click(); await pinIfAsked();
   await page.getByText('New (number on sync)').waitFor();
@@ -148,7 +147,7 @@ try {
   const ms = (await sql(`select b.seed_make, b.separation, b.treatment_time, c.microscope_by_name, c.post_leak_rate,
       (select rs.value from checklist_run_steps rs join checklist_runs r on r.id = rs.run_id where r.machine_id = m.id and rs.step_no = 7) leak
     from machines m join batches b on b.machine_id = m.id join cycles c on c.batch_id = b.id where m.code = 'TST01'`))[0];
-  check('server: Main sheet fields saved (seed make, Side DLC, treatment, microscope by, pre/post leak rate)', ms.seed_make === 'MSV' && ms.separation === 'side_dlc' && ms.treatment_time === '11:04'
+  check('server: Main sheet fields saved (seed make, treatment, microscope by, pre/post leak rate)', ms.seed_make === 'MSV' && ms.treatment_time === '11:04'
     && ms.microscope_by_name === 'E2E2 Operator' && Number(ms.post_leak_rate) === 3.1 && Number(ms.leak) === 2.5, JSON.stringify(ms));
   const db = (await sql(`select ms.state, b.batch_no, b.total_pieces, c.status cstatus, c.run_hours, c.net_height, c.avg_growth_rate, c.mkb_pct, c.late_start_reason,
       ch.chocolate_no, (select count(*) from readings where machine_id = m.id) readings,
