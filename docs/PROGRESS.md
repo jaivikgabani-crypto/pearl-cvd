@@ -1,5 +1,7 @@
 # Progress
 
+## 02-12-2026 · Scanning works on all phones (bundled reader, offline), 📷 scan-many in Laser Issue/Transfer, labels printed at exact 3-dot bars with quiet zones. e2e scan = 5.
+
 ## 02-12-2026 · Laser chocolate PKT: cell by cell with a photo each, then review (paste from Excel kept as shortcut). e2e phase 4 = 14.
 
 ## 02-12-2026 · Laser block PKT: Remove seed or choose number of parts (2,3,4…); pieces entered one at a time, photo per piece, then review (migration 0018, phase-6). DB tests 77, e2e phase 4 = 12.

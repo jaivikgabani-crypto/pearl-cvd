@@ -3,10 +3,18 @@ import JsBarcode from 'jsbarcode';
 import { useEffect, useRef, useState } from 'react';
 import { type LabelItem, readLabels } from '@/lib/labels';
 
+/** Code 128 sized for fast phone scanning on the TSC (203 dpi): each bar module = exactly 3 printer dots (0.375 mm), never stretched,
+ *  with a blank quiet zone of 10 modules on both sides. Falls back to 2 dots only if a very long barcode would not fit the label. */
 function Code128({ value }: { value: string }) {
-  const ref = useRef<SVGSVGElement>(null);
-  useEffect(() => { if (ref.current) JsBarcode(ref.current, value, { format: 'CODE128', height: 24, width: 1.4, margin: 0, displayValue: false }); }, [value]);
-  return <svg ref={ref} className="h-[7mm] w-full" preserveAspectRatio="none" />;
+  const ref = useRef<SVGSVGElement>(null); const [mm, setMm] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    JsBarcode(el, value, { format: 'CODE128', height: 40, width: 1, margin: 10, displayValue: false, background: '#ffffff' });
+    const w = parseFloat(el.getAttribute('width') ?? ''), h = parseFloat(el.getAttribute('height') ?? '');
+    el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.removeAttribute('width'); el.removeAttribute('height');
+    setMm(w * (w * 0.375 <= 46 ? 0.375 : 0.25));
+  }, [value]);
+  return <svg ref={ref} style={{ width: mm ? `${mm}mm` : '100%', height: '7.5mm', shapeRendering: 'crispEdges' }} preserveAspectRatio="none" className="mx-auto block" aria-label={`barcode ${value}`} />;
 }
 
 export default function Labels() {
@@ -36,7 +44,7 @@ export default function Labels() {
             <div className="flex items-baseline gap-[1.5mm] leading-none"><span className="text-[13pt] font-black">{it.code ?? ''}</span><span className="truncate text-[7pt]">{it.line2}</span></div>
             <div className="line-clamp-2 break-all text-[6.5pt] leading-[1.1]">{it.no}</div>
             {it.barcode ? <Code128 value={it.barcode} /> : <div className="text-[7pt] text-slate-500">no barcode</div>}
-            <div className="text-[6.5pt] leading-none">{it.barcode}</div>
+            <div className="text-center text-[6.5pt] leading-none">{it.barcode}</div>
           </div>))}
       </div>
     </main>

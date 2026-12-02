@@ -63,3 +63,10 @@
 - A chocolate at PKT is separated into its individual blocks (unchanged).
 - A block at PKT is either **Remove seed**: the mother seed the block grew on is cut off and comes back with the **same seed number** it had when loaded, status available, ready for another run; or **Cut in 2** / **Many slices**: the block keeps its number (and its seed, if still attached), every other slice becomes a new child block `<block>/n` (next free n, in the order entered).
 - Server: `laser_receive_pkt_block` mode `slice` with `slices[]` (migration 0018); the old `plate` payload still works (= one slice).
+
+## 02-12-2026 · Camera scanning on every phone + labels tuned for fast scanning
+- Scanning used only the browser's built-in BarcodeDetector, which iPhones (all iOS browsers), Firefox and some Android browsers do not have → camera never started. Now: built-in reader where it exists, otherwise the zxing WebAssembly reader (`barcode-detector` ponyfill), served from our own site (`/zxing_reader.wasm`, copied at build, cached by the service worker) so it works offline.
+- Reader looks only inside the guide box, at full camera resolution, about every 60 ms; continuous autofocus and torch button where the phone allows.
+- Laser Issue and Transfer: 📷 Scan keeps the camera open and adds each piece as it is read (duplicates refused); Enter in the box adds an exact code match (USB/Bluetooth scanners).
+- Labels: Code 128 bar module = exactly 3 dots of the 203-dpi TSC (0.375 mm), never stretched, 10-module quiet zone each side (~41 mm wide for a 10-digit barcode).
+- Test: scripts/e2e_scan.mjs films a printed label with a fake camera and the built-in reader removed.

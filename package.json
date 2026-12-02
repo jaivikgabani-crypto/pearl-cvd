@@ -9,11 +9,14 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:db": "node --no-warnings scripts/db_test.mjs",
-    "db:apply": "node --no-warnings scripts/db_apply.mjs"
+    "db:apply": "node --no-warnings scripts/db_apply.mjs",
+    "prebuild": "node scripts/copy_zxing.mjs",
+    "predev": "node scripts/copy_zxing.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.4",
+    "barcode-detector": "^3.2.5",
     "bcryptjs": "^3.0.2",
     "dexie": "^4.2.0",
     "jsbarcode": "^3.11.6",

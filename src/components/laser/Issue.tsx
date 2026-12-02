@@ -1,5 +1,6 @@
 'use client';
 import { useMemo, useState } from 'react';
+import { ScanSheet } from '@/components/Scanner';
 import SignOff from '@/components/SignOff';
 import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
@@ -15,7 +16,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
-  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false);
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
@@ -25,6 +26,21 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] }));
     return [...choc, ...blk];
   }, [q, op, laser.chocolates, pieces, picked, issuedIds]);
+  // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
+  const exact = (raw: string): Pick | null => {
+    const v = raw.trim(), code = fromShortCode(v), up = v.toUpperCase();
+    const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : !x[7]) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
+    if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] };
+    const b = (pieces?.blocks ?? []).find((x) => x[2] === v || x[2] === code || x[1] === v);
+    return b ? { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] } : null;
+  };
+  const addScanned = (raw: string) => {
+    const r = exact(raw);
+    if (!r) return { ok: false, text: `${raw}: not available for ${op === 'pkt' ? 'PKT' : 'facing'}` };
+    if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${r.code ?? r.piece_no} is already in the list` };
+    if (issuedIds.has(r.piece_id)) return { ok: false, text: `${r.code ?? r.piece_no} is already issued` };
+    setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no} · ${r.weight ?? '—'} ct` };
+  };
   if (!person) return null;
   const total = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
   const go = () => {
@@ -43,7 +59,11 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
           </button>))}
       </div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <input className={input} placeholder="Scan or type code (C527 / B3462), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+        <div className="flex gap-2">
+          <input className={input} placeholder="Scan or type code (C527 / B3462), number or barcode" value={q} autoFocus
+            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
+          <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>
+        </div>
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
@@ -73,6 +93,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
         </div>}
         <input className={input} placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
+      {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
       {signing && <SignOff title="Issue to laser" onCancel={() => setSigning(false)} onSigned={async () => {
