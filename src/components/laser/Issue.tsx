@@ -11,7 +11,7 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
-const PROCESSES = ['Separate', 'Side DLC', 'Facing', 'Fusing', 'Final'];
+const PROCESSES = ['Separate', 'Side DLC', 'Facing', 'Final'];   // "Fusing" in the book = Facing (owner)
 
 export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor();
