@@ -37,7 +37,9 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${y4m}`] });
   const ctx = await browser.newContext({ ...devices['Pixel 7'], permissions: ['camera'] });
-  await ctx.addInitScript(() => { delete window.BarcodeDetector; });
+  await ctx.addInitScript(() => { delete window.BarcodeDetector;
+    // record vibrations (owner 02-12-2026: the phone vibrates when a scan is read)
+    window.__buzz = []; navigator.vibrate = (p) => { window.__buzz.push(p); sessionStorage.setItem('buzz', JSON.stringify(window.__buzz)); return true; }; });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
   const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
   await page.goto('http://localhost:3000/setup');
@@ -51,6 +53,7 @@ try {
   const t1 = Date.now();
   await page.waitForURL(/\/piece\?q=3999999983/, { timeout: 15000 });
   check('scan page reads the printed label (no built-in reader, like iPhone)', true, `${((Date.now() - t1) / 1000).toFixed(1)} s incl. camera start`);
+  check('phone vibrates when the scan is read (one firm buzz)', JSON.parse(await page.evaluate(() => sessionStorage.getItem('buzz') ?? '[]'))[0] === 200);
   check('piece page opens the scanned block', await page.getByText('E2ES/P00001/B1').first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
   // 2. Laser → Issue → 📷 Scan: the piece is added as soon as it is read; scanning it again says already in list
@@ -60,6 +63,7 @@ try {
   await page.getByText(/^Added B999999983 E2ES\/P00001\/B1/).waitFor({ timeout: 15000 });
   check('issue: camera scan adds the piece', true);
   await page.getByText('B999999983 is already in the list').waitFor({ timeout: 10000 });
+  check('scan not accepted (already in list) → double buzz', JSON.parse(await page.evaluate(() => sessionStorage.getItem('buzz') ?? '[]')).some((b) => Array.isArray(b) && b.length === 3));
   check('issue: same piece again → already in the list (no double add)', true);
   await page.getByRole('button', { name: /^Done \(1\)/ }).click();
   check('issue: list shows 1 pc after scanning', await page.getByText(/^1 pcs · 6\.940 ct/).isVisible());
