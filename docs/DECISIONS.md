@@ -78,3 +78,10 @@
 - Due reminder per form (every_hours; chiller/H2/gas 12 h; RO, tank, cylinder none). History table per form with CSV.
 - Admin → Utilities: add any new reading form (fields, units, reminder) — e.g. compressor, UPS, DG.
 - Kodllin history imported (`kodllin_id` per form) and topped up nightly.
+
+## 02-12-2026 · Reading screen = the paper Running Sheet (owner photo)
+- Tiles in sheet order and layout: Temp · Power (W, not kW — sheet and Kodllin write 5950) · RP, then Chamber Pr. Set | Act., Plenum Pr. Set | Act. New columns readings.chamber_set / plenum_set; the old chamber / plenum columns are the actual values (migration 0021). H2, mTorr and the rest under "More".
+- "Next" on the pad steps Temp → Power → RP → Chamber Act. → Plenum Act.; Set values are prefilled and skipped (tap to change).
+- Running hrs shown as on the sheet (244:32). "Now · change time": a reading copied from the sheet later keeps the sheet's time (later clock time = yesterday), never before the cycle start or in the future; stored with source 'from_sheet'.
+- Sheet columns not needed in the app: Running Hrs (calculated), Sign (the PIN person is recorded). R. No: to confirm with the owner.
+- Fixed: phone outbox could send entries made in the same millisecond out of order (strictly increasing stamp).

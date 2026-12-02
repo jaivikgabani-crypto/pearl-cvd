@@ -173,3 +173,13 @@ export function autoArrange<P extends { height: number | null }>(pieces: P[], se
   const byHeight = [...pieces].sort((a, b) => (a.height ?? 0) - (b.height ?? 0));
   return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, cell_no: i + 1 }));
 }
+
+/** Running hours like the sheet: 244:32 */
+export const hhmm = (h: number | null) => (h == null ? '—' : `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`);
+/** Sheet time "03:56" → the latest moment at or before now with that clock time (today, or yesterday if it would be in the future). */
+export function sheetTime(hm: string, now = new Date()): Date | null {
+  const m = hm.match(/^(\d{1,2}):(\d{2})$/); if (!m) return null;
+  const d = new Date(now); d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+  if (d.getTime() > now.getTime() + 60_000) d.setDate(d.getDate() - 1);
+  return d;
+}

@@ -8,9 +8,13 @@ export function uuid(): string {
     : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); });
 }
 
+// strictly increasing, so entries made in the same millisecond are still sent in the order they were made
+let lastStamp = 0;
+const nextStamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 0.001));
+
 export async function enqueue(kind: string, payload: unknown, personSessionId: string | null, at = new Date()): Promise<string> {
   const item: OutboxItem = { client_id: uuid(), kind, payload, device_time: at.toISOString(), person_session_id: personSessionId,
-                             status: 'pending', attempts: 0, created_at: Date.now() };
+                             status: 'pending', attempts: 0, created_at: nextStamp() };
   await db().outbox.add(item);
   notify();
   return item.client_id;

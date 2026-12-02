@@ -26,7 +26,7 @@ try {
     insert into cycles(id, batch_id, machine_id, site_id, cycle_no, input_type, start_at, start_entered_at) values (c3, b3, m3, masma, 1, 'batch', now() - interval '48 hours', now() - interval '48 hours'), (c4, b4, m4, masma, 1, 'batch', now() - interval '28 hours', now() - interval '28 hours');
     update machine_state set state = 'operational', batch_id = b3, cycle_id = c3 where machine_id = m3;
     update machine_state set state = 'operational', batch_id = b4, cycle_id = c4 where machine_id = m4;
-    insert into readings(id, machine_id, site_id, cycle_id, record_type, taken_at, power, m_torr, h2) values (gen_random_uuid(), m3, masma, c3, 'hourly', now() - interval '1 hour', 5.0, 180, 500);
+    insert into readings(id, machine_id, site_id, cycle_id, record_type, taken_at, power, chamber_set, chamber, plenum_set, plenum, h2) values (gen_random_uuid(), m3, masma, c3, 'hourly', now() - interval '1 hour', 5950, 95, 93, 57.96, 57.75, 500);
     insert into checklist_runs(id, machine_id, site_id, template_id, started_at, completed_at, status) values (rid, m5, masma, (select id from checklist_templates where name='Machine Cleaning' limit 1), now() - interval '2 hours', now() - interval '1 hour', 'completed');
     update machine_state set state = 'available', checklist_run_id = rid where machine_id = m5;
     insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status)
@@ -66,12 +66,12 @@ try {
   // 1. readings round starts at the machine with no reading (TST04 is most overdue among the test machines... the real floor may have others)
   await page.getByText('Readings round').waitFor();
   await page.goto('http://localhost:3000/machine?code=TST04&do=reading');
-  await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
+  await page.getByRole('button', { name: /^Temp / }).waitFor();
   check('one tap on a running machine opens the reading screen', true);
-  check('reading screen shows only the 6 values that change (Pcs temp, Power, Pressure, Plenum, RP, H2)', (await page.locator('main .grid > button').count()) === 6);
+  check('reading screen = the Running Sheet: Temp, Power, RP, Chamber Set/Act., Plenum Set/Act.', (await page.locator('main .grid > button').count()) === 7);
   check('reading screen has an End cycle link', await page.getByRole('button', { name: 'End this cycle →' }).isVisible());
-  await enterValue('Power', '5.4'); await enterValue('Pressure', '185');
-  check('changed tiles show the change against the last value', await page.getByRole('button', { name: /^Power 5\.4/ }).isVisible());
+  await enterValue('Power', '5960'); await enterValue('Chamber Act.', '94');
+  check('changed tiles show the change against the last value', await page.getByRole('button', { name: /^Power 5960/ }).isVisible());
   await closePad(); await page.getByText(/Photo inside machine/).click();
   await page.locator('input[type=file]').setInputFiles(jpeg); await page.getByAltText('Photos inside the machine').waitFor();
   await page.screenshot({ path: 'scripts/.shots/ux-1-reading.png', fullPage: true });
@@ -82,12 +82,12 @@ try {
   await page.waitForURL(/do=reading/); await page.waitForTimeout(500);
   const url = page.url(); const nextCode = url.match(/code=([A-Z0-9]+)/)?.[1];
   check('"Save & next" opens the next running machine\'s reading', nextCode && nextCode !== 'TST04' && nextLabel.includes(nextCode), `${nextLabel} → ${nextCode}`);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
-  check('values carried over from the last reading (power 5)', await page.getByRole('button', { name: 'Power 5', exact: true }).isVisible());
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
+  check('values carried over from the last reading (power 5950, chamber set 95)', await page.getByRole('button', { name: 'Power 5950', exact: true }).isVisible() && await page.getByRole('button', { name: 'Chamber Set 95', exact: true }).isVisible());
   await page.getByRole('button', { name: 'End this cycle →' }).click();
   await page.getByText(/^End cycle 1/).waitFor();
   check('End cycle opens from the reading screen', true);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Pcs temp / }).waitFor();
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
   await saveOnly();
   check('saving with nothing changed shows a warning first', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
   await page.getByRole('button', { name: 'Save anyway' }).click(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
@@ -95,7 +95,15 @@ try {
   const rd = (await sql(`select (select count(*) from readings r join machines m on m.id = r.machine_id where m.code in ('TST03','TST04') and r.taken_at > '${t0}') n,
       (select count(*) from photos where entity_type = 'reading' and entity_id in (select r.id from readings r join machines m on m.id = r.machine_id where m.code = 'TST04')) ph,
       (select power from readings r join machines m on m.id = r.machine_id where m.code = 'TST04' order by taken_at desc limit 1) p4`))[0];
-  check('server: 2 new readings, TST04 power 5.4 with its photo', Number(rd.n) === 2 && Number(rd.ph) === 1 && Number(rd.p4) === 5.4, JSON.stringify(rd));
+  check('server: 2 new readings, TST04 power 5960 with its photo', Number(rd.n) === 2 && Number(rd.ph) === 1 && Number(rd.p4) === 5960, JSON.stringify(rd));
+
+  // reading copied from the paper sheet later: time on sheet = 40 min ago → stored with that time, marked from_sheet
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
+  const hm = await page.evaluate(() => { const d = new Date(Date.now() - 40 * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
+  await page.getByRole('button', { name: /Now · change time/ }).click(); await page.getByLabel('Reading time').fill(hm);
+  await enterValue('Temp', '918'); await saveOnly(); await page.getByRole('button', { name: /Add reading/ }).waitFor(); await syncWait();
+  const sh = (await sql(`select r.source, round(extract(epoch from now() - r.taken_at) / 60) mins, r.temp from readings r join machines m on m.id = r.machine_id where m.code = 'TST03' order by r.created_at desc limit 1`))[0];
+  check('reading from the sheet keeps the sheet time (≈40 min ago) and is marked from_sheet', sh.source === 'from_sheet' && Number(sh.mins) >= 39 && Number(sh.mins) <= 42 && Number(sh.temp) === 918, JSON.stringify(sh));
 
   // 2. batch by height: range 7.30–7.40 shows exactly the 7 test seeds; auto-arrange puts the lowest in cell 1 (centre)
   await page.goto('http://localhost:3000/machine?code=TST05'); await page.getByRole('button', { name: /Load batch/ }).click();

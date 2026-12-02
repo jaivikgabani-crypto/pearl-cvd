@@ -99,7 +99,7 @@ try {
 
   // 4. Reading
   await page.getByRole('button', { name: /Add reading/ }).click();
-  await enterValue('Power', '5.2'); await enterValue('Pressure', '180');
+  await enterValue('Power', '5200'); await enterValue('Chamber Act.', '93');
   await saveOnly();
   await page.getByText(/Last reading/).waitFor(); await page.getByText(/^\d+ min ago$|^0 min ago$/).first().waitFor();
 
