@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { openLabels } from '@/lib/labels';
+import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -16,7 +17,7 @@ const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.len
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 function PieceInner() {
-  const q = useSearchParams().get('q') ?? ''; const router = useRouter();
+  const q = normalizeScan(useSearchParams().get('q') ?? ''); const router = useRouter();
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);

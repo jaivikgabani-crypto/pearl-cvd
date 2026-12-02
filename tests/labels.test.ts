@@ -11,5 +11,8 @@ describe('label QR (50 × 30 mm)', () => {
   it('a scanned QR opens the piece by its barcode; plain codes stay as they are', () => {
     expect(normalizeScan(qrPayload(it1))).toBe('1000003678');
     expect(normalizeScan(' B3462 ')).toBe('B3462');
+    // guns on other keyboard layouts type | as ~ (owner's office PC)
+    expect(normalizeScan('PEARL~1000003679~221126/10/10/2.01-3.00/SC01/PS274_25~3.03ct~9.40x9.34x2.02mm')).toBe('1000003679');
+    expect(normalizeScan('pearl\\1000003679\\x')).toBe('1000003679');
   });
 });
