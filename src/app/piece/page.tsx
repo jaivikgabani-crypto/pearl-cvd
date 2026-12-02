@@ -18,7 +18,8 @@ const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.len
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 function PieceInner() {
-  const q = normalizeScan(useSearchParams().get('q') ?? ''); const router = useRouter();
+  const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
+  const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
@@ -34,8 +35,14 @@ function PieceInner() {
   }, [q]);
   useEffect(() => { if (online) void load(); }, [load, online]);
 
-  if (!online) return <p className="p-6">Piece history needs internet.</p>;
-  if (data === undefined) return <p className="p-6 text-slate-500">Looking up {q}…</p>;
+  if (!online && !quick.no) return <p className="p-6">Piece history needs internet.</p>;
+  if (data === undefined || (!online && quick.no)) return quick.no ? (
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
+      <div><Pill tone="neutral">scanned</Pill>
+        <h1 className="mt-2 break-all text-2xl font-bold tracking-tight">{quick.no}</h1>
+        <p className="mt-1 text-lg font-semibold tabular-nums">{[quick.ct && `${quick.ct} ct`, quick.d && `${quick.d.replace(/x/g, ' × ')} mm`].filter(Boolean).join(' · ')}</p>
+        <p className="text-sm text-slate-500">{q} · {online ? 'loading status and history…' : 'status and history need internet'}</p></div>
+    </main>) : <p className="p-6 text-slate-500">Looking up {q}…</p>;
   if (data === null) return <div className="p-6"><p className="mb-3">Nothing found for <b>{q}</b>.</p><Link href="/scan" className="underline">Scan again</Link></div>;
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
   const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';

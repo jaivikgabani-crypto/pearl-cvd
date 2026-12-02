@@ -24,6 +24,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname(); const router = useRouter();
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
+  // phones: load the barcode reader in the background so the first scan is instant
+  useEffect(() => {
+    if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+    const go = () => void import('./Scanner').then((m) => m.warmScanner()).catch(() => {});
+    const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number };
+    if (w.requestIdleCallback) w.requestIdleCallback(go); else setTimeout(go, 1500);
+  }, []);
   if (isSetup) return <>{children}</>;
   if (!ready || !signedIn) return <p className="p-6 text-slate-500">Loading…</p>;
 
@@ -36,14 +43,14 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ];
   return (
     <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">
-      <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
+      <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
         <Link href="/" className="mr-auto min-w-0 leading-tight">
-          <span className="block font-bold">Pearl CVD</span>
+          <span className="block truncate font-bold">Pearl CVD</span>
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Icon d={I.scan} /></Link>}
-        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
+        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="flex h-12 items-center gap-1.5 rounded-full bg-sky-600 pl-3.5 pr-4 font-semibold text-white shadow-sm active:bg-sky-700"><Icon d={I.scan} className="h-6 w-6" /><span className="text-sm">Scan</span></Link>}
+        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800">{bootError}</p>}

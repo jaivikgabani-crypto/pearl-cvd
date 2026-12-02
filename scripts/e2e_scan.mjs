@@ -84,7 +84,7 @@ try {
   check('desktop: barcode gun (code + Enter) adds the piece', await dp.getByText(/^1 pcs · 6\.940 ct/).waitFor({ timeout: 10000 }).then(() => true, () => false));
   await dp.getByRole('link', { name: 'Scan' }).click();
   await dp.getByRole('textbox', { name: 'Code' }).fill(`PEARL~${BC}~E2ES/P00001/B1~6.94ct~9.70x9.30x4.50mm`); await dp.keyboard.press('Enter');
-  check('gun typing the label QR with ~ instead of | opens the piece', await dp.waitForURL(new RegExp(`/piece\\?q=${BC}$`), { timeout: 10000 }).then(() => true, () => false), dp.url());
+  check('gun typing the label QR with ~ instead of | opens the piece', await dp.waitForURL(new RegExp(`/piece\\?q=${BC}(&|$)`), { timeout: 10000 }).then(() => true, () => false), dp.url());
   await dp.getByRole('link', { name: 'Scan' }).click();
   check('desktop: scan page asks for the barcode gun, no camera', await dp.getByText(/barcode gun/).waitFor({ timeout: 10000 }).then(() => true, () => false) && (await dp.locator('video').count()) === 0);
   await desk.close();
@@ -116,8 +116,10 @@ try {
   const q2 = await c2.newPage();
   await q2.goto('http://localhost:3000/setup'); await q2.getByLabel('Device email').fill(email); await q2.getByLabel('Password').fill(password);
   await q2.getByRole('button', { name: 'Sign in device' }).click(); await q2.getByRole('button', { name: /E2ES Laser/ }).click();
-  await q2.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await q2.getByRole('link', { name: 'Scan' }).click();
-  check('label QR (with ct + size) read by the camera opens the piece', await q2.waitForURL(new RegExp(`/piece\\?q=${BC}$`), { timeout: 15000 }).then(() => true, () => false), q2.url());
+  await q2.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await q2.waitForTimeout(2000);
+  const tq = Date.now(); await q2.getByRole('link', { name: 'Scan' }).click();
+  check('label QR (with ct + size) read by the camera opens the piece', await q2.waitForURL(new RegExp(`/piece\\?q=${BC}(&|$)`), { timeout: 15000 }).then(() => true, () => false), `${q2.url()} · ${((Date.now() - tq) / 1000).toFixed(2)} s from tapping Scan`);
+  check('QR read: piece number + carats shown at once from the label (before the server answers)', await q2.getByText('E2ES/P00001/B1').first().isVisible() && await q2.getByText(/6\.94 ct/).first().isVisible());
   check('iPhone: scan read gives the haptic tap (switch control)', Number(await q2.evaluate(() => sessionStorage.getItem('taps') ?? 0)) >= 1);
   await b2.close(); fs.rmSync(`${tmp}/pearl-qr-${stamp}.y4m`, { force: true });
   await browser.close();

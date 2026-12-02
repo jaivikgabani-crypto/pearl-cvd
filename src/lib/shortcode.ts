@@ -16,3 +16,11 @@ export function normalizeScan(raw: string): string {
   const t = raw.trim(); const m = t.match(/^PEARL[^A-Za-z0-9]+([A-Za-z0-9_-]+)/i);
   return m ? m[1] : t;
 }
+
+/** Everything a label QR carries (PEARL|barcode|no|ct|LxWxHmm), so the piece can be shown the instant it is read, before the server answers. */
+export function parseLabel(raw: string): { code: string; no?: string; ct?: string; dims?: string } | null {
+  const t = raw.trim(); if (!/^PEARL[^A-Za-z0-9]/i.test(t)) return null;
+  const sep = t[5]; const [, code, no, ct, dims] = t.split(sep);
+  if (!code) return null;
+  return { code, no: no || undefined, ct: ct?.replace(/ct$/i, '') || undefined, dims: dims?.replace(/mm$/i, '') || undefined };
+}

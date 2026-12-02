@@ -6,15 +6,19 @@ import { scanFeedback } from '@/lib/feedback';
 import { normalizeScan } from '@/lib/shortcode';
 
 type Det = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
-const FORMATS = ['code_128', 'code_39', 'ean_13', 'qr_code'];
+// only what our labels use: the QR (new labels) and Code 128 (older labels) — fewer formats = faster reads
+const FORMATS = ['qr_code', 'code_128'];
 let detectorP: Promise<Det> | null = null;
+
+/** Load the reader (and the zxing wasm on iPhone) ahead of time, so the first scan does not wait for it. */
+export function warmScanner(): Promise<Det> { return (detectorP ??= getDetector().catch((e) => { detectorP = null; throw e; })); }
 
 async function getDetector(): Promise<Det> {
   type BDC = { new (o: { formats: string[] }): Det; getSupportedFormats?: () => Promise<string[]> };
   const native = (window as unknown as { BarcodeDetector?: BDC }).BarcodeDetector;
   if (native) {
     const ok = await native.getSupportedFormats?.().catch(() => [] as string[]);
-    if (ok?.includes('code_128')) return new native({ formats: FORMATS.filter((f) => ok.includes(f)) });
+    if (ok?.includes('qr_code')) return new native({ formats: FORMATS.filter((f) => ok.includes(f)) });
   }
   const m = await import('barcode-detector/ponyfill');
   m.prepareZXingModule({ overrides: { locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? '/zxing_reader.wasm' : prefix + path) }, fireImmediately: true });
@@ -22,7 +26,7 @@ async function getDetector(): Promise<Det> {
 }
 
 /** Live camera view; calls onCode for every new code read. `paused` stops reading without closing the camera. */
-export default function Scanner({ onCode, paused = false, className = '', onNoCamera }: { onCode: (code: string) => unknown; paused?: boolean; className?: string; onNoCamera?: () => void }) {
+export default function Scanner({ onCode, paused = false, className = '', onNoCamera }: { onCode: (code: string, raw: string) => unknown; paused?: boolean; className?: string; onNoCamera?: () => void }) {
   const video = useRef<HTMLVideoElement>(null); const onCodeRef = useRef(onCode); const pausedRef = useRef(paused);
   const onNoCameraRef = useRef(onNoCamera); onNoCameraRef.current = onNoCamera;
   onCodeRef.current = onCode; pausedRef.current = paused;
@@ -36,32 +40,37 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
     (async () => {
       if (!navigator.mediaDevices?.getUserMedia) { onNoCameraRef.current?.(); setState('error'); setMsg('This browser cannot open the camera. Type the code instead.'); return; }
       try {
-        detectorP ??= getDetector();
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+        void warmScanner();
+        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
         if (stop || !video.current) return;
         const track = stream.getVideoTracks()[0]; trackRef.current = track;
         const caps = (track.getCapabilities?.() ?? {}) as { focusMode?: string[]; torch?: boolean };
         if (caps.focusMode?.includes('continuous')) await track.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => {});
         if (caps.torch) setTorch(false);
         video.current.srcObject = stream; await video.current.play();
-        const det = await detectorP; if (stop) return; setState('live');
+        const det = await warmScanner(); if (stop) return; setState('live');
+        // Read every new camera frame (no fixed wait). Small crops are decoded much faster than the full picture:
+        // even frames → a square around the centre (the label QR), odd frames → a wide band (older 1D barcodes).
+        let k = 0;
+        const nextFrame = () => new Promise<void>((r) => { const v = video.current as (HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => void }) | null;
+          if (v?.requestVideoFrameCallback) v.requestVideoFrameCallback(() => r()); else requestAnimationFrame(() => r()); });
         while (!stop) {
           const v = video.current;
           if (!pausedRef.current && v && v.videoWidth && ctx) {
-            // read only the band inside the guide box: faster and ignores other labels nearby
-            const sw = v.videoWidth * 0.86, sh = v.videoHeight * 0.42, sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) / 2;
-            const scale = Math.min(1, 1400 / sw); canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
+            const W = v.videoWidth, H = v.videoHeight; const square = k++ % 2 === 0;
+            const sw = square ? Math.min(W, H) * 0.8 : W * 0.86, sh = square ? sw : H * 0.42, sx = (W - sw) / 2, sy = (H - sh) / 2;
+            const scale = Math.min(1, (square ? 640 : 960) / sw); canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
             ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
             const codes = await det.detect(canvas).catch(() => [] as { rawValue: string }[]);
             const raw = codes.find((c) => c.rawValue?.trim())?.rawValue.trim(); const code = raw ? normalizeScan(raw) : undefined;
-            if (code && (code !== last || Date.now() - lastAt > 2500)) {
+            if (raw && code && (code !== last || Date.now() - lastAt > 2500)) {
               last = code; lastAt = Date.now(); setFlash(true); setTimeout(() => setFlash(false), 250);
               // vibrate to acknowledge the read; a caller that returns { ok: false } (not found / already added) gets the double buzz
-              const res = onCodeRef.current(code) as { ok?: boolean } | undefined;
+              const res = onCodeRef.current(code, raw) as { ok?: boolean } | undefined;
               scanFeedback(res?.ok !== false);
             }
           }
-          await new Promise((r) => setTimeout(r, 60));
+          await nextFrame();
         }
       } catch (e) {
         setState('error');
@@ -78,13 +87,13 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
     <div className={className}>
       <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-black">
         <video ref={video} playsInline muted autoPlay className="h-full w-full object-cover" />
-        {state === 'live' && <div className={`pointer-events-none absolute inset-x-[7%] top-[29%] h-[42%] rounded-xl border-4 transition-colors ${flash ? 'border-emerald-400 bg-emerald-400/20' : 'border-white/80'}`}>
-          <div className="absolute inset-x-3 top-1/2 h-0.5 bg-red-500/80" /></div>}
+        {state === 'live' && <div className={`pointer-events-none absolute left-1/2 top-1/2 aspect-square h-[80%] -translate-x-1/2 -translate-y-1/2 rounded-2xl border-4 transition-colors ${flash ? 'border-emerald-400 bg-emerald-400/20' : 'border-white/80'}`}>
+          </div>}
         {state === 'starting' && <p className="absolute inset-0 flex items-center justify-center text-sm text-white/80">Opening camera…</p>}
         {torch !== null && <button type="button" aria-label="Torch" onClick={async () => { const t = !torch; await trackRef.current?.applyConstraints({ advanced: [{ torch: t } as MediaTrackConstraintSet] }).catch(() => {}); setTorch(t); }}
           className={`absolute bottom-3 right-3 h-12 w-12 rounded-full text-xl ${torch ? 'bg-amber-300' : 'bg-black/60 text-white'}`}>🔦</button>}
       </div>
-      {state === 'live' && <p className="mt-1 text-center text-xs text-slate-500">Hold the barcode inside the box, about a hand away.</p>}
+      {state === 'live' && <p className="mt-1 text-center text-xs text-slate-500">Hold the label QR code inside the box.</p>}
       {msg && <p className="mt-2 text-sm text-amber-800" role="alert">{msg}</p>}
     </div>
   );
