@@ -20,8 +20,9 @@ async function getDetector(): Promise<Det> {
 }
 
 /** Live camera view; calls onCode for every new code read. `paused` stops reading without closing the camera. */
-export default function Scanner({ onCode, paused = false, className = '' }: { onCode: (code: string) => void; paused?: boolean; className?: string }) {
+export default function Scanner({ onCode, paused = false, className = '', onNoCamera }: { onCode: (code: string) => void; paused?: boolean; className?: string; onNoCamera?: () => void }) {
   const video = useRef<HTMLVideoElement>(null); const onCodeRef = useRef(onCode); const pausedRef = useRef(paused);
+  const onNoCameraRef = useRef(onNoCamera); onNoCameraRef.current = onNoCamera;
   onCodeRef.current = onCode; pausedRef.current = paused;
   const [state, setState] = useState<'starting' | 'live' | 'error'>('starting'); const [msg, setMsg] = useState<string | null>(null);
   const [torch, setTorch] = useState<null | boolean>(null); const [flash, setFlash] = useState(false);
@@ -31,7 +32,7 @@ export default function Scanner({ onCode, paused = false, className = '' }: { on
     let stream: MediaStream | null = null; let stop = false; let last = ''; let lastAt = 0;
     const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d', { willReadFrequently: true });
     (async () => {
-      if (!navigator.mediaDevices?.getUserMedia) { setState('error'); setMsg('This browser cannot open the camera. Type the code instead.'); return; }
+      if (!navigator.mediaDevices?.getUserMedia) { onNoCameraRef.current?.(); setState('error'); setMsg('This browser cannot open the camera. Type the code instead.'); return; }
       try {
         detectorP ??= getDetector();
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
@@ -61,6 +62,7 @@ export default function Scanner({ onCode, paused = false, className = '' }: { on
       } catch (e) {
         setState('error');
         const name = (e as { name?: string }).name;
+        if (name === 'NotFoundError' || name === 'OverconstrainedError') onNoCameraRef.current?.();
         setMsg(name === 'NotAllowedError' ? 'Camera is blocked for this site. Allow camera in the browser settings (Site settings → Camera), then reload.'
           : name === 'NotFoundError' ? 'No camera found on this device.' : 'Could not open the camera. Close other apps using it, or type the code instead.');
       }

@@ -65,7 +65,8 @@ try {
   check('issue: list shows 1 pc after scanning', await page.getByText(/^1 pcs · 6\.940 ct/).isVisible());
 
   // 2b. PC / desktop: no camera — the barcode gun types the code + Enter (owner 02-12-2026)
-  const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  // a PC with a touch screen still has a mouse → barcode gun mode
+  const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
   const dp = await desk.newPage();
   await dp.goto('http://localhost:3000/setup');
   await dp.getByLabel('Device email').fill(email); await dp.getByLabel('Password').fill(password);
