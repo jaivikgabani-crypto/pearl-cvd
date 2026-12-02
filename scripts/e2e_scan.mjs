@@ -63,6 +63,15 @@ try {
   check('issue: same piece again → already in the list (no double add)', true);
   await page.getByRole('button', { name: /^Done \(1\)/ }).click();
   check('issue: list shows 1 pc after scanning', await page.getByText(/^1 pcs · 6\.940 ct/).isVisible());
+
+  // 3. label: only code + weight + barcode + digits, nothing cut off inside 50×25 mm
+  await page.evaluate(() => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', code: 'S3678', line2: '3.11 ct' }])));
+  await page.goto('http://localhost:3000/labels'); const lab = page.locator('.label').first(); await lab.waitFor();
+  await page.waitForTimeout(300);
+  const fit = await lab.evaluate((el) => ({ fits: el.scrollHeight <= el.clientHeight + 1, text: el.textContent, bw: el.querySelector('svg')?.getBoundingClientRect().width, w: el.getBoundingClientRect().width }));
+  check('label: long piece number removed, everything fits', fit.fits && !fit.text.includes('221126') && fit.text.includes('S3678') && fit.text.includes('3.11 ct'), JSON.stringify(fit));
+  check('label: barcode drawn at fixed bar width (~41 mm of 50 mm)', Math.abs(fit.bw / fit.w - 41.25 / 50) < 0.02, `${(fit.bw / fit.w * 50).toFixed(1)} mm`);
+  await lab.screenshot({ path: 'scripts/.shots/label-preview.png', scale: 'device' });
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/scan-fail.png' }).catch(() => {}); }
 finally {

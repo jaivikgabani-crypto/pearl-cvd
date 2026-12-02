@@ -70,3 +70,4 @@
 - Laser Issue and Transfer: 📷 Scan keeps the camera open and adds each piece as it is read (duplicates refused); Enter in the box adds an exact code match (USB/Bluetooth scanners).
 - Labels: Code 128 bar module = exactly 3 dots of the 203-dpi TSC (0.375 mm), never stretched, 10-module quiet zone each side (~41 mm wide for a 10-digit barcode).
 - Test: scripts/e2e_scan.mjs films a printed label with a fake camera and the built-in reader removed.
+- Labels (owner 02-12-2026): long piece number removed (it was cut off); scan the label for all details. Barcode 11 mm tall.

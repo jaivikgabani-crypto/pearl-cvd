@@ -14,7 +14,7 @@ function Code128({ value }: { value: string }) {
     el.setAttribute('viewBox', `0 0 ${w} ${h}`); el.removeAttribute('width'); el.removeAttribute('height');
     setMm(w * (w * 0.375 <= 46 ? 0.375 : 0.25));
   }, [value]);
-  return <svg ref={ref} style={{ width: mm ? `${mm}mm` : '100%', height: '7.5mm', shapeRendering: 'crispEdges' }} preserveAspectRatio="none" className="mx-auto block" aria-label={`barcode ${value}`} />;
+  return <svg ref={ref} style={{ width: mm ? `${mm}mm` : '100%', height: '11mm', shapeRendering: 'crispEdges' }} preserveAspectRatio="none" className="mx-auto block" aria-label={`barcode ${value}`} />;
 }
 
 export default function Labels() {
@@ -42,8 +42,7 @@ export default function Labels() {
         {items.map((it, i) => (
           <div key={i} className="label flex h-[25mm] w-[50mm] flex-col justify-between overflow-hidden rounded border border-slate-300 bg-white px-[2mm] py-[1.5mm]">
             <div className="flex items-baseline gap-[1.5mm] leading-none"><span className="text-[13pt] font-black">{it.code ?? ''}</span><span className="truncate text-[7pt]">{it.line2}</span></div>
-            <div className="line-clamp-2 break-all text-[6.5pt] leading-[1.1]">{it.no}</div>
-            {it.barcode ? <Code128 value={it.barcode} /> : <div className="text-[7pt] text-slate-500">no barcode</div>}
+            {it.barcode ? <Code128 value={it.barcode} /> : <div className="break-all text-[8pt]">{it.no}</div>}
             <div className="text-center text-[6.5pt] leading-none">{it.barcode}</div>
           </div>))}
       </div>
