@@ -63,6 +63,7 @@ try {
   await page.getByRole('button', { name: /Cleaning checklist/ }).click();
   for (let i = 1; i <= 8; i++) {
     await page.locator('ol li button').filter({ hasText: /./ }).nth(i - 1).click();
+    if (i === 7) await page.getByRole('textbox', { name: /^Leak rate/ }).fill('2.5');   // Pre leak rate value (Main sheet)
     await page.getByRole('button', { name: 'Done · sign with PIN' }).click();
     await page.getByRole('button', { name: /\(me\)/ }).click(); await pin('2468');
     await page.locator('ol li').nth(i - 1).getByText('✓').waitFor();
@@ -79,6 +80,8 @@ try {
     await page.getByPlaceholder(/Code \(S3684/).fill(seeds[i].seed_no);
     await page.getByRole('button', { name: new RegExp(seeds[i].seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   }
+  await page.getByRole('textbox', { name: /^Seed make/ }).fill('MSV'); await page.getByRole('textbox', { name: /^Treatment time/ }).fill('11:04');
+  await page.getByRole('button', { name: 'Side DLC' }).click();
   await shot(page, '1-grid');
   await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click();
   await page.getByText('New (number on sync)').waitFor();
@@ -93,6 +96,8 @@ try {
   await page.getByText(/min after start: reason/).waitFor();
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
   await page.getByAltText('Plotting / layout photo').waitFor();
+  check('start: Initial Hg / SW / Total pcs worked out from the cells', /Initial Hg[\d.]+ mm/.test(await page.getByLabel('Main sheet').textContent()) && /Total pcs3/.test(await page.getByLabel('Main sheet').textContent()));
+  await page.getByLabel('Microscope checked by').selectOption({ label: 'E2E2 Operator' });
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   check('cycle started offline with photo + late reason', true);
@@ -121,6 +126,7 @@ try {
   const finals = starts.map((s, i) => (s + [1.5, 1.7, 1.6][i]).toFixed(2));
   for (let i = 0; i < 3; i++) await ends[i].fill(finals[i]);
   await page.getByRole('textbox', { name: /^Weight/ }).fill('31.25'); await page.getByRole('textbox', { name: /^Height/ }).fill('2.6');
+  await page.getByRole('textbox', { name: /^Post leak rate/ }).fill('3.1');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
   await page.getByAltText('Result photo').waitFor();
   const live = await page.getByLabel('Live results').textContent();
@@ -141,6 +147,11 @@ try {
   await page.getByLabel('Sync status').getByText('Synced').waitFor({ timeout: 60000 });
   check('back online → Synced', true);
 
+  const ms = (await sql(`select b.seed_make, b.separation, b.treatment_time, c.microscope_by_name, c.post_leak_rate,
+      (select rs.value from checklist_run_steps rs join checklist_runs r on r.id = rs.run_id where r.machine_id = m.id and rs.step_no = 7) leak
+    from machines m join batches b on b.machine_id = m.id join cycles c on c.batch_id = b.id where m.code = 'TST01'`))[0];
+  check('server: Main sheet fields saved (seed make, Side DLC, treatment, microscope by, pre/post leak rate)', ms.seed_make === 'MSV' && ms.separation === 'side_dlc' && ms.treatment_time === '11:04'
+    && ms.microscope_by_name === 'E2E2 Operator' && Number(ms.post_leak_rate) === 3.1 && Number(ms.leak) === 2.5, JSON.stringify(ms));
   const db = (await sql(`select ms.state, b.batch_no, b.total_pieces, c.status cstatus, c.run_hours, c.net_height, c.avg_growth_rate, c.mkb_pct, c.late_start_reason,
       ch.chocolate_no, (select count(*) from readings where machine_id = m.id) readings,
       (select count(*) from checklist_run_steps rs join checklist_runs r on r.id = rs.run_id where r.machine_id = m.id) steps,

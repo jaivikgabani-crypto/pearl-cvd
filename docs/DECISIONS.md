@@ -85,3 +85,8 @@
 - Running hrs shown as on the sheet (244:32). "Now · change time": a reading copied from the sheet later keeps the sheet's time (later clock time = yesterday), never before the cycle start or in the future; stored with source 'from_sheet'.
 - Sheet columns not needed in the app: Running Hrs (calculated), Sign (the PIN person is recorded). R. No: to confirm with the owner.
 - Fixed: phone outbox could send entries made in the same millisecond out of order (strictly increasing stamp).
+
+## 02-12-2026 · Main sheet header (owner photo of the sheet filled before a batch)
+- Already covered: M/c, Run no, Cycle, Start date & time, Recipe, Moly details (moly + stacking), Total pcs, Remark, layout with cell heights, and the 8 sign-offs (Window cleaned … Final approved after recipe start) = cleaning checklist.
+- Added: batch Seed make (default = supplier of the batch's seeds), Side DLC / All separate, Treatment time; cycle start Microscope checked by; checklist Pre leak rate value; cycle end Post leak rate ("Closed run & approved by" = the PIN signer). Migration 0022 (wrappers around the floor functions).
+- Initial Hg / Initial SW (cycle 1) and Re-growth Hg / R.SW (later cycles) are shown on Start cycle, worked out from the cell heights and weights — not typed.

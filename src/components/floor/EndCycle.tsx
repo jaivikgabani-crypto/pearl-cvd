@@ -15,7 +15,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   const { person } = useSession();
   const cells = m.batch?.cells ?? [];
   const [reasonId, setReasonId] = useState('');
-  const [end, setEnd] = useState(toLocalInput(new Date())); const [remark, setRemark] = useState('');
+  const [end, setEnd] = useState(toLocalInput(new Date())); const [remark, setRemark] = useState(''); const [leak, setLeak] = useState('');
   const [finals, setFinals] = useState<Record<string, string>>({});
   const [ch, setCh] = useState({ weight: '', length: '', width: '', height: '' });
   const [color, setColor] = useState(floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
@@ -83,6 +83,8 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
         <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
           Final chocolate (batch finished, goes to laser cutting)</label>
         <div className="col-span-2"><PhotoInput label="Result photo" kind="result" value={photos} onChange={setPhotos} required /></div>
+        <Num label="Post leak rate" value={leak} onChange={setLeak} />
+        <p className="self-end pb-2 text-xs text-slate-500">Closed run &amp; approved by: the person signing with PIN</p>
         <label className="col-span-2 block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
       </section>
 
@@ -94,7 +96,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">End cycle · sign with PIN</button>
       {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null,
+        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : null,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           chocolate: { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: ch.height ? Number(ch.height) : null, color_id: color || null, stress_id: stress || null },
           is_final: isFinal, photos }, person.id);
