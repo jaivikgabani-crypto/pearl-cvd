@@ -96,3 +96,8 @@
 - Final-height drawing per run on the batch grid with I.H, F.H, G.H, G.R, T.W, T.H — like the paper.
 - Nothing typed: worked out from cycles, cell heights, chocolates (also for all Kodllin history). Re-growth initial wt = chocolate after laser facing, else the previous run's chocolate (Kodllin's stored "weight entering" equals the run's final weight, so it is not used). Run no falls back to Kodllin's job no.
 - Hold pcs / Add pcs: not tracked yet (asked owner).
+
+## 02-12-2026 · Lab ↔ Laser register (owner photo of the register book)
+- Book columns: Date & time · Lot no & total pcs · Process · Laser (takes) · Lab (hands over) · Laser (returns) · Lab (receives, date & time, part of a lot possible).
+- Issue now takes the process(es) as chips: Separate, Side DLC, Facing, Fusing, Final (several allowed), and TWO PINs: the laser operator taking it + the lab person handing over (outside party: lab PIN only). Receive takes TWO PINs: the laser person returning + the lab person receiving.
+- Laser → Register tab shows the book from these signatures (lot = run no + pcs of the chocolate, or the block no), with "2 of 3 back" for part returns; printable. Migration 0024 (wrappers; laser_jobs.processes/taken_by, laser_job_inputs.returned_by/received_by).

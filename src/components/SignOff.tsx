@@ -6,11 +6,12 @@ import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
 
-export default function SignOff({ title, allowOther = false, onSigned, onCancel }:
-  { title: string; allowOther?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel }:
+  { title: string; allowOther?: boolean; signer?: string | null; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person } = useSession();
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
-  const [who, setWho] = useState<BootPerson | null>(allowOther ? null : me);
+  const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
+  const [who, setWho] = useState<BootPerson | null>(fixed ?? (allowOther ? null : me));
   if (!boot || !person) return null;
   if (!who) return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
@@ -30,4 +31,14 @@ export default function SignOff({ title, allowOther = false, onSigned, onCancel 
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     await onSigned(who); return null;
   }} />;
+}
+
+/** Two signatures in a row, like the register book: e.g. the laser person returns (signs first), then the lab person receives (signs second).
+ *  Leave `first` out to have only the second signature (e.g. an outside party has no PIN). */
+export function TwoSignOff({ first, second, onSigned, onCancel }: {
+  first?: { title: string; signer?: string | null }; second: { title: string; signer?: string | null; allowOther?: boolean };
+  onSigned: (first: BootPerson | null, second: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+  const [a, setA] = useState<BootPerson | null | undefined>(first ? undefined : null);
+  if (a === undefined) return <SignOff title={first!.title} signer={first!.signer} allowOther={!first!.signer} onCancel={onCancel} onSigned={(p) => setA(p)} />;
+  return <SignOff key="second" title={second.title} signer={second.signer} allowOther={second.allowOther} onCancel={onCancel} onSigned={(p) => onSigned(a, p)} />;
 }

@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
-import SignOff from '@/components/SignOff';
+import { TwoSignOff } from '@/components/SignOff';
 import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
@@ -10,10 +10,12 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
+// processes written in the Lab ↔ Laser register (owner 02-12-2026)
+const PROCESSES = ['Separate', 'Side DLC', 'Facing', 'Fusing', 'Final'];
 
 export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor();
-  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
+  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [procs, setProcs] = useState<string[]>(['Facing']); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false);
@@ -47,16 +49,21 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
+    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Facing…).');
     setSigning(true);
   };
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
         {(['facing', 'pkt'] as const).map((o) => (
-          <button key={o} onClick={() => { setOp(o); setPicked([]); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+          <button key={o} onClick={() => { setOp(o); setPicked([]); setProcs([o === 'pkt' ? 'Separate' : 'Facing']); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
             <span className="block font-bold">{o === 'facing' ? 'Laser facing' : 'Laser cutting / PKT'}</span>
             <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → remove seed / cut / slices'}</span>
           </button>))}
+      </div>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
+        {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
+          className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
       </div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex gap-2">
@@ -96,10 +103,10 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
-      {signing && <SignOff title="Issue to laser" onCancel={() => setSigning(false)} onSigned={async () => {
+      {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
         await act('laser.issue', { job_id: uuid(), operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
-          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null,
+          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })) }, person.id);
         setSigning(false); done();
       }} />}

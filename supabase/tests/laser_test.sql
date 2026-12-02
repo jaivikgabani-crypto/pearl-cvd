@@ -139,15 +139,22 @@ begin
   select * into b2 from blocks where block_no = bno || '/B2';
   j := gen_random_uuid();
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '7 hours',
-         'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
+         'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'taken_by', laser, 'processes', '["Separate","Side DLC"]'::jsonb, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
   select id into inp from laser_job_inputs where job_id = j;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '6 hours',
-         'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'seed_removal',
+         'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'seed_removal', 'returned_by', laser,
            'main', '{"weight": 4.40, "height": 3.60}'::jsonb, 'other', '{"weight": 1.28, "length": 9.30, "width": 8.85, "height": 0.83}'::jsonb))))->0;
   if r->>'status' = 'applied' and (select status from seeds where id = s1) = 'available' and (select weight from seeds where id = s1) = 1.28
      and (select seed_separated from blocks where id = b2.id) and (select size_band_id from seeds where id = s1) = band_for_height(0.83)
      and exists (select 1 from piece_events where piece_id = s1 and event_type = 'seed_recovered')
   then passed := passed + 1; else failed := failed || ('T8 ' || r::text); end if;
+
+  perform set_config('request.headers', json_build_object('x-person-session', s_las)::text, true);
+  -- T8b register: processes + 4 signatures (lab out = issuer, laser in = taken_by, laser out = returned_by, lab in = receiver)
+  if exists (select 1 from jsonb_array_elements(laser_register(30)) x where x->>'id' = j::text and x->'processes' = '["Separate","Side DLC"]'::jsonb
+             and x->>'laser_in' = (select name from people where id = laser) and x->>'lab_out' is not null
+             and x->'lots'->0->>'laser_out' = (select name from people where id = laser) and x->'lots'->0->>'lab_in' is not null)
+  then passed := passed + 1; else failed := failed || ('T8b register ' || left((select x::text from jsonb_array_elements(laser_register(30)) x where x->>'id' = j::text), 300)); end if;
 
   -- T9 the recovered seed can be loaded again (status available) — and B2 has no seed any more: seed removal refused, plate slicing → B2/1
   j := gen_random_uuid();

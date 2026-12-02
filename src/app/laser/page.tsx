@@ -3,12 +3,13 @@ import { useEffect, useState } from 'react';
 import Issue from '@/components/laser/Issue';
 import LossReport from '@/components/laser/LossReport';
 import Receive from '@/components/laser/Receive';
+import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 
-type Tab = 'pending' | 'issue' | 'transfer' | 'loss';
+type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 export default function LaserPage() {
@@ -22,7 +23,7 @@ export default function LaserPage() {
   return (
     <main className="mx-auto max-w-3xl p-3 sm:p-4">
       <div className="mb-3 flex gap-1 overflow-x-auto">
-        {([['pending', `Pending (${laser.pending.length})`], ...(can('laser.issue') ? [['issue', 'Issue']] : []), ...(can('transfer.dept') ? [['transfer', 'Dept transfer']] : []),
+        {([['pending', `Pending (${laser.pending.length})`], ...(can('laser.issue') ? [['issue', 'Issue']] : []), ...(can('transfer.dept') ? [['transfer', 'Dept transfer']] : []), ['register', 'Register'],
           ...(can('reports.view') ? [['loss', 'Loss report']] : [])] as [Tab, string][]).map(([t, label]) => (
           <button key={t} onClick={() => setTab(t)} className={`h-11 shrink-0 rounded-xl px-4 font-semibold ${tab === t ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{label}</button>))}
       </div>
@@ -45,6 +46,7 @@ export default function LaserPage() {
         </ul>)}
       {tab === 'issue' && <Issue laser={laser} issuedIds={issuedIds} done={() => setTab('pending')} />}
       {tab === 'transfer' && <Transfer laser={laser} done={() => setTab('pending')} />}
+      {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}
     </main>
   );

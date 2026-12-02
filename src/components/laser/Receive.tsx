@@ -2,7 +2,7 @@
 import { useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
-import SignOff from '@/components/SignOff';
+import { TwoSignOff } from '@/components/SignOff';
 import { act } from '@/lib/floor';
 import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
@@ -73,8 +73,8 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
       <div className="rounded-2xl bg-slate-900 p-3 text-white">Total {outW.toFixed(3)} / {inW.toFixed(3)} ct · loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {filled.length} pcs · sign with PIN</button>
-      {signing && <SignOff title="Receive facing" onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('laser.receive_facing', { job_id: job.id, photos, rows: filled.map((i) => ({ input_id: i.id, weight: Number(rows[i.id].weight), length: n(rows[i.id].length), width: n(rows[i.id].width), height: n(rows[i.id].height) })) }, person!.id);
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)' }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+        await act('laser.receive_facing', { job_id: job.id, returned_by: ret?.id ?? null, photos, rows: filled.map((i) => ({ input_id: i.id, weight: Number(rows[i.id].weight), length: n(rows[i.id].length), width: n(rows[i.id].width), height: n(rows[i.id].height) })) }, person!.id);
         done();
       }} />}
     </div>
@@ -199,9 +199,9 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
       <div className="rounded-2xl bg-slate-900 p-3 text-white">Blocks {outW.toFixed(3)} ct / chocolate {inW} ct · laser loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save blocks · sign with PIN</button>
-      {signing && <SignOff title={`Receive ${inp.code ?? inp.piece_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)' }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const out = rows.filter((r) => r.weight);
-        await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id, photos: rows.flatMap((r) => r.photos),
+        await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, photos: rows.flatMap((r) => r.photos),
           rows: out.map((r) => ({ cell_no: r.cell_no, kind: r.kind === 'scrap' || r.scrap ? 'scrap' : 'cell', weight: Number(r.weight), length: n(r.length), width: n(r.width), height: n(r.height),
             photo_id: r.photos[0]?.id ?? null })) }, person!.id);
         done();
@@ -309,9 +309,9 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => { if (outW > inW) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
-      {signing && <SignOff title={`Receive ${inp.code ?? inp.piece_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)' }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });
-        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
+        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
           ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map(dimOf) }) }, person!.id);
         done();
       }} />}
