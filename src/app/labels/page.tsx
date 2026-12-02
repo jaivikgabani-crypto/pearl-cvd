@@ -28,13 +28,14 @@ export default function Labels() {
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important }
         .label { border: none !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important }
         ${size === 'thermal'
-          ? '@page { size: 50mm 25mm; margin: 0 } .sheet { display: block !important } .label { width: 50mm !important; height: 25mm !important; break-after: page; page-break-after: always } .label:last-child { break-after: auto; page-break-after: auto }'
+          ? '@page { size: 50mm 25mm; margin: 0 } .sheet { display: block !important } .label { width: 50mm !important; height: 24mm !important; overflow: hidden !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always } .label:last-child { break-after: auto; page-break-after: auto }'
           : '@page { size: A4; margin: 8mm } .sheet { display: grid !important; grid-template-columns: repeat(3, 50mm) !important; gap: 2mm !important } .label { outline: 0.2mm dashed #999 }'}
       }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">Labels ({items.length})</h1>
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as 'thermal' | 'a4')}>
           <option value="thermal">Thermal 50 × 25 mm</option><option value="a4">A4 sheet, 3 across</option></select>
+        <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper 50 × 25 mm · margins None · scale 100%</span>
         <button onClick={() => window.print()} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
       </div>
       {!items.length && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}

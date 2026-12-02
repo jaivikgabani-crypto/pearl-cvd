@@ -10,3 +10,8 @@ export function fromShortCode(q: string): string {
   if (!m) return q.trim();
   return m[1] === 'C' ? `CH_${m[2]}` : `${m[1] === 'S' ? 1 : 3}${m[2].padStart(9, '0')}`;
 }
+/** Carat search (owner 02-12-2026): "6.9" → 6.900–6.999 ct, "6.94" or "6.94 ct" → 6.940–6.949 ct. Same rule as the server's weight_match. */
+export function weightMatch(q: string, w: number | string | null | undefined): boolean {
+  const t = q.trim().toLowerCase().replace(/\s*ct$/, '');
+  return /^\d+\.\d*$/.test(t) && w != null && w !== '' && Number(w).toFixed(3).startsWith(t);
+}

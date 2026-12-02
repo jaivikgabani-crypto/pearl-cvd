@@ -6,7 +6,7 @@ import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import { fromShortCode, shortCode } from '@/lib/shortcode';
+import { fromShortCode, shortCode, weightMatch } from '@/lib/shortcode';
 
 interface P { piece_type: 'seed' | 'block' | 'chocolate'; piece_id: string; piece_no: string; code: string | null; weight: number | null }
 export default function Transfer({ laser, done }: { laser: Laser; done: () => void }) {
@@ -15,11 +15,11 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
   const results = useMemo<P[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set(picked.map((p) => p.piece_id));
-    const m = (no: string, bc: string | null) => no.toLowerCase().includes(t) || bc === q.trim() || bc === code || no === code;
+    const m = (no: string, bc: string | null, w?: number | null) => no.toLowerCase().includes(t) || bc === q.trim() || bc === code || no === code || weightMatch(q, w);
     return [
-      ...laser.chocolates.filter((c) => !taken.has(c[0]) && m(c[1], c[2])).slice(0, 10).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3] })),
-      ...(pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && m(b[1], b[2])).slice(0, 15).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3] })),
-      ...(pieces?.seeds ?? []).filter((s) => !taken.has(s[0]) && m(s[1], s[2])).slice(0, 15).map((s) => ({ piece_type: 'seed' as const, piece_id: s[0], piece_no: s[1], code: shortCode('seed', s[2]), weight: s[3] })),
+      ...laser.chocolates.filter((c) => !taken.has(c[0]) && m(c[1], c[2], c[3])).slice(0, 10).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3] })),
+      ...(pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && m(b[1], b[2], b[3])).slice(0, 15).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3] })),
+      ...(pieces?.seeds ?? []).filter((s) => !taken.has(s[0]) && m(s[1], s[2], s[3])).slice(0, 15).map((s) => ({ piece_type: 'seed' as const, piece_id: s[0], piece_no: s[1], code: shortCode('seed', s[2]), weight: s[3] })),
     ];
   }, [q, laser.chocolates, pieces, picked]);
   const addScanned = (raw: string) => {
@@ -36,7 +36,7 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
     <div className="space-y-3">
       <p className="text-sm text-slate-600">Move pieces between departments / managers (no processing).</p>
       <div className="flex gap-2">
-        <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Scan or type code, number or barcode" value={q} onChange={(e) => setQ(e.target.value)}
+        <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Scan or type code, number, barcode or carat (6.94)" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); if (addScanned(q).ok) setQ(''); } }} />
         {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
       </div>

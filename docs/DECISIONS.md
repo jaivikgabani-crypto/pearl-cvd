@@ -109,3 +109,7 @@
 - While running only the sheet values + H2 can be entered (gas recipe is set in the machine): running readings show Temp, Power, RP, Chamber/Plenum Set+Act., H2; pre-process keeps mTorr, moly temp/H, pcs, size. Server trigger drops CH4/O2/N2/Ar/pcs/size on running readings.
 - PC / desktop (Windows/Mac/Linux, even with a touch screen): barcode gun, no camera button — phones/tablets = Android, iPhone, iPad; a device without a camera falls back to gun mode; Enter in a scan box adds/opens the exact code. Phones/tablets keep the camera.
 - Fixed: right after an entry synced, an older board snapshot could hide it for a moment (a second checklist was started → rejected steps). Entries sent after a snapshot was requested are now kept on top of it (floor and laser).
+
+## 02-12-2026 · Carat search + label printing
+- Blocks, seeds, chocolates can be searched by carat: a number with a dot ("6.9", "6.94", "6.94 ct") matches weights starting with it (3 decimals). Stock (server weight_match, migration 0026), laser Issue / Transfer, batch-loading picker. Numbers without a dot stay codes / numbers / barcodes.
+- Blank labels in multi-label prints: Chrome gives exactly one 50×25 mm page per label (tested 1/2/7/25 labels → same number of pages, scripts/e2e_labels.mjs). Each label now prints 24 mm high inside the 25 mm page (no spill-over if the driver rounds) and the print bar shows the dialog settings. Remaining cause is the TSC driver stock size / gap calibration.

@@ -72,7 +72,7 @@ export default function Stock() {
         </ul>
       ) : (<>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input className={`${input} min-w-0 flex-1`} placeholder="Search code (S3684), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className={`${input} min-w-0 flex-1`} placeholder="Search code (S3684), number, barcode or carat (6.94)" value={q} onChange={(e) => setQ(e.target.value)} />
           <select className={input} value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES[tab].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>
           {(tab === 'seed' || tab === 'block') && <select className={input} value={band} onChange={(e) => setBand(e.target.value)}><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}
         </div>
