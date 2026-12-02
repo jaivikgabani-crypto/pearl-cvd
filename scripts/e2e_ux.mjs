@@ -38,17 +38,12 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  // reading tiles + number pad (owner UI 01-12-2026)
-  // "Next" opens the following value's pad by itself, so type into an open pad if it is already the right one
-  const enterValue = async (label, value) => {
-    const pad = page.getByRole('dialog', { name: `${label} keypad` });
-    if (!(await pad.isVisible())) { await closePad(); await page.getByRole('button', { name: new RegExp(`^${label} `) }).click(); }
-    for (const c of value) await page.getByRole('button', { name: `key ${c}`, exact: true }).click();
-    await page.getByRole('button', { name: /^(Next: .*|Done ✓)$/ }).click(); };
-  const closePad = async () => { if (await page.getByRole('dialog').isVisible()) { await page.mouse.click(20, 120); await page.getByRole('dialog').waitFor({ state: 'hidden' }); } };
+  // reading tiles are inputs with the device keyboard (owner 02-12-2026)
+  const enterValue = async (label, value) => { await page.getByRole('textbox', { name: label, exact: true }).fill(value); };
+  const closePad = async () => {};   // values use the device keyboard now
   const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
     if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click();
+  const pin = async (d) => { await page.getByRole('textbox', { name: 'PIN', exact: true }).last().fill(d);
     await page.getByRole('link', { name: 'Help' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(300); };   // signed in (nav shown)
   const syncWait = async () => {
     await page.waitForTimeout(1500); await page.evaluate(() => window.dispatchEvent(new Event('online')));
@@ -66,12 +61,12 @@ try {
   // 1. readings round starts at the machine with no reading (TST04 is most overdue among the test machines... the real floor may have others)
   await page.getByText('Readings round').waitFor();
   await page.goto('http://localhost:3000/machine?code=TST04&do=reading');
-  await page.getByRole('button', { name: /^Temp / }).waitFor();
+  await page.getByRole('textbox', { name: 'Temp', exact: true }).waitFor();
   check('one tap on a running machine opens the reading screen', true);
-  check('reading screen = the Running Sheet + H2 only (no other gases while running)', (await page.locator('main .grid > button').count()) === 8 && !(await page.getByText(/More values/).isVisible()));
+  check('reading screen = the Running Sheet + H2 only (no other gases while running)', (await page.locator('main .grid input').count()) === 8 && !(await page.getByText(/More values/).isVisible()));
   check('reading screen has an End cycle link', await page.getByRole('button', { name: 'End this cycle →' }).isVisible());
   await enterValue('Power', '5960'); await enterValue('Chamber Act.', '94');
-  check('changed tiles show the change against the last value', await page.getByRole('button', { name: /^Power 5960/ }).isVisible());
+  check('changed tiles show the change against the last value', (await page.getByRole('textbox', { name: 'Power', exact: true }).inputValue()) === '5960' && await page.getByText('changed', { exact: true }).first().isVisible());
   await closePad(); await page.getByText(/Photo inside machine/).click();
   await page.locator('input[type=file]').setInputFiles(jpeg); await page.getByAltText('Photos inside the machine').waitFor();
   await page.screenshot({ path: 'scripts/.shots/ux-1-reading.png', fullPage: true });
@@ -82,12 +77,12 @@ try {
   await page.waitForURL(/do=reading/); await page.waitForTimeout(500);
   const url = page.url(); const nextCode = url.match(/code=([A-Z0-9]+)/)?.[1];
   check('"Save & next" opens the next running machine\'s reading', nextCode && nextCode !== 'TST04' && nextLabel.includes(nextCode), `${nextLabel} → ${nextCode}`);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
-  check('values carried over from the last reading (power 5950, chamber set 95)', await page.getByRole('button', { name: 'Power 5950', exact: true }).isVisible() && await page.getByRole('button', { name: 'Chamber Set 95', exact: true }).isVisible());
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('textbox', { name: 'Temp', exact: true }).waitFor();
+  check('values carried over from the last reading (power 5950, chamber set 95)', (await page.getByRole('textbox', { name: 'Power', exact: true }).inputValue()) === '5950' && (await page.getByRole('textbox', { name: 'Chamber Set', exact: true }).inputValue()) === '95');
   await page.getByRole('button', { name: 'End this cycle →' }).click();
   await page.getByText(/^End cycle 1/).waitFor();
   check('End cycle opens from the reading screen', true);
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('textbox', { name: 'Temp', exact: true }).waitFor();
   await saveOnly();
   check('saving with nothing changed shows a warning first', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
   await page.getByRole('button', { name: 'Save anyway' }).click(); await page.getByRole('button', { name: /Add reading/ }).waitFor();
@@ -98,7 +93,7 @@ try {
   check('server: 2 new readings, TST04 power 5960 with its photo', Number(rd.n) === 2 && Number(rd.ph) === 1 && Number(rd.p4) === 5960, JSON.stringify(rd));
 
   // reading copied from the paper sheet later: time on sheet = 40 min ago → stored with that time, marked from_sheet
-  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('button', { name: /^Temp / }).waitFor();
+  await page.goto('http://localhost:3000/machine?code=TST03&do=reading'); await page.getByRole('textbox', { name: 'Temp', exact: true }).waitFor();
   const hm = await page.evaluate(() => { const d = new Date(Date.now() - 40 * 60_000); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
   await page.getByRole('button', { name: /Now · change time/ }).click(); await page.getByLabel('Reading time').fill(hm);
   await enterValue('Temp', '918'); await saveOnly(); await page.getByRole('button', { name: /Add reading/ }).waitFor(); await syncWait();

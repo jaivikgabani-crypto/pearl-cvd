@@ -39,7 +39,7 @@ try {
   const ctx = await browser.newContext({ ...devices['Pixel 7'], permissions: ['camera'] });
   await ctx.addInitScript(() => { delete window.BarcodeDetector; });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
   await page.goto('http://localhost:3000/setup');
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
@@ -71,7 +71,7 @@ try {
   await dp.goto('http://localhost:3000/setup');
   await dp.getByLabel('Device email').fill(email); await dp.getByLabel('Password').fill(password);
   await dp.getByRole('button', { name: 'Sign in device' }).click();
-  await dp.getByRole('button', { name: /E2ES Laser/ }).click(); for (const k of '4444') await dp.getByRole('button', { name: k, exact: true }).click();
+  await dp.getByRole('button', { name: /E2ES Laser/ }).click(); await dp.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444');
   await dp.getByRole('link', { name: 'Laser' }).click(); await dp.getByText(/^Pending \(/).waitFor(); await dp.waitForTimeout(2500);
   await dp.getByRole('button', { name: 'Issue' }).click();
   await dp.waitForTimeout(500);

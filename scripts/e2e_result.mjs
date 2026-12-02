@@ -23,7 +23,7 @@ try {
   await page.goto('http://localhost:3000/setup');
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
-  await page.getByRole('button', { name: /E2ER Op/ }).click(); for (const k of '4444') await page.getByRole('button', { name: k, exact: true }).click();
+  await page.getByRole('button', { name: /E2ER Op/ }).click(); await page.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444');
   await page.getByRole('link', { name: 'Machines' }).waitFor(); await page.waitForTimeout(1000);
   await page.goto(`http://localhost:3000/result?q=${encodeURIComponent(b.batch_no)}`);
   await page.getByRole('heading', { name: `Result data · ${b.batch_no}` }).waitFor({ timeout: 20000 });

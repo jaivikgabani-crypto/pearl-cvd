@@ -1,0 +1,28 @@
+'use client';
+// A value tile with a real input (owner 02-12-2026): the device's own keyboard — number keyboard on phones, the real keyboard on a PC.
+// Tapping selects the old value so typing replaces it; Enter / "Next" on the keyboard goes to the next value.
+import { forwardRef } from 'react';
+
+type Props = { label: string; unit?: string; value: string; last: string; onChange: (v: string) => void; onEnter?: () => void;
+  muted?: boolean; small?: boolean; text?: boolean; lastField?: boolean };
+const ValueTile = forwardRef<HTMLInputElement, Props>(function ValueTile({ label, unit, value, last, onChange, onEnter, muted, small, text, lastField }, ref) {
+  const changed = value !== last;
+  const d = changed && !text && value !== '' && last !== '' && !Number.isNaN(Number(value)) ? Number(value) - Number(last) : null;
+  return (
+    <label className={`block min-h-24 cursor-text rounded-2xl border-2 shadow-sm focus-within:border-sky-600 ${small ? 'p-2.5' : 'p-3'} ${changed ? 'border-sky-500 bg-sky-50' : muted ? 'border-transparent bg-slate-100' : 'border-transparent bg-white'}`}>
+      <span className="block text-sm font-medium text-slate-500">{label}</span>
+      <span className="flex items-baseline gap-1">
+        <input ref={ref} aria-label={label} value={value} placeholder="—"
+          inputMode={text ? 'text' : 'decimal'} enterKeyHint={lastField ? 'done' : 'next'} autoComplete="off"
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => onChange(text ? e.target.value.replace(',', '.') : e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } }}
+          className={`w-full min-w-0 bg-transparent font-bold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 ${small ? 'text-2xl' : 'text-3xl'}`} />
+        {unit && <span className="shrink-0 text-xs text-slate-400">{unit}</span>}
+      </span>
+      <span className={`text-xs ${changed ? 'font-semibold text-sky-700' : 'text-slate-400'}`}>
+        {changed ? (d != null ? `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100) / 100)}` : 'changed') : last === '' ? 'not entered yet' : muted ? 'same' : 'same as last'}</span>
+    </label>
+  );
+});
+export default ValueTile;

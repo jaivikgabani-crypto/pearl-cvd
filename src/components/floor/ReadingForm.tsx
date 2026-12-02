@@ -1,7 +1,7 @@
 'use client';
-import { useMemo, useState } from 'react';
-import NumPad from '@/components/NumPad';
+import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
+import ValueTile from '@/components/ValueTile';
 import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
@@ -26,7 +26,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     return Object.fromEntries([...MAIN, H2, ...PRE].map((f) => [f.key, last[f.key] != null ? String(last[f.key]) : ''])); }, [m.last_reading]);
   const [v, setV] = useState<Record<string, string>>(start);
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [remark, setRemark] = useState('');
-  const [editing, setEditing] = useState<string | null>(null); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean }>(null); const [saving, setSaving] = useState(false);
+  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean }>(null); const [saving, setSaving] = useState(false);
   const next = useMemo(() => floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
     .sort((a, b) => (hoursSince(b.last_reading?.taken_at) ?? 1e9) - (hoursSince(a.last_reading?.taken_at) ?? 1e9))[0], [floor.machines, m.id]);
   if (!person) return null;
@@ -45,16 +45,10 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const order = fields.filter((f) => !f.set).map((f) => f.key);
   const withNext = !!next && type === 'hourly';
 
-  const tile = (f: F, small = false) => {
-    const changed = v[f.key] !== start[f.key]; const d = changed && v[f.key] !== '' && start[f.key] !== '' ? Number(v[f.key]) - Number(start[f.key]) : null;
-    return (
-      <button key={f.key} onClick={() => setEditing(f.key)} aria-label={`${f.label} ${v[f.key] || 'empty'}`}
-        className={`min-h-24 rounded-2xl border-2 text-left shadow-sm active:scale-[0.98] ${small ? 'p-2.5' : 'p-3'} ${changed ? 'border-sky-500 bg-sky-50' : f.set ? 'border-transparent bg-slate-100' : 'border-transparent bg-white'}`}>
-        <span className="block text-sm font-medium text-slate-500">{f.label}</span>
-        <span className={`block font-bold tabular-nums text-slate-900 ${small ? 'text-2xl' : 'text-3xl'}`}>{v[f.key] || '—'}<span className="ml-1 text-xs font-normal text-slate-400">{f.unit}</span></span>
-        <span className={`text-xs ${changed ? 'font-semibold text-sky-700' : 'text-slate-400'}`}>{changed ? (d != null ? `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100) / 100)}` : 'changed') : start[f.key] === '' ? 'not entered yet' : f.set ? 'same' : 'same as last'}</span>
-      </button>);
-  };
+  const focusNext = (key: string) => { const i = order.indexOf(key); const nk = i >= 0 ? order[i + 1] : undefined; if (nk) refs.current[nk]?.focus(); else refs.current[key]?.blur(); };
+  const tile = (f: F, small = false) => (
+    <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={v[f.key]} last={start[f.key]} muted={f.set} small={small}
+      lastField={order[order.length - 1] === f.key} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => focusNext(f.key)} />);
 
   return (
     <div className="space-y-4">
@@ -87,7 +81,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
             <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-600 font-semibold text-white">Save anyway</button>
-            <button onClick={() => { setConfirmSame(null); setEditing(MAIN[0].key); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
+            <button onClick={() => { setConfirmSame(null); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
       ) : (
@@ -101,11 +95,6 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {m.state === 'operational' && can('floor.end_cycle') && (
         <button onClick={goEnd} className="w-full py-3 text-center text-sm font-semibold text-red-700 underline">End this cycle →</button>)}
 
-      {editing && (
-        <NumPad key={editing} field={ALL.find((f) => f.key === editing)!} last={start[editing]} value={v[editing]}
-          onChange={(x) => setV((s) => ({ ...s, [editing]: x }))} onClose={() => setEditing(null)}
-          nextLabel={(() => { const i = order.indexOf(editing); return i >= 0 && i < order.length - 1 ? ALL.find((f) => f.key === order[i + 1])!.label : null; })()}
-          onNext={() => { const i = order.indexOf(editing); setEditing(i >= 0 && i < order.length - 1 ? order[i + 1] : null); }} />)}
     </div>
   );
 }

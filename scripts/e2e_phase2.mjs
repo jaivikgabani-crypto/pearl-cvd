@@ -33,17 +33,12 @@ try {
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
-  // reading tiles + number pad (owner UI 01-12-2026)
-  // "Next" opens the following value's pad by itself, so type into an open pad if it is already the right one
-  const enterValue = async (label, value) => {
-    const pad = page.getByRole('dialog', { name: `${label} keypad` });
-    if (!(await pad.isVisible())) { await closePad(); await page.getByRole('button', { name: new RegExp(`^${label} `) }).click(); }
-    for (const c of value) await page.getByRole('button', { name: `key ${c}`, exact: true }).click();
-    await page.getByRole('button', { name: /^(Next: .*|Done ✓)$/ }).click(); };
-  const closePad = async () => { if (await page.getByRole('dialog').isVisible()) { await page.mouse.click(20, 120); await page.getByRole('dialog').waitFor({ state: 'hidden' }); } };
+  // reading tiles are inputs with the device keyboard (owner 02-12-2026)
+  const enterValue = async (label, value) => { await page.getByRole('textbox', { name: label, exact: true }).fill(value); };
+  const closePad = async () => {};   // values use the device keyboard now
   const saveOnly = async () => { await closePad(); const only = page.getByRole('button', { name: 'Save only', exact: true });
     if (await only.isVisible()) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click(); };
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
 
   // ── online: sign in, cache the floor + piece list ──
   await page.goto('http://localhost:3000/setup');

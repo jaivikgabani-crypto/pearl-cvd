@@ -22,7 +22,7 @@ try {
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
 
   await page.goto('http://localhost:3000/');
   await page.waitForURL('**/setup'); check('unsigned device is sent to /setup', true);

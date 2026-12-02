@@ -25,8 +25,7 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
-  const keys = async (s) => { for (const k of s) await page.getByRole('button', { name: k === '/' ? 'slash' : `key ${k}`, exact: true }).click(); };
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
   const syncWait = async () => {
     await page.waitForTimeout(300); await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(async () => {
@@ -49,9 +48,9 @@ try {
   // offline: TC-1 — pressure via pad, gas 200/6.8 via pad with slash, alarm YES → Save & next: TC-2
   await ctx.setOffline(true);
   await comp().getByRole('button', { name: /TC-1/ }).click();
-  await page.getByRole('button', { name: 'Pressure empty' }).click(); await keys('7.5');
-  await page.getByRole('button', { name: 'Next: Gas →' }).click(); await keys('200/6.8');
-  await page.getByRole('button', { name: 'Done ✓' }).click();
+  await page.getByRole('textbox', { name: 'Pressure', exact: true }).fill('7.5'); await page.keyboard.press('Enter');
+  check('Enter moves to the next value (Gas)', await page.getByRole('textbox', { name: 'Gas', exact: true }).evaluate((el) => el === document.activeElement));
+  await page.keyboard.type('200/6.8');
   await page.getByRole('group', { name: 'Alarm' }).getByRole('button', { name: 'YES' }).click();
   await page.screenshot({ path: 'scripts/.shots/util-2-entry.png', fullPage: true });
   await page.getByRole('button', { name: /Save & next: TC-2/ }).click();
@@ -59,7 +58,7 @@ try {
   check('save & next goes to the next unit that is due', true);
   await page.getByRole('button', { name: /^Save/ }).first().click();
   check('empty reading refused', await page.getByText('Enter at least one value.').isVisible());
-  await page.getByRole('button', { name: 'Pressure empty' }).click(); await keys('7'); await page.mouse.click(20, 120);
+  await page.getByRole('textbox', { name: 'Pressure', exact: true }).fill('7');
   await page.getByRole('button', { name: /^Save/ }).first().click();
   await comp().waitFor();
   check('offline: list shows "waiting to sync"', await comp().getByText(/waiting to sync/).first().isVisible());
@@ -73,7 +72,7 @@ try {
   const seen = await comp().getByText(/ago · E2EU Op/).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
   check('list shows who read it last (from server)', seen);
   await comp().getByRole('button', { name: /TC-1/ }).click();
-  check('reopen: last values prefilled, "same as last"', await page.getByRole('button', { name: 'Pressure 7.5' }).isVisible() && await page.getByText('same as last').first().isVisible());
+  check('reopen: last values prefilled, "same as last"', (await page.getByRole('textbox', { name: 'Pressure', exact: true }).inputValue()) === '7.5' && await page.getByText('same as last').first().isVisible());
   await page.getByRole('button', { name: /^Save/ }).first().click();
   check('nothing changed → warning', await page.getByText('Nothing changed since the last reading. Save the same values anyway?').isVisible());
   await page.getByRole('button', { name: 'Save anyway' }).click(); await comp().waitFor(); await syncWait();

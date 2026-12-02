@@ -17,7 +17,7 @@ try {
   await page.goto('http://localhost:3000/setup');
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
-  await page.getByRole('button', { name: /E2EL Op/ }).click(); for (const k of '4444') await page.getByRole('button', { name: k, exact: true }).click();
+  await page.getByRole('button', { name: /E2EL Op/ }).click(); await page.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444');
   await page.getByRole('link', { name: 'Machines' }).waitFor(); await page.waitForTimeout(800);
   for (const n of [1, 2, 7, 25]) {
     const items = Array.from({ length: n }, (_, i) => ({ no: `221126/10/10/1.21-2.00/SC01/PS274_${i}`, barcode: String(1000003600 + i), code: `S${3600 + i}`, line2: `${(3 + i / 10).toFixed(2)} ct` }));

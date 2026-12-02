@@ -21,7 +21,7 @@ try {
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
-  const pin = async (d) => { for (const k of d) await page.getByRole('button', { name: k, exact: true }).click(); };
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
 
   await page.goto('http://localhost:3000/setup');
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);

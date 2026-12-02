@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import NumPad from '@/components/NumPad';
 import PhotoInput from '@/components/PhotoInput';
+import ValueTile from '@/components/ValueTile';
 import { act, fmtHours } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
@@ -18,7 +18,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
   // newer last values arrived (sync / refresh) while nothing has been typed yet → show them
   const prevStart = useRef(start);
   useEffect(() => { setV((cur) => (Object.keys(cur).every((k) => cur[k] === prevStart.current[k]) ? start : cur)); prevStart.current = start; }, [start]);
-  const [more, setMore] = useState(false); const [editing, setEditing] = useState<string | null>(null);
+  const [more, setMore] = useState(false); const refs = useRef<Record<string, HTMLInputElement | null>>({});
   const [photos, setPhotos] = useState<PhotoRef[]>([]); const [remark, setRemark] = useState('');
   const [confirm, setConfirm] = useState<null | { next: boolean }>(null); const [saving, setSaving] = useState(false); const [err, setErr] = useState<string | null>(null);
   const hasMain = form.fields.some((f) => f.main);
@@ -46,14 +46,9 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
   const tile = (f: UField) => {
     const ch = v[f.key] !== start[f.key];
     if (f.type === 'number' || f.type === 'pair') {
-      const d = ch && f.type === 'number' && v[f.key] !== '' && start[f.key] !== '' ? Number(v[f.key]) - Number(start[f.key]) : null;
-      return (
-        <button key={f.key} onClick={() => setEditing(f.key)} aria-label={`${f.label} ${v[f.key] || 'empty'}`}
-          className={`min-h-24 rounded-2xl border-2 p-3 text-left shadow-sm active:scale-[0.98] ${ch ? 'border-sky-500 bg-sky-50' : 'border-transparent bg-white'}`}>
-          <span className="block text-sm font-medium text-slate-500">{f.label}</span>
-          <span className="block text-3xl font-bold tabular-nums text-slate-900">{v[f.key] || '—'}<span className="ml-1 text-sm font-normal text-slate-400">{f.unit}</span></span>
-          <span className={`text-xs ${ch ? 'font-semibold text-sky-700' : 'text-slate-400'}`}>{ch ? (d != null ? `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100) / 100)}` : 'changed') : start[f.key] === '' ? 'not entered yet' : 'same as last'}</span>
-        </button>);
+      const i = padOrder.indexOf(f.key); const nk = i >= 0 ? padOrder[i + 1] : undefined;
+      return <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={v[f.key]} last={start[f.key]} text={f.type === 'pair'}
+        lastField={!nk} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => (nk ? refs.current[nk]?.focus() : refs.current[f.key]?.blur())} />;
     }
     if (f.type === 'text') return (
       <label key={f.key} className="col-span-2 block rounded-2xl bg-white p-3 text-sm font-medium text-slate-500 shadow-sm sm:col-span-3">{f.label}
@@ -96,7 +91,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
             <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-600 font-semibold text-white">Save anyway</button>
-            <button onClick={() => { setConfirm(null); if (padOrder[0]) setEditing(padOrder[0]); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
+            <button onClick={() => { setConfirm(null); if (padOrder[0]) setTimeout(() => refs.current[padOrder[0]]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
       ) : (
@@ -107,13 +102,6 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
           {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
         </div>)}
 
-      {editing && (() => {
-        const f = form.fields.find((x) => x.key === editing)!; const i = padOrder.indexOf(editing);
-        const nk = i >= 0 && i < padOrder.length - 1 ? padOrder[i + 1] : null;
-        return <NumPad key={editing} field={f} slash={f.type === 'pair'} last={start[editing]} value={v[editing]}
-          onChange={(x) => setV((s) => ({ ...s, [editing]: x }))} onClose={() => setEditing(null)}
-          nextLabel={nk ? form.fields.find((x) => x.key === nk)!.label : null} onNext={() => setEditing(nk)} />;
-      })()}
     </main>
   );
 }
