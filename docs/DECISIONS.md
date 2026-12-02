@@ -137,7 +137,7 @@
 - Purchase button renamed "+ Add seeds / moly" (Stock).
 
 ## 02-12-2026 · Label 50 × 30 mm with QR (owner)
-- Label: QR (18 mm, ECC M) holding PEARL|barcode|piece no|ct|L×W×H mm — phones and 2D guns read it instantly — plus the short code, carats and size in text, plus the Code 128 barcode (exact 3-dot bars, quiet zones) for 1D guns. Print page 50 × 30 mm (label drawn 29 mm high).
+- Label: ONE code only (owner): a 26 mm QR (ECC M, ~0.7 mm modules) holding PEARL|barcode|piece no|ct|L×W×H mm — the most accurate and fastest for phone cameras (any angle, error correction) and 2D guns; the short code, carats and size as text. 1D-only guns cannot read it. Print page 50 × 30 mm (label drawn 29 mm high).
 - Any scan (camera, gun into any box) of the QR is turned into the barcode (normalizeScan), so it opens / adds the same piece.
 
 ## 02-12-2026 · Stock filters + purchase blocks (owner)

@@ -83,12 +83,12 @@ try {
   await desk.close();
 
   // 3. label: only code + weight + barcode + digits, nothing cut off inside 50×25 mm
-  await page.evaluate(() => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', code: 'S3678', line2: '3.11 ct' }])));
+  await page.evaluate(() => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', code: 'S3678', line2: '3.11 ct', weight: 3.11, length: 11.05, width: 9.53, height: 1.46 }])));
   await page.goto('http://localhost:3000/labels'); const lab = page.locator('.label').first(); await lab.waitFor();
   await page.waitForTimeout(300);
-  const fit = await lab.evaluate((el) => ({ fits: el.scrollHeight <= el.clientHeight + 1, text: el.textContent, bw: el.querySelector('svg[aria-label^="barcode"]')?.getBoundingClientRect().width, w: el.getBoundingClientRect().width }));
+  const fit = await lab.evaluate((el) => ({ fits: el.scrollHeight <= el.clientHeight + 1, text: el.textContent, bw: el.querySelector('[aria-label^="QR "]')?.getBoundingClientRect().width, bars: el.querySelectorAll('svg[aria-label^="barcode"]').length, w: el.getBoundingClientRect().width }));
   check('label: long piece number removed, everything fits', fit.fits && !fit.text.includes('221126') && fit.text.includes('S3678') && fit.text.includes('3.11 ct'), JSON.stringify(fit));
-  check('label: barcode drawn at fixed bar width (~41 mm of 50 mm)', Math.abs(fit.bw / fit.w - 41.25 / 50) < 0.02, `${(fit.bw / fit.w * 50).toFixed(1)} mm`);
+  check('label: one large QR only (~26 mm of 50 mm), no barcode', Math.abs(fit.bw / fit.w - 26 / 50) < 0.03 && fit.bars === 0, `${(fit.bw / fit.w * 50).toFixed(1)} mm`);
   await lab.screenshot({ path: 'scripts/.shots/label-preview.png', scale: 'device' });
 
   // 4. the 50 × 30 label's QR code (details inside) read by the camera → opens the same piece

@@ -52,7 +52,7 @@ try {
   await page.getByRole('button', { name: /Print 2 labels/ }).click();
   await page.locator('.label').first().waitFor();
   const bars = await page.locator('.label svg rect').count();
-  check('label sheet shows 2 labels with Code128 barcodes + short code', (await page.locator('.label').count()) === 2 && bars > 20 && /^S\d+/.test((await page.locator('.label').first().textContent()).trim()) && (await page.locator('.label [aria-label^="QR PEARL|"]').count()) === 2, `rects=${bars}`);
+  check('label sheet shows 2 labels with a QR code + short code', (await page.locator('.label').count()) === 2 && /^S\d+/.test((await page.locator('.label').first().textContent()).trim()) && (await page.locator('.label [aria-label^="QR PEARL|"]').count()) === 2, `rects=${bars}`);
   await page.screenshot({ path: 'scripts/.shots/p3-2-labels.png' });
 
   await page.getByRole('link', { name: 'Scan' }).click();
