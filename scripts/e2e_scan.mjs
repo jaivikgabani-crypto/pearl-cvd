@@ -79,6 +79,9 @@ try {
   await dp.keyboard.type(BC); await dp.keyboard.press('Enter');
   check('desktop: barcode gun (code + Enter) adds the piece', await dp.getByText(/^1 pcs · 6\.940 ct/).waitFor({ timeout: 10000 }).then(() => true, () => false));
   await dp.getByRole('link', { name: 'Scan' }).click();
+  await dp.getByRole('textbox', { name: 'Code' }).fill(`PEARL~${BC}~E2ES/P00001/B1~6.94ct~9.70x9.30x4.50mm`); await dp.keyboard.press('Enter');
+  check('gun typing the label QR with ~ instead of | opens the piece', await dp.waitForURL(new RegExp(`/piece\\?q=${BC}$`), { timeout: 10000 }).then(() => true, () => false), dp.url());
+  await dp.getByRole('link', { name: 'Scan' }).click();
   check('desktop: scan page asks for the barcode gun, no camera', await dp.getByText(/barcode gun/).waitFor({ timeout: 10000 }).then(() => true, () => false) && (await dp.locator('video').count()) === 0);
   await desk.close();
 
