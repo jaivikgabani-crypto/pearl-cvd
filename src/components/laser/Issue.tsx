@@ -39,7 +39,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
         {(['facing', 'pkt'] as const).map((o) => (
           <button key={o} onClick={() => { setOp(o); setPicked([]); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
             <span className="block font-bold">{o === 'facing' ? 'Laser facing' : 'Laser cutting / PKT'}</span>
-            <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → seed / plate'}</span>
+            <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → remove seed / cut / slices'}</span>
           </button>))}
       </div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">

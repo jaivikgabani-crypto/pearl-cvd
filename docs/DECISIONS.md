@@ -58,3 +58,8 @@
 - 2026-12-01 Kodllin per-cell heights: Kodllin overwrites them at every End Job and its End Job screen shows only the latest cycle (69 of 303 batches). But it saves the cell heights with every chocolate = that cycle's FINAL heights (98.4 % identical where checked). Import rebuilds starts (cycle 1: loading heights; later: previous chocolate's finals or faced height); keeps the app's figures when they reproduce Kodllin's (134 cycles), else Kodllin's figures (321). All 522 completed cycles now have per-cell heights.
 - 2026-12-01 Owner: nightly Kodllin top-up (scripts/kodllin_topup.sh), 01:47 IST, phone notification.
 - 2026-12-01 Owner: readings show only Pcs temp, Power, Pressure, Plenum, RP, H2 (rest under More) as tiles with a number pad; saving with nothing changed asks first; end reason is a dropdown (most used first).
+
+## 02-12-2026 · Laser PKT of a block: remove seed, cut in 2, or many slices (owner)
+- A chocolate at PKT is separated into its individual blocks (unchanged).
+- A block at PKT is either **Remove seed**: the mother seed the block grew on is cut off and comes back with the **same seed number** it had when loaded, status available, ready for another run; or **Cut in 2** / **Many slices**: the block keeps its number (and its seed, if still attached), every other slice becomes a new child block `<block>/n` (next free n, in the order entered).
+- Server: `laser_receive_pkt_block` mode `slice` with `slices[]` (migration 0018); the old `plate` payload still works (= one slice).

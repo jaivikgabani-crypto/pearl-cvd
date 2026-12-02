@@ -69,13 +69,13 @@ try {
 
   // 2. online: synced, job gets LJ number, chocolate locked
   await ctx.setOffline(false); await syncWait();
-  await page.getByText(/^LJ\/\d{4} · Cutting/).waitFor({ timeout: 20000 });
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).waitFor({ timeout: 20000 });
   const st = (await sql(`select status from chocolates where chocolate_no = 'CH_99001'`))[0].status;
   check('online: job numbered LJ/nnnn, chocolate locked at laser', st === 'at_laser', st);
 
   // 3. offline again: receive chocolate → blocks via Excel paste (cell 2 marked broken)
   await ctx.setOffline(true);
-  await page.getByText(/^LJ\/\d{4} · Cutting/).click();
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /CH_99001/ }).click();
   await page.getByText('Fast entry: paste from Excel').click();
   await page.locator('textarea').fill('5.77\t9.9\t9.7\t4.43\n6.10\t9.8\t9.6\t4.50\n7.20\t9.9\t9.7\t6.90');
@@ -85,7 +85,7 @@ try {
   check('live loss shown: chocolate 159.71 vs blocks', /Blocks 19\.070 ct \/ chocolate 159\.71 ct/.test(live ?? ''), live);
   await page.screenshot({ path: 'scripts/.shots/p4-1-pkt-receive.png', fullPage: true });
   await page.getByRole('button', { name: 'Save blocks · sign with PIN' }).click(); await pin('4444');
-  await page.getByText('Nothing at the laser.').waitFor();
+  await page.getByRole('button', { name: /CH_99001/ }).waitFor({ state: 'detached' });
   await ctx.setOffline(false); await syncWait();
   const blk = await sql(`select block_no, seed_id is not null has_seed, grow_count, status from blocks where block_no like '${BATCH}/B%' or block_no = 'E2E4/P00001/B9' order by block_no`);
   const scrap = await sql(`select count(*)::int n from laser_job_outputs o join laser_jobs j on j.id = o.job_id where o.role = 'scrap' and j.issued_by in (select id from people where name like 'E2E4 %')`);
@@ -100,8 +100,8 @@ try {
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444');
   await syncWait();
-  await page.getByText(/^LJ\/\d{4} · Cutting/).click();
-  await page.getByRole('button', { name: /Block with seed → seed removal/ }).click();
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
+  await page.getByRole('button', { name: /Block with seed → remove seed or cut/ }).click();
   const nums = page.locator('input[inputmode=decimal]');
   await nums.nth(0).fill('4.40'); await nums.nth(3).fill('3.60');
   await nums.nth(4).fill('1.28'); await nums.nth(5).fill('9.30'); await nums.nth(6).fill('8.85'); await nums.nth(7).fill('0.83');
@@ -118,14 +118,33 @@ try {
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444');
   await syncWait();
-  await page.getByText(/^LJ\/\d{4} · Cutting/).click();
-  await page.getByRole('button', { name: /Block → slice plate/ }).click();
-  check('seed removal disabled when no seed attached', await page.getByRole('button', { name: 'Seed removal' }).isDisabled());
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
+  await page.getByRole('button', { name: /Block → cut in 2 or slices/ }).click();
+  check('seed removal disabled when no seed attached', await page.getByRole('button', { name: /Remove seed/ }).isDisabled());
   await nums.nth(0).fill('3.50'); await nums.nth(3).fill('3.00'); await nums.nth(4).fill('0.84'); await nums.nth(7).fill('0.57');
   await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await pin('4444');
   await syncWait();
   const child = await sql(`select b.block_no, p.block_no parent from blocks b join blocks p on p.id = b.parent_block_id where b.block_no = '${BATCH}/B1/1'`);
   check('plate: new child block /B1/1 linked to parent /B1', child.length === 1 && child[0].parent === `${BATCH}/B1`);
+
+  // 5b. PKT on B1 again → Many slices (3) → B1/2, B1/3, B1/4
+  await page.getByRole('button', { name: 'Issue' }).click();
+  await page.getByRole('button', { name: /Laser cutting \/ PKT/ }).click();
+  await page.getByPlaceholder(/Scan or type code/).fill(`${BATCH}/B1`);
+  await page.getByRole('button', { name: new RegExp(`${BATCH.replace('/', '\\/')}\\/B1(?!\\/)`) }).click();
+  await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
+  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444');
+  await syncWait();
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
+  await page.getByRole('button', { name: /Block → cut in 2 or slices/ }).click();
+  await page.getByRole('button', { name: /Many slices/ }).click();
+  await page.getByRole('button', { name: '+ Add slice' }).click();
+  await nums.nth(0).fill('2.00'); await nums.nth(4).fill('0.40'); await nums.nth(8).fill('0.40'); await nums.nth(12).fill('0.30');
+  check('many slices: 4 pcs shown in total', await page.getByText(/^4 pcs · out 3\.100/).isVisible());
+  await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await pin('4444');
+  await syncWait();
+  const kids = await sql(`select b.block_no from blocks b join blocks p on p.id = b.parent_block_id where p.block_no = '${BATCH}/B1' order by b.block_no`);
+  check('many slices: B1/2, B1/3, B1/4 created', kids.map((k) => k.block_no).join() === [1, 2, 3, 4].map((x) => `${BATCH}/B1/${x}`).join(), JSON.stringify(kids));
 
   // 6. facing: weight growth refused on screen
   await page.getByRole('button', { name: 'Issue' }).click();
@@ -134,7 +153,7 @@ try {
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444');
   await syncWait();
-  await page.getByText(/^LJ\/\d{4} · Facing/).click();
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('textbox', { name: /^Ct/ }).fill('7.5');
   await page.getByRole('button', { name: /Receive 1 pcs/ }).click();
   check('facing: weight more than issued is refused', await page.getByText(/weight cannot be more than issued/).isVisible());
@@ -144,7 +163,7 @@ try {
   await page.getByRole('button', { name: /Switch/ }).click();
   await page.getByRole('button', { name: /E2E4 Supervisor/ }).click(); await pin('5555');
   await page.getByRole('link', { name: 'Laser' }).click();
-  await page.getByText(/^LJ\/\d{4} · Facing/).click();
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /Cancel pending pieces/ }).click();
   await page.getByPlaceholder('Why cancel?').fill('wrong piece'); await page.getByRole('button', { name: 'Cancel job' }).click();
   await syncWait();
@@ -158,7 +177,7 @@ try {
   check('loss report lists pkt chocolate loss', /pkt.*chocolate/i.test(rep ?? ''), (rep ?? '').slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/p4-2-loss.png', fullPage: true });
   await browser.close();
-} catch (e) { check('run', false, e.message.split('\n')[0]); }
+} catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page.screenshot({ path: 'scripts/.shots/p4-fail.png', fullPage: true }).catch(() => {}); }
 finally {
   try {
     await sql(`do $$ declare ppl uuid[] := array(select id from people where name like 'E2E4 %'); begin

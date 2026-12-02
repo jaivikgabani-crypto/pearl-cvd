@@ -1,5 +1,7 @@
 # Progress
 
+## 02-12-2026 · Laser block PKT: Remove seed / Cut in 2 / Many slices (migration 0018, phase-6). DB tests 77, e2e phase 4 = 12.
+
 ## Phase 0 · Kodllin rescue backup — DONE (01-12-2026)
 - [x] All Kodllin data (lists + per-record details) downloaded read-only; counts match Kodllin totals
 - [x] 12,587 photos (14 GB) downloaded

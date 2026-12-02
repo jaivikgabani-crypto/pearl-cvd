@@ -31,7 +31,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       {canRecv && job.operation === 'pkt' && !sel && (
         <ul className="space-y-2">{pending.map((i) => (
           <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
-            <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → seed removal' : i.has_seed === false ? 'Block → slice plate' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
+            <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → remove seed or cut' : i.has_seed === false ? 'Block → cut in 2 or slices' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
       {sel && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
       {sel && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
       {isSup && !sel && pending.length > 0 && (askCancel
@@ -163,49 +163,77 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
   );
 }
 
+type Mode = 'seed_removal' | 'two' | 'many';
+const MODES: { k: Mode; title: string; sub: string }[] = [
+  { k: 'seed_removal', title: 'Remove seed', sub: 'Mother seed comes off' },
+  { k: 'two', title: 'Cut in 2', sub: 'Block + 1 new block' },
+  { k: 'many', title: 'Many slices', sub: 'Block + several new' }];
+
+/** PKT of a block (owner 02-12-2026): remove the mother seed (same seed number, reusable), or cut into 2 blocks / several slices. */
 function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
   const { person } = useSession();
-  const [mode, setMode] = useState<'seed_removal' | 'plate' | null>(inp.has_seed ? 'seed_removal' : inp.has_seed === false ? 'plate' : null);
-  const [main, setMain] = useState<Dim>({ ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? '') });
-  const [other, setOther] = useState<Dim>(() => inp.seed ? { ...blank, length: String(inp.seed.length ?? ''), width: String(inp.seed.width ?? '') } : { ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? '') });
+  const lw = { ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? '') };
+  const [mode, setMode] = useState<Mode | null>(inp.has_seed ? 'seed_removal' : inp.has_seed === false ? 'two' : null);
+  const [main, setMain] = useState<Dim>(lw);
+  const [seed, setSeed] = useState<Dim>(() => inp.seed ? { ...blank, length: String(inp.seed.length ?? ''), width: String(inp.seed.width ?? '') } : lw);
+  const [slices, setSlices] = useState<Dim[]>([lw, lw]);
   const [pMain, setPMain] = useState<PhotoRef[]>([]); const [pOther, setPOther] = useState<PhotoRef[]>([]);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const inW = Number(inp.weight ?? 0), outW = (Number(main.weight) || 0) + (Number(other.weight) || 0);
+  const kids = mode === 'two' ? slices.slice(0, 1) : mode === 'many' ? slices : [];
+  const others = mode === 'seed_removal' ? [seed] : kids;
+  const inW = Number(inp.weight ?? 0), outW = (Number(main.weight) || 0) + others.reduce((s, d) => s + (Number(d.weight) || 0), 0);
+  const setKid = (i: number, k: keyof Dim, v: string) => setSlices((s) => s.map((d, j) => (j === i ? { ...d, [k]: v } : d)));
   const go = () => {
     setErr(null);
-    if (!mode) return setErr('Choose seed removal or plate.');
-    if (!main.weight || !other.weight) return setErr('Enter both weights.');
+    if (!mode) return setErr('Choose: remove seed, cut in 2 or many slices.');
+    if (!main.weight) return setErr(`Enter the weight of block ${inp.piece_no}.`);
+    const miss = others.findIndex((d) => !d.weight);
+    if (miss >= 0) return setErr(mode === 'seed_removal' ? 'Enter the seed weight.' : `Enter the weight of new slice ${miss + 1}.`);
     if (outW > inW) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`);
     setSigning(true);
   };
-  const otherLabel = mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''} (goes back to available seeds)` : `New plate ${inp.piece_no}/n (next free number, given at sync)`;
+  const dims = (d: Dim, set: (k: keyof Dim, v: string) => void) => (
+    <><div className="grid grid-cols-4 gap-1.5">{(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Cts' : k[0].toUpperCase()} value={d[k]} onChange={(v) => set(k, v)} />)}</div>
+      {bandFor(n(d.height), laser.bands) && <p className="mt-1 text-xs text-slate-500">Size {bandFor(n(d.height), laser.bands)!.label}</p>}</>);
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · {inW} ct · {inp.length}×{inp.width}×{inp.height}</div>
-      <div className="grid grid-cols-2 gap-2">
-        <button disabled={inp.has_seed === false} onClick={() => setMode('seed_removal')} className={`min-h-14 rounded-2xl border p-2 font-semibold disabled:opacity-30 ${mode === 'seed_removal' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>Seed removal</button>
-        <button onClick={() => setMode('plate')} className={`min-h-14 rounded-2xl border p-2 font-semibold ${mode === 'plate' ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>Slice plate</button>
+      <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · {inW} ct · {inp.length}×{inp.width}×{inp.height}
+        {inp.seed && <span className="block text-xs text-slate-500">Grew on mother seed <b>{inp.seed.seed_no}</b> ({inp.seed.weight} ct)</span>}</div>
+      <div className="grid grid-cols-3 gap-2" role="group" aria-label="What was done">
+        {MODES.map((o) => (
+          <button key={o.k} disabled={o.k === 'seed_removal' && inp.has_seed === false} onClick={() => setMode(o.k)} aria-pressed={mode === o.k}
+            className={`min-h-16 rounded-2xl border p-2 text-left disabled:opacity-30 ${mode === o.k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+            <span className="block font-semibold">{o.title}</span><span className="text-[11px] opacity-75">{o.sub}</span></button>))}
       </div>
-      {inp.has_seed === false && <p className="text-xs text-slate-500">No purchased seed is attached to this block, so only a plate can be sliced.</p>}
+      {inp.has_seed === false && <p className="text-xs text-slate-500">No mother seed is attached to this block any more, so it can only be cut.</p>}
       <section className="rounded-2xl bg-white p-3 shadow-sm">
-        <div className="mb-1 text-sm font-semibold">Block {inp.piece_no} (keeps its number)</div>
-        <div className="grid grid-cols-4 gap-1.5">{(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Cts' : k[0].toUpperCase()} value={main[k]} onChange={(v) => setMain((s) => ({ ...s, [k]: v }))} />)}</div>
-        {bandFor(n(main.height), laser.bands) && <p className="mt-1 text-xs text-slate-500">Size {bandFor(n(main.height), laser.bands)!.label}</p>}
+        <div className="mb-1 text-sm font-semibold">Block {inp.piece_no} <span className="font-normal text-slate-500">keeps its number</span></div>
+        {dims(main, (k, v) => setMain((s) => ({ ...s, [k]: v })))}
         <div className="mt-2"><PhotoInput label="Photo B" kind="B (1)" value={pMain} onChange={setPMain} /></div>
       </section>
-      {mode && <section className="rounded-2xl bg-white p-3 shadow-sm">
-        <div className="mb-1 text-sm font-semibold">{otherLabel}</div>
-        <div className="grid grid-cols-4 gap-1.5">{(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Cts' : k[0].toUpperCase()} value={other[k]} onChange={(v) => setOther((s) => ({ ...s, [k]: v }))} />)}</div>
-        {bandFor(n(other.height), laser.bands) && <p className="mt-1 text-xs text-slate-500">Size {bandFor(n(other.height), laser.bands)!.label} · WHITE · T2</p>}
-        <div className="mt-2"><PhotoInput label={mode === 'seed_removal' ? 'Photo S' : 'Photo B'} kind={mode === 'seed_removal' ? 'S (1)' : 'B (2)'} value={pOther} onChange={setPOther} /></div>
+      {mode === 'seed_removal' && <section className="rounded-2xl border-2 border-emerald-200 bg-white p-3 shadow-sm">
+        <div className="mb-1 text-sm font-semibold">Seed {inp.seed?.seed_no ?? ''} <span className="font-normal text-emerald-700">same number · back to seeds for the next run</span></div>
+        {dims(seed, (k, v) => setSeed((s) => ({ ...s, [k]: v })))}
+        <div className="mt-2"><PhotoInput label="Photo S" kind="S (1)" value={pOther} onChange={setPOther} /></div>
       </section>}
-      <div className="rounded-2xl bg-slate-900 p-3 text-white">Out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
+      {kids.map((d, i) => (
+        <section key={i} className="rounded-2xl bg-white p-3 shadow-sm">
+          <div className="mb-1 flex items-center justify-between text-sm"><span className="font-semibold">New slice {i + 1} <span className="font-normal text-slate-500">→ {inp.piece_no}/n · WHITE · T2</span></span>
+            {mode === 'many' && slices.length > 2 && <button className="h-9 px-2 text-red-600" aria-label={`Remove slice ${i + 1}`} onClick={() => setSlices((s) => s.filter((_, j) => j !== i))}>✕</button>}</div>
+          {dims(d, (k, v) => setKid(i, k, v))}
+        </section>))}
+      {mode === 'many' && <button className="h-11 w-full rounded-xl border border-dashed border-slate-400" onClick={() => setSlices((s) => [...s, lw])}>+ Add slice</button>}
+      {mode && mode !== 'seed_removal' && <p className="text-xs text-slate-500">New slices get the next free numbers {inp.piece_no}/1, /2… when the phone syncs.</p>}
+      {mode === 'many' && <div className="mt-1"><PhotoInput label="Photos of slices" kind="B (2)" value={pOther} onChange={setPOther} /></div>}
+      {mode === 'two' && <div className="mt-1"><PhotoInput label="Photo of new block" kind="B (2)" value={pOther} onChange={setPOther} /></div>}
+      <div className="rounded-2xl bg-slate-900 p-3 text-white">{1 + others.length} pcs · out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
       {signing && <SignOff title={`Receive ${inp.code ?? inp.piece_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, mode, photos: [...pMain, ...pOther],
-          main: { weight: Number(main.weight), length: n(main.length), width: n(main.width), height: n(main.height), photo_id: pMain[0]?.id ?? null },
-          other: { weight: Number(other.weight), length: n(other.length), width: n(other.width), height: n(other.height), photo_id: pOther[0]?.id ?? null } }, person!.id);
+        const dimOf = (d: Dim, photo?: PhotoRef) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: photo?.id ?? null });
+        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, mode: mode === 'seed_removal' ? 'seed_removal' : 'slice', photos: [...pMain, ...pOther],
+          main: dimOf(main, pMain[0]),
+          ...(mode === 'seed_removal' ? { other: dimOf(seed, pOther[0]) } : { slices: kids.map((d, i) => dimOf(d, mode === 'two' && i === 0 ? pOther[0] : undefined)) }) }, person!.id);
         done();
       }} />}
     </div>

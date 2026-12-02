@@ -173,6 +173,29 @@ begin
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'plate', 'main', '{"weight": 2.80}'::jsonb, 'other', '{"weight": 0.60}'::jsonb))))->0;
   if r->'result'->>'child_no' = bno || '/B2/2' then passed := passed + 1; else failed := failed || ('T10 ' || r::text); end if;
 
+  -- T10b many slices in one go (owner 02-12-2026): block keeps its number, slices → /3, /4, /5 in the order entered
+  j := gen_random_uuid();
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '2 hours',
+         'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
+  select id into inp from laser_job_inputs where job_id = j;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '90 minutes',
+         'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'slice', 'main', '{"weight": 1.50, "height": 1.2}'::jsonb,
+           'slices', '[{"weight": 0.40, "height": 0.5}, {"weight": 0.40, "height": 0.5}, {"weight": 0.30, "height": 0.4}]'::jsonb))))->0;
+  if r->'result'->'children' = to_jsonb(array[bno || '/B2/3', bno || '/B2/4', bno || '/B2/5'])
+     and (select count(*) from blocks where parent_block_id = b2.id) = 5 and (select weight from blocks where id = b2.id) = 1.50
+     and (select mode from laser_job_inputs where id = inp) = 'slice' and (select loss_weight from laser_jobs where id = j) = 0.20
+  then passed := passed + 1; else failed := failed || ('T10b ' || r::text); end if;
+  -- a slice without weight is refused
+  j := gen_random_uuid();
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '80 minutes',
+         'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
+  select id into inp from laser_job_inputs where job_id = j;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '70 minutes',
+         'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'slice', 'main', '{"weight": 1.0}'::jsonb, 'slices', '[{"weight": 0.2}, {"height": 0.3}]'::jsonb))))->0;
+  if r->>'error' like 'WEIGHT_REQUIRED%' then passed := passed + 1; else failed := failed || ('T10c ' || r::text); end if;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.cancel', 'person_session_id', s_sup, 'device_time', now() - interval '65 minutes',
+         'payload', jsonb_build_object('job_id', j, 'reason', 'test'))));
+
   -- T11 cancel: operator refused; supervisor cancels → piece unlocked
   j := gen_random_uuid();
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '1 hour',
