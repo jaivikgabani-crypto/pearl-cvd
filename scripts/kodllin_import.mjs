@@ -476,28 +476,38 @@ await sql(IMPORTING + `update machine_state ms set state = x.s::machine_state_t,
   from jsonb_to_recordset(${lit(mirror)}) x(m int, s text, b int, j int, since text) join machines m on m.kodllin_id = x.m where ms.machine_id = m.id`);
 log(`  machine board mirrored from Kodllin for ${mirror.length} machines (others are run in the new app)`);
 
+const dateFixes = [];   // utilities rows whose typed date was impossible
 // 12b. utilities monitoring logs → utility_readings (one per Kodllin record; tank rows split per tank)
 {
   const nul = (v) => (v == null || ['', 'null', 'NA', 'N/A', '-'].includes(String(v).trim()) ? null : String(v).trim());
   const yn = (v) => { const t = nul(v)?.toUpperCase(); return !t ? null : /^(Y|YES|YAS)$/.test(t) ? 'YES' : /^(N|NO)$/.test(t) ? 'NO' : t; };
-  const at = (r) => `${String(r.date).slice(0, 10)}T${r.time ?? '00:00:00'}`;
+  // Kodllin's typed date; when it is clearly a typo (e.g. 2028, 2006) use the moment the entry was made in Kodllin instead, and report it
+  const at = (r, form) => {
+    const typed = `${String(r.date).slice(0, 10)}T${r.time ?? '00:00:00'}`;
+    const m = String(r.created_at ?? '').match(/^(\d{2})-(\d{2})-(\d{4}) (\d{2}:\d{2}:\d{2})/); if (!m) return typed;
+    const made = `${m[3]}-${m[2]}-${m[1]}T${m[4]}`; const diff = (new Date(typed) - new Date(made)) / 86_400_000;
+    if (diff > 1 || typed < '2025-06-01') {   // future vs the entry, or before Kodllin was used at Pearl; late backlog typing stays as typed
+      dateFixes.push({ e: form, k: r.id, label: `${form} #${r.id}`, kv: typed.slice(0, 10), nv: made.slice(0, 10) }); return made; }
+    return typed;
+  };
   const by = (r) => nul(r.monitoring_by) ?? nul(r.checked_by) ?? nul(r.entry_by) ?? (r.creator ? [r.creator.first_name, r.creator.last_name].filter(Boolean).join(' ') : null) ?? users.get(r.created_by) ?? null;
   const pick = (r, map) => Object.fromEntries(Object.entries(map).map(([k, src]) => [k, typeof src === 'function' ? src(r) : nul(r[src])]).filter(([, v]) => v != null));
   const U = [];
-  for (const r of rows('chiller')) U.push({ f: 'chiller', k: r.id, unit: r.chiller_id, at: at(r), by: by(r), rem: null,
+  // before Kodllin had a chiller list (Feb 2026) staff chose machine PE01/PE02/PE03 to mean chiller 1/2/3
+  for (const r of rows('chiller')) U.push({ f: 'chiller', k: r.id, unit: r.chiller_id ?? ([1, 2, 3].includes(r.machine_id) ? r.machine_id : null), at: at(r, 'chiller'), by: by(r), rem: null,
     v: pick(r, { set_point: 'set_point', tank_temp: 'tank_temp', amps: 'amps', fla: 'fla', exv: 'exv', ssh: 'ssh', dsh: 'dsh', st: 'st', dt: 'dt', sst: 'sst', sct: 'sct', ea: 'ea', ca: 'ca',
       alarm: (x) => yn(x.alarm), state: (x) => nul(x.remarks)?.toUpperCase() }) });
-  for (const r of rows('hydrogen_generator')) U.push({ f: 'h2_generator', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+  for (const r of rows('hydrogen_generator')) U.push({ f: 'h2_generator', k: r.id, at: at(r, 'h2_generator'), by: by(r), rem: nul(r.remarks),
     v: pick(r, { lg_220: (x) => nul(String(x.lg_220 ?? '').replace('%', '')), rs_209: 'rs_209', pt_307: 'pt_307', pt_312: 'pt_312', h1_slpm: 'h1_slpm', te_218: 'te_218',
       in_water_tds: 'in_water_tds', out_water_tds: 'out_water_tds', alarm: (x) => yn(x.alarm) }) });
-  for (const r of rows('gas')) U.push({ f: 'gas', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+  for (const r of rows('gas')) U.push({ f: 'gas', k: r.id, at: at(r, 'gas'), by: by(r), rem: nul(r.remarks),
     v: pick(r, { h2_c1: 'h2_c1', h2_c2: 'h2_c2', ch4_c1: 'ch4_c1', ch4_c2: 'ch4_c2', n2_c1: 'n2_c1', n2_c2: 'n2_c2', o2_c1: 'o2_c1', o2_c2: 'o2_c2', ar_c1: 'ar_c1', ar_c2: 'ar_c2',
       cda_bank: 'cda_press_gas_bank', cda_line1: 'cda_press_gas_line1', cda_line2: 'cda_press_gas_line2', cda_line3: 'cda_press_gas_line3' }) });
-  for (const r of rows('ro_water')) U.push({ f: 'ro_water', k: r.id, at: at(r), by: by(r), rem: nul(r.remarks),
+  for (const r of rows('ro_water')) U.push({ f: 'ro_water', k: r.id, at: at(r, 'ro_water'), by: by(r), rem: nul(r.remarks),
     v: pick(r, { tds: 'tds', ph: 'ph', inlet: 'inlet_water', outlet: 'outlet_water', amp: 'amp', visual: 'visual_check' }) });
   for (const r of rows('tank')) for (let n = 1; n <= 5; n++) {
     const v = pick(r, { tds: `tank${n}_tds`, qty: `tank${n}_qty`, ph: `tank${n}_ph`, visual: `tank${n}_visual_check` });
-    if (Object.keys(v).length) U.push({ f: 'tank', k: r.id * 10 + n, unitName: `Tank ${n}`, at: at(r), by: by(r), rem: nul(r.remarks), v });
+    if (Object.keys(v).length) U.push({ f: 'tank', k: r.id * 10 + n, unitName: `Tank ${n}`, at: at(r, 'tank'), by: by(r), rem: nul(r.remarks), v });
   }
   for (const r of rows('cylinder-history')) U.push({ f: 'cylinder', k: r.id, at: `${String(r.cylinder_added_at).slice(0, 10)}T09:00:00`, by: nul(r.entry_by), rem: null,
     v: pick(r, { cylinder: (x) => x.cylinder?.cylinder_type ?? null, capacity: 'cylinder_cap', qty: (x) => nul(x.cylinder_qty), supplier: 'remark' }) });
@@ -514,6 +524,7 @@ log(`  machine board mirrored from Kodllin for ${mirror.length} machines (others
     left join utility_units un on un.form_id = f.id and un.site_id = ${masma} and (un.kodllin_id = x.unit or un.name = x."unitName")
     on conflict (form_id, kodllin_id) where kodllin_id is not null do update set vals = excluded.vals, remark = excluded.remark, by_name = excluded.by_name,
       taken_at = excluded.taken_at, unit_id = excluded.unit_id, shift = excluded.shift`, 1000);
+  log(`  utilities dates corrected: ${dateFixes.length}`);
 }
 
 // 13. raw records for later phases (monitoring logs, laser transactions, machine images, cylinders)
@@ -529,6 +540,9 @@ for (const [entity, list] of [['chiller', rows('chiller')], ['hydrogen_generator
 
 // 14. mismatch report
 await sql(`delete from import_mismatches where run_id = ${run}`);
+if (dateFixes.length) await sql(`insert into import_mismatches(run_id, entity, kodllin_id, label, field, kodllin_value, new_value, note)
+  select ${run}, x.e, x.k, x.label, 'date typo', x.kv, x.nv, 'date typed in Kodllin is impossible — the day it was entered is used'
+  from jsonb_to_recordset(${lit(dateFixes)}) x(e text, k int, label text, kv text, nv text)`);
 if (clashes.length) await chunked('number clashes', clashes, (D) => `insert into import_mismatches(run_id, entity, kodllin_id, label, field, note)
   select ${run}, x.entity, x.k, x.label, 'number clash', x.note from jsonb_to_recordset(${D}) x(entity text, k int, label text, note text)`);
 if (skipped.length) await chunked('skipped (parallel run)', skipped, (D) => `insert into import_mismatches(run_id, entity, kodllin_id, label, field, note)
