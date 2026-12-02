@@ -86,5 +86,17 @@ begin
   if (select coalesce(bool_and((x->>'weight')::numeric between 5 and 6), true) and count(*) > 0
       from jsonb_array_elements(stock_search_filtered_core('block', '', 'all', null, 5, 6, 200, 0)->'rows') x)
   then passed := passed + 1; else failed := failed || 'carat filter'::text; end if;
+  -- purchase blocks: numbered <purchase code>/B1.., block barcodes, size band from height, available
+  r := create_purchase(jsonb_build_object('kind', 'block', 'site_id', masma, 'purchase_date', current_date,
+         'blocks', '[{"weight": 5.12, "length": 9.8, "width": 9.6, "height": 4.4}, {"weight": 4.9, "height": 4.1}]'::jsonb));
+  if jsonb_array_length(r->'items') = 2 and (r->'items'->0->>'no') = (r->>'purchase_code') || '/B1' and (r->'items'->0->>'barcode') like '3%'
+     and (select status from blocks where block_no = (r->>'purchase_code') || '/B2') = 'available'
+     and (select size_band_id from blocks where block_no = (r->>'purchase_code') || '/B1') = band_for_height(4.4)
+     and (select kind from purchases where id = (r->>'purchase_id')::uuid) = 'block'
+  then passed := passed + 1; else failed := failed || ('block purchase ' || r::text); end if;
+  -- filter panel: length range + carat range
+  if (select coalesce(bool_and((x->>'length')::numeric between 9.7 and 9.9 and (x->>'weight')::numeric between 5 and 5.2), false)
+      from jsonb_array_elements(stock_search_f_core('block', '', 'available', null, '{"lmin": 9.7, "lmax": 9.9, "wmin": 5, "wmax": 5.2}'::jsonb, 50, 0)->'rows') x)
+  then passed := passed + 1; else failed := failed || 'filter panel'::text; end if;
   raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');
 end $$;

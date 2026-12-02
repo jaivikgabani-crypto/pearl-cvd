@@ -30,7 +30,7 @@ try {
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await page.getByRole('button', { name: /E2E3 Supervisor/ }).click(); await pin('1357');
   await page.getByRole('link', { name: 'Stock' }).click();
-  await page.getByRole('link', { name: '+ Add seeds / moly' }).click();
+  await page.getByRole('link', { name: '+ Purchase seeds / blocks / moly' }).click();
 
   // paste two seeds from Excel
   await page.getByText('Paste from Excel').click();
@@ -74,8 +74,10 @@ try {
   await page.getByText('1 found').waitFor({ timeout: 10000 });
   // carat filter instead of typing the weight (owner 02-12-2026)
   await page.getByRole('textbox', { name: 'Search', exact: true }).fill('');
+  await page.getByRole('button', { name: /^Filters/ }).click();
   await page.getByLabel('Status', { exact: true }).selectOption('all'); await page.getByLabel('Carat from').fill('1.32'); await page.getByLabel('Carat to').fill('1.34');
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1200); await page.screenshot({ path: 'scripts/.shots/p3-filters.png', fullPage: true });
+  await page.getByRole('button', { name: /^Show \d+ result/ }).click();
   const carat = await page.locator('main ul').last().textContent();
   check('stock carat filter 1.32–1.34 finds the new 1.33 ct seed', carat.includes(seedNo ?? '#none#'), carat.slice(0, 160));
   check('stock search finds the new seed', true);
@@ -84,7 +86,7 @@ try {
   await page.getByRole('button', { name: /Switch/ }).click();
   await page.getByRole('button', { name: /E2E3 Operator/ }).click(); await pin('8642');
   await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/available/).first().waitFor();
-  check('operator sees no "New purchase"', !(await page.getByRole('link', { name: '+ Add seeds / moly' }).isVisible()));
+  check('operator sees no "New purchase"', !(await page.getByRole('link', { name: '+ Purchase seeds / blocks / moly' }).isVisible()));
   await page.goto(`http://localhost:3000/piece?q=${barcode}`); await page.getByRole('heading', { name: code }).waitFor();
   check('operator cannot scrap', !(await page.getByPlaceholder('Scrap reason').isVisible()));
   await browser.close();

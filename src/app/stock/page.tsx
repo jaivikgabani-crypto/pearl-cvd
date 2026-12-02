@@ -20,25 +20,31 @@ const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
   const { online, can } = useSession(); const router = useRouter();
-  const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState(''); const [wmin, setWmin] = useState(''); const [wmax, setWmax] = useState('');
+  const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState('');
+  const [f, setF] = useState<Record<string, string>>({}); const [showF, setShowF] = useState(false);
+  const [colors, setColors] = useState<{ id: string; code: string }[]>([]); const [mtypes, setMtypes] = useState<{ id: string; code: string }[]>([]);
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
   useEffect(() => { if (!online) return; void supabase().rpc('stock_summary').then(({ data }) => setSum(data as Summary));
-    void supabase().from('size_bands').select('id, label').eq('active', true).order('label').then(({ data }) => setBands(data ?? [])); }, [online]);
+    void supabase().from('size_bands').select('id, label').eq('active', true).order('label').then(({ data }) => setBands(data ?? []));
+    void supabase().from('colors').select('id, code').order('sort_order').then(({ data }) => setColors(data ?? []));
+    void supabase().from('moly_types').select('id, code').eq('active', true).order('code').then(({ data }) => setMtypes(data ?? [])); }, [online]);
   const load = useCallback(async () => {
     if (!online) return;
     if (tab === 'purchases') {
       const { data } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, total_value, party:parties(name)').order('created_at', { ascending: false }).limit(100);
       setPurchases((data ?? []) as unknown as typeof purchases); return;
     }
-    const { data } = await supabase().rpc('stock_search_filtered', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null,
-      p_wmin: wmin !== '' && !Number.isNaN(Number(wmin)) ? Number(wmin) : null, p_wmax: wmax !== '' && !Number.isNaN(Number(wmax)) ? Number(wmax) : null, p_limit: PAGE, p_offset: page * PAGE });
+    const num = (k: string) => (f[k] !== undefined && f[k] !== '' && !Number.isNaN(Number(f[k])) ? Number(f[k]) : null);
+    const pf = { wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), dmin: num('dmin'), dmax: num('dmax'), hmin: num('hmin'), hmax: num('hmax'),
+      color: f.color || null, moly_type: f.moly_type || null };
+    const { data } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
     const d = data as { total: number; rows: Row[] } | null; setRows(d?.rows ?? []); setTotal(d?.total ?? 0);
-  }, [tab, q, status, band, wmin, wmax, page, online]);
+  }, [tab, q, status, band, f, page, online]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
-  useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, wmin, wmax]);
+  useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, f]);
 
   if (!online) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);
@@ -47,7 +53,7 @@ export default function Stock() {
     <main className="mx-auto max-w-5xl p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">Stock</h1>
-        {canBuy && <Link href="/purchase" className="flex h-12 items-center rounded-xl bg-slate-900 px-4 font-semibold text-white">+ Add seeds / moly</Link>}
+        {canBuy && <Link href="/purchase" className="flex h-12 items-center rounded-xl bg-slate-900 px-4 font-semibold text-white">+ Purchase seeds / blocks / moly</Link>}
       </div>
       {sum && <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {(['seeds', 'blocks', 'chocolates', 'molies'] as const).map((k) => (
@@ -56,15 +62,8 @@ export default function Stock() {
       </div>}
       <div className="mb-3 flex gap-1 overflow-x-auto">
         {(['seed', 'block', 'chocolate', 'moly', 'purchases'] as Tab[]).map((t) => (
-          <button key={t} onClick={() => { setTab(t); setStatus('available'); setBand(''); }} className={`h-11 shrink-0 rounded-xl px-4 font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{t === 'purchases' ? 'Purchases' : `${t}s`}</button>))}
+          <button key={t} onClick={() => { setTab(t); setStatus('available'); setBand(''); setF({}); }} className={`h-11 shrink-0 rounded-xl px-4 font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{t === 'purchases' ? 'Purchases' : `${t}s`}</button>))}
       </div>
-
-      {tab === 'seed' && sum && <details className="mb-3 rounded-2xl bg-white p-3 shadow-sm"><summary className="min-h-10 cursor-pointer font-semibold">Available seeds by size band</summary>
-        <table className="mt-2 w-full text-sm"><thead><tr className="text-left text-slate-500"><th>Band</th><th className="text-right">Pcs</th><th className="text-right">Ct</th></tr></thead>
-          <tbody>{sum.seeds_by_band.map((b) => <tr key={b.band} className="border-t border-slate-100"><td className="py-1">{b.band}</td><td className="text-right">{b.pcs}</td><td className="text-right">{b.weight}</td></tr>)}</tbody></table></details>}
-      {tab === 'moly' && sum && <details className="mb-3 rounded-2xl bg-white p-3 shadow-sm"><summary className="min-h-10 cursor-pointer font-semibold">Molies by type</summary>
-        <table className="mt-2 w-full text-sm"><thead><tr className="text-left text-slate-500"><th>Type</th><th className="text-right">Avail.</th><th className="text-right">In use</th><th className="text-right">Scrap</th></tr></thead>
-          <tbody>{sum.molies_by_type.map((b) => <tr key={b.type} className="border-t border-slate-100"><td className="py-1">{b.type}</td><td className="text-right">{b.available}</td><td className="text-right">{b.in_use}</td><td className="text-right">{b.scrapped}</td></tr>)}</tbody></table></details>}
 
       {tab === 'purchases' ? (
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">
@@ -73,15 +72,44 @@ export default function Stock() {
           {!purchases.length && <li className="p-3 text-slate-500">No purchases in the new app yet (Kodllin purchases come with the history import).</li>}
         </ul>
       ) : (<>
-        <div className="mb-3 flex flex-wrap gap-2">
-          <input className={`${input} min-w-0 flex-1`} placeholder="Search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
-          <select className={input} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>
-          {(tab === 'seed' || tab === 'block') && <select className={input} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}
-          {tab !== 'moly' && <span className="flex items-center gap-1" role="group" aria-label="Carat">
-            <input className={`${input} w-24`} inputMode="decimal" placeholder="ct from" aria-label="Carat from" value={wmin} onChange={(e) => setWmin(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} />
-            <span className="text-slate-400">–</span>
-            <input className={`${input} w-24`} inputMode="decimal" placeholder="to" aria-label="Carat to" value={wmax} onChange={(e) => setWmax(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} /></span>}
-        </div>
+        {(() => {
+          const pieces = tab !== 'moly';
+          const range = (label: string, k: string, unit: string) => (
+            <div><div className="mb-1 text-sm font-medium">{label}</div><div className="flex items-center gap-1">
+              <input className={`${input} w-full min-w-0`} inputMode="decimal" placeholder="from" aria-label={`${label} from`} value={f[`${k}min`] ?? ''} onChange={(e) => setF((x) => ({ ...x, [`${k}min`]: e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') }))} />
+              <span className="text-slate-400">–</span>
+              <input className={`${input} w-full min-w-0`} inputMode="decimal" placeholder="to" aria-label={`${label} to`} value={f[`${k}max`] ?? ''} onChange={(e) => setF((x) => ({ ...x, [`${k}max`]: e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') }))} />
+              <span className="text-xs text-slate-400">{unit}</span></div></div>);
+          const chips: [string, () => void][] = [
+            ...(status !== 'available' ? [[`Status: ${status.replace('_', ' ')}`, () => setStatus('available')] as [string, () => void]] : []),
+            ...(band ? [[`Size: ${bands.find((b) => b.id === band)?.label ?? ''}`, () => setBand('')] as [string, () => void]] : []),
+            ...([['w', 'ct', 'Carat'], ['l', 'mm', 'L'], ['d', 'mm', 'W'], ['h', 'mm', 'H']] as const).filter(([k]) => f[`${k}min`] || f[`${k}max`])
+              .map(([k, u, l]) => [`${l} ${f[`${k}min`] || '…'}–${f[`${k}max`] || '…'} ${u}`, () => setF((x) => ({ ...x, [`${k}min`]: '', [`${k}max`]: '' }))] as [string, () => void]),
+            ...(f.color ? [[`Colour: ${colors.find((c) => c.id === f.color)?.code ?? ''}`, () => setF((x) => ({ ...x, color: '' }))] as [string, () => void]] : []),
+            ...(f.moly_type ? [[`Type: ${mtypes.find((c) => c.id === f.moly_type)?.code ?? ''}`, () => setF((x) => ({ ...x, moly_type: '' }))] as [string, () => void]] : []),
+          ];
+          return (<>
+            <div className="mb-2 flex gap-2">
+              <input className={`${input} min-w-0 flex-1`} placeholder="Search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
+              <button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-12 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}>
+                Filters{chips.length ? ` (${chips.length})` : ''}</button>
+            </div>
+            {chips.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{chips.map(([l, clear]) => (
+              <button key={l} onClick={clear} className="h-9 rounded-full bg-sky-100 px-3 text-sm font-medium text-sky-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
+              <button onClick={() => { setStatus('available'); setBand(''); setF({}); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
+            {showF && <section className="mb-3 grid grid-cols-1 gap-3 rounded-2xl bg-white p-3 shadow-sm sm:grid-cols-2" aria-label="Filters">
+              <label className="text-sm font-medium">Status<select className={`${input} mt-1 w-full`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}</select></label>
+              {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Size<select className={`${input} mt-1 w-full`} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>}
+              {pieces && range('Carat', 'w', 'ct')}
+              {pieces && range('Length', 'l', 'mm')}
+              {pieces && range('Width', 'd', 'mm')}
+              {pieces && range('Height', 'h', 'mm')}
+              {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Colour<select className={`${input} mt-1 w-full`} value={f.color ?? ''} onChange={(e) => setF((x) => ({ ...x, color: e.target.value }))} aria-label="Colour"><option value="">All</option>{colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
+              {tab === 'moly' && <label className="text-sm font-medium">Moly type<select className={`${input} mt-1 w-full`} value={f.moly_type ?? ''} onChange={(e) => setF((x) => ({ ...x, moly_type: e.target.value }))} aria-label="Moly type"><option value="">All</option>{mtypes.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
+              <button onClick={() => setShowF(false)} className="h-12 rounded-xl bg-slate-900 font-semibold text-white sm:col-span-2">Show {total} result{total === 1 ? '' : 's'}</button>
+            </section>}
+          </>);
+        })()}
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
           <span>{total} found{selList.length ? ` · ${selList.length} selected` : ''}</span>
           {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, length: r.length, width: r.width, height: r.height })), router)}

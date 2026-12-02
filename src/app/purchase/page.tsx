@@ -16,7 +16,8 @@ const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0
 
 export default function Purchase() {
   const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
-  const [kind, setKind] = useState<'seed' | 'moly' | 'consumable'>('seed');
+  const [kind, setKind] = useState<'seed' | 'block' | 'moly' | 'consumable'>('seed');
+  const pieceKind = kind === 'seed' || kind === 'block';
   const [date, setDate] = useState(today()); const [party, setParty] = useState(''); const [price, setPrice] = useState(''); const [notes, setNotes] = useState('');
   const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
     molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] } | null>(null);
@@ -68,12 +69,12 @@ export default function Purchase() {
   const submit = async () => {
     setErr(null); setBusy(true);
     const p: Record<string, unknown> = { kind, site_id: site, purchase_date: date, party_id: party || null, price_ct: price ? Number(price) : null, notes: notes.trim() || null };
-    if (kind === 'seed') {
+    if (pieceKind) {
       const good = rows.filter((r) => r.weight);
-      const bad = good.findIndex((r) => !r.size_band_id);
-      if (!good.length) { setBusy(false); return setErr('Enter at least one seed.'); }
+      const bad = kind === 'seed' ? good.findIndex((r) => !r.size_band_id) : -1;
+      if (!good.length) { setBusy(false); return setErr(kind === 'block' ? 'Enter at least one block.' : 'Enter at least one seed.'); }
       if (bad >= 0) { setBusy(false); return setErr(`Row ${bad + 1}: choose the size band.`); }
-      p.seeds = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
+      p[kind === 'block' ? 'blocks' : 'seeds'] = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
     } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
     else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
     gate('Save purchase', async () => {
@@ -91,29 +92,32 @@ export default function Purchase() {
       <h1 className="text-xl font-bold">Saved {result.purchase_no}</h1>
       <p className="text-sm text-slate-600">{result.items.length} item(s) numbered.</p>
       <ul className="max-h-[50dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
-        {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode('seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
-      {kind === 'seed' && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode('seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
+        {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode(kind === 'block' ? 'block' : 'seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
+      {pieceKind && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode(kind === 'block' ? 'block' : 'seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
       <button onClick={() => { setResult(null); setRows([blank]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
     </main>);
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">New purchase</h1>
+      <h1 className="text-xl font-bold">Add / purchase</h1>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="What are you buying">
+        {([['seed', 'Seeds'], ['block', 'Blocks'], ['moly', 'Moly'], ['consumable', 'Other items']] as const).map(([k, l]) => (
+          <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k}
+            className={`h-14 rounded-2xl text-lg font-semibold ${kind === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{l}</button>))}
+      </div>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-4">
-        <label className="text-sm font-medium">Type<select className={`${input} mt-1`} value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}>
-          <option value="seed">Seeds</option><option value="moly">Molies</option><option value="consumable">Consumables</option></select></label>
         <label className="text-sm font-medium">Date<input type="date" className={`${input} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} /></label>
         <label className="text-sm font-medium">Supplier<select className={`${input} mt-1`} value={party} onChange={(e) => setParty(e.target.value)}>
           <option value="">—</option>{masters.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label className="text-sm font-medium">Site<select className={`${input} mt-1`} value={site} onChange={(e) => setSite(e.target.value)}>{masters.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        {kind === 'seed' && <label className="text-sm font-medium">Price per ct<input className={`${input} mt-1`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
+        {pieceKind && <label className="text-sm font-medium">Price per ct<input className={`${input} mt-1`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
         <label className="col-span-2 text-sm font-medium sm:col-span-3">Notes<input className={`${input} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
 
-      {kind === 'seed' && <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-bold">Seeds ({rows.filter((r) => r.weight).length} · {totalW.toFixed(3)} ct)</h2>
+          <h2 className="mr-auto font-bold">{kind === 'block' ? 'Blocks' : 'Seeds'} ({rows.filter((r) => r.weight).length} · {totalW.toFixed(3)} ct)</h2>
           <label className="text-sm">Size family <select className="h-11 rounded-lg border border-slate-300 px-2" value={family} onChange={(e) => setFamily(e.target.value)}>
             {['10/10', '15/15', '20/20'].map((f) => <option key={f}>{f}</option>)}</select></label>
         </div>

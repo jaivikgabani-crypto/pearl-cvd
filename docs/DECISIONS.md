@@ -139,3 +139,7 @@
 ## 02-12-2026 · Label 50 × 30 mm with QR (owner)
 - Label: QR (18 mm, ECC M) holding PEARL|barcode|piece no|ct|L×W×H mm — phones and 2D guns read it instantly — plus the short code, carats and size in text, plus the Code 128 barcode (exact 3-dot bars, quiet zones) for 1D guns. Print page 50 × 30 mm (label drawn 29 mm high).
 - Any scan (camera, gun into any box) of the QR is turned into the barcode (normalizeScan), so it opens / adds the same piece.
+
+## 02-12-2026 · Stock filters + purchase blocks (owner)
+- Stock: the "available seeds by size band" and "molies by type" summaries are removed. One "Filters" button opens a clean panel: status, size, carat / length / width / height from–to, colour (seeds/blocks), moly type (moly). Active filters show as chips (✕ to remove, Clear all). Server: stock_search_f with a filter object (migration 0032).
+- Purchases: "+ Purchase seeds / blocks / moly" on Stock; the purchase screen starts with four big choices (Seeds, Blocks, Moly, Other items). Blocks are entered like seeds and numbered <purchase code>/B<n> with block barcodes and size from height (migration 0031); labels print after saving.
