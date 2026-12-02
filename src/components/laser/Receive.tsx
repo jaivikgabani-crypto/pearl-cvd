@@ -81,41 +81,63 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
   );
 }
 
-type Row = Dim & { key: string; cell_no: number | null; kind: 'cell' | 'scrap'; scrap: boolean; photo: PhotoRef | null };
+type Row = Dim & { key: string; cell_no: number | null; kind: 'cell' | 'scrap'; scrap: boolean; photos: PhotoRef[] };
 
+/** PKT of a final chocolate (owner 02-12-2026): one cell per screen with its own photo, then review. Paste-from-Excel / photo matching stay as a shortcut. */
 function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
   const { person, boot } = useSession(); const fileRef = useRef<HTMLInputElement>(null);
-  const [rows, setRows] = useState<Row[]>(() => (inp.cells ?? []).map((c) => ({ ...blank, key: `c${c.cell_no}`, cell_no: c.cell_no, kind: 'cell', scrap: false, photo: null })));
+  const [rows, setRows] = useState<Row[]>(() => (inp.cells ?? []).map((c) => ({ ...blank, key: `c${c.cell_no}`, cell_no: c.cell_no, kind: 'cell', scrap: false, photos: [] })));
+  const [step, setStep] = useState<number | 'start' | 'review'>('start');
   const [paste, setPaste] = useState(''); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(null);
   if (!inp.cells) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s grid cells, then receive.</p>;
   const cellOf = (no: number | null) => inp.cells!.find((c) => c.cell_no === no);
   const outW = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0); const inW = Number(inp.weight ?? 0);
   const set = (key: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  const isDone = (r: Row) => !!r.weight || r.scrap;
+  const title = (r: Row) => (r.kind === 'scrap' ? 'Broken bit' : `Cell ${r.cell_no}`);
+  const what = (r: Row) => { const c = cellOf(r.cell_no); return r.kind === 'scrap' ? 'extra broken piece (scrap)' : c?.piece_type === 'seed' ? `seed ${c.piece_no} → new block ${inp.batch_no}/Bn` : `block ${c?.piece_no} · same number comes back`; };
   const applyPaste = () => {
     const p = parsePasted(paste); const cellRows = rows.filter((r) => r.kind === 'cell');
     setRows((rs) => rs.map((r) => { const i = cellRows.indexOf(r); return i >= 0 && p[i] ? { ...r, ...p[i] } : r; }));
-    setInfo(`${Math.min(p.length, cellRows.length)} rows filled in cell order.`); setPaste('');
+    setInfo(`${Math.min(p.length, cellRows.length)} rows filled in cell order. Check them below.`); setPaste(''); setStep('review');
   };
   const matchPhotos = async (files: File[]) => {
     let k = 0;
     for (const f of files) {
       const num = photoNumber(f.name, 'B'); const target = rows.find((r) => r.kind === 'cell' && r.cell_no === num);
       if (!target) continue;
-      const ref = await savePhoto(f, boot?.site.code ?? 'SITE', `B (${num})`); set(target.key, { photo: ref }); k++;
+      const ref = await savePhoto(f, boot?.site.code ?? 'SITE', `B (${num})`); set(target.key, { photos: [...target.photos, ref] }); k++;
     }
     setInfo(`${k} of ${files.length} photos matched by name B (n).`);
   };
-  const go = () => {
+  const next = (i: number) => {
+    setErr(null); const r = rows[i];
+    if (!isDone(r)) return setErr(`${title(r)}: enter Cts, or mark it broken.`);
+    if (outW > inW) return setErr(`Blocks so far weigh ${outW.toFixed(3)} ct, more than the chocolate (${inW} ct).`);
+    setStep(i < rows.length - 1 ? i + 1 : 'review');
+  };
+  const save = () => {
     setErr(null);
-    const missing = rows.find((r) => r.kind === 'cell' && !r.weight && !r.scrap);
-    if (missing) return setErr(`Cell ${missing.cell_no}: enter Cts, or tick broken/scrap.`);
+    const missing = rows.find((r) => !isDone(r));
+    if (missing) { setStep(rows.indexOf(missing)); return setErr(`${title(missing)}: enter Cts, or mark it broken.`); }
     if (outW > inW) return setErr(`Blocks weigh more than the chocolate (${outW.toFixed(3)} > ${inW} ct).`);
     setSigning(true);
   };
-  return (
+  const head = <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no} · {inW} ct · {inp.cells.length} cells</div>;
+  const strip = (
+    <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Cells">
+      {rows.map((r, i) => (
+        <button key={r.key} onClick={() => setStep(i)} aria-current={step === i}
+          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : r.scrap ? 'bg-red-100 text-red-800' : r.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-400'}`}>
+          {r.kind === 'scrap' ? '✕' : r.cell_no}{r.photos.length ? ' 📷' : ''}</button>))}
+      <button onClick={() => setStep('review')} className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === 'review' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'}`}>Review</button>
+    </div>);
+
+  if (step === 'start') return (
     <div className="space-y-3">
-      <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no} · {inW} ct · {inp.cells.length} cells.
-        <span className="block text-xs text-slate-500">Seed cell → new block {inp.batch_no}/Bn (next free number, given at sync). Block cell → the same block number comes back with its new size. Default WHITE · T2 · size from height.</span></div>
+      {head}
+      <p className="text-sm text-slate-600">Each cell becomes a block: a seed cell gets a new block number {inp.batch_no}/Bn, a block cell keeps its own number. Default WHITE · T2 · size from height.</p>
+      <button onClick={() => setStep(0)} className="h-16 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Enter cell by cell ({rows.length}) →</button>
       <details className="rounded-2xl bg-white p-3 shadow-sm"><summary className="min-h-10 cursor-pointer text-sm font-medium">Fast entry: paste from Excel / match photos</summary>
         <textarea className="mt-2 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} placeholder={'Cts\tL\tW\tH  (one row per cell, in cell order)'} value={paste} onChange={(e) => setPaste(e.target.value)} />
         <div className="flex flex-wrap gap-2">
@@ -127,36 +149,61 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void matchPhotos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
       </details>
       {info && <p className="text-sm text-emerald-700" role="status">{info}</p>}
-      <div className="space-y-2">
-        {rows.map((r) => {
-          const c = cellOf(r.cell_no); const band = bandFor(n(r.height), laser.bands);
-          return (
-            <section key={r.key} className={`rounded-2xl border p-2 ${r.scrap || r.kind === 'scrap' ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-white'}`}>
-              <div className="mb-1 flex items-center justify-between gap-2 text-sm">
-                <span>{r.kind === 'scrap' ? <b>Broken bit</b> : <><b>Cell {r.cell_no}</b> · {c?.piece_type === 'seed' ? <>seed {c.piece_no} → <b>new block</b></> : <>block <b>{c?.piece_no}</b></>}</>}</span>
-                <span className="flex items-center gap-2">
-                  {r.photo && <span className="text-xs text-emerald-700">📷 {r.photo.kind}</span>}
-                  {r.kind === 'cell' && <label className="flex items-center gap-1 text-xs"><input type="checkbox" className="h-5 w-5" checked={r.scrap} onChange={(e) => set(r.key, { scrap: e.target.checked })} />broken</label>}
-                  {r.kind === 'scrap' && <button className="h-9 px-2 text-red-600" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))} aria-label="Remove row">✕</button>}
-                </span>
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Cts' : k[0].toUpperCase()} value={r[k]} onChange={(v) => set(r.key, { [k]: v })} />)}
-              </div>
-              {band && !r.scrap && r.kind === 'cell' && <p className="mt-1 text-xs text-slate-500">Size {band.label}</p>}
-            </section>);
-        })}
-      </div>
-      <button className="h-11 w-full rounded-xl border border-dashed border-slate-400" onClick={() => setRows((rs) => [...rs, { ...blank, key: `s${Date.now()}`, cell_no: null, kind: 'scrap', scrap: true, photo: null }])}>+ Broken bit / extra row</button>
+    </div>);
+
+  if (typeof step === 'number') {
+    const r = rows[step]; const band = bandFor(n(r.height), laser.bands);
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between text-sm"><button onClick={() => setStep('start')} className="font-medium text-slate-600 underline">{inp.piece_no}</button>
+          <span className="text-slate-500">{inW} ct</span></div>
+        {strip}
+        <section className={`rounded-2xl p-4 shadow-sm ${r.scrap ? 'bg-red-50' : 'bg-white'}`}>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {rows.length}</p>
+          <div className="flex items-start justify-between gap-2">
+            <div><h2 className="text-xl font-bold">{title(r)}</h2><p className="mb-3 text-sm text-slate-500">{what(r)}</p></div>
+            {r.kind === 'cell'
+              ? <button onClick={() => set(r.key, { scrap: !r.scrap })} aria-pressed={r.scrap} className={`h-10 shrink-0 rounded-xl px-3 text-sm font-semibold ${r.scrap ? 'bg-red-600 text-white' : 'border border-red-300 text-red-700'}`}>{r.scrap ? 'Broken ✓' : 'Broken?'}</button>
+              : <button onClick={() => { setRows((rs) => rs.filter((x) => x.key !== r.key)); setStep('review'); }} className="h-10 rounded-xl border border-red-300 px-3 text-sm text-red-700">Remove</button>}
+          </div>
+          {r.scrap && r.kind === 'cell' && <p className="mb-2 text-sm text-red-800">Broken: goes to scrap. Enter the Cts if it was weighed, otherwise leave it empty.</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <Num label="Cts" value={r.weight} onChange={(v) => set(r.key, { weight: v })} className="col-span-2" />
+            {(['length', 'width', 'height'] as const).map((k) => <Num key={k} label={k[0].toUpperCase() + k.slice(1) + ' mm'} value={r[k]} onChange={(v) => set(r.key, { [k]: v })} className={k === 'height' ? 'col-span-2' : ''} />)}
+          </div>
+          {band && !r.scrap && r.kind === 'cell' && <p className="mt-1 text-xs text-slate-500">Size {band.label}</p>}
+          <div className="mt-3"><PhotoInput label={`Photo of ${title(r)}`} kind={r.kind === 'cell' ? `B (${r.cell_no})` : 'scrap'} value={r.photos} onChange={(v) => set(r.key, { photos: v })} /></div>
+        </section>
+        <p className="text-sm text-slate-600">So far {outW.toFixed(3)} of {inW} ct · {rows.filter(isDone).length} of {rows.length} done</p>
+        {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+        <div className="flex gap-2">
+          {step > 0 && <button onClick={() => { setErr(null); setStep(step - 1); }} className="h-14 rounded-2xl border border-slate-300 bg-white px-5 font-semibold" aria-label="Previous piece">←</button>}
+          <button onClick={() => next(step)} className="h-14 flex-1 rounded-2xl bg-slate-900 text-lg font-semibold text-white">{step < rows.length - 1 ? `Next: ${title(rows[step + 1])} →` : 'Review →'}</button>
+        </div>
+      </div>);
+  }
+
+  return (
+    <div className="space-y-3">
+      {head}
+      {strip}
+      {info && <p className="text-sm text-emerald-700" role="status">{info}</p>}
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {rows.map((r, i) => (
+          <li key={r.key}><button onClick={() => setStep(i)} aria-label={`${title(r)} ${r.scrap ? 'broken' : ''} ${r.weight || 'empty'}`} className={`flex min-h-14 w-full items-center justify-between gap-2 px-3 py-2 text-left ${r.scrap ? 'bg-red-50' : ''}`}>
+            <span><b>{title(r)}</b>{r.scrap && r.kind === 'cell' && <span className="ml-2 text-xs font-semibold text-red-700">broken</span>}
+              <span className="block text-xs text-slate-500">{r.length || '—'}×{r.width || '—'}×{r.height || '—'} mm · {r.photos.length ? `📷 ${r.photos.length}` : <span className="text-amber-700">no photo</span>}</span></span>
+            <span className={`text-lg font-bold tabular-nums ${isDone(r) ? '' : 'text-amber-600'}`}>{r.weight || (r.scrap ? '—' : 'enter')} {r.weight && <span className="text-sm font-normal text-slate-500">ct</span>}</span></button></li>))}
+      </ul>
+      <button className="h-11 w-full rounded-xl border border-dashed border-slate-400" onClick={() => { const k = `s${Date.now()}`; setRows((rs) => [...rs, { ...blank, key: k, cell_no: null, kind: 'scrap', scrap: true, photos: [] }]); setStep(rows.length); }}>+ Broken bit / extra row</button>
       <div className="rounded-2xl bg-slate-900 p-3 text-white">Blocks {outW.toFixed(3)} ct / chocolate {inW} ct · laser loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save blocks · sign with PIN</button>
+      <button onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save blocks · sign with PIN</button>
       {signing && <SignOff title={`Receive ${inp.code ?? inp.piece_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
         const out = rows.filter((r) => r.weight);
-        await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id,
-          photos: out.filter((r) => r.photo).map((r) => r.photo),
+        await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id, photos: rows.flatMap((r) => r.photos),
           rows: out.map((r) => ({ cell_no: r.cell_no, kind: r.kind === 'scrap' || r.scrap ? 'scrap' : 'cell', weight: Number(r.weight), length: n(r.length), width: n(r.width), height: n(r.height),
-            photo_id: r.photo?.id ?? null })) }, person!.id);
+            photo_id: r.photos[0]?.id ?? null })) }, person!.id);
         done();
       }} />}
     </div>

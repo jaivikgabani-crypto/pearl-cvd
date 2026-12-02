@@ -77,10 +77,15 @@ try {
   await ctx.setOffline(true);
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /CH_99001/ }).click();
+  await page.getByRole('button', { name: 'Enter cell by cell (3) →' }).click();
+  check('chocolate: one cell per screen', await page.getByText('Piece 1 of 3').isVisible() && (await page.locator('input[inputmode=decimal]').count()) === 4);
+  await page.getByRole('button', { name: 'CH_99001', exact: true }).click();
   await page.getByText('Fast entry: paste from Excel').click();
   await page.locator('textarea').fill('5.77\t9.9\t9.7\t4.43\n6.10\t9.8\t9.6\t4.50\n7.20\t9.9\t9.7\t6.90');
   await page.getByRole('button', { name: 'Fill rows' }).click();
-  await page.locator('section').filter({ hasText: 'Cell 2' }).getByLabel('broken').check();
+  await page.getByRole('button', { name: /^Cell 2 / }).click();
+  await page.getByRole('button', { name: 'Broken?' }).click();
+  await page.getByRole('button', { name: 'Review', exact: true }).click();
   const live = await page.getByText(/laser loss/).textContent();
   check('live loss shown: chocolate 159.71 vs blocks', /Blocks 19\.070 ct \/ chocolate 159\.71 ct/.test(live ?? ''), live);
   await page.screenshot({ path: 'scripts/.shots/p4-1-pkt-receive.png', fullPage: true });
