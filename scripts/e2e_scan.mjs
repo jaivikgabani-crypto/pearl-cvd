@@ -108,12 +108,17 @@ try {
   execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', `${tmp}/pearl-qr-${stamp}.png`, '-t', '2', '-r', '15', '-pix_fmt', 'yuv420p', `${tmp}/pearl-qr-${stamp}.y4m`]);
   const b2 = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${tmp}/pearl-qr-${stamp}.y4m`] });
-  const c2 = await b2.newContext({ ...devices['Pixel 7'], permissions: ['camera'] }); await c2.addInitScript(() => { delete window.BarcodeDetector; });
+  // this read runs as an iPhone: no vibration API → the iOS 18 switch haptic is used (owner 02-12-2026)
+  const c2 = await b2.newContext({ ...devices['iPhone 15'], permissions: ['camera'] });
+  await c2.addInitScript(() => { delete window.BarcodeDetector; delete Navigator.prototype.vibrate;
+    const click = HTMLElement.prototype.click;
+    HTMLElement.prototype.click = function () { if (this.querySelector?.('input[switch]')) sessionStorage.setItem('taps', String(Number(sessionStorage.getItem('taps') ?? 0) + 1)); return click.call(this); }; });
   const q2 = await c2.newPage();
   await q2.goto('http://localhost:3000/setup'); await q2.getByLabel('Device email').fill(email); await q2.getByLabel('Password').fill(password);
   await q2.getByRole('button', { name: 'Sign in device' }).click(); await q2.getByRole('button', { name: /E2ES Laser/ }).click();
   await q2.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await q2.getByRole('link', { name: 'Scan' }).click();
   check('label QR (with ct + size) read by the camera opens the piece', await q2.waitForURL(new RegExp(`/piece\\?q=${BC}$`), { timeout: 15000 }).then(() => true, () => false), q2.url());
+  check('iPhone: scan read gives the haptic tap (switch control)', Number(await q2.evaluate(() => sessionStorage.getItem('taps') ?? 0)) >= 1);
   await b2.close(); fs.rmSync(`${tmp}/pearl-qr-${stamp}.y4m`, { force: true });
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/scan-fail.png' }).catch(() => {}); }
