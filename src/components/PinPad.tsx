@@ -26,10 +26,16 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
           <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button>
         </div>
         <label className="mb-2 block text-sm text-slate-600" htmlFor="pin-input">{confirm ? (first === null ? 'Choose a 4-digit PIN' : 'Enter the same PIN again') : 'Enter your 4-digit PIN'}</label>
-        <input id="pin-input" ref={ref} aria-label="PIN" value={pin} disabled={busy} onChange={(e) => void change(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
-          type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" maxLength={4} autoFocus
-          style={{ WebkitTextSecurity: 'disc' } as React.CSSProperties}
-          className="h-16 w-full rounded-2xl border-2 border-slate-300 text-center text-4xl tracking-[0.6em] focus:border-sky-500 focus:outline-none" />
+        {/* the digits are never drawn: the box text is invisible and 4 dots show how many are typed (owner 02-12-2026) */}
+        <div className="relative">
+          <input id="pin-input" ref={ref} aria-label="PIN" value={pin} disabled={busy} onChange={(e) => void change(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+            type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={4} autoFocus
+            onSelect={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }}
+            className="h-16 w-full rounded-2xl border-2 border-slate-300 text-center text-4xl text-transparent caret-transparent selection:bg-transparent focus:border-sky-500 focus:outline-none" />
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-5" aria-hidden>
+            {[0, 1, 2, 3].map((i) => <span key={i} className={`h-4 w-4 rounded-full ${i < pin.length ? 'bg-slate-900' : 'border-2 border-slate-300'}`} />)}
+          </div>
+        </div>
         <p className="mt-2 min-h-5 text-center text-sm font-medium text-red-600" role="alert">{busy ? 'Checking…' : err}</p>
       </div>
     </div>

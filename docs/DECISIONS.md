@@ -115,5 +115,5 @@
 - Blank labels in multi-label prints: Chrome gives exactly one 50×25 mm page per label (tested 1/2/7/25 labels → same number of pages, scripts/e2e_labels.mjs). Each label now prints 24 mm high inside the 25 mm page (no spill-over if the driver rounds) and the print bar shows the dialog settings. Remaining cause is the TSC driver stock size / gap calibration.
 
 ## 02-12-2026 · Device keyboard only (owner: "no software separate keyboard")
-- The on-screen PIN keypad and the reading/utility number pad are removed. PIN = one box with the device keyboard (phone number keyboard via inputmode=numeric, PC keyboard), digits hidden, continues by itself after 4 digits; Esc cancels.
+- The on-screen PIN keypad and the reading/utility number pad are removed. PIN = one box with the device keyboard (phone number keyboard via inputmode=numeric, PC keyboard); the digits are never drawn (transparent text, 4 dots show the count), continues by itself after 4 digits; Esc cancels.
 - Reading and utility tiles are real inputs (ValueTile): tap selects the old value so typing replaces it; Enter / "Next" on the keyboard moves to the next value (Set values skipped); change ▲/▼ shown as before. Gas "200/6.8" fields use the normal keyboard (needs "/").
