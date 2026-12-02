@@ -1,7 +1,9 @@
 'use client';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import PhotoView from '@/components/PhotoView';
 import { hhmm } from '@/lib/floor';
+import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -13,7 +15,8 @@ const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v)
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
   const q = useSearchParams().get('q') ?? ''; const { online } = useSession();
-  const [r, setR] = useState<any>(undefined); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(0);
+  const [r, setR] = useState<any>(undefined);
+  const plots = usePlotUrls(((r as any)?.cycles ?? []).map((c: any) => c.cycle_id)); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(0);
   useEffect(() => {
     if (!online || !q) return;
     void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { setR(data); setSel(Math.max(0, ((data as any)?.cycles?.length ?? 1) - 1)); } });
@@ -38,32 +41,41 @@ function ResultInner() {
   const fin = (id: string) => c?.heights?.[id]?.[1];
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
+  const stat = (label: string, value: string, sub?: string) => (
+    <div className="rounded-2xl bg-white p-3 shadow-sm"><div className="text-xs font-medium text-slate-500">{label}</div>
+      <div className="text-2xl font-bold tabular-nums">{value || '—'}</div>{sub && <div className="text-xs text-slate-500">{sub}</div>}</div>);
   return (
-    <main className="mx-auto max-w-6xl space-y-4 p-3 sm:p-4 print:p-0">
-      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } main { max-width: none !important } }'}</style>
-      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-        <h1 className="mr-auto text-xl font-bold">Result data · {r.batch_no}</h1>
-        <button onClick={() => window.print()} className="no-print h-11 rounded-xl bg-slate-900 px-4 font-semibold text-white">Print</button>
+    <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4 print:max-w-none print:p-0">
+      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } }'}</style>
+      <div className="flex items-start gap-2">
+        <div className="mr-auto"><h1 className="text-xl font-bold">{r.batch_no}</h1>
+          <p className="text-sm text-slate-500">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}{cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}</p></div>
+        <button onClick={() => window.print()} className="no-print h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium">Print</button>
       </div>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-1 rounded-2xl bg-white p-3 text-sm shadow-sm sm:grid-cols-4">
-        <span><span className="text-slate-500">Run no </span><b>{cyc[0]?.run_no ?? '—'}</b></span>
-        <span><span className="text-slate-500">Seed size &amp; qty </span><b>{r.seed_size ?? '—'} · {r.total_pieces}</b></span>
-        <span><span className="text-slate-500">Seed make </span><b>{r.seed_make ?? '—'}</b></span>
-        <span><span className="text-slate-500">Purpose / recipe </span><b>{r.recipe ?? '—'}</b></span>
-      </div>
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-        <table className="min-w-full border-collapse text-sm">
-          <thead><tr className="bg-slate-100 text-left">
-            <th className="sticky left-0 w-8 bg-slate-100 px-2 py-2 text-xs">S No</th><th className="sticky left-8 bg-slate-100 px-2">Description</th>
-            {cols.map((h, i) => <th key={h} className={`whitespace-nowrap px-3 ${i === sel ? 'text-sky-700' : ''}`}><button className="no-print font-semibold underline-offset-2 hover:underline" onClick={() => setSel(i)}>{h}</button><span className="hidden print:inline">{h}</span></th>)}</tr></thead>
-          <tbody className="divide-y divide-slate-100">{rows.map(([label, f], i) => (
-            <tr key={i}><td className="sticky left-0 bg-white px-2 py-1.5 text-xs text-slate-400">{i + 1}</td><td className="sticky left-8 whitespace-nowrap bg-white px-2 font-medium">{label}</td>
-              {cyc.map((cc, j) => <td key={j} className={`whitespace-nowrap px-3 tabular-nums ${j === sel ? 'bg-sky-50/60' : ''}`}>{f(cc)}</td>)}</tr>))}</tbody>
-        </table>
+      {/* screen: one run at a time, key numbers only */}
+      <div className="no-print space-y-3">
+        <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist">{cols.map((h, i) => (
+          <button key={h} role="tab" aria-selected={i === sel} onClick={() => setSel(i)}
+            className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${i === sel ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 shadow-sm'}`}>{h}</button>))}</div>
+        {c && <>
+          <div className="grid grid-cols-2 gap-2">
+            {stat('Growth rate', n2(c.growth_rate), 'µm/h')}
+            {stat('Growth', c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '', c.avg_initial_hg != null ? `${n2(c.avg_initial_hg)} → ${n2(c.avg_final_hg)} mm` : 'mm')}
+            {stat('Run time', c.run_hours != null ? hhmm(Number(c.run_hours)) : '', 'hours')}
+            {stat('Weight', n2(c.final_wt), c.initial_wt != null ? `in ${n2(c.initial_wt)} ct` : 'ct')}
+          </div>
+          <div className="rounded-2xl bg-white p-3 text-sm shadow-sm">
+            <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
+            <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
+            {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no ? ` · ${c.chocolate_no}` : ''}</p>}
+            <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
+            {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
+          </div>
+        </>}
       </div>
       {c && finals.length > 0 && (
-        <section className="rounded-2xl bg-white p-3 shadow-sm print:break-inside-avoid">
-          <h2 className="mb-2 font-bold">Final heights · {cols[sel]}</h2>
+        <section className="rounded-2xl bg-white p-3 shadow-sm print:hidden">
+          <h2 className="mb-2 text-sm font-semibold text-slate-600">Final height of each piece · {cols[sel]}</h2>
           <div className="flex flex-wrap items-start gap-6">
             <div><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
             <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2.6rem, 1fr))` }} aria-label="Final heights">
@@ -76,17 +88,24 @@ function ResultInner() {
               })}
             </div>
             <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>
-            <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 text-sm">
-              <dt className="text-slate-500">I.H</dt><dd className="font-semibold">{n2(c.avg_initial_hg, ' mm')}</dd>
-              <dt className="text-slate-500">F.H</dt><dd className="font-semibold">{n2(c.avg_final_hg, ' mm')}</dd>
-              <dt className="text-slate-500">G.H</dt><dd className="font-semibold">{n2(c.avg_growth_hg, ' mm')}</dd>
-              <dt className="text-slate-500">G.R</dt><dd className="font-semibold">{n2(c.growth_rate, ' µm/h')}</dd>
-              <dt className="text-slate-500">T.W</dt><dd className="font-semibold">{n2(c.final_wt, ' ct')}</dd>
-              <dt className="text-slate-500">T.H</dt><dd className="font-semibold">{c.run_hours != null ? `${hhmm(Number(c.run_hours))} h` : ''}</dd>
-              <dt className="text-slate-500">Max / min</dt><dd className="font-semibold">{n2(c.max_rate)} / {n2(c.min_rate)}</dd>
-            </dl>
           </div>
         </section>)}
+      <details className="no-print rounded-2xl bg-white p-3 text-sm shadow-sm">
+        <summary className="min-h-10 cursor-pointer font-medium">More details</summary>
+        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+          <dt className="text-slate-500">Moly</dt><dd>{[r.moly_stacking_text, r.moly_dia && `Ø ${r.moly_dia}`, r.moly_height && `height ${r.moly_height}`].filter(Boolean).join(' · ') || '—'}</dd>
+          <dt className="text-slate-500">Seed</dt><dd>{[r.seed_size && `${r.seed_size} mm`, r.seed_make].filter(Boolean).join(' · ') || '—'}</dd>
+          <dt className="text-slate-500">Recipe</dt><dd>{r.recipe ?? '—'}</dd>
+          {c?.microscope_by && <><dt className="text-slate-500">Microscope</dt><dd>{c.microscope_by}</dd></>}
+          {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{c.post_leak_rate}</dd></>}
+          {c?.max_rate != null && <><dt className="text-slate-500">Max / min rate</dt><dd>{n2(c.max_rate)} / {n2(c.min_rate)} µm/h</dd></>}
+        </dl>
+      </details>
+      {/* paper copy: the full table only when printing */}
+      <table className="hidden w-full border-collapse text-xs print:table">
+        <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
+        <tbody>{rows.map(([label, f], i) => <tr key={i}><td className="border px-1">{label}</td>{cyc.map((cc, j) => <td key={j} className="border px-1">{f(cc)}</td>)}</tr>)}</tbody>
+      </table>
     </main>
   );
 }

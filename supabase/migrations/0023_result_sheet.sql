@@ -22,7 +22,7 @@ begin
                     from batch_molies bm join molies mo on mo.id = bm.moly_id join moly_types mt on mt.id = mo.moly_type_id where bm.batch_id = b.id),
     'cells', coalesce((select jsonb_agg(jsonb_build_object('id', bc.id, 'cell_no', bc.cell_no, 'row', bc.row, 'col', bc.col) order by bc.cell_no) from batch_cells bc where bc.batch_id = b.id), '[]'::jsonb),
     'cycles', coalesce((select jsonb_agg(jsonb_build_object(
-        'cycle_no', c.cycle_no, 'run_no', coalesce(c.run_no, c.kodllin_job_no), 'status', c.status, 'start_at', c.start_at, 'started_by', c.started_by_name, 'microscope_by', c.microscope_by_name,
+        'cycle_id', c.id, 'cycle_no', c.cycle_no, 'run_no', coalesce(c.run_no, c.kodllin_job_no), 'status', c.status, 'start_at', c.start_at, 'started_by', c.started_by_name, 'microscope_by', c.microscope_by_name,
         'end_at', c.end_at, 'ended_by', c.ended_by_name, 'end_reason', (select name from closure_reasons where id = c.end_reason_id), 'remark', coalesce(c.end_remark, c.start_remark),
         -- weight going in: the seeds/blocks (main run), else the chocolate after laser facing, else the previous run's chocolate
         'initial_wt', case when c.cycle_no = 1 or c.input_type = 'batch' then (select sum(start_weight) from batch_cells where batch_id = b.id)

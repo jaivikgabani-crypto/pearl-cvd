@@ -16,7 +16,7 @@ const TASKS: { title: string; need?: string; steps: string[] }[] = [
   { title: 'Receive from laser', need: 'laser.receive', steps: ['Laser → Pending → tap the job.', 'Facing: type new weight and size. PKT: one row per cell (or paste from Excel); tick "broken" for broken pieces.',
     'Block: choose Remove seed (the mother seed gets back its own number and can be used again), Cut in 2, or Many slices.', 'Check the loss shown, sign with PIN. New block numbers are given automatically.'] },
   { title: 'Find any piece', need: 'stock.view', steps: ['Tap Scan and point the camera at the barcode, or type the short code (S3684 / B3462 / C527).', 'You see where it came from, every step, and photos.'] },
-  { title: 'Buy seeds and print labels', need: 'stock.purchase', steps: ['Stock → New purchase.', 'Add seed rows (or paste from Excel). Size is picked from the height.', 'Save → Print labels on the TSC printer (50 × 25 mm).'] },
+  { title: 'Buy seeds and print labels', need: 'stock.purchase', steps: ['Stock → + Add seeds / moly.', 'Add seed rows (or paste from Excel). Size is picked from the height.', 'Save → Print labels on the TSC printer (50 × 30 mm).'] },
   { title: 'What the coloured sync button means', steps: ['Green "Synced": everything is saved on the server.', 'Grey "Offline · 3 waiting": no internet. Keep working — it is saved on the phone and sends itself later.',
     'Red "needs review": the server refused an entry. Tap it to see why and tell your supervisor.'] },
 ];

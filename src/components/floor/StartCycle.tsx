@@ -48,20 +48,22 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
     <div className="space-y-4">
       <h2 className="text-lg font-bold">Start cycle {cycleNo} · {isChoc ? `chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''}` : 'batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <label className="block text-sm font-medium">Run no<input className={input} value={runNo} onChange={(e) => setRunNo(e.target.value)} /></label>
         <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
-        <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-sm" aria-label="Main sheet">
-          <span><span className="block text-xs text-slate-500">{isChoc ? 'Re-growth Hg' : 'Initial Hg'}</span><b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b>{hs.length > 1 && <span className="block text-[11px] text-slate-500">{Math.min(...hs).toFixed(2)}–{Math.max(...hs).toFixed(2)}</span>}</span>
-          <span><span className="block text-xs text-slate-500">{isChoc ? 'R.SW' : 'Initial SW'}</span><b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></span>
-          <span><span className="block text-xs text-slate-500">{isChoc ? 'Run pcs' : 'Total pcs'}</span><b>{active.length + adds.length}</b></span>
-        </div>
-        <label className="block text-sm font-medium">Microscope checked by
-          <select className={input} value={micro} onChange={(e) => setMicro(e.target.value)} aria-label="Microscope checked by">
-            <option value="">—</option>{(boot?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label className="block text-sm font-medium">Remark (from the sheet)<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
+        <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
+          <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></p>
         <PhotoInput label="Plotting / layout photo" kind="plotting" value={photos} onChange={setPhotos} required />
+        <details>
+          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (run no {runNo || '—'}, microscope, remark)</summary>
+          <div className="mt-2 space-y-3">
+            <label className="block text-sm font-medium">Run no<input className={input} value={runNo} onChange={(e) => setRunNo(e.target.value)} /></label>
+            <label className="block text-sm font-medium">Microscope checked by
+              <select className={input} value={micro} onChange={(e) => setMicro(e.target.value)} aria-label="Microscope checked by">
+                <option value="">—</option>{(boot?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label className="block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
+          </div>
+        </details>
       </section>
       {isChoc && (() => {
         const g = gridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));

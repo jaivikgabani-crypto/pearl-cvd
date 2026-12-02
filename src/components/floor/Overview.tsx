@@ -2,6 +2,8 @@
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import BatchHistory from './BatchHistory';
+import PhotoView from '@/components/PhotoView';
+import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
 import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
 import { useSession } from '@/lib/session';
@@ -12,6 +14,7 @@ const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN',
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false);
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
@@ -65,6 +68,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                 <button disabled={!downReason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
                         onClick={() => gate(`Mark ${m.code} down`, async () => { await act('machine.down', { machine_id: m.id, reason: downReason.trim() }, person.id); setAskDown(false); })}>Mark down</button></div>
             : <button className="h-12 w-full rounded-xl border border-red-300 text-red-700" onClick={() => setAskDown(true)}>Mark machine down</button>)}
+      {plot && <section className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm"><PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-20 w-20" /><span className="text-sm text-slate-600">Plotting photo of this cycle · tap to open</span></section>}
       <BatchHistory code={m.code} />
       {pinEl}
     </div>

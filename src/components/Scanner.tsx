@@ -2,6 +2,7 @@
 // Camera barcode scanner that works on every phone: the browser's own reader where it has one (most Android Chrome),
 // otherwise the bundled zxing reader (iPhone Safari/Chrome, Firefox, older Android) — served from our own site, so it works offline.
 import { useEffect, useRef, useState } from 'react';
+import { normalizeScan } from '@/lib/shortcode';
 
 type Det = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 const FORMATS = ['code_128', 'code_39', 'ean_13', 'qr_code'];
@@ -51,7 +52,7 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
             const scale = Math.min(1, 1400 / sw); canvas.width = Math.round(sw * scale); canvas.height = Math.round(sh * scale);
             ctx.drawImage(v, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
             const codes = await det.detect(canvas).catch(() => [] as { rawValue: string }[]);
-            const code = codes.find((c) => c.rawValue?.trim())?.rawValue.trim();
+            const raw = codes.find((c) => c.rawValue?.trim())?.rawValue.trim(); const code = raw ? normalizeScan(raw) : undefined;
             if (code && (code !== last || Date.now() - lastAt > 2500)) {
               last = code; lastAt = Date.now(); navigator.vibrate?.(60); setFlash(true); setTimeout(() => setFlash(false), 250);
               onCodeRef.current(code);

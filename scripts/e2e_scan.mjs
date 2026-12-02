@@ -86,10 +86,28 @@ try {
   await page.evaluate(() => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', code: 'S3678', line2: '3.11 ct' }])));
   await page.goto('http://localhost:3000/labels'); const lab = page.locator('.label').first(); await lab.waitFor();
   await page.waitForTimeout(300);
-  const fit = await lab.evaluate((el) => ({ fits: el.scrollHeight <= el.clientHeight + 1, text: el.textContent, bw: el.querySelector('svg')?.getBoundingClientRect().width, w: el.getBoundingClientRect().width }));
+  const fit = await lab.evaluate((el) => ({ fits: el.scrollHeight <= el.clientHeight + 1, text: el.textContent, bw: el.querySelector('svg[aria-label^="barcode"]')?.getBoundingClientRect().width, w: el.getBoundingClientRect().width }));
   check('label: long piece number removed, everything fits', fit.fits && !fit.text.includes('221126') && fit.text.includes('S3678') && fit.text.includes('3.11 ct'), JSON.stringify(fit));
   check('label: barcode drawn at fixed bar width (~41 mm of 50 mm)', Math.abs(fit.bw / fit.w - 41.25 / 50) < 0.02, `${(fit.bw / fit.w * 50).toFixed(1)} mm`);
   await lab.screenshot({ path: 'scripts/.shots/label-preview.png', scale: 'device' });
+
+  // 4. the 50 × 30 label's QR code (details inside) read by the camera → opens the same piece
+  const QRCode = createRequire(import.meta.url)('qrcode');
+  const qr = await QRCode.toDataURL(`PEARL|${BC}|E2ES/P00001/B1|6.94ct|9.70x9.30x4.50mm`, { errorCorrectionLevel: 'M', margin: 1, width: 400 });
+  const p1 = await plain.newPage({ viewport: { width: 1280, height: 720 } });
+  await p1.setContent(`<body style="margin:0;background:#6b6f76;display:flex;align-items:center;justify-content:center;height:720px">
+    <div style="background:#fff;padding:16px;transform:rotate(-4deg);filter:blur(0.7px)"><img src="${qr}" style="width:190px;height:190px;display:block"></div></body>`);
+  await p1.screenshot({ path: `${tmp}/pearl-qr-${stamp}.png` });
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', `${tmp}/pearl-qr-${stamp}.png`, '-t', '2', '-r', '15', '-pix_fmt', 'yuv420p', `${tmp}/pearl-qr-${stamp}.y4m`]);
+  const b2 = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${tmp}/pearl-qr-${stamp}.y4m`] });
+  const c2 = await b2.newContext({ ...devices['Pixel 7'], permissions: ['camera'] }); await c2.addInitScript(() => { delete window.BarcodeDetector; });
+  const q2 = await c2.newPage();
+  await q2.goto('http://localhost:3000/setup'); await q2.getByLabel('Device email').fill(email); await q2.getByLabel('Password').fill(password);
+  await q2.getByRole('button', { name: 'Sign in device' }).click(); await q2.getByRole('button', { name: /E2ES Laser/ }).click();
+  await q2.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await q2.getByRole('link', { name: 'Scan' }).click();
+  check('label QR (with ct + size) read by the camera opens the piece', await q2.waitForURL(new RegExp(`/piece\\?q=${BC}$`), { timeout: 15000 }).then(() => true, () => false), q2.url());
+  await b2.close(); fs.rmSync(`${tmp}/pearl-qr-${stamp}.y4m`, { force: true });
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/scan-fail.png' }).catch(() => {}); }
 finally {

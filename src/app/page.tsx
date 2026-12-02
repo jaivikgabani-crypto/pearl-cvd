@@ -35,7 +35,7 @@ export default function MachineBoard() {
         {cached && <span className="text-xs text-slate-500">Saved copy (offline)</span>}
       </div>
       <div className="mb-3 flex gap-2" role="tablist">
-        {([['board', 'Board'], ['growing', `Growing batches (${floor.machines.filter((m) => m.batch && m.state === 'operational').length} running · ${floor.machines.filter((m) => m.batch && m.state !== 'operational').length} between cycles)`]] as const).map(([k, l]) => (
+        {([['board', 'Board'], ['growing', `Growing batches (${floor.machines.filter((m) => m.batch && m.state === 'operational').length})`]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`h-11 rounded-xl px-4 font-semibold ${view === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{l}</button>))}
       </div>
       {view === 'growing' && <GrowingBatches machines={floor.machines} now={now} />}

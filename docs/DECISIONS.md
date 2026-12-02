@@ -126,3 +126,16 @@
 - Machines → "Growing batches" tab: every machine's batch (running first, then between cycles) with run no, cycle, start, running hrs (hh:mm), pcs, last reading and a Result link — from the board data, works offline.
 - Machine page → "Batch history": that machine's batches newest first (also Kodllin history) with dates, pcs, cycles, hours, average growth rate, last chocolate + end reason; each opens the Result sheet (machine_history, migration 0027).
 - Fixed: batches mirrored from Kodllin can have no cell list → treated as empty (the new list crashed on them).
+
+## 02-12-2026 · Simpler screens (owner: the sheets were only to explain how runs are handled today; the UI must be easy, not cluttered)
+- Result: one run at a time (tabs Main run / Re growth n) with 4 key numbers (growth rate, growth mm, run time, weight) and a short summary; moly/seed/recipe/microscope/leak rate under "More details"; the full paper-style table only when printing; final-height drawing kept; plotting photo preview.
+- Laser register: one simple card per job (process, lot, → laser by…, ← back to… with time, "at laser" / "2 of 3 back").
+- Growing batches: one line per machine ("Growing now" / "Between cycles"), search box, plotting photo thumbnail (tap = full screen).
+- Load batch: deposition, diagonal, seed make, treatment time under "More details (optional)". Start cycle: start time, photo, one-line pieces summary; run no / microscope / remark under "More details". End cycle: post leak rate under "More details".
+- Search boxes: short placeholders ("Search", "Scan or search"). Typed carat search removed → Stock carat from–to filter (stock_search_filtered, migration 0030) next to status and size.
+- Machine page and Result show the cycle's plotting photo (plot_photos, migration 0029).
+- Purchase button renamed "+ Add seeds / moly" (Stock).
+
+## 02-12-2026 · Label 50 × 30 mm with QR (owner)
+- Label: QR (18 mm, ECC M) holding PEARL|barcode|piece no|ct|L×W×H mm — phones and 2D guns read it instantly — plus the short code, carats and size in text, plus the Code 128 barcode (exact 3-dot bars, quiet zones) for 1D guns. Print page 50 × 30 mm (label drawn 29 mm high).
+- Any scan (camera, gun into any box) of the QR is turned into the barcode (normalizeScan), so it opens / adds the same piece.

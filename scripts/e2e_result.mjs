@@ -26,11 +26,12 @@ try {
   await page.getByRole('button', { name: /E2ER Op/ }).click(); await page.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444');
   await page.getByRole('link', { name: 'Machines' }).waitFor(); await page.waitForTimeout(1000);
   await page.goto(`http://localhost:3000/result?q=${encodeURIComponent(b.batch_no)}`);
-  await page.getByRole('heading', { name: `Result data · ${b.batch_no}` }).waitFor({ timeout: 20000 });
-  const heads = await page.locator('thead th').allTextContents();
-  check(`one column per run (${b.batch_no}: ${b.n} completed)`, heads.some((h) => h.includes('Main run')) && heads.some((h) => h.includes('Re growth 1')), heads.join(' | '));
-  const grRow = await page.locator('tbody tr').filter({ hasText: 'Growth rate' }).textContent();
-  check('growth rate of the main run shown as stored', grRow.includes(Number(b.gr).toFixed(2)), grRow);
+  await page.getByRole('heading', { name: b.batch_no, exact: true }).waitFor({ timeout: 20000 });
+  const tabs = await page.getByRole('tab').allTextContents();
+  check(`one tab per run (${b.batch_no}: ${b.n} completed)`, tabs.includes('Main run') && tabs.includes('Re growth 1'), tabs.join(' | '));
+  await page.getByRole('tab', { name: 'Main run' }).click();
+  const gr = await page.locator('main').textContent();
+  check('growth rate of the main run shown as stored', gr.includes(`Growth rate${Number(b.gr).toFixed(2)}`), gr.slice(0, 200));
   check('final-height drawing shown', (await page.getByLabel('Final heights').locator('div').count()) > 5);
   await page.screenshot({ path: 'scripts/.shots/result-desk.png', fullPage: true });
   await page.setViewportSize({ width: 412, height: 900 }); await page.screenshot({ path: 'scripts/.shots/result-phone.png', fullPage: true });

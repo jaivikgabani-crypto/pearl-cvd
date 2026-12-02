@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
+import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -19,7 +20,7 @@ const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
   const { online, can } = useSession(); const router = useRouter();
-  const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState('');
+  const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState(''); const [wmin, setWmin] = useState(''); const [wmax, setWmax] = useState('');
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
@@ -32,11 +33,12 @@ export default function Stock() {
       const { data } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, total_value, party:parties(name)').order('created_at', { ascending: false }).limit(100);
       setPurchases((data ?? []) as unknown as typeof purchases); return;
     }
-    const { data } = await supabase().rpc('stock_search', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null, p_limit: PAGE, p_offset: page * PAGE });
+    const { data } = await supabase().rpc('stock_search_filtered', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null,
+      p_wmin: wmin !== '' && !Number.isNaN(Number(wmin)) ? Number(wmin) : null, p_wmax: wmax !== '' && !Number.isNaN(Number(wmax)) ? Number(wmax) : null, p_limit: PAGE, p_offset: page * PAGE });
     const d = data as { total: number; rows: Row[] } | null; setRows(d?.rows ?? []); setTotal(d?.total ?? 0);
-  }, [tab, q, status, band, page, online]);
+  }, [tab, q, status, band, wmin, wmax, page, online]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
-  useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band]);
+  useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, wmin, wmax]);
 
   if (!online) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);
@@ -45,7 +47,7 @@ export default function Stock() {
     <main className="mx-auto max-w-5xl p-4">
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-xl font-bold">Stock</h1>
-        {canBuy && <Link href="/purchase" className="flex h-12 items-center rounded-xl bg-slate-900 px-4 font-semibold text-white">New purchase</Link>}
+        {canBuy && <Link href="/purchase" className="flex h-12 items-center rounded-xl bg-slate-900 px-4 font-semibold text-white">+ Add seeds / moly</Link>}
       </div>
       {sum && <div className="mb-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         {(['seeds', 'blocks', 'chocolates', 'molies'] as const).map((k) => (
@@ -72,13 +74,17 @@ export default function Stock() {
         </ul>
       ) : (<>
         <div className="mb-3 flex flex-wrap gap-2">
-          <input className={`${input} min-w-0 flex-1`} placeholder="Search code (S3684), number, barcode or carat (6.94)" value={q} onChange={(e) => setQ(e.target.value)} />
-          <select className={input} value={status} onChange={(e) => setStatus(e.target.value)}>{STATUSES[tab].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>
-          {(tab === 'seed' || tab === 'block') && <select className={input} value={band} onChange={(e) => setBand(e.target.value)}><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}
+          <input className={`${input} min-w-0 flex-1`} placeholder="Search" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
+          <select className={input} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>
+          {(tab === 'seed' || tab === 'block') && <select className={input} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>}
+          {tab !== 'moly' && <span className="flex items-center gap-1" role="group" aria-label="Carat">
+            <input className={`${input} w-24`} inputMode="decimal" placeholder="ct from" aria-label="Carat from" value={wmin} onChange={(e) => setWmin(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} />
+            <span className="text-slate-400">–</span>
+            <input className={`${input} w-24`} inputMode="decimal" placeholder="to" aria-label="Carat to" value={wmax} onChange={(e) => setWmax(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} /></span>}
         </div>
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
           <span>{total} found{selList.length ? ` · ${selList.length} selected` : ''}</span>
-          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) })), router)}
+          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">

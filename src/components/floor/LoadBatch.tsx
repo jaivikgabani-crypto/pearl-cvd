@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
 import { act, autoArrange, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
-import { fromShortCode, shortCode, weightMatch } from '@/lib/shortcode';
+import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -83,10 +83,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
         </label>
         <Num label="Seed size" value={seedSize} onChange={(v) => { setSeedSize(v); setCells([]); }} />
         <Num label="Holder size" value={holderSize} onChange={(v) => { setHolderSize(v); setCells([]); }} />
-        <Num label="Deposition area" unit="%" value={dep} onChange={setDep} />
-        <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
-        <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
-        <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
+        <details className="col-span-2">
+          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (optional)</summary>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <Num label="Deposition area" unit="%" value={dep} onChange={setDep} />
+            <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
+            <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
+            <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
+          </div>
+        </details>
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -95,7 +100,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
           {pickedMolies.map((x) => <button key={x.id} onClick={() => { setMolyIds((ids) => ids.filter((i) => i !== x.id)); setStackEdited(null); }}
             className="rounded-full bg-violet-100 px-3 py-2 text-sm text-violet-900">{x.moly_no} ×</button>)}
         </div>
-        <input className={input} placeholder="Search moly no (e.g. G/64)" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
+        <input className={input} placeholder="Search moly" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
         {molyQ && <ul className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200">
           {floor.molies.filter((x) => !molyIds.includes(x.id) && x.moly_no.toLowerCase().includes(molyQ.toLowerCase())).slice(0, 20).map((x) => (
             <li key={x.id}><button className="min-h-12 w-full px-3 text-left" onClick={() => { setMolyIds((ids) => [...ids, x.id]); setMolyQ(''); setStackEdited(null); }}>{x.moly_no}</button></li>))}
@@ -185,16 +190,16 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax 
     const code = fromShortCode(q);
     const lo = hMin === '' ? -Infinity : Number(hMin), hi = hMax === '' ? Infinity : Number(hMax);
     const inH = (r: PieceRow) => hMin === '' && hMax === '' ? true : r[6] != null && Number(r[6]) >= lo && Number(r[6]) <= hi;
-    const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code || weightMatch(q, r[3]));
+    const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code);
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
   }, [pieces, ql, q, used, hMin, hMax]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3><button onClick={onClose} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
-        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Code (S3684 / B3462), number, barcode or carat (6.94)" value={q} onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const code = fromShortCode(q);
-            const hit = results.find(([, r]) => r[2] === q.trim() || r[2] === code || r[1] === q.trim()) ?? (results.length === 1 ? results[0] : undefined);
+        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Scan or search" aria-label="Search pieces" value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq); const code = fromShortCode(qq);
+            const hit = results.find(([, r]) => r[2] === qq || r[2] === code || r[1] === qq) ?? (results.length === 1 ? results[0] : undefined);
             if (hit) onPick(hit[0], hit[1]); }} />
         {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
         <ul className="mt-2 flex-1 divide-y divide-slate-100 overflow-y-auto">

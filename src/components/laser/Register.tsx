@@ -22,28 +22,18 @@ export default function Register() {
       {!rows && !err && <p className="text-slate-500">Loading…</p>}
       {rows && rows.length === 0 && <p className="text-slate-500">Nothing issued in this period.</p>}
       {rows && rows.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-          <table className="min-w-full text-sm">
-            <thead className="bg-slate-100 text-left text-xs text-slate-600"><tr>
-              <th className="px-2 py-2">Date &amp; time</th><th className="px-2">Lot no &amp; total pcs</th><th className="px-2">Process</th>
-              <th className="px-2">Laser (takes)</th><th className="px-2">Lab (hands over)</th><th className="px-2">Laser (returns)</th><th className="px-2">Lab (receives)</th></tr></thead>
-            <tbody className="divide-y divide-slate-200 align-top">{rows.map((j) => {
-              const lots: any[] = j.lots ?? []; const back = lots.filter((l) => l.status === 'received').length;
-              return (
-                <tr key={j.id}>
-                  <td className="whitespace-nowrap px-2 py-2">{dt(j.issued_at)}<span className="block text-xs text-slate-400">{j.job_no}</span></td>
-                  <td className="px-2 py-2">{lots.map((l, i) => <div key={i} className="whitespace-nowrap"><b>{l.lot ?? l.piece_no}</b>{l.lot_pcs ? ` (${l.lot_pcs} pcs)` : ''}{l.lot ? <span className="text-xs text-slate-400"> {l.piece_no}</span> : ''}</div>)}
-                    <span className="text-xs text-slate-500">{j.pcs} {j.pcs === 1 ? 'piece' : 'pieces'}</span></td>
-                  <td className="px-2 py-2">{(j.processes ?? [j.operation === 'pkt' ? 'Separate' : 'Facing']).join(', ')}</td>
-                  <td className="whitespace-nowrap px-2 py-2">{j.laser_in ?? j.to}{j.outside ? <span className="block text-xs text-slate-400">outside</span> : ''}</td>
-                  <td className="whitespace-nowrap px-2 py-2">{j.lab_out}</td>
-                  <td className="whitespace-nowrap px-2 py-2">{lots.filter((l) => l.status === 'received').map((l, i) => <div key={i}>{l.laser_out ?? (j.outside ? j.to : '—')}</div>)}</td>
-                  <td className="whitespace-nowrap px-2 py-2">{lots.filter((l) => l.status === 'received').map((l, i) => <div key={i}>{l.lab_in ?? '—'} <span className="text-xs text-slate-500">{dt(l.received_at)}</span></div>)}
-                    {back < lots.length && <span className={`text-xs font-semibold ${j.status === 'cancelled' ? 'text-slate-500' : 'text-amber-700'}`}>{j.status === 'cancelled' ? 'cancelled' : `${back} of ${lots.length} back`}</span>}</td>
-                </tr>);
-            })}</tbody>
-          </table>
-        </div>)}
+        <ul className="space-y-2">{rows.map((j) => {
+          const lots: any[] = j.lots ?? []; const back = lots.filter((l) => l.status === 'received'); const open = lots.length - back.length;
+          const proc = (j.processes ?? [j.operation === 'pkt' ? 'Separate' : 'Facing']).join(', ');
+          return (
+            <li key={j.id} className="rounded-2xl bg-white p-3 text-sm shadow-sm">
+              <div className="flex items-baseline justify-between gap-2"><b>{proc}</b><span className="text-xs text-slate-500">{dt(j.issued_at)} · {j.job_no}</span></div>
+              <div className="mt-0.5 font-semibold">{lots.map((l) => (l.lot ? `${l.lot}${l.lot_pcs ? ` (${l.lot_pcs} pcs)` : ''}` : l.piece_no)).join(', ')}</div>
+              <div className="mt-1 text-slate-600">→ Laser: <b>{j.laser_in ?? j.to}</b>{j.lab_out ? ` · given by ${j.lab_out}` : ''}{j.outside ? ' (outside)' : ''}</div>
+              {back.length > 0 && <div className="text-slate-600">← Back: <b>{back[back.length - 1].lab_in ?? '—'}</b>{back[back.length - 1].laser_out ? ` · from ${back[back.length - 1].laser_out}` : ''} · {dt(back[back.length - 1].received_at)}</div>}
+              {open > 0 && <div className={`mt-1 text-xs font-semibold ${j.status === 'cancelled' ? 'text-slate-500' : 'text-amber-700'}`}>{j.status === 'cancelled' ? 'Cancelled' : back.length ? `${back.length} of ${lots.length} back` : 'At laser'}</div>}
+            </li>);
+        })}</ul>)}
     </div>
   );
 }

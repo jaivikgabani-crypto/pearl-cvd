@@ -75,9 +75,10 @@ try {
   const spots = [['4', '4'], ['4', '5'], ['5', '4']];
   for (let i = 0; i < 3; i++) {
     await page.getByRole('gridcell', { name: `Empty r${spots[i][0]} c${spots[i][1]}` }).click();
-    await page.getByPlaceholder(/Code \(S3684/).fill(seeds[i].seed_no);
+    await page.getByRole('textbox', { name: 'Search pieces' }).fill(seeds[i].seed_no);
     await page.getByRole('button', { name: new RegExp(seeds[i].seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   }
+  await page.getByText('More details (optional)').click();
   await page.getByRole('textbox', { name: /^Seed make/ }).fill('MSV'); await page.getByRole('textbox', { name: /^Treatment time/ }).fill('11:04');
   await shot(page, '1-grid');
   await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click(); await pinIfAsked();
@@ -93,7 +94,8 @@ try {
   await page.getByText(/min after start: reason/).waitFor();
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
   await page.getByAltText('Plotting / layout photo').waitFor();
-  check('start: Initial Hg / SW / Total pcs worked out from the cells', /Initial Hg[\d.]+ mm/.test(await page.getByLabel('Main sheet').textContent()) && /Total pcs3/.test(await page.getByLabel('Main sheet').textContent()));
+  check('start: pcs, average height and weight worked out from the cells', /3 pcs · avg height [\d.]+ mm · [\d.]+ ct/.test(await page.getByLabel('Pieces summary').textContent()));
+  await page.getByText(/^More details \(run no/).click();
   await page.getByLabel('Microscope checked by').selectOption({ label: 'E2E2 Operator' });
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
@@ -123,6 +125,7 @@ try {
   const finals = starts.map((s, i) => (s + [1.5, 1.7, 1.6][i]).toFixed(2));
   for (let i = 0; i < 3; i++) await ends[i].fill(finals[i]);
   await page.getByRole('textbox', { name: /^Weight/ }).fill('31.25'); await page.getByRole('textbox', { name: /^Height/ }).fill('2.6');
+  await page.getByText('More details (post leak rate)').click();
   await page.getByRole('textbox', { name: /^Post leak rate/ }).fill('3.1');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
   await page.getByAltText('Result photo').waitFor();
@@ -182,7 +185,7 @@ try {
   await page.getByRole('button', { name: /Start cycle 2/ }).click();
   await page.getByRole('button', { name: 'Cell 2', exact: true }).click(); await page.getByRole('dialog', { name: 'Hold piece' }).getByRole('button', { name: 'Defect' }).click();
   await page.getByRole('button', { name: /^Free r/ }).first().click();
-  await page.getByPlaceholder(/Code \(S3684/).fill(extraSeed.seed_no);
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill(extraSeed.seed_no);
   await page.getByRole('button', { name: new RegExp(extraSeed.seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   check('re-growth screen: Hold 1 · Add 1 · Run pcs 3', /Hold 1 · Add 1 · Run pcs 3/.test(await page.locator('section').filter({ hasText: 'Pieces this run' }).textContent()));
   await shot(page, '5-regrowth-hold-add');
@@ -196,6 +199,8 @@ try {
       (select count(*) from sync_inbox where device_id = '${devId}' and status <> 'applied') conflicts
     from batches b join machines m on m.id = b.machine_id where m.code = 'TST01'`))[0];
   check('server: cell 2 held (Defect), new seed added at cycle 2, run pcs 3, no conflicts', ha.held === 'Defect' && Number(ha.added) === 1 && Number(ha.run_pcs) === 3 && Number(ha.conflicts) === 0, JSON.stringify(ha));
+  await page.goto('http://localhost:3000/machine?code=TST01');
+  check('machine page shows the plotting photo of the running cycle (tap to open)', await page.getByRole('button', { name: 'Open Plotting photo TST01' }).waitFor({ timeout: 20000 }).then(() => true, () => false));
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/p2-fail.png', fullPage: true }).catch(() => {}); }
 finally {

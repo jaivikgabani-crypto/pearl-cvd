@@ -30,7 +30,7 @@ try {
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await page.getByRole('button', { name: /E2E3 Supervisor/ }).click(); await pin('1357');
   await page.getByRole('link', { name: 'Stock' }).click();
-  await page.getByRole('link', { name: 'New purchase' }).click();
+  await page.getByRole('link', { name: '+ Add seeds / moly' }).click();
 
   // paste two seeds from Excel
   await page.getByText('Paste from Excel').click();
@@ -52,12 +52,12 @@ try {
   await page.getByRole('button', { name: /Print 2 labels/ }).click();
   await page.locator('.label').first().waitFor();
   const bars = await page.locator('.label svg rect').count();
-  check('label sheet shows 2 labels with Code128 barcodes + short code', (await page.locator('.label').count()) === 2 && bars > 20 && /^S\d+/.test(await page.locator('.label').first().textContent()), `rects=${bars}`);
+  check('label sheet shows 2 labels with Code128 barcodes + short code', (await page.locator('.label').count()) === 2 && bars > 20 && /^S\d+/.test((await page.locator('.label').first().textContent()).trim()) && (await page.locator('.label [aria-label^="QR PEARL|"]').count()) === 2, `rects=${bars}`);
   await page.screenshot({ path: 'scripts/.shots/p3-2-labels.png' });
 
   await page.getByRole('link', { name: 'Scan' }).click();
   const code = `S${Number(barcode.slice(1))}`;
-  await page.getByPlaceholder(/barcode or number/).fill(code.toLowerCase()); await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('textbox', { name: 'Code' }).fill(code.toLowerCase()); await page.getByRole('button', { name: 'Open' }).click();
   await page.getByRole('heading', { name: code }).waitFor();
   check('short code (typed lower-case) opens the seed; long number shown too', await page.getByText(seedNo, { exact: true }).isVisible(), code);
   await page.getByText(/^Purchased/).first().waitFor(); check('scan/lookup by barcode opens the seed with purchase + history', await page.getByText(exp).isVisible());
@@ -70,15 +70,21 @@ try {
   await page.screenshot({ path: 'scripts/.shots/p3-3-piece.png', fullPage: true });
 
   await page.getByRole('link', { name: 'Stock' }).click();
-  await page.getByPlaceholder(/Search code/).fill(code);
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill(code);
   await page.getByText('1 found').waitFor({ timeout: 10000 });
+  // carat filter instead of typing the weight (owner 02-12-2026)
+  await page.getByRole('textbox', { name: 'Search', exact: true }).fill('');
+  await page.getByLabel('Status', { exact: true }).selectOption('all'); await page.getByLabel('Carat from').fill('1.32'); await page.getByLabel('Carat to').fill('1.34');
+  await page.waitForTimeout(1200);
+  const carat = await page.locator('main ul').last().textContent();
+  check('stock carat filter 1.32–1.34 finds the new 1.33 ct seed', carat.includes(seedNo ?? '#none#'), carat.slice(0, 160));
   check('stock search finds the new seed', true);
 
   // operator: no purchase button, no scrap
   await page.getByRole('button', { name: /Switch/ }).click();
   await page.getByRole('button', { name: /E2E3 Operator/ }).click(); await pin('8642');
   await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/available/).first().waitFor();
-  check('operator sees no "New purchase"', !(await page.getByRole('link', { name: 'New purchase' }).isVisible()));
+  check('operator sees no "New purchase"', !(await page.getByRole('link', { name: '+ Add seeds / moly' }).isVisible()));
   await page.goto(`http://localhost:3000/piece?q=${barcode}`); await page.getByRole('heading', { name: code }).waitFor();
   check('operator cannot scrap', !(await page.getByPlaceholder('Scrap reason').isVisible()));
   await browser.close();

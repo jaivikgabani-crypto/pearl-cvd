@@ -7,7 +7,7 @@ import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import { fromShortCode, shortCode, weightMatch } from '@/lib/shortcode';
+import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -23,15 +23,15 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
-    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : !c[7]) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t || weightMatch(q, c[3])))
+    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : !c[7]) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t))
       .slice(0, 15).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
-    const blk = (pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || weightMatch(q, b[3])))
+    const blk = (pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code))
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] }));
     return [...choc, ...blk];
   }, [q, op, laser.chocolates, pieces, picked, issuedIds]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
-    const v = raw.trim(), code = fromShortCode(v), up = v.toUpperCase();
+    const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
     const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : !x[7]) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
     if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] };
     const b = (pieces?.blocks ?? []).find((x) => x[2] === v || x[2] === code || x[1] === v);
@@ -68,7 +68,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
       </div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex gap-2">
-          <input className={input} placeholder="Scan or type code (C527 / B3462), number, barcode or carat (6.94)" value={q} autoFocus
+          <input className={input} placeholder="Scan or search" aria-label="Search pieces" value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>

@@ -92,7 +92,7 @@ export default function Purchase() {
       <p className="text-sm text-slate-600">{result.items.length} item(s) numbered.</p>
       <ul className="max-h-[50dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
         {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode('seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
-      {kind === 'seed' && <button onClick={() => openLabels(result.items.map((i) => ({ no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode('seed', i.barcode) })), router)}
+      {kind === 'seed' && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode('seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
       <button onClick={() => { setResult(null); setRows([blank]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
     </main>);
@@ -142,7 +142,7 @@ export default function Purchase() {
       </section>}
 
       {kind === 'moly' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
-        <input className={input} placeholder="Search moly type (e.g. F/80)" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
+        <input className={input} placeholder="Search moly type" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
         <select className={input} size={6} value={molyType} onChange={(e) => setMolyType(e.target.value)} aria-label="Moly type">
           {masters.molyTypes.filter((m) => m.code.toLowerCase().includes(molyQ.toLowerCase())).map((m) => <option key={m.id} value={m.id}>{m.code}</option>)}</select>
         <label className="block text-sm font-medium">Quantity<input className={`${input} mt-1`} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></label>

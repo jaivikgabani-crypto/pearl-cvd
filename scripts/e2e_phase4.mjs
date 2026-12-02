@@ -65,7 +65,7 @@ try {
   await ctx.setOffline(true);
   await page.getByRole('button', { name: 'Issue' }).click();
   await page.getByRole('button', { name: /Laser cutting \/ PKT/ }).click();
-  await page.getByPlaceholder(/Scan or type code/).fill('c99001');
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill('c99001');
   await page.getByRole('button', { name: /CH_99001/ }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await issueSign();
@@ -105,7 +105,7 @@ try {
   // 4. PKT on B1 → seed removal: seed back to available seeds
   await page.getByRole('button', { name: 'Issue' }).click();
   await page.getByRole('button', { name: /Laser cutting \/ PKT/ }).click();
-  await page.getByPlaceholder(/Scan or type code/).fill(`${BATCH}/B1`);
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill(`${BATCH}/B1`);
   await page.getByRole('button', { name: new RegExp(`${BATCH.replace('/', '\\/')}\\/B1`) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await issueSign();
@@ -127,7 +127,7 @@ try {
   // 5. PKT on B1 again → only plate possible → B1/1
   await page.getByRole('button', { name: 'Issue' }).click();
   await page.getByRole('button', { name: /Laser cutting \/ PKT/ }).click();
-  await page.getByPlaceholder(/Scan or type code/).fill(`${BATCH}/B1`);
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill(`${BATCH}/B1`);
   await page.getByRole('button', { name: new RegExp(`${BATCH.replace('/', '\\/')}\\/B1`) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await issueSign();
@@ -145,7 +145,7 @@ try {
   // 5b. PKT on B1 again → Many slices (3) → B1/2, B1/3, B1/4
   await page.getByRole('button', { name: 'Issue' }).click();
   await page.getByRole('button', { name: /Laser cutting \/ PKT/ }).click();
-  await page.getByPlaceholder(/Scan or type code/).fill(`${BATCH}/B1`);
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill(`${BATCH}/B1`);
   await page.getByRole('button', { name: new RegExp(`${BATCH.replace('/', '\\/')}\\/B1(?!\\/)`) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await issueSign();
@@ -167,7 +167,7 @@ try {
 
   // 6. facing: weight growth refused on screen
   await page.getByRole('button', { name: 'Issue' }).click();
-  await page.getByPlaceholder(/Scan or type code/).fill('E2E4/P00002/B1');
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill('E2E4/P00002/B1');
   await page.getByRole('button', { name: /E2E4\/P00002\/B1/ }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2E4 Laser' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await issueSign();
@@ -196,8 +196,8 @@ try {
   check('loss report lists pkt chocolate loss', /pkt.*chocolate/i.test(rep ?? ''), (rep ?? '').slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/p4-2-loss.png', fullPage: true });
   await page.getByRole('button', { name: 'Register', exact: true }).click();
-  await page.locator('tbody tr').first().waitFor({ timeout: 15000 });
-  const reg = await page.locator('tbody').textContent();
+  await page.getByText(/→ Laser:/).first().waitFor({ timeout: 15000 });
+  const reg = await page.locator('main ul').last().textContent();
   check('register: lot, process and the signatures both ways', /TST02\/P99001|CH_99001/.test(reg) && /Separate/.test(reg) && /E2E4 Laser/.test(reg), reg.slice(0, 200));
   await page.screenshot({ path: 'scripts/.shots/p4-3-register.png', fullPage: true });
   const sig = (await sql(`select count(*) filter (where i.returned_by is not null and i.received_by is not null) n, count(*) filter (where i.status = 'received') r,

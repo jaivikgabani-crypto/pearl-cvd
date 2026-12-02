@@ -82,9 +82,9 @@ begin
   else failed := failed || ('T9 ' || left(r::text, 200)); end if;
   reset role;
 
-  -- carat search: "x.yz" finds the pieces of that weight
-  if (select bool_and(abs((x->>'weight')::numeric - (select weight from blocks where site_id = masma and status = 'available' and weight is not null order by block_no limit 1)) < 0.01)
-      from jsonb_array_elements(stock_search_core('block', to_char((select weight from blocks where site_id = masma and status = 'available' and weight is not null order by block_no limit 1), 'FM9999990.00'), 'available', null, 50, 0)->'rows') x)
-  then passed := passed + 1; else failed := failed || 'carat search'::text; end if;
+  -- carat filter: from–to range returns only pieces in the range
+  if (select coalesce(bool_and((x->>'weight')::numeric between 5 and 6), true) and count(*) > 0
+      from jsonb_array_elements(stock_search_filtered_core('block', '', 'all', null, 5, 6, 200, 0)->'rows') x)
+  then passed := passed + 1; else failed := failed || 'carat filter'::text; end if;
   raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');
 end $$;

@@ -16,11 +16,13 @@
   "dependencies": {
     "@supabase/ssr": "^0.7.0",
     "@supabase/supabase-js": "^2.57.4",
+    "@types/qrcode": "^1.5.5",
     "barcode-detector": "^3.2.5",
     "bcryptjs": "^3.0.2",
     "dexie": "^4.2.0",
     "jsbarcode": "^3.11.6",
     "next": "^15.5.29",
+    "qrcode": "^1.5.4",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
