@@ -101,3 +101,11 @@
 - Book columns: Date & time · Lot no & total pcs · Process · Laser (takes) · Lab (hands over) · Laser (returns) · Lab (receives, date & time, part of a lot possible).
 - Issue now takes the process(es) as chips: Separate, Side DLC, Facing, Final (several allowed; "Fusing" written in the book = Facing), and TWO PINs: the laser operator taking it + the lab person handing over (outside party: lab PIN only). Receive takes TWO PINs: the laser person returning + the lab person receiving.
 - Laser → Register tab shows the book from these signatures (lot = run no + pcs of the chocolate, or the block no), with "2 of 3 back" for part returns; printable. Migration 0024 (wrappers; laser_jobs.processes/taken_by, laser_job_inputs.returned_by/received_by).
+
+## 02-12-2026 · Owner answers + floor rules
+- R. No on the running sheet = run no → shown on the reading screen (from the cycle).
+- (F) / (L) on the layout drawing = Front / Lower, for exact placement on the moly → marked on the batch grid, the re-growth grid and the result drawing (L above, F below, like the paper).
+- Hold pcs / Add pcs: before a re-growth, tap a piece to hold it (Defect / Not suited — out of this and later runs), tap a free spot to add a seed/block (next cell number). Result sheet shows Hold / Add per run. Migration 0025 (batch_cells.held_at_cycle, hold_reason, added_at_cycle; snapshot hides held cells).
+- While running only the sheet values + H2 can be entered (gas recipe is set in the machine): running readings show Temp, Power, RP, Chamber/Plenum Set+Act., H2; pre-process keeps mTorr, moly temp/H, pcs, size. Server trigger drops CH4/O2/N2/Ar/pcs/size on running readings.
+- PC / desktop (mouse as main input): barcode gun, no camera button; Enter in a scan box adds/opens the exact code. Phones/tablets keep the camera.
+- Fixed: right after an entry synced, an older board snapshot could hide it for a moment (a second checklist was started → rejected steps). Entries sent after a snapshot was requested are now kept on top of it (floor and laser).

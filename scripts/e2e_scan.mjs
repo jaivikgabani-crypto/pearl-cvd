@@ -64,6 +64,23 @@ try {
   await page.getByRole('button', { name: /^Done \(1\)/ }).click();
   check('issue: list shows 1 pc after scanning', await page.getByText(/^1 pcs · 6\.940 ct/).isVisible());
 
+  // 2b. PC / desktop: no camera — the barcode gun types the code + Enter (owner 02-12-2026)
+  const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const dp = await desk.newPage();
+  await dp.goto('http://localhost:3000/setup');
+  await dp.getByLabel('Device email').fill(email); await dp.getByLabel('Password').fill(password);
+  await dp.getByRole('button', { name: 'Sign in device' }).click();
+  await dp.getByRole('button', { name: /E2ES Laser/ }).click(); for (const k of '4444') await dp.getByRole('button', { name: k, exact: true }).click();
+  await dp.getByRole('link', { name: 'Laser' }).click(); await dp.getByText(/^Pending \(/).waitFor(); await dp.waitForTimeout(2500);
+  await dp.getByRole('button', { name: 'Issue' }).click();
+  await dp.waitForTimeout(500);
+  check('desktop: no camera button on Issue', !(await dp.getByRole('button', { name: 'Scan with camera' }).isVisible()));
+  await dp.keyboard.type(BC); await dp.keyboard.press('Enter');
+  check('desktop: barcode gun (code + Enter) adds the piece', await dp.getByText(/^1 pcs · 6\.940 ct/).waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await dp.getByRole('link', { name: 'Scan' }).click();
+  check('desktop: scan page asks for the barcode gun, no camera', await dp.getByText(/barcode gun/).waitFor({ timeout: 10000 }).then(() => true, () => false) && (await dp.locator('video').count()) === 0);
+  await desk.close();
+
   // 3. label: only code + weight + barcode + digits, nothing cut off inside 50×25 mm
   await page.evaluate(() => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', code: 'S3678', line2: '3.11 ct' }])));
   await page.goto('http://localhost:3000/labels'); const lab = page.locator('.label').first(); await lab.waitFor();

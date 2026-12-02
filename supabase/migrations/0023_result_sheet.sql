@@ -35,6 +35,8 @@ begin
         'avg_growth_hg', c.net_height, 'run_hours', c.run_hours, 'growth_rate', c.avg_growth_rate, 'max_rate', c.max_growth_rate, 'min_rate', c.min_growth_rate, 'mkb', c.mkb_pct,
         'run_pcs', (select count(*) from cycle_cell_heights where cycle_id = c.id and final_height is not null),
         'post_leak_rate', c.post_leak_rate,
+        'hold_pcs', (select count(*) from batch_cells where batch_id = b.id and held_at_cycle = c.cycle_no),
+        'add_pcs', (select count(*) from batch_cells where batch_id = b.id and added_at_cycle = c.cycle_no and c.cycle_no > 1),
         'heights', coalesce((select jsonb_object_agg(h.cell_id, jsonb_build_array(h.start_height, h.final_height)) from cycle_cell_heights h where h.cycle_id = c.id), '{}'::jsonb)
       ) order by c.cycle_no) from cycles c where c.batch_id = b.id and c.deleted_at is null), '[]'::jsonb));
 end $$;

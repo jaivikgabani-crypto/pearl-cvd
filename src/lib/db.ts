@@ -11,6 +11,7 @@ export interface OutboxItem {
   error?: string | null;
   attempts: number;
   created_at: number;
+  sent_at?: number;             // when the server accepted it (device clock)
 }
 export interface KV { key: string; value: unknown }
 export interface PhotoItem { id: string; blob: Blob; path: string; status: 'pending' | 'uploaded'; created_at: number; taken_at: string }

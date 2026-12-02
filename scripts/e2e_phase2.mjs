@@ -12,7 +12,7 @@ const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_RO
 const stamp = Date.now(); const email = `e2e2-${stamp}@test.pearl.local`; const password = `T${stamp}x!`;
 const results = []; const check = (name, ok, extra = '') => { results.push(ok); console.log(ok ? 'PASS' : 'FAIL', name, extra); };
 const shot = (page, n) => page.screenshot({ path: `scripts/.shots/p2-${n}.png` });
-let userId, seqBefore, seeds, devId;
+let page, extraSeed, userId, seqBefore, seeds, devId;
 const t0 = new Date().toISOString();
 
 // a small valid JPEG for the camera input
@@ -21,7 +21,8 @@ fs.writeFileSync('scripts/.shots/test.jpg', jpeg);
 
 try {
   seqBefore = await sql(`select kind, last_value from number_sequences where kind in ('batch_no','chocolate_no','barcode_chocolate')`);
-  seeds = await sql(`select id, seed_no, weight, width from seeds where status='available' and site_id=(select id from sites where code='MASMA') and width is not null and weight is not null order by seed_no desc limit 3`);
+  seeds = await sql(`select id, seed_no, weight, width from seeds where status='available' and site_id=(select id from sites where code='MASMA') and width is not null and weight is not null order by seed_no desc limit 4`);
+  extraSeed = seeds.pop();   // added at the re-growth (Add pcs)
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
   const r = await sql(`insert into machines(code, site_id, area_id, capacity_kw, sort_order) select 'TST01', id, (select id from areas where name='1st Floor'), 12, 999 from sites where code='MASMA';
     insert into devices(auth_user_id, site_id, label) select '${userId}', id, 'E2E2 phone' from sites where code='MASMA' returning id`);
@@ -30,7 +31,7 @@ try {
 
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
-  const page = await ctx.newPage();
+  page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   // reading tiles + number pad (owner UI 01-12-2026)
   // "Next" opens the following value's pad by itself, so type into an open pad if it is already the right one
@@ -170,8 +171,37 @@ try {
   const { data: files } = await admin.storage.from('photos').list(`MASMA/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`, { limit: 1000 });
   const photoPaths = (await sql(`select storage_path from photos p join cycles c on c.id = p.entity_id join machines m on m.id = c.machine_id where m.code='TST01'`)).map((r) => r.storage_path);
   check('photos are in storage', photoPaths.every((p) => files?.some((f) => p.endsWith(f.name))), photoPaths.join(','));
+
+  // 6. re-growth (cycle 2): checklist again, then hold cell 2 (Defect) and add a seed in a free spot → Run pcs 3
+  await page.getByRole('button', { name: /Cleaning checklist/ }).click();
+  for (let i = 1; i <= 8; i++) {
+    await page.locator('ol li button').filter({ hasText: /./ }).nth(i - 1).click();
+    await page.getByRole('button', { name: 'Done · sign with PIN' }).click();
+    await page.getByRole('button', { name: /\(me\)/ }).click(); await pin('2468');
+    await page.locator('ol li').nth(i - 1).getByText('✓').waitFor();
+  }
+  // online the screen may already be back on the machine page once the last step syncs
+  await page.getByRole('button', { name: /^Continue$|Start cycle 2/ }).first().waitFor();
+  if (await page.getByRole('button', { name: 'Continue', exact: true }).isVisible()) await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: /Start cycle 2/ }).click();
+  await page.getByRole('button', { name: 'Cell 2', exact: true }).click(); await page.getByRole('dialog', { name: 'Hold piece' }).getByRole('button', { name: 'Defect' }).click();
+  await page.getByRole('button', { name: /^Free r/ }).first().click();
+  await page.getByPlaceholder(/Code \(S3684/).fill(extraSeed.seed_no);
+  await page.getByRole('button', { name: new RegExp(extraSeed.seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
+  check('re-growth screen: Hold 1 · Add 1 · Run pcs 3', /Hold 1 · Add 1 · Run pcs 3/.test(await page.locator('section').filter({ hasText: 'Pieces this run' }).textContent()));
+  await shot(page, '5-regrowth-hold-add');
+  await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg'); await page.getByAltText('Plotting / layout photo').waitFor();
+  await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
+  await page.getByRole('button', { name: /Add reading/ }).waitFor();
+  await page.evaluate(() => window.dispatchEvent(new Event('online'))); await page.getByLabel('Sync status').getByText('Synced').waitFor({ timeout: 60000 }); await page.waitForTimeout(1500);
+  const ha = (await sql(`select (select hold_reason from batch_cells bc where bc.batch_id = b.id and bc.cell_no = 2 and bc.held_at_cycle = 2) held,
+      (select count(*) from batch_cells bc where bc.batch_id = b.id and bc.added_at_cycle = 2 and bc.seed_id = '${extraSeed.id}') added,
+      (select count(*) from cycle_cell_heights h join cycles c on c.id = h.cycle_id where c.batch_id = b.id and c.cycle_no = 2) run_pcs,
+      (select count(*) from sync_inbox where device_id = '${devId}' and status <> 'applied') conflicts
+    from batches b join machines m on m.id = b.machine_id where m.code = 'TST01'`))[0];
+  check('server: cell 2 held (Defect), new seed added at cycle 2, run pcs 3, no conflicts', ha.held === 'Defect' && Number(ha.added) === 1 && Number(ha.run_pcs) === 3 && Number(ha.conflicts) === 0, JSON.stringify(ha));
   await browser.close();
-} catch (e) { check('run', false, e.message.split('\n')[0]); }
+} catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/p2-fail.png', fullPage: true }).catch(() => {}); }
 finally {
   try {
     const paths = (await sql(`select storage_path from photos where entity_id in (select id from cycles where machine_id = (select id from machines where code='TST01'))`)).map((r) => r.storage_path);

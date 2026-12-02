@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
+import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
 import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
@@ -18,7 +19,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [procs, setProcs] = useState<string[]>(['Facing']); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
-  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false);
+  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
@@ -69,7 +70,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
         <div className="flex gap-2">
           <input className={input} placeholder="Scan or type code (C527 / B3462), number or barcode" value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
-          <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>
+          {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>

@@ -3,7 +3,7 @@
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
-import { enqueue, pendingItems, subscribe } from './outbox';
+import { enqueue, itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
@@ -55,6 +55,13 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
         const sh: Record<string, number | null> = {};
+        if (m.batch) {   // hold / add pcs at a re-growth (owner 02-12-2026)
+          const held = new Set((p.hold ?? []).map((h: { cell_no: number }) => h.cell_no));
+          let next = Math.max(0, ...m.batch.cells.map((c) => c.cell_no));
+          m.batch.cells = [...m.batch.cells.filter((c) => !held.has(c.cell_no)), ...(p.add ?? []).map((a: { row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }) =>
+            ({ cell_no: ++next, row: a.row, col: a.col, piece_type: a.piece_type, piece_no: a.piece_no, start_weight: a.weight, start_width: a.width, start_height: a.start }))];
+          for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
+        }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
         const cycNo = (m.batch?.cycles_done ?? 0) + 1;
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 ? 'batch' : 'chocolate', start_heights: sh,
@@ -92,8 +99,9 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
 
 export async function refreshFloor(): Promise<boolean> {
   if (!navigator.onLine) return false;
+  const asked = Date.now() - 2000;   // entries the server accepted after this may be missing from the snapshot
   const [{ data: snap, error: e1 }, { data: pcs, error: e2 }] = await Promise.all([supabase().rpc('floor_snapshot'), supabase().rpc('floor_pieces')]);
-  if (!e1 && snap) await kvSet('floor', snap);
+  if (!e1 && snap) { await kvSet('floor', snap); await kvSet('floor_asked', asked); }
   if (!e2 && pcs) await kvSet('pieces', pcs);
   notifyFloor();
   return !e1;
@@ -107,7 +115,8 @@ export function useFloor() {
   const [pieces, setPieces] = useState<Pieces | null>(null);
   const [cached, setCached] = useState(false);
   const recompute = useCallback(async () => {
-    const [base, pcs, items] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), pendingItems()]);
+    const [base, pcs, asked] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
+    const items = await itemsSince(asked ?? Date.now());
     if (base) setFloor(project(base, items));
     setPieces(availablePieces(pcs ?? null, items));
   }, []);

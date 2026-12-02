@@ -2,7 +2,7 @@
 // Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
-import { pendingItems, subscribe } from './outbox';
+import { itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
 
 export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null }
@@ -24,6 +24,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
     const p = it.payload as Record<string, any>;
     if (it.kind === 'laser.issue') {
       for (const pc of p.pieces) issued.add(pc.piece_id);
+      if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
       l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
         challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
@@ -46,8 +47,9 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
 
 export async function refreshLaser() {
   if (!navigator.onLine) return false;
+  const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('laser_snapshot');
-  if (!error && data) { await kvSet('laser', data); listeners.forEach((f) => f()); }
+  if (!error && data) { await kvSet('laser', data); await kvSet('laser_asked', asked); listeners.forEach((f) => f()); }
   return !error;
 }
 const listeners = new Set<() => void>();
@@ -55,7 +57,8 @@ const listeners = new Set<() => void>();
 export function useLaser() {
   const [laser, setLaser] = useState<Laser | null>(null); const [issuedIds, setIssuedIds] = useState<Set<string>>(new Set());
   const recompute = useCallback(async () => {
-    const [base, items] = await Promise.all([kvGet<Laser>('laser'), pendingItems()]);
+    const [base, asked] = await Promise.all([kvGet<Laser>('laser'), kvGet<number>('laser_asked')]);
+    const items = await itemsSince(asked ?? Date.now());
     if (base) setLaser(projectLaser(base, items));
     setIssuedIds(new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id))));
   }, []);

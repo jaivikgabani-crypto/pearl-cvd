@@ -3,7 +3,8 @@ import { useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, type Machine, suggestRunNo } from '@/lib/floor';
+import { act, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -12,7 +13,7 @@ import { fromLocalInput, toLocalInput } from './time';
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
 export default function StartCycle({ m, done }: { m: Machine; done: () => void }) {
-  const { person, boot } = useSession();
+  const { person, boot } = useSession(); const { pieces } = useFloor();
   const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
   const isChoc = cycleNo > 1;
   const [runNo, setRunNo] = useState(suggestRunNo(m.code, m.runs_this_month));
@@ -22,13 +23,18 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
   const prev = m.batch?.last_cycle?.final_heights ?? {};
   const [heights, setHeights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
     [String(c.cell_no), String(isChoc ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
-  const [showH, setShowH] = useState(false); const [micro, setMicro] = useState(''); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
+  // Hold / Add pcs before a re-growth (owner 02-12-2026): hold = defect / not suited, out of this run; add = a new piece in a free spot
+  const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
+  const [askHold, setAskHold] = useState<number | null>(null); const [picking, setPicking] = useState<{ row: number; col: number } | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.batch) return <p>No batch on this machine.</p>;
   const startDate = fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
-  const hs = Object.values(heights).map(Number).filter((x) => x > 0);
+  const addKey = (a: { row: number; col: number }) => `a${a.row}-${a.col}`;
+  const active = m.batch.cells.filter((c) => !hold[c.cell_no]);
+  const hs = [...active.map((c) => heights[String(c.cell_no)]), ...adds.map((a) => heights[addKey(a)])].map(Number).filter((x) => x > 0);
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   const sw = isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
 
@@ -49,7 +55,7 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
         <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-3 text-sm" aria-label="Main sheet">
           <span><span className="block text-xs text-slate-500">{isChoc ? 'Re-growth Hg' : 'Initial Hg'}</span><b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b>{hs.length > 1 && <span className="block text-[11px] text-slate-500">{Math.min(...hs).toFixed(2)}–{Math.max(...hs).toFixed(2)}</span>}</span>
           <span><span className="block text-xs text-slate-500">{isChoc ? 'R.SW' : 'Initial SW'}</span><b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></span>
-          <span><span className="block text-xs text-slate-500">Total pcs</span><b>{m.batch.cells.length}</b></span>
+          <span><span className="block text-xs text-slate-500">{isChoc ? 'Run pcs' : 'Total pcs'}</span><b>{active.length + adds.length}</b></span>
         </div>
         <label className="block text-sm font-medium">Microscope checked by
           <select className={input} value={micro} onChange={(e) => setMicro(e.target.value)} aria-label="Microscope checked by">
@@ -57,11 +63,50 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
         <label className="block text-sm font-medium">Remark (from the sheet)<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
         <PhotoInput label="Plotting / layout photo" kind="plotting" value={photos} onChange={setPhotos} required />
       </section>
+      {isChoc && (() => {
+        const g = gridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));
+        return (
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>
+              <span className="text-sm text-slate-600">Hold {Object.keys(hold).length} · Add {adds.length} · Run pcs <b>{active.length + adds.length}</b></span></div>
+            <p className="mb-2 text-xs text-slate-500">Tap a piece to hold it (defect / not suited). Tap a free spot to add a piece.</p>
+            <p className="text-center text-xs font-bold text-slate-600">(L) LOWER</p>
+            <div className="mx-auto grid max-w-[420px] gap-0.5" style={{ gridTemplateColumns: `repeat(${g.n}, minmax(0, 1fr))` }} aria-label="Pieces this run">
+              {Array.from({ length: g.n * g.n }, (_, k) => {
+                const row = Math.floor(k / g.n) + 1, col = (k % g.n) + 1;
+                if (!g.cells.some((x) => x.row === row && x.col === col)) return <div key={k} />;
+                const c = m.batch!.cells.find((x) => x.row === row && x.col === col && !hold[x.cell_no]) ?? m.batch!.cells.find((x) => x.row === row && x.col === col);
+                const a = adds.find((x) => x.row === row && x.col === col);
+                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-500 text-[10px] font-bold text-white">+</button>;
+                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-500 text-[10px] font-bold text-white">{c.cell_no}</button>;
+                if (c && hold[c.cell_no]) return <button key={k} onClick={() => { setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); }} aria-label={`Held cell ${c.cell_no}`}
+                  className="aspect-square rounded bg-red-500 text-[10px] font-bold text-white">H{c.cell_no}</button>;
+                return <button key={k} onClick={() => setPicking({ row, col })} aria-label={`Free r${row} c${col}`} className="aspect-square rounded border border-dashed border-slate-300 bg-white" />;
+              })}
+            </div>
+            <p className="text-center text-xs font-bold text-slate-600">(F) FRONT</p>
+            {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
+              {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
+              {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
+          </section>);
+      })()}
+      {askHold !== null && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={() => setAskHold(null)}>
+          <div className="w-full max-w-sm rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Hold piece">
+            <h3 className="mb-3 text-lg font-bold">Hold cell {askHold}? Why</h3>
+            <div className="grid grid-cols-2 gap-2">{['Defect', 'Not suited'].map((why) => (
+              <button key={why} onClick={() => { setHold((h) => ({ ...h, [askHold]: why })); setAskHold(null); }} className="h-14 rounded-xl bg-red-600 font-semibold text-white">{why}</button>))}</div>
+            <button onClick={() => setAskHold(null)} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
+          </div>
+        </div>)}
+      {picking && <PiecePicker pieces={pieces} used={new Set(adds.map((a) => a.p[0]))} cellNo={Math.max(0, ...m.batch.cells.map((c) => c.cell_no)) + adds.length + 1} hMin="" hMax=""
+        onClose={() => setPicking(null)} onPick={(type, p) => { setAdds((s) => [...s, { ...picking, type, p }]); setHeights((h) => ({ ...h, [addKey(picking)]: String(p[6] ?? '') })); setPicking(null); }} />}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
-          <span>Start heights per cell ({m.batch.cells.length}) {isChoc ? '· from last cycle' : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
+          <span>Start heights per cell ({active.length + adds.length}) {isChoc ? '· from last cycle' : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
         {showH && <div className="mt-2 grid grid-cols-3 gap-2">
-          {m.batch.cells.map((c) => <Num key={c.cell_no} label={`Cell ${c.cell_no}`} unit="mm" value={heights[String(c.cell_no)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [String(c.cell_no)]: v }))} />)}
+          {active.map((c) => <Num key={c.cell_no} label={`Cell ${c.cell_no}`} unit="mm" value={heights[String(c.cell_no)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [String(c.cell_no)]: v }))} />)}
+          {adds.map((a) => <Num key={addKey(a)} label={`New ${a.p[1]}`} unit="mm" value={heights[addKey(a)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [addKey(a)]: v }))} />)}
         </div>}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
@@ -69,7 +114,10 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
       {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} onCancel={() => setSigning(false)} onSigned={async () => {
         await act('cycle.start', { cycle_id: uuid(), machine_id: m.id, batch_id: m.batch!.id, start_at: startDate.toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
-          start_heights: Object.entries(heights).filter(([, v]) => v !== '').map(([k, v]) => ({ cell_no: Number(k), start: Number(v) })) }, person.id);
+          start_heights: active.filter((c) => (heights[String(c.cell_no)] ?? '') !== '').map((c) => ({ cell_no: c.cell_no, start: Number(heights[String(c.cell_no)]) })),
+          hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
+          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5],
+            start: heights[addKey(a)] ? Number(heights[addKey(a)]) : a.p[6] })) }, person.id);
         done();
       }} />}
     </div>

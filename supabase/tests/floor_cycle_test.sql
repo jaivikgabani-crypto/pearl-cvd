@@ -5,7 +5,7 @@ declare
   masma uuid := (select id from sites where code = 'MASMA');
   u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; s_op uuid := gen_random_uuid();
   mach uuid := (select id from machines where code = 'PE05');
-  s1 seeds; s2 seeds; s3 seeds; moly uuid;
+  s1 seeds; s2 seeds; s3 seeds; s4 seeds; moly uuid;
   run uuid := gen_random_uuid(); bat uuid := gen_random_uuid(); cyc uuid := gen_random_uuid(); cyc2 uuid := gen_random_uuid();
   r jsonb; c cycles; ms machine_state; n int; t0 timestamptz := now() - interval '209.55 hours';
   passed int := 0; failed text[] := '{}';
@@ -18,6 +18,7 @@ begin
   select * into s1 from seeds where status = 'available' and site_id = masma and width is not null order by seed_no limit 1;
   select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
   select * into s3 from seeds where status = 'available' and site_id = masma and width is not null and id not in (s1.id, s2.id) order by seed_no limit 1;
+  select * into s4 from seeds where status = 'available' and site_id = masma and width is not null and id not in (s1.id, s2.id, s3.id) order by seed_no limit 1;
   select id into moly from molies where status = 'available' and site_id = masma limit 1;
   update machine_state set state = 'prep_needed', batch_id = null, cycle_id = null, checklist_run_id = null where machine_id = mach;
 
@@ -144,13 +145,21 @@ begin
   end loop;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
          'payload', jsonb_build_object('cycle_id', cyc2, 'machine_id', mach, 'start_at', now() - interval '5 minutes',
+           'hold', '[{"cell_no": 2, "reason": "Defect"}]'::jsonb,
+           'add', jsonb_build_array(jsonb_build_object('row', 5, 'col', 5, 'piece_type', 'seed', 'piece_id', s4.id, 'start', 0.9)),
            'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'MASMA/test/plot2.jpg'))))))->0;
   select * into c from cycles where id = cyc2;
   if c.cycle_no = 2 and c.input_type = 'chocolate' and c.input_chocolate_id is not null and c.late_start_reason is null
-     and (select avg(start_height) from cycle_cell_heights where cycle_id = cyc2) = 2.6
+     and (select avg(h.start_height) from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.added_at_cycle = 1) = 2.55   -- cells 1 and 3 start at their last finals (2.5, 2.6); cell 2 is held
      and (select status from chocolates where id = c.input_chocolate_id) = 'in_machine'
      and exists (select 1 from piece_events where piece_id = c.input_chocolate_id and event_type = 'loaded')
-  then passed := passed + 1; else failed := failed || ('T15 ' || r::text); end if;
+  then passed := passed + 1; else failed := failed || format('T15 no=%s it=%s ic=%s late=%s avg=%s st=%s ev=%s', c.cycle_no, c.input_type, c.input_chocolate_id is not null, c.late_start_reason, (select avg(h.start_height) from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.added_at_cycle = 1), (select status from chocolates where id = c.input_chocolate_id), exists (select 1 from piece_events where piece_id = c.input_chocolate_id and event_type = 'loaded')); end if;
+  -- T15b hold / add pcs at a re-growth: cell 2 held (Defect) and out of the run; new seed in a free spot as cell 4 from 0.90 mm
+  if (select held_at_cycle = 2 and hold_reason = 'Defect' from batch_cells where batch_id = bat and cell_no = 2)
+     and not exists (select 1 from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 2)
+     and (select h.start_height from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 4 and bc.seed_id = s4.id and bc.added_at_cycle = 2) = 0.9
+     and (select status from seeds where id = s4.id) = 'in_batch' and (select total_pieces from batches where id = bat) = 3
+  then passed := passed + 1; else failed := failed || ('T15b hold/add ' || r::text); end if;
 
   -- T16 state log recorded every change with the person
   select count(*) into n from machine_state_log where machine_id = mach and at >= t0 - interval '3 hours' and person_id is not null;

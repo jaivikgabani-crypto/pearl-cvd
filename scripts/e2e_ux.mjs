@@ -68,7 +68,7 @@ try {
   await page.goto('http://localhost:3000/machine?code=TST04&do=reading');
   await page.getByRole('button', { name: /^Temp / }).waitFor();
   check('one tap on a running machine opens the reading screen', true);
-  check('reading screen = the Running Sheet: Temp, Power, RP, Chamber Set/Act., Plenum Set/Act.', (await page.locator('main .grid > button').count()) === 7);
+  check('reading screen = the Running Sheet + H2 only (no other gases while running)', (await page.locator('main .grid > button').count()) === 8 && !(await page.getByText(/More values/).isVisible()));
   check('reading screen has an End cycle link', await page.getByRole('button', { name: 'End this cycle →' }).isVisible());
   await enterValue('Power', '5960'); await enterValue('Chamber Act.', '94');
   check('changed tiles show the change against the last value', await page.getByRole('button', { name: /^Power 5960/ }).isVisible());

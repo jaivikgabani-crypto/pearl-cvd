@@ -50,7 +50,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
           for (const b of batch) {
             const r = byId.get(b.client_id);
             if (!r) { await db().outbox.put({ ...b, attempts: b.attempts + 1 }); continue; }
-            if (r.status === 'applied') { await db().outbox.put({ ...b, status: 'sent', error: null }); sent++; }
+            if (r.status === 'applied') { await db().outbox.put({ ...b, status: 'sent', error: null, sent_at: Date.now() }); sent++; }
             else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; }
           }
         });
@@ -65,6 +65,11 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
 }
 
 export async function pendingItems() { return db().outbox.where('status').equals('pending').sortBy('created_at'); }
+/** Pending entries + entries sent after `since` (a snapshot fetched before they reached the server does not contain them yet). */
+export async function itemsSince(since: number) {
+  const [pend, sent] = await Promise.all([pendingItems(), db().outbox.where('status').equals('sent').filter((i) => (i.sent_at ?? 0) > since).toArray()]);
+  return [...sent, ...pend].sort((a, b) => a.created_at - b.created_at);
+}
 export async function conflictItems() { return db().outbox.where('status').equals('conflict').reverse().sortBy('created_at'); }
 export async function dismissConflict(id: string) { const it = await db().outbox.get(id); if (it) { await db().outbox.put({ ...it, status: 'sent', error: `dismissed: ${it.error}` }); notify(); } }
 

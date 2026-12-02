@@ -30,7 +30,7 @@ function ResultInner() {
     ['Top moly', () => r.moly_stacking_text ?? ''], ['Moly dia', () => r.moly_dia ?? ''], ['Moly height', () => r.moly_height ?? ''],
     ['Initial wt.', (c) => n2(c.initial_wt, ' ct')], ['Avg initial Hg', (c) => n2(c.avg_initial_hg)], ['Avg final Hg', (c) => n2(c.avg_final_hg)],
     ['Avg growth Hg', (c) => n2(c.avg_growth_hg)], ['Total run hrs', (c) => (c.run_hours != null ? hhmm(Number(c.run_hours)) : '')],
-    ['Growth rate', (c) => n2(c.growth_rate)], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')],
+    ['Growth rate', (c) => n2(c.growth_rate)], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, c.chocolate_no].filter(Boolean).join(' · ')],
   ];
   const c = cyc[sel]; const cells: any[] = r.cells;
@@ -65,6 +65,7 @@ function ResultInner() {
         <section className="rounded-2xl bg-white p-3 shadow-sm print:break-inside-avoid">
           <h2 className="mb-2 font-bold">Final heights · {cols[sel]}</h2>
           <div className="flex flex-wrap items-start gap-6">
+            <div><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
             <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2.6rem, 1fr))` }} aria-label="Final heights">
               {Array.from({ length: (maxR - minR + 1) * (maxC - minC + 1) }, (_, k) => {
                 const row = minR + Math.floor(k / (maxC - minC + 1)), col = minC + (k % (maxC - minC + 1));
@@ -74,6 +75,7 @@ function ResultInner() {
                   style={{ background: v == null ? '#f1f5f9' : `hsl(199, 89%, ${92 - tone * 30}%)` }}>{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
               })}
             </div>
+            <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>
             <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-1 text-sm">
               <dt className="text-slate-500">I.H</dt><dd className="font-semibold">{n2(c.avg_initial_hg, ' mm')}</dd>
               <dt className="text-slate-500">F.H</dt><dd className="font-semibold">{n2(c.avg_final_hg, ' mm')}</dd>

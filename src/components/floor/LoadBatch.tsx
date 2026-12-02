@@ -145,6 +145,8 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
         </div>
         {sizeOk && n > 0 ? (
           <div className="overflow-x-auto">
+            {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom */}
+            <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Lower side">(L) LOWER</p>
             <svg viewBox={`0 0 ${n * S} ${n * S}`} className="mx-auto w-full max-w-[420px] touch-manipulation" role="grid" aria-label="Batch grid">
               <circle cx={(n * S) / 2} cy={(n * S) / 2} r={(n * S) / 2} fill="#f1f5f9" stroke="#94a3b8" />
               {grid.cells.map(({ row, col }) => {
@@ -158,6 +160,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
                   </g>);
               })}
             </svg>
+            <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Front side">(F) FRONT</p>
             <p className="mt-1 text-center text-xs text-slate-500">Each cell shows its number and height. Darker blue = higher seed · Purple = block.{cells.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
           </div>
         ) : <p className="text-sm text-red-600">Enter a seed size smaller than the holder size.</p>}
@@ -177,7 +180,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
   );
 }
 
-function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin: string; hMax: string }) {
+export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin: string; hMax: string }) {
   const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null);
   const ql = q.trim().toLowerCase();
   const results = useMemo(() => {
@@ -192,7 +195,10 @@ function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax }: { pi
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
       <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3><button onClick={onClose} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
-        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Code (S3684 / B3462), number or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Code (S3684 / B3462), number or barcode" value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const code = fromShortCode(q);
+            const hit = results.find(([, r]) => r[2] === q.trim() || r[2] === code || r[1] === q.trim()) ?? (results.length === 1 ? results[0] : undefined);
+            if (hit) onPick(hit[0], hit[1]); }} />
         {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
         <ul className="mt-2 flex-1 divide-y divide-slate-100 overflow-y-auto">
           {results.map(([t, r]) => (

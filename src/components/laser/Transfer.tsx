@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
+import { useTouch } from '@/lib/device';
 import { act, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
@@ -10,7 +11,7 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 interface P { piece_type: 'seed' | 'block' | 'chocolate'; piece_id: string; piece_no: string; code: string | null; weight: number | null }
 export default function Transfer({ laser, done }: { laser: Laser; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor();
-  const [q, setQ] = useState(''); const [picked, setPicked] = useState<P[]>([]); const [loc, setLoc] = useState(''); const [notes, setNotes] = useState(''); const [scan, setScan] = useState(false);
+  const [q, setQ] = useState(''); const [picked, setPicked] = useState<P[]>([]); const [loc, setLoc] = useState(''); const [notes, setNotes] = useState(''); const [scan, setScan] = useState(false); const touch = useTouch();
   const results = useMemo<P[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set(picked.map((p) => p.piece_id));
@@ -37,7 +38,7 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
       <div className="flex gap-2">
         <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Scan or type code, number or barcode" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); if (addScanned(q).ok) setQ(''); } }} />
-        <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>
+        {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
       </div>
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {results.length > 0 && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
