@@ -124,10 +124,16 @@ export function useFloor() {
   useEffect(() => {
     void recompute();
     void refreshFloor().then((ok) => setCached(!ok));
-    const un1 = subscribe(() => { void recompute(); });
+    let t2: ReturnType<typeof setTimeout> | undefined;
+    // after anything is queued/sent, re-read the floor + pieces so lists don't go stale
+    const un1 = subscribe(() => {
+      void recompute();
+      clearTimeout(t2);
+      t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 1500);
+    });
     listeners.add(recompute);
     const t = setInterval(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
-    return () => { un1(); listeners.delete(recompute); clearInterval(t); };
+    return () => { un1(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
   }, [recompute]);
   return { floor, pieces, cached, refresh: refreshFloor };
 }

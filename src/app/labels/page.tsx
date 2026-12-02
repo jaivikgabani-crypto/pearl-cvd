@@ -14,7 +14,7 @@ export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<'thermal' | 'a4'>('thermal');
   useEffect(() => setItems(readLabels()), []);
   return (
-    <main className="p-4">
+    <main className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4">
       <style>{`@media print {
         header, nav, .no-print { display: none !important }
         html, body { margin: 0 !important; padding: 0 !important; height: auto !important; background: #fff !important }
@@ -25,7 +25,7 @@ export default function Labels() {
           : '@page { size: A4; margin: 8mm } .sheet { display: grid !important; grid-template-columns: repeat(3, 50mm) !important; gap: 2mm !important } .label { outline: 0.2mm dashed #999 }'}
       }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-xl font-bold">Labels ({items.length})</h1>
+        <h1 className="mr-auto text-2xl font-bold tracking-tight">Labels <span className="text-slate-400">{items.length}</span></h1>
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as 'thermal' | 'a4')}>
           <option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper 50 × 30 mm · margins None · scale 100%</span>

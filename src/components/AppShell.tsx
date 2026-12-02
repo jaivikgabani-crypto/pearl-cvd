@@ -20,7 +20,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { ready, signedIn, boot, person, bootError, can } = useSession();
+  const { ready, signedIn, boot, person, bootError, can, signOutPerson } = useSession();
   const path = usePathname(); const router = useRouter();
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
@@ -35,7 +35,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     { href: '/more', label: 'More', icon: I.more, on: ['/more', '/utilities', '/admin', '/help', '/sync', '/scan'].some((p) => path.startsWith(p)) },
   ];
   return (
-    <div className="min-h-dvh bg-slate-50 lg:pl-60">
+    <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">
       <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
         <Link href="/" className="mr-auto min-w-0 leading-tight">
           <span className="block font-bold">Pearl CVD</span>
@@ -43,13 +43,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <SyncBadge />
         {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="flex h-10 w-10 items-center justify-center rounded-full text-slate-700 hover:bg-slate-100"><Icon d={I.scan} /></Link>}
-        {person && <Link href="/more" aria-label={`${person.name} · switch`} className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
-          {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</Link>}
+        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
+          {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800">{bootError}</p>}
       {!person ? <PersonPicker /> : (
         <>
-          <div className="pb-24 lg:pb-0">{children}</div>
+          <div className="pb-24 lg:pb-0 print:pb-0">{children}</div>
           {/* phone: bottom tab bar · PC: left sidebar */}
           <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:left-0 lg:right-auto lg:w-60 lg:flex-col lg:border-r lg:border-t-0 lg:px-3 lg:pt-20" aria-label="Main">
             {nav.map((n) => (

@@ -1,4 +1,5 @@
 'use client';
+import { Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
 
 // Short, plain steps for training floor staff. Each card shows only if the person may do that task.
@@ -24,14 +25,13 @@ const TASKS: { title: string; need?: string; steps: string[] }[] = [
 export default function Help() {
   const { can } = useSession();
   return (
-    <main className="mx-auto max-w-2xl space-y-3 p-4">
-      <h1 className="text-xl font-bold">How to use Pearl CVD</h1>
+    <Page title="Help" back="/more" sub="How to do each task">
       {TASKS.filter((t) => !t.need || can(t.need)).map((t) => (
         <section key={t.title} className="rounded-2xl bg-white p-4 shadow-sm">
           <h2 className="mb-2 text-lg font-bold">{t.title}</h2>
           <ol className="space-y-2">{t.steps.map((s, i) => (
             <li key={i} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">{i + 1}</span><span className="pt-0.5">{s}</span></li>))}</ol>
         </section>))}
-    </main>
+    </Page>
   );
 }

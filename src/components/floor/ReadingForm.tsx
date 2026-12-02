@@ -55,13 +55,16 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
-        <span>{m.cycle?.run_no && <>Run no <b className="text-slate-900">{m.cycle.run_no}</b> · </>}{m.cycle ? <>Running hrs <b className="tabular-nums text-slate-900">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</b></> : type === 'pre_process' ? 'Before start' : 'Not running'} · last reading {m.last_reading ? `${fmtHours(hoursSince(m.last_reading.taken_at))} ago` : '—'}</span>
+      <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="truncate font-semibold text-slate-900">{m.cycle ? <>{m.cycle.run_no ?? 'Running'} · <span className="tabular-nums">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</span> hrs</> : type === 'pre_process' ? 'Before start' : 'Not running'}</p>
+          <p className="truncate text-slate-500">Last reading {m.last_reading ? `${fmtHours(hoursSince(m.last_reading.taken_at))} ago` : '—'}</p>
+        </div>
         {askTime || when
-          ? <label className="flex items-center gap-2 font-medium">Time on sheet
+          ? <label className="flex shrink-0 items-center gap-1 text-sm font-medium">
               <input type="time" className="h-11 rounded-xl border border-slate-300 bg-white px-2 text-base" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Reading time" />
               {when && <button className="h-11 px-2 text-slate-500 underline" onClick={() => { setWhen(''); setAskTime(false); }}>now</button>}</label>
-          : <button onClick={() => setAskTime(true)} className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-medium">🕒 Now · change time</button>}
+          : <button onClick={() => setAskTime(true)} className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300" aria-label="Now · change time">Time: now</button>}
       </div>
       {askTime && m.cycle && when && sheetTime(when)! < new Date(m.cycle.start_at) && <p className="text-sm font-medium text-red-600" role="alert">That time is before this cycle started.</p>}
 

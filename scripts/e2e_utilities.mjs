@@ -41,10 +41,10 @@ try {
   await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await page.getByRole('button', { name: /E2EU Op/ }).click(); await pin('4444');
-  await page.getByRole('link', { name: 'Utilities' }).click();
+  await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); await page.getByRole('link', { name: /^Utilities/ }).click();
   await comp().waitFor({ timeout: 20000 });
   check('utilities: Kodllin forms + test form listed', await page.getByRole('heading', { name: /Chiller/ }).isVisible() && await page.getByRole('heading', { name: /H2 generator/ }).isVisible()
-    && await comp().getByText('never · due').first().isVisible());
+    && await comp().getByText('never', { exact: true }).first().isVisible());
   await page.screenshot({ path: 'scripts/.shots/util-1-list.png', fullPage: true });
 
   // offline: TC-1 — pressure via pad, gas 200/6.8 via pad with slash, alarm YES → Save & next: TC-2
@@ -88,15 +88,15 @@ try {
   await page.getByRole('button', { name: 'Back' }).click();
 
   // admin adds a new form
-  await page.getByRole('button', { name: 'E2EU Op Switch' }).click();
+  await page.getByRole('button', { name: /Switch person/ }).click();
   await page.getByRole('button', { name: /E2EU Admin/ }).click(); await pin('5555');
-  await page.getByRole('link', { name: 'Admin' }).click(); await page.getByRole('button', { name: 'utilities', exact: true }).click();
+  await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); await page.getByRole('link', { name: /^Admin/ }).click(); await page.getByRole('tab', { name: 'Utilities' }).click();
   await page.getByRole('button', { name: '+ New reading form' }).click();
   await page.getByLabel('Form name').fill('E2E UPS'); await page.getByLabel('Field 1 name').fill('Load'); await page.getByLabel('Field 1 unit').fill('%');
   await page.getByRole('button', { name: '+ Add field' }).click(); await page.getByLabel('Field 2 name').fill('Battery'); await page.getByLabel('Field 2 type').selectOption('select');
   await page.getByLabel('Field 2 choices').fill('OK, Weak');
   await page.getByRole('button', { name: 'Save form' }).click(); await page.getByText(/^Saved\./).waitFor();
-  await page.getByRole('link', { name: 'Utilities' }).click();
+  await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); await page.getByRole('link', { name: /^Utilities/ }).click();
   check('admin: new form "E2E UPS" appears on Utilities', await page.getByRole('heading', { name: 'E2E UPS' }).waitFor({ timeout: 15000 }).then(() => true, () => false));
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n').slice(0, 3).join(' | ')); await page?.screenshot({ path: 'scripts/.shots/util-fail.png', fullPage: true }).catch(() => {}); }

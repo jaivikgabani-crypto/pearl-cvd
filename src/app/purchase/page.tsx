@@ -1,4 +1,5 @@
 'use client';
+import { Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
@@ -99,8 +100,7 @@ export default function Purchase() {
     </main>);
 
   return (
-    <main className="mx-auto max-w-4xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">Add / purchase</h1>
+    <Page title="Purchase" back="/stock">
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="What are you buying">
         {([['seed', 'Seeds'], ['block', 'Blocks'], ['moly', 'Moly'], ['consumable', 'Other items']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k}
@@ -165,6 +165,6 @@ export default function Purchase() {
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save purchase'}</button>
       {pinEl}
-    </main>
+    </Page>
   );
 }

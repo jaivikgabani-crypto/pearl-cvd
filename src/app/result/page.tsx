@@ -2,6 +2,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
+import { Button, Card, Page, Stat, Tabs } from '@/components/ui';
 import { hhmm } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
@@ -41,40 +42,31 @@ function ResultInner() {
   const fin = (id: string) => c?.heights?.[id]?.[1];
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
-  const stat = (label: string, value: string, sub?: string) => (
-    <div className="rounded-2xl bg-white p-3 shadow-sm"><div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="text-2xl font-bold tabular-nums">{value || '—'}</div>{sub && <div className="text-xs text-slate-500">{sub}</div>}</div>);
   return (
-    <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4 print:max-w-none print:p-0">
+    <Page back title={r.batch_no} sub={`${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}${cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}`}
+      action={<span className="no-print"><Button kind="secondary" onClick={() => window.print()}>Print</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } }'}</style>
-      <div className="flex items-start gap-2">
-        <div className="mr-auto"><h1 className="text-xl font-bold">{r.batch_no}</h1>
-          <p className="text-sm text-slate-500">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}{cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}</p></div>
-        <button onClick={() => window.print()} className="no-print h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium">Print</button>
-      </div>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
-        <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist">{cols.map((h, i) => (
-          <button key={h} role="tab" aria-selected={i === sel} onClick={() => setSel(i)}
-            className={`h-10 shrink-0 rounded-full px-4 text-sm font-semibold ${i === sel ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 shadow-sm'}`}>{h}</button>))}</div>
+        {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">
-            {stat('Growth rate', n2(c.growth_rate), 'µm/h')}
-            {stat('Growth', c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '', c.avg_initial_hg != null ? `${n2(c.avg_initial_hg)} → ${n2(c.avg_final_hg)} mm` : 'mm')}
-            {stat('Run time', c.run_hours != null ? hhmm(Number(c.run_hours)) : '', 'hours')}
-            {stat('Weight', n2(c.final_wt), c.initial_wt != null ? `in ${n2(c.initial_wt)} ct` : 'ct')}
+            <Stat label="Growth rate" value={n2(c.growth_rate) || '—'} sub="µm/h" />
+            <Stat label="Growth" value={c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '—'} sub={c.avg_initial_hg != null ? `${n2(c.avg_initial_hg)} → ${n2(c.avg_final_hg)} mm` : 'mm'} />
+            <Stat label="Run time" value={c.run_hours != null ? hhmm(Number(c.run_hours)) : '—'} sub="hours" />
+            <Stat label="Weight" value={n2(c.final_wt) || '—'} sub={c.initial_wt != null ? `in ${n2(c.initial_wt)} ct` : 'ct'} />
           </div>
-          <div className="rounded-2xl bg-white p-3 text-sm shadow-sm">
+          <Card className="text-sm">
             <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
             <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no ? ` · ${c.chocolate_no}` : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
-          </div>
+          </Card>
         </>}
       </div>
       {c && finals.length > 0 && (
-        <section className="rounded-2xl bg-white p-3 shadow-sm print:hidden">
+        <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 print:hidden">
           <h2 className="mb-2 text-sm font-semibold text-slate-600">Final height of each piece · {cols[sel]}</h2>
           <div className="flex flex-wrap items-start gap-6">
             <div><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
@@ -90,7 +82,7 @@ function ResultInner() {
             <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>
           </div>
         </section>)}
-      <details className="no-print rounded-2xl bg-white p-3 text-sm shadow-sm">
+      <details className="no-print rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         <summary className="min-h-10 cursor-pointer font-medium">More details</summary>
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-slate-500">Moly</dt><dd>{[r.moly_stacking_text, r.moly_dia && `Ø ${r.moly_dia}`, r.moly_height && `height ${r.moly_height}`].filter(Boolean).join(' · ') || '—'}</dd>
@@ -106,7 +98,7 @@ function ResultInner() {
         <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
         <tbody>{rows.map(([label, f], i) => <tr key={i}><td className="border px-1">{label}</td>{cyc.map((cc, j) => <td key={j} className="border px-1">{f(cc)}</td>)}</tr>)}</tbody>
       </table>
-    </main>
+    </Page>
   );
 }
 export default function ResultPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><ResultInner /></Suspense>; }

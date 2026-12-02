@@ -32,14 +32,14 @@ try {
   await page.screenshot({ path: 'scripts/.shots/1-picker.png' });
 
   await page.getByRole('button', { name: /E2E Admin/ }).click(); await pin('1234');
-  await page.getByText('Machines', { exact: false }).first().waitFor();
+  await page.getByRole('link', { name: 'Machines' }).click();
   await page.getByText('PE30', { exact: true }).waitFor();
   const tiles = await page.locator('main .grid > a').count();
   check('admin sees 30 machines after PIN', tiles === 30, `tiles=${tiles}`);
   await page.screenshot({ path: 'scripts/.shots/2-board.png' });
 
   // wrong PIN message
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /E2E Operator/ }).click(); await pin('0000');
   await page.getByText(/Wrong PIN/).waitFor();
   const wrong = await page.getByText(/Wrong PIN/).textContent();
@@ -66,12 +66,12 @@ try {
   check('offline session reached the server (offline_verified)', rows[0].n === 1, `n=${rows[0].n}`);
 
   // Operator has no Admin tab
-  check('operator does not see Admin', !(await page.getByRole('link', { name: 'Admin' }).isVisible()));
+  check('operator does not see Admin', !(await (async () => { await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); return page.getByRole('link', { name: /^Admin/ }).isVisible(); })()));
 
   // Admin adds a person through the UI
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /E2E Admin/ }).click(); await pin('1234');
-  await page.getByRole('link', { name: 'Admin' }).click();
+  await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); await page.getByRole('link', { name: /^Admin/ }).click();
   await page.getByPlaceholder('Name').fill('E2E New Person');
   await page.waitForFunction(() => !document.querySelector('form button[disabled]'));
   await page.getByRole('button', { name: 'Add', exact: true }).click();

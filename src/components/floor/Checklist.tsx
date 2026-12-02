@@ -13,17 +13,22 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
   const allDone = m.checklist_done.length >= floor.checklist_steps.length;
   return (
     <div className="space-y-3">
-      <h2 className="text-lg font-bold">Machine cleaning · {m.checklist_done.length}/{floor.checklist_steps.length}</h2>
+      <div className="px-1">
+        <div className="flex items-baseline justify-between"><h2 className="text-lg font-bold">Machine cleaning</h2>
+          <span className="text-sm font-semibold tabular-nums text-slate-500">{m.checklist_done.length} of {floor.checklist_steps.length} done</span></div>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
+          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(100 * m.checklist_done.length) / Math.max(1, floor.checklist_steps.length)}%` }} /></div>
+        <p className="mt-2 text-sm text-slate-500">Tap a step when it is done, then sign with your PIN.</p>
+      </div>
       <ol className="space-y-2">
         {floor.checklist_steps.map((s) => {
           const ok = m.checklist_done.includes(s.step_no);
-          const isNext = !ok && step === null;
           return (
             <li key={s.step_no}>
               <button disabled={ok} onClick={() => { setStep(s.step_no); setRemark(''); setVal(''); }}
-                      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border p-3 text-left ${ok ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white'} ${step === s.step_no ? 'ring-2 ring-sky-500' : ''}`}>
+                      className={`flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left shadow-sm ring-1 ${ok ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-slate-900/5'} ${step === s.step_no ? 'ring-2 ring-sky-500' : ''}`}>
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold ${ok ? 'bg-emerald-600 text-white' : 'bg-slate-100'}`}>{ok ? '✓' : s.step_no}</span>
-                <span className="font-semibold">{s.title}{isNext ? '' : ''}</span>
+                <span className={`font-semibold ${ok ? 'text-emerald-900' : ''}`}>{s.title}</span>
               </button>
               {step === s.step_no && (
                 <div className="mt-2 space-y-2 rounded-2xl bg-white p-3 shadow-sm">

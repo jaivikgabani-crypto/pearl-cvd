@@ -21,10 +21,10 @@ export default function History({ form, back }: { form: UForm; back: () => void 
     return 'data:text/csv;charset=utf-8,' + encodeURIComponent([head, ...lines].map((l) => l.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'));
   };
   return (
-    <main className="mx-auto max-w-5xl space-y-3 p-3 sm:p-4">
+    <main className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={back} className="h-12 rounded-xl bg-white px-4 shadow-sm" aria-label="Back">←</button>
-        <h1 className="mr-auto text-lg font-bold">{form.icon ? `${form.icon} ` : ''}{form.name} · history</h1>
+        <button onClick={back} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
+        <h1 className="mr-auto text-2xl font-bold tracking-tight">{form.icon ? `${form.icon} ` : ''}{form.name} · history</h1>
         {form.unit_label && <select className="h-11 rounded-xl border border-slate-300 bg-white px-3" value={unit} onChange={(e) => setUnit(e.target.value)} aria-label={form.unit_label}>
           <option value="">All</option>{form.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
         <select className="h-11 rounded-xl border border-slate-300 bg-white px-3" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">

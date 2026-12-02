@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
+import { Page, Tabs } from '@/components/ui';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -36,12 +37,8 @@ export default function Admin() {
   const done = async (m: string) => { setMsg(m); await load(); await refreshBoot(); };
 
   return (
-    <main className="mx-auto max-w-3xl p-4">
-      <div className="mb-4 flex gap-2 overflow-x-auto">
-        {(['people', 'machines', 'devices', 'parties', 'utilities', 'import'] as const).map((t) => (
-          <button key={t} onClick={() => { setTab(t); setMsg(null); }} className={`h-12 shrink-0 flex-1 rounded-xl px-3 font-semibold capitalize ${tab === t ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-200'}`}>{t}</button>
-        ))}
-      </div>
+    <Page title="Admin" back="/more" wide>
+      <Tabs value={tab} onChange={(t) => { setTab(t); setMsg(null); }} items={(['people', 'machines', 'devices', 'parties', 'utilities', 'import'] as const).map((t) => [t, t[0].toUpperCase() + t.slice(1)] as [typeof t, string])} />
       {msg && <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-emerald-900" role="status">{msg}</p>}
 
       {tab === 'people' && <People sites={sites} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
@@ -50,7 +47,7 @@ export default function Admin() {
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
       {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
       {tab === 'import' && <ImportReport />}
-    </main>
+    </Page>
   );
 }
 

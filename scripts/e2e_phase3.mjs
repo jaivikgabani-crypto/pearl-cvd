@@ -83,7 +83,7 @@ try {
   check('stock search finds the new seed', true);
 
   // operator: no purchase button, no scrap
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /E2E3 Operator/ }).click(); await pin('8642');
   await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/available/).first().waitFor();
   check('operator sees no "New purchase"', !(await page.getByRole('link', { name: '+ Purchase seeds / blocks / moly' }).isVisible()));

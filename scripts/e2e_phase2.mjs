@@ -48,13 +48,13 @@ try {
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await page.getByRole('button', { name: /E2E2 Operator/ }).click(); await pin('2468');
   await page.getByText('TST01', { exact: true }).waitFor();
-  await page.goto('http://localhost:3000/machine?code=TST01'); await page.getByText('Cleaning checklist').waitFor();
+  await page.goto('http://localhost:3000/machine?code=TST01'); await page.getByRole('button', { name: /Cleaning checklist/ }).waitFor();
   await page.waitForFunction(async () => { const r = indexedDB.open('pearl-cvd'); return await new Promise((ok) => { r.onsuccess = () => { const tx = r.result.transaction('kv'); const g = tx.objectStore('kv').get('pieces'); g.onsuccess = () => ok(!!g.result); }; }); }, null, { timeout: 30000 });
   await page.waitForTimeout(1500);
 
   // ── airplane mode from here ──
   await ctx.setOffline(true);
-  await page.reload(); await page.getByText('Cleaning checklist').waitFor();
+  await page.reload(); await page.getByRole('button', { name: /Cleaning checklist/ }).waitFor();
   check('machine page opens offline', true);
 
   // 1. Cleaning checklist: 8 steps, each signed with PIN
@@ -82,7 +82,7 @@ try {
   await page.getByRole('textbox', { name: /^Seed make/ }).fill('MSV'); await page.getByRole('textbox', { name: /^Treatment time/ }).fill('11:04');
   await shot(page, '1-grid');
   await page.getByRole('button', { name: /Save batch \(3 pcs\)/ }).click(); await pinIfAsked();
-  await page.getByText('New (number on sync)').waitFor();
+  await page.getByText(/number on sync/).first().waitFor();
   check('batch loaded offline (number pending sync)', true);
 
   // 3. Start cycle 1 (back-dated 209.55 h → late reason), plotting photo, PIN
@@ -105,10 +105,10 @@ try {
   await page.getByRole('button', { name: /Add reading/ }).click();
   await enterValue('Power', '5200'); await enterValue('Chamber Act.', '93');
   await saveOnly();
-  await page.getByText(/Last reading/).waitFor(); await page.getByText(/^\d+ min ago$|^0 min ago$/).first().waitFor();
+  await page.getByText(/last reading \d+ min ago/).first().waitFor();
 
   // board tile shows Running offline
-  await page.goto('http://localhost:3000/').catch(() => {});
+  await page.goto('http://localhost:3000/machines').catch(() => {});
   await page.getByText('TST01', { exact: true }).waitFor();
   const tile = await page.getByRole('link', { name: /TST01/ }).textContent();
   check('board shows TST01 running offline', /Running/.test(tile ?? ''), tile);

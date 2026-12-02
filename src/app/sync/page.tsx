@@ -1,4 +1,5 @@
 'use client';
+import { Page } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import type { OutboxItem } from '@/lib/db';
 import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
@@ -19,8 +20,7 @@ export default function SyncPage() {
     void load(); return subscribe(() => { void load(); });
   }, []);
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">Sync</h1>
+    <Page title="Sync" back="/more">
       <div className="rounded-2xl bg-white p-4 shadow-sm text-sm">
         <p>{online ? 'Online' : 'Offline'} · last sync {last ? t(last.toISOString()) : 'never'}</p>
         <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
@@ -42,6 +42,6 @@ export default function SyncPage() {
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{pending.map((p) => (
           <li key={p.client_id} className="flex justify-between p-3"><span>{KIND[p.kind] ?? p.kind}</span><span className="text-slate-500">{t(p.device_time)}</span></li>))}</ul>
       </section>}
-    </main>
+    </Page>
   );
 }

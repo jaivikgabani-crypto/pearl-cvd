@@ -46,7 +46,7 @@ try {
   let lastPin = '';
   const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
   const pin = async (d) => { lastPin = d; await page.getByRole('textbox', { name: 'PIN', exact: true }).last().fill(d);
-    await page.getByRole('link', { name: 'Help' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(300); };   // signed in (nav shown)
+    await page.getByRole('link', { name: 'More' }).waitFor({ timeout: 15000 }); await page.waitForTimeout(300); };   // signed in (nav shown)
   const syncWait = async () => {
     await page.waitForTimeout(1500); await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await page.waitForFunction(async () => { const db = await new Promise((ok) => { const r = indexedDB.open('pearl-cvd'); r.onsuccess = () => ok(r.result); });
@@ -103,7 +103,7 @@ try {
   check('reading from the sheet keeps the sheet time (≈40 min ago) and is marked from_sheet', sh.source === 'from_sheet' && Number(sh.mins) >= 39 && Number(sh.mins) <= 42 && Number(sh.temp) === 918, JSON.stringify(sh));
 
   // growing batches list on the board + batch history inside the machine (owner 02-12-2026)
-  await page.goto('http://localhost:3000/'); await page.getByRole('tab', { name: /Growing batches/ }).click();
+  await page.goto('http://localhost:3000/machines'); await page.getByRole('tab', { name: /Growing batches/ }).click();
   await page.getByText(/^Growing now/).waitFor();
   const gb = await page.locator('main').textContent();
   check('board → Growing batches lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1 · /.test(gb), gb.slice(0, 160));
@@ -126,23 +126,23 @@ try {
   const c1 = await page.getByRole('gridcell', { name: /^Cell 1 / }).getAttribute('aria-label');
   check('auto-arrange: cell 1 holds the lowest seed (7.31 → UX/SEED/2)', /UX\/SEED\/2$/.test(c1 ?? ''), c1);
   await page.screenshot({ path: 'scripts/.shots/ux-2-layout.png', fullPage: true });
-  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked(); await page.getByText('New (number on sync)').waitFor();
+  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked(); await page.getByText(/number on sync/).first().waitFor();
   await syncWait();
   const lay = await sql(`select bc.cell_no, s.height from batch_cells bc join seeds s on s.id = bc.seed_id join batches b on b.id = bc.batch_id join machines m on m.id = b.machine_id where m.code = 'TST05' order by bc.cell_no`);
   check('server: batch saved, heights rise from cell 1 outward', lay.length === 7 && lay.every((r, i) => i === 0 || Number(r.height) >= Number(lay[i - 1].height)), lay.map((r) => r.height).join(','));
 
   // 3. laser person: running machine opens the machine page (no reading right), no Admin tab
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /UX Laser/ }).click(); await pin('3434');
-  check('laser person: no Admin tab, has Laser tab', !(await page.getByRole('link', { name: 'Admin' }).isVisible()) && await page.getByRole('link', { name: 'Laser' }).isVisible());
+  check('laser person: no Admin tab, has Laser tab', !(await (async () => { await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); return page.getByRole('link', { name: /^Admin/ }).isVisible(); })()) && await page.getByRole('link', { name: 'Laser' }).isVisible());
   await page.goto('http://localhost:3000/machine?code=TST03');
   await page.getByText(/no actions here/).waitFor();
   check('laser person sees the machine but no reading / end actions', !(await page.getByRole('button', { name: /Add reading/ }).isVisible()));
 
   // 4. admin gives the laser person the reading right in the rights editor
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /UX Admin/ }).click(); await pin('5656');
-  await page.getByRole('link', { name: 'Admin' }).click();
+  await page.getByRole('link', { name: 'More' }).click(); await page.getByRole('heading', { name: 'More' }).waitFor(); await page.getByRole('link', { name: /^Admin/ }).click();
   await page.locator('li').filter({ hasText: 'UX Laser' }).getByRole('button', { name: 'Rights' }).click();
   await page.getByRole('button', { name: /^Add readings: off/ }).click();
   await page.getByRole('button', { name: /^Add readings: on/ }).waitFor();
@@ -150,13 +150,13 @@ try {
   const pp = await sql(`select allowed from person_permissions pp join people p on p.id = pp.person_id where p.name = 'UX Laser' and pp.code = 'floor.reading'`);
   check('rights editor stores the override (laser person may now add readings)', pp.length === 1 && pp[0].allowed === true);
   await page.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /UX Laser/ }).click(); await pin('3434');
   await page.goto('http://localhost:3000/machine?code=TST03');
   await page.getByRole('button', { name: /Add reading/ }).waitFor({ timeout: 15000 });
   check('after the change the laser person can add readings', true);
 
-  await page.goto('http://localhost:3000/help'); await page.getByText('How to use Pearl CVD').waitFor();
+  await page.goto('http://localhost:3000/help'); await page.getByRole('heading', { name: 'Help' }).waitFor();
   check('help shows only allowed tasks (laser person sees laser steps, not purchases)', await page.getByText('Send to laser').isVisible() && !(await page.getByText('Buy seeds and print labels').isVisible()));
   await browser.close();
 } catch (e) { check('run', false, e.message.split('\n')[0]); await page?.screenshot({ path: 'scripts/.shots/ux-fail.png', fullPage: true }).catch(() => {}); }

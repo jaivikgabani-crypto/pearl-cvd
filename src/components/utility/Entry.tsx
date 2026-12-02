@@ -67,11 +67,11 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
   };
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-3 sm:p-4">
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
-        <button onClick={() => onDone()} className="h-12 rounded-xl bg-white px-4 shadow-sm" aria-label="Back">←</button>
-        <div><h1 className="text-lg font-bold">{form.icon ? `${form.icon} ` : ''}{form.name}{unit ? ` · ${unit.name}` : ''}</h1>
-          <p className="text-sm text-slate-600">{last ? `Last ${fmtHours(ageHours(last))} ago${last.by ? ` by ${last.by}` : ''}` : 'No reading yet'}</p></div>
+        <button onClick={() => onDone()} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
+        <div><h1 className="text-2xl font-bold tracking-tight">{form.icon ? `${form.icon} ` : ''}{form.name}{unit ? ` · ${unit.name}` : ''}</h1>
+          <p className="text-sm text-slate-500">{last ? `Last ${fmtHours(ageHours(last))} ago${last.by ? ` by ${last.by}` : ''}` : 'No reading yet'}</p></div>
       </div>
       {units.length > 1 && <div className="flex gap-1.5 overflow-x-auto" aria-label={form.unit_label ?? 'Unit'}>{units.map((u) => (
         <button key={u.id} onClick={() => onDone(u.id)} aria-current={u.id === unitId}

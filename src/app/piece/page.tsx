@@ -7,6 +7,7 @@ import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { Pill } from '@/components/ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
 const EV: Record<string, string> = { purchased: 'Purchased', imported: 'From Kodllin', created: 'Created', grown: 'Grown (chocolate made)', loaded: 'Loaded into batch',
@@ -39,16 +40,16 @@ function PieceInner() {
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
   const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';
   return (
-    <main className="mx-auto max-w-2xl space-y-4 p-4">
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div>
-        <span className={`mr-2 rounded px-2 py-0.5 text-xs font-bold uppercase text-white ${data.type === 'seed' ? 'bg-sky-600' : data.type === 'block' ? 'bg-violet-600' : 'bg-amber-700'}`}>{data.type}</span>
-        <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold">{p.status}</span>
-        <h1 className="mt-1 text-3xl font-black">{p.short_code}</h1>
+        <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
+          <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>
+        <h1 className="mt-2 text-3xl font-bold tracking-tight">{p.short_code}</h1>
         <p className="break-all font-semibold">{no}</p>
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
       </div>
 
-      <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm">
+      <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         {p.purchase && <div>Purchase: <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine} · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
         {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}

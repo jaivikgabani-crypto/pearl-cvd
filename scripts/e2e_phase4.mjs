@@ -12,7 +12,7 @@ const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_RO
 const stamp = Date.now(); const email = `e2e4-${stamp}@test.pearl.local`; const password = `T${stamp}x!`;
 const results = []; const check = (name, ok, extra = '') => { results.push(ok); console.log(ok ? 'PASS' : 'FAIL', name, extra); };
 const BATCH = 'TST02/P99001';
-let userId, seqBefore; const t0 = new Date().toISOString();
+let page, userId, seqBefore; const t0 = new Date().toISOString();
 try {
   seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job','barcode_block','dept_transfer')`);
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
@@ -35,7 +35,7 @@ try {
 
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
-  const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
+  page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
   let lastPin = '';
   const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
   const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
@@ -179,7 +179,7 @@ try {
 
   // 7. supervisor cancels the facing job → block unlocked
   await page.getByRole('button', { name: 'Back' }).click();
-  await page.getByRole('button', { name: /Switch/ }).click();
+  await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /E2E4 Supervisor/ }).click(); await pin('5555');
   await page.getByRole('link', { name: 'Laser' }).click();
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2E4 Laser' }).click();
@@ -190,12 +190,12 @@ try {
   check('supervisor cancel → block available again', bst === 'available', bst);
 
   // 8. loss report shows the PKT job loss
-  await page.getByRole('button', { name: 'Loss report' }).click();
+  await page.getByRole('tab', { name: 'Loss report' }).click();
   await page.getByText(/Cutting|pkt/).first().waitFor({ timeout: 15000 });
   const rep = await page.locator('table').textContent();
   check('loss report lists pkt chocolate loss', /pkt.*chocolate/i.test(rep ?? ''), (rep ?? '').slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/p4-2-loss.png', fullPage: true });
-  await page.getByRole('button', { name: 'Register', exact: true }).click();
+  await page.getByRole('tab', { name: 'Register' }).click();
   await page.getByText(/→ Laser:/).first().waitFor({ timeout: 15000 });
   const reg = await page.locator('main ul').last().textContent();
   check('register: lot, process and the signatures both ways', /TST02\/P99001|CH_99001/.test(reg) && /Separate/.test(reg) && /E2E4 Laser/.test(reg), reg.slice(0, 200));

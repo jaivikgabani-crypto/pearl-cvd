@@ -21,11 +21,11 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const { gate, pinEl } = usePinGate();
   const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
   return (
-    <main className="mx-auto max-w-3xl space-y-3 p-3 sm:p-4">
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
-        <button onClick={() => (sel ? setInputId(null) : done())} className="h-12 rounded-xl bg-white px-4 shadow-sm" aria-label="Back">←</button>
-        <div><h1 className="text-lg font-bold">Receive {job.job_no ?? '(new job)'} · {OP[job.operation]}</h1>
-          <p className="text-sm text-slate-600">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
+        <button onClick={() => (sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
+        <div><h1 className="text-2xl font-bold tracking-tight">Receive {job.job_no ?? '(new job)'} · {OP[job.operation]}</h1>
+          <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
       </div>
       {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
       {canRecv && job.operation === 'facing' && <Facing job={job} inputs={pending} done={done} />}
