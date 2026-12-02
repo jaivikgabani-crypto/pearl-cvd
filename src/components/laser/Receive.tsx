@@ -163,77 +163,109 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
   );
 }
 
-type Mode = 'seed_removal' | 'two' | 'many';
-const MODES: { k: Mode; title: string; sub: string }[] = [
-  { k: 'seed_removal', title: 'Remove seed', sub: 'Mother seed comes off' },
-  { k: 'two', title: 'Cut in 2', sub: 'Block + 1 new block' },
-  { k: 'many', title: 'Many slices', sub: 'Block + several new' }];
+type Piece = Dim & { photos: PhotoRef[] };
+const PARTS = [2, 3, 4, 5, 6];
 
-/** PKT of a block (owner 02-12-2026): remove the mother seed (same seed number, reusable), or cut into 2 blocks / several slices. */
+/** PKT of a block (owner 02-12-2026): choose Remove seed or how many parts, then enter the pieces ONE AT A TIME, each with its own photo, then review. */
 function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
   const { person } = useSession();
-  const lw = { ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? '') };
-  const [mode, setMode] = useState<Mode | null>(inp.has_seed ? 'seed_removal' : inp.has_seed === false ? 'two' : null);
-  const [main, setMain] = useState<Dim>(lw);
-  const [seed, setSeed] = useState<Dim>(() => inp.seed ? { ...blank, length: String(inp.seed.length ?? ''), width: String(inp.seed.width ?? '') } : lw);
-  const [slices, setSlices] = useState<Dim[]>([lw, lw]);
-  const [pMain, setPMain] = useState<PhotoRef[]>([]); const [pOther, setPOther] = useState<PhotoRef[]>([]);
+  const lw: Piece = { ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? ''), photos: [] };
+  const seedLw: Piece = inp.seed ? { ...blank, length: String(inp.seed.length ?? ''), width: String(inp.seed.width ?? ''), photos: [] } : lw;
+  const [mode, setMode] = useState<'seed_removal' | 'slice' | null>(null);
+  const [pieces, setPieces] = useState<Piece[]>([]);
+  const [step, setStep] = useState<number | 'choose' | 'review'>('choose');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const kids = mode === 'two' ? slices.slice(0, 1) : mode === 'many' ? slices : [];
-  const others = mode === 'seed_removal' ? [seed] : kids;
-  const inW = Number(inp.weight ?? 0), outW = (Number(main.weight) || 0) + others.reduce((s, d) => s + (Number(d.weight) || 0), 0);
-  const setKid = (i: number, k: keyof Dim, v: string) => setSlices((s) => s.map((d, j) => (j === i ? { ...d, [k]: v } : d)));
-  const go = () => {
-    setErr(null);
-    if (!mode) return setErr('Choose: remove seed, cut in 2 or many slices.');
-    if (!main.weight) return setErr(`Enter the weight of block ${inp.piece_no}.`);
-    const miss = others.findIndex((d) => !d.weight);
-    if (miss >= 0) return setErr(mode === 'seed_removal' ? 'Enter the seed weight.' : `Enter the weight of new slice ${miss + 1}.`);
-    if (outW > inW) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`);
-    setSigning(true);
+  const inW = Number(inp.weight ?? 0), outW = pieces.reduce((s, d) => s + (Number(d.weight) || 0), 0);
+  const name = (i: number) => (i === 0 ? `Block ${inp.piece_no}` : mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''}` : `New slice ${i}`);
+  const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run' : `new block ${inp.piece_no}/n (number given at sync)`);
+  const photoKind = (i: number) => (mode === 'seed_removal' && i === 1 ? 'S (1)' : `B (${i + 1})`);
+  const choose = (m: 'seed_removal' | 'slice', parts: number) => {
+    setMode(m); setErr(null);
+    setPieces((old) => Array.from({ length: parts }, (_, i) => (m === mode && old[i]) || (m === 'seed_removal' && i === 1 ? seedLw : lw)));
+    if (m === 'seed_removal') setStep(0);
   };
-  const dims = (d: Dim, set: (k: keyof Dim, v: string) => void) => (
-    <><div className="grid grid-cols-4 gap-1.5">{(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Cts' : k[0].toUpperCase()} value={d[k]} onChange={(v) => set(k, v)} />)}</div>
-      {bandFor(n(d.height), laser.bands) && <p className="mt-1 text-xs text-slate-500">Size {bandFor(n(d.height), laser.bands)!.label}</p>}</>);
-  return (
+  const patch = (i: number, p: Partial<Piece>) => setPieces((s) => s.map((d, j) => (j === i ? { ...d, ...p } : d)));
+  const next = (i: number) => {
+    setErr(null);
+    if (!pieces[i].weight || Number(pieces[i].weight) <= 0) return setErr(`Enter the Cts of ${name(i)}.`);
+    if (outW > inW) return setErr(`Pieces so far weigh ${outW.toFixed(3)} ct, more than the block (${inW} ct).`);
+    setStep(i < pieces.length - 1 ? i + 1 : 'review');
+  };
+
+  if (step === 'choose') return (
     <div className="space-y-3">
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · {inW} ct · {inp.length}×{inp.width}×{inp.height}
         {inp.seed && <span className="block text-xs text-slate-500">Grew on mother seed <b>{inp.seed.seed_no}</b> ({inp.seed.weight} ct)</span>}</div>
-      <div className="grid grid-cols-3 gap-2" role="group" aria-label="What was done">
-        {MODES.map((o) => (
-          <button key={o.k} disabled={o.k === 'seed_removal' && inp.has_seed === false} onClick={() => setMode(o.k)} aria-pressed={mode === o.k}
-            className={`min-h-16 rounded-2xl border p-2 text-left disabled:opacity-30 ${mode === o.k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
-            <span className="block font-semibold">{o.title}</span><span className="text-[11px] opacity-75">{o.sub}</span></button>))}
-      </div>
+      <p className="font-semibold">What was done?</p>
+      <button disabled={inp.has_seed === false} onClick={() => choose('seed_removal', 2)}
+        className="min-h-16 w-full rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm disabled:opacity-30">
+        <span className="block font-semibold">Remove seed</span><span className="text-xs text-slate-500">Mother seed comes off · block + seed</span></button>
       {inp.has_seed === false && <p className="text-xs text-slate-500">No mother seed is attached to this block any more, so it can only be cut.</p>}
-      <section className="rounded-2xl bg-white p-3 shadow-sm">
-        <div className="mb-1 text-sm font-semibold">Block {inp.piece_no} <span className="font-normal text-slate-500">keeps its number</span></div>
-        {dims(main, (k, v) => setMain((s) => ({ ...s, [k]: v })))}
-        <div className="mt-2"><PhotoInput label="Photo B" kind="B (1)" value={pMain} onChange={setPMain} /></div>
+      <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <span className="block font-semibold">Cut into parts</span><span className="text-xs text-slate-500">How many pieces in total (the block + new slices)?</span>
+        <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Number of parts">
+          {PARTS.map((k) => <button key={k} onClick={() => choose('slice', k)} aria-pressed={mode === 'slice' && pieces.length === k}
+            className={`h-14 min-w-14 rounded-2xl px-3 text-lg font-bold ${mode === 'slice' && pieces.length === k ? 'bg-slate-900 text-white' : 'bg-slate-100'}`}>{k}<span className="sr-only"> parts</span></button>)}
+          <button onClick={() => choose('slice', Math.max(7, (mode === 'slice' ? pieces.length : 6) + 1))} className="h-14 rounded-2xl bg-slate-100 px-4 font-semibold">More…</button>
+        </div>
+        {mode === 'slice' && <button onClick={() => setStep(0)} className="mt-3 h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Enter {pieces.length} pieces →</button>}
       </section>
-      {mode === 'seed_removal' && <section className="rounded-2xl border-2 border-emerald-200 bg-white p-3 shadow-sm">
-        <div className="mb-1 text-sm font-semibold">Seed {inp.seed?.seed_no ?? ''} <span className="font-normal text-emerald-700">same number · back to seeds for the next run</span></div>
-        {dims(seed, (k, v) => setSeed((s) => ({ ...s, [k]: v })))}
-        <div className="mt-2"><PhotoInput label="Photo S" kind="S (1)" value={pOther} onChange={setPOther} /></div>
-      </section>}
-      {kids.map((d, i) => (
-        <section key={i} className="rounded-2xl bg-white p-3 shadow-sm">
-          <div className="mb-1 flex items-center justify-between text-sm"><span className="font-semibold">New slice {i + 1} <span className="font-normal text-slate-500">→ {inp.piece_no}/n · WHITE · T2</span></span>
-            {mode === 'many' && slices.length > 2 && <button className="h-9 px-2 text-red-600" aria-label={`Remove slice ${i + 1}`} onClick={() => setSlices((s) => s.filter((_, j) => j !== i))}>✕</button>}</div>
-          {dims(d, (k, v) => setKid(i, k, v))}
-        </section>))}
-      {mode === 'many' && <button className="h-11 w-full rounded-xl border border-dashed border-slate-400" onClick={() => setSlices((s) => [...s, lw])}>+ Add slice</button>}
-      {mode && mode !== 'seed_removal' && <p className="text-xs text-slate-500">New slices get the next free numbers {inp.piece_no}/1, /2… when the phone syncs.</p>}
-      {mode === 'many' && <div className="mt-1"><PhotoInput label="Photos of slices" kind="B (2)" value={pOther} onChange={setPOther} /></div>}
-      {mode === 'two' && <div className="mt-1"><PhotoInput label="Photo of new block" kind="B (2)" value={pOther} onChange={setPOther} /></div>}
-      <div className="rounded-2xl bg-slate-900 p-3 text-white">{1 + others.length} pcs · out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
+    </div>);
+
+  const strip = (
+    <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Pieces">
+      {pieces.map((d, i) => (
+        <button key={i} onClick={() => (d.weight || i === step ? setStep(i) : undefined)} aria-current={step === i}
+          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : d.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-400'}`}>
+          {d.weight ? '✓ ' : ''}{i + 1}{d.photos.length ? ' 📷' : ''}</button>))}
+      <button onClick={() => (pieces.every((d) => d.weight) ? setStep('review') : undefined)}
+        className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === 'review' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`}>Review</button>
+    </div>);
+
+  if (typeof step === 'number') {
+    const d = pieces[step]; const band = bandFor(n(d.height), laser.bands);
+    return (
+      <div className="space-y-3">
+        <div className="flex items-center justify-between text-sm"><button onClick={() => setStep('choose')} className="font-medium text-slate-600 underline">{mode === 'seed_removal' ? 'Remove seed' : `${pieces.length} parts`} · change</button>
+          <span className="text-slate-500">{inp.piece_no} · {inW} ct</span></div>
+        {strip}
+        <section className={`rounded-2xl bg-white p-4 shadow-sm ${mode === 'seed_removal' && step === 1 ? 'border-2 border-emerald-200' : ''}`}>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {pieces.length}</p>
+          <h2 className="text-xl font-bold">{name(step)}</h2>
+          <p className={`mb-3 text-sm ${mode === 'seed_removal' && step === 1 ? 'text-emerald-700' : 'text-slate-500'}`}>{sub(step)}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Num label="Cts" value={d.weight} onChange={(v) => patch(step, { weight: v })} className="col-span-2" />
+            {(['length', 'width', 'height'] as const).map((k) => <Num key={k} label={k[0].toUpperCase() + k.slice(1) + ' mm'} value={d[k]} onChange={(v) => patch(step, { [k]: v })} className={k === 'height' ? 'col-span-2' : ''} />)}
+          </div>
+          {band && <p className="mt-1 text-xs text-slate-500">Size {band.label}{step > 0 ? ' · WHITE · T2' : ''}</p>}
+          <div className="mt-3"><PhotoInput label={`Photo of ${name(step)}`} kind={photoKind(step)} value={d.photos} onChange={(v) => patch(step, { photos: v })} /></div>
+        </section>
+        <p className="text-sm text-slate-600">So far {outW.toFixed(3)} of {inW} ct</p>
+        {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+        <div className="flex gap-2">
+          {step > 0 && <button onClick={() => { setErr(null); setStep(step - 1); }} className="h-14 rounded-2xl border border-slate-300 bg-white px-5 font-semibold">←</button>}
+          <button onClick={() => next(step)} className="h-14 flex-1 rounded-2xl bg-slate-900 text-lg font-semibold text-white">{step < pieces.length - 1 ? `Next: ${name(step + 1)} →` : 'Review →'}</button>
+        </div>
+      </div>);
+  }
+
+  return (
+    <div className="space-y-3">
+      {strip}
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {pieces.map((d, i) => (
+          <li key={i}><button onClick={() => setStep(i)} className="flex min-h-16 w-full items-center justify-between gap-2 px-3 py-2 text-left">
+            <span><b>{name(i)}</b><span className="block text-xs text-slate-500">{d.length || '—'}×{d.width || '—'}×{d.height || '—'} mm · {d.photos.length ? `📷 ${d.photos.length}` : <span className="text-amber-700">no photo</span>}</span></span>
+            <span className="text-lg font-bold tabular-nums">{d.weight} <span className="text-sm font-normal text-slate-500">ct</span></span></button></li>))}
+      </ul>
+      <div className="rounded-2xl bg-slate-900 p-3 text-white">{pieces.length} pcs · out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
+      <button onClick={() => { if (outW > inW) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
+        className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
       {signing && <SignOff title={`Receive ${inp.code ?? inp.piece_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        const dimOf = (d: Dim, photo?: PhotoRef) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: photo?.id ?? null });
-        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, mode: mode === 'seed_removal' ? 'seed_removal' : 'slice', photos: [...pMain, ...pOther],
-          main: dimOf(main, pMain[0]),
-          ...(mode === 'seed_removal' ? { other: dimOf(seed, pOther[0]) } : { slices: kids.map((d, i) => dimOf(d, mode === 'two' && i === 0 ? pOther[0] : undefined)) }) }, person!.id);
+        const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });
+        await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
+          ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map(dimOf) }) }, person!.id);
         done();
       }} />}
     </div>

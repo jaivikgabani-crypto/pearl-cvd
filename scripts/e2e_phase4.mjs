@@ -103,8 +103,12 @@ try {
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /Block with seed → remove seed or cut/ }).click();
   const nums = page.locator('input[inputmode=decimal]');
-  await nums.nth(0).fill('4.40'); await nums.nth(3).fill('3.60');
-  await nums.nth(4).fill('1.28'); await nums.nth(5).fill('9.30'); await nums.nth(6).fill('8.85'); await nums.nth(7).fill('0.83');
+  // one piece at a time: Cts, L, W, H, then Next / Review
+  const piece = async (ct, h, l, w) => { await nums.nth(0).fill(ct); if (l) await nums.nth(1).fill(l); if (w) await nums.nth(2).fill(w); if (h) await nums.nth(3).fill(h);
+    await page.getByRole('button', { name: /^(Next: .* →|Review →)$/ }).click(); };
+  await page.getByRole('button', { name: /Remove seed/ }).click();
+  check('one piece at a time: piece 1 of 2 shown alone', (await nums.count()) === 4 && await page.getByText('Piece 1 of 2').isVisible());
+  await piece('4.40', '3.60'); await piece('1.28', '0.83', '9.30', '8.85');
   await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await pin('4444');
   await syncWait();
   const seed = (await sql(`select status, weight from seeds where seed_no = 'E2E4/SEED/1'`))[0];
@@ -121,7 +125,8 @@ try {
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /Block → cut in 2 or slices/ }).click();
   check('seed removal disabled when no seed attached', await page.getByRole('button', { name: /Remove seed/ }).isDisabled());
-  await nums.nth(0).fill('3.50'); await nums.nth(3).fill('3.00'); await nums.nth(4).fill('0.84'); await nums.nth(7).fill('0.57');
+  await page.getByRole('button', { name: '2 parts' }).click(); await page.getByRole('button', { name: 'Enter 2 pieces →' }).click();
+  await piece('3.50', '3.00'); await piece('0.84', '0.57');
   await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await pin('4444');
   await syncWait();
   const child = await sql(`select b.block_no, p.block_no parent from blocks b join blocks p on p.id = b.parent_block_id where b.block_no = '${BATCH}/B1/1'`);
@@ -137,10 +142,14 @@ try {
   await syncWait();
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Cutting/ }).filter({ hasText: 'E2E4 Laser' }).click();
   await page.getByRole('button', { name: /Block → cut in 2 or slices/ }).click();
-  await page.getByRole('button', { name: /Many slices/ }).click();
-  await page.getByRole('button', { name: '+ Add slice' }).click();
-  await nums.nth(0).fill('2.00'); await nums.nth(4).fill('0.40'); await nums.nth(8).fill('0.40'); await nums.nth(12).fill('0.30');
-  check('many slices: 4 pcs shown in total', await page.getByText(/^4 pcs · out 3\.100/).isVisible());
+  await page.getByRole('button', { name: '4 parts' }).click(); await page.getByRole('button', { name: 'Enter 4 pieces →' }).click();
+  await piece('2.00');
+  await page.locator('input[type=file]').setInputFiles({ name: 'B (2).png', mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await page.getByAltText('Photo of New slice 1').waitFor();
+  await piece('0.40'); await piece('0.40'); await piece('0.30');
+  check('many slices: review shows 4 pcs, photo on slice 1', await page.getByText(/^4 pcs · out 3\.100/).isVisible() && await page.getByRole('button', { name: /New slice 1.*📷 1/ }).isVisible());
+  await page.screenshot({ path: 'scripts/.shots/p4-slices-review.png', fullPage: true });
   await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await pin('4444');
   await syncWait();
   const kids = await sql(`select b.block_no from blocks b join blocks p on p.id = b.parent_block_id where p.block_no = '${BATCH}/B1' order by b.block_no`);
