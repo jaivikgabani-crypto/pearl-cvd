@@ -75,7 +75,13 @@ try {
   // carat filter instead of typing the weight (owner 02-12-2026)
   await page.getByRole('textbox', { name: 'Search', exact: true }).fill('');
   await page.getByRole('button', { name: /^Filters/ }).click();
-  await page.getByLabel('Status', { exact: true }).selectOption('all'); await page.getByLabel('Carat from').fill('1.32'); await page.getByLabel('Carat to').fill('1.34');
+  await page.getByLabel('Status', { exact: true }).selectOption('all');
+  await page.getByRole('button', { name: 'Carat', exact: true }).click();   // pick the measure first, then its from–to slider appears
+  check('stock filter: only the picked measure shows a slider', await page.getByLabel('Carat from slider').isVisible() && !(await page.getByLabel('Length from slider').count()));
+  // dragging by keyboard moves the handle through the stock and sets the filter
+  await page.getByLabel('Carat from slider').focus(); for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  check('slider: moving the from-handle sets a carat filter chip', await page.getByRole('button', { name: /Remove filter Carat \d/ }).isVisible());
+  await page.getByLabel('Carat from', { exact: true }).fill('1.32'); await page.getByLabel('Carat to', { exact: true }).fill('1.34'); await page.getByLabel('Carat to', { exact: true }).press('Enter');
   await page.waitForTimeout(1200); await page.screenshot({ path: 'scripts/.shots/p3-filters.png', fullPage: true });
   await page.getByRole('button', { name: /^Show \d+ result/ }).click();
   const carat = await page.locator('main ul').last().textContent();

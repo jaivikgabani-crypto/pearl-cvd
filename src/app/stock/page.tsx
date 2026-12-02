@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
+import RangeSlider from '@/components/RangeSlider';
 import { Button, Page, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -23,6 +24,8 @@ export default function Stock() {
   const { online, can } = useSession(); const router = useRouter();
   const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState('');
   const [f, setF] = useState<Record<string, string>>({}); const [showF, setShowF] = useState(false);
+  // owner 02-12-2026: pick a measure first (carat, length, …), then a from–to slider appears for just that one
+  const [measures, setMeasures] = useState<string[]>([]); const [ranges, setRanges] = useState<Record<string, (number | null)[] | null>>({});
   const [colors, setColors] = useState<{ id: string; code: string }[]>([]); const [mtypes, setMtypes] = useState<{ id: string; code: string }[]>([]);
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
@@ -32,6 +35,8 @@ export default function Stock() {
     void supabase().from('size_bands').select('id, label').eq('active', true).order('label').then(({ data }) => setBands(data ?? []));
     void supabase().from('colors').select('id, code').order('sort_order').then(({ data }) => setColors(data ?? []));
     void supabase().from('moly_types').select('id, code').eq('active', true).order('code').then(({ data }) => setMtypes(data ?? [])); }, [online]);
+  useEffect(() => { if (!online || tab === 'moly' || tab === 'purchases') return;
+    void supabase().rpc('stock_ranges', { p_type: tab, p_status: status }).then(({ data }) => setRanges((data ?? {}) as Record<string, (number | null)[] | null>)); }, [online, tab, status]);
   const load = useCallback(async () => {
     if (!online) return;
     if (tab === 'purchases') {
@@ -53,7 +58,7 @@ export default function Stock() {
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
-      <Tabs value={tab} onChange={(t) => { setTab(t); setStatus('available'); setBand(''); setF({}); }} items={[
+      <Tabs value={tab} onChange={(t) => { setTab(t); setStatus('available'); setBand(''); setF({}); setMeasures([]); }} items={[
         ['seed', `Seeds ${sum?.totals.seeds?.available ?? ''}`], ['block', `Blocks ${sum?.totals.blocks?.available ?? ''}`],
         ['chocolate', `Chocolates ${sum?.totals.chocolates?.available ?? ''}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />
       <div>
@@ -66,12 +71,14 @@ export default function Stock() {
       ) : (<>
         {(() => {
           const pieces = tab !== 'moly';
-          const range = (label: string, k: string, unit: string) => (
-            <div><div className="mb-1 text-sm font-medium">{label}</div><div className="flex items-center gap-1">
-              <input className={`${input} w-full min-w-0`} inputMode="decimal" placeholder="from" aria-label={`${label} from`} value={f[`${k}min`] ?? ''} onChange={(e) => setF((x) => ({ ...x, [`${k}min`]: e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') }))} />
-              <span className="text-slate-400">–</span>
-              <input className={`${input} w-full min-w-0`} inputMode="decimal" placeholder="to" aria-label={`${label} to`} value={f[`${k}max`] ?? ''} onChange={(e) => setF((x) => ({ ...x, [`${k}max`]: e.target.value.replace(',', '.').replace(/[^0-9.]/g, '') }))} />
-              <span className="text-xs text-slate-400">{unit}</span></div></div>);
+          const MEAS = [['w', 'Carat', 'ct'], ['l', 'Length', 'mm'], ['d', 'Width', 'mm'], ['h', 'Height', 'mm']] as const;
+          const toggle = (k: string) => setMeasures((ms) => { if (ms.includes(k)) { setF((x) => ({ ...x, [`${k}min`]: '', [`${k}max`]: '' })); return ms.filter((m) => m !== k); } return [...ms, k]; });
+          const slider = (k: string, label: string, unit: string) => {
+            const stops = (ranges[k] ?? []).filter((x): x is number => x != null).map(Number);
+            if (!stops.length) return <p key={k} className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">No {label.toLowerCase()} values in this stock.</p>;
+            return <RangeSlider key={k} label={label} unit={unit} stops={stops}
+              from={f[`${k}min`] ?? ''} to={f[`${k}max`] ?? ''} onChange={(lo, hi) => setF((x) => ({ ...x, [`${k}min`]: lo, [`${k}max`]: hi }))} />;
+          };
           const chips: [string, () => void][] = [
             ...(status !== 'available' ? [[`Status: ${status.replace('_', ' ')}`, () => setStatus('available')] as [string, () => void]] : []),
             ...(band ? [[`Size: ${bands.find((b) => b.id === band)?.label ?? ''}`, () => setBand('')] as [string, () => void]] : []),
@@ -88,14 +95,17 @@ export default function Stock() {
             </div>
             {chips.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{chips.map(([l, clear]) => (
               <button key={l} onClick={clear} className="h-9 rounded-full bg-sky-100 px-3 text-sm font-medium text-sky-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
-              <button onClick={() => { setStatus('available'); setBand(''); setF({}); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
+              <button onClick={() => { setStatus('available'); setBand(''); setF({}); setMeasures([]); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
             {showF && <section className="mb-3 grid grid-cols-1 gap-3 rounded-2xl bg-white p-3 shadow-sm sm:grid-cols-2" aria-label="Filters">
               <label className="text-sm font-medium">Status<select className={`${input} mt-1 w-full`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}</select></label>
               {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Size<select className={`${input} mt-1 w-full`} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>}
-              {pieces && range('Carat', 'w', 'ct')}
-              {pieces && range('Length', 'l', 'mm')}
-              {pieces && range('Width', 'd', 'mm')}
-              {pieces && range('Height', 'h', 'mm')}
+              {pieces && <div className="space-y-2 sm:col-span-2">
+                <div className="text-sm font-medium">Filter by</div>
+                <div className="flex flex-wrap gap-2">{MEAS.map(([k, label]) => { const on = measures.includes(k) || !!(f[`${k}min`] || f[`${k}max`]);
+                  return <button key={k} onClick={() => toggle(k)} aria-pressed={on}
+                    className={`h-10 rounded-full px-4 text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}>{label}</button>; })}</div>
+                {MEAS.filter(([k]) => measures.includes(k) || f[`${k}min`] || f[`${k}max`]).map(([k, label, unit]) => <div key={k}><div className="mb-1 text-sm font-semibold">{label}</div>{slider(k, label, unit)}</div>)}
+              </div>}
               {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Colour<select className={`${input} mt-1 w-full`} value={f.color ?? ''} onChange={(e) => setF((x) => ({ ...x, color: e.target.value }))} aria-label="Colour"><option value="">All</option>{colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
               {tab === 'moly' && <label className="text-sm font-medium">Moly type<select className={`${input} mt-1 w-full`} value={f.moly_type ?? ''} onChange={(e) => setF((x) => ({ ...x, moly_type: e.target.value }))} aria-label="Moly type"><option value="">All</option>{mtypes.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
               <button onClick={() => setShowF(false)} className="h-12 rounded-xl bg-slate-900 font-semibold text-white sm:col-span-2">Show {total} result{total === 1 ? '' : 's'}</button>
