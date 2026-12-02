@@ -48,7 +48,7 @@ function PieceInner() {
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm">
         {p.purchase && <div>Purchase: <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
-        {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine}</div>}
+        {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine} · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
         {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
         {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
         {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}>{p.chocolate.no}</Link></div>}
@@ -61,7 +61,7 @@ function PieceInner() {
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>
-        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}>{b.batch_no} · cell {b.cell_no} · {b.machine} · {b.status}</li>)}</ul>
+        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="text-sky-700 underline">{b.batch_no}</Link> · cell {b.cell_no} · {b.machine} · {b.status}</li>)}</ul>
       </section>}
 
       {(data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">

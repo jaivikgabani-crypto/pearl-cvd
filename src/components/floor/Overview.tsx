@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useState } from 'react';
 import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
 import { useSession } from '@/lib/session';
@@ -32,7 +33,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     <div className="space-y-4">
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-          <dt className="text-slate-500">Batch</dt><dd className="font-semibold">{m.batch ? (m.batch.batch_no ?? 'New (number on sync)') : '—'}</dd>
+          <dt className="text-slate-500">Batch</dt><dd className="font-semibold">{m.batch ? (m.batch.batch_no ?? 'New (number on sync)') : '—'}{m.batch?.batch_no && <Link href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} className="ml-2 text-sm font-medium text-sky-700 underline">Result sheet</Link>}</dd>
           {m.batch && <><dt className="text-slate-500">Pieces · weight</dt><dd>{m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct</dd></>}
           {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
           {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly stack</dt><dd>{m.batch.moly_stacking_text}</dd></>}

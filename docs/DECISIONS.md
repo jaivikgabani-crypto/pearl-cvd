@@ -90,3 +90,9 @@
 - Already covered: M/c, Run no, Cycle, Start date & time, Recipe, Moly details (moly + stacking), Total pcs, Remark, layout with cell heights, and the 8 sign-offs (Window cleaned … Final approved after recipe start) = cleaning checklist.
 - Added: batch Seed make (default = supplier of the batch's seeds), Side DLC / All separate, Treatment time; cycle start Microscope checked by; checklist Pre leak rate value; cycle end Post leak rate ("Closed run & approved by" = the PIN signer). Migration 0022 (wrappers around the floor functions).
 - Initial Hg / Initial SW (cycle 1) and Re-growth Hg / R.SW (later cycles) are shown on Start cycle, worked out from the cell heights and weights — not typed.
+
+## 02-12-2026 · Result sheet (owner photo of the "Result Data" sheet + final-height drawing)
+- /result?q=<batch no or chocolate> (links on the machine page and piece page): one column per run (Main run, Re growth 1…), rows as on the paper: start/close date & time with who, top moly, moly dia/height, initial wt, avg initial / final / growth Hg, total run hrs (hh:mm), growth rate, final wt, total / run pcs, result (end reason + chocolate). Printable A4 landscape.
+- Final-height drawing per run on the batch grid with I.H, F.H, G.H, G.R, T.W, T.H — like the paper.
+- Nothing typed: worked out from cycles, cell heights, chocolates (also for all Kodllin history). Re-growth initial wt = chocolate after laser facing, else the previous run's chocolate (Kodllin's stored "weight entering" equals the run's final weight, so it is not used). Run no falls back to Kodllin's job no.
+- Hold pcs / Add pcs: not tracked yet (asked owner).
