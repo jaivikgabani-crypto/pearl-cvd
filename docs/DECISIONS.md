@@ -121,3 +121,8 @@
 ## 02-12-2026 · Every save is confirmed with PIN (owner)
 - usePinGate(): machine reading, pre-process, utility reading, load batch, machine photos, mark machine down / back up, dept transfer, laser job cancel, purchase, scrap / undo scrap now ask the signed-in person's PIN before saving (checked offline against the cached PIN hash, like the existing PIN steps). Checklist steps, start/end cycle and laser issue/receive already had PIN signatures.
 - Admin screens (people, machines, rights, forms) stay on the admin's sign-in.
+
+## 02-12-2026 · Growing batches + batch history (owner)
+- Machines → "Growing batches" tab: every machine's batch (running first, then between cycles) with run no, cycle, start, running hrs (hh:mm), pcs, last reading and a Result link — from the board data, works offline.
+- Machine page → "Batch history": that machine's batches newest first (also Kodllin history) with dates, pcs, cycles, hours, average growth rate, last chocolate + end reason; each opens the Result sheet (machine_history, migration 0027).
+- Fixed: batches mirrored from Kodllin can have no cell list → treated as empty (the new list crashed on them).

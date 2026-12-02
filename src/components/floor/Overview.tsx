@@ -1,6 +1,7 @@
 'use client';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
+import BatchHistory from './BatchHistory';
 import { useState } from 'react';
 import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
 import { useSession } from '@/lib/session';
@@ -64,6 +65,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                 <button disabled={!downReason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
                         onClick={() => gate(`Mark ${m.code} down`, async () => { await act('machine.down', { machine_id: m.id, reason: downReason.trim() }, person.id); setAskDown(false); })}>Mark down</button></div>
             : <button className="h-12 w-full rounded-xl border border-red-300 text-red-700" onClick={() => setAskDown(true)}>Mark machine down</button>)}
+      <BatchHistory code={m.code} />
       {pinEl}
     </div>
   );

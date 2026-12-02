@@ -2,13 +2,14 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { fmtHours, hoursSince, type Machine, STATE_COLOR, STATE_LABEL, useFloor } from '@/lib/floor';
+import GrowingBatches from '@/components/floor/GrowingBatches';
 import { useSession } from '@/lib/session';
 
 const READING_OVERDUE_H = 4;
 
 export default function MachineBoard() {
   const { floor, cached } = useFloor(); const { can } = useSession();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now()); const [view, setView] = useState<'board' | 'growing'>('board');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!floor) return <p className="p-6 text-slate-500">Loading machines… (first time needs internet)</p>;
 
@@ -33,7 +34,12 @@ export default function MachineBoard() {
         <span className="text-xs text-slate-600">Running {counts.operational ?? 0} · Prep {counts.prep_needed ?? 0} · Down {counts.down ?? 0}</span>
         {cached && <span className="text-xs text-slate-500">Saved copy (offline)</span>}
       </div>
-      {[...groups.entries()].map(([g, ms]) => (
+      <div className="mb-3 flex gap-2" role="tablist">
+        {([['board', 'Board'], ['growing', `Growing batches (${floor.machines.filter((m) => m.batch && m.state === 'operational').length} running · ${floor.machines.filter((m) => m.batch && m.state !== 'operational').length} between cycles)`]] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`h-11 rounded-xl px-4 font-semibold ${view === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{l}</button>))}
+      </div>
+      {view === 'growing' && <GrowingBatches machines={floor.machines} now={now} />}
+      {view === 'board' && [...groups.entries()].map(([g, ms]) => (
         <section key={g} className="mb-5">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">{g}</h2>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-8">

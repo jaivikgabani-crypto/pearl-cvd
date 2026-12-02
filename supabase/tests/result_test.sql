@@ -27,6 +27,10 @@ begin
   if chno is null or batch_result(chno)->>'batch_no' = bno then passed := passed + 1; else failed := failed || ('T3 ' || coalesce(chno, '')); end if;
   -- T4 unknown → null
   if batch_result('NOPE/123') is null then passed := passed + 1; else failed := failed || 'T4'::text; end if;
+  -- T5 machine history: the batch is listed on its machine with cycles and the last chocolate
+  if exists (select 1 from jsonb_array_elements(machine_history((select m.code from batches b join machines m on m.id = b.machine_id where b.batch_no = bno), 100)) x
+             where x->>'batch_no' = bno and (x->>'cycles')::int >= 2 and x->'last'->>'chocolate' is not null)
+  then passed := passed + 1; else failed := failed || 'T5 machine history'::text; end if;
   reset role;
   raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');
 end $$;

@@ -102,6 +102,14 @@ try {
   const sh = (await sql(`select r.source, round(extract(epoch from now() - r.taken_at) / 60) mins, r.temp from readings r join machines m on m.id = r.machine_id where m.code = 'TST03' order by r.created_at desc limit 1`))[0];
   check('reading from the sheet keeps the sheet time (≈40 min ago) and is marked from_sheet', sh.source === 'from_sheet' && Number(sh.mins) >= 39 && Number(sh.mins) <= 42 && Number(sh.temp) === 918, JSON.stringify(sh));
 
+  // growing batches list on the board + batch history inside the machine (owner 02-12-2026)
+  await page.goto('http://localhost:3000/'); await page.getByRole('tab', { name: /Growing batches/ }).click();
+  const gb = await page.locator('table').textContent();
+  check('board → Growing batches lists the test batches with cycle + running hrs', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /C1/.test(gb), gb.slice(0, 160));
+  await page.screenshot({ path: 'scripts/.shots/ux-growing.png', fullPage: true });
+  await page.goto('http://localhost:3000/machine?code=TST03'); await page.getByRole('button', { name: /Batch history · TST03/ }).click();
+  check('machine page → Batch history shows the batch (opens Result sheet)', await page.getByRole('link', { name: /TST03\/P99003/ }).waitFor({ timeout: 15000 }).then(() => true, () => false));
+
   // 2. batch by height: range 7.30–7.40 shows exactly the 7 test seeds; auto-arrange puts the lowest in cell 1 (centre)
   await page.goto('http://localhost:3000/machine?code=TST05'); await page.getByRole('button', { name: /Load batch/ }).click();
   await page.getByRole('textbox', { name: /^Height from/ }).fill('7.30'); await page.getByRole('textbox', { name: /^to/ }).fill('7.40');

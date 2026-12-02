@@ -29,6 +29,7 @@ export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[] }
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
 export function project(base: Floor, items: OutboxItem[]): Floor {
   const f: Floor = structuredClone(base);
+  for (const m of f.machines) if (m.batch && !Array.isArray(m.batch.cells)) m.batch.cells = [];   // batches mirrored from Kodllin may have no cell list
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const usedMolies = new Set<string>();
   for (const it of items) {
