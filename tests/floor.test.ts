@@ -61,6 +61,48 @@ describe('offline projection of a full cycle', () => {
   });
 });
 
+describe('movable batches (owner 03-12-2026)', () => {
+  it('made without a machine → waits; started on PE06 → freed at end → started again on PE05', () => {
+    const cells = [1, 2].map((n) => ({ cell_no: n, row: 4, col: 3 + n, piece_type: 'seed', piece_id: `p${n}`, piece_no: `S${n}`, start_weight: 1, start_width: 8.5, start_height: 1 }));
+    const m1 = machine({ state: 'available' }), m2 = machine({ id: 'm2', code: 'PE06', state: 'available' });
+    const base: Floor = { ...floor(m1), machines: [m1, m2] };
+    const items = [item('batch.load', { batch_id: 'b', recipe_id: 'r1', seed_size: 10, holder_size: 80, cells })];
+    let f = project(base, items);
+    expect(f.batches?.map((b) => b.id)).toEqual(['b']);
+    expect(f.machines.every((m) => m.state === 'available' && !m.batch)).toBe(true);
+    items.push(item('cycle.start', { cycle_id: 'c1', machine_id: 'm2', batch_id: 'b', start_at: '2026-12-01T00:00:00Z' }));
+    f = project(base, items);
+    expect(f.batches).toEqual([]);
+    expect(f.machines[1].state).toBe('operational');
+    expect(f.machines[1].batch?.machine).toBe('PE06');
+    items.push(item('cycle.end', { cycle_id: 'c1', machine_id: 'm2', end_at: '2026-12-02T00:00:00Z', is_final: false, free_machine: true, chocolate: { weight: 5 },
+      heights: [{ cell_no: 1, final: 2 }, { cell_no: 2, final: 2.2 }] }));
+    f = project(base, items);
+    expect(f.machines[1].state).toBe('prep_needed');
+    expect(f.machines[1].batch).toBeNull();
+    expect(f.batches?.[0].cycles_done).toBe(1);
+    expect(f.batches?.[0].last_cycle?.machine).toBe('PE06');
+    items.push(item('cycle.start', { cycle_id: 'c2', machine_id: 'm1', batch_id: 'b', start_at: '2026-12-02T05:00:00Z' }));
+    f = project(base, items);
+    expect(f.batches).toEqual([]);
+    expect(f.machines[0].cycle?.cycle_no).toBe(2);
+    expect(f.machines[0].cycle?.input_type).toBe('chocolate');
+    expect(f.machines[0].cycle?.start_heights).toEqual({ 1: 2, 2: 2.2 });
+    expect(f.machines[0].batch?.machine).toBe('PE06');   // keeps the machine of its first start
+  });
+  it('a batch still held by a cleaned machine (old flow) moves to the machine it starts on', () => {
+    const b = { id: 'b', batch_no: 'PE05/P00300', seed_size: 10, holder_size: 80, recipe: null, moly_stacking_text: null, status: 'growing', total_pieces: 1, total_weight: 1,
+      cells: [], cycles_done: 1, last_cycle: null, machine: 'PE05' };
+    const m1 = machine({ state: 'available', batch: b }), m2 = machine({ id: 'm2', code: 'PE06', state: 'available' });
+    const f = project({ ...floor(m1), machines: [m1, m2], batches: [{ ...b, held_by: 'PE05' }] },
+      [item('cycle.start', { cycle_id: 'c2', machine_id: 'm2', batch_id: 'b', start_at: '2026-12-02T05:00:00Z' })]);
+    expect(f.machines[0].batch).toBeNull();
+    expect(f.machines[1].batch?.id).toBe('b');
+    expect(f.machines[1].batch?.batch_no).toBe('PE05/P00300');
+    expect(f.batches).toEqual([]);
+  });
+});
+
 describe('grid and labels', () => {
   it('round holder: 80/10 → 8×8 grid, corners excluded, same rule as the server', () => {
     const g = gridCells(10, 80);

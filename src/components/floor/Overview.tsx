@@ -20,11 +20,15 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const actions: { label: string; sub?: string; view: View; primary?: boolean }[] = [];
   if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', primary: true });
   if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', primary: true });
-  if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Load batch', sub: 'Pick pieces by height, auto layout', view: 'load', primary: true });
-  if (m.state === 'available' && m.batch && can('floor.start_cycle')) {
-    const atLaser = m.batch.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
-    actions.push({ label: `Start cycle ${nextCycle}`, sub: atLaser ? `Chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first` : `Chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''} goes back in`, view: 'start', primary: !atLaser });
+  // movable batches (owner 03-12-2026): a cleaned machine starts any waiting batch; batches are made in the Batches area
+  const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id).length;
+  if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
+    const atLaser = m.batch?.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
+    actions.push({ label: m.batch && !waiting ? `Start cycle ${nextCycle}` : 'Start cycle · pick a batch',
+      sub: m.batch && atLaser ? `${m.batch.batch_no} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
+        : `${(m.batch ? 1 : 0) + waiting} batch${(m.batch ? 1 : 0) + waiting > 1 ? 'es' : ''} waiting`, view: 'start', primary: true });
   }
+  if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', primary: !waiting });
   if (m.state === 'loaded' && can('floor.start_cycle')) actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', primary: true });
   if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess' });
   if (m.state === 'operational') {
@@ -41,7 +45,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
     : m.state === 'loaded' ? { t: 'Loaded', s: 'Ready to start cycle 1' }
     : m.batch ? { t: `Ready for cycle ${nextCycle}`, s: m.batch.last_cycle?.chocolate?.chocolate_no ? `Chocolate ${m.batch.last_cycle.chocolate.chocolate_no}` : '' }
-    : { t: 'Clean · free', s: 'Load a batch' };
+    : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };
   return (
     <div className="space-y-5">
       <Card>

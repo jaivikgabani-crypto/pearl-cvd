@@ -10,7 +10,8 @@ import { useSession } from '@/lib/session';
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 type FullCell = Cell & { piece_id: string };
 
-export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
+/** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
+export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [recipe, setRecipe] = useState(floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useState('10'); const [holderSize, setHolderSize] = useState('80');
@@ -66,7 +67,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
     if (!person) return;
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
-    gate(`Load batch on ${m.code}`, async () => { await act('batch.load', { batch_id: uuid(), machine_id: m.id, recipe_id: recipe || null, seed_size: ss, holder_size: hs,
+    gate(m ? `Load batch on ${m.code}` : 'Make batch', async () => { await act('batch.load', { batch_id: uuid(), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep ? Number(dep) : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells }, person!.id);
     done(); });
@@ -76,7 +77,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m: Machine; floo
   return (
     <div className="space-y-4">
       {pinEl}
-      <h2 className="text-lg font-bold">Load batch on {m.code}</h2>
+      <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>

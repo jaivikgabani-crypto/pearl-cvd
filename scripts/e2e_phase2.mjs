@@ -71,7 +71,7 @@ try {
   await page.getByRole('button', { name: 'Continue' }).click();
 
   // 2. Load batch: 3 seeds in the round grid
-  await page.getByRole('button', { name: /Load batch/ }).click();
+  await page.getByRole('button', { name: /Make a new batch here/ }).click();
   const spots = [['4', '4'], ['4', '5'], ['5', '4']];
   for (let i = 0; i < 3; i++) {
     await page.getByRole('gridcell', { name: `Empty r${spots[i][0]} c${spots[i][1]}` }).click();
@@ -180,9 +180,11 @@ try {
     await page.locator('ol li').nth(i - 1).getByText('✓').waitFor();
   }
   // online the screen may already be back on the machine page once the last step syncs
-  await page.getByRole('button', { name: /^Continue$|Start cycle 2/ }).first().waitFor();
+  await page.getByRole('button', { name: /^Continue$|Start cycle/ }).first().waitFor();
   if (await page.getByRole('button', { name: 'Continue', exact: true }).isVisible()) await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await page.getByRole('button', { name: /Start cycle 2/ }).click();
+  // the machine was freed at the end; its batch waits and is picked again (the one last run here is picked by default)
+  await page.getByRole('button', { name: /Start cycle 2|Start cycle · pick a batch/ }).click();
+  await page.getByRole('heading', { name: /Start cycle 2/ }).waitFor();
   await page.getByRole('button', { name: 'Cell 2', exact: true }).click(); await page.getByRole('dialog', { name: 'Hold piece' }).getByRole('button', { name: 'Defect' }).click();
   await page.getByRole('button', { name: /^Free r/ }).first().click();
   await page.getByRole('textbox', { name: 'Search pieces' }).fill(extraSeed.seed_no);

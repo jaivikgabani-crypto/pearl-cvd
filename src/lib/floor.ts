@@ -12,14 +12,16 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
 export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
-    final_heights: Record<string, number | null> | null } }
+    final_heights: Record<string, number | null> | null; machine?: string | null };
+  /** movable batches (owner 03-12-2026): machine it first started on (in its number), when made, and the machine still holding it after a cycle (old flow) */
+  machine?: string | null; loaded_at?: string; held_by?: string | null }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
   batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number }
-export interface Floor { server_time: string; machines: Machine[]; recipes: { id: string; name: string }[];
+export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; recipes: { id: string; name: string }[];
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
   molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
@@ -30,11 +32,18 @@ export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[] }
 export function project(base: Floor, items: OutboxItem[]): Floor {
   const f: Floor = structuredClone(base);
   for (const m of f.machines) if (m.batch && !Array.isArray(m.batch.cells)) m.batch.cells = [];   // batches mirrored from Kodllin may have no cell list
+  f.batches ??= [];   // snapshots saved by an older app have no batches list
   const byId = new Map(f.machines.map((m) => [m.id, m]));
+  const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
+    recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
+    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null });
   const usedMolies = new Set<string>();
   for (const it of items) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
     const p = it.payload as Record<string, any>;
+    if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
+      f.batches.unshift(newBatch(p, it.device_time)); (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id)); continue;
+    }
     const m = byId.get(p.machine_id) ?? f.machines.find((x) => x.checklist_run_id === p.run_id || x.cycle?.id === p.cycle_id);
     if (!m) continue;
     m.pending = (m.pending ?? 0) + 1;
@@ -46,12 +55,20 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         break;
       case 'batch.load':
         m.state = 'loaded'; m.since = it.device_time;
-        m.batch = { id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null,
-          moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-          total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null };
+        m.batch = newBatch(p, it.device_time);
         (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id));
         break;
       case 'cycle.start': {
+        // the picked batch: a waiting one, or one still held by another (cleaned) machine — it moves to this machine
+        if (p.batch_id && m.batch?.id !== p.batch_id) {
+          const k = f.batches.findIndex((b) => b.id === p.batch_id);
+          const other = f.machines.find((x) => x !== m && x.batch?.id === p.batch_id && x.state !== 'operational');
+          const b = k >= 0 ? f.batches[k] : other?.batch ?? null;
+          if (b) m.batch = b;
+          if (other) other.batch = null;
+        }
+        f.batches = f.batches.filter((b) => b.id !== m.batch?.id);
+        if (m.batch) { m.batch.held_by = null; if (!m.batch.machine) { m.batch.machine = m.code; if (m.batch.batch_no && !m.batch.batch_no.includes('/')) m.batch.batch_no = `${m.code}/${m.batch.batch_no}`; } }
         const prevFinal = m.batch?.last_cycle?.final_heights ?? null;
         const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
@@ -80,7 +97,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
             final_heights: Object.fromEntries((p.heights ?? []).map((h: { cell_no: number; final: number }) => [String(h.cell_no), h.final])) };
         }
         m.cycle = null; m.state = 'prep_needed'; m.since = p.end_at; m.checklist_run_id = null; m.checklist_done = []; m.checklist_complete = false;
-        if (p.is_final) m.batch = null;
+        if (m.batch && m.batch.last_cycle) m.batch.last_cycle.machine = m.code;
+        // the machine is freed: the batch waits for its next cycle on any machine
+        if (p.free_machine && !p.is_final && m.batch) f.batches.unshift({ ...m.batch, held_by: null });
+        if (p.is_final || p.free_machine) m.batch = null;
         break;
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;

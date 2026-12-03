@@ -101,7 +101,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
         await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : null,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           chocolate: { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: ch.height ? Number(ch.height) : null, color_id: color || null, stress_id: stress || null },
-          is_final: isFinal, photos }, person.id);
+          is_final: isFinal, photos, free_machine: true }, person.id);   // machine is freed; the batch waits for its next cycle on any machine
         done();
       }} />}
     </div>

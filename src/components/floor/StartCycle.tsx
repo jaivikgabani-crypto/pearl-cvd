@@ -3,7 +3,8 @@ import { useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import Link from 'next/link';
+import { act, type Batch, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
 import { PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
@@ -12,7 +13,45 @@ import { fromLocalInput, toLocalInput } from './time';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
-export default function StartCycle({ m, done }: { m: Machine; done: () => void }) {
+/** Which batch goes in (owner 03-12-2026): a machine runs one batch at a time, and any waiting batch can start on any cleaned machine.
+ *  The machine's own batch (loaded here / last cycle here) comes first, then the batches waiting in the Batches area. */
+export default function StartCycle({ m, done, pick }: { m: Machine; done: () => void; pick?: string | null }) {
+  const { floor } = useFloor();
+  const choices: Batch[] = m.state === 'loaded' && m.batch ? [m.batch]
+    : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id)];
+  // the tapped choice; until then (and if the list changes after a sync) the batch asked for, this machine's own, the one last run here, else the newest
+  const [chosen, setBid] = useState<string | null>(null);
+  const batch = choices.find((b) => b.id === chosen) ?? choices.find((b) => b.id === pick) ?? choices.find((b) => b.id === m.batch?.id)
+    ?? choices.find((b) => b.last_cycle?.machine === m.code) ?? choices[0] ?? null;
+  const bid = batch?.id ?? null;
+  if (!choices.length) return (
+    <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
+      <h2 className="text-lg font-bold">No batch waiting</h2>
+      <p className="text-sm text-slate-600">Make a batch in Batches first, then start it on {m.code}.</p>
+      <Link href="/batches?make=1" className="flex h-12 items-center justify-center rounded-xl bg-slate-900 font-semibold text-white">Make a batch</Link>
+    </div>);
+  return (
+    <div className="space-y-4">
+      {choices.length > 1 && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pick batch">
+          <h2 className="mb-2 font-semibold">Which batch goes in {m.code}?</h2>
+          <div className="space-y-2">{choices.map((b) => {
+            const atLaser = b.last_cycle?.chocolate?.status && b.last_cycle.chocolate.status !== 'available';
+            return (
+              <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
+                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}`} />
+                <span className="min-w-0 flex-1"><span className="block font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>
+                  <span className="block text-xs text-slate-500">Cycle {b.cycles_done + 1} · {b.total_pieces} pcs{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
+                    {atLaser ? ` · chocolate ${b.last_cycle!.chocolate!.status!.replace('_', ' ')}` : ''}</span></span>
+              </label>);
+          })}</div>
+        </section>)}
+      {batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
+    </div>);
+}
+
+function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done: () => void }) {
+  const m = { ...machine, batch };   // the form works on the picked batch
   const { person, boot } = useSession(); const { pieces } = useFloor();
   const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
   const isChoc = cycleNo > 1;
@@ -27,7 +66,7 @@ export default function StartCycle({ m, done }: { m: Machine; done: () => void }
   // Hold / Add pcs before a re-growth (owner 02-12-2026): hold = defect / not suited, out of this run; add = a new piece in a free spot
   const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
   const [askHold, setAskHold] = useState<number | null>(null); const [picking, setPicking] = useState<{ row: number; col: number } | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
-  if (!person || !m.batch) return <p>No batch on this machine.</p>;
+  if (!person) return null;
   const startDate = fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;

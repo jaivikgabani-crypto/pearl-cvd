@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Pill } from '@/components/ui';
-import { fmtHours, hoursSince, type Machine } from '@/lib/floor';
+import { type Cell, fmtHours, hoursSince, type Machine } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 
 /** Average height (mm) of the pieces now in the machine: this cycle's start heights, else the heights at loading. */
@@ -13,8 +13,7 @@ export function avgHeight(m: Machine): number | null {
 }
 
 /** The holder layout as dots — shown when a batch has no plotting photo yet. */
-export function LayoutDots({ m }: { m: Machine }) {
-  const cells = m.batch?.cells ?? [];
+export function LayoutDots({ cells }: { cells: Cell[] }) {
   if (!cells.length) return <span className="text-sm text-slate-400">No photo</span>;
   const maxR = Math.max(...cells.map((c) => c.row)), maxC = Math.max(...cells.map((c) => c.col)), minR = Math.min(...cells.map((c) => c.row)), minC = Math.min(...cells.map((c) => c.col));
   return (
@@ -26,7 +25,7 @@ export function LayoutDots({ m }: { m: Machine }) {
 /** Plotting photo, or the layout dots if there is none or it cannot be loaded (e.g. not uploaded yet from the phone). */
 function CardPhoto({ src, m }: { src?: string; m: Machine }) {
   const [bad, setBad] = useState<string | null>(null);
-  if (!src || bad === src) return <LayoutDots m={m} />;
+  if (!src || bad === src) return <LayoutDots cells={m.batch?.cells ?? []} />;
   // eslint-disable-next-line @next/next/no-img-element -- signed / local photo
   return <img src={src} alt={`Plotting photo ${m.code}`} className="h-full w-full object-cover" onError={() => setBad(src)} />;
 }

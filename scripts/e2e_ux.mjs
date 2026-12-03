@@ -103,10 +103,10 @@ try {
   check('reading from the sheet keeps the sheet time (≈40 min ago) and is marked from_sheet', sh.source === 'from_sheet' && Number(sh.mins) >= 39 && Number(sh.mins) <= 42 && Number(sh.temp) === 918, JSON.stringify(sh));
 
   // growing batches list on the board + batch history inside the machine (owner 02-12-2026)
-  await page.goto('http://localhost:3000/machines'); await page.getByRole('tab', { name: /Growing batches/ }).click();
-  await page.getByText(/^Growing now/).waitFor();
+  await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
+  await page.getByText(/^Growing now/).first().waitFor();
   const gb = await page.locator('main').textContent();
-  check('board → Growing batches lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1/.test(gb) && /\d+ pcs/.test(gb), gb.slice(0, 160));
+  check('Batches → Growing now lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1/.test(gb) && /\d+ pcs/.test(gb), gb.slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/ux-growing.png', fullPage: true });
   await page.getByRole('textbox', { name: 'Search growing batches' }).fill('tst03');
   const only = await page.locator('main ul').allTextContents();
@@ -121,7 +121,9 @@ try {
   check('machine page → Batch history shows the batch (opens Result sheet)', await page.getByRole('link', { name: /TST03\/P99003/ }).waitFor({ timeout: 15000 }).then(() => true, () => false));
 
   // 2. batch by height: range 7.30–7.40 shows exactly the 7 test seeds; auto-arrange puts the lowest in cell 1 (centre)
-  await page.goto('http://localhost:3000/machine?code=TST05'); await page.getByRole('button', { name: /Load batch/ }).click();
+  // movable batches (owner 03-12-2026): the batch is made in the Batches area, without a machine
+  await page.goto('http://localhost:3000/batches'); await page.getByRole('button', { name: 'Make a batch' }).click();
+  await page.getByRole('heading', { name: 'Make a batch' }).waitFor();
   await page.getByRole('textbox', { name: /^Height from/ }).fill('7.30'); await page.getByRole('textbox', { name: /^to/ }).fill('7.40');
   await page.getByText(/^\d+ available/).waitFor();
   const listed = await page.locator('ul li label').allTextContents();
@@ -132,8 +134,24 @@ try {
   const c1 = await page.getByRole('gridcell', { name: /^Cell 1 / }).getAttribute('aria-label');
   check('auto-arrange: cell 1 holds the lowest seed (7.31 → UX/SEED/2)', /UX\/SEED\/2$/.test(c1 ?? ''), c1);
   await page.screenshot({ path: 'scripts/.shots/ux-2-layout.png', fullPage: true });
-  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked(); await page.getByText(/number on sync/).first().waitFor();
+  await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked();
+  await page.getByText(/^New · waiting for a machine/).waitFor();
+  check('made batch is listed as waiting (number on sync)', await page.getByText(/number on sync/).first().isVisible());
   await syncWait();
+  const nb = (await sql(`select b.id, b.batch_no, b.machine_id from batches b where b.id in (select batch_id from batch_cells bc join seeds s on s.id = bc.seed_id where s.seed_no like 'UX/SEED/%')`))[0];
+  check('server: batch made without a machine, number P00000', nb && /^P\d{5}$/.test(nb.batch_no) && nb.machine_id === null, JSON.stringify(nb));
+  await page.reload(); await page.getByRole('link', { name: `Batch ${nb.batch_no}` }).click();
+  await page.getByRole('heading', { name: nb.batch_no }).waitFor();
+  await page.getByText('Start on a machine').waitFor();
+  await page.screenshot({ path: 'scripts/.shots/ux-batch-waiting.png', fullPage: true });
+  await page.getByRole('link', { name: 'TST05', exact: true }).click();
+  await page.getByRole('heading', { name: /Start cycle 1/ }).waitFor();
+  await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg'); await page.getByAltText('Plotting / layout photo').waitFor();
+  await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin(lastPin);
+  await page.getByRole('button', { name: /Add reading/ }).waitFor();
+  await syncWait();
+  const st = (await sql(`select b.batch_no, m.code, ms.state from batches b join machines m on m.id = b.machine_id join machine_state ms on ms.machine_id = m.id where b.id = '${nb.id}'`))[0];
+  check('started on TST05: number gets the machine code (TST05/P…), machine running', st && st.batch_no === `TST05/${nb.batch_no}` && st.state === 'operational', JSON.stringify(st));
   const lay = await sql(`select bc.cell_no, s.height from batch_cells bc join seeds s on s.id = bc.seed_id join batches b on b.id = bc.batch_id join machines m on m.id = b.machine_id where m.code = 'TST05' order by bc.cell_no`);
   check('server: batch saved, heights rise from cell 1 outward', lay.length === 7 && lay.every((r, i) => i === 0 || Number(r.height) >= Number(lay[i - 1].height)), lay.map((r) => r.height).join(','));
 
@@ -171,8 +189,11 @@ finally {
     await sql(`do $$ declare ms uuid[] := array(select id from machines where code in ('TST03','TST04','TST05')); ppl uuid[] := array(select id from people where name like 'UX %'); begin
       delete from audit_log where at >= '${t0}'::timestamptz and (device_id in (select id from devices where label='UX phone') or person_id = any(ppl));
       delete from photos where entity_type = 'reading' and entity_id in (select id from readings where machine_id = any(ms));
+      delete from photos where entity_type = 'cycle' and entity_id in (select id from cycles where machine_id = any(ms));
+      update batches set machine_id = ms[3] where machine_id is null and id in (select batch_id from batch_cells bc join seeds s on s.id = bc.seed_id where s.seed_no like 'UX/%');
       delete from readings where machine_id = any(ms);
       delete from piece_events where piece_id in (select id from seeds where seed_no like 'UX/%');
+      delete from cycle_cell_heights where cycle_id in (select id from cycles where machine_id = any(ms));
       delete from batch_cells where batch_id in (select id from batches where machine_id = any(ms));
       delete from batch_molies where batch_id in (select id from batches where machine_id = any(ms));
       delete from cycles where machine_id = any(ms); delete from batches where machine_id = any(ms);
@@ -184,7 +205,7 @@ finally {
       delete from person_sessions where person_id = any(ppl); delete from people where id = any(ppl); delete from devices where label = 'UX phone';
     end $$;`);
     await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','batches','batch_cells','cycles','readings','photos','checklist_runs','people','devices','person_permissions')`);
-    await sql(`update number_sequences set last_value = (select coalesce(max(substring(batch_no from '/P(\\d+)$')::int), 335) from batches where batch_no !~ '^(TST|E2E)') where kind = 'batch_no' and scope = ''`);
+    await sql(`update number_sequences set last_value = (select coalesce(max(substring(batch_no from 'P(\\d+)$')::int), 335) from batches where batch_no !~ '^(TST|E2E)') where kind = 'batch_no' and scope = ''`);
   } catch (e) { console.log('cleanup error', e.message); }
   if (userId) await admin.auth.admin.deleteUser(userId);
   const f = results.filter((x) => !x).length; console.log(`\n${results.length - f} passed, ${f} failed`); process.exit(f ? 1 : 0);

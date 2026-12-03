@@ -31,6 +31,7 @@ export default function Today() {
   const clean = ms.filter((m) => m.state === 'prep_needed' || m.state === 'cleaning');
   const toStart = ms.filter((m) => m.state === 'loaded' || (m.state === 'available' && m.batch));
   const toLoad = ms.filter((m) => m.state === 'available' && !m.batch);
+  const waiting = floor?.batches ?? [];   // batches waiting for a machine (owner 03-12-2026)
   const down = ms.filter((m) => m.state === 'down');
   const atLaser = laser?.pending ?? []; const lateLaser = atLaser.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > (laser?.alert_hours ?? 24));
   const utilDue = (util?.forms ?? []).flatMap((f) => (f.unit_label ? f.units.map((u) => ({ f, u: u.id })) : [{ f, u: null as string | null }]))
@@ -57,8 +58,9 @@ export default function Today() {
       {can('floor.start_cycle') && toStart.length > 0 && <Section title={`Ready to start (${toStart.length})`}>
         <Chips items={toStart.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=start`, note: `cycle ${(m.batch?.cycles_done ?? 0) + 1}`, tone: 'bg-violet-50 ring-violet-200' }))} /></Section>}
 
-      {can('floor.load_batch') && toLoad.length > 0 && <Section title={`Free to load (${toLoad.length})`}>
-        <Chips items={toLoad.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=load`, note: 'load', tone: 'bg-white ring-slate-200' }))} /></Section>}
+      {can('floor.start_cycle') && toLoad.length > 0 && <Section title={`Free machines (${toLoad.length})`}>
+        {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" tone="violet" title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}
+        <Chips items={toLoad.sort(byCode).map((m) => ({ code: m.code, href: waiting.length ? `/machine?code=${m.code}&do=start` : `/machine?code=${m.code}`, note: waiting.length ? 'start' : 'free', tone: 'bg-white ring-slate-200' }))} /></Section>}
 
       {can('laser.view') && atLaser.length > 0 && <Section title="Laser"><List>
         <Row href="/laser" tone={lateLaser.length ? 'red' : 'blue'} title={`${atLaser.length} job${atLaser.length === 1 ? '' : 's'} at the laser`} sub={lateLaser.length ? `${lateLaser.length} waiting more than ${laser?.alert_hours ?? 24} h` : 'Receive when they come back'} />

@@ -46,11 +46,12 @@ begin
          'payload', jsonb_build_object('reading_id', gen_random_uuid(), 'form_id', h2, 'vals', '{}'::jsonb))))->0;
   if r->>'error' like 'NOTHING_ENTERED%' then passed := passed + 1; else failed := failed || ('T4c ' || r::text); end if;
 
-  -- T5 snapshot gives the forms with units and CHILLER-2's last reading
+  -- T5 snapshot gives the forms with units and CHILLER-2's last reading (the test reading is dated 01-12, so a newer real reading may be the last one)
   perform set_config('request.headers', json_build_object('x-person-session', s_op)::text, true);
   r := utility_snapshot();
   if exists (select 1 from jsonb_array_elements(r->'forms') f where f->>'code' = 'chiller' and jsonb_array_length(f->'units') = 3
-             and exists (select 1 from jsonb_array_elements(f->'last') l where l->>'unit_id' = c2::text and (l->'vals'->>'amps')::numeric = 55.6 and l->>'by' = 'TEST Op'))
+             and exists (select 1 from jsonb_array_elements(f->'last') l where l->>'unit_id' = c2::text
+                           and ((l->'vals'->>'amps')::numeric = 55.6 and l->>'by' = 'TEST Op' or (l->>'taken_at')::timestamptz > '2026-12-01T20:00:00+05:30')))
   then passed := passed + 1; else failed := failed || 'T5 snapshot'::text; end if;
 
   -- T6 history lists it
