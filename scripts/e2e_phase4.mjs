@@ -118,6 +118,10 @@ try {
     await page.getByRole('button', { name: /^(Next: .* →|Review →)$/ }).click(); };
   await page.getByRole('button', { name: /Remove seed/ }).click();
   check('one piece at a time: piece 1 of 2 shown alone', (await nums.count()) === 4 && await page.getByText('Piece 1 of 2').isVisible());
+  // Enter moves to the next box (Cts → Length → Width → Height), like the machine reading (owner 03-12-2026)
+  const order = [];
+  await nums.nth(0).fill('4.40'); for (let i = 0; i < 3; i++) { await page.keyboard.press('Enter'); order.push(await page.evaluate(() => document.activeElement?.closest('label')?.textContent?.trim().split(/\s/)[0])); }
+  check('Enter moves Cts → Length → Width → Height', order.join(',') === 'Length,Width,Height', order.join(','));
   await piece('4.40', '3.60'); await piece('1.28', '0.83', '9.30', '8.85');
   await page.getByRole('button', { name: 'Save · sign with PIN' }).click(); await receiveSign();
   await syncWait();

@@ -1,5 +1,6 @@
 'use client';
 import { forwardRef } from 'react';
+import { focusNextField } from '@/lib/focus';
 type Props = { label: string; value: string; onChange: (v: string) => void; unit?: string; onEnter?: () => void; className?: string; placeholder?: string };
 const Num = forwardRef<HTMLInputElement, Props>(function Num({ label, value, onChange, unit, onEnter, className = '', placeholder }, ref) {
   return (
@@ -7,7 +8,7 @@ const Num = forwardRef<HTMLInputElement, Props>(function Num({ label, value, onC
       <span className="mt-1 flex items-center rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-sky-500">
         <input ref={ref} inputMode="decimal" enterKeyHint="next" value={value} placeholder={placeholder}
                onChange={(e) => onChange(e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
-               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } }}
+               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (onEnter) onEnter(); else focusNextField(e.currentTarget); } }}
                className="h-12 w-full min-w-0 rounded-xl px-3 text-lg outline-none" />
         {unit && <span className="pr-3 text-sm text-slate-500">{unit}</span>}
       </span>

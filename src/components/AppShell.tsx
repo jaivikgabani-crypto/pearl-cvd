@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, type ReactNode } from 'react';
+import { focusNextField } from '@/lib/focus';
 import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import SyncBadge from './SyncBadge';
@@ -24,6 +25,20 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname(); const router = useRouter();
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
+  // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLInputElement | null;
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !t || t.tagName !== 'INPUT' || t.hasAttribute('data-own-enter')) return;
+      const mode = t.getAttribute('inputmode'); if (mode !== 'decimal' && mode !== 'numeric' && t.type !== 'number') return;
+      e.preventDefault(); focusNextField(t);
+    };
+    // phone keyboards show "Next" on the Enter key for these boxes
+    const onFocus = (e: FocusEvent) => { const t = e.target as HTMLInputElement | null;
+      if (t?.tagName === 'INPUT' && !t.hasAttribute('enterkeyhint') && !t.hasAttribute('data-own-enter') && /^(decimal|numeric)$/.test(t.getAttribute('inputmode') ?? '')) t.setAttribute('enterkeyhint', 'next'); };
+    document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus);
+    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
+  }, []);
   // phones: load the barcode reader in the background so the first scan is instant
   useEffect(() => {
     if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;

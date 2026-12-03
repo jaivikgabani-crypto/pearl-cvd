@@ -1,4 +1,5 @@
 'use client';
+import { focusNextField } from '@/lib/focus';
 // A value tile with a real input (owner 02-12-2026): the device's own keyboard — number keyboard on phones, the real keyboard on a PC.
 // Tapping selects the old value so typing replaces it; Enter / "Next" on the keyboard goes to the next value.
 import { forwardRef } from 'react';
@@ -16,7 +17,7 @@ const ValueTile = forwardRef<HTMLInputElement, Props>(function ValueTile({ label
           inputMode={text ? 'text' : 'decimal'} enterKeyHint={lastField ? 'done' : 'next'} autoComplete="off"
           onFocus={(e) => e.target.select()}
           onChange={(e) => onChange(text ? e.target.value.replace(',', '.') : e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onEnter?.(); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (onEnter) onEnter(); else focusNextField(e.currentTarget); } }}
           className={`w-full min-w-0 bg-transparent font-bold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 ${small ? 'text-2xl' : 'text-3xl'}`} />
         {unit && <span className="shrink-0 text-xs text-slate-400">{unit}</span>}
       </span>
