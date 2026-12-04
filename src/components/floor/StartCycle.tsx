@@ -131,7 +131,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
               {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
               {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
-            <div className="mt-3"><DepositionBar dep={dep} diameter={Number(m.batch.holder_size)} approx />
+            <div className="mt-3"><DepositionBar dep={dep} diameter={Number(m.batch.holder_size)} approx source="holder" />
               {Object.keys(hold).length > 0 && <p className="-mt-1 text-xs text-amber-800">Pieces held back: fill the free spots with pieces of the same height (from Hold pieces or stock) to keep the area up.</p>}</div>
           </section>);
       })()}

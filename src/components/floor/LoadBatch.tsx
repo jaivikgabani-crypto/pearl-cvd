@@ -34,7 +34,8 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const totalW = cells.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
-  const molyD = Math.max(0, ...pickedMolies.map((x) => Number(x.diameter ?? 0))) || hs;
+  const topMoly = pickedMolies[pickedMolies.length - 1];   // the top moly touches the pieces (owner 04-12-2026)
+  const molyD = Number(topMoly?.diameter ?? 0) || hs;
   const dep = depositionArea(cells.map((c) => ({ length: lenOf.get(c.piece_id), width: c.start_width })), molyD);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
 
@@ -99,10 +100,12 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 text-sm font-medium">Molies ({pickedMolies.length})</div>
+        <div className="mb-1 text-sm font-medium">Molies ({pickedMolies.length})</div>
+        <p className="mb-2 text-xs text-slate-500">Pick from the bottom up. The last one is the top moly: the pieces sit on it, and the deposition area uses its diameter.</p>
         <div className="mb-2 flex flex-wrap gap-2">
-          {pickedMolies.map((x) => <button key={x.id} onClick={() => { setMolyIds((ids) => ids.filter((i) => i !== x.id)); setStackEdited(null); }}
-            className="rounded-full bg-violet-100 px-3 py-2 text-sm text-violet-900">{x.moly_no} ×</button>)}
+          {pickedMolies.map((x, i) => <button key={x.id} onClick={() => { setMolyIds((ids) => ids.filter((id) => id !== x.id)); setStackEdited(null); }} aria-label={`Remove moly ${x.moly_no}`}
+            className={`rounded-full px-3 py-2 text-sm ${i === pickedMolies.length - 1 ? 'bg-violet-600 text-white' : 'bg-violet-100 text-violet-900'}`}>
+            <b>{i === pickedMolies.length - 1 ? 'Top' : i === 0 ? 'Bottom' : 'Middle'}</b> · {x.moly_no} ×</button>)}
         </div>
         <input className={input} placeholder="Search moly" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
         {molyQ && <ul className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200">
@@ -149,7 +152,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <span className="text-sm font-medium">2 · Grid · tap an empty cell to add, a filled cell to remove</span>
           <span className="text-sm font-semibold">{cells.length} pcs · {totalW.toFixed(2)} ct</span>
         </div>
-        {cells.length > 0 && <DepositionBar dep={dep} diameter={molyD} />}
+        {cells.length > 0 && <DepositionBar dep={dep} diameter={molyD} source={topMoly ? 'top moly' : 'holder size (pick the molies)'} />}
         {sizeOk && n > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom */}
@@ -221,16 +224,18 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax 
 }
 
 /** Deposition area bar: how much of the moly the pieces cover. */
-export function DepositionBar({ dep, diameter, approx }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean }) {
-  const pct = Math.min(100, dep.pct);
+export const LOW_DEPOSITION = 60;   // below this the layout has too few pieces for the same power and gas (owner 04-12-2026)
+export function DepositionBar({ dep, diameter, approx, source = 'moly' }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean; source?: string }) {
+  const pct = Math.min(100, dep.pct); const low = dep.pct < LOW_DEPOSITION;
   return (
     <div className="mb-3 rounded-xl bg-slate-50 p-3" aria-label="Deposition area">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-medium">Deposition area</span>
         <span className="text-2xl font-bold tabular-nums">{approx ? '≈ ' : ''}{dep.pct.toFixed(1)} %</span>
       </div>
-      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} /></div>
-      <p className="mt-1 text-xs text-slate-500">{Math.round(dep.area).toLocaleString('en-IN')} mm² of pieces on a Ø {diameter} mm moly ({Math.round(dep.total).toLocaleString('en-IN')} mm²)
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${low ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${pct}%` }} /></div>
+      {low && <p className="mt-1.5 text-sm font-semibold text-amber-800" role="status">Few pieces in this layout: below {LOW_DEPOSITION} %. Add pieces of the same height to use the power and gas well.</p>}
+      <p className="mt-1 text-xs text-slate-500">{Math.round(dep.area).toLocaleString('en-IN')} mm² of pieces on a Ø {diameter} mm {source} ({Math.round(dep.total).toLocaleString('en-IN')} mm²)
         {dep.missing ? ` · ${dep.missing} piece${dep.missing > 1 ? 's' : ''} without size not counted` : ''}</p>
     </div>);
 }
