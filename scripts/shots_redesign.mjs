@@ -20,6 +20,7 @@ try {
     await page.getByRole('button', { name: 'Sign in device' }).click(); await page.getByRole('button', { name: /Raj Shots/ }).click();
     await page.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await page.waitForTimeout(3500);
     for (const p of pages) { await page.goto(`http://localhost:3000${p}`); await page.waitForTimeout(Number(process.env.WAIT ?? 3500));
+      if (process.env.OPEN) { await page.getByText(process.env.OPEN).first().click().catch(() => {}); await page.waitForTimeout(3000); }   // e.g. OPEN='Kodllin record (all fields)'
       await page.screenshot({ path: `scripts/.shots/rd-${tag}-${p.replace(/[^a-z0-9]+/gi, '_') || 'home'}.png`, fullPage: tag === 'phone' }); }
   }
   await browser.close();
