@@ -1,4 +1,5 @@
 'use client';
+import KodllinRecord from '@/components/KodllinRecord';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -112,6 +113,7 @@ function PieceInner() {
       </section>}
       {msg && <p className="text-sm font-medium" role="status">{msg}</p>}
       {pinEl}
+      <KodllinRecord type={data.type} id={p.id} />
     </main>
   );
 }

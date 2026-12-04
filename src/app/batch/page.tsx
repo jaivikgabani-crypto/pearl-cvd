@@ -1,4 +1,5 @@
 'use client';
+import KodllinRecord from '@/components/KodllinRecord';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight, LayoutDots } from '@/components/floor/GrowingBatches';
@@ -113,6 +114,7 @@ function BatchInner() {
         {batchNo !== 'New batch' && <Button kind="secondary" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</Button>}
         {m && <Button kind="secondary" href={`/machine?code=${m.code}`}>Open machine</Button>}
       </div>
+      <KodllinRecord type="batch" id={id} />
     </Page>
   );
 }

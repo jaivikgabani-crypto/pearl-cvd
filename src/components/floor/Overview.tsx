@@ -1,6 +1,7 @@
 'use client';
 import { usePinGate } from '@/components/SignOff';
 import BatchHistory from './BatchHistory';
+import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
@@ -86,6 +87,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           </dl></Card>
         </Section>)}
       <BatchHistory code={m.code} />
+      <KodllinRecord type="machine" id={m.id} />
       {pinEl}
     </div>
   );
