@@ -4,8 +4,8 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
-import { PiecePicker } from './LoadBatch';
+import { act, type Batch, depositionArea, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -75,6 +75,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const active = m.batch.cells.filter((c) => !hold[c.cell_no]);
   const hs = [...active.map((c) => heights[String(c.cell_no)]), ...adds.map((a) => heights[addKey(a)])].map(Number).filter((x) => x > 0);
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
+  // deposition area of this run (owner 04-12-2026): held pieces leave, added pieces count; batch pieces count as square (no length stored)
+  const dep = depositionArea([...active.map((c) => ({ width: c.start_width })), ...adds.map((a) => ({ length: a.p[4], width: a.p[5] }))], Number(m.batch.holder_size));
   const sw = isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
 
   const go = () => {
@@ -129,6 +131,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
               {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
               {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
+            <div className="mt-3"><DepositionBar dep={dep} diameter={Number(m.batch.holder_size)} approx />
+              {Object.keys(hold).length > 0 && <p className="-mt-1 text-xs text-amber-800">Pieces held back: fill the free spots with pieces of the same height (from Hold pieces or stock) to keep the area up.</p>}</div>
           </section>);
       })()}
       {askHold !== null && (

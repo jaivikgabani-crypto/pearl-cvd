@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutboxItem } from '../src/lib/db';
-import { availablePieces, type Floor, gridCells, type Machine, project, stackingText, suggestRunNo } from '../src/lib/floor';
+import { availablePieces, depositionArea, type Floor, gridCells, type Machine, project, stackingText, suggestRunNo } from '../src/lib/floor';
 
 const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: '1st Floor', area_sort: 0, state: 'prep_needed',
   since: '2026-12-01T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null,
@@ -100,6 +100,16 @@ describe('movable batches (owner 03-12-2026)', () => {
     expect(f.machines[1].batch?.id).toBe('b');
     expect(f.machines[1].batch?.batch_no).toBe('PE05/P00300');
     expect(f.batches).toEqual([]);
+  });
+});
+
+describe('deposition area', () => {
+  it('piece length × width over the moly area; no length = square', () => {
+    const d = depositionArea([{ length: 10, width: 10 }, { width: 10 }, { width: null }], 80);
+    expect(d.area).toBe(200);
+    expect(d.total).toBeCloseTo(5026.55, 1);
+    expect(d.pct).toBeCloseTo(3.98, 2);
+    expect(d.missing).toBe(1);
   });
 });
 

@@ -2,7 +2,7 @@
 import { usePinGate } from '@/components/SignOff';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
-import { act, autoArrange, type Cell, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -15,7 +15,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [recipe, setRecipe] = useState(floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useState('10'); const [holderSize, setHolderSize] = useState('80');
-  const [dep, setDep] = useState('80'); const [diag, setDiag] = useState('');
+  const [diag, setDiag] = useState('');
   const [molyIds, setMolyIds] = useState<string[]>([]); const [molyQ, setMolyQ] = useState('');
   const [stackEdited, setStackEdited] = useState<string | null>(null); const [notes, setNotes] = useState('');
   const [seedMake, setSeedMake] = useState(''); const [treat, setTreat] = useState('');
@@ -32,6 +32,10 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const stack = stackEdited ?? stackingText(pickedMolies);
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
   const totalW = cells.reduce((s, c) => s + (c.start_weight ?? 0), 0);
+  // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
+  const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
+  const molyD = Math.max(0, ...pickedMolies.map((x) => Number(x.diameter ?? 0))) || hs;
+  const dep = depositionArea(cells.map((c) => ({ length: lenOf.get(c.piece_id), width: c.start_width })), molyD);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
 
   const add = (type: 'seed' | 'block', p: PieceRow) => {
@@ -68,7 +72,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async () => { await act('batch.load', { batch_id: uuid(), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
-      deposition_area_pct: dep ? Number(dep) : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
+      deposition_area_pct: dep.total && cells.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells }, person!.id);
     done(); });
   };
@@ -87,7 +91,6 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
         <details className="col-span-2">
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (optional)</summary>
           <div className="mt-2 grid grid-cols-2 gap-3">
-            <Num label="Deposition area" unit="%" value={dep} onChange={setDep} />
             <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
             <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
             <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
@@ -146,6 +149,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <span className="text-sm font-medium">2 · Grid · tap an empty cell to add, a filled cell to remove</span>
           <span className="text-sm font-semibold">{cells.length} pcs · {totalW.toFixed(2)} ct</span>
         </div>
+        {cells.length > 0 && <DepositionBar dep={dep} diameter={molyD} />}
         {sizeOk && n > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom */}
@@ -214,4 +218,19 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax 
       </div>
     </div>
   );
+}
+
+/** Deposition area bar: how much of the moly the pieces cover. */
+export function DepositionBar({ dep, diameter, approx }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean }) {
+  const pct = Math.min(100, dep.pct);
+  return (
+    <div className="mb-3 rounded-xl bg-slate-50 p-3" aria-label="Deposition area">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-medium">Deposition area</span>
+        <span className="text-2xl font-bold tabular-nums">{approx ? '≈ ' : ''}{dep.pct.toFixed(1)} %</span>
+      </div>
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} /></div>
+      <p className="mt-1 text-xs text-slate-500">{Math.round(dep.area).toLocaleString('en-IN')} mm² of pieces on a Ø {diameter} mm moly ({Math.round(dep.total).toLocaleString('en-IN')} mm²)
+        {dep.missing ? ` · ${dep.missing} piece${dep.missing > 1 ? 's' : ''} without size not counted` : ''}</p>
+    </div>);
 }

@@ -110,6 +110,14 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   return f;
 }
 
+/** Deposition area (owner 04-12-2026): the growth area of the layout = the top area (length × width) of every piece,
+ *  as a % of the moly's round area (π·d²/4). More area → more carats from the same power and gas. A piece with no length counts as square. */
+export function depositionArea(pieces: { length?: number | null; width?: number | null }[], diameter: number) {
+  const area = pieces.reduce((s, p) => { const w = Number(p.width ?? 0), l = Number(p.length ?? 0) || w; return s + (w > 0 ? l * w : 0); }, 0);
+  const total = diameter > 0 ? (Math.PI * diameter * diameter) / 4 : 0;
+  return { area, total, pct: total ? (area / total) * 100 : 0, missing: pieces.filter((p) => !(Number(p.width) > 0)).length };
+}
+
 /** Remove pieces already used by queued batch loads from the local "available" list. */
 export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pieces | null {
   if (!pieces) return null;
