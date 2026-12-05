@@ -16,7 +16,7 @@ export const STAGES: { k: Stage; label: string; hint: string; lateH: number }[] 
 ];
 
 export interface Card { id: string; stage: Stage; batch: Batch; machine: Machine | null; title: string; sub: string;
-  since: string | null; action: { label: string; href: string } | null; running?: boolean }
+  since: string | null; action: { label: string; href: string } | null; alt?: { label: string; href: string }; running?: boolean }
 
 const pcs = (n: number) => `${n} pc${n === 1 ? '' : 's'}`;
 const lastBack = (b: Batch) => [...(b.route?.steps ?? [])].filter((s) => s.back_at).sort((x, y) => String(x.back_at).localeCompare(String(y.back_at))).pop();
@@ -69,9 +69,11 @@ export function flowCards(floor: Floor): Card[] {
       out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
         action: { label: 'Receive from polish →', href: `/polish?job=${pj?.id ?? ''}` } });
     } else {
-      const st = lastBack(b);
+      const st = lastBack(b); const start = { label: `Start cycle ${b.cycles_done + 1} →`, href: `/batch?id=${b.id}` };
+      // back from the laser, not polished yet: polish is the usual next step (growth side / both sides); starting the cycle stays possible
+      const toPolish = st?.dept === 'laser';
       out.push({ ...base, sub: `${st?.dept === 'polish' ? 'Polished' : 'Back from laser'} · ${pcs(b.cells.length)} · cycle ${b.cycles_done + 1} next`, since: st?.back_at ?? null,
-        action: { label: `Start cycle ${b.cycles_done + 1} →`, href: `/batch?id=${b.id}` } });
+        action: toPolish ? { label: 'Send to polish →', href: `/polish?batch=${b.id}` } : start, alt: toPolish ? { label: `or start cycle ${b.cycles_done + 1}`, href: start.href } : undefined });
     }
   }
   return out;

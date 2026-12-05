@@ -22,7 +22,10 @@ describe('flow stages', () => {
     expect(stageOf(batch({ route: { after_cycle: 1, at: 'polish', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', null)], polish_job: null } }))).toBe('polish');
     const b = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', '2026-12-05T01:00:00Z')], polish_job: null } });
     const [c] = flowCards(floor([], [b]));
-    expect(c.stage).toBe('next'); expect(c.since).toBe('2026-12-05T01:00:00Z'); expect(c.action?.label).toBe('Start cycle 2 →');
+    expect(c.stage).toBe('next'); expect(c.since).toBe('2026-12-05T01:00:00Z'); expect(c.action?.label).toBe('Start cycle 2 →'); expect(c.alt).toBeUndefined();
+    const lz = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } });
+    const [d] = flowCards(floor([], [lz]));
+    expect(d.stage).toBe('next'); expect(d.action).toEqual({ label: 'Send to polish →', href: '/polish?batch=b1' }); expect(d.alt?.label).toBe('or start cycle 2');
   });
   it('final cycle ended → final; machine running → growing; batch on a machine being cleaned → ready (not listed twice)', () => {
     expect(stageOf(batch({ last_cycle: { ...batch().last_cycle!, is_final: true } }))).toBe('final');

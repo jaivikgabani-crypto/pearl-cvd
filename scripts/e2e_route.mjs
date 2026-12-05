@@ -117,7 +117,14 @@ try {
   check('batch page pieces list: new block numbers with "from seed"', await page.getByText(nb[0]?.block_no ?? 'B?', { exact: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false) && await page.getByText(/block · from seed/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
   await page.screenshot({ path: 'scripts/.shots/route-batch-blocks.png', fullPage: true });
   check('batch shows "In lab · separated"', await page.getByText(/In lab · separated/).first().isVisible());
-  await page.getByRole('link', { name: 'Send to polish' }).click();
+  check('batch page has "Send to polish"', await page.getByRole('link', { name: 'Send to polish' }).isVisible());
+  // Batches board: back from the laser → the card's next step is "Send to polish" (start cycle stays as a small link)
+  const bno = (await sql(`select batch_no from batches where id = '${batchId}'`))[0].batch_no;
+  await page.goto('http://localhost:3000/batches');
+  const bcard = page.getByRole('region', { name: 'Next cycle' }).getByRole('listitem', { name: `${bno} · Next cycle` });
+  check('Batches board: lasered batch under Next cycle with "Send to polish →" and "or start cycle 2"', await bcard.getByRole('link', { name: 'Send to polish →' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && await bcard.getByRole('link', { name: 'or start cycle 2' }).isVisible());
+  await page.screenshot({ path: 'scripts/.shots/route-board-to-polish.png', fullPage: true });
+  await bcard.getByRole('link', { name: 'Send to polish →' }).click();
   await page.getByRole('group', { name: 'Side for the whole job' }).waitFor({ timeout: 15000 });
   check('polish issue: the batch\'s 2 pieces are picked, growth side for the job', await page.getByText(/^2 pcs · Growth side/).isVisible()
     && (await page.getByRole('group', { name: 'Side for the whole job' }).getByRole('button', { name: /Growth side/ }).getAttribute('aria-pressed')) === 'true');

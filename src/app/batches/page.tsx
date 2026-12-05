@@ -55,6 +55,7 @@ function BatchesInner() {
             <span className="block text-xs text-slate-600">{c.sub}</span></span>
         </Link>
         {c.action && <Link href={c.action.href} className="mt-2 flex min-h-11 items-center justify-center rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white active:bg-slate-700">{c.action.label}</Link>}
+        {c.alt && <Link href={c.alt.href} className="mt-1 flex min-h-11 items-center justify-center text-sm font-medium text-slate-600 underline">{c.alt.label}</Link>}
       </li>);
   };
   const jump = (k: Stage) => document.getElementById(`stage-${k}`)?.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'start' });
