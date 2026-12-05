@@ -61,6 +61,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(can('stock.view') ? [{ href: '/stock', label: 'Stock', icon: I.stock, on: ['/stock', '/purchase', '/piece', '/labels'].some((p) => path.startsWith(p)) }] : []),
     { href: '/more', label: 'More', icon: I.more, on: ['/more', '/utilities', '/admin', '/help', '/sync', '/scan', '/hold', '/final', '/issue'].some((p) => path.startsWith(p)) },
   ];
+  const more = nav.find((n) => n.href === '/more'); const places = nav.filter((n) => n.href !== '/more');
   return (
     <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">
       <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
@@ -76,13 +77,25 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800">{bootError}</p>}
       {!person ? <PersonPicker /> : (
         <>
-          <div className="pb-24 lg:pb-0 print:pb-0">{children}</div>
+          <div className="pb-28 lg:pb-0 print:pb-0">{children}</div>
           <SavedAck />
-          {/* phone: bottom tab bar · PC: left sidebar */}
-          <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:left-0 lg:right-auto lg:w-60 lg:flex-col lg:border-r lg:border-t-0 lg:px-3 lg:pt-20" aria-label="Main">
+          {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
+          <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 px-3 max-[380px]:gap-1.5 max-[380px]:px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:hidden print:hidden">
+            <div className="glass pointer-events-auto flex min-w-0 flex-1 items-stretch rounded-full p-1">
+              {places.map((n) => (
+                <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
+                  className={`relative flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] max-[380px]:text-[9px] font-semibold leading-none tracking-tight transition-colors duration-200 ${n.on ? 'glass-on text-sky-800' : 'text-slate-700 active:bg-white/40'}`}>
+                  <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} /><span className="whitespace-nowrap">{n.label}</span></Link>))}
+            </div>
+            {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
+              className={`glass pointer-events-auto flex h-[64px] w-[64px] max-[380px]:h-14 max-[380px]:w-14 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-semibold leading-none ${more.on ? 'text-sky-800 ring-2 ring-sky-300/70' : 'text-slate-700'}`}>
+              <Icon d={more.icon} className="h-6 w-6" />{more.label}</Link>}
+          </nav>
+          {/* PC: left sidebar */}
+          <nav className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 pt-20 lg:flex print:hidden" aria-label="Main">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
-                className={`flex flex-1 flex-col items-center justify-center gap-0.5 py-2 text-xs font-medium lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-xl lg:px-3 lg:py-3 lg:text-sm ${n.on ? 'text-slate-900 lg:bg-slate-100' : 'text-slate-500'}`}>
+                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-slate-100 text-slate-900' : 'text-slate-500'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}
           </nav>
         </>
