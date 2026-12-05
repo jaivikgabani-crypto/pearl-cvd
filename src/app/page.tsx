@@ -40,7 +40,8 @@ export default function Today() {
   const nothing = !due.length && !clean.length && !toStart.length && !down.length && !lateLaser.length && !utilDue.length;
   return (
     <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
-      sub={new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}>
+      sub={new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}
+      action={can('reports.view') ? <Link href="/dashboard" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Dashboard</Link> : undefined}>
       {!floor && <p className="text-slate-500">Loading… (first time needs internet)</p>}
       {floor && nothing && <Empty>All caught up. Nothing waiting right now.</Empty>}
 

@@ -8,6 +8,7 @@ export default function More() {
   return (
     <Page title="More">
       <Section><List>
+        {can('reports.view') && <Row href="/dashboard" title="Dashboard" sub="Output, machines, downtime, stock" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" title="Utilities" sub="Chiller, H2 generator, gas, water" />}
         {can('stock.view') && <Row href="/scan" title="Scan a piece" sub="Camera or barcode gun" />}
         {(can('stock.view') || can('machines.view')) && <Row href="/final" title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
