@@ -21,6 +21,7 @@ try {
     await page.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444'); await page.waitForTimeout(3500);
     for (const p of pages) { await page.goto(`http://localhost:3000${p}`); await page.waitForTimeout(Number(process.env.WAIT ?? 3500));
       if (process.env.OPEN) { await page.getByText(process.env.OPEN).first().click().catch(() => {}); await page.waitForTimeout(3000); }   // e.g. OPEN='Kodllin record (all fields)'
+      for (const v of (process.env.TYPE ?? '').split(',').filter(Boolean)) { await page.keyboard.type(v); await page.keyboard.press('Enter'); await page.waitForTimeout(150); }   // e.g. TYPE='2.41,2.38'
       await page.screenshot({ path: `scripts/.shots/rd-${tag}-${p.replace(/[^a-z0-9]+/gi, '_') || 'home'}.png`, fullPage: tag === 'phone' }); }
   }
   await browser.close();

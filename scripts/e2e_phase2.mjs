@@ -119,12 +119,13 @@ try {
   await page.getByRole('button', { name: 'End this cycle →' }).click();   // a running machine opens on the reading screen
   await page.getByLabel('End reason').selectOption({ label: 'Duration Completed' });
   await page.getByRole('button', { name: /^Chocolate/ }).click();   // how it came out: joined into one chocolate
-  const ends = await page.locator('input[inputmode=decimal]').all();
-  const startTexts = await page.getByText(/· start /).allTextContents();
-  // set start heights are the seeds' heights; to hit the fixture we type final = start + 1.6 average
-  const starts = startTexts.map((s) => Number(s.match(/start ([\d.]+)/)[1]));
-  const finals = starts.map((s, i) => (s + [1.5, 1.7, 1.6][i]).toFixed(2));
-  for (let i = 0; i < 3; i++) await ends[i].fill(finals[i]);
+  // one piece at a time (owner 05-12-2026): type the height, Enter moves to the next cell; final = start + growth
+  for (let i = 0; i < 3; i++) {
+    const box = page.getByLabel(new RegExp(`^Final height cell ${i + 1}$`)); await box.waitFor();
+    const st = Number((await page.getByLabel('Final heights').getByText(/^start /).first().textContent()).match(/start ([\d.]+)/)[1]);
+    await box.fill((st + [1.5, 1.7, 1.6][i]).toFixed(2)); await box.press('Enter');
+  }
+  check('height entry: 3 of 3 done, map shows the values', await page.getByText('3 of 3 done').isVisible());
   await page.getByRole('textbox', { name: /^Weight/ }).fill('31.25'); await page.getByRole('textbox', { name: /^Height/ }).fill('2.6');
   await page.getByText('More details (post leak rate)').click();
   await page.getByRole('textbox', { name: /^Post leak rate/ }).fill('3.1');

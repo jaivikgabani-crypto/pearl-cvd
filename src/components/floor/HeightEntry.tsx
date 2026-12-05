@@ -1,0 +1,77 @@
+'use client';
+// Final heights at the end of a cycle (owner 05-12-2026): one piece at a time instead of every box at once.
+// A big box for the current cell (its start height and the growth shown live), Next / Enter moves on,
+// and a small holder map shows which cells are done; tap any cell on the map to jump to it.
+import { useEffect, useRef, useState } from 'react';
+
+type C = { cell_no: number; row: number; col: number };
+const f2 = (v: number) => v.toFixed(2);
+
+export default function HeightEntry({ cells, start, values, onChange, label = 'cell' }:
+  { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string }) {
+  const order = [...cells].sort((a, b) => a.cell_no - b.cell_no);
+  const firstEmpty = order.findIndex((c) => !values[String(c.cell_no)]);
+  const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty);
+  const ref = useRef<HTMLInputElement>(null);
+  const cur = order[Math.min(i, order.length - 1)];
+  const done = order.filter((c) => values[String(c.cell_no)]).length;
+  const allDone = done === order.length;
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); }, [i]);
+  if (!cur) return null;
+  const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
+  const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
+  const next = () => { const n = order.findIndex((c, k) => k > i && !values[String(c.cell_no)]); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
+
+  // holder map: rows × cols of the layout
+  const rows = order.map((c) => c.row), cols = order.map((c) => c.col);
+  const r0 = Math.min(...rows), c0 = Math.min(...cols), nr = Math.max(...rows) - r0 + 1, nc = Math.max(...cols) - c0 + 1;
+  const hs = order.map((c) => Number(values[String(c.cell_no)])).filter((x) => x > 0);
+  const lower = order.filter((c) => { const x = Number(values[String(c.cell_no)]); return x > 0 && x < start(c.cell_no); });
+
+  return (
+    <div className="space-y-3" aria-label="Final heights">
+      <div className="flex items-baseline justify-between text-sm font-medium">
+        <span>Final height per {label}</span>
+        <span className={allDone ? 'font-semibold text-emerald-700' : 'text-slate-600'}>{done} of {order.length} done</span>
+      </div>
+      <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${(done / order.length) * 100}%` }} /></div>
+
+      {/* the one box to type in */}
+      <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div className="flex items-baseline justify-between">
+          <span className="text-lg font-bold">{label === 'piece' ? 'Piece' : 'Cell'} {cur.cell_no}</span>
+          <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
+        </div>
+        <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
+          <input ref={ref} data-own-enter inputMode="decimal" enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`Final height ${label} ${cur.cell_no}`}
+            value={v} onChange={(e) => onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
+            className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
+          <span className="pr-4 text-lg text-slate-500">mm</span>
+        </div>
+        <p className={`mt-1.5 h-5 text-sm tabular-nums ${growth != null && growth < 0 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>
+          {growth == null ? '' : growth < 0 ? `Lower than start by ${f2(-growth)} mm — please check` : `Grew +${f2(growth)} mm`}</p>
+        <div className="mt-2 grid grid-cols-[1fr_2fr] gap-2">
+          <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-40">← Back</button>
+          <button type="button" onClick={next} className="h-12 rounded-xl bg-slate-900 font-semibold text-white">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button>
+        </div>
+      </div>
+
+      {/* holder map: green = entered, blue ring = now, tap to jump */}
+      <div className="mx-auto grid max-w-[340px] gap-1" style={{ gridTemplateColumns: `repeat(${nc}, minmax(0, 1fr))` }} aria-label="Holder map">
+        {Array.from({ length: nr * nc }, (_, k) => {
+          const c = order.find((x) => x.row === r0 + Math.floor(k / nc) && x.col === c0 + (k % nc));
+          if (!c) return <div key={k} />;
+          const val = values[String(c.cell_no)]; const isCur = c === cur; const low = lower.includes(c);
+          return (
+            <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
+              className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
+                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${val ? (low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
+              <span>{c.cell_no}</span>{val && <span className="text-[9px] font-normal">{val}</span>}
+            </button>);
+        })}
+      </div>
+      {hs.length > 1 && <p className="text-center text-sm text-slate-600">Average <b>{f2(hs.reduce((a, b) => a + b, 0) / hs.length)}</b> mm · {f2(Math.min(...hs))} – {f2(Math.max(...hs))}</p>}
+      {lower.length > 0 && <p className="text-sm text-amber-700">Lower than start: {label} {lower.map((c) => c.cell_no).join(', ')} (allowed, please check).</p>}
+    </div>);
+}

@@ -1,6 +1,7 @@
 'use client';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Num from '@/components/Num';
+import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import { act, type Floor, type Machine } from '@/lib/floor';
@@ -24,7 +25,6 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   const [result, setResult] = useState<'chocolate' | 'pieces' | null>(null); const [piecesW, setPiecesW] = useState('');
   const [isFinal, setIsFinal] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
-  const refs = useRef<(HTMLInputElement | null)[]>([]);
   // dropdown: most-used reasons first, then all A–Z
   const allReasons = useMemo(() => [...floor.reasons].sort((a, b) => a.name.localeCompare(b.name)), [floor.reasons]);
   const topReasons = useMemo(() => [...floor.reasons].filter((r) => r.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 6), [floor.reasons]);
@@ -36,7 +36,6 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   const metrics = cycleMetrics({ startAt: new Date(m.cycle.start_at), endAt: endDate,
     cells: cells.map((c) => ({ start: startH(c.cell_no), final: finals[String(c.cell_no)] ? Number(finals[String(c.cell_no)]) : null })),
     inputWidths: cells.map((c) => Number(c.start_width ?? 0)), weightEntering: Number(m.cycle.weight_entering ?? 0), outputChocolateWeight: Number((result === 'pieces' ? piecesW : ch.weight) || 0) });
-  const lower = cells.filter((c) => finals[String(c.cell_no)] && Number(finals[String(c.cell_no)]) > 0 && Number(finals[String(c.cell_no)]) < startH(c.cell_no));
   const filled = cells.filter((c) => finals[String(c.cell_no)]).length;
 
   const go = () => {
@@ -75,15 +74,8 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 flex justify-between text-sm font-medium"><span>Final height per {result === 'pieces' ? 'piece' : 'cell'}</span><span>{filled}/{cells.length}</span></div>
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-          {cells.map((c, i) => (
-            <Num key={c.cell_no} ref={(el) => { refs.current[i] = el; }} label={`${c.cell_no} · start ${startH(c.cell_no).toFixed(2)}`} unit="mm"
-                 value={finals[String(c.cell_no)] ?? ''} onChange={(v) => setFinals((f) => ({ ...f, [String(c.cell_no)]: v }))}
-                 onEnter={() => refs.current[i + 1]?.focus()}
-                 className={lower.includes(c) ? 'text-amber-700' : ''} />))}
-        </div>
-        {lower.length > 0 && <p className="mt-2 text-sm text-amber-700">Lower than start: cell {lower.map((c) => c.cell_no).join(', ')} (allowed, please check).</p>}
+        <HeightEntry cells={cells} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'}
+          onChange={(n, v) => setFinals((f) => ({ ...f, [String(n)]: v }))} />
       </section>
 
       {result === 'pieces' && (
