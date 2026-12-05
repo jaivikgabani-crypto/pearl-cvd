@@ -1,3 +1,5 @@
+// RETIRED 05-12-2026: the owner removed "Laser cutting / PKT" from the Issue screen (only the tag processes remain).
+// Kept for reference; old PKT jobs can still be received on the server.
 // Phase 4 check on a phone viewport: laser PKT (chocolate → blocks) issued and received with the network off,
 // then seed removal and plate slicing on the new blocks, facing weight check, supervisor cancel, loss report.
 // Uses a temporary final chocolate (batch with 2 seed cells + 1 block cell). Removes everything and restores sequences.
