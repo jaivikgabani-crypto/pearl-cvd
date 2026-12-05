@@ -1,0 +1,76 @@
+'use client';
+// Issue slip (owner 05-12-2026): what was given to the owner, piece by piece with all its details. Print it or save it as PDF.
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { Button, Empty, Page } from '@/components/ui';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+type SlipPiece = { piece_no: string; code: string | null; batch_no: string | null; cell_no: number | null; weight: number | null; length: number | null; width: number | null;
+  height: number | null; color: string | null; stress: string | null; grade: string | null; note: string | null; cycles: number | null; start_height: number | null };
+type Slip = { id: string; issue_no: string; issued_at: string; status: string; received_by: string | null; notes: string | null; pieces_count: number; weight: number | null;
+  owner: { name: string; mobile: string | null; address: string | null; gstin: string | null }; issued_by: string | null;
+  site: { name: string; company: string | null; address: string | null; gstin: string | null } | null; pieces: SlipPiece[] };
+const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+
+function SlipInner() {
+  const id = useSearchParams().get('id') ?? ''; const { online } = useSession(); const router = useRouter();
+  const [slip, setSlip] = useState<Slip | null | undefined>(undefined); const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (!online || !id) return;
+    let stop = false;
+    void supabase().rpc('owner_issue_slip', { p_id: id }).then(({ data }) => {
+      if (stop) return;
+      if (data) setSlip(data as Slip);
+      else if (tries < 20) setTimeout(() => { if (!stop) setTries((t) => t + 1); }, 2000);   // just issued on this phone: wait for it to reach the server
+      else setSlip(null);
+    });
+    return () => { stop = true; };
+  }, [id, online, tries]);
+
+  if (!online && !slip) return <Page back title="Issue slip"><Empty>The slip needs internet. The issue is saved on this phone and will be sent.</Empty></Page>;
+  if (slip === undefined) return <Page back title="Issue slip"><p className="text-slate-500">{tries ? 'Sending the issue… the slip opens when it is saved.' : 'Loading…'}</p></Page>;
+  if (slip === null) return <Page back title="Issue slip"><Empty>Slip not found.</Empty></Page>;
+  const when = new Date(slip.issued_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return (
+    <Page wide title={slip.issue_no} sub={`${slip.owner.name} · ${when}`}
+      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push('/final')}>Final</Button><Button onClick={() => window.print()}>Print / PDF</Button></span>}>
+      <article className="slip space-y-4 rounded-2xl bg-white p-4 shadow-sm print:p-0 print:shadow-none">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
+          <div><p className="text-lg font-bold">{slip.site?.company ?? 'Pearl CVD'}</p>
+            <p className="text-sm text-slate-600">{[slip.site?.name, slip.site?.address].filter(Boolean).join(' · ')}{slip.site?.gstin ? ` · GSTIN ${slip.site.gstin}` : ''}</p></div>
+          <div className="text-right"><p className="text-xl font-bold">Issue to owner</p><p className="font-mono">{slip.issue_no}</p><p className="text-sm text-slate-600">{when}</p>
+            {slip.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}</div>
+        </div>
+        <div className="grid gap-2 text-sm sm:grid-cols-3">
+          <div><span className="text-slate-500">Owner</span><p className="font-semibold">{slip.owner.name}</p>{slip.owner.mobile && <p>{slip.owner.mobile}</p>}{slip.owner.address && <p>{slip.owner.address}</p>}</div>
+          <div><span className="text-slate-500">Received by</span><p className="font-semibold">{slip.received_by ?? '—'}</p></div>
+          <div><span className="text-slate-500">Issued by</span><p className="font-semibold">{slip.issued_by ?? '—'}</p></div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-sm">
+            <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500">
+              <th className="py-1.5 pr-2">#</th><th className="pr-2">Piece</th><th className="pr-2">Batch · cell</th><th className="pr-2 text-right">Weight ct</th>
+              <th className="pr-2 text-right">L × W × H mm</th><th className="pr-2">Colour</th><th className="pr-2">Stress</th><th className="pr-2">Grade</th><th>Note</th></tr></thead>
+            <tbody>{slip.pieces.map((p, k) => (
+              <tr key={k} className="border-b border-slate-100 align-top">
+                <td className="py-1.5 pr-2 tabular-nums">{k + 1}</td>
+                <td className="pr-2"><b>{p.code ?? ''}</b><span className="block break-all text-xs text-slate-500">{p.piece_no}</span></td>
+                <td className="pr-2">{p.batch_no ?? '—'}{p.cell_no != null ? ` · ${p.cell_no}` : ''}<span className="block text-xs text-slate-500">{p.cycles ? `${p.cycles} cycle${p.cycles > 1 ? 's' : ''}` : ''}{p.start_height != null ? ` · from ${f2(p.start_height)} mm` : ''}</span></td>
+                <td className="pr-2 text-right font-semibold tabular-nums">{f2(p.weight)}</td>
+                <td className="pr-2 text-right tabular-nums">{f2(p.length)} × {f2(p.width)} × {f2(p.height)}</td>
+                <td className="pr-2">{p.color ?? '—'}</td><td className="pr-2">{p.stress ?? '—'}</td><td className="pr-2">{p.grade ?? '—'}</td><td>{p.note ?? ''}</td>
+              </tr>))}</tbody>
+            <tfoot><tr className="border-t-2 border-slate-300 font-bold"><td className="py-1.5" colSpan={3}>Total {slip.pieces_count} pcs</td><td className="pr-2 text-right tabular-nums">{f2(slip.weight)}</td><td colSpan={5} /></tr></tfoot>
+          </table>
+        </div>
+        {slip.notes && <p className="text-sm"><span className="text-slate-500">Note: </span>{slip.notes}</p>}
+        <div className="grid grid-cols-2 gap-8 pt-10 text-sm">
+          <div className="border-t border-slate-400 pt-1">Issued by{slip.issued_by ? ` · ${slip.issued_by}` : ''}</div>
+          <div className="border-t border-slate-400 pt-1">Received by{slip.received_by ? ` · ${slip.received_by}` : ''}</div>
+        </div>
+      </article>
+    </Page>);
+}
+
+export default function IssuePage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><SlipInner /></Suspense>; }

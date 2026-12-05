@@ -57,7 +57,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(can('machines.view') ? [{ href: '/batches', label: 'Batches', icon: I.batches, on: path.startsWith('/batch') }] : []),
     ...(can('laser.view') ? [{ href: '/laser', label: 'Laser', icon: I.laser, on: path.startsWith('/laser') }] : []),
     ...(can('stock.view') ? [{ href: '/stock', label: 'Stock', icon: I.stock, on: ['/stock', '/purchase', '/piece', '/labels'].some((p) => path.startsWith(p)) }] : []),
-    { href: '/more', label: 'More', icon: I.more, on: ['/more', '/utilities', '/admin', '/help', '/sync', '/scan', '/hold'].some((p) => path.startsWith(p)) },
+    { href: '/more', label: 'More', icon: I.more, on: ['/more', '/utilities', '/admin', '/help', '/sync', '/scan', '/hold', '/final', '/issue'].some((p) => path.startsWith(p)) },
   ];
   return (
     <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">

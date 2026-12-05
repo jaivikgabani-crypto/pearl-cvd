@@ -12,7 +12,7 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
-const PROCESSES = ['Separate', 'Side DLC', 'Facing', 'Remove seed', 'Slice', 'Final'];   // owner 03-12-2026: the plant head decides which   // "Fusing" in the book = Facing (owner)
+const PROCESSES = ['Separate', 'Side DLC', 'Remove DLC', 'Facing', 'Remove seed', 'Slice', 'Final'];   // owner 03-12-2026: the plant head decides which   // "Fusing" in the book = Facing (owner)
 
 export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor();
@@ -23,7 +23,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
-    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : !c[7]) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t))
+    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t))
       .slice(0, 15).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
     const blk = (pieces?.blocks ?? []).filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code))
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] }));
@@ -32,7 +32,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
-    const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : !x[7]) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
+    const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : true) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
     if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] };
     const b = (pieces?.blocks ?? []).find((x) => x[2] === v || x[2] === code || x[1] === v);
     return b ? { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6] } : null;

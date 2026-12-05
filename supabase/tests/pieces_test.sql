@@ -58,13 +58,13 @@ begin
      and (select h.start_height from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 2) = 2.20
   then passed := passed + 1; else failed := failed || ('T3 ' || r::text); end if;
 
-  -- T4 final cycle as separate pieces: the pieces go back to stock with their grown height; batch completed
+  -- T4 final cycle as separate pieces: the pieces are finished (ready for final details and issue to owner, owner 05-12-2026) with their grown height; batch completed
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '48 hours',
          'payload', jsonb_build_object('cycle_id', cyc2, 'end_at', t0 + interval '48 hours', 'reason_id', reason, 'photos', '[{"id":"00000000-0000-4000-8000-0000000000b3","path":"z"}]'::jsonb,
            'free_machine', true, 'is_final', true, 'result', 'pieces',
            'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 3.00), jsonb_build_object('cell_no', 2, 'final', 3.10))))))->0;
   if r->>'status' = 'applied' and (select weight_entering from cycles where id = cyc2) = 3.1 and (select status from batches where id = bat) = 'completed'
-     and (select status from seeds where id = s1.id) = 'available' and (select height from seeds where id = s1.id) = 3.00
+     and (select status from seeds where id = s1.id) = 'finished' and (select height from seeds where id = s1.id) = 3.00
   then passed := passed + 1; else failed := failed || ('T4 ' || replace(r::text, '"', '') || ' went ' || coalesce((select weight_entering::text from cycles where id = cyc2), '-') || ' batch ' || (select status from batches where id = bat) || ' seed ' || (select status || ' ' || coalesce(height::text, '-') from seeds where id = s1.id)); end if;
 
   -- T5 a chocolate end still needs the chocolate weight
