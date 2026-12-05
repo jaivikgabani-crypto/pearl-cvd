@@ -8,10 +8,11 @@ import StepSaved from '@/components/StepSaved';
 type C = { cell_no: number; row: number; col: number };
 const f2 = (v: number) => v.toFixed(2);
 
-export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold }:
+export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note }:
   { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string;
     /** what is measured, e.g. "Height after polish" */ what?: string;
-    /** pieces put on hold (defect / not suited): they need no height (laser / polish receive) */ held?: Record<number, string>; onHold?: (cellNo: number, reason: string | null) => void }) {
+    /** pieces put on hold (defect / not suited): they need no height (laser / polish receive) */ held?: Record<number, string>; onHold?: (cellNo: number, reason: string | null) => void;
+    /** a short note under the current piece, e.g. "both sides · B20001" */ note?: (cellNo: number) => string | null }) {
   const order = [...cells].sort((a, b) => a.cell_no - b.cell_no);
   const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
   const firstEmpty = order.findIndex((c) => !isDone(c));
@@ -52,6 +53,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           <span className="text-lg font-bold"><span className="text-sm font-medium text-slate-500">Entering </span>{label} {cur.cell_no}</span>
           <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
         </div>
+        {note?.(cur.cell_no) && <p className="text-sm font-medium text-sky-800">{note(cur.cell_no)}</p>}
         <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
           <input ref={ref} data-own-enter inputMode="decimal" enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
             value={v} onChange={(e) => onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}

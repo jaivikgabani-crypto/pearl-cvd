@@ -1,0 +1,47 @@
+'use client';
+// Receive from polish (owner 05-12-2026): the height after polish one piece at a time (with the side that was polished shown),
+// hold a damaged piece, optional photos, one PIN. Stock pieces go back to stock with the new height.
+import { useState } from 'react';
+import HeightEntry from '@/components/floor/HeightEntry';
+import PhotoInput from '@/components/PhotoInput';
+import { usePinGate } from '@/components/SignOff';
+import { act, type Batch } from '@/lib/floor';
+import type { PhotoRef } from '@/lib/photos';
+import { type PolishJob, sideLabel } from '@/lib/polish';
+import { useSession } from '@/lib/session';
+
+export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
+  const { person } = useSession(); const { gate, pinEl } = usePinGate();
+  const [after, setAfter] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
+  const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
+  if (!person) return null;
+  const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
+  const cells = job.pieces.map((x, k) => byNo.get(x.cell_no) ?? { cell_no: x.cell_no, row: Math.floor(k / 6), col: k % 6 });
+  const pc = (n: number) => job.pieces.find((x) => x.cell_no === n);
+  const missing = job.pieces.filter((x) => !held[x.cell_no] && !(Number(after[String(x.cell_no)]) > 0));
+  const go = () => {
+    setErr(null);
+    if (job.pending) return setErr('This job is still being sent. Receive it once it is saved on the server.');
+    if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
+    gate(`Receive ${job.job_no ?? 'job'} from polish`, async () => {
+      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos,
+        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id);
+      done();
+    });
+  };
+  return (
+    <div className="space-y-4">
+      <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
+        <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <HeightEntry cells={cells} start={(n) => Number(pc(n)?.before ?? 0)} values={after} label="piece" what="Height after polish"
+          note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.code ?? x.no ?? ''}` : null; }}
+          onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
+          held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
+      </section>
+      <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
+      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {job.pieces.length - Object.keys(held).length} pcs from polish · PIN</button>
+      {pinEl}
+    </div>);
+}

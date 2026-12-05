@@ -14,8 +14,8 @@ type Tab = 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
 interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number }
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];
   totals: Record<string, Record<string, number> | null> }
-const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['available', 'in_batch', 'at_laser', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
-  block: ['available', 'in_batch', 'at_laser', 'finished', 'issued', 'consumed', 'scrapped', 'all'], chocolate: ['available', 'in_machine', 'at_laser', 'consumed', 'completed', 'all'],
+const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
+  block: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'], chocolate: ['available', 'in_machine', 'at_laser', 'consumed', 'completed', 'all'],
   moly: ['available', 'in_use', 'scrapped', 'all'] };
 const PAGE = 100;
 const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';

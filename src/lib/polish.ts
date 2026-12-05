@@ -1,0 +1,81 @@
+'use client';
+// Polish section (owner 05-12-2026): jobs at polish and the last received ones. Server copy cached for offline,
+// with not-yet-synced issues / receives applied on top so the list is right at once.
+import { useCallback, useEffect, useState } from 'react';
+import { kvGet, kvSet, type OutboxItem } from './db';
+import type { Batch } from './floor';
+import { itemsSince, subscribe } from './outbox';
+import { sharedRefresh } from './shared';
+import { supabase } from './supabase';
+
+/** which side is polished: growth side (usual, after every cycle) · seed side (sometimes, dull seed side) · both (thin seed plates before cycle 1) */
+export type Side = 'growth' | 'seed' | 'both';
+export const SIDES: { v: Side; label: string; hint: string }[] = [
+  { v: 'growth', label: 'Growth side', hint: 'usual, after a cycle' },
+  { v: 'seed', label: 'Seed side', hint: 'dull / rough seed side' },
+  { v: 'both', label: 'Both sides', hint: 'thin plates before cycle 1' },
+];
+export const sideLabel = (s: Side) => (s === 'both' ? 'both sides' : s === 'seed' ? 'seed side' : 'growth side');
+/** "Growth side" or "9 × growth side, 1 × both sides" */
+export function sidesText(sides: Side[]) {
+  const order: Side[] = ['growth', 'seed', 'both'];
+  const n = order.map((s) => [s, sides.filter((x) => x === s).length] as const).filter(([, c]) => c > 0);
+  if (n.length === 1) { const t = sideLabel(n[0][0]); return t[0].toUpperCase() + t.slice(1); }
+  return n.map(([s, c]) => `${c} × ${sideLabel(s)}`).join(', ');
+}
+
+export interface PolishPiece { cell_no: number; type: 'seed' | 'block'; piece_id: string | null; no: string | null; code: string | null; side: Side;
+  before: number | null; after: number | null; held: boolean; reason: string | null }
+export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; after_cycle: number | null; side: Side; sides_text: string;
+  status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean }
+export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[] }
+
+/** jobs on the phone: server copy + queued issues (added) and receives (moved to received) */
+export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): PolishBoard {
+  const b: PolishBoard = base ? structuredClone(base) : { server_time: new Date().toISOString(), open: [], recent: [] };
+  for (const it of items) {
+    const p = it.payload as Record<string, any>;   // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (it.kind === 'polish.issue' && p.view && !b.open.some((j) => j.id === p.job_id) && !b.recent.some((j) => j.id === p.job_id)) {
+      b.open.push({ id: p.job_id, job_no: null, batch_id: p.batch_id ?? null, batch_no: p.view.batch_no ?? null, after_cycle: null, side: p.side, sides_text: p.summary ?? '',
+        status: 'issued', issued_at: it.device_time, received_at: null, to: p.view.to ?? null, by: null, notes: p.notes ?? null, pieces: p.view.pieces ?? [], pending: true });
+    } else if (it.kind === 'polish.receive') {
+      const k = b.open.findIndex((j) => j.id === p.job_id);
+      if (k >= 0) { const j = b.open.splice(k, 1)[0]; b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true }); }
+    }
+  }
+  return b;
+}
+
+export const refreshPolish = sharedRefresh(async (): Promise<boolean> => {
+  if (!navigator.onLine) return false;
+  const asked = Date.now() - 2000;
+  const { data, error } = await supabase().rpc('polish_board');
+  if (!error && data) { await kvSet('polish', data); await kvSet('polish_asked', asked); }
+  listeners.forEach((f) => f());
+  return !error;
+});
+const listeners = new Set<() => void>();
+
+export function usePolish() {
+  const [board, setBoard] = useState<PolishBoard | null>(null); const [loaded, setLoaded] = useState(false);
+  const recompute = useCallback(async () => {
+    const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]);
+    setBoard(projectPolish(base ?? null, await itemsSince(asked ?? Date.now()))); setLoaded(true);
+  }, []);
+  useEffect(() => {
+    void recompute(); void refreshPolish();
+    let t2: ReturnType<typeof setTimeout> | undefined;
+    const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(), 1500); });
+    listeners.add(recompute);
+    const t = setInterval(() => void refreshPolish(), 60_000);
+    return () => { un(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
+  }, [recompute]);
+  return { board, loaded, refresh: refreshPolish };
+}
+
+/** a batch after its cycle, separated into pieces, in the lab, not polished since → waiting for polish */
+export function waitingForPolish(batches: Batch[]) {
+  return batches.filter((b) => b.cycles_done > 0 && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+    && !(b.route?.steps ?? []).some((s) => s.dept === 'polish') && b.cells.length > 0);
+}
+

@@ -67,7 +67,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         else route.steps = [...route.steps, { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
       } else if (it.kind === 'polish.issue') {
         const pick = new Set<number>(p.cells ?? []);
-        route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
+        route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: p.summary ?? `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
         route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,
           cells: b.cells.filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
       } else {
@@ -159,11 +159,12 @@ export function depositionArea(pieces: { length?: number | null; width?: number 
   return { area, total, pct: total ? (area / total) * 100 : 0, missing: pieces.filter((p) => !(Number(p.width) > 0)).length };
 }
 
-/** Remove pieces already used by queued batch loads from the local "available" list. */
+/** Remove pieces already used by queued batch loads (or sent to polish) from the local "available" list. */
 export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pieces | null {
   if (!pieces) return null;
   const used = new Set<string>();
   for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
   return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])) };
 }
 
