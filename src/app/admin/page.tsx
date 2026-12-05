@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
 import { Page, Tabs } from '@/components/ui';
@@ -34,7 +35,7 @@ export default function Admin() {
   useEffect(() => { void load(); }, [load]);
   if (!can('admin.manage')) return <p className="p-6">Admin only.</p>;
   const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? '—';
-  const done = async (m: string) => { setMsg(m); await load(); await refreshBoot(); };
+  const done = async (m: string, level: 'big' | 'small' = 'big') => { setMsg(m); announce(level === 'big' ? { level, title: 'Saved', sub: m } : { level, title: m }); await load(); await refreshBoot(); };
 
   return (
     <Page title="Admin" back="/more" wide>
@@ -51,7 +52,7 @@ export default function Admin() {
   );
 }
 
-type Done = (m: string) => Promise<void>;
+type Done = (m: string, level?: 'big' | 'small') => Promise<void>;
 function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
   const [name, setName] = useState(''); const [role, setRole] = useState<Role>('operator'); const [site, setSite] = useState('');
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
@@ -136,7 +137,7 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
   useEffect(() => { if (open) void load(); }, [open, load]);
   const setRight = async (code: string, allowed: boolean | null) => {
     const { error } = await supabase().rpc('set_person_permission', { p_person: person.id, p_code: code, p_allowed: allowed });
-    if (error) setMsg(error.message); else { await load(); await done(`Rights updated for ${person.name}.`); }
+    if (error) setMsg(error.message); else { await load(); await done(`Rights updated for ${person.name}`, 'small'); }
   };
   if (person.role === 'admin') return null;
   return (<>

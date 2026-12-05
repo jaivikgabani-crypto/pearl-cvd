@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/saved';
 import { useState } from 'react';
 import Num from '@/components/Num';
 import SignOff from '@/components/SignOff';
@@ -49,6 +50,7 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
           if (!runId || m.state === 'prep_needed') { runId = uuid(); await act('checklist.start', { run_id: runId, machine_id: m.id }, person.id); }
           await act('checklist.step', { run_id: runId, machine_id: m.id, step_no: step, done_by: who.id, remark: remark.trim(), pin_verified: true, value: val ? Number(val) : null }, person.id);
           setSigning(false); setStep(null);
+          if (new Set([...m.checklist_done, step]).size >= floor.checklist_steps.length) announce({ level: 'big', title: 'Cleaning checklist done', sub: `${m.code} is available` });
         }} />)}
     </div>
   );

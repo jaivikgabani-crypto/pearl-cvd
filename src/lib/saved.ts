@@ -1,0 +1,34 @@
+// Save confirmations (owner 05-12-2026): every save is acknowledged.
+//  · 'small' — one value among many (a step signed, one height): a short toast at the bottom.
+//  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
+// Single typed fields get their own tiny tick on leaving the box (see SavedAck).
+export type Ack = { level: 'small' | 'big'; title: string; sub?: string };
+export const ACK_KEY = 'pearl-ack';
+export const announce = (a: Ack) => {
+  if (typeof window === 'undefined') return;
+  // offline, moving to the next screen can reload the page: keep the big card so it still shows after the reload
+  if (a.level === 'big') try { sessionStorage.setItem(ACK_KEY, JSON.stringify({ ...a, at: Date.now() })); } catch { /* storage blocked */ }
+  window.dispatchEvent(new CustomEvent<Ack>('pearl-saved', { detail: a }));
+};
+
+const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
+const pcs = (k: number) => `${k} piece${k === 1 ? '' : 's'}`;
+/** What to show after a floor action is queued. null = nothing (a hidden helper step). */
+export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
+  switch (kind) {
+    case 'checklist.start': return null;
+    case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
+    case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
+    case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
+    case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? ' · final cycle' : ''}` };
+    case 'reading.add': return { level: 'big', title: 'Reading saved' };
+    case 'machine.down': return { level: 'big', title: 'Machine marked down', sub: String(p.reason ?? '') };
+    case 'machine.up': return { level: 'big', title: 'Machine back up' };
+    case 'machine.photos': return { level: 'big', title: 'Photos saved', sub: `${n(p.photos)} photo${n(p.photos) === 1 ? '' : 's'}` };
+    case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
+    case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };
+    case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
+    case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
+    default: return kind.startsWith('laser.receive') ? { level: 'big', title: 'Received from laser', sub: n(p.rows) ? pcs(n(p.rows)) : undefined } : { level: 'big', title: 'Saved' };
+  }
+}

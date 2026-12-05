@@ -65,6 +65,7 @@ try {
     await page.getByRole('button', { name: 'Done · sign with PIN' }).click();
     await page.getByRole('button', { name: /\(me\)/ }).click(); await pin('2468');
     await page.locator('ol li').nth(i - 1).getByText('✓').waitFor();
+    if (i === 1) check('small toast: "Step 1 signed"', await page.getByRole('status').filter({ hasText: 'Step 1 signed' }).isVisible());
   }
   await page.getByText('All steps done').waitFor();
   check('8-step checklist signed offline → available', true);
@@ -135,6 +136,9 @@ try {
   check('live growth rate shows 7.64 µm/h before saving', /7\.64 µm\/h/.test(live ?? ''), live);
   await shot(page, '3-end-live');
   await page.getByRole('button', { name: 'End cycle · sign with PIN' }).click(); await pin('2468');
+  const card = page.getByRole('alertdialog', { name: /Cycle ended/ });
+  check('big save card (offline, survives the reload): "Cycle ended · 3 heights saved"', await card.waitFor({ timeout: 4000 }).then(() => card.getByText(/3 heights saved/).isVisible(), () => false));
+  await card.click().catch(() => {});
   await page.getByRole('button', { name: /Cleaning checklist/ }).waitFor();
   check('cycle ended offline → prep needed', true);
 

@@ -1,4 +1,5 @@
 'use client';
+import { ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
 import { useCallback, useEffect, useState } from 'react';
@@ -176,6 +177,7 @@ export function useFloor() {
 export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date()) {
   const id = await enqueue(kind, payload, personSessionId, at);
   window.dispatchEvent(new Event('pearl-sync'));
+  const a = ackFor(kind, payload); if (a) announce(a);   // every save is acknowledged on screen
   return id;
 }
 

@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
@@ -105,11 +106,11 @@ function PieceInner() {
         {p.status === 'scrapped'
           ? <button className="h-12 w-full rounded-xl border border-emerald-600 bg-white font-semibold text-emerald-700" onClick={() => gate('Undo scrap', async () => {
               const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: null, p_undo: true });
-              if (!error) await load(); setMsg(error ? error.message : 'Scrap undone.'); })}>Undo scrap</button>
+              if (!error) { await load(); announce({ level: 'big', title: 'Scrap undone', sub: no }); } setMsg(error ? error.message : 'Scrap undone.'); })}>Undo scrap</button>
           : <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Scrap reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <button disabled={!reason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40" onClick={() => gate(`Scrap ${no}`, async () => {
                 const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: reason.trim() });
-                if (!error) { setReason(''); await load(); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); })}>Scrap</button></div>}
+                if (!error) { setReason(''); await load(); announce({ level: 'big', title: 'Piece scrapped', sub: no }); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); })}>Scrap</button></div>}
       </section>}
       {msg && <p className="text-sm font-medium" role="status">{msg}</p>}
       {pinEl}

@@ -7,6 +7,7 @@ import { useEffect, type ReactNode } from 'react';
 import { focusNextField } from '@/lib/focus';
 import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
+import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
 
 const I = {
@@ -74,6 +75,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
       {!person ? <PersonPicker /> : (
         <>
           <div className="pb-24 lg:pb-0 print:pb-0">{children}</div>
+          <SavedAck />
           {/* phone: bottom tab bar · PC: left sidebar */}
           <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] lg:inset-y-0 lg:left-0 lg:right-auto lg:w-60 lg:flex-col lg:border-r lg:border-t-0 lg:px-3 lg:pt-20" aria-label="Main">
             {nav.map((n) => (

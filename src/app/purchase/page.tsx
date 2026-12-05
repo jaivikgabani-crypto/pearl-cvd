@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/saved';
 import { Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { useRouter } from 'next/navigation';
@@ -84,6 +85,7 @@ export default function Purchase() {
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));
       setResult(data as typeof result);
+      announce({ level: 'big', title: `Purchase ${(data as { purchase_no?: string })?.purchase_no ?? ''} saved`, sub: `${(data as { items?: unknown[] })?.items?.length ?? 0} item(s) numbered` });
     }, () => setBusy(false));
     setBusy(false);
   };

@@ -22,7 +22,8 @@ try {
     for (const p of pages) { await page.goto(`http://localhost:3000${p}`); await page.waitForTimeout(Number(process.env.WAIT ?? 3500));
       if (process.env.OPEN) { await page.getByText(process.env.OPEN).first().click().catch(() => {}); await page.waitForTimeout(3000); }   // e.g. OPEN='Kodllin record (all fields)'
       if (process.env.TYPE) await page.getByLabel(/^Final height (piece|cell) /).first().click().catch(() => {}); for (const v of (process.env.TYPE ?? '').split(',').filter(Boolean)) { await page.keyboard.type(v); await page.keyboard.press('Enter'); await page.waitForTimeout(150); }   // e.g. TYPE='2.41,2.38'
-      await page.screenshot({ path: `scripts/.shots/rd-${tag}-${p.replace(/[^a-z0-9]+/gi, '_') || 'home'}.png`, fullPage: tag === 'phone' }); }
+      if (process.env.EVAL) { await page.evaluate(process.env.EVAL); await page.waitForTimeout(1200); }   // e.g. EVAL to show a save card
+      await page.screenshot({ path: `scripts/.shots/rd-${tag}-${p.replace(/[^a-z0-9]+/gi, '_') || 'home'}.png`, fullPage: tag === 'phone' && process.env.FULL !== '0' }); }
   }
   await browser.close();
 } finally {

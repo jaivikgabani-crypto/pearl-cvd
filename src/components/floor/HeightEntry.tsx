@@ -32,7 +32,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const lower = order.filter((c) => { const x = Number(values[String(c.cell_no)]); return x > 0 && x < start(c.cell_no); });
 
   return (
-    <div className="space-y-3" aria-label="Final heights">
+    <div className="space-y-3" aria-label="Final heights" data-no-ack>
       <div className="flex items-baseline justify-between text-sm font-medium">
         <span>Final height per {label}</span>
         <span className={allDone ? 'font-semibold text-emerald-700' : 'text-slate-600'}>{done} of {order.length} done</span>

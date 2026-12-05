@@ -1,4 +1,5 @@
 'use client';
+import { announce } from '@/lib/saved';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { refreshUtility, type FieldType, type UField, type UForm, useUtility } from '@/lib/utility';
@@ -30,7 +31,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
       ...(d.unit_label.trim() ? { units: d.units.split(/\n|,/).map((u) => u.trim()).filter(Boolean) } : {}) } });
     setBusy(false);
     if (error) return setMsg(error.message.replace('ADD_AT_LEAST_ONE_FIELD', 'Add at least one field.').replace('NAME_REQUIRED', 'Give the form a name.'));
-    await refreshUtility(); setD(null); setMsg('Saved. Phones get it at their next sync.');
+    await refreshUtility(); setD(null); setMsg('Saved. Phones get it at their next sync.'); announce({ level: 'big', title: 'Form saved', sub: 'Phones get it at their next sync' });
   };
   if (!util) return <p className="text-slate-500">Loading…</p>;
   if (!d) return (
