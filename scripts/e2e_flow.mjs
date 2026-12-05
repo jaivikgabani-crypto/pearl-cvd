@@ -48,6 +48,12 @@ try {
   check('batches idle over 30 days fold into "Old, not closed"', oldTxt.every((t) => /waiting (\d+) days/.test(t) && Number(t.match(/waiting (\d+) days/)[1]) >= 30), `${oldN} old`);
   check('cards show wait time or run hours', ages.every((t) => /waiting \d+ (min|h|days)|\d+ h run/.test(t) || !/waiting|run/.test(t)) && ages.some((t) => /h run|waiting/.test(t)), ages.slice(0, 2).join(' | ').slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/flow-phone.png', fullPage: true });
+  // top bar hides while scrolling down, comes back on scroll up (owner 06-12-2026)
+  const barTop = async () => (await page.locator('header').first().boundingBox())?.y ?? 0;
+  await page.mouse.wheel(0, 900); await page.waitForTimeout(700); const down = await barTop();
+  await page.mouse.wheel(0, -200); await page.waitForTimeout(700); const up = await barTop();
+  check('top bar hides on scroll down and comes back on scroll up', down < -40 && up > -2, `${Math.round(down)} → ${Math.round(up)}`);
+  await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400);
   // 2. chip tap scrolls to its stage; search filters
   const firstFull = STAGE_ORDER.find((k) => chips.some((c) => c.startsWith(k) && !/ 0$/.test(c) && !c.endsWith('0')));
   if (firstFull) { await nav.getByRole('button', { name: new RegExp(`^${firstFull}`) }).click(); await page.waitForTimeout(800);

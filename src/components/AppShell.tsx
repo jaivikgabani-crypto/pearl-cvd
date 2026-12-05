@@ -3,7 +3,7 @@
 // bottom tab bar on phones (thumb reach), sidebar on a PC. Five places: Today · Machines · Laser · Stock · More.
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { focusNextField } from '@/lib/focus';
 import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
@@ -42,6 +42,25 @@ export default function AppShell({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
   }, []);
+  // phones: the top bar slides away while scrolling down a long list and comes back as soon as you scroll up (owner 06-12-2026)
+  const [barHidden, setBarHidden] = useState(false);
+  useEffect(() => {
+    let last = window.scrollY; let ticking = false;
+    const onScroll = () => {
+      if (ticking) return; ticking = true;
+      requestAnimationFrame(() => {
+        const y = window.scrollY; const d = y - last;
+        if (y < 64) setBarHidden(false);                   // near the top: always shown
+        else if (d > 8) setBarHidden(true);                // scrolling down
+        else if (d < -8) setBarHidden(false);              // scrolling up
+        if (Math.abs(d) > 8 || y < 64) last = y;
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => { setBarHidden(false); }, [path]);   // a new screen always starts with the bar
   // phones: load the barcode reader in the background so the first scan is instant
   useEffect(() => {
     if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
@@ -64,7 +83,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const more = nav.find((n) => n.href === '/more'); const places = nav.filter((n) => n.href !== '/more');
   return (
     <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">
-      <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur">
+      <header className={`sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" className="mr-auto min-w-0 leading-tight">
           <span className="block truncate font-bold">Pearl CVD</span>
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span>
