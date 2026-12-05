@@ -13,6 +13,9 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const firstEmpty = order.findIndex((c) => !values[String(c.cell_no)]);
   const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty);
   const ref = useRef<HTMLInputElement>(null);
+  // a small "saved" note after each move, so the operator sees the last value was taken and a new piece is up
+  const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
+  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(null), 2500); return () => clearTimeout(t); }, [saved]);
   const cur = order[Math.min(i, order.length - 1)];
   const done = order.filter((c) => values[String(c.cell_no)]).length;
   const allDone = done === order.length;
@@ -20,7 +23,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   if (!cur) return null;
   const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
   const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
-  const next = () => { const n = order.findIndex((c, k) => k > i && !values[String(c.cell_no)]); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
+  const next = () => { if (v !== '' && Number(v) > 0) setSaved({ n: cur.cell_no, v, k: Date.now() }); const n = order.findIndex((c, k) => k > i && !values[String(c.cell_no)]); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
 
   // holder map: rows × cols of the layout
   const rows = order.map((c) => c.row), cols = order.map((c) => c.col);
@@ -37,9 +40,9 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
       <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${(done / order.length) * 100}%` }} /></div>
 
       {/* the one box to type in */}
-      <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+      <div key={cur.cell_no} className="animate-[slidein_.25s_ease-out] rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
         <div className="flex items-baseline justify-between">
-          <span className="text-lg font-bold">{label === 'piece' ? 'Piece' : 'Cell'} {cur.cell_no}</span>
+          <span className="text-lg font-bold"><span className="text-sm font-medium text-slate-500">Entering </span>{label} {cur.cell_no}</span>
           <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
         </div>
         <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
@@ -49,8 +52,12 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
           <span className="pr-4 text-lg text-slate-500">mm</span>
         </div>
-        <p className={`mt-1.5 h-5 text-sm tabular-nums ${growth != null && growth < 0 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>
-          {growth == null ? '' : growth < 0 ? `Lower than start by ${f2(-growth)} mm — please check` : `Grew +${f2(growth)} mm`}</p>
+        <div className="mt-2 flex h-7 items-center" role="status" aria-live="polite">
+          {growth != null
+            ? <span className={`text-sm tabular-nums ${growth < 0 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{growth < 0 ? `Lower than start by ${f2(-growth)} mm — please check` : `Grew +${f2(growth)} mm`}</span>
+            : saved && saved.n !== cur.cell_no && <span key={saved.k} className="inline-flex animate-[slidein_.25s_ease-out] items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
+              ✓ {label === 'piece' ? 'Piece' : 'Cell'} {saved.n} saved · {saved.v} mm</span>}
+        </div>
         <div className="mt-2 grid grid-cols-[1fr_2fr] gap-2">
           <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-40">← Back</button>
           <button type="button" onClick={next} className="h-12 rounded-xl bg-slate-900 font-semibold text-white">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button>
@@ -62,11 +69,11 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
         {Array.from({ length: nr * nc }, (_, k) => {
           const c = order.find((x) => x.row === r0 + Math.floor(k / nc) && x.col === c0 + (k % nc));
           if (!c) return <div key={k} />;
-          const val = values[String(c.cell_no)]; const isCur = c === cur; const low = lower.includes(c);
+          const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const low = lower.includes(c);
           return (
             <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${val ? (low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
+                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${val ? (low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{val && <span className="text-[9px] font-normal">{val}</span>}
             </button>);
         })}
