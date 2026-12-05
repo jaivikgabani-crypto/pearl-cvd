@@ -1,7 +1,8 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { evLabel } from '@/lib/events';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
@@ -11,7 +12,35 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Tab = 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
-interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number }
+interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number;
+  lot?: string | null; grade?: string | null; party?: string | null; bought?: string | null; since?: string | null; from_seed?: string | null; grown?: number; first_weight?: number | null;
+  last?: { type: string; at: string } | null }
+const day = (iso?: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
+const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String(Number(Number(v).toFixed(d))));
+const STATUS_TONE: Record<string, string> = { available: 'bg-emerald-50 text-emerald-800', in_batch: 'bg-violet-50 text-violet-800', in_machine: 'bg-violet-50 text-violet-800', at_laser: 'bg-sky-50 text-sky-800',
+  at_polish: 'bg-sky-50 text-sky-800', finished: 'bg-amber-50 text-amber-800', scrapped: 'bg-red-50 text-red-800' };
+
+/** one piece: code + number, weight on the right; size, band, colour, stress, grade as chips; where it came from and the last thing that happened */
+function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
+  const chips = [r.band, r.color, r.stress, r.grade && `Grade ${r.grade}`].filter(Boolean) as string[];
+  const origin = tab === 'seed' ? [r.lot && `Lot ${r.lot}`, r.party, r.bought && `bought ${day(r.bought)}`]
+    : tab === 'block' ? [r.from_seed && `From seed ${r.from_seed}`, r.grown ? `grown ${r.grown}×` : null, r.batch]
+    : [r.batch && `Batch ${r.batch}`, r.pieces != null && `${r.pieces} pcs`, r.first_weight != null && Number(r.first_weight) !== Number(r.weight) && `was ${num(r.first_weight)} ct`];
+  return (
+    <span className="block min-w-0">
+      <span className="flex items-baseline gap-2">
+        <span className="min-w-0 flex-1 truncate"><b className="mr-2 text-slate-900">{shortCode(tab, r.barcode, r.no)}</b><span className="text-sm text-slate-600">{r.no}</span></span>
+        <span className="shrink-0 text-lg font-bold tabular-nums">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
+      </span>
+      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium tabular-nums text-slate-800" title="Length × width × height">{num(r.length)} × {num(r.width)} × {num(r.height)} mm</span>
+        {chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700">{c}</span>)}
+        {r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
+      </span>
+      {(origin.some(Boolean) || r.last) && <span className="mt-1 line-clamp-2 block text-xs text-slate-500">
+        {[...origin.filter(Boolean), r.last && `Last: ${evLabel(r.last.type)} ${day(r.last.at)}`].filter(Boolean).join(' · ')}</span>}
+    </span>);
+}
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];
   totals: Record<string, Record<string, number> | null> }
 const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
@@ -31,34 +60,44 @@ export default function Stock() {
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
-  useEffect(() => { if (!online) return; void supabase().rpc('stock_summary').then(({ data }) => setSum(data as Summary));
+  useEffect(() => { if (!online) return;
+    const getSum = (n: number) => void supabase().rpc('stock_summary').then(({ data, error }) => { if (data && !error) setSum(data as Summary); else if (n < 2) setTimeout(() => getSum(n + 1), 2000); });
+    getSum(0);
     void supabase().from('size_bands').select('id, label').eq('active', true).order('label').then(({ data }) => setBands(data ?? []));
     void supabase().from('colors').select('id, code').order('sort_order').then(({ data }) => setColors(data ?? []));
     void supabase().from('moly_types').select('id, code').eq('active', true).order('code').then(({ data }) => setMtypes(data ?? [])); }, [online]);
   useEffect(() => { if (!online || tab === 'moly' || tab === 'purchases') return;
     void supabase().rpc('stock_ranges', { p_type: tab, p_status: status }).then(({ data }) => setRanges((data ?? {}) as Record<string, (number | null)[] | null>)); }, [online, tab, status]);
+  // Only the newest answer is shown (an older, slower one must not overwrite it), and a failed call says so
+  // instead of showing "0 found" (owner 05-12-2026: stock sometimes showed 0 / nothing).
+  const seq = useRef(0); const [err, setErr] = useState<string | null>(null); const [loading, setLoading] = useState(true); const [retry, setRetry] = useState(0);
   const load = useCallback(async () => {
     if (!online) return;
+    const my = ++seq.current; setLoading(true);
     if (tab === 'purchases') {
-      const { data } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, total_value, party:parties(name)').order('created_at', { ascending: false }).limit(100);
-      setPurchases((data ?? []) as unknown as typeof purchases); return;
+      const { data, error } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, total_value, party:parties(name)').order('created_at', { ascending: false }).limit(100);
+      if (my !== seq.current) return; setLoading(false);
+      if (error) { setErr(error.message); return; }
+      setErr(null); setPurchases((data ?? []) as unknown as typeof purchases); return;
     }
     const num = (k: string) => (f[k] !== undefined && f[k] !== '' && !Number.isNaN(Number(f[k])) ? Number(f[k]) : null);
     const pf = { wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), dmin: num('dmin'), dmax: num('dmax'), hmin: num('hmin'), hmax: num('hmax'),
       color: f.color || null, moly_type: f.moly_type || null };
-    const { data } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
-    const d = data as { total: number; rows: Row[] } | null; setRows(d?.rows ?? []); setTotal(d?.total ?? 0);
-  }, [tab, q, status, band, f, page, online]);
+    const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
+    if (my !== seq.current) return; setLoading(false);
+    if (error || !data) { setErr(error?.message.includes('NOT_ALLOWED') ? 'Your sign-in has ended. Tap your name at the top and enter your PIN again.' : 'Could not load the stock. Check the internet and try again.'); return; }   // keep the last list
+    const d = data as { total: number; rows: Row[] }; setErr(null); setRows(d.rows ?? []); setTotal(d.total ?? 0);
+  }, [tab, q, status, band, f, page, online, retry]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
   useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, f]);
 
-  if (!online) return <p className="p-6">Stock needs internet.</p>;
+  if (!online && !rows.length && !purchases.length) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);
   const canBuy = can('stock.purchase');
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
-      <Tabs value={tab} onChange={(t) => { setTab(t); setStatus('available'); setBand(''); setF({}); setMeasures([]); }} items={[
+      <Tabs value={tab} onChange={(t) => { setTab(t); setRows([]); setTotal(0); setErr(null); setStatus('available'); setBand(''); setF({}); setMeasures([]); }} items={[
         ['seed', `Seeds ${sum?.totals.seeds?.available ?? ''}`], ['block', `Blocks ${sum?.totals.blocks?.available ?? ''}`],
         ['chocolate', `Chocolates ${sum?.totals.chocolates?.available ?? ''}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />
       <div>
@@ -112,8 +151,11 @@ export default function Stock() {
             </section>}
           </>);
         })()}
+        {(err || !online) && <div role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <span>{!online ? 'Offline: showing the last list.' : err}</span>
+          {online && <button onClick={() => setRetry((x) => x + 1)} className="h-9 shrink-0 rounded-lg bg-amber-900 px-3 font-semibold text-white">Try again</button>}</div>}
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
-          <span>{total} found{selList.length ? ` · ${selList.length} selected` : ''}</span>
+          <span aria-live="polite">{loading && !rows.length ? 'Loading…' : `${total} found`}{selList.length ? ` · ${selList.length} selected` : ''}</span>
           {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
@@ -122,12 +164,10 @@ export default function Stock() {
             <li key={r.id} className="flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
-              <Link href={tab === 'moly' ? '#' : `/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1">
-                <span className="block truncate font-semibold">{tab !== 'moly' && <b className="mr-2 text-slate-900">{shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no)}</b>}<span className="font-normal">{r.no}</span></span>
-                <span className="text-xs text-slate-500">{tab === 'moly' ? r.type : `${r.weight ?? '—'} ct · ${r.length ?? '—'}×${r.width ?? '—'}×${r.height ?? '—'}`}{r.band ? ` · ${r.band}` : ''}{r.batch ? ` · ${r.batch}` : ''} · {r.status.replace('_', ' ')}</span>
-              </Link>
+              {tab === 'moly' ? <span className="min-w-0 flex-1 py-1"><span className="block truncate font-semibold">{r.no}</span><span className="text-xs text-slate-500">{r.type} · {r.status.replace(/_/g, ' ')}</span></span>
+                : <Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link>}
             </li>))}
-          {!rows.length && <li className="p-3 text-slate-500">Nothing found.</li>}
+          {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>
         {total > PAGE && <div className="mt-3 flex justify-between">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="h-11 rounded-xl border border-slate-300 bg-white px-4 disabled:opacity-40">← Prev</button>
