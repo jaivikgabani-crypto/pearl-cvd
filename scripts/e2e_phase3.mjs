@@ -20,7 +20,7 @@ try {
     insert into people(name, role, home_site_id, pin_hash) select 'E2E3 Operator', 'operator', id, extensions.crypt('8642', extensions.gen_salt('bf', 6)) from sites where code='MASMA';`);
   const browser = await chromium.launch({ proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined });
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
-  const page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
+  const page = await ctx.newPage(); globalThis.__p = page; page.on('pageerror', (e) => console.log('pageerror', e.message));
   let lastPin = '';
   const pinIfAsked = async () => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); if (await box.waitFor({ timeout: 2500 }).then(() => true, () => false)) { await box.fill(lastPin); await page.waitForTimeout(200); } };   // every save asks for the PIN
   const pin = async (d) => { lastPin = d; const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };   // device keyboard (no on-screen keypad)
@@ -91,12 +91,12 @@ try {
   // operator: no purchase button, no scrap
   await page.getByRole('button', { name: /Switch person/ }).first().click();
   await page.getByRole('button', { name: /E2E3 Operator/ }).click(); await pin('8642');
-  await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/available/).first().waitFor();
+  await page.getByRole('link', { name: 'Stock' }).click(); await page.getByText(/^\d+ found/).first().waitFor();
   check('operator sees no "New purchase"', !(await page.getByRole('link', { name: '+ Purchase seeds / blocks / moly' }).isVisible()));
   await page.goto(`http://localhost:3000/piece?q=${barcode}`); await page.getByRole('heading', { name: code }).waitFor();
   check('operator cannot scrap', !(await page.getByPlaceholder('Scrap reason').isVisible()));
   await browser.close();
-} catch (e) { check('run', false, e.message.split('\n')[0]); }
+} catch (e) { check('run', false, e.message.split('\n')[0]); await globalThis.__p?.screenshot({ path: 'scripts/.shots/p3-error.png', fullPage: true }).catch(() => {}); console.log(e.stack?.split('\n').find((l) => l.includes('e2e_phase3'))); }
 finally {
   try {
     await sql(`do $$ begin
