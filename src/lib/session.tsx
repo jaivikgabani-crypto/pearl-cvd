@@ -8,7 +8,7 @@ import { refreshFloor } from './floor';
 import { refreshLaser } from './laser';
 import { refreshUtility } from './utility';
 import { checkPinOffline } from './pin';
-import { setPersonSessionHeader, supabase } from './supabase';
+import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
@@ -74,14 +74,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Start-up: restore cached device data + person session (works offline).
   useEffect(() => {
     (async () => {
-      const [{ data }, cachedBoot, cachedPerson] = await Promise.all([
-        supabase().auth.getSession(), kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]);
-      setSignedIn(!!data.session);
+      // Open at once from what this phone has saved. Do NOT wait for getSession(): with an old login token it first renews it over the
+      // network, which on a phone opened after some hours kept the app on "Loading…" (owner 05-12-2026, iPhone Safari).
+      const stored = hasStoredSession();
+      const [cachedBoot, cachedPerson] = await Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]);
+      setSignedIn(stored);
       if (cachedBoot) setBoot(cachedBoot);
       if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date()) await applyPerson(cachedPerson);
       setOnline(navigator.onLine);
       setReady(true);
-      if (data.session && navigator.onLine) { await refreshBoot(); void syncNow(); }
+      const { data } = await supabase().auth.getSession();   // renews the token in the background if needed
+      if (!data.session && !stored) setSignedIn(false);
+      if (data.session) { setSignedIn(true); if (navigator.onLine) { await refreshBoot(); void syncNow(); } }
     })();
     const on = () => { setOnline(true); void refreshBoot(); void syncNow(); };
     const off = () => setOnline(false);

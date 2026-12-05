@@ -38,6 +38,14 @@ try {
   const t = Date.now(); await page.goto(APP + '/machines', { waitUntil: 'domcontentloaded' });
   await page.getByText(/PE0\d/).first().waitFor({ timeout: 15000 }); const ms = Date.now() - t;
   check(`slow network (8 s): the board opens from the saved copy in ${(ms / 1000).toFixed(1)} s`, ms < 4500);
+  // phone opened after some hours: the login token is old and renewing it is slow (8 s) → the app must still open from the saved copy
+  slow = 0;
+  await page.evaluate(() => { const k = 'pearl-device-auth'; const v = JSON.parse(localStorage.getItem(k)); v.expires_at = Math.floor(Date.now() / 1000) - 3600; localStorage.setItem(k, JSON.stringify(v)); });
+  await ctx.route(/\/auth\/v1\/token/, async (r) => { await new Promise((ok) => setTimeout(ok, 8000)); await r.continue().catch(() => {}); });
+  const t2 = Date.now(); await page.goto(APP + '/machines', { waitUntil: 'domcontentloaded' });
+  await page.getByText(/PE0\d/).first().waitFor({ timeout: 20000 }); const ms2 = Date.now() - t2;
+  check(`old login token, slow renewal (8 s): the board opens in ${(ms2 / 1000).toFixed(1)} s`, ms2 < 4000);
+  await ctx.unroute(/\/auth\/v1\/token/);
   await browser.close();
 } finally {
   await sql(`delete from person_sessions where person_id in (select id from people where name='Sam Speed'); delete from people where name='Sam Speed'; delete from devices where label='SPEED phone'`).catch((e) => console.log('cleanup', e.message));

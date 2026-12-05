@@ -1,16 +1,23 @@
 'use client';
 // Browser Supabase client. Every request carries the acting person's session id in `x-person-session`,
 // which the database uses (current_person_id) for roles, RLS and audit.
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, processLock, type SupabaseClient } from '@supabase/supabase-js';
 
 let personSessionId: string | null = null;
 export const setPersonSessionHeader = (id: string | null) => { personSessionId = id; };
+
+export const AUTH_KEY = 'pearl-device-auth';
+/** Signed in on this phone? Read from storage without any network call (the token may be renewed later in the background). */
+export function hasStoredSession(): boolean {
+  try { const v = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { refresh_token?: string } | null; return !!v?.refresh_token; } catch { return false; }
+}
 
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
   if (client) return client;
   client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: 'pearl-device-auth' },
+    // processLock: an in-tab lock. The default browser lock (navigator.locks) can wait ~10 s in iPhone Safari before the app opens (owner 05-12-2026).
+    auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, lock: processLock },
     global: {
       fetch: (input, init = {}) => {
         const headers = new Headers(init.headers);
