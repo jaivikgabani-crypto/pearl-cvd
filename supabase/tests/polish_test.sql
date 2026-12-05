@@ -62,5 +62,20 @@ begin
      and exists (select 1 from jsonb_array_elements(bd->'recent') x where x->>'id' = jid::text and (x->'pieces'->0->>'after')::numeric = 1.5)
   then passed := passed + 1; else failed := failed || ('T5 ' || bd::text); end if;
 
+  -- T6 cancel a job sent by mistake: a reason is required; the stock piece goes back to stock; not at polish any more
+  jid := gen_random_uuid();
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.issue', 'person_session_id', s_op, 'device_time', now() - interval '4 minutes',
+         'payload', jsonb_build_object('job_id', jid, 'side', 'growth', 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', k1.id))))))->0;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.cancel', 'person_session_id', s_op, 'device_time', now() - interval '3 minutes',
+         'payload', jsonb_build_object('job_id', jid, 'reason', ''))))->0;
+  if r->>'status' <> 'applied' and r::text like '%REASON_REQUIRED%' then passed := passed + 1; else failed := failed || ('T6a ' || r::text); end if;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.cancel', 'person_session_id', s_op, 'device_time', now() - interval '2 minutes',
+         'payload', jsonb_build_object('job_id', jid, 'reason', 'wrong piece'))))->0;
+  reset role;
+  if r->>'status' = 'applied' and (select status from blocks where id = k1.id) = 'available' and (select status || ' ' || cancel_reason from polish_jobs where id = jid) = 'cancelled wrong piece'
+     and exists (select 1 from piece_events where piece_id = k1.id and event_type = 'polish_cancelled')
+  then passed := passed + 1; else failed := failed || ('T6 ' || r::text); end if;
+  set local role authenticated;
+
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
 end $$;

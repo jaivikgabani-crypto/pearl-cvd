@@ -93,6 +93,22 @@ try {
   const r2 = (await sql(`select (select string_agg(status || ' ' || height, ',' order by block_no) from blocks where block_no like 'E2EP/%') b, (select status || ' ' || height from seeds where seed_no = 'E2EP/S/1') s`))[0];
   check('server: back in stock: block 1 at 1.40, block 2 (held) unchanged 1.60, seed at 0.70', r2.b === 'available 1.40,available 1.60' && r2.s === 'available 0.70', JSON.stringify(r2));
 
+  // 2b. a job sent by mistake: cancel it (reason required) → the block is back in stock
+  await page.goto('http://localhost:3000/polish'); await page.getByRole('button', { name: 'Issue' }).click();
+  await pick('E2EP/B/1'); await page.getByLabel('Given to').selectOption({ label: 'E2EP Lab' });
+  await page.getByRole('button', { name: /Send 1 pcs to polish · PIN/ }).click(); await page.getByText(/Taken by E2EP Lab/).waitFor(); await pin('4444');
+  await card('Sent to polish'); await syncWait();
+  await page.goto('http://localhost:3000/polish');
+  const row2 = page.getByRole('region', { name: 'At polish' }).getByRole('button').filter({ hasText: '· stock · 1 pc' });
+  await row2.waitFor({ timeout: 15000 }); await row2.click();
+  await page.getByRole('button', { name: /Cancel this job/ }).click();
+  check('cancel: needs a reason', await page.getByRole('button', { name: 'Cancel job · PIN' }).isDisabled());
+  await page.getByLabel('Cancel reason').fill('wrong piece'); await page.getByRole('button', { name: 'Cancel job · PIN' }).click(); await pin('4444');
+  check('big card: "Polish job cancelled"', await card('Polish job cancelled'));
+  await syncWait();
+  const r3 = (await sql(`select (select status from blocks where block_no = 'E2EP/B/1') b, (select string_agg(status || ':' || coalesce(cancel_reason, '-'), ',' order by issued_at) from polish_jobs where issued_by in (select id from people where name = 'E2EP Lab')) j`))[0];
+  check('server: job cancelled (wrong piece), block back in stock', r3.b === 'available' && r3.j === 'received:-,cancelled:wrong piece', JSON.stringify(r3));
+
   // 3. back from polish list + piece history
   await page.goto('http://localhost:3000/polish');
   check('"Back from polish" lists the job (2 pcs · 1 held)', await page.getByRole('region', { name: 'Back from polish' }).getByText(/2 pcs · 1 held/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));

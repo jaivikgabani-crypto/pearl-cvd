@@ -38,6 +38,8 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
     if (it.kind === 'polish.issue' && p.view && !b.open.some((j) => j.id === p.job_id) && !b.recent.some((j) => j.id === p.job_id)) {
       b.open.push({ id: p.job_id, job_no: null, batch_id: p.batch_id ?? null, batch_no: p.view.batch_no ?? null, after_cycle: null, side: p.side, sides_text: p.summary ?? '',
         status: 'issued', issued_at: it.device_time, received_at: null, to: p.view.to ?? null, by: null, notes: p.notes ?? null, pieces: p.view.pieces ?? [], pending: true });
+    } else if (it.kind === 'polish.cancel') {
+      b.open = b.open.filter((j) => j.id !== p.job_id);
     } else if (it.kind === 'polish.receive') {
       const k = b.open.findIndex((j) => j.id === p.job_id);
       if (k >= 0) { const j = b.open.splice(k, 1)[0]; b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true }); }

@@ -14,7 +14,7 @@ import { Pill } from '@/components/ui';
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
 const EV: Record<string, string> = { purchased: 'Purchased', imported: 'From Kodllin', created: 'Created', grown: 'Grown (chocolate made)', loaded: 'Loaded into batch',
   grown_into_chocolate: 'Grown into chocolate', consumed: 'Consumed', completed: 'Completed', scrapped: 'Scrapped', unscrapped: 'Scrap undone',
-  measured: 'Re-measured', status_changed: 'Status changed', issued: 'Issued', received: 'Received', faced: 'Faced', cut: 'Cut', seed_removed: 'Seed removed', polished: 'Polished', sent_to_polish: 'Sent to polish',
+  measured: 'Re-measured', status_changed: 'Status changed', issued: 'Issued', received: 'Received', faced: 'Faced', cut: 'Cut', seed_removed: 'Seed removed', polished: 'Polished', sent_to_polish: 'Sent to polish', polish_cancelled: 'Polish cancelled',
   separated: 'Separated at the laser', held: 'Put on hold', released: 'Back to stock from hold', unheld: 'Back into batch',
   final_details: 'Final details recorded', issued_to_owner: 'Issued to owner' };
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });

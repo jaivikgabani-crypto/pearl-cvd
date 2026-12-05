@@ -53,7 +53,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
     const p = it.payload as Record<string, any>;
     // after a cycle: laser separation and polish change a waiting batch (owner 05-12-2026)
-    if (it.kind === 'laser.receive_separate' || it.kind === 'polish.issue' || it.kind === 'polish.receive') {
+    if (it.kind === 'laser.receive_separate' || it.kind === 'polish.issue' || it.kind === 'polish.receive' || it.kind === 'polish.cancel') {
       const b = f.batches.find((x) => x.id === p.batch_id || (p.job_id && x.route?.polish_job?.id === p.job_id)); if (!b) continue;
       const lc = b.last_cycle; const now = { ...(b.now_heights ?? lc?.final_heights ?? {}) } as Record<string, number>;
       const route: Route = b.route ?? { after_cycle: lc?.cycle_no ?? b.cycles_done, at: 'lab', steps: [], polish_job: null };
@@ -70,6 +70,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: p.summary ?? `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
         route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,
           cells: b.cells.filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
+      } else if (it.kind === 'polish.cancel') {
+        route.at = 'lab'; route.polish_job = null; route.steps = route.steps.filter((x) => !(x.dept === 'polish' && !x.back_at));   // cancelled: not a polish step
       } else {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.after; }
         route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x));

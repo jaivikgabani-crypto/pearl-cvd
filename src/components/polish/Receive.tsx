@@ -11,7 +11,8 @@ import { type PolishJob, sideLabel } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
-  const { person } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
   const [after, setAfter] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
   const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
   if (!person) return null;
@@ -42,6 +43,19 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {job.pieces.length - Object.keys(held).length} pcs from polish · PIN</button>
+      {can('polish.supervise') && !job.pending && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">The pieces were not polished. Stock pieces go back to stock; batch pieces are back in the lab.</p>
+              <input autoFocus aria-label="Cancel reason" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why? e.g. wrong piece" className="h-12 w-full rounded-xl border border-slate-300 px-3" />
+              <div className="flex gap-2">
+                <button disabled={!why.trim()} onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('polish.cancel', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, reason: why.trim() }, person.id); done(); })}
+                  className="h-12 flex-1 rounded-xl bg-red-600 font-semibold text-white disabled:opacity-40">Cancel job · PIN</button>
+                <button onClick={() => { setAsking(false); setWhy(''); }} className="h-12 flex-1 rounded-xl border border-slate-300 font-semibold">Keep it</button>
+              </div>
+            </div>)}
+        </section>)}
       {pinEl}
     </div>);
 }
