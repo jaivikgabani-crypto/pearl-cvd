@@ -11,7 +11,7 @@ export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; pie
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
   seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; cells: LaserCell[] | null }
 export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
-  challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean }
+  challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null }
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null];
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
@@ -26,7 +26,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
     if (it.kind === 'laser.issue') {
       for (const pc of p.pieces) issued.add(pc.piece_id);
       if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
-      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, status: 'issued', issued_at: it.device_time, pending: true,
+      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
         challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,

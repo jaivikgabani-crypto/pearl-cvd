@@ -89,7 +89,8 @@ try {
   // 3. receive: separated into pieces — piece 2 cracked (held), total 2.8 ct
   await page.goto('http://localhost:3000/laser');
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2ER Lab' }).click();
-  await page.getByRole('button', { name: /came back separated into pieces/ }).click();
+  // issued with Separate ticked → the per-piece (block) entry opens straight away, no "same chocolate back" form first
+  check('laser receive opens the blocks entry directly (Separate was ticked)', await page.getByText('Height after laser').first().waitFor({ timeout: 15000 }).then(() => true, () => false) && !(await page.getByText(/came back separated into pieces/).count()));
   await heights('Height after laser', ['2.00', 'hold:crack', '2.05']);
   check('laser receive: 3 of 3 done (one on hold)', await page.getByText('3 of 3 done').isVisible());
   await page.screenshot({ path: 'scripts/.shots/routep-height-saved.png' });

@@ -80,7 +80,8 @@ try {
   // 3. receive: separated into 3 pieces with their heights, total 2.9 ct
   await page.goto('http://localhost:3000/laser');
   await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2EF Lab' }).click();
-  await page.getByRole('button', { name: /came back separated into pieces/ }).click();
+  // issued with Separate ticked → the per-piece (block) entry opens straight away, no "same chocolate back" form first
+  check('laser receive opens the blocks entry directly (Separate was ticked)', await page.getByText('Height after laser').first().waitFor({ timeout: 15000 }).then(() => true, () => false) && !(await page.getByText(/came back separated into pieces/).count()));
   await heights('Height after laser', ['6.10', '6.20', '6.30']);
   await page.getByLabel('Total weight of all pieces').fill('2.9');
   await page.getByRole('button', { name: /Receive 3 pcs/ }).click();

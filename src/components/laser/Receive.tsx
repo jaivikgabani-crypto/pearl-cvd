@@ -18,8 +18,12 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 export default function Receive({ job, laser, done }: { job: LaserJob; laser: Laser; done: () => void }) {
   const { person } = useSession();
-  const [inputId, setInputId] = useState<string | null>(null); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
+  // issued with "Separate" ticked (owner 05-12-2026): chocolates come back as blocks, so the per-piece entry opens straight away
+  const sepIssued = job.operation === 'facing' && !!job.processes?.includes('Separate');
   const pending = job.inputs.filter((i) => i.status === 'pending');
+  const chocs = pending.filter((i) => i.piece_type === 'chocolate');
+  const [inputId, setInputId] = useState<string | null>(() => (sepIssued && chocs.length === 1 ? chocs[0].id : null));
+  const [whole, setWhole] = useState(false); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const sel = pending.find((i) => i.id === inputId);
   const { gate, pinEl } = usePinGate();
   const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
@@ -31,16 +35,25 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
       </div>
       {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
-      {canRecv && job.operation === 'facing' && !sel && pending.some((i) => i.piece_type === 'chocolate') && (
+      {sepIssued && <p className="text-sm text-slate-600">Issued for: <b>{job.processes!.join(' · ')}</b></p>}
+      {canRecv && job.operation === 'facing' && !sel && chocs.length > 0 && (
         <section className="space-y-2" aria-label="Separated chocolates">
-          {pending.filter((i) => i.piece_type === 'chocolate').map((i) => (
+          {sepIssued && <p className="px-1 text-sm font-semibold text-slate-700">Tap each chocolate to receive its pieces as blocks</p>}
+          {chocs.map((i) => (
             <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left">
               <span><b>{i.code}</b> {i.piece_no} came back <b>separated into pieces</b>
                 <span className="block text-xs text-slate-600">Each seed becomes a new block (B…) · height per piece · {i.cells?.length ?? '?'} pcs · batch {i.batch_no ?? '—'}</span></span><span aria-hidden>→</span></button>))}
-          <p className="px-1 text-xs text-slate-500">Same chocolate back (faced, side DLC, not separated)? Enter it below.</p>
+          {!sepIssued && <p className="px-1 text-xs text-slate-500">Same chocolate back (faced, side DLC, not separated)? Enter it below.</p>}
         </section>)}
       {canRecv && job.operation === 'facing' && sel?.piece_type === 'chocolate' && <Separate job={job} inp={sel} done={() => setInputId(null)} />}
-      {canRecv && job.operation === 'facing' && !sel && <Facing job={job} inputs={pending} done={done} />}
+      {canRecv && job.operation === 'facing' && !sel && (() => {
+        // with Separate ticked, a chocolate that came back whole is the exception: behind a link; loose blocks are entered as before
+        const rest = sepIssued && !whole ? pending.filter((i) => i.piece_type !== 'chocolate') : pending;
+        return <>
+          {rest.length > 0 && <Facing key={rest.length} job={job} inputs={rest} done={done} />}
+          {sepIssued && !whole && chocs.length > 0 && <button onClick={() => setWhole(true)} className="min-h-11 w-full text-sm font-medium text-slate-600 underline">Chocolate came back whole (not separated)?</button>}
+        </>;
+      })()}
       {canRecv && job.operation === 'pkt' && !sel && (
         <ul className="space-y-2">{pending.map((i) => (
           <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
