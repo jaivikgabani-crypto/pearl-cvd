@@ -54,14 +54,15 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const m = { ...machine, batch };   // the form works on the picked batch
   const { person, boot } = useSession(); const { pieces } = useFloor();
   const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
-  const isChoc = cycleNo > 1;
+  const fromPieces = cycleNo > 1 && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
+  const isChoc = cycleNo > 1 && !fromPieces; const regrow = cycleNo > 1;
   const [runNo, setRunNo] = useState(suggestRunNo(m.code, m.runs_this_month));
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const prev = m.batch?.last_cycle?.final_heights ?? {};
   const [heights, setHeights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
-    [String(c.cell_no), String(isChoc ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
+    [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
   // Hold / Add pcs before a re-growth (owner 02-12-2026): hold = defect / not suited, out of this run; add = a new piece in a free spot
   const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
@@ -77,7 +78,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   // deposition area of this run (owner 04-12-2026): held pieces leave, added pieces count; batch pieces count as square (no length stored)
   const dep = depositionArea([...active.map((c) => ({ width: c.start_width })), ...adds.map((a) => ({ length: a.p[4], width: a.p[5] }))], Number(m.batch.holder_size));
-  const sw = isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
+  const sw = fromPieces ? Number(m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
 
   const go = () => {
     setErr(null);
@@ -87,7 +88,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   };
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">Start cycle {cycleNo} · {isChoc ? `chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''}` : 'batch'}</h2>
+      <h2 className="text-lg font-bold">Start cycle {cycleNo} · {fromPieces ? 'separate pieces' : isChoc ? `chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''}` : 'batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
@@ -106,7 +107,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
           </div>
         </details>
       </section>
-      {isChoc && (() => {
+      {regrow && (() => {
         const g = gridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -148,7 +149,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         onClose={() => setPicking(null)} onPick={(type, p) => { setAdds((s) => [...s, { ...picking, type, p }]); setHeights((h) => ({ ...h, [addKey(picking)]: String(p[6] ?? '') })); setPicking(null); }} />}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
-          <span>Start heights per cell ({active.length + adds.length}) {isChoc ? '· from last cycle' : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
+          <span>Start heights per cell ({active.length + adds.length}) {regrow ? '· from last cycle' : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
         {showH && <div className="mt-2 grid grid-cols-3 gap-2">
           {active.map((c) => <Num key={c.cell_no} label={`Cell ${c.cell_no}`} unit="mm" value={heights[String(c.cell_no)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [String(c.cell_no)]: v }))} />)}
           {adds.map((a) => <Num key={addKey(a)} label={`New ${a.p[1]}`} unit="mm" value={heights[addKey(a)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [addKey(a)]: v }))} />)}

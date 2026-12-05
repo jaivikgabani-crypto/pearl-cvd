@@ -14,6 +14,7 @@ function note(b: Batch): { text: string; tone: 'violet' | 'amber' | 'blue' } {
   const st = b.last_cycle?.chocolate?.status;
   if (!b.cycles_done) return { text: 'New', tone: 'violet' };
   if (st && st !== 'available') return { text: `Chocolate ${st.replace('_', ' ')}`, tone: 'amber' };
+  if (b.last_cycle?.output === 'pieces') return { text: `Cycle ${b.cycles_done + 1} · pieces`, tone: 'blue' };
   return { text: `Cycle ${b.cycles_done + 1} next`, tone: 'blue' };
 }
 

@@ -90,6 +90,22 @@ describe('movable batches (owner 03-12-2026)', () => {
     expect(f.machines[0].cycle?.start_heights).toEqual({ 1: 2, 2: 2.2 });
     expect(f.machines[0].batch?.machine).toBe('PE06');   // keeps the machine of its first start
   });
+  it('separate pieces at the end: no chocolate; next cycle starts from the pieces (heights + weight)', () => {
+    const cells = [1, 2].map((n) => ({ cell_no: n, row: 4, col: 3 + n, piece_type: 'seed', piece_id: `p${n}`, piece_no: `S${n}`, start_weight: 1, start_width: 8.5, start_height: 1 }));
+    const m1 = machine({ state: 'available' });
+    const items = [item('batch.load', { batch_id: 'b', recipe_id: 'r1', seed_size: 10, holder_size: 80, cells }),
+      item('cycle.start', { cycle_id: 'c1', machine_id: 'm1', batch_id: 'b', start_at: '2026-12-01T00:00:00Z' }),
+      item('cycle.end', { cycle_id: 'c1', machine_id: 'm1', end_at: '2026-12-02T06:00:00Z', is_final: false, free_machine: true, result: 'pieces', pieces_weight: 2.4, chocolate: null,
+        heights: [{ cell_no: 1, final: 1.9 }, { cell_no: 2, final: 2.0 }] })];
+    let f = project(floor(m1), items);
+    expect(f.batches?.[0].last_cycle?.output).toBe('pieces');
+    expect(f.batches?.[0].last_cycle?.chocolate).toBeNull();
+    items.push(item('cycle.start', { cycle_id: 'c2', machine_id: 'm1', batch_id: 'b', start_at: '2026-12-02T08:00:00Z' }));
+    f = project(floor(m1), items);
+    expect(f.machines[0].cycle?.input_type).toBe('batch');
+    expect(f.machines[0].cycle?.weight_entering).toBe(2.4);
+    expect(f.machines[0].cycle?.start_heights).toEqual({ 1: 1.9, 2: 2.0 });
+  });
   it('a batch still held by a cleaned machine (old flow) moves to the machine it starts on', () => {
     const b = { id: 'b', batch_no: 'PE05/P00300', seed_size: 10, holder_size: 80, recipe: null, moly_stacking_text: null, status: 'growing', total_pieces: 1, total_weight: 1,
       cells: [], cycles_done: 1, last_cycle: null, machine: 'PE05' };

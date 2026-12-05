@@ -12,7 +12,9 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
 export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
-    final_heights: Record<string, number | null> | null; machine?: string | null };
+    final_heights: Record<string, number | null> | null; machine?: string | null;
+    /** how the cycle came out (owner 04-12-2026): joined into one chocolate, or separate pieces (short cycle) */
+    output?: 'chocolate' | 'pieces'; output_weight?: number | null };
   /** movable batches (owner 03-12-2026): machine it first started on (in its number), when made, and the machine still holding it after a cycle (old flow) */
   machine?: string | null; loaded_at?: string; held_by?: string | null }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
@@ -82,8 +84,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
         const cycNo = (m.batch?.cycles_done ?? 0) + 1;
-        m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 ? 'batch' : 'chocolate', start_heights: sh,
-          weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0) : m.batch?.last_cycle?.chocolate?.weight ?? null };
+        const fromPieces = cycNo > 1 && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
+        m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
+          weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0)
+            : fromPieces ? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
         m.state = 'operational'; m.since = p.start_at; m.runs_this_month += 1;
         if (m.batch) m.batch.status = 'growing';
         break;
@@ -92,8 +96,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       case 'cycle.end':
         if (m.batch && m.cycle) {
           m.batch.cycles_done += 1;
-          m.batch.last_cycle = { cycle_no: m.cycle.cycle_no, is_final: !!p.is_final, end_at: p.end_at,
-            chocolate: { chocolate_no: null, weight: p.chocolate?.weight, length: p.chocolate?.length, width: p.chocolate?.width, height: p.chocolate?.height },
+          const pieces = p.result === 'pieces';
+          m.batch.last_cycle = { cycle_no: m.cycle.cycle_no, is_final: !!p.is_final, end_at: p.end_at, output: pieces ? 'pieces' : 'chocolate',
+            output_weight: pieces ? p.pieces_weight ?? null : p.chocolate?.weight ?? null,
+            chocolate: pieces ? null : { chocolate_no: null, weight: p.chocolate?.weight, length: p.chocolate?.length, width: p.chocolate?.width, height: p.chocolate?.height },
             final_heights: Object.fromEntries((p.heights ?? []).map((h: { cell_no: number; final: number }) => [String(h.cell_no), h.final])) };
         }
         m.cycle = null; m.state = 'prep_needed'; m.since = p.end_at; m.checklist_run_id = null; m.checklist_done = []; m.checklist_complete = false;

@@ -118,6 +118,7 @@ try {
   // 5. End cycle: heights 2.5/2.7/2.6 → 7.64 µm/h live, chocolate, result photo, PIN
   await page.getByRole('button', { name: 'End this cycle →' }).click();   // a running machine opens on the reading screen
   await page.getByLabel('End reason').selectOption({ label: 'Duration Completed' });
+  await page.getByRole('button', { name: /^Chocolate/ }).click();   // how it came out: joined into one chocolate
   const ends = await page.locator('input[inputmode=decimal]').all();
   const startTexts = await page.getByText(/· start /).allTextContents();
   // set start heights are the seeds' heights; to hit the fixture we type final = start + 1.6 average
