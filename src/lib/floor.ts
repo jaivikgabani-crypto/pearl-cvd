@@ -66,6 +66,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         if (route.steps.some((x) => x.dept === 'laser')) route.steps = route.steps.map((x) => (x.dept === 'laser' && !x.back_at ? { ...x, back_at: it.device_time, mode: 'separate' } : x));
         else route.steps = [...route.steps, { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
       } else if (it.kind === 'polish.issue') {
+        // already in the server copy (sync finished while the snapshot loaded): the job has the device time as its issue time
+        if (route.steps.some((x) => x.dept === 'polish' && Date.parse(x.out_at) === Date.parse(it.device_time))) continue;
         const pick = new Set<number>(p.cells ?? []);
         route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: p.summary ?? `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
         route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,

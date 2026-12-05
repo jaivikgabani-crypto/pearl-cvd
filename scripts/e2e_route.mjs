@@ -121,9 +121,9 @@ try {
   // Batches board: back from the laser → the card's next step is "Send to polish" (start cycle stays as a small link)
   const bno = (await sql(`select batch_no from batches where id = '${batchId}'`))[0].batch_no;
   await page.goto('http://localhost:3000/batches');
-  const bcard = page.getByRole('region', { name: 'Next cycle' }).getByRole('listitem', { name: `${bno} · Next cycle` });
-  check('Batches board: lasered batch under Next cycle with "Send to polish →" and "or start cycle 2"', await bcard.getByRole('link', { name: 'Send to polish →' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && await bcard.getByRole('link', { name: 'or start cycle 2' }).isVisible());
-  await page.screenshot({ path: 'scripts/.shots/route-board-to-polish.png', fullPage: true });
+  const bcard = page.getByRole('region', { name: 'Lasered' }).getByRole('listitem', { name: `${bno} · Lasered` });
+  check('Batches board: batch under Lasered, "✓ Lasered", "Send to polish →" and "or start cycle 2"', await bcard.getByRole('link', { name: 'Send to polish →' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && await bcard.getByText('✓ Lasered').isVisible() && await bcard.getByRole('link', { name: 'or start cycle 2' }).isVisible());
+  await bcard.screenshot({ path: 'scripts/.shots/route-board-lasered.png' });
   await bcard.getByRole('link', { name: 'Send to polish →' }).click();
   await page.getByRole('group', { name: 'Side for the whole job' }).waitFor({ timeout: 15000 });
   check('polish issue: the batch\'s 2 pieces are picked, growth side for the job', await page.getByText(/^2 pcs · Growth side/).isVisible()
@@ -156,6 +156,10 @@ try {
   check('server: polish received; next start heights = after polish (1.95 / 1.98), held piece out', r2.st === 'received' && Number(r2.h['1']) === 1.95 && Number(r2.h['3']) === 1.98 && !r2.h['2'], JSON.stringify(r2));
   check('batch page: "In lab · polished · Cycle 2 next" and steps ✓ laser ✓ polish', await page.getByText(/✓ Laser · Separate, Side DLC · seeds became new blocks/).isVisible() && await page.getByText(/✓ Polish · 1 × growth side, 1 × both sides/).isVisible());
   await page.screenshot({ path: 'scripts/.shots/route-batch.png', fullPage: true });
+  await page.goto('http://localhost:3000/batches');
+  const pcard = page.getByRole('region', { name: 'Polished' }).getByRole('listitem', { name: `${bno} · Polished` });
+  check('Batches board: batch under Polished with "✓ Lasered ✓ Polished" and "Start cycle 2 →"', await pcard.getByRole('link', { name: 'Start cycle 2 →' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && await pcard.getByText('✓ Lasered').isVisible() && await pcard.getByText('✓ Polished').isVisible());
+  await pcard.screenshot({ path: 'scripts/.shots/route-board-polished.png' });
 
   // 6. hold box: piece 2 (crack) is there; the batch waits, so "Back into" is offered; send it back to stock with its height now
   await page.goto('http://localhost:3000/hold');

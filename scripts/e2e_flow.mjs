@@ -10,7 +10,7 @@ const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const env = Object.fromEntries(fs.readFileSync('.env.local', 'utf8').split('\n').filter(Boolean).map((l) => l.split(/=(.*)/s).slice(0, 2)));
 const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
 const stamp = Date.now(); const email = `e2es-${stamp}@test.pearl.local`; const password = `T${stamp}x!`;
-const STAGE_ORDER = ['Growing', 'Cycle ended', 'At laser', 'At polish', 'Next cycle', 'Layout', 'Ready to start', 'Final'];
+const STAGE_ORDER = ['Growing', 'Cycle ended', 'At laser', 'Lasered', 'At polish', 'Polished', 'Layout', 'Ready to start', 'Final'];
 const results = []; const check = (name, ok, extra = '') => { results.push(ok); console.log(ok ? 'PASS' : 'FAIL', name, extra); };
 let page, userId; const t0 = new Date().toISOString();
 try {
@@ -34,7 +34,7 @@ try {
   await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
   const nav = page.getByRole('navigation', { name: 'Stages' }); await nav.waitFor();
   const chips = await nav.getByRole('button').allTextContents();
-  check('8 stage chips with counts', chips.length === 8 && chips.every((c) => /\d+$/.test(c)), chips.join(' | '));
+  check('9 stage chips with counts', chips.length === 9 && chips.every((c) => /\d+$/.test(c)), chips.join(' | '));
   const db = (await sql(`select count(*)::int n from machine_state ms join machines m on m.id = ms.machine_id join sites s on s.id = m.site_id where s.code = 'MASMA' and ms.state = 'operational' and ms.cycle_id is not null`))[0].n;
   const growN = Number((chips.find((c) => c.startsWith('Growing')) ?? '').replace(/\D/g, ''));
   check('Growing count = running cycles in the database', growN === db, `${growN} vs ${db}`);

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Batch, Floor, Machine } from '../src/lib/floor';
 import { flowCards, stageOf, waitText } from '../src/lib/flow';
+import { project } from '../src/lib/floor';
+import type { OutboxItem } from '../src/lib/db';
 
 const batch = (over: Partial<Batch> = {}): Batch => ({ id: 'b1', batch_no: 'P1002', seed_size: 10, holder_size: 80, recipe: 'Main Run', moly_stacking_text: null,
   status: 'growing', total_pieces: 3, total_weight: 1.2, cells: [1, 2, 3].map((n) => ({ cell_no: n, row: 0, col: n, piece_type: 'seed', piece_no: `S${n}`, start_weight: 0.4, start_width: 10, start_height: 1 })),
@@ -17,15 +19,15 @@ describe('flow stages', () => {
     const [c] = flowCards(floor([], [batch()]));
     expect(c.stage).toBe('ended'); expect(c.action?.label).toBe('Send CH_1002 to laser →'); expect(c.action?.href).toBe('/laser?issue=c1');
   });
-  it('at laser, at polish, back in lab → next cycle', () => {
+  it('at laser, at polish, back from laser → lasered, from polish → polished', () => {
     expect(stageOf(batch({ route: { after_cycle: 1, at: 'laser', steps: [step('laser', null)], polish_job: null } }))).toBe('laser');
     expect(stageOf(batch({ route: { after_cycle: 1, at: 'polish', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', null)], polish_job: null } }))).toBe('polish');
     const b = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', '2026-12-05T01:00:00Z')], polish_job: null } });
     const [c] = flowCards(floor([], [b]));
-    expect(c.stage).toBe('next'); expect(c.since).toBe('2026-12-05T01:00:00Z'); expect(c.action?.label).toBe('Start cycle 2 →'); expect(c.alt).toBeUndefined();
+    expect(c.stage).toBe('polished'); expect(c.done).toEqual(['Lasered', 'Polished']); expect(c.since).toBe('2026-12-05T01:00:00Z'); expect(c.action?.label).toBe('Start cycle 2 →'); expect(c.alt).toBeUndefined();
     const lz = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } });
     const [d] = flowCards(floor([], [lz]));
-    expect(d.stage).toBe('next'); expect(d.action).toEqual({ label: 'Send to polish →', href: '/polish?batch=b1' }); expect(d.alt?.label).toBe('or start cycle 2');
+    expect(d.stage).toBe('lasered'); expect(d.done).toEqual(['Lasered']); expect(d.action).toEqual({ label: 'Send to polish →', href: '/polish?batch=b1' }); expect(d.alt?.label).toBe('or start cycle 2');
   });
   it('final cycle ended → final; machine running → growing; batch on a machine being cleaned → ready (not listed twice)', () => {
     expect(stageOf(batch({ last_cycle: { ...batch().last_cycle!, is_final: true } }))).toBe('final');
@@ -36,4 +38,13 @@ describe('flow stages', () => {
     expect(cards.find((c) => c.stage === 'ready')?.action?.label).toBe('Checklist 2/8 →');
   });
   it('wait text', () => { expect(waitText(0.2)).toBe('12 min'); expect(waitText(30)).toBe('30 h'); expect(waitText(100)).toBe('4 days'); });
+  it('a sent "send to polish" already in the server copy is not added twice', () => {
+    const T = '2026-12-05T10:00:00.000Z';
+    const b = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'polish', steps: [step('laser', '2026-12-04T03:00:00Z'), { dept: 'polish', what: 'Growth side', job_no: 'PJ/1', out_at: '2026-12-05T10:00:00+00:00', back_at: null, mode: null }], polish_job: null } });
+    const it = { client_id: 'x', kind: 'polish.issue', payload: { job_id: 'j', batch_id: 'b1', sides: 1, cells: [] }, device_time: T, person_session_id: 'p', created_at: 0, status: 'sent' } as unknown as OutboxItem;
+    const f = project(floor([], [b]), [it]);
+    expect(f.batches![0].route!.steps.filter((x) => x.dept === 'polish')).toHaveLength(1);
+    const fresh = project(floor([], [batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } })]), [it]);
+    expect(fresh.batches![0].route!.at).toBe('polish'); expect(fresh.batches![0].route!.steps.filter((x) => x.dept === 'polish')).toHaveLength(1);
+  });
 });
