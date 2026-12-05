@@ -1,0 +1,80 @@
+// Flow board (owner 05-12-2026): every batch sits in one stage of the company's loop, with how long it has waited there
+// and the one next step. Layout → Ready → Growing → Ended → Laser → Polish → Next cycle (back to Ready), and Final after the last cycle.
+// Every step stays optional (many exceptions): the next step is a suggestion; the batch page keeps all choices.
+import type { Batch, Floor, Machine } from './floor';
+
+export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'polish' | 'next' | 'final';
+export const STAGES: { k: Stage; label: string; hint: string; lateH: number }[] = [
+  { k: 'layout', label: 'Layout', hint: 'made, waiting for a machine', lateH: 48 },
+  { k: 'ready', label: 'Ready to start', hint: 'on a machine: cleaning, checklist', lateH: 24 },
+  { k: 'growing', label: 'Growing', hint: 'cycle running', lateH: Infinity },
+  { k: 'ended', label: 'Cycle ended', hint: 'result in the lab', lateH: 24 },
+  { k: 'laser', label: 'At laser', hint: 'separate, DLC, facing', lateH: 24 },
+  { k: 'polish', label: 'At polish', hint: 'growth / both sides', lateH: 24 },
+  { k: 'next', label: 'Next cycle', hint: 'back in the lab: keep, hold, add', lateH: 48 },
+  { k: 'final', label: 'Final', hint: 'final laser, details, issue', lateH: 72 },
+];
+
+export interface Card { id: string; stage: Stage; batch: Batch; machine: Machine | null; title: string; sub: string;
+  since: string | null; action: { label: string; href: string } | null; running?: boolean }
+
+const pcs = (n: number) => `${n} pc${n === 1 ? '' : 's'}`;
+const lastBack = (b: Batch) => [...(b.route?.steps ?? [])].filter((s) => s.back_at).sort((x, y) => String(x.back_at).localeCompare(String(y.back_at))).pop();
+const lastOut = (b: Batch, dept: 'laser' | 'polish') => [...(b.route?.steps ?? [])].filter((s) => s.dept === dept && !s.back_at).sort((x, y) => x.out_at.localeCompare(y.out_at)).pop();
+
+/** stage of a batch that is not running on a machine */
+export function stageOf(b: Batch): Stage {
+  if (!b.cycles_done) return 'layout';
+  const choc = b.last_cycle?.output !== 'pieces' ? b.last_cycle?.chocolate : null;
+  if (b.route?.at === 'polish') return 'polish';
+  if (b.route?.at === 'laser' || choc?.status === 'at_laser') return 'laser';
+  if (b.last_cycle?.is_final) return 'final';
+  return lastBack(b) ? 'next' : 'ended';
+}
+
+export function flowCards(floor: Floor): Card[] {
+  const out: Card[] = [];
+  for (const m of floor.machines) {
+    if (!m.batch) continue;
+    const b = m.batch; const no = b.batch_no ?? 'New batch';
+    if (m.state === 'operational' && m.cycle) {
+      out.push({ id: `m-${m.id}`, stage: 'growing', batch: b, machine: m, title: no, running: true,
+        sub: `${m.code} · cycle ${m.cycle.cycle_no} · ${pcs(b.total_pieces)}${b.recipe ? ` · ${b.recipe}` : ''}`, since: m.cycle.start_at,
+        action: { label: 'Open machine', href: `/machine?code=${m.code}` } });
+    } else if (m.state !== 'operational') {
+      const step = m.state === 'loaded' || m.checklist_complete ? 'Start cycle' : m.state === 'cleaning' ? `Checklist ${m.checklist_done.length}/8` : 'Clean & checklist';
+      out.push({ id: `m-${m.id}`, stage: 'ready', batch: b, machine: m, title: no,
+        sub: `${m.code} · cycle ${b.cycles_done + 1} next · ${pcs(b.total_pieces)}`, since: m.since,
+        action: { label: `${step} →`, href: `/machine?code=${m.code}&do=${m.state === 'loaded' || m.checklist_complete ? 'start' : 'checklist'}` } });
+    }
+  }
+  const onMachine = new Set(out.map((c) => c.batch.id));
+  for (const b of floor.batches ?? []) {
+    if (onMachine.has(b.id)) continue;
+    const s = stageOf(b); const no = b.batch_no ?? 'New batch (no. on sync)'; const lc = b.last_cycle;
+    const choc = lc?.output !== 'pieces' ? lc?.chocolate : null;
+    const base = { id: `b-${b.id}`, stage: s, batch: b, machine: null, title: no };
+    if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)} · ${Number(b.total_weight ?? 0).toFixed(2)} ct${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
+      action: { label: 'Start on a machine →', href: `/batch?id=${b.id}` } });
+    else if (s === 'ended' || s === 'final') {
+      const what = choc ? `${choc.chocolate_no ?? 'chocolate'} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
+      const action = choc?.status === 'available' && choc.id ? { label: `Send ${choc.chocolate_no ?? 'chocolate'} to laser →`, href: `/laser?issue=${choc.id}` }
+        : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : { label: 'Next step →', href: `/batch?id=${b.id}` };
+      out.push({ ...base, sub: `After cycle ${b.cycles_done}${lc?.machine ? ` on ${lc.machine}` : ''} · ${what}`, since: lc?.end_at ?? null, action });
+    } else if (s === 'laser') {
+      const st = lastOut(b, 'laser');
+      out.push({ ...base, sub: `${st?.job_no ?? 'Laser'} · ${st?.what ?? 'at laser'}`, since: st?.out_at ?? lc?.end_at ?? null, action: { label: 'Receive from laser →', href: '/laser' } });
+    } else if (s === 'polish') {
+      const pj = b.route?.polish_job;
+      out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
+        action: { label: 'Receive from polish →', href: `/polish?job=${pj?.id ?? ''}` } });
+    } else {
+      const st = lastBack(b);
+      out.push({ ...base, sub: `${st?.dept === 'polish' ? 'Polished' : 'Back from laser'} · ${pcs(b.cells.length)} · cycle ${b.cycles_done + 1} next`, since: st?.back_at ?? null,
+        action: { label: `Start cycle ${b.cycles_done + 1} →`, href: `/batch?id=${b.id}` } });
+    }
+  }
+  return out;
+}
+
+export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);

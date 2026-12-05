@@ -104,15 +104,15 @@ try {
 
   // growing batches list on the board + batch history inside the machine (owner 02-12-2026)
   await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
-  await page.getByText(/^Growing now/).first().waitFor();
-  const gb = await page.locator('main').textContent();
-  check('Batches → Growing now lists the test batches with cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /Cycle 1/.test(gb) && /\d+ pcs/.test(gb), gb.slice(0, 160));
+  const grow = page.getByRole('region', { name: 'Growing' }); await grow.getByText('TST03/P99003').waitFor();
+  const gb = await grow.textContent();
+  check('Batches board → Growing lists the test batches with machine, cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /cycle 1/.test(gb) && /\d+ h run/.test(gb), gb.slice(0, 160));
   await page.screenshot({ path: 'scripts/.shots/ux-growing.png', fullPage: true });
-  await page.getByRole('textbox', { name: 'Search growing batches' }).fill('tst03');
+  await page.getByRole('searchbox', { name: 'Search batches' }).fill('tst03');
   const only = await page.locator('main ul').allTextContents();
   check('growing batches search: "tst03" shows only TST03', only.join(' ').includes('TST03') && !only.join(' ').includes('TST04'), only.join(' | ').slice(0, 120));
   // tapping a batch card opens the batch details (pieces, height, colour, photos), not the load / start screen
-  await page.getByRole('link', { name: 'Batch TST03/P99003' }).click();
+  await page.getByRole('link', { name: /TST03\/P99003/ }).first().click();
   await page.getByRole('heading', { name: 'TST03/P99003' }).waitFor();
   await page.getByText('Total pieces').waitFor();
   const bd = await page.locator('main').textContent();
@@ -135,12 +135,12 @@ try {
   check('auto-arrange: cell 1 holds the lowest seed (7.31 → UX/SEED/2)', /UX\/SEED\/2$/.test(c1 ?? ''), c1);
   await page.screenshot({ path: 'scripts/.shots/ux-2-layout.png', fullPage: true });
   await page.getByRole('button', { name: /Save batch \(7 pcs\)/ }).click(); await pinIfAsked();
-  await page.getByText(/^New · waiting for a machine/).waitFor();
-  check('made batch is listed as waiting (number on sync)', await page.getByText(/number on sync/).first().isVisible());
+  await page.getByRole('region', { name: 'Layout' }).getByText(/no\. on sync/).first().waitFor();
+  check('made batch is listed under Layout (number on sync) with "Start on a machine"', await page.getByRole('region', { name: 'Layout' }).getByRole('link', { name: 'Start on a machine →' }).first().isVisible());
   await syncWait();
   const nb = (await sql(`select b.id, b.batch_no, b.machine_id from batches b where b.id in (select batch_id from batch_cells bc join seeds s on s.id = bc.seed_id where s.seed_no like 'UX/SEED/%')`))[0];
   check('server: batch made without a machine, number P + running number', nb && /^P[1-9]\d{3,}$/.test(nb.batch_no) && nb.machine_id === null, JSON.stringify(nb));
-  await page.reload(); await page.getByRole('link', { name: `Batch ${nb.batch_no}` }).click();
+  await page.reload(); await page.getByRole('listitem', { name: `${nb.batch_no} · Layout` }).getByRole('link', { name: 'Start on a machine →' }).click();
   await page.getByRole('heading', { name: nb.batch_no }).waitFor();
   await page.getByText('Start on a machine').waitFor();
   await page.screenshot({ path: 'scripts/.shots/ux-batch-waiting.png', fullPage: true });

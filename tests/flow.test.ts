@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import type { Batch, Floor, Machine } from '../src/lib/floor';
+import { flowCards, stageOf, waitText } from '../src/lib/flow';
+
+const batch = (over: Partial<Batch> = {}): Batch => ({ id: 'b1', batch_no: 'P1002', seed_size: 10, holder_size: 80, recipe: 'Main Run', moly_stacking_text: null,
+  status: 'growing', total_pieces: 3, total_weight: 1.2, cells: [1, 2, 3].map((n) => ({ cell_no: n, row: 0, col: n, piece_type: 'seed', piece_no: `S${n}`, start_weight: 0.4, start_width: 10, start_height: 1 })),
+  cycles_done: 1, last_cycle: { cycle_no: 1, is_final: false, end_at: '2026-12-04T00:00:00Z', final_heights: null, machine: 'PE01', output: 'chocolate',
+    chocolate: { id: 'c1', chocolate_no: 'CH_1002', weight: 3, length: 12, width: 12, height: 2, status: 'available' } }, route: null, ...over });
+const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: null, area_sort: 0, state: 'prep_needed',
+  since: '2026-12-04T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null, runs_this_month: 0, last_reading: null, ...over });
+const floor = (machines: Machine[], batches: Batch[]): Floor => ({ server_time: '', machines, batches, recipes: [], reasons: [], checklist_steps: [], colors: [], stress: [], molies: [] });
+const step = (dept: 'laser' | 'polish', back: string | null) => ({ dept, what: dept === 'laser' ? 'Separate' : 'Growth side', job_no: 'J1', out_at: '2026-12-04T02:00:00Z', back_at: back, mode: dept === 'laser' ? 'separate' : null });
+
+describe('flow stages', () => {
+  it('new batch → layout; ended with chocolate → ended with "Send CH to laser"', () => {
+    expect(stageOf(batch({ cycles_done: 0, last_cycle: null }))).toBe('layout');
+    const [c] = flowCards(floor([], [batch()]));
+    expect(c.stage).toBe('ended'); expect(c.action?.label).toBe('Send CH_1002 to laser →'); expect(c.action?.href).toBe('/laser?issue=c1');
+  });
+  it('at laser, at polish, back in lab → next cycle', () => {
+    expect(stageOf(batch({ route: { after_cycle: 1, at: 'laser', steps: [step('laser', null)], polish_job: null } }))).toBe('laser');
+    expect(stageOf(batch({ route: { after_cycle: 1, at: 'polish', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', null)], polish_job: null } }))).toBe('polish');
+    const b = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z'), step('polish', '2026-12-05T01:00:00Z')], polish_job: null } });
+    const [c] = flowCards(floor([], [b]));
+    expect(c.stage).toBe('next'); expect(c.since).toBe('2026-12-05T01:00:00Z'); expect(c.action?.label).toBe('Start cycle 2 →');
+  });
+  it('final cycle ended → final; machine running → growing; batch on a machine being cleaned → ready (not listed twice)', () => {
+    expect(stageOf(batch({ last_cycle: { ...batch().last_cycle!, is_final: true } }))).toBe('final');
+    const b = batch({ id: 'b2', cycles_done: 0, last_cycle: null });
+    const cards = flowCards(floor([machine({ batch: b, state: 'cleaning', checklist_done: [1, 2] }), machine({ id: 'm2', code: 'PE06', state: 'operational', batch: batch({ id: 'b3' }),
+      cycle: { id: 'cy', cycle_no: 2, run_no: null, start_at: '2026-12-03T00:00:00Z', input_type: 'batch', start_heights: null, weight_entering: null } })], [b]));
+    expect(cards.map((c) => c.stage).sort()).toEqual(['growing', 'ready']);
+    expect(cards.find((c) => c.stage === 'ready')?.action?.label).toBe('Checklist 2/8 →');
+  });
+  it('wait text', () => { expect(waitText(0.2)).toBe('12 min'); expect(waitText(30)).toBe('30 h'); expect(waitText(100)).toBe('4 days'); });
+});
