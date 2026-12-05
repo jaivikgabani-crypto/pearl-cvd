@@ -60,7 +60,7 @@ begin
            'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 1, 'col', 1, 'piece_type', 'seed', 'piece_id', s1.id))))))->0;
   if r->>'error' like 'CELL_OUTSIDE_HOLDER_CIRCLE%' then passed := passed + 1; else failed := failed || ('T5 ' || r::text); end if;
 
-  -- T6 good batch: 3 seeds + 1 moly → loaded, batch number assigned after Kodllin's last (P00335)
+  -- T6 good batch: 3 seeds + 1 moly → loaded, simple batch number P + n in the app's range (P1002…, owner 05-12-2026)
   item := jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'batch.load', 'person_session_id', s_op, 'device_time', t0 - interval '1 hour',
          'payload', jsonb_build_object('batch_id', bat, 'machine_id', mach, 'seed_size', 10, 'holder_size', 80, 'deposition_area_pct', 80, 'layout_diagonal_mm', 65,
            'moly_ids', jsonb_build_array(moly), 'moly_stacking_text', '80*4(F)', 'seed_make', 'MSV', 'separation', 'side_dlc', 'treatment_time', '11:04+11:04',
@@ -69,7 +69,7 @@ begin
                                       jsonb_build_object('cell_no', 3, 'row', 5, 'col', 4, 'piece_type', 'seed', 'piece_id', s3.id))));
   r := sync_push(jsonb_build_array(item))->0;
   select * into ms from machine_state where machine_id = mach;
-  if r->>'status' = 'applied' and ms.state = 'loaded' and (r->'result'->>'batch_no') ~ '^PE05/P0[1-9]\d{3}$'
+  if r->>'status' = 'applied' and ms.state = 'loaded' and (r->'result'->>'batch_no') ~ '^P[1-9]\d{3,}$'
      and (select status from seeds where id = s1.id) = 'in_batch' and (select status from molies where id = moly) = 'in_use'
   then passed := passed + 1; else failed := failed || ('T6 ' || r::text || ' state ' || ms.state); end if;
 

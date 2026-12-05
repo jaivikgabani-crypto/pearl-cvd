@@ -11,7 +11,7 @@ import { photoUrl } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean };
+type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
 type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
 type Detail = { batch_no: string | null; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
 const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
@@ -112,7 +112,7 @@ function BatchInner() {
         <Section title={`Pieces (${inMachine.length})`}>
           <List>{shown.map((p) => (
             <Row key={p.cell_no} lead={<span className="w-8 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-400">{p.cell_no}</span>}
-              title={<span className="font-mono text-sm">{p.no ?? '—'}</span>} sub={[p.type, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}
+              title={<span className="font-mono text-sm">{p.no ?? '—'}</span>} sub={[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}
               right={<span><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span>} />))}</List>
           {inMachine.length > 8 && <div className="mt-2"><Button kind="ghost" full onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${inMachine.length} pieces`}</Button></div>}
         </Section>)}
@@ -137,13 +137,13 @@ function AfterCycle({ b, can, open }: { b: Batch; can: (c: string) => boolean; o
         <ol className="space-y-1.5 text-sm">
           <li className="flex justify-between gap-2"><span>✓ Cycle {b.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : 'chocolate'}</span><span className="text-slate-500">{when(b.last_cycle?.end_at ?? null)}</span></li>
           {(r?.steps ?? []).map((x, k) => (
-            <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · pieces keep their numbers' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
+            <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
               <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
         </ol>
         {r?.at === 'polish' && can('polish.work') && <Button full onClick={() => open('polish-receive')}>Receive from polish</Button>}
         {r?.at !== 'polish' && pieces && can('polish.work') && <Button full kind={r?.steps.some((x) => x.dept === 'polish' && x.back_at) ? 'secondary' : 'primary'} onClick={() => open('polish-send')}>Send to polish</Button>}
         {chocFree && can('laser.issue') && <Button full kind="secondary" href={b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : '/laser'}>Send chocolate to laser (separate, side DLC…)</Button>}
-        {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces” so each piece keeps its number.</p>}
+        {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces”: each seed becomes a new block (B…).</p>}
       </Card>
     </Section>);
 }

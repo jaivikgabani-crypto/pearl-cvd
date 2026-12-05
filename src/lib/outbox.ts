@@ -2,6 +2,7 @@
 // The server (sync_push) is idempotent, so re-sending after a dropped connection is safe.
 // Nothing is ever silently dropped: rejected items stay as 'conflict' and show in the badge.
 import { db, type OutboxItem } from './db';
+import { announce } from './saved';
 
 export function uuid(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID()
@@ -21,7 +22,7 @@ export async function enqueue(kind: string, payload: unknown, personSessionId: s
 }
 
 export type PushFn = (items: Pick<OutboxItem, 'client_id' | 'kind' | 'payload' | 'device_time' | 'person_session_id'>[]) =>
-  Promise<{ client_id: string; status: string; error?: string | null }[]>;
+  Promise<{ client_id: string; status: string; error?: string | null; result?: unknown }[]>;
 
 let flushing: Promise<FlushResult> | null = null;
 export interface FlushResult { sent: number; conflicts: number; failed: boolean; waiting?: number }
@@ -46,14 +47,21 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
           return { sent, conflicts, failed: true };
         }
         const byId = new Map(res.map((r) => [r.client_id, r]));
+        const made: { cell_no: number; block_no: string }[] = [];
         await db().transaction('rw', db().outbox, async () => {
           for (const b of batch) {
             const r = byId.get(b.client_id);
             if (!r) { await db().outbox.put({ ...b, attempts: b.attempts + 1 }); continue; }
-            if (r.status === 'applied') { await db().outbox.put({ ...b, status: 'sent', error: null, sent_at: Date.now() }); sent++; }
+            if (r.status === 'applied') {
+              await db().outbox.put({ ...b, status: 'sent', error: null, sent_at: Date.now() }); sent++;
+              const nb = (r.result as { new_blocks?: { cell_no: number; block_no: string }[] } | null)?.new_blocks;   // seeds that became blocks (owner 05-12-2026)
+              if (Array.isArray(nb)) made.push(...nb);
+            }
             else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; }
           }
         });
+        if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
+          sub: made.sort((a, b) => a.cell_no - b.cell_no).map((x) => `${x.cell_no} → ${x.block_no}`).join(' · ') });
         if (res.length < batch.length) return { sent, conflicts, failed: true };
         if (batch.length < all.length) return { sent, conflicts, failed: false, waiting: all.length - batch.length };
       }

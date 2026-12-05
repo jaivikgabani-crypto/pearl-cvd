@@ -83,7 +83,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
 
       {result === 'pieces' && (
         <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
-          <div className="col-span-2 text-sm font-medium">Separate pieces · each keeps its own number</div>
+          <div className="col-span-2 text-sm font-medium">Separate pieces · each seed becomes a new block (B…)</div>
           <Num label="Total weight (if weighed)" unit="ct" value={piecesW} onChange={setPiecesW} />
           <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
             Final cycle (pieces are finished: final details, then issue to owner)</label>

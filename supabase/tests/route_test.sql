@@ -42,7 +42,7 @@ begin
 
   -- T1 chocolate to the laser: the batch shows "at laser"
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', t0 + interval '41 hours',
-         'payload', jsonb_build_object('job_id', job, 'operation', 'facing', 'person_id', op, 'processes', '["Separate","Side DLC"]'::jsonb,
+         'payload', jsonb_build_object('job_id', job, 'operation', 'facing', 'person_id', op, 'processes', '["Separate","Side DLC","Seed Remove"]'::jsonb,
            'pieces', jsonb_build_array(jsonb_build_object('input_id', inp, 'piece_type', 'chocolate', 'piece_id', choc))))))->0;
   reset role; bj := floor_batch_json(bat); set local role authenticated;
   if r->>'status' = 'applied' and bj->'route'->>'at' = 'laser' then passed := passed + 1; else failed := failed || ('T1 ' || r::text || ' ' || coalesce(bj->>'route', '-')); end if;
@@ -56,8 +56,23 @@ begin
   if r->>'status' = 'applied' and (select status from chocolates where id = choc) = 'consumed' and (select output_type from cycles where id = cyc) = 'pieces'
      and (select output_weight from cycles where id = cyc) = 2.8 and (select held_at_cycle from batch_cells where batch_id = bat and cell_no = 3) = 2
      and bj->'route'->>'at' = 'lab' and (bj->'now_heights'->>'2')::numeric = 2.05 and bj->'now_heights'->'3' is null
-     and (select loss_weight from laser_jobs where id = job) = 0.2 and (select status from seeds where id = s1.id) = 'in_batch'
+     and (select loss_weight from laser_jobs where id = job) = 0.2
   then passed := passed + 1; else failed := failed || ('T2 ' || r::text || ' ' || bj::text); end if;
+  -- T2b (owner 05-12-2026) first separation: every seed became a new block B + n (the held one too) with its laser height; the cells point to the blocks;
+  -- Seed Remove was ticked, so each seed got back its own number and is available again, and the block has seed attached = no
+  if jsonb_array_length(r->'result'->'new_blocks') = 3
+     and exists (select 1 from batch_cells bc join blocks k on k.id = bc.block_id where bc.batch_id = bat and bc.cell_no = 1 and k.block_no ~ '^B[1-9]\d*$'
+                  and k.seed_id = s1.id and k.seed_separated and k.height = 2.00 and k.status = 'in_batch')
+     and (select count(*) from batch_cells where batch_id = bat and piece_type = 'block') = 3
+     and (select status from seeds where id = s1.id) = 'available'
+     and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'grown_into_block')
+     and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'seed_removed')
+     and (select piece_type from laser_job_outputs where job_id = job and cell_no = 1 and role = 'cell_piece') = 'block'
+  then passed := passed + 1; else failed := failed || ('T2b ' || r::text); end if;
+  -- T2c batch page pieces list: the new block number and the seed it grew on
+  perform set_config('request.headers', json_build_object('x-person-session', s_op)::text, true); bj := batch_detail(bat);
+  if exists (select 1 from jsonb_array_elements(bj->'pieces') x where (x->>'cell_no')::int = 1 and x->>'no' ~ '^B[1-9]\d*$' and x->>'from_seed' is not null)
+  then passed := passed + 1; else failed := failed || ('T2c ' || coalesce(bj->'pieces', 'null'::jsonb)::text); end if;
 
   -- T3 the batch is still waiting (separated chocolate does not end the batch)
   snap := floor_snapshot();
@@ -79,7 +94,7 @@ begin
          'payload', jsonb_build_object('job_id', pol, 'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'after', 1.95), jsonb_build_object('cell_no', 2, 'after', 1.98))))))->0;
   reset role; bj := floor_batch_json(bat); set local role authenticated;
   if r->>'status' = 'applied' and bj->'route'->>'at' = 'lab' and (bj->'now_heights'->>'1')::numeric = 1.95 and jsonb_array_length(bj->'route'->'steps') = 2
-     and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'polished')
+     and exists (select 1 from piece_events where piece_id = (select block_id from batch_cells where batch_id = bat and cell_no = 1) and event_type = 'polished')
   then passed := passed + 1; else failed := failed || ('T6 ' || r::text || ' ' || bj::text); end if;
 
   -- T7 next cycle: same pieces (2, the held one stays out), start heights = after polish, weight entering = 2.8

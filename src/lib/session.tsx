@@ -65,7 +65,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const r = await flush(async (items) => {
         const { data, error } = await supabase().rpc('sync_push', { p_items: items });
         if (error) throw error;
-        return data as { client_id: string; status: string; error?: string | null }[];
+        return data as { client_id: string; status: string; error?: string | null; result?: unknown }[];
       }, 50, (it) => photosUploaded(((it.payload as { photos?: { id: string }[] })?.photos ?? []).map((p) => p.id)));
       if (r.sent || r.conflicts) await Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);
     } finally { syncing.current = false; }

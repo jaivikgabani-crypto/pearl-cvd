@@ -71,7 +71,7 @@ function FinalInner() {
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}
               </div>
               {chocOpen ? (
-                <p className="text-sm text-slate-600">{ch!.code ?? ch!.no} · {f2(ch!.weight)} ct. {ch!.status === 'at_laser' ? 'When it comes back, receive it at the laser as “separated into pieces”: each piece keeps its number.' : 'Send it to the laser: Separate, Side DLC (and Same Ht Facing if needed).'}</p>
+                <p className="text-sm text-slate-600">{ch!.code ?? ch!.no} · {f2(ch!.weight)} ct. {ch!.status === 'at_laser' ? 'When it comes back, receive it at the laser as “separated into pieces”: each seed becomes a new block (B…).' : 'Send it to the laser: Separate, Side DLC (and Same Ht Facing if needed).'}</p>
               ) : (
                 <p className="text-sm text-slate-600">{b.pieces.length} pcs{fin.length ? ` · ${fin.length} finished` : ''}{iss ? ` · ${iss} issued` : ''}
                   {det ? ` · ${f2(fin.filter(ready).reduce((s, p) => s + Number(p.weight ?? 0), 0))} ct ready` : ''}</p>)}

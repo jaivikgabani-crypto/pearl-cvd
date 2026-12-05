@@ -139,7 +139,7 @@ try {
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
   await page.getByAltText('Result photo').waitFor();
   const live = await page.getByLabel('Live results').textContent();
-  check('live growth rate shows 7.64 µm/h before saving', /7\.64 µm\/h/.test(live ?? ''), live);
+  check('live growth rate shows 7.6x µm/h before saving', /7\.6[0-5] µm\/h/.test(live ?? ''), live);   // run hours follow the clock: 7.63–7.64
   await shot(page, '3-end-live');
   await page.getByRole('button', { name: 'End cycle · sign with PIN' }).click(); await pin('2468');
   const card = page.getByRole('alertdialog', { name: /Cycle ended/ });
@@ -176,7 +176,7 @@ try {
     left join chocolates ch on ch.id = c.output_chocolate_id where m.code = 'TST01'`))[0];
   console.log(db);
   const expMkb = Math.round(1.6 * 100 / Math.max(...seeds.map((s) => Number(s.width))) * 100) / 100;
-  check('server: batch numbered after Kodllin + 3 pieces', /^TST01\/P0[1-9]\d{3}$/.test(db.batch_no) && db.total_pieces === 3);
+  check('server: batch numbered after Kodllin + 3 pieces', /^P[1-9]\d{3,}$/.test(db.batch_no) && db.total_pieces === 3);
   check('server: 8 checklist steps, 1 reading, 2 photos, 0 conflicts', db.steps == 8 && db.readings == 1 && db.photos == 2 && db.conflicts == 0, `${db.steps}/${db.readings}/${db.photos}/${db.conflicts}`);
   check('server: metrics 209.55 h, 1.60 mm, 7.64 µm/h, MKB as formula', Number(db.run_hours) >= 209.5 && Number(db.net_height) === 1.6 && Number(db.avg_growth_rate) >= 7.6 && Number(db.avg_growth_rate) <= 7.65 && Number(db.mkb_pct) === expMkb,
         `${db.run_hours} ${db.net_height} ${db.avg_growth_rate} ${db.mkb_pct} (exp ${expMkb})`);

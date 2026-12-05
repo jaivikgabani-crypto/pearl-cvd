@@ -61,7 +61,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       if (it.kind === 'laser.receive_separate') {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.height; }
         if (lc) { lc.output = 'pieces'; lc.output_weight = p.total_weight ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
-        route.at = 'lab'; route.steps = [...route.steps.filter((x) => !(x.dept === 'laser' && !x.back_at)), { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
+        route.at = 'lab';
+        // the laser step is marked back (keeping its processes); added only if the board has none yet, so it never shows twice
+        if (route.steps.some((x) => x.dept === 'laser')) route.steps = route.steps.map((x) => (x.dept === 'laser' && !x.back_at ? { ...x, back_at: it.device_time, mode: 'separate' } : x));
+        else route.steps = [...route.steps, { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
       } else if (it.kind === 'polish.issue') {
         const pick = new Set<number>(p.cells ?? []);
         route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
@@ -102,7 +105,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
           if (other) other.batch = null;
         }
         f.batches = f.batches.filter((b) => b.id !== m.batch?.id);
-        if (m.batch) { m.batch.held_by = null; if (!m.batch.machine) { m.batch.machine = m.code; if (m.batch.batch_no && !m.batch.batch_no.includes('/')) m.batch.batch_no = `${m.code}/${m.batch.batch_no}`; } }
+        if (m.batch) { m.batch.held_by = null; if (!m.batch.machine) m.batch.machine = m.code; }   // the batch keeps its simple number P + n (owner 05-12-2026)
         const prevFinal = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? null;
         const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));

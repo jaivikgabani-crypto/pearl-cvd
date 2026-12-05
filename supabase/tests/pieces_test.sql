@@ -45,6 +45,14 @@ begin
      and not exists (select 1 from chocolates where origin_cycle_id = cyc) and (select output_weight from cycles where id = cyc) = 3.1
      and (select final_weight from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc and bc.cell_no = 1) = 1.5
   then passed := passed + 1; else failed := failed || ('T1 ' || r::text); end if;
+  -- T1b (owner 05-12-2026) each seed became a new block B + n: seed attached, same colour, final height + weight; seed used; the cell points to the block
+  if jsonb_array_length(r->'result'->'new_blocks') = 2
+     and exists (select 1 from batch_cells bc join blocks k on k.id = bc.block_id where bc.batch_id = bat and bc.cell_no = 1 and bc.piece_type = 'block' and bc.seed_id is null
+                  and k.block_no ~ '^B[1-9]\d*$' and k.short_code = k.block_no and k.barcode like '3%' and k.seed_id = s1.id and not k.seed_separated
+                  and k.height = 2.10 and k.weight = 1.5 and k.color_id is not distinct from s1.color_id and k.block_no = r->'result'->'new_blocks'->0->>'block_no')
+     and (select status from seeds where id = s1.id) = 'consumed'
+     and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'grown_into_block' and note like 'Grown into block B%')
+  then passed := passed + 1; else failed := failed || ('T1b ' || r::text); end if;
 
   -- T2 the batch waits; the board says the last cycle gave separate pieces
   snap := floor_snapshot();
@@ -64,8 +72,9 @@ begin
            'free_machine', true, 'is_final', true, 'result', 'pieces',
            'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 3.00), jsonb_build_object('cell_no', 2, 'final', 3.10))))))->0;
   if r->>'status' = 'applied' and (select weight_entering from cycles where id = cyc2) = 3.1 and (select status from batches where id = bat) = 'completed'
-     and (select status from seeds where id = s1.id) = 'finished' and (select height from seeds where id = s1.id) = 3.00
-  then passed := passed + 1; else failed := failed || ('T4 ' || replace(r::text, '"', '') || ' went ' || coalesce((select weight_entering::text from cycles where id = cyc2), '-') || ' batch ' || (select status from batches where id = bat) || ' seed ' || (select status || ' ' || coalesce(height::text, '-') from seeds where id = s1.id)); end if;
+     and (select k.status || ' ' || k.height from blocks k join batch_cells bc on bc.block_id = k.id where bc.batch_id = bat and bc.cell_no = 1) = 'finished 3.00'
+     and r->'result'->'new_blocks' = '[]'::jsonb   -- already blocks since cycle 1: they keep their number
+  then passed := passed + 1; else failed := failed || ('T4 ' || replace(r::text, '"', '') || ' went ' || coalesce((select weight_entering::text from cycles where id = cyc2), '-') || ' batch ' || (select status from batches where id = bat) || ' block ' || (select k.status || ' ' || coalesce(k.height::text, '-') from blocks k join batch_cells bc on bc.block_id = k.id where bc.batch_id = bat and bc.cell_no = 1)); end if;
 
   -- T5 a chocolate end still needs the chocolate weight
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0,

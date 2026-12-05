@@ -1,4 +1,4 @@
-// After a cycle (owner 03/05-12-2026) on a phone: chocolate → laser (Separate) → receive as separate pieces (each keeps its number,
+// After a cycle (owner 03/05-12-2026) on a phone: chocolate → laser (Separate) → receive as separate pieces (each seed becomes a new block B…,
 // one held) → send to polish → receive heights after polish → batch is in the lab, ready, with the polished heights as start heights.
 // Uses a temporary batch (3 seeds) whose cycle 1 ended as a chocolate. Removes everything afterwards.
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ const results = []; const check = (name, ok, extra = '') => { results.push(ok); 
 const BATCH = 'TST03/P99002'; const CH = 'CH_99002';
 let page, userId, seqBefore, batchId; const t0 = new Date().toISOString();
 try {
-  seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job')`);
+  seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job', 'barcode_block', 'batch_no')`);
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
   batchId = (await sql(`select gen_random_uuid() id`))[0].id;
   await sql(`do $$ declare masma uuid := (select id from sites where code='MASMA'); m uuid; b uuid := '${batchId}'; c uuid := gen_random_uuid(); s uuid; ch uuid; k int; begin
@@ -94,14 +94,24 @@ try {
   await page.getByLabel('Total weight of all pieces').fill('2.8');
   await page.getByRole('button', { name: /Receive 2 pcs · 1 on hold/ }).click();
   await page.getByRole('button', { name: /E2ER Lab \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444');
-  check('big card: "Received · separate pieces · 2 pieces keep their numbers"', await page.getByRole('alertdialog').getByText(/2 pieces keep their numbers/).isVisible().catch(() => false) || await card('separate pieces'));
+  const nbCard = page.getByRole('alertdialog', { name: /3 new block numbers/ }).waitFor({ timeout: 45000 }).then(async () => { await page.screenshot({ path: 'scripts/.shots/route-new-blocks-card.png' }).catch(() => {}); return [true, await page.getByRole('alertdialog').innerText().catch(() => '')]; }, () => [false, '']);
+  check('big card: "Received · separate pieces · seeds become new blocks"', await page.getByRole('alertdialog').getByText(/seeds become new blocks/).isVisible().catch(() => false) || await card('separate pieces'));
   await page.getByRole('alertdialog').click().catch(() => {}); await syncWait();
+  const [nbOk, nbText] = await nbCard;
+  check('big card after sync: "3 new block numbers · 1 → B… · 2 → B… · 3 → B…"', nbOk && /1 → B\d+ · 2 → B\d+ · 3 → B\d+/.test(nbText), nbText);
   const r1 = (await sql(`select (select status from chocolates where chocolate_no = '${CH}') ch, (select output_type || ' ' || output_weight from cycles where batch_id = '${batchId}') out,
     (select held_at_cycle || ' ' || hold_reason from batch_cells where batch_id = '${batchId}' and cell_no = 2) held`))[0];
   check('server: chocolate used up, cycle output = pieces 2.8 ct, piece 2 held from cycle 2', r1.ch === 'consumed' && r1.out === 'pieces 2.800' && r1.held === '2 crack', JSON.stringify(r1));
+  // each seed grew into a new block (B + number, barcode starting with 3); the seed is used up; Seed Remove was not ticked, so seed stays on the block
+  const nb = await sql(`select bc.cell_no, bc.piece_type, bl.block_no, bl.barcode, bl.height::text h, bl.seed_separated sep, s.status seed from batch_cells bc join blocks bl on bl.id = bc.block_id join seeds s on s.id = bl.seed_id where bc.batch_id = '${batchId}' order by 1`);
+  check('server: 3 seeds became new blocks B…, barcode 3…, seeds consumed', nb.length === 3 && nb.every((x) => /^B[1-9]\d*$/.test(x.block_no) && x.barcode === '3' + x.block_no.slice(1).padStart(9, '0') && x.seed === 'consumed' && x.piece_type === 'block' && !x.sep), JSON.stringify(nb));
+  check('server: block heights from the laser (2.00 / 2.05); the held one keeps its grown height 2.20', Number(nb[0]?.h) === 2 && Number(nb[1]?.h) === 2.2 && Number(nb[2]?.h) === 2.05, JSON.stringify(nb.map((x) => x.h)));
+  const B2 = nb[1]?.block_no ?? 'B?';
 
   // 4. batch: in lab · separated → send to polish (1 side)
   await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByText('After cycle 1').waitFor();
+  check('batch page pieces list: new block numbers with "from seed"', await page.getByText(nb[0]?.block_no ?? 'B?', { exact: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false) && await page.getByText(/block · from seed/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
+  await page.screenshot({ path: 'scripts/.shots/route-batch-blocks.png', fullPage: true });
   check('batch shows "In lab · separated"', await page.getByText(/In lab · separated/).first().isVisible());
   await page.getByRole('button', { name: 'Send to polish' }).click();
   await page.getByRole('button', { name: /Send 2 pcs to polish · 1 side/ }).click(); await pin('4444');
@@ -119,12 +129,12 @@ try {
   await page.getByText(/In lab · polished · Cycle 2 next/).first().waitFor({ timeout: 10000 });
   const r2 = (await sql(`select batch_now_heights('${batchId}') h, (select status from polish_jobs where batch_id = '${batchId}') st`))[0];
   check('server: polish received; next start heights = after polish (1.95 / 1.98), held piece out', r2.st === 'received' && Number(r2.h['1']) === 1.95 && Number(r2.h['3']) === 1.98 && !r2.h['2'], JSON.stringify(r2));
-  check('batch page: "In lab · polished · Cycle 2 next" and steps ✓ laser ✓ polish', await page.getByText(/✓ Laser · Separate, Side DLC · pieces keep their numbers/).isVisible() && await page.getByText(/✓ Polish · 1 side/).isVisible());
+  check('batch page: "In lab · polished · Cycle 2 next" and steps ✓ laser ✓ polish', await page.getByText(/✓ Laser · Separate, Side DLC · seeds became new blocks/).isVisible() && await page.getByText(/✓ Polish · 1 side/).isVisible());
   await page.screenshot({ path: 'scripts/.shots/route-batch.png', fullPage: true });
 
   // 6. hold box: piece 2 (crack) is there; the batch waits, so "Back into" is offered; send it back to stock with its height now
   await page.goto('http://localhost:3000/hold');
-  const held = page.locator('section, div').filter({ hasText: 'E2ER/SEED/2' }).filter({ hasText: 'crack' }).last();
+  const held = page.locator('section, div').filter({ hasText: B2 }).filter({ hasText: 'crack' }).last();
   await held.waitFor({ timeout: 15000 });
   check('hold box lists piece 2 (crack) with "Back into" its batch', await page.getByRole('button', { name: `Back into ${BATCH}` }).first().isVisible());
   await page.screenshot({ path: 'scripts/.shots/route-hold.png', fullPage: true });
@@ -132,14 +142,14 @@ try {
   await page.getByLabel('Height now').fill('1.90'); await page.getByRole('button', { name: 'To stock' }).click(); await pin('4444');
   check('big card: "Back to stock"', await card('Back to stock'));
   await syncWait();
-  const r3 = (await sql(`select (select status || ' ' || height from seeds where seed_no = 'E2ER/SEED/2') s, (select released_to from batch_cells where batch_id = '${batchId}' and cell_no = 2) rel`))[0];
-  check('server: piece 2 available at 1.90 mm, released to stock', r3.s === 'available 1.90' && r3.rel === 'stock', JSON.stringify(r3));
+  const r3 = (await sql(`select (select status || ' ' || height from blocks where block_no = '${B2}') s, (select released_to from batch_cells where batch_id = '${batchId}' and cell_no = 2) rel`))[0];
+  check('server: block of piece 2 available at 1.90 mm, released to stock', r3.s === 'available 1.90' && r3.rel === 'stock', JSON.stringify(r3));
 
   // 7. piece page: growth per cycle + the hold/release history
   await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2ER/SEED/1'));
   await page.getByText('Growth per cycle').waitFor({ timeout: 15000 });
   check('piece page: growth per cycle shows C1 0.80 → 2.10 mm', await page.getByText(/0\.80 → 2\.10 mm/).isVisible());
-  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2ER/SEED/2'));
+  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent(B2));
   await page.getByText('Back to stock from hold').waitFor({ timeout: 15000 }).catch(() => {});
   check('piece page: history shows "Put on hold" and "Back to stock from hold"', await page.getByText('Put on hold').first().isVisible() && await page.getByText('Back to stock from hold').first().isVisible());
   await page.screenshot({ path: 'scripts/.shots/route-piece.png', fullPage: true });
@@ -156,14 +166,16 @@ finally {
       update cycles set output_chocolate_id = null where batch_id = b;
       delete from chocolates where chocolate_no = '${CH}';
       delete from cycle_cell_heights where cycle_id in (select id from cycles where batch_id = b);
+      delete from piece_events where piece_id in (select id from blocks where seed_id in (select id from seeds where seed_no like 'E2ER/%'));
       delete from batch_cells where batch_id = b; delete from cycles where batch_id = b; delete from batches where id = b;
+      delete from blocks where seed_id in (select id from seeds where seed_no like 'E2ER/%');
       delete from seeds where seed_no like 'E2ER/%';
       delete from machine_state_log where machine_id in (select id from machines where code = 'TST03');
       delete from machine_state where machine_id in (select id from machines where code = 'TST03'); delete from machines where code = 'TST03';
       delete from sync_inbox where device_id in (select id from devices where label = 'E2ER phone');
       delete from person_sessions where person_id = any(ppl); delete from people where id = any(ppl); delete from devices where label = 'E2ER phone';
     end $$;`);
-    await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','chocolates','cycles','batches','batch_cells','laser_jobs','laser_job_inputs','laser_job_outputs','people','devices','photos','polish_jobs','polish_job_pieces','cycle_cell_heights')`);
+    await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','chocolates','cycles','batches','batch_cells','laser_jobs','laser_job_inputs','laser_job_outputs','people','devices','photos','blocks','polish_jobs','polish_job_pieces','cycle_cell_heights')`);
     for (const s of seqBefore ?? []) await sql(`update number_sequences set last_value = ${s.last_value} where kind = '${s.kind}' and scope = ''`);
   } catch (e) { console.log('cleanup error', e.message); }
   if (userId) await admin.auth.admin.deleteUser(userId);

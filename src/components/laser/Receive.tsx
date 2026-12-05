@@ -34,7 +34,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           {pending.filter((i) => i.piece_type === 'chocolate').map((i) => (
             <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left">
               <span><b>{i.code}</b> {i.piece_no} came back <b>separated into pieces</b>
-                <span className="block text-xs text-slate-600">Each piece keeps its number · height per piece · {i.cells?.length ?? '?'} pcs · batch {i.batch_no ?? '—'}</span></span><span aria-hidden>→</span></button>))}
+                <span className="block text-xs text-slate-600">Each seed becomes a new block (B…) · height per piece · {i.cells?.length ?? '?'} pcs · batch {i.batch_no ?? '—'}</span></span><span aria-hidden>→</span></button>))}
           <p className="px-1 text-xs text-slate-500">Same chocolate back (faced, side DLC, not separated)? Enter it below.</p>
         </section>)}
       {canRecv && job.operation === 'facing' && sel?.piece_type === 'chocolate' && <Separate job={job} inp={sel} done={() => setInputId(null)} />}
@@ -189,7 +189,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
   if (step === 'start') return (
     <div className="space-y-3">
       {head}
-      <p className="text-sm text-slate-600">Each cell becomes a block: a seed cell gets a new block number {inp.batch_no}/Bn, a block cell keeps its own number. Default WHITE · T2 · size from height.</p>
+      <p className="text-sm text-slate-600">Each cell becomes a block: a seed cell gets a new block number (B…), a block cell keeps its own number. Default WHITE · T2 · size from height.</p>
       <button onClick={() => setStep(0)} className="h-16 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Enter cell by cell ({rows.length}) →</button>
       <details className="rounded-2xl bg-white p-3 shadow-sm"><summary className="min-h-10 cursor-pointer text-sm font-medium">Fast entry: paste from Excel / match photos</summary>
         <textarea className="mt-2 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} placeholder={'Cts\tL\tW\tH  (one row per cell, in cell order)'} value={paste} onChange={(e) => setPaste(e.target.value)} />

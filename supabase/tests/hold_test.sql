@@ -57,9 +57,10 @@ begin
   -- T4 back to stock: available with its grown height, out of the box, history says released
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'hold.release', 'person_session_id', s_op, 'device_time', t0 + interval '36 hours',
          'payload', jsonb_build_object('cell_id', c2, 'to', 'stock'))))->0;
-  if r->>'status' = 'applied' and (select status from seeds where id = s2.id) = 'available' and (select height from seeds where id = s2.id) = 1.40
+  -- (cycle 1 ended as separate pieces, so piece 2 is now a block grown on seed 2, owner 05-12-2026)
+  if r->>'status' = 'applied' and (select k.status || ' ' || k.height from blocks k join batch_cells bc on bc.block_id = k.id where bc.id = c2) = 'available 1.40'
      and not exists (select 1 from jsonb_array_elements(hold_box()) x where (x->>'cell_id')::uuid = c2)
-     and exists (select 1 from piece_events where piece_id = s2.id and event_type = 'released')
+     and exists (select 1 from piece_events where piece_id = (select block_id from batch_cells where id = c2) and event_type = 'released')
   then passed := passed + 1; else failed := failed || ('T4 ' || r::text); end if;
   -- T5 cycle 2 ends; piece 3 is held by hand, then goes back into the waiting batch (its spot is free)
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '60 hours',

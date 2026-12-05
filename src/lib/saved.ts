@@ -31,7 +31,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
     case 'polish.issue': return { level: 'big', title: 'Sent to polish', sub: `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };
     case 'polish.receive': return { level: 'big', title: 'Received from polish', sub: `${rows.filter((r) => !r.hold).length} heights saved${rows.some((r) => r.hold) ? ' · some on hold' : ''}` };
-    case 'laser.receive_separate': return { level: 'big', title: 'Received · separate pieces', sub: `${pcs(rows.filter((r) => !r.hold).length)} keep their numbers · ${p.total_weight} ct` };
+    case 'laser.receive_separate': return { level: 'big', title: 'Received · separate pieces', sub: `${pcs(rows.filter((r) => !r.hold).length)} · ${p.total_weight} ct · seeds become new blocks` };
     case 'final.details': return { level: 'big', title: 'Final details saved', sub: `${n(p.rows)} piece${n(p.rows) === 1 ? '' : 's'}` };
     case 'owner.issue': return { level: 'big', title: 'Issued to owner', sub: `${n(p.pieces)} pcs${p.weight ? ` · ${Number(p.weight).toFixed(2)} ct` : ''}${p.owner ? ` · ${String(p.owner)}` : ''}` };
     case 'owner.cancel': return { level: 'big', title: 'Issue cancelled', sub: `${String(p.issue_no ?? '')} · pieces ready to issue again` };

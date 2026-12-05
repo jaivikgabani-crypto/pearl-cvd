@@ -14,7 +14,7 @@ const results = []; const check = (name, ok, extra = '') => { results.push(ok); 
 const BATCH = 'TST04/P99003'; const CH = 'CH_99003';
 let page, userId, seqBefore, batchId; const t0 = new Date().toISOString();
 try {
-  seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job','owner_issue')`);
+  seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job','owner_issue','barcode_block','batch_no')`);
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
   batchId = (await sql(`select gen_random_uuid() id`))[0].id;
   await sql(`do $$ declare masma uuid := (select id from sites where code='MASMA'); m uuid; b uuid := '${batchId}'; c uuid := gen_random_uuid(); s uuid; ch uuid; k int; begin
@@ -86,8 +86,10 @@ try {
   await page.getByRole('button', { name: /Receive 3 pcs/ }).click();
   await page.getByRole('button', { name: /E2EF Lab \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444');
   await page.getByRole('alertdialog').click({ timeout: 5000 }).catch(() => {}); await syncWait();
-  const r1 = (await sql(`select string_agg(status || ' ' || height, ',' order by seed_no) s from seeds where seed_no like 'E2EF/SEED/%'`))[0];
+  const r1 = (await sql(`select string_agg(status || ' ' || height, ',' order by bc.cell_no) s from batch_cells bc join blocks b on b.id = bc.block_id where bc.batch_id = '${batchId}'`))[0];
   check('server: the 3 pieces are finished with their laser heights', r1.s === 'finished 6.10,finished 6.20,finished 6.30', JSON.stringify(r1));
+  const nb = await sql(`select b.block_no, s.status seed from batch_cells bc join blocks b on b.id = bc.block_id join seeds s on s.id = b.seed_id where bc.batch_id = '${batchId}' order by bc.cell_no`);
+  check('server: each seed grew into a new block B…, seed consumed', nb.length === 3 && nb.every((x) => /^B[1-9]\d*$/.test(x.block_no) && x.seed === 'consumed'), JSON.stringify(nb));
 
   // 4. Final page: details 0 of 3 → record final details one piece at a time
   await page.goto('http://localhost:3000/final');
@@ -112,7 +114,7 @@ try {
   await page.getByRole('button', { name: /Save final details · 3 pcs · PIN/ }).click(); await pin('4444');
   check('big card: "Final details saved · 3 pieces"', await card('Final details saved'));
   await syncWait();
-  const r2 = (await sql(`select string_agg(weight || ' ' || length || 'x' || width || 'x' || height || ' ' || coalesce(grade, '-'), ',' order by seed_no) s from seeds where seed_no like 'E2EF/SEED/%'`))[0];
+  const r2 = (await sql(`select string_agg(weight || ' ' || length || 'x' || width || 'x' || height || ' ' || coalesce(grade, '-'), ',' order by bc.cell_no) s from batch_cells bc join blocks b on b.id = bc.block_id where bc.batch_id = '${batchId}'`))[0];
   check('server: final details saved', r2.s === '1.0500 10.20x9.80x6.10 A,0.9500 10.10x9.70x6.20 B,0.9000 10.00x9.60x6.30 -', JSON.stringify(r2));
 
   // 5. issue to a new owner: all 3 pieces, received by name → slip
@@ -126,12 +128,13 @@ try {
   await page.getByText('Issue to owner', { exact: true }).waitFor({ timeout: 60000 });
   check('slip: owner, received by, 3 pieces and the total', await page.getByText('E2EF Owner').first().isVisible() && await page.getByText('Received by').first().isVisible()
     && await page.getByText('Total 3 pcs').isVisible() && await page.getByText('Ramesh').first().isVisible());
+  check('slip: pieces listed by their new block numbers', await page.getByText(nb[0].block_no, { exact: true }).first().isVisible() && await page.getByText(nb[2].block_no, { exact: true }).first().isVisible());
   check('slip: Print / PDF button', await page.getByRole('button', { name: 'Print / PDF' }).isVisible());
   await page.screenshot({ path: 'scripts/.shots/final-slip.png', fullPage: true });
   await page.emulateMedia({ media: 'print' });
   check('print: the app frame (nav) is hidden', !(await page.getByRole('navigation', { name: 'Main' }).isVisible()));
   await page.emulateMedia({ media: 'screen' });
-  const r3 = (await sql(`select (select string_agg(status, ',') from seeds where seed_no like 'E2EF/SEED/%') s, (select total_pieces || ' ' || total_weight || ' ' || received_by from owner_issues oi join parties p on p.id = oi.party_id where p.name = 'E2EF Owner') i`))[0];
+  const r3 = (await sql(`select (select string_agg(b.status, ',') from batch_cells bc join blocks b on b.id = bc.block_id where bc.batch_id = '${batchId}') s, (select total_pieces || ' ' || total_weight || ' ' || received_by from owner_issues oi join parties p on p.id = oi.party_id where p.name = 'E2EF Owner') i`))[0];
   check('server: pieces issued, slip 3 pcs 2.90 ct received by Ramesh', r3.s === 'issued,issued,issued' && r3.i === '3 2.9000 Ramesh', JSON.stringify(r3));
 
   // 5b. Admin → Parties: the new owner is there; add a mobile and address → printed on the slip
@@ -152,12 +155,12 @@ try {
   await syncWait();
   await page.getByText(/Cancelled .*wrong owner/).waitFor({ timeout: 15000 }).catch(() => {});
   check('slip: marked CANCELLED with the reason', await page.getByText('CANCELLED', { exact: true }).isVisible() && await page.getByText(/wrong owner\. The pieces are ready to issue again/).isVisible());
-  const r4 = (await sql(`select string_agg(status, ',') s from seeds where seed_no like 'E2EF/SEED/%'`))[0];
+  const r4 = (await sql(`select string_agg(b.status, ',') s from batch_cells bc join blocks b on b.id = bc.block_id where bc.batch_id = '${batchId}'`))[0];
   check('server: pieces back to finished', r4.s === 'finished,finished,finished', JSON.stringify(r4));
   await page.screenshot({ path: 'scripts/.shots/final-cancelled.png', fullPage: true });
 
   // 6. piece page shows the issue
-  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2EF/SEED/1'));
+  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent(nb[0].block_no));
   await page.getByText('Issued to owner').first().waitFor({ timeout: 15000 }).catch(() => {});
   check('piece page: "Final details recorded" and "Issued to owner"', await page.getByText('Final details recorded').first().isVisible() && await page.getByText('Issued to owner').first().isVisible());
   await browser.close();
@@ -176,14 +179,16 @@ finally {
       update cycles set output_chocolate_id = null where batch_id = b;
       delete from chocolates where chocolate_no = '${CH}';
       delete from cycle_cell_heights where cycle_id in (select id from cycles where batch_id = b);
+      delete from piece_events where piece_id in (select id from blocks where seed_id in (select id from seeds where seed_no like 'E2EF/%'));
       delete from batch_cells where batch_id = b; delete from cycles where batch_id = b; delete from batches where id = b;
+      delete from blocks where seed_id in (select id from seeds where seed_no like 'E2EF/%');
       delete from seeds where seed_no like 'E2EF/%';
       delete from machine_state_log where machine_id in (select id from machines where code = 'TST04');
       delete from machine_state where machine_id in (select id from machines where code = 'TST04'); delete from machines where code = 'TST04';
       delete from sync_inbox where device_id in (select id from devices where label = 'E2EF phone');
       delete from person_sessions where person_id = any(ppl); delete from people where id = any(ppl); delete from devices where label = 'E2EF phone';
     end $$;`);
-    await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','chocolates','cycles','batches','batch_cells','laser_jobs','laser_job_inputs','laser_job_outputs','people','devices','photos','polish_jobs','polish_job_pieces','cycle_cell_heights','owner_issues','owner_issue_pieces','parties')`);
+    await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','chocolates','cycles','batches','batch_cells','laser_jobs','laser_job_inputs','laser_job_outputs','people','devices','photos','polish_jobs','polish_job_pieces','cycle_cell_heights','owner_issues','owner_issue_pieces','parties','blocks')`);
     for (const s of seqBefore ?? []) await sql(`update number_sequences set last_value = ${s.last_value} where kind = '${s.kind}' and scope = ''`);
   } catch (e) { console.log('cleanup error', e.message); }
   if (userId) await admin.auth.admin.deleteUser(userId);

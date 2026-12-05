@@ -89,9 +89,10 @@ begin
   -- purchase blocks: numbered <purchase code>/B1.., block barcodes, size band from height, available
   r := create_purchase(jsonb_build_object('kind', 'block', 'site_id', masma, 'purchase_date', current_date,
          'blocks', '[{"weight": 5.12, "length": 9.8, "width": 9.6, "height": 4.4}, {"weight": 4.9, "height": 4.1}]'::jsonb));
-  if jsonb_array_length(r->'items') = 2 and (r->'items'->0->>'no') = (r->>'purchase_code') || '/B1' and (r->'items'->0->>'barcode') like '3%'
-     and (select status from blocks where block_no = (r->>'purchase_code') || '/B2') = 'available'
-     and (select size_band_id from blocks where block_no = (r->>'purchase_code') || '/B1') = band_for_height(4.4)
+  if jsonb_array_length(r->'items') = 2 and (r->'items'->0->>'no') ~ '^B[1-9]\d*$' and (r->'items'->0->>'barcode') = '3' || lpad(substr(r->'items'->0->>'no', 2), 9, '0')
+     and (select status from blocks where block_no = r->'items'->1->>'no') = 'available'
+     and (select short_code from blocks where block_no = r->'items'->0->>'no') = r->'items'->0->>'no'
+     and (select size_band_id from blocks where block_no = r->'items'->0->>'no') = band_for_height(4.4)
      and (select kind from purchases where id = (r->>'purchase_id')::uuid) = 'block'
   then passed := passed + 1; else failed := failed || ('block purchase ' || r::text); end if;
   -- filter panel: length range + carat range

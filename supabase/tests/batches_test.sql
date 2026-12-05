@@ -28,24 +28,24 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
   set local role authenticated;
 
-  -- T1 batch made in the Batches area (no machine): temporary number P00000, pieces taken from stock
+  -- T1 batch made in the Batches area (no machine): simple number P + n (owner 05-12-2026), pieces taken from stock
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'batch.load', 'person_session_id', s_op, 'device_time', t0 - interval '1 hour',
          'payload', jsonb_build_object('batch_id', bat, 'seed_size', 10, 'holder_size', 80,
            'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 4, 'col', 4, 'piece_type', 'seed', 'piece_id', s1.id),
                                       jsonb_build_object('cell_no', 2, 'row', 4, 'col', 5, 'piece_type', 'seed', 'piece_id', s2.id))))))->0;
   select * into b from batches where id = bat;
-  if r->>'status' = 'applied' and b.batch_no ~ '^P\d{5}$' and b.machine_id is null and (select status from seeds where id = s1.id) = 'in_batch'
+  if r->>'status' = 'applied' and b.batch_no ~ '^P[1-9]\d*$' and b.machine_id is null and (select status from seeds where id = s1.id) = 'in_batch'
   then passed := passed + 1; else failed := failed || ('T1 ' || r::text || ' ' || coalesce(b.batch_no, '-')); end if;
 
   -- T2 the new batch is listed as waiting in the board snapshot
   snap := floor_snapshot();
   if exists (select 1 from jsonb_array_elements(snap->'batches') x where x->>'id' = bat::text and x->>'machine' is null) then passed := passed + 1; else failed := failed || 'T2 not in batches list'::text; end if;
 
-  -- T3 start it on PE05 → number becomes PE05/P00000, batch on PE05
+  -- T3 start it on PE05 → the number stays P + n (no machine prefix), batch on PE05
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', t0,
          'payload', jsonb_build_object('cycle_id', cyc, 'machine_id', m1, 'batch_id', bat, 'start_at', t0, 'photos', photo))))->0;
   select * into b from batches where id = bat;
-  if r->>'status' = 'applied' and b.batch_no ~ '^PE05/P\d{5}$' and b.machine_id = m1 and b.status = 'growing' then passed := passed + 1;
+  if r->>'status' = 'applied' and b.batch_no ~ '^P[1-9]\d*$' and b.machine_id = m1 and b.status = 'growing' then passed := passed + 1;
   else failed := failed || ('T3 ' || r::text || ' ' || coalesce(b.batch_no, '-')); end if;
 
   -- T4 the same batch cannot start on PE06 while it runs on PE05; it is not in the waiting list
@@ -70,7 +70,7 @@ begin
          'payload', jsonb_build_object('cycle_id', cyc2, 'machine_id', m2, 'batch_id', bat, 'start_at', t0 + interval '45 hours', 'photos', photo))))->0;
   select * into b from batches where id = bat;
   if r->>'status' = 'applied' and (select cycle_no from cycles where id = cyc2) = 2 and (select input_type from cycles where id = cyc2) = 'chocolate'
-     and b.batch_no ~ '^PE05/P\d{5}$' and b.machine_id = m2 and (select state from machine_state where machine_id = m2) = 'operational'
+     and b.batch_no ~ '^P[1-9]\d*$' and b.machine_id = m2 and (select state from machine_state where machine_id = m2) = 'operational'
   then passed := passed + 1; else failed := failed || ('T6 ' || r::text); end if;
 
   -- T7 a machine without a picked batch cannot start

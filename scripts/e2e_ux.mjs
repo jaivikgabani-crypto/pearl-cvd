@@ -139,7 +139,7 @@ try {
   check('made batch is listed as waiting (number on sync)', await page.getByText(/number on sync/).first().isVisible());
   await syncWait();
   const nb = (await sql(`select b.id, b.batch_no, b.machine_id from batches b where b.id in (select batch_id from batch_cells bc join seeds s on s.id = bc.seed_id where s.seed_no like 'UX/SEED/%')`))[0];
-  check('server: batch made without a machine, number P00000', nb && /^P\d{5}$/.test(nb.batch_no) && nb.machine_id === null, JSON.stringify(nb));
+  check('server: batch made without a machine, number P + running number', nb && /^P[1-9]\d{3,}$/.test(nb.batch_no) && nb.machine_id === null, JSON.stringify(nb));
   await page.reload(); await page.getByRole('link', { name: `Batch ${nb.batch_no}` }).click();
   await page.getByRole('heading', { name: nb.batch_no }).waitFor();
   await page.getByText('Start on a machine').waitFor();
@@ -151,7 +151,7 @@ try {
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   await syncWait();
   const st = (await sql(`select b.batch_no, m.code, ms.state from batches b join machines m on m.id = b.machine_id join machine_state ms on ms.machine_id = m.id where b.id = '${nb.id}'`))[0];
-  check('started on TST05: number gets the machine code (TST05/P…), machine running', st && st.batch_no === `TST05/${nb.batch_no}` && st.state === 'operational', JSON.stringify(st));
+  check('started on TST05: batch keeps its simple number (no machine code), machine running', st && st.batch_no === nb.batch_no && st.state === 'operational', JSON.stringify(st));
   const lay = await sql(`select bc.cell_no, s.height from batch_cells bc join seeds s on s.id = bc.seed_id join batches b on b.id = bc.batch_id join machines m on m.id = b.machine_id where m.code = 'TST05' order by bc.cell_no`);
   check('server: batch saved, heights rise from cell 1 outward', lay.length === 7 && lay.every((r, i) => i === 0 || Number(r.height) >= Number(lay[i - 1].height)), lay.map((r) => r.height).join(','));
 
