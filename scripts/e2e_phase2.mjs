@@ -121,13 +121,19 @@ try {
   await page.getByLabel('End reason').selectOption({ label: 'Duration Completed' });
   await page.getByRole('button', { name: /^Chocolate/ }).click();   // how it came out: joined into one chocolate
   // one piece at a time (owner 05-12-2026): type the height, Enter moves to the next cell; final = start + growth
+  const typed = [];
   for (let i = 0; i < 3; i++) {
     const box = page.getByLabel(new RegExp(`^Final height cell ${i + 1}$`)); await box.waitFor();
     const st = Number((await page.getByLabel('Final heights').getByText(/^start /).first().textContent()).match(/start ([\d.]+)/)[1]);
-    await box.fill((st + [1.5, 1.7, 1.6][i]).toFixed(2)); await box.press('Enter');
+    typed.push(Number((st + [1.5, 1.7, 1.6][i]).toFixed(2))); await box.fill(typed[i].toFixed(2)); await box.press('Enter');
   }
   check('height entry: 3 of 3 done, map shows the values', await page.getByText('3 of 3 done').isVisible());
-  await page.getByRole('textbox', { name: /^Weight/ }).fill('31.25'); await page.getByRole('textbox', { name: /^Height/ }).fill('2.6');
+  await page.getByRole('textbox', { name: /^Weight/ }).fill('31.25');
+  const avgH = (Math.round((typed.reduce((a, v) => a + v, 0) / 3) * 100) / 100).toFixed(2);
+  const chH = await page.getByLabel('Chocolate height').textContent();
+  check(`chocolate height = average of the 3 cell heights (${avgH} mm), not typed`, chH.includes(avgH) && chH.includes('average of 3 of 3 cells')
+    && !(await page.getByRole('textbox', { name: /^Height/ }).count()), chH);
+  globalThis.avgH = avgH;
   await page.getByText('More details (post leak rate)').click();
   await page.getByRole('textbox', { name: /^Post leak rate/ }).fill('3.1');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg');
@@ -156,6 +162,8 @@ try {
   const ms = (await sql(`select b.seed_make, b.separation, b.treatment_time, c.microscope_by_name, c.post_leak_rate,
       (select rs.value from checklist_run_steps rs join checklist_runs r on r.id = rs.run_id where r.machine_id = m.id and rs.step_no = 7) leak
     from machines m join batches b on b.machine_id = m.id join cycles c on c.batch_id = b.id where m.code = 'TST01'`))[0];
+  const chs = (await sql(`select ch.height from chocolates ch join cycles c on c.output_chocolate_id = ch.id join machines m on m.id = c.machine_id where m.code = 'TST01' order by c.end_at desc limit 1`))[0];
+  check('server: chocolate height saved as the average', Number(chs?.height).toFixed(2) === globalThis.avgH, JSON.stringify(chs));
   check('server: Main sheet fields saved (seed make, treatment, microscope by, pre/post leak rate)', ms.seed_make === 'MSV' && ms.treatment_time === '11:04'
     && ms.microscope_by_name === 'E2E2 Operator' && Number(ms.post_leak_rate) === 3.1 && Number(ms.leak) === 2.5, JSON.stringify(ms));
   const db = (await sql(`select ms.state, b.batch_no, b.total_pieces, c.status cstatus, c.run_hours, c.net_height, c.avg_growth_rate, c.mkb_pct, c.late_start_reason,

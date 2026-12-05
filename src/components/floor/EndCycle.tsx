@@ -18,7 +18,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   const [reasonId, setReasonId] = useState('');
   const [end, setEnd] = useState(toLocalInput(new Date())); const [remark, setRemark] = useState(''); const [leak, setLeak] = useState('');
   const [finals, setFinals] = useState<Record<string, string>>({});
-  const [ch, setCh] = useState({ weight: '', length: '', width: '', height: '' });
+  const [ch, setCh] = useState({ weight: '', length: '', width: '' });
   const [color, setColor] = useState(floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
   const [stress, setStress] = useState(floor.stress.find((s) => s.code === 'T2')?.id ?? '');
   // how it came out (owner 04-12-2026): long cycle → pieces joined into one chocolate; short cycle → separate pieces, each keeps its number
@@ -37,6 +37,9 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
     cells: cells.map((c) => ({ start: startH(c.cell_no), final: finals[String(c.cell_no)] ? Number(finals[String(c.cell_no)]) : null })),
     inputWidths: cells.map((c) => Number(c.start_width ?? 0)), weightEntering: Number(m.cycle.weight_entering ?? 0), outputChocolateWeight: Number((result === 'pieces' ? piecesW : ch.weight) || 0) });
   const filled = cells.filter((c) => finals[String(c.cell_no)]).length;
+  // chocolate height = average of all the cell heights entered above (owner 05-12-2026), not typed separately
+  const hs = cells.map((c) => Number(finals[String(c.cell_no)])).filter((v) => v > 0);
+  const avgH = hs.length ? Math.round((hs.reduce((a, v) => a + v, 0) / hs.length) * 100) / 100 : null;
 
   const go = () => {
     setErr(null);
@@ -83,7 +86,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
           <div className="col-span-2 text-sm font-medium">Separate pieces · each keeps its own number</div>
           <Num label="Total weight (if weighed)" unit="ct" value={piecesW} onChange={setPiecesW} />
           <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
-            Final cycle (pieces go back to stock with their new height)</label>
+            Final cycle (pieces are finished: final details, then issue to owner)</label>
           <div className="col-span-2"><PhotoInput label="Result photo" kind="result" value={photos} onChange={setPhotos} required /></div>
           <div className="col-span-2"><Num label="Post leak rate" value={leak} onChange={setLeak} /></div>
         </section>)}
@@ -91,13 +94,16 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <div className="col-span-2 text-sm font-medium">Chocolate</div>
         <Num label="Weight" unit="ct" value={ch.weight} onChange={(v) => setCh((s) => ({ ...s, weight: v }))} />
-        <Num label="Height" unit="mm" value={ch.height} onChange={(v) => setCh((s) => ({ ...s, height: v }))} />
+        <div className="block text-sm font-medium" aria-label="Chocolate height">Height
+          <div className="mt-1 flex h-12 items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3">
+            <b className="text-lg tabular-nums">{avgH != null ? avgH.toFixed(2) : '—'}</b><span className="text-slate-500">mm</span></div>
+          <span className="mt-0.5 block text-xs font-normal text-slate-500">{hs.length ? `average of ${hs.length} of ${cells.length} cells` : 'average of the cell heights'}</span></div>
         <Num label="Length" unit="mm" value={ch.length} onChange={(v) => setCh((s) => ({ ...s, length: v }))} />
         <Num label="Width" unit="mm" value={ch.width} onChange={(v) => setCh((s) => ({ ...s, width: v }))} />
         <label className="block text-sm font-medium">Color<select className={input} value={color} onChange={(e) => setColor(e.target.value)}>{floor.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
         <label className="block text-sm font-medium">Stress<select className={input} value={stress} onChange={(e) => setStress(e.target.value)}>{floor.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
         <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
-          Final chocolate (batch finished, goes to laser cutting)</label>
+          Final chocolate (batch finished: laser separates it, then issue to owner)</label>
         <div className="col-span-2"><PhotoInput label="Result photo" kind="result" value={photos} onChange={setPhotos} required /></div>
         <details className="col-span-2">
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (post leak rate)</summary>
@@ -117,7 +123,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
         await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : null,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
-          chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: ch.height ? Number(ch.height) : null, color_id: color || null, stress_id: stress || null },
+          chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
           is_final: isFinal, photos, free_machine: true }, person.id);   // machine is freed; the batch waits for its next cycle on any machine
         done();
       }} />}
