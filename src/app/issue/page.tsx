@@ -2,19 +2,23 @@
 // Issue slip (owner 05-12-2026): what was given to the owner, piece by piece with all its details. Print it or save it as PDF.
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, Page } from '@/components/ui';
+import { act } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type SlipPiece = { piece_no: string; code: string | null; batch_no: string | null; cell_no: number | null; weight: number | null; length: number | null; width: number | null;
   height: number | null; color: string | null; stress: string | null; grade: string | null; note: string | null; cycles: number | null; start_height: number | null };
 type Slip = { id: string; issue_no: string; issued_at: string; status: string; received_by: string | null; notes: string | null; pieces_count: number; weight: number | null;
+  cancelled_at: string | null; cancel_reason: string | null; cancelled_by: string | null;
   owner: { name: string; mobile: string | null; address: string | null; gstin: string | null }; issued_by: string | null;
   site: { name: string; company: string | null; address: string | null; gstin: string | null } | null; pieces: SlipPiece[] };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
 function SlipInner() {
-  const id = useSearchParams().get('id') ?? ''; const { online } = useSession(); const router = useRouter();
+  const id = useSearchParams().get('id') ?? ''; const { online, person, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
+  const [asking, setAsking] = useState(false); const [reason, setReason] = useState('');
   const [slip, setSlip] = useState<Slip | null | undefined>(undefined); const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!online || !id) return;
@@ -42,6 +46,7 @@ function SlipInner() {
           <div className="text-right"><p className="text-xl font-bold">Issue to owner</p><p className="font-mono">{slip.issue_no}</p><p className="text-sm text-slate-600">{when}</p>
             {slip.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}</div>
         </div>
+        {slip.status === 'cancelled' && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">Cancelled{slip.cancelled_at ? ` ${new Date(slip.cancelled_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}{slip.cancelled_by ? ` by ${slip.cancelled_by}` : ''}: {slip.cancel_reason}. The pieces are ready to issue again.</p>}
         <div className="grid gap-2 text-sm sm:grid-cols-3">
           <div><span className="text-slate-500">Owner</span><p className="font-semibold">{slip.owner.name}</p>{slip.owner.mobile && <p>{slip.owner.mobile}</p>}{slip.owner.address && <p>{slip.owner.address}</p>}</div>
           <div><span className="text-slate-500">Received by</span><p className="font-semibold">{slip.received_by ?? '—'}</p></div>
@@ -70,6 +75,22 @@ function SlipInner() {
           <div className="border-t border-slate-400 pt-1">Received by{slip.received_by ? ` · ${slip.received_by}` : ''}</div>
         </div>
       </article>
+      {slip.status === 'issued' && person && can('owner.issue') && (
+        <section className="no-print rounded-2xl bg-white p-4 shadow-sm">
+          {!asking ? <Button kind="ghost" onClick={() => setAsking(true)}>Cancel this issue…</Button> : (
+            <div className="space-y-2">
+              <p className="text-sm text-slate-600">Cancel only a wrong issue. The slip stays, marked CANCELLED; the pieces become ready to issue again.</p>
+              <input autoFocus aria-label="Cancel reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? e.g. wrong owner" className="h-12 w-full rounded-xl border border-slate-300 px-3" />
+              <div className="flex gap-2">
+                <Button kind="danger" disabled={!reason.trim()} onClick={() => gate(`Cancel ${slip.issue_no}`, async () => {
+                  await act('owner.cancel', { issue_id: slip.id, reason: reason.trim(), issue_no: slip.issue_no }, person.id);
+                  setAsking(false); setReason(''); setTimeout(() => setTries((t) => t + 1), 2500);
+                })}>Cancel issue · PIN</Button>
+                <Button kind="ghost" onClick={() => { setAsking(false); setReason(''); }}>Keep it</Button>
+              </div>
+            </div>)}
+        </section>)}
+      {pinEl}
     </Page>);
 }
 

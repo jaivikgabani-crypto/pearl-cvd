@@ -203,12 +203,15 @@ function ImportReport() {
 }
 
 function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {
-  const [list, setList] = useState<{ id: string; name: string; kind: string; mobile: string | null }[]>([]);
-  const [name, setName] = useState(''); const [kind, setKind] = useState('laser_party'); const [mobile, setMobile] = useState('');
-  const load = useCallback(async () => { const { data } = await supabase().from('parties').select('id, name, kind, mobile').eq('active', true).order('kind').order('name'); setList(data ?? []); }, []);
+  type Party = { id: string; name: string; kind: string; mobile: string | null; address: string | null; gstin: string | null };
+  const [list, setList] = useState<Party[]>([]); const [open, setOpen] = useState<string | null>(null);
+  const [name, setName] = useState(''); const [kind, setKind] = useState('owner'); const [mobile, setMobile] = useState('');
+  const load = useCallback(async () => { const { data } = await supabase().from('parties').select('id, name, kind, mobile, address, gstin').eq('active', true).order('kind').order('name'); setList((data ?? []) as Party[]); }, []);
   useEffect(() => { void load(); }, [load]);
+  const KIND: Record<string, string> = { owner: 'Owner (finished pieces)', laser_party: 'Outside laser party', polish_party: 'Outside polish party', supplier: 'Supplier', customer: 'Customer' };
   return (
     <>
+      <Company done={done} setMsg={setMsg} />
       <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
         e.preventDefault();
         const { error } = await supabase().from('parties').insert({ name: name.trim(), kind, mobile: mobile.trim() || null });
@@ -217,15 +220,62 @@ function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) 
         <h2 className="font-bold">Add party</h2>
         <input className={input} placeholder="Name" required value={name} onChange={(e) => setName(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
-          <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="laser_party">Outside laser party</option><option value="polish_party">Outside polish party</option><option value="supplier">Supplier</option><option value="customer">Customer</option></select>
+          <select className={input} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Party type">
+            {Object.entries(KIND).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           <input className={input} placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
         </div>
         <button className={btn}>Add</button>
       </form>
-      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{list.map((p) => <li key={p.id} className="p-3"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.kind.replace('_', ' ')}{p.mobile ? ` · ${p.mobile}` : ''}</div></li>)}</ul>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{list.map((p) => (
+        <li key={p.id} className="p-3">
+          <button type="button" className="w-full text-left" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
+            <div className="font-semibold">{p.name}</div>
+            <div className="text-xs text-slate-500">{KIND[p.kind] ?? p.kind.replace('_', ' ')}{p.mobile ? ` · ${p.mobile}` : ''}{p.gstin ? ` · GSTIN ${p.gstin}` : ''}</div></button>
+          {open === p.id && <PartyEdit p={p} done={async (m) => { setOpen(null); await load(); await done(m); }} setMsg={setMsg} />}
+        </li>))}</ul>
     </>
   );
+}
+
+/** Mobile, address and GSTIN of a party: printed on the issue slip for an owner. */
+function PartyEdit({ p, done, setMsg }: { p: { id: string; name: string; mobile: string | null; address: string | null; gstin: string | null }; done: (m: string) => Promise<void>; setMsg: (m: string) => void }) {
+  const [mobile, setMobile] = useState(p.mobile ?? ''); const [address, setAddress] = useState(p.address ?? ''); const [gstin, setGstin] = useState(p.gstin ?? '');
+  return (
+    <form className="mt-2 space-y-2" onSubmit={async (e) => {
+      e.preventDefault();
+      const { error } = await supabase().from('parties').update({ mobile: mobile.trim() || null, address: address.trim() || null, gstin: gstin.trim().toUpperCase() || null }).eq('id', p.id);
+      if (error) setMsg(error.message); else await done(`${p.name} saved.`);
+    }}>
+      <input className={input} aria-label={`${p.name} mobile`} placeholder="Mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} />
+      <input className={input} aria-label={`${p.name} address`} placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <input className={input} aria-label={`${p.name} GSTIN`} placeholder="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value)} />
+      <button className={btn}>Save</button>
+    </form>);
+}
+
+/** The company name, address and GSTIN printed at the top of issue slips. */
+function Company({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {
+  type Co = { id: string; legal_name: string; address: string | null; gstin: string | null };
+  const [co, setCo] = useState<Co | null>(null); const [nm, setNm] = useState(''); const [address, setAddress] = useState(''); const [gstin, setGstin] = useState('');
+  useEffect(() => { void (async () => {
+    const { data: st } = await supabase().from('sites').select('company_id').eq('code', 'MASMA').maybeSingle();
+    if (!st?.company_id) return;
+    const { data } = await supabase().from('companies').select('id, legal_name, address, gstin').eq('id', st.company_id).maybeSingle();
+    if (data) { setCo(data as Co); setNm(data.legal_name ?? ''); setAddress(data.address ?? ''); setGstin(data.gstin ?? ''); }
+  })(); }, []);
+  if (!co) return null;
+  return (
+    <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+      e.preventDefault();
+      const { error } = await supabase().from('companies').update({ legal_name: nm.trim() || co.legal_name, address: address.trim() || null, gstin: gstin.trim().toUpperCase() || null }).eq('id', co.id);
+      if (error) setMsg(error.message); else await done('Company details saved.');
+    }}>
+      <h2 className="font-bold">Company on issue slips</h2>
+      <input className={input} aria-label="Company name" placeholder="Company name" value={nm} onChange={(e) => setNm(e.target.value)} />
+      <input className={input} aria-label="Company address" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <input className={input} aria-label="Company GSTIN" placeholder="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value)} />
+      <button className={btn}>Save</button>
+    </form>);
 }
 
 function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; done: Done; setMsg: (m: string) => void }) {

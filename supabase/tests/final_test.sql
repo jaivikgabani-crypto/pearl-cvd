@@ -76,5 +76,21 @@ begin
      and (select x->>'color' || ' ' || (x->>'cell_no') || ' ' || (x->>'cycles') from jsonb_array_elements(sl->'pieces') x where x->>'piece_id' = s1.id::text) = 'WHITE 1 1'
   then passed := passed + 1; else failed := failed || ('T7 ' || coalesce(sl::text, 'null')); end if;
 
+  -- T8 cancel needs a reason; with one the slip is CANCELLED and the pieces are ready to issue again
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'owner.cancel', 'person_session_id', s_op, 'device_time', t0 + interval '35 hours',
+         'payload', jsonb_build_object('issue_id', iss))))->0;
+  if r->>'status' <> 'applied' and r::text like '%CANCEL_REASON_REQUIRED%' then
+    r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'owner.cancel', 'person_session_id', s_op, 'device_time', t0 + interval '35 hours',
+           'payload', jsonb_build_object('issue_id', iss, 'reason', 'wrong owner'))))->0;
+    if r->>'status' = 'applied' and (select count(*) from seeds where id in (s1.id, s2.id) and status = 'finished') = 2
+       and owner_issue_slip(iss)->>'status' = 'cancelled' and owner_issue_slip(iss)->>'cancel_reason' = 'wrong owner'
+       and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'issue_cancelled')
+    then passed := passed + 1; else failed := failed || ('T8b ' || r::text); end if;
+  else failed := failed || ('T8 ' || r::text); end if;
+  -- T9 the pieces can be issued again (to another owner)
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'owner.issue', 'person_session_id', s_op, 'device_time', t0 + interval '36 hours',
+         'payload', jsonb_build_object('issue_id', gen_random_uuid(), 'owner_name', 'TEST Owner Final 2', 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'seed', 'piece_id', s1.id))))))->0;
+  if r->>'status' = 'applied' and (select status from seeds where id = s1.id) = 'issued' then passed := passed + 1; else failed := failed || ('T9 ' || r::text); end if;
+
   raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');
 end $$;

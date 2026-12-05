@@ -20,7 +20,7 @@ try {
   await sql(`do $$ declare masma uuid := (select id from sites where code='MASMA'); m uuid; b uuid := '${batchId}'; c uuid := gen_random_uuid(); s uuid; ch uuid; k int; begin
     insert into machines(code, site_id, capacity_kw, sort_order) values ('TST04', masma, 12, 999) returning id into m;
     insert into devices(auth_user_id, site_id, label) values ('${userId}', masma, 'E2EF phone');
-    insert into people(name, role, home_site_id, pin_hash) values ('E2EF Lab', 'supervisor', masma, extensions.crypt('4444', extensions.gen_salt('bf', 6)));
+    insert into people(name, role, home_site_id, pin_hash) values ('E2EF Lab', 'admin', masma, extensions.crypt('4444', extensions.gen_salt('bf', 6)));
     insert into batches(id, batch_no, machine_id, site_id, seed_size, holder_size, loaded_at, status, total_pieces, total_weight) values (b, '${BATCH}', m, masma, 10, 80, now() - interval '60 hours', 'completed', 3, 3.6);
     insert into cycles(id, batch_id, machine_id, site_id, cycle_no, input_type, start_at, start_entered_at, end_at, status, is_final, output_type)
       values (c, b, m, masma, 1, 'batch', now() - interval '50 hours', now() - interval '50 hours', now() - interval '5 hours', 'completed', true, 'chocolate');
@@ -133,6 +133,28 @@ try {
   await page.emulateMedia({ media: 'screen' });
   const r3 = (await sql(`select (select string_agg(status, ',') from seeds where seed_no like 'E2EF/SEED/%') s, (select total_pieces || ' ' || total_weight || ' ' || received_by from owner_issues oi join parties p on p.id = oi.party_id where p.name = 'E2EF Owner') i`))[0];
   check('server: pieces issued, slip 3 pcs 2.90 ct received by Ramesh', r3.s === 'issued,issued,issued' && r3.i === '3 2.9000 Ramesh', JSON.stringify(r3));
+
+  // 5b. Admin → Parties: the new owner is there; add a mobile and address → printed on the slip
+  const slipUrl = page.url();
+  await page.goto('http://localhost:3000/admin'); await page.getByRole('tab', { name: 'Parties' }).click();
+  check('admin: "Company on issue slips" form', await page.getByText('Company on issue slips').isVisible({ timeout: 10000 }).catch(() => false) || await page.getByText('Company on issue slips').waitFor({ timeout: 10000 }).then(() => true, () => false));
+  await page.getByRole('button', { name: /E2EF Owner/ }).click();
+  await page.getByLabel('E2EF Owner mobile').fill('98250 00000'); await page.getByLabel('E2EF Owner address').fill('Varachha, Surat');
+  await page.getByRole('button', { name: 'Save' }).last().click(); await page.waitForTimeout(1500);
+  await page.goto(slipUrl); await page.getByText('Total 3 pcs').waitFor({ timeout: 15000 });
+  check('slip: owner mobile and address printed', await page.getByText('98250 00000').isVisible() && await page.getByText('Varachha, Surat').isVisible());
+
+  // 5c. cancel the issue: reason required → CANCELLED, pieces ready to issue again
+  await page.getByRole('button', { name: 'Cancel this issue…' }).click();
+  check('cancel: needs a reason', await page.getByRole('button', { name: 'Cancel issue · PIN' }).isDisabled());
+  await page.getByLabel('Cancel reason').fill('wrong owner'); await page.getByRole('button', { name: 'Cancel issue · PIN' }).click(); await pin('4444');
+  check('big card: "Issue cancelled"', await card('Issue cancelled'));
+  await syncWait();
+  await page.getByText(/Cancelled .*wrong owner/).waitFor({ timeout: 15000 }).catch(() => {});
+  check('slip: marked CANCELLED with the reason', await page.getByText('CANCELLED', { exact: true }).isVisible() && await page.getByText(/wrong owner\. The pieces are ready to issue again/).isVisible());
+  const r4 = (await sql(`select string_agg(status, ',') s from seeds where seed_no like 'E2EF/SEED/%'`))[0];
+  check('server: pieces back to finished', r4.s === 'finished,finished,finished', JSON.stringify(r4));
+  await page.screenshot({ path: 'scripts/.shots/final-cancelled.png', fullPage: true });
 
   // 6. piece page shows the issue
   await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2EF/SEED/1'));
