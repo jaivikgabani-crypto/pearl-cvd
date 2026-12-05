@@ -2,10 +2,11 @@
 import KodllinRecord from '@/components/KodllinRecord';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
-import { avgHeight, LayoutDots } from '@/components/floor/GrowingBatches';
+import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Empty, List, Page, Pill, Row, Section, Stat } from '@/components/ui';
-import { type Batch, batchWhere, fmtHours, hoursSince, STATE_LABEL, useFloor } from '@/lib/floor';
+import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
+import { type Batch, batchWhere, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -58,88 +59,114 @@ function BatchInner() {
   const batchNo = d?.batch_no ?? bat?.batch_no ?? 'New batch';
   const run = m?.state === 'operational' && m.cycle;
   const photos = d?.photos ?? [];
-  const shown = all ? inMachine : inMachine.slice(0, 8);
+
+  const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
+  const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
+  const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={batchNo} sub={m ? [m.code, STATE_LABEL[m.state]].join(' · ') : wait ? (wait.cycles_done ? `Waiting for cycle ${wait.cycles_done + 1}${wait.last_cycle?.machine ? ` · last on ${wait.last_cycle.machine}` : ''}` : 'New · waiting for a machine') : d?.status}>
-      {wait && wait.cycles_done > 0 && <AfterCycle b={wait} can={can} />}
-      {wait && can('floor.start_cycle') && !batchWhere(wait).blocked && (
-        <Section title="Start on a machine">
-          {free.length ? <div className="flex flex-wrap gap-2">{free.map((x) => (
-            <Button key={x.id} kind="secondary" href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>))}</div>
-            : <Card><p className="text-sm text-slate-500">No cleaned machine free right now.</p></Card>}
-        </Section>)}
-      {/* photos first: the plotting photo is how people recognise a batch */}
-      <Section title={`Photos${photos.length ? ` (${photos.length})` : ''}`}>
-        {photos.length ? (
+    <Page back title={batchNo} sub={[stage?.label ?? d?.status, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
+      {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
+      <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
+
+      {/* 2. one compact summary instead of four tiles + a colour section */}
+      <Card className="space-y-3">
+        <div className="grid grid-cols-4 gap-2 text-center">
+          <Mini label="Total pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
+          <Mini label="Height" value={h != null ? h.toFixed(2) : '—'} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />
+          <Mini label="Weight" value={weight ? weight.toFixed(2) : '—'} sub="ct loaded" />
+          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Colour</span>
+          {online || d ? <>{colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}{!colours.length && <span className="text-sm text-slate-500">No pieces.</span>}</>
+            : <span className="text-sm text-slate-500">Colour needs internet.</span>}</div>
+      </Card>
+
+      {/* 3. photos only when there are some */}
+      {photos.length > 0 && (
+        <Section title={`Photos (${photos.length})`}>
           <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
             {photos.map((p) => (
-              <figure key={p.id} className="w-56 shrink-0 snap-start">
-                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${KIND[p.kind] ?? p.kind} photo, cycle ${p.cycle_no}`} className="block aspect-[4/3] w-56 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
-                  : signed ? <div className="flex aspect-[4/3] w-56 items-center justify-center rounded-2xl bg-slate-100 p-4 text-center text-xs text-slate-500">Photo not uploaded yet — it uploads from the phone that took it</div>
-                  : <div className="aspect-[4/3] w-56 animate-pulse rounded-2xl bg-slate-200" />}
+              <figure key={p.id} className="w-44 shrink-0 snap-start">
+                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${KIND[p.kind] ?? p.kind} photo, cycle ${p.cycle_no}`} className="block aspect-[4/3] w-44 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
+                  : signed ? <div className="flex aspect-[4/3] w-44 items-center justify-center rounded-2xl bg-slate-100 p-3 text-center text-xs text-slate-500">Not uploaded yet: it uploads from the phone that took it</div>
+                  : <div className="aspect-[4/3] w-44 animate-pulse rounded-2xl bg-slate-200" />}
                 <figcaption className="mt-1 px-1 text-xs text-slate-500">{KIND[p.kind] ?? p.kind} · cycle {p.cycle_no}</figcaption>
               </figure>))}
           </div>
-        ) : (
-          <Card className="flex items-center gap-4">
-            {bat ? <div className="h-24 w-24 shrink-0 rounded-xl bg-slate-100"><LayoutDots cells={bat.cells} /></div> : null}
-            <p className="text-sm text-slate-500">{online ? 'No photo yet. The plotting photo is taken when the cycle starts.' : 'Photos need internet.'}</p>
-          </Card>)}
-      </Section>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Stat label="Total pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : undefined} />
-        <Stat label="Height" value={h != null ? h.toFixed(2) : '—'} sub={hs.length > 1 ? `mm · ${Math.min(...hs).toFixed(2)} – ${Math.max(...hs).toFixed(2)}` : 'mm average'} />
-        <Stat label="Weight" value={weight ? weight.toFixed(2) : '—'} sub="ct at loading" />
-        <Stat label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles done'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : undefined} />
-      </div>
-
-      <Section title="Colour">
-        <Card>
-          {online || d ? <div className="flex flex-wrap gap-2">{colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}{!colours.length && <span className="text-sm text-slate-500">No pieces.</span>}</div>
-            : <p className="text-sm text-slate-500">Colour needs internet.</p>}
-        </Card>
-      </Section>
-
-      {inMachine.length > 0 && (
-        <Section title={`Pieces (${inMachine.length})`}>
-          <List>{shown.map((p) => (
-            <Row key={p.cell_no} lead={<span className="w-8 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-400">{p.cell_no}</span>}
-              title={<span className="font-mono text-sm">{p.no ?? '—'}</span>} sub={[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}
-              right={<span><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span>} />))}</List>
-          {inMachine.length > 8 && <div className="mt-2"><Button kind="ghost" full onClick={() => setAll((x) => !x)}>{all ? 'Show fewer' : `Show all ${inMachine.length} pieces`}</Button></div>}
         </Section>)}
 
-      <div className="grid grid-cols-2 gap-3">
-        {batchNo !== 'New batch' && <Button kind="secondary" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</Button>}
-        {m && <Button kind="secondary" href={`/machine?code=${m.code}`}>Open machine</Button>}
+      {/* 4. pieces folded: open when needed */}
+      {inMachine.length > 0 && (
+        <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5" open={all} onToggle={(e) => setAll((e.target as HTMLDetailsElement).open)}>
+          <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-semibold">
+            <span>Pieces ({inMachine.length})</span><span className="text-slate-400 group-open:rotate-90">›</span></summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
+            <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
+              <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-400">{p.cell_no}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-mono text-sm">{p.no ?? '—'}</span>
+                <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
+              <span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></li>))}</ul>
+        </details>)}
+
+      {/* 5. more: records */}
+      <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
+        {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
+        {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
+        <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>
       </div>
       <KodllinRecord type="batch" id={id} />
     </Page>
   );
 }
+const Mini = ({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) => (
+  <div className="min-w-0"><div className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+    <div className="text-xl font-bold tabular-nums text-slate-900">{value}</div><div className="truncate text-[11px] text-slate-500">{sub}</div></div>);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-/** After a cycle (owner 05-12-2026): where the batch is now, what was done since the cycle, and the next step. */
-function AfterCycle({ b, can }: { b: Batch; can: (c: string) => boolean }) {
-  const w = batchWhere(b); const r = b.route; const pieces = b.last_cycle?.output === 'pieces';
-  const chocFree = !pieces && b.last_cycle?.chocolate?.status === 'available';
+
+/** The top card: where the batch is now, what was done since the last cycle, and one clear next step (others as small links). */
+function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null; m: Machine | null; wait: Batch | null; card: FlowCard | null; waitH: number | null; free: Machine[]; id: string; can: (c: string) => boolean }) {
+  if (!b) return null;
+  const run = m?.state === 'operational' && m.cycle;
+  const w = wait && wait.cycles_done > 0 ? batchWhere(wait) : null; const r = wait?.route; const lc = wait?.last_cycle;
+  const pieces = lc?.output === 'pieces'; const choc = !pieces ? lc?.chocolate : null;
+  const laserBack = !!r?.steps.some((x) => x.dept === 'laser' && x.back_at); const polishBack = !!r?.steps.some((x) => x.dept === 'polish' && x.back_at);
+  // the next steps, most likely first
+  const acts: { label: string; href: string }[] = [];
+  if (run) acts.push({ label: `Open machine ${m!.code}`, href: `/machine?code=${m!.code}` });
+  else if (m && card?.action) acts.push(card.action);
+  if (wait) {
+    if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
+    if (choc?.status === 'available' && !laserBack && can('laser.issue')) acts.push({ label: `Send ${choc.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
+    if (r?.at !== 'polish' && (pieces || laserBack) && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });
+    if (lc?.is_final && can('final.issue')) acts.push({ label: 'Final details · issue', href: '/final' });
+  }
+  const canStart = !!wait && can('floor.start_cycle') && !batchWhere(wait).blocked;
+  const [first, ...rest] = acts;
+  const late = card && waitH != null && waitH > (STAGES.find((x) => x.k === card.stage)?.lateH ?? Infinity);
   return (
-    <Section title={`After cycle ${b.cycles_done}`}>
-      <Card className="space-y-3">
-        <div className="flex items-center justify-between gap-2"><span className="text-sm text-slate-500">Now</span><Pill tone={w.tone}>{w.text}</Pill></div>
-        <ol className="space-y-1.5 text-sm">
-          <li className="flex justify-between gap-2"><span>✓ Cycle {b.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : `chocolate ${b.last_cycle?.chocolate?.chocolate_no ?? (pieces ? '' : '(no. on sync)')}`.trim()}</span><span className="text-slate-500">{when(b.last_cycle?.end_at ?? null)}</span></li>
-          {(r?.steps ?? []).map((x, k) => (
-            <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
-              <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
-        </ol>
-        {r?.at === 'polish' && can('polish.work') && <Button full href={`/polish?job=${r.polish_job?.id ?? ''}`}>Receive from polish</Button>}
-        {r?.at !== 'polish' && pieces && can('polish.work') && <Button full kind={r?.steps.some((x) => x.dept === 'polish' && x.back_at) ? 'secondary' : 'primary'} href={`/polish?batch=${b.id}`}>Send to polish</Button>}
-        {chocFree && can('laser.issue') && <Button full kind="secondary" href={b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : '/laser'}>Send {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)</Button>}
-        {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces”: each seed becomes a new block (B…).</p>}
-      </Card>
-    </Section>);
+    <Card className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        {w ? <Pill tone={w.tone}>{w.text}</Pill> : run ? <Pill tone="green">Growing · cycle {m!.cycle!.cycle_no}</Pill> : wait ? <Pill tone="violet">New · not started</Pill> : m ? <Pill tone="blue">{STATE_LABEL[m.state]}</Pill> : null}
+        {!w && card?.done.map((x) => <span key={x} className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">✓ {x}</span>)}
+        {waitH != null && card && !card.running && <span className={`ml-auto text-xs tabular-nums ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>waiting {waitText(waitH)}</span>}
+      </div>
+      {wait && wait.cycles_done > 0 && (
+        <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">After cycle {wait.cycles_done}</p>
+          <ol className="space-y-1 text-sm">
+            <li className="flex justify-between gap-2"><span>✓ Cycle {wait.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : `chocolate ${choc?.chocolate_no ?? lc?.chocolate?.chocolate_no ?? (pieces ? '' : '(no. on sync)')}`.trim()}</span><span className="shrink-0 text-slate-500">{when(lc?.end_at ?? null)}</span></li>
+            {(r?.steps ?? []).map((x, k) => (
+              <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
+                <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
+          </ol></div>)}
+      {first && <Button full href={first.href}>{first.label}</Button>}
+      {rest.map((a) => <Button key={a.href} full kind="secondary" href={a.href}>{a.label}</Button>)}
+      {w?.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: each seed becomes a new block (B…).</p>}
+      {canStart && (
+        <div><p className="mb-1.5 text-sm font-semibold text-slate-700">Start on a machine{first ? <span className="font-normal text-slate-500"> (skip the steps above)</span> : null}</p>
+          {free.length ? <div className="flex flex-wrap gap-2">{free.map((x) => <Button key={x.id} kind={first ? 'secondary' : 'primary'} href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>)}</div>
+            : <p className="text-sm text-slate-500">No cleaned machine free right now.</p>}</div>)}
+    </Card>);
 }
 
 export default function BatchPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchInner /></Suspense>; }

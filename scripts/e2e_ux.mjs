@@ -104,6 +104,8 @@ try {
 
   // growing batches list on the board + batch history inside the machine (owner 02-12-2026)
   await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
+  // a stage shows 5 rows until "Show all"; search narrows to the test batches
+  await page.getByRole('searchbox', { name: 'Search batches' }).fill('tst0');
   const grow = page.getByRole('region', { name: 'Growing' }); await grow.getByText('TST03/P99003').waitFor();
   const gb = await grow.textContent();
   check('Batches board → Growing lists the test batches with machine, cycle + running time', /TST03\/P99003/.test(gb) && /TST04\/P99004/.test(gb) && /cycle 1/.test(gb) && /\d+ h run/.test(gb), gb.slice(0, 160));

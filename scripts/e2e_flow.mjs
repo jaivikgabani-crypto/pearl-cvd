@@ -34,7 +34,7 @@ try {
   await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
   const nav = page.getByRole('navigation', { name: 'Stages' }); await nav.waitFor();
   const chips = await nav.getByRole('button').allTextContents();
-  check('9 stage chips with counts', chips.length === 9 && chips.every((c) => /\d+$/.test(c)), chips.join(' | '));
+  check('stage chips only for stages with batches, each with its count', chips.length >= 1 && chips.length <= 9 && chips.every((c) => /[1-9]\d*$/.test(c)), chips.join(' | '));
   const db = (await sql(`select count(*)::int n from machine_state ms join machines m on m.id = ms.machine_id join sites s on s.id = m.site_id where s.code = 'MASMA' and ms.state = 'operational' and ms.cycle_id is not null`))[0].n;
   const growN = Number((chips.find((c) => c.startsWith('Growing')) ?? '').replace(/\D/g, ''));
   check('Growing count = running cycles in the database', growN === db, `${growN} vs ${db}`);

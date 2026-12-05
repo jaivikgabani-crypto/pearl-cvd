@@ -114,6 +114,7 @@ try {
 
   // 4. batch: in lab · separated → Send to polish opens the Polish page with its pieces picked; growth side, piece 3 both sides
   await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByText('After cycle 1').waitFor();
+  await page.getByText(/^Pieces \(\d+\)$/).click();   // pieces are folded on the batch page
   check('batch page pieces list: new block numbers with "from seed"', await page.getByText(nb[0]?.block_no ?? 'B?', { exact: true }).first().waitFor({ timeout: 10000 }).then(() => true, () => false) && await page.getByText(/block · from seed/).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
   await page.screenshot({ path: 'scripts/.shots/route-batch-blocks.png', fullPage: true });
   check('batch shows "In lab · separated"', await page.getByText(/In lab · separated/).first().isVisible());
