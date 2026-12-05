@@ -48,6 +48,7 @@ function BatchesInner() {
         {fresh.length ? <List>{fresh.map(row)}</List> : <Empty>No new batch. Make one, then start it on a cleaned machine.</Empty>}
       </Section>
       {between.length > 0 && <Section title={`Waiting for next cycle (${between.length})`}><List>{between.map(row)}</List></Section>}
+      <Button kind="secondary" full href="/hold">Hold pieces box</Button>
       {growing.length > 0 ? <GrowingBatches machines={growing} now={now} /> : <Section title="Growing now (0)"><Empty>No batch growing.</Empty></Section>}
     </Page>);
 }

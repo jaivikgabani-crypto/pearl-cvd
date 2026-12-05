@@ -116,6 +116,28 @@ try {
   check('server: polish received; next start heights = after polish (1.95 / 1.98), held piece out', r2.st === 'received' && Number(r2.h['1']) === 1.95 && Number(r2.h['3']) === 1.98 && !r2.h['2'], JSON.stringify(r2));
   check('batch page: "In lab · polished · Cycle 2 next" and steps ✓ laser ✓ polish', await page.getByText(/✓ Laser · Separate, Side DLC · pieces keep their numbers/).isVisible() && await page.getByText(/✓ Polish · 1 side/).isVisible());
   await page.screenshot({ path: 'scripts/.shots/route-batch.png', fullPage: true });
+
+  // 6. hold box: piece 2 (crack) is there; the batch waits, so "Back into" is offered; send it back to stock with its height now
+  await page.goto('http://localhost:3000/hold');
+  const held = page.locator('section, div').filter({ hasText: 'E2ER/SEED/2' }).filter({ hasText: 'crack' }).last();
+  await held.waitFor({ timeout: 15000 });
+  check('hold box lists piece 2 (crack) with "Back into" its batch', await page.getByRole('button', { name: `Back into ${BATCH}` }).first().isVisible());
+  await page.screenshot({ path: 'scripts/.shots/route-hold.png', fullPage: true });
+  await page.getByRole('button', { name: 'Back to stock' }).first().click();
+  await page.getByLabel('Height now').fill('1.90'); await page.getByRole('button', { name: 'To stock' }).click(); await pin('4444');
+  check('big card: "Back to stock"', await card('Back to stock'));
+  await syncWait();
+  const r3 = (await sql(`select (select status || ' ' || height from seeds where seed_no = 'E2ER/SEED/2') s, (select released_to from batch_cells where batch_id = '${batchId}' and cell_no = 2) rel`))[0];
+  check('server: piece 2 available at 1.90 mm, released to stock', r3.s === 'available 1.90' && r3.rel === 'stock', JSON.stringify(r3));
+
+  // 7. piece page: growth per cycle + the hold/release history
+  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2ER/SEED/1'));
+  await page.getByText('Growth per cycle').waitFor({ timeout: 15000 });
+  check('piece page: growth per cycle shows C1 0.80 → 2.10 mm', await page.getByText(/0\.80 → 2\.10 mm/).isVisible());
+  await page.goto('http://localhost:3000/piece?q=' + encodeURIComponent('E2ER/SEED/2'));
+  await page.getByText('Back to stock from hold').waitFor({ timeout: 15000 }).catch(() => {});
+  check('piece page: history shows "Put on hold" and "Back to stock from hold"', await page.getByText('Put on hold').first().isVisible() && await page.getByText('Back to stock from hold').first().isVisible());
+  await page.screenshot({ path: 'scripts/.shots/route-piece.png', fullPage: true });
   await browser.close();
 } catch (e) { console.log('ERROR', e.message); results.push(false); if (page) await page.screenshot({ path: 'scripts/.shots/route-error.png', fullPage: true }).catch(() => {}); }
 finally {

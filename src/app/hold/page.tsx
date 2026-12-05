@@ -1,0 +1,72 @@
+'use client';
+// Hold pieces box (owner 03/05-12-2026): pieces taken out of a batch (defect, or height not suited) at cycle start, at the laser or at polish.
+// A wrong height is not a defect: such a piece usually goes back to stock and can be used in another batch. From here a piece goes
+// back to stock (with its latest height), is scrapped (reason), or goes back into its own batch while that batch waits between cycles.
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import { usePinGate } from '@/components/SignOff';
+import { Button, Card, Empty, Page, Pill } from '@/components/ui';
+import { act } from '@/lib/floor';
+import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+
+type Held = { cell_id: string; batch_id: string; batch_no: string | null; cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null;
+  reason: string | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
+const f2 = (v: number | null) => (v == null ? '—' : Number(v).toFixed(2));
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '');
+
+export default function HoldPage() {
+  const { online, person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const [list, setList] = useState<Held[] | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState<{ id: string; to: 'stock' | 'scrap' } | null>(null); const [val, setVal] = useState('');
+  const load = useCallback(async () => {
+    const { data, error } = await supabase().rpc('hold_box');
+    if (error) setErr(error.message.replace(/_/g, ' ')); else { setErr(null); setList((data ?? []) as Held[]); }
+  }, []);
+  useEffect(() => { if (online) void load(); }, [online, load]);
+  const may = !!person && can('hold.manage');
+  const send = (h: Held, to: 'stock' | 'scrap' | 'batch', extra: Record<string, unknown> = {}) =>
+    gate(`${to === 'stock' ? 'Back to stock' : to === 'scrap' ? 'Scrap' : 'Back into batch'}: ${h.code ?? h.piece_no}`, async () => {
+      await act('hold.release', { cell_id: h.cell_id, to, ...extra }, person!.id);
+      setList((l) => (l ?? []).filter((x) => x.cell_id !== h.cell_id)); setOpen(null); setVal('');
+      setTimeout(() => { void load(); }, 2500);
+    });
+
+  if (!online && !list) return <Page back title="Hold pieces"><Empty>The hold box needs internet.</Empty></Page>;
+  return (
+    <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
+      <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. A wrong height is not a defect: such a piece can go back to stock and into another batch.</p>
+      {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
+      {list && !list.length && <Empty>No piece on hold.</Empty>}
+      <div className="space-y-3">{(list ?? []).map((h) => (
+        <Card key={h.cell_id} className="space-y-2">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="text-lg font-bold text-sky-800 underline">{h.code ?? h.piece_no}</Link>
+              <p className="break-all text-xs text-slate-500">{h.piece_no}</p>
+            </div>
+            <Pill tone="amber">{h.reason ?? 'On hold'}</Pill>
+          </div>
+          <p className="text-sm">
+            <b className="tabular-nums">{f2(h.height)}</b> mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}
+            <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline">{h.batch_no ?? 'batch'}</Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
+          </p>
+          {may && (open?.id === h.cell_id ? (
+            <div className="flex gap-2">
+              <input autoFocus value={val} onChange={(e) => setVal(e.target.value)} inputMode={open.to === 'stock' ? 'decimal' : 'text'}
+                aria-label={open.to === 'stock' ? 'Height now' : 'Scrap reason'} placeholder={open.to === 'stock' ? `Height now (${f2(h.height)} mm)` : 'Why scrap?'}
+                className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />
+              <Button kind={open.to === 'scrap' ? 'danger' : 'primary'} disabled={open.to === 'scrap' && !val.trim()}
+                onClick={() => send(h, open.to, open.to === 'stock' ? (Number(val) > 0 ? { height: Number(val) } : {}) : { reason: val.trim() })}>{open.to === 'stock' ? 'To stock' : 'Scrap'}</Button>
+              <Button kind="ghost" onClick={() => { setOpen(null); setVal(''); }}>✕</Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => { setOpen({ id: h.cell_id, to: 'stock' }); setVal(''); }}>Back to stock</Button>
+              {h.batch_waiting && <Button kind="secondary" onClick={() => send(h, 'batch')}>Back into {h.batch_no ?? 'batch'}</Button>}
+              <Button kind="ghost" onClick={() => { setOpen({ id: h.cell_id, to: 'scrap' }); setVal(''); }}>Scrap</Button>
+            </div>))}
+        </Card>))}</div>
+      {pinEl}
+    </Page>);
+}

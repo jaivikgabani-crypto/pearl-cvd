@@ -14,7 +14,8 @@ import { Pill } from '@/components/ui';
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
 const EV: Record<string, string> = { purchased: 'Purchased', imported: 'From Kodllin', created: 'Created', grown: 'Grown (chocolate made)', loaded: 'Loaded into batch',
   grown_into_chocolate: 'Grown into chocolate', consumed: 'Consumed', completed: 'Completed', scrapped: 'Scrapped', unscrapped: 'Scrap undone',
-  measured: 'Re-measured', status_changed: 'Status changed', issued: 'Issued', received: 'Received', faced: 'Faced', cut: 'Cut', seed_removed: 'Seed removed', polished: 'Polished' };
+  measured: 'Re-measured', status_changed: 'Status changed', issued: 'Issued', received: 'Received', faced: 'Faced', cut: 'Cut', seed_removed: 'Seed removed', polished: 'Polished',
+  separated: 'Separated (keeps its number)', held: 'Put on hold', released: 'Back to stock from hold', unheld: 'Back into batch' };
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.length ?? '—'} × ${p.width ?? '—'} × ${p.height ?? '—'} mm`;
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
@@ -24,11 +25,13 @@ function PieceInner() {
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
+  const [growth, setGrowth] = useState<any[]>([]);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(async () => {
     const { data: d, error } = await supabase().rpc('piece_history', { p_query: q });
     if (error) { setMsg(error.message); setData(null); return; }
     setData(d);
+    if (d?.piece?.id && d?.type !== 'chocolate') void supabase().rpc('piece_growth', { p_id: d.piece.id }).then(({ data: g }) => setGrowth((g ?? []) as any[]));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
       const { data: signed } = await supabase().storage.from('photos').createSignedUrls(paths, 3600);
@@ -80,6 +83,15 @@ function PieceInner() {
         <h2 className="mb-2 font-bold">Cycles</h2>
         <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (
           <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {c.run_no ?? ''} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
+      </section>}
+
+      {growth.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <h2 className="mb-2 font-bold">Growth per cycle</h2>
+        <ul className="divide-y divide-slate-100 text-sm">{growth.map((g: any, i: number) => (
+          <li key={i} className="flex items-baseline justify-between gap-2 py-1.5">
+            <span><Link href={`/batch?id=${g.batch_id}`} className="font-semibold text-sky-700 underline">{g.batch_no}</Link> · C{g.cycle_no} · cell {g.cell_no}<span className="block text-xs text-slate-500">{g.machine ?? ''}{g.hours ? ` · ${Number(g.hours).toFixed(0)} h` : ''}{g.status === 'running' ? ' · growing' : ''}{g.is_final ? ' · final' : ''}</span></span>
+            <span className="text-right tabular-nums">{g.start != null ? Number(g.start).toFixed(2) : '—'} → <b>{g.final != null ? Number(g.final).toFixed(2) : '—'}</b> mm<span className="block text-xs text-slate-500">{g.rate != null ? `${Number(g.rate).toFixed(2)} µm/h` : ''}</span></span>
+          </li>))}</ul>
       </section>}
 
       {(data.photos ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
