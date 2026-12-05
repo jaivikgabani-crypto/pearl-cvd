@@ -142,7 +142,7 @@ function AfterCycle({ b, can, open }: { b: Batch; can: (c: string) => boolean; o
         </ol>
         {r?.at === 'polish' && can('polish.work') && <Button full onClick={() => open('polish-receive')}>Receive from polish</Button>}
         {r?.at !== 'polish' && pieces && can('polish.work') && <Button full kind={r?.steps.some((x) => x.dept === 'polish' && x.back_at) ? 'secondary' : 'primary'} onClick={() => open('polish-send')}>Send to polish</Button>}
-        {chocFree && can('laser.issue') && <Button full kind="secondary" href="/laser">Send chocolate to laser (separate, side DLC…)</Button>}
+        {chocFree && can('laser.issue') && <Button full kind="secondary" href={b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : '/laser'}>Send chocolate to laser (separate, side DLC…)</Button>}
         {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces” so each piece keeps its number.</p>}
       </Card>
     </Section>);

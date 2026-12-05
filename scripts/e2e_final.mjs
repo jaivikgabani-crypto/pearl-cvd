@@ -67,12 +67,12 @@ try {
   await page.getByText(BATCH).first().waitFor({ timeout: 15000 });
   check('Final page lists the batch with "Chocolate in lab" and "Send to laser"', await page.getByText('Chocolate in lab').first().isVisible() && await page.getByRole('link', { name: 'Send to laser' }).first().isVisible());
 
-  // 2. laser: issue the final chocolate for Separate + Side DLC (the normal route, not PKT)
-  await page.goto('http://localhost:3000/laser'); await page.getByRole('button', { name: 'Issue' }).click();
-  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Same Ht Facing' }).click();
+  // 2. laser: "Send to laser" opens Issue with the final chocolate picked → Separate + Side DLC
+  await page.getByRole('link', { name: 'Send to laser' }).first().click();
+  await page.getByRole('group', { name: 'Process' }).waitFor({ timeout: 15000 });
+  check('Issue opened with the final chocolate picked', await page.getByText(/Issue 1 pcs/).isVisible());
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
-  await page.getByRole('textbox', { name: 'Search pieces' }).fill(CH); await page.getByRole('button', { name: new RegExp(CH) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2EF Lab' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');
   await card('Issued to laser'); await syncWait();

@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import Issue from '@/components/laser/Issue';
 import LossReport from '@/components/laser/LossReport';
 import Receive from '@/components/laser/Receive';
@@ -13,21 +14,39 @@ import { useSession } from '@/lib/session';
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
-export default function LaserPage() {
+const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
+
+function LaserInner() {
   const { laser, issuedIds } = useLaser(); const { can } = useSession();
-  const [tab, setTab] = useState<Tab>('pending'); const [jobId, setJobId] = useState<string | null>(null);
+  // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
+  const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue');
+  const [tab, setTab] = useState<Tab>(fromLink ? 'issue' : 'pending'); const [jobId, setJobId] = useState<string | null>(null);
+  const [pre, setPre] = useState<string | null>(fromLink);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!laser) return <p className="p-6 text-slate-500">Loading laser… (first time needs internet)</p>;
   const job = laser.pending.find((j) => j.id === jobId);
   if (job) return <Receive job={job} laser={laser} done={() => setJobId(null)} />;
-  if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={() => setTab('pending')}>Close</Button>}><Issue laser={laser} issuedIds={issuedIds} done={() => setTab('pending')} /></Page>;
+  const close = () => { setTab('pending'); setPre(null); if (fromLink) router.replace('/laser'); };
+  if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? 'new'} laser={laser} issuedIds={issuedIds} preselect={pre} done={close} /></Page>;
   if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={() => setTab('pending')}>Close</Button>}><Transfer laser={laser} done={() => setTab('pending')} /></Page>;
+  // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)
+  const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !issuedIds.has(c[0])).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
     <Page title="Laser" sub={`${laser.pending.length} job${laser.pending.length === 1 ? '' : 's'} at the laser${late ? ` · ${late} late` : ''}`}
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
+      {tab === 'pending' && waiting.length > 0 && (
+        <section aria-label="Waiting for laser">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for laser ({waiting.length})</h2>
+          <List>{waiting.map((c) => (
+            <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
+              title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
+              sub={`${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+              right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
+        </section>)}
+      {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">At the laser ({laser.pending.length})</h2>}
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
@@ -42,3 +61,5 @@ export default function LaserPage() {
     </Page>
   );
 }
+
+export default function LaserPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading laser…</p>}><LaserInner /></Suspense>; }

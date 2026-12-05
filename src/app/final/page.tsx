@@ -76,7 +76,7 @@ function FinalInner() {
                 <p className="text-sm text-slate-600">{b.pieces.length} pcs{fin.length ? ` · ${fin.length} finished` : ''}{iss ? ` · ${iss} issued` : ''}
                   {det ? ` · ${f2(fin.filter(ready).reduce((s, p) => s + Number(p.weight ?? 0), 0))} ct ready` : ''}</p>)}
               <div className="flex flex-wrap gap-2">
-                {chocOpen && ch!.status === 'available' && can('laser.issue') && <Button kind="secondary" href="/laser">Send to laser</Button>}
+                {chocOpen && ch!.status === 'available' && can('laser.issue') && <Button kind="secondary" href={`/laser?issue=${ch!.id}`}>Send to laser</Button>}
                 {fin.length > 0 && can('final.record') && person && <Button kind={det === fin.length ? 'secondary' : 'primary'} onClick={() => go(`?do=details&batch=${b.batch_id}`)}>{det === fin.length ? 'Edit final details' : `Record final details (${det}/${fin.length})`}</Button>}
                 {det > 0 && can('owner.issue') && person && <Button onClick={() => go(`?do=issue&batch=${b.batch_id}`)}>Issue to owner</Button>}
               </div>

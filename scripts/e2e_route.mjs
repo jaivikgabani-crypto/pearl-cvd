@@ -67,12 +67,17 @@ try {
   await page.getByText('After cycle 1').waitFor({ timeout: 15000 });
   check('batch page: "After cycle 1" with "Send chocolate to laser"', await page.getByRole('link', { name: /Send chocolate to laser/ }).isVisible());
 
-  // 2. laser: issue the chocolate for Separate + Side DLC
-  await page.goto('http://localhost:3000/laser'); await page.getByRole('button', { name: 'Issue' }).click();
-  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Same Ht Facing' }).click();
+  // 2. the ended cycle's chocolate waits in the laser section; "Send chocolate to laser" opens Issue with it already picked
+  await page.goto('http://localhost:3000/laser');
+  const wait = page.getByRole('region', { name: 'Waiting for laser' });
+  check('laser page: the chocolate is "Waiting for laser"', await wait.getByText(BATCH).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
+  await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByRole('link', { name: /Send chocolate to laser/ }).click();
+  await page.getByRole('group', { name: 'Process' }).waitFor({ timeout: 15000 });
+  const procs = await page.getByRole('group', { name: 'Process' }).getByRole('button').allTextContents();
+  check('Issue: only the tag processes, no Facing / PKT choice', procs.join('|') === 'Separate|Side DLC|Same Ht Facing|Seed Remove' && !(await page.getByText('Laser cutting / PKT').count()), procs.join('|'));
+  check('Issue: the chocolate is already picked', await page.getByText(/Issue 1 pcs/).isVisible());
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
-  await page.getByRole('textbox', { name: 'Search pieces' }).fill(CH); await page.getByRole('button', { name: new RegExp(CH) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2ER Lab' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');
   await card('Issued to laser'); await syncWait();

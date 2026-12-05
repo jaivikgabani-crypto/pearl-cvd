@@ -12,12 +12,17 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
-// the laser tag in use (owner 05-12-2026): Separate · Side DLC · Same Ht Facing · Seed Remove (+ Slice). The plant head decides which.
-const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
+// only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
+const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove'];
 
-export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
+export default function Issue({ laser, issuedIds, done, preselect }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null }) {
   const { person } = useSession(); const { pieces } = useFloor();
-  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [procs, setProcs] = useState<string[]>(['Same Ht Facing']); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
+  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useState<string[]>([]); const [q, setQ] = useState('');
+  // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
+  const [picked, setPicked] = useState<Pick[]>(() => {
+    const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
+    return c ? [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }] : [];
+  });
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
@@ -40,7 +45,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   };
   const addScanned = (raw: string) => {
     const r = exact(raw);
-    if (!r) return { ok: false, text: `${raw}: not available for ${op === 'pkt' ? 'PKT' : 'facing'}` };
+    if (!r) return { ok: false, text: `${raw}: not available for the laser` };
     if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${r.code ?? r.piece_no} is already in the list` };
     if (issuedIds.has(r.piece_id)) return { ok: false, text: `${r.code ?? r.piece_no} is already issued` };
     setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no} · ${r.weight ?? '—'} ct` };
@@ -56,13 +61,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
   };
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2">
-        {(['facing', 'pkt'] as const).map((o) => (
-          <button key={o} onClick={() => { setOp(o); setPicked([]); setProcs([o === 'pkt' ? 'Separate' : 'Same Ht Facing']); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
-            <span className="block font-bold">{o === 'facing' ? 'Laser facing' : 'Laser cutting / PKT'}</span>
-            <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → remove seed / cut / slices'}</span>
-          </button>))}
-      </div>
+      <h2 className="font-semibold">Process</h2>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
         {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
           className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}

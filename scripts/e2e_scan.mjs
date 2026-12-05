@@ -58,7 +58,7 @@ try {
 
   // 2. Laser → Issue → 📷 Scan: the piece is added as soon as it is read; scanning it again says already in list
   await page.getByRole('link', { name: 'Laser' }).click(); await page.getByText(/^Pending \(/).waitFor();
-  await page.getByRole('button', { name: 'Issue' }).click();
+  await page.getByRole('button', { name: 'Issue', exact: true }).click();
   await page.getByRole('button', { name: 'Scan with camera' }).click();
   await page.getByText(/^Added B999999983 E2ES\/P00001\/B1/).waitFor({ timeout: 15000 });
   check('issue: camera scan adds the piece', true);
@@ -77,7 +77,7 @@ try {
   await dp.getByRole('button', { name: 'Sign in device' }).click();
   await dp.getByRole('button', { name: /E2ES Laser/ }).click(); await dp.getByRole('textbox', { name: 'PIN', exact: true }).fill('4444');
   await dp.getByRole('link', { name: 'Laser' }).click(); await dp.getByText(/^Pending \(/).waitFor(); await dp.waitForTimeout(2500);
-  await dp.getByRole('button', { name: 'Issue' }).click();
+  await dp.getByRole('button', { name: 'Issue', exact: true }).click();
   await dp.waitForTimeout(500);
   check('desktop: no camera button on Issue', !(await dp.getByRole('button', { name: 'Scan with camera' }).isVisible()));
   await dp.keyboard.type(BC); await dp.keyboard.press('Enter');
