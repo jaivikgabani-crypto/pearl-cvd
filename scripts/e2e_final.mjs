@@ -1,4 +1,4 @@
-// Final route (owner 05-12-2026) on a phone: final chocolate → laser (Separate, Remove DLC) → receive as separate pieces (each keeps its
+// Final route (owner 05-12-2026) on a phone: final chocolate → laser (Separate, Side DLC) → receive as separate pieces (each keeps its
 // number) → pieces are finished → final details one at a time → issue to a new owner → printable slip.
 // Uses a temporary batch (3 seeds) whose cycle 1 was the final cycle. Removes everything afterwards.
 import fs from 'node:fs';
@@ -67,11 +67,11 @@ try {
   await page.getByText(BATCH).first().waitFor({ timeout: 15000 });
   check('Final page lists the batch with "Chocolate in lab" and "Send to laser"', await page.getByText('Chocolate in lab').first().isVisible() && await page.getByRole('link', { name: 'Send to laser' }).first().isVisible());
 
-  // 2. laser: issue the final chocolate for Separate + Remove DLC (the normal route, not PKT)
+  // 2. laser: issue the final chocolate for Separate + Side DLC (the normal route, not PKT)
   await page.goto('http://localhost:3000/laser'); await page.getByRole('button', { name: 'Issue' }).click();
-  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Facing' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Same Ht Facing' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
-  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Remove DLC' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
   await page.getByRole('textbox', { name: 'Search pieces' }).fill(CH); await page.getByRole('button', { name: new RegExp(CH) }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2EF Lab' });
   await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');

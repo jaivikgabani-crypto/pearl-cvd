@@ -12,11 +12,12 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
-const PROCESSES = ['Separate', 'Side DLC', 'Remove DLC', 'Facing', 'Remove seed', 'Slice', 'Final'];   // owner 03-12-2026: the plant head decides which   // "Fusing" in the book = Facing (owner)
+// the laser tag in use (owner 05-12-2026): Separate · Side DLC · Same Ht Facing · Seed Remove (+ Slice). The plant head decides which.
+const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
 
 export default function Issue({ laser, issuedIds, done }: { laser: Laser; issuedIds: Set<string>; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor();
-  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [procs, setProcs] = useState<string[]>(['Facing']); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
+  const [op, setOp] = useState<'facing' | 'pkt'>('facing'); const [procs, setProcs] = useState<string[]>(['Same Ht Facing']); const [q, setQ] = useState(''); const [picked, setPicked] = useState<Pick[]>([]);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
@@ -50,14 +51,14 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
-    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Facing…).');
+    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove).');
     setSigning(true);
   };
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-2">
         {(['facing', 'pkt'] as const).map((o) => (
-          <button key={o} onClick={() => { setOp(o); setPicked([]); setProcs([o === 'pkt' ? 'Separate' : 'Facing']); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+          <button key={o} onClick={() => { setOp(o); setPicked([]); setProcs([o === 'pkt' ? 'Separate' : 'Same Ht Facing']); }} className={`min-h-16 rounded-2xl border p-3 text-left ${op === o ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
             <span className="block font-bold">{o === 'facing' ? 'Laser facing' : 'Laser cutting / PKT'}</span>
             <span className="text-xs opacity-80">{o === 'facing' ? 'Same piece back · chocolate between cycles or block' : 'Final chocolate → blocks · block → remove seed / cut / slices'}</span>
           </button>))}
@@ -99,7 +100,7 @@ export default function Issue({ laser, issuedIds, done }: { laser: Laser; issued
           <select className={input} value={basis} onChange={(e) => setBasis(e.target.value as typeof basis)}><option value="per_ct">Rate per ct</option><option value="per_piece">Rate per piece</option></select>
           <input className={input} inputMode="decimal" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} />
         </div>}
-        <input className={input} placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}

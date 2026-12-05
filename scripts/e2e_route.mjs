@@ -69,7 +69,7 @@ try {
 
   // 2. laser: issue the chocolate for Separate + Side DLC
   await page.goto('http://localhost:3000/laser'); await page.getByRole('button', { name: 'Issue' }).click();
-  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Facing' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Same Ht Facing' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
   await page.getByRole('textbox', { name: 'Search pieces' }).fill(CH); await page.getByRole('button', { name: new RegExp(CH) }).click();
