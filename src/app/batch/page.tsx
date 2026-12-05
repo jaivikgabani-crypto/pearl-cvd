@@ -129,14 +129,14 @@ function AfterCycle({ b, can }: { b: Batch; can: (c: string) => boolean }) {
       <Card className="space-y-3">
         <div className="flex items-center justify-between gap-2"><span className="text-sm text-slate-500">Now</span><Pill tone={w.tone}>{w.text}</Pill></div>
         <ol className="space-y-1.5 text-sm">
-          <li className="flex justify-between gap-2"><span>✓ Cycle {b.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : 'chocolate'}</span><span className="text-slate-500">{when(b.last_cycle?.end_at ?? null)}</span></li>
+          <li className="flex justify-between gap-2"><span>✓ Cycle {b.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : `chocolate ${b.last_cycle?.chocolate?.chocolate_no ?? (pieces ? '' : '(no. on sync)')}`.trim()}</span><span className="text-slate-500">{when(b.last_cycle?.end_at ?? null)}</span></li>
           {(r?.steps ?? []).map((x, k) => (
             <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
               <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
         </ol>
         {r?.at === 'polish' && can('polish.work') && <Button full href={`/polish?job=${r.polish_job?.id ?? ''}`}>Receive from polish</Button>}
         {r?.at !== 'polish' && pieces && can('polish.work') && <Button full kind={r?.steps.some((x) => x.dept === 'polish' && x.back_at) ? 'secondary' : 'primary'} href={`/polish?batch=${b.id}`}>Send to polish</Button>}
-        {chocFree && can('laser.issue') && <Button full kind="secondary" href={b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : '/laser'}>Send chocolate to laser (separate, side DLC…)</Button>}
+        {chocFree && can('laser.issue') && <Button full kind="secondary" href={b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : '/laser'}>Send {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)</Button>}
         {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces”: each seed becomes a new block (B…).</p>}
       </Card>
     </Section>);

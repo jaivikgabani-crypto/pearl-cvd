@@ -66,13 +66,13 @@ try {
   // 1. the waiting batch: chocolate free in the lab → "send chocolate to laser"
   await page.goto(`http://localhost:3000/batch?id=${batchId}`);
   await page.getByText('After cycle 1').waitFor({ timeout: 15000 });
-  check('batch page: "After cycle 1" with "Send chocolate to laser"', await page.getByRole('link', { name: /Send chocolate to laser/ }).isVisible());
+  check('batch page: "After cycle 1" with "Send CH… to laser" (chocolate number shown)', await page.getByRole('link', { name: new RegExp(`Send ${CH} to laser`) }).isVisible());
 
   // 2. the ended cycle's chocolate waits in the laser section; "Send chocolate to laser" opens Issue with it already picked
   await page.goto('http://localhost:3000/laser');
   const wait = page.getByRole('region', { name: 'Waiting for laser' });
   check('laser page: the chocolate is "Waiting for laser"', await wait.getByText(BATCH).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
-  await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByRole('link', { name: /Send chocolate to laser/ }).click();
+  await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByRole('link', { name: new RegExp(`Send ${CH} to laser`) }).click();
   await page.getByRole('group', { name: 'Process' }).waitFor({ timeout: 15000 });
   const procs = await page.getByRole('group', { name: 'Process' }).getByRole('button').allTextContents();
   check('Issue: only the tag processes, no Facing / PKT choice', procs.join('|') === 'Separate|Side DLC|Same Ht Facing|Seed Remove' && !(await page.getByText('Laser cutting / PKT').count()), procs.join('|'));
