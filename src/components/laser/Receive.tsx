@@ -6,7 +6,9 @@ import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import HeightEntry from '@/components/floor/HeightEntry';
 import { act, useFloor } from '@/lib/floor';
 import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
+import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
+import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 type Dim = { weight: string; length: string; width: string; height: string };
@@ -96,7 +98,11 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
 /** A batch chocolate (not final) comes back separated (owner 03/05-12-2026): each piece keeps its seed / block number and goes on to polish
  * and the next cycle. Height per piece, one at a time; a cracked / unsuited piece can be held. Total weight of all pieces together. */
 function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: () => void }) {
-  const { person } = useSession(); const { floor } = useFloor();
+  const { person, boot, can } = useSession(); const { floor } = useFloor();
+  // owner 05-12-2026: after side DLC / separate + facing, the pieces often go straight from the laser to polish (growth side), then back to the lab
+  const [next, setNext] = useState<'lab' | 'polish'>('lab'); const [side, setSide] = useState<Side>('growth');
+  const [pside, setPside] = useState<Record<number, Side>>({}); const [to, setTo] = useState(''); const [other, setOther] = useState(false);
+  const workers = [...(boot?.people ?? [])].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
@@ -109,7 +115,18 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
     if (missing.length) return setErr(`Enter the height of piece ${missing.map((c) => c.cell_no).join(', ')}, or hold it.`);
     if (!(Number(total) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
     if (Number(total) > Number(inp.weight ?? Infinity)) return setErr(`Total weight cannot be more than issued (${inp.weight} ct).`);
+    if (next === 'polish' && !to) return setErr('Choose who takes the pieces to polish.');
     setSigning(true);
+  };
+  const going = base.filter((c) => !held[c.cell_no]);
+  const eff = (c: number) => pside[c] ?? side;
+  const sendPolish = async () => {
+    const list = going; const toName = boot?.people.find((x) => x.id === to)?.name ?? null;
+    const view = { batch_no: inp.batch_no ?? batch?.batch_no ?? null, to: toName, pieces: list.map((c) => ({ cell_no: c.cell_no, type: 'block', piece_id: null, no: null, code: null,
+      side: eff(c.cell_no), before: Number(h[String(c.cell_no)]) || null, after: null, held: false, reason: null })) };
+    await act('polish.issue', { job_id: uuid(), side, issued_to: to, notes: 'Straight from the laser', count: list.length, summary: sidesText(list.map((c) => eff(c.cell_no))), view,
+      batch_id: batch!.id, batch_no: view.batch_no, cells: [],
+      piece_sides: Object.fromEntries(list.filter((c) => eff(c.cell_no) !== side).map((c) => [String(c.cell_no), eff(c.cell_no)])) }, person!.id);
   };
   return (
     <div className="space-y-4">
@@ -124,11 +141,39 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
         {Number(total) > 0 && <p className={`mt-1 text-xs ${Number(total) > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), Number(total))}</p>}
       </section>
       <PhotoInput label="Photos (optional)" kind="laser" value={photos} onChange={setPhotos} />
+      {batch && can('polish.work') && <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="After the laser">
+        <h3 className="mb-2 font-semibold">After the laser</h3>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="After the laser">
+          {([['lab', 'Back to the lab', 'next cycle or polish later'], ['polish', 'Straight to polish', 'laser → polish → lab']] as const).map(([v, l, hint]) => (
+            <button key={v} type="button" aria-pressed={next === v} onClick={() => setNext(v)}
+              className={`min-h-16 rounded-xl border-2 px-3 py-2 text-left ${next === v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+              <span className="block font-semibold">{l}</span><span className={`block text-xs ${next === v ? 'text-slate-300' : 'text-slate-500'}`}>{hint}</span></button>))}
+        </div>
+        {next === 'polish' && <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="Polish side">{SIDES.map((x) => (
+            <button key={x.v} type="button" aria-pressed={side === x.v} onClick={() => { setSide(x.v); setPside({}); }}
+              className={`min-h-14 rounded-xl border-2 px-2 py-1.5 text-left ${side === x.v ? 'border-sky-600 bg-sky-50' : 'border-slate-200 bg-white'}`}>
+              <span className="block text-sm font-semibold">{x.label}</span><span className="block text-[11px] leading-tight text-slate-500">{x.hint}</span></button>))}</div>
+          <button type="button" onClick={() => setOther((o) => !o)} className="text-sm font-medium text-sky-700 underline" aria-expanded={other}>A piece needs a different side</button>
+          {other && <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Side per piece">{going.map((c) => (
+            <li key={c.cell_no} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"><span>Piece {c.cell_no}</span>
+              <span className="flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for piece ${c.cell_no}`}>{SIDES.map((x) => (
+                <button key={x.v} type="button" aria-pressed={eff(c.cell_no) === x.v} onClick={() => setPside((m) => { const n2 = { ...m }; if (x.v === side) delete n2[c.cell_no]; else n2[c.cell_no] = x.v; return n2; })}
+                  className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>
+                  {x.v === 'growth' ? 'Growth' : x.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span></li>))}</ul>}
+          <select className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to (polish)">
+            <option value="">Given to (polish)…</option>
+            {workers.map((o) => <option key={o.id} value={o.id}>{o.name}{o.role === 'polish' ? ' · polish' : ''}</option>)}
+          </select>
+          <p className="text-sm font-semibold" aria-live="polite">{going.length} pcs to polish · {sidesText(going.map((c) => eff(c.cell_no)))}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold stay in the lab` : ''}</p>
+        </div>}
+      </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {base.length - Object.keys(held).length} pcs{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{next === 'polish' ? `Receive & send ${going.length} pcs to polish` : `Receive ${going.length} pcs`}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: Number(total),
           rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no] } : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]) })) }, person!.id);
+        if (next === 'polish' && batch && going.length) await sendPolish();   // queued after the receive, so the server applies them in order
         done();
       }} />}
     </div>);
