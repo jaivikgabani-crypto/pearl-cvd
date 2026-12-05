@@ -106,6 +106,7 @@ try {
   check('details: weight is required', await page.getByRole('alert').filter({ hasText: 'weight' }).isVisible());
   await piece('1.05', '10.2', '9.8', 'WHITE', 'A');
   check('details: "✓ Piece 1 saved" and on to piece 2', await page.getByText('✓ Piece 1 saved').isVisible() && await page.getByText('Entering piece 2').isVisible());
+  await page.screenshot({ path: 'scripts/.shots/final-details.png', fullPage: true });
   await piece('0.95', '10.1', '9.7', 'WHITE', 'B'); await piece('0.90', '10.0', '9.6', 'BROWN', '');
   check('details: 3 of 3 done', await page.getByText('3 of 3 done').isVisible());
   await page.getByRole('button', { name: /Save final details · 3 pcs · PIN/ }).click(); await pin('4444');
