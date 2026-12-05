@@ -3,7 +3,8 @@ import { useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { TwoSignOff, usePinGate } from '@/components/SignOff';
-import { act } from '@/lib/floor';
+import HeightEntry from '@/components/floor/HeightEntry';
+import { act, useFloor } from '@/lib/floor';
 import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -28,13 +29,22 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
       </div>
       {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
-      {canRecv && job.operation === 'facing' && <Facing job={job} inputs={pending} done={done} />}
+      {canRecv && job.operation === 'facing' && !sel && pending.some((i) => i.piece_type === 'chocolate') && (
+        <section className="space-y-2" aria-label="Separated chocolates">
+          {pending.filter((i) => i.piece_type === 'chocolate').map((i) => (
+            <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left">
+              <span><b>{i.code}</b> {i.piece_no} came back <b>separated into pieces</b>
+                <span className="block text-xs text-slate-600">Each piece keeps its number · height per piece · {i.cells?.length ?? '?'} pcs · batch {i.batch_no ?? '—'}</span></span><span aria-hidden>→</span></button>))}
+          <p className="px-1 text-xs text-slate-500">Same chocolate back (faced, side DLC, not separated)? Enter it below.</p>
+        </section>)}
+      {canRecv && job.operation === 'facing' && sel?.piece_type === 'chocolate' && <Separate job={job} inp={sel} done={() => setInputId(null)} />}
+      {canRecv && job.operation === 'facing' && !sel && <Facing job={job} inputs={pending} done={done} />}
       {canRecv && job.operation === 'pkt' && !sel && (
         <ul className="space-y-2">{pending.map((i) => (
           <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
             <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → remove seed or cut' : i.has_seed === false ? 'Block → cut in 2 or slices' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
-      {sel && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
-      {sel && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
+      {sel && job.operation === 'pkt' && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
+      {sel && job.operation === 'pkt' && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
       {isSup && !sel && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
@@ -81,6 +91,47 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
       }} />}
     </div>
   );
+}
+
+/** A batch chocolate (not final) comes back separated (owner 03/05-12-2026): each piece keeps its seed / block number and goes on to polish
+ * and the next cycle. Height per piece, one at a time; a cracked / unsuited piece can be held. Total weight of all pieces together. */
+function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: () => void }) {
+  const { person } = useSession(); const { floor } = useFloor();
+  const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
+  const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
+  const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
+  const [h, setH] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
+  const [total, setTotal] = useState(''); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  if (!base.length) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s pieces, then receive.</p>;
+  const missing = base.filter((c) => !held[c.cell_no] && !(Number(h[String(c.cell_no)]) > 0));
+  const go = () => {
+    setErr(null);
+    if (missing.length) return setErr(`Enter the height of piece ${missing.map((c) => c.cell_no).join(', ')}, or hold it.`);
+    if (!(Number(total) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
+    if (Number(total) > Number(inp.weight ?? Infinity)) return setErr(`Total weight cannot be more than issued (${inp.weight} ct).`);
+    setSigning(true);
+  };
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no ?? batch?.batch_no ?? '—'} · issued {inp.weight} ct · {base.length} pcs</div>
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <HeightEntry cells={base} start={(n) => Number(prev[String(n)] ?? 0)} values={h} label="piece" what="Height after laser"
+          onChange={(n, v) => setH((s) => ({ ...s, [String(n)]: v }))}
+          held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
+      </section>
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <Num label="Total weight of all pieces" unit="ct" value={total} onChange={setTotal} />
+        {Number(total) > 0 && <p className={`mt-1 text-xs ${Number(total) > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), Number(total))}</p>}
+      </section>
+      <PhotoInput label="Photos (optional)" kind="laser" value={photos} onChange={setPhotos} />
+      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {base.length - Object.keys(held).length} pcs{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)' }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+        await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: Number(total),
+          rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no] } : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]) })) }, person!.id);
+        done();
+      }} />}
+    </div>);
 }
 
 type Row = Dim & { key: string; cell_no: number | null; kind: 'cell' | 'scrap'; scrap: boolean; photos: PhotoRef[] };

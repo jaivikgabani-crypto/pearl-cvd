@@ -1,0 +1,144 @@
+// After a cycle (owner 03/05-12-2026) on a phone: chocolate → laser (Separate) → receive as separate pieces (each keeps its number,
+// one held) → send to polish → receive heights after polish → batch is in the lab, ready, with the polished heights as start heights.
+// Uses a temporary batch (3 seeds) whose cycle 1 ended as a chocolate. Removes everything afterwards.
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
+import { createClient } from '@supabase/supabase-js';
+import { sql } from './db_apply.mjs';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+
+const env = Object.fromEntries(fs.readFileSync('.env.local', 'utf8').split('\n').filter(Boolean).map((l) => l.split(/=(.*)/s).slice(0, 2)));
+const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+const stamp = Date.now(); const email = `e2er-${stamp}@test.pearl.local`; const password = `T${stamp}x!`;
+const results = []; const check = (name, ok, extra = '') => { results.push(ok); console.log(ok ? 'PASS' : 'FAIL', name, extra); };
+const BATCH = 'TST03/P99002'; const CH = 'CH_99002';
+let page, userId, seqBefore, batchId; const t0 = new Date().toISOString();
+try {
+  seqBefore = await sql(`select kind, last_value from number_sequences where scope = '' and kind in ('laser_job')`);
+  const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
+  batchId = (await sql(`select gen_random_uuid() id`))[0].id;
+  await sql(`do $$ declare masma uuid := (select id from sites where code='MASMA'); m uuid; b uuid := '${batchId}'; c uuid := gen_random_uuid(); s uuid; ch uuid; k int; begin
+    insert into machines(code, site_id, capacity_kw, sort_order) values ('TST03', masma, 12, 999) returning id into m;
+    insert into devices(auth_user_id, site_id, label) values ('${userId}', masma, 'E2ER phone');
+    insert into people(name, role, home_site_id, pin_hash) values ('E2ER Lab', 'supervisor', masma, extensions.crypt('4444', extensions.gen_salt('bf', 6)));
+    insert into batches(id, batch_no, machine_id, site_id, seed_size, holder_size, loaded_at, status, total_pieces, total_weight) values (b, '${BATCH}', m, masma, 10, 80, now() - interval '60 hours', 'growing', 3, 3.6);
+    insert into cycles(id, batch_id, machine_id, site_id, cycle_no, input_type, start_at, start_entered_at, end_at, status, is_final, output_type)
+      values (c, b, m, masma, 1, 'batch', now() - interval '50 hours', now() - interval '50 hours', now() - interval '5 hours', 'completed', false, 'chocolate');
+    for k in 1..3 loop
+      insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values ('E2ER/SEED/' || k, '199999997' || k, masma, 1.2, 10, 9.5, 0.8, 'in_batch') returning id into s;
+      insert into batch_cells(batch_id, cell_no, row, col, piece_type, seed_id, start_weight, start_width, start_height) values (b, k, 4, 3 + k, 'seed', s, 1.2, 9.5, 0.8);
+      insert into cycle_cell_heights(cycle_id, cell_id, start_height, final_height) select c, id, 0.8, 2.0 + k / 10.0 from batch_cells where batch_id = b and cell_no = k;
+    end loop;
+    insert into chocolates(chocolate_no, barcode, site_id, batch_id, origin_cycle_id, weight, current_weight, length, width, height, status) values ('${CH}', '5999999972', masma, b, c, 3.0, 3.0, 30, 10, 2.3, 'available') returning id into ch;
+    update cycles set output_chocolate_id = ch, output_weight = 3.0 where id = c;
+  end $$;`);
+
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ ...devices['Pixel 7'] });
+  page = await ctx.newPage(); page.on('pageerror', (e) => console.log('pageerror', e.message));
+  const pin = async (d) => { const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last(); await box.waitFor(); await box.fill(d); await page.waitForTimeout(150); };
+  const card = async (title) => { const c = page.getByRole('alertdialog', { name: new RegExp(title) }); const ok = await c.waitFor({ timeout: 5000 }).then(() => true, () => false); if (ok) await c.click().catch(() => {}); return ok; };
+  const syncWait = async () => {
+    await page.waitForTimeout(300);
+    await page.waitForFunction(async () => {
+      const db = await new Promise((ok) => { const r = indexedDB.open('pearl-cvd'); r.onsuccess = () => ok(r.result); });
+      const n = await new Promise((ok) => { const g = db.transaction('outbox').objectStore('outbox').index('status').count('pending'); g.onsuccess = () => ok(g.result); });
+      db.close(); if (n) window.dispatchEvent(new Event('pearl-sync')); return n === 0;
+    }, null, { timeout: 60000, polling: 1000 });
+    const bad = await sql(`select kind, error from sync_inbox where device_id in (select id from devices where label = 'E2ER phone') and status <> 'applied'`);
+    if (bad.length) console.log('SYNC NOT APPLIED', JSON.stringify(bad));
+  };
+  const heights = async (what, vals) => {   // one piece at a time; 'hold:<reason>' holds that piece
+    for (const v of vals) {
+      if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
+      else { const box = page.getByLabel(new RegExp(`^${what} piece \\d+$`)); await box.fill(String(v)); await box.press('Enter'); }
+      await page.waitForTimeout(150);
+    }
+  };
+
+  await page.goto('http://localhost:3000/setup');
+  await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in device' }).click();
+  await page.getByRole('button', { name: /E2ER Lab/ }).click(); await pin('4444');
+  await page.waitForTimeout(2500);
+
+  // 1. the waiting batch: chocolate free in the lab → "send chocolate to laser"
+  await page.goto(`http://localhost:3000/batch?id=${batchId}`);
+  await page.getByText('After cycle 1').waitFor({ timeout: 15000 });
+  check('batch page: "After cycle 1" with "Send chocolate to laser"', await page.getByRole('link', { name: /Send chocolate to laser/ }).isVisible());
+
+  // 2. laser: issue the chocolate for Separate + Side DLC
+  await page.goto('http://localhost:3000/laser'); await page.getByRole('button', { name: 'Issue' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Facing' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
+  await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
+  await page.getByRole('textbox', { name: 'Search pieces' }).fill(CH); await page.getByRole('button', { name: new RegExp(CH) }).click();
+  await page.getByLabel('Issue to').selectOption({ label: 'E2ER Lab' });
+  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');
+  await card('Issued to laser'); await syncWait();
+  await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByText('After cycle 1').waitFor();
+  await page.getByText('At laser').first().waitFor({ timeout: 10000 }).catch(() => {});
+  check('batch shows "At laser" with the laser step not back yet', await page.getByText('At laser').first().isVisible() && await page.getByText(/Separate, Side DLC · not back yet/).isVisible());
+
+  // 3. receive: separated into pieces — piece 2 cracked (held), total 2.8 ct
+  await page.goto('http://localhost:3000/laser');
+  await page.getByRole('button').filter({ hasText: /^LJ\/\d{4} · Facing/ }).filter({ hasText: 'E2ER Lab' }).click();
+  await page.getByRole('button', { name: /came back separated into pieces/ }).click();
+  await heights('Height after laser', ['2.00', 'hold:crack', '2.05']);
+  check('laser receive: 3 of 3 done (one on hold)', await page.getByText('3 of 3 done').isVisible());
+  await page.getByLabel('Total weight of all pieces').fill('2.8');
+  await page.getByRole('button', { name: /Receive 2 pcs · 1 on hold/ }).click();
+  await page.getByRole('button', { name: /E2ER Lab \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444');
+  check('big card: "Received · separate pieces · 2 pieces keep their numbers"', await page.getByRole('alertdialog').getByText(/2 pieces keep their numbers/).isVisible().catch(() => false) || await card('separate pieces'));
+  await page.getByRole('alertdialog').click().catch(() => {}); await syncWait();
+  const r1 = (await sql(`select (select status from chocolates where chocolate_no = '${CH}') ch, (select output_type || ' ' || output_weight from cycles where batch_id = '${batchId}') out,
+    (select held_at_cycle || ' ' || hold_reason from batch_cells where batch_id = '${batchId}' and cell_no = 2) held`))[0];
+  check('server: chocolate used up, cycle output = pieces 2.8 ct, piece 2 held from cycle 2', r1.ch === 'consumed' && r1.out === 'pieces 2.800' && r1.held === '2 crack', JSON.stringify(r1));
+
+  // 4. batch: in lab · separated → send to polish (1 side)
+  await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByText('After cycle 1').waitFor();
+  check('batch shows "In lab · separated"', await page.getByText(/In lab · separated/).first().isVisible());
+  await page.getByRole('button', { name: 'Send to polish' }).click();
+  await page.getByRole('button', { name: /Send 2 pcs to polish · 1 side/ }).click(); await pin('4444');
+  check('big card: "Sent to polish"', await card('Sent to polish'));
+  await syncWait();
+  await page.getByText('At polish').first().waitFor({ timeout: 10000 });
+  check('batch shows "At polish"; Start on a machine is hidden', await page.getByText('At polish').first().isVisible() && !(await page.getByText('Start on a machine').isVisible()));
+
+  // 5. receive from polish: heights after
+  await page.getByRole('button', { name: 'Receive from polish' }).click();
+  await heights('Height after polish', ['1.95', '1.98']);
+  await page.getByRole('button', { name: /Receive from polish · sign/ }).click(); await pin('4444');
+  check('big card: "Received from polish · 2 heights saved"', await card('Received from polish'));
+  await syncWait();
+  await page.getByText(/In lab · polished · Cycle 2 next/).first().waitFor({ timeout: 10000 });
+  const r2 = (await sql(`select batch_now_heights('${batchId}') h, (select status from polish_jobs where batch_id = '${batchId}') st`))[0];
+  check('server: polish received; next start heights = after polish (1.95 / 1.98), held piece out', r2.st === 'received' && Number(r2.h['1']) === 1.95 && Number(r2.h['3']) === 1.98 && !r2.h['2'], JSON.stringify(r2));
+  check('batch page: "In lab · polished · Cycle 2 next" and steps ✓ laser ✓ polish', await page.getByText(/✓ Laser · Separate, Side DLC · pieces keep their numbers/).isVisible() && await page.getByText(/✓ Polish · 1 side/).isVisible());
+  await page.screenshot({ path: 'scripts/.shots/route-batch.png', fullPage: true });
+  await browser.close();
+} catch (e) { console.log('ERROR', e.message); results.push(false); if (page) await page.screenshot({ path: 'scripts/.shots/route-error.png', fullPage: true }).catch(() => {}); }
+finally {
+  try {
+    await sql(`do $$ declare ppl uuid[] := array(select id from people where name like 'E2ER %'); b uuid := '${batchId}'; begin
+      delete from audit_log where at >= '${t0}'::timestamptz and (device_id in (select id from devices where label='E2ER phone') or person_id = any(ppl));
+      delete from photos where entity_type in ('laser_job', 'polish_job') and entity_id in (select id from laser_jobs where issued_by = any(ppl) union select id from polish_jobs where batch_id = b);
+      delete from laser_jobs where issued_by = any(ppl);
+      delete from polish_jobs where batch_id = b;
+      delete from piece_events where batch_id = b or piece_id in (select id from seeds where seed_no like 'E2ER/%') or piece_id in (select id from chocolates where chocolate_no = '${CH}');
+      update cycles set output_chocolate_id = null where batch_id = b;
+      delete from chocolates where chocolate_no = '${CH}';
+      delete from cycle_cell_heights where cycle_id in (select id from cycles where batch_id = b);
+      delete from batch_cells where batch_id = b; delete from cycles where batch_id = b; delete from batches where id = b;
+      delete from seeds where seed_no like 'E2ER/%';
+      delete from machine_state_log where machine_id in (select id from machines where code = 'TST03');
+      delete from machine_state where machine_id in (select id from machines where code = 'TST03'); delete from machines where code = 'TST03';
+      delete from sync_inbox where device_id in (select id from devices where label = 'E2ER phone');
+      delete from person_sessions where person_id = any(ppl); delete from people where id = any(ppl); delete from devices where label = 'E2ER phone';
+    end $$;`);
+    await sql(`delete from audit_log where at >= '${t0}'::timestamptz and person_id is null and device_id is null and table_name in ('machines','seeds','chocolates','cycles','batches','batch_cells','laser_jobs','laser_job_inputs','laser_job_outputs','people','devices','photos','polish_jobs','polish_job_pieces','cycle_cell_heights')`);
+    for (const s of seqBefore ?? []) await sql(`update number_sequences set last_value = ${s.last_value} where kind = '${s.kind}' and scope = ''`);
+  } catch (e) { console.log('cleanup error', e.message); }
+  if (userId) await admin.auth.admin.deleteUser(userId);
+}
+const pass = results.filter(Boolean).length; console.log(`\n${pass} passed, ${results.length - pass} failed`); process.exit(results.every(Boolean) ? 0 : 1);

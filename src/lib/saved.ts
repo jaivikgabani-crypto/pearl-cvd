@@ -15,6 +15,7 @@ const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const pcs = (k: number) => `${k} piece${k === 1 ? '' : 's'}`;
 /** What to show after a floor action is queued. null = nothing (a hidden helper step). */
 export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
+  const rows = (Array.isArray(p.rows) ? p.rows : []) as { hold?: boolean }[]; const sides = Number(p.sides ?? 1);
   switch (kind) {
     case 'checklist.start': return null;
     case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
@@ -28,6 +29,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
     case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };
     case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
+    case 'polish.issue': return { level: 'big', title: 'Sent to polish', sub: `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };
+    case 'polish.receive': return { level: 'big', title: 'Received from polish', sub: `${rows.filter((r) => !r.hold).length} heights saved${rows.some((r) => r.hold) ? ' · some on hold' : ''}` };
+    case 'laser.receive_separate': return { level: 'big', title: 'Received · separate pieces', sub: `${pcs(rows.filter((r) => !r.hold).length)} keep their numbers · ${p.total_weight} ct` };
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
     default: return kind.startsWith('laser.receive') ? { level: 'big', title: 'Received from laser', sub: n(p.rows) ? pcs(n(p.rows)) : undefined } : { level: 'big', title: 'Saved' };
   }

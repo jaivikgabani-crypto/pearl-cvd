@@ -4,7 +4,7 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, depositionArea, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionArea, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
@@ -36,17 +36,20 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pick batch">
           <h2 className="mb-2 font-semibold">Which batch goes in {m.code}?</h2>
           <div className="space-y-2">{choices.map((b) => {
-            const atLaser = b.last_cycle?.chocolate?.status && b.last_cycle.chocolate.status !== 'available';
+            const where = batchWhere(b);
             return (
               <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
                 <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}`} />
                 <span className="min-w-0 flex-1"><span className="block font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>
                   <span className="block text-xs text-slate-500">Cycle {b.cycles_done + 1} · {b.total_pieces} pcs{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
-                    {atLaser ? ` · chocolate ${b.last_cycle!.chocolate!.status!.replace('_', ' ')}` : ''}</span></span>
+                    {b.cycles_done ? ` · ${where.text}` : ''}</span></span>
               </label>);
           })}</div>
         </section>)}
-      {batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
+      {batch && batchWhere(batch).blocked
+        ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batch.batch_no} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
+            <Link href={`/batch?id=${batch.id}`} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white font-semibold text-amber-900 ring-1 ring-amber-300">Open batch</Link></div>
+        : batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
     </div>);
 }
 
@@ -60,7 +63,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
-  const prev = m.batch?.last_cycle?.final_heights ?? {};
+  const prev = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? {};   // after polish / laser separation if done
   const [heights, setHeights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
     [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
@@ -149,7 +152,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         onClose={() => setPicking(null)} onPick={(type, p) => { setAdds((s) => [...s, { ...picking, type, p }]); setHeights((h) => ({ ...h, [addKey(picking)]: String(p[6] ?? '') })); setPicking(null); }} />}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
-          <span>Start heights per cell ({active.length + adds.length}) {regrow ? '· from last cycle' : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
+          <span>Start heights per cell ({active.length + adds.length}) {regrow ? (batch.route?.steps.some((x) => x.dept === 'polish' && x.back_at) ? '· after polish' : '· from last cycle') : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
         {showH && <div className="mt-2 grid grid-cols-3 gap-2">
           {active.map((c) => <Num key={c.cell_no} label={`Cell ${c.cell_no}`} unit="mm" value={heights[String(c.cell_no)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [String(c.cell_no)]: v }))} />)}
           {adds.map((a) => <Num key={addKey(a)} label={`New ${a.p[1]}`} unit="mm" value={heights[addKey(a)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [addKey(a)]: v }))} />)}

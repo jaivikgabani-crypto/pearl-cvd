@@ -1,0 +1,94 @@
+-- After a cycle (owner 03/05-12-2026): chocolate → laser SEPARATE (pieces keep their numbers, one held) → POLISH (height after)
+-- → next cycle starts from the polished pieces. Aborts at the end.
+do $$
+declare
+  masma uuid := (select id from sites where code = 'MASMA');
+  u uuid := gen_random_uuid(); dev uuid; op uuid; s_op uuid := gen_random_uuid();
+  m1 uuid := (select id from machines where code = 'PE05'); m2 uuid := (select id from machines where code = 'PE06');
+  tpl uuid := (select id from checklist_templates where name = 'Machine Cleaning' and active order by site_id nulls last limit 1);
+  run1 uuid := gen_random_uuid(); run2 uuid := gen_random_uuid();
+  s1 seeds; s2 seeds; s3 seeds; bat uuid := gen_random_uuid(); cyc uuid := gen_random_uuid(); cyc2 uuid := gen_random_uuid();
+  job uuid := gen_random_uuid(); inp uuid := gen_random_uuid(); pol uuid := gen_random_uuid(); choc uuid;
+  reason uuid := (select id from closure_reasons where active limit 1);
+  r jsonb; snap jsonb; bj jsonb; t0 timestamptz := now() - interval '60 hours';
+  passed int := 0; failed text[] := '{}';
+  photo jsonb := '[{"id":"00000000-0000-4000-8000-0000000000c1","path":"x"}]'::jsonb;
+begin
+  insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST route phone') returning id into dev;
+  insert into people(name, role, home_site_id) values ('TEST Route', 'supervisor', masma) returning id into op;
+  insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '100 hours', now() + interval '1 hour');
+  select * into s1 from seeds where status = 'available' and site_id = masma and width is not null order by seed_no limit 1;
+  select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
+  select * into s3 from seeds where status = 'available' and site_id = masma and width is not null and id not in (s1.id, s2.id) order by seed_no limit 1;
+  insert into checklist_runs(id, machine_id, site_id, template_id, started_at, status, completed_at) values
+    (run1, m1, masma, tpl, t0 - interval '3 hours', 'completed', t0 - interval '2 hours'), (run2, m2, masma, tpl, t0 - interval '3 hours', 'completed', t0 - interval '2 hours');
+  update machine_state set state = 'available', batch_id = null, cycle_id = null, checklist_run_id = run1 where machine_id = m1;
+  update machine_state set state = 'available', batch_id = null, cycle_id = null, checklist_run_id = run2 where machine_id = m2;
+  perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'batch.load', 'person_session_id', s_op, 'device_time', t0 - interval '1 hour',
+         'payload', jsonb_build_object('batch_id', bat, 'seed_size', 10, 'holder_size', 80,
+           'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 4, 'col', 4, 'piece_type', 'seed', 'piece_id', s1.id),
+                                      jsonb_build_object('cell_no', 2, 'row', 4, 'col', 5, 'piece_type', 'seed', 'piece_id', s2.id),
+                                      jsonb_build_object('cell_no', 3, 'row', 4, 'col', 6, 'piece_type', 'seed', 'piece_id', s3.id))))))->0;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', t0,
+         'payload', jsonb_build_object('cycle_id', cyc, 'machine_id', m1, 'batch_id', bat, 'start_at', t0, 'photos', photo))))->0;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '40 hours',
+         'payload', jsonb_build_object('cycle_id', cyc, 'end_at', t0 + interval '40 hours', 'reason_id', reason, 'photos', '[{"id":"00000000-0000-4000-8000-0000000000c2","path":"y"}]'::jsonb,
+           'free_machine', true, 'is_final', false, 'result', 'chocolate', 'chocolate', jsonb_build_object('weight', 3.0),
+           'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 2.10), jsonb_build_object('cell_no', 2, 'final', 2.20), jsonb_build_object('cell_no', 3, 'final', 2.30))))))->0;
+  choc := (select output_chocolate_id from cycles where id = cyc);
+
+  -- T1 chocolate to the laser: the batch shows "at laser"
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', t0 + interval '41 hours',
+         'payload', jsonb_build_object('job_id', job, 'operation', 'facing', 'person_id', op, 'processes', '["Separate","Side DLC"]'::jsonb,
+           'pieces', jsonb_build_array(jsonb_build_object('input_id', inp, 'piece_type', 'chocolate', 'piece_id', choc))))))->0;
+  reset role; bj := floor_batch_json(bat); set local role authenticated;
+  if r->>'status' = 'applied' and bj->'route'->>'at' = 'laser' then passed := passed + 1; else failed := failed || ('T1 ' || r::text || ' ' || coalesce(bj->>'route', '-')); end if;
+
+  -- T2 back from the laser as separate pieces (piece 3 cracked → held); no per-piece weights, total 2.8 ct
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_separate', 'person_session_id', s_op, 'device_time', t0 + interval '44 hours',
+         'payload', jsonb_build_object('job_id', job, 'input_id', inp, 'total_weight', 2.8,
+           'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'height', 2.00), jsonb_build_object('cell_no', 2, 'height', 2.05),
+                                     jsonb_build_object('cell_no', 3, 'hold', true, 'reason', 'crack'))))))->0;
+  reset role; bj := floor_batch_json(bat); set local role authenticated;
+  if r->>'status' = 'applied' and (select status from chocolates where id = choc) = 'consumed' and (select output_type from cycles where id = cyc) = 'pieces'
+     and (select output_weight from cycles where id = cyc) = 2.8 and (select held_at_cycle from batch_cells where batch_id = bat and cell_no = 3) = 2
+     and bj->'route'->>'at' = 'lab' and (bj->'now_heights'->>'2')::numeric = 2.05 and bj->'now_heights'->'3' is null
+     and (select loss_weight from laser_jobs where id = job) = 0.2 and (select status from seeds where id = s1.id) = 'in_batch'
+  then passed := passed + 1; else failed := failed || ('T2 ' || r::text || ' ' || bj::text); end if;
+
+  -- T3 the batch is still waiting (separated chocolate does not end the batch)
+  snap := floor_snapshot();
+  if exists (select 1 from jsonb_array_elements(snap->'batches') x where x->>'id' = bat::text) then passed := passed + 1; else failed := failed || 'T3 not waiting'::text; end if;
+
+  -- T4 to polish (1 side): route says polish, height before = laser height; the next cycle cannot start while at polish
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.issue', 'person_session_id', s_op, 'device_time', t0 + interval '45 hours',
+         'payload', jsonb_build_object('job_id', pol, 'batch_id', bat, 'sides', 1))))->0;
+  reset role; bj := floor_batch_json(bat); set local role authenticated;
+  if r->>'status' = 'applied' and bj->'route'->>'at' = 'polish' and (select count(*) from polish_job_pieces where job_id = pol) = 2
+     and (select height_before from polish_job_pieces where job_id = pol and cell_no = 1) = 2.00
+  then passed := passed + 1; else failed := failed || ('T4 ' || r::text); end if;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', t0 + interval '46 hours',
+         'payload', jsonb_build_object('cycle_id', gen_random_uuid(), 'machine_id', m2, 'batch_id', bat, 'start_at', t0 + interval '46 hours', 'photos', photo))))->0;
+  if r->>'status' <> 'applied' and r::text like '%BATCH_AT_POLISH%' then passed := passed + 1; else failed := failed || ('T5 ' || r::text); end if;
+
+  -- T6 back from polish: heights after; route back in lab; history has "polished"
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_op, 'device_time', t0 + interval '47 hours',
+         'payload', jsonb_build_object('job_id', pol, 'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'after', 1.95), jsonb_build_object('cell_no', 2, 'after', 1.98))))))->0;
+  reset role; bj := floor_batch_json(bat); set local role authenticated;
+  if r->>'status' = 'applied' and bj->'route'->>'at' = 'lab' and (bj->'now_heights'->>'1')::numeric = 1.95 and jsonb_array_length(bj->'route'->'steps') = 2
+     and exists (select 1 from piece_events where piece_id = s1.id and event_type = 'polished')
+  then passed := passed + 1; else failed := failed || ('T6 ' || r::text || ' ' || bj::text); end if;
+
+  -- T7 next cycle: same pieces (2, the held one stays out), start heights = after polish, weight entering = 2.8
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', t0 + interval '48 hours',
+         'payload', jsonb_build_object('cycle_id', cyc2, 'machine_id', m2, 'batch_id', bat, 'start_at', t0 + interval '48 hours', 'photos', photo))))->0;
+  if r->>'status' = 'applied' and (select input_type from cycles where id = cyc2) = 'batch'
+     and (select h.start_height from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 2) = 1.98
+     and not exists (select 1 from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 3)
+  then passed := passed + 1; else failed := failed || ('T7 ' || r::text || ' cells ' || (select count(*) from cycle_cell_heights where cycle_id = cyc2)); end if;
+
+  raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');
+end $$;

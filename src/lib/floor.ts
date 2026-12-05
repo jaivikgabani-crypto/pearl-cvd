@@ -13,12 +13,19 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
-  last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
+  last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;
     /** how the cycle came out (owner 04-12-2026): joined into one chocolate, or separate pieces (short cycle) */
     output?: 'chocolate' | 'pieces'; output_weight?: number | null };
   /** movable batches (owner 03-12-2026): machine it first started on (in its number), when made, and the machine still holding it after a cycle (old flow) */
-  machine?: string | null; loaded_at?: string; held_by?: string | null }
+  machine?: string | null; loaded_at?: string; held_by?: string | null;
+  /** after a cycle (owner 05-12-2026): where the batch is (laser / polish / lab) and what was done since the last cycle */
+  route?: Route | null;
+  /** latest height per piece (cell_no → mm): after polish, else after laser separation, else the last final height */
+  now_heights?: Record<string, number> | null }
+export interface RouteStep { dept: 'laser' | 'polish'; what: string; job_no?: string | null; out_at: string; back_at: string | null; mode?: string | null }
+export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[];
+  polish_job: null | { id: string; sides: number; issued_at: string; to: string | null; cells: { cell_no: number; piece_no: string | null; before: number | null }[] } }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
@@ -45,6 +52,29 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   for (const it of items) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
     const p = it.payload as Record<string, any>;
+    // after a cycle: laser separation and polish change a waiting batch (owner 05-12-2026)
+    if (it.kind === 'laser.receive_separate' || it.kind === 'polish.issue' || it.kind === 'polish.receive') {
+      const b = f.batches.find((x) => x.id === p.batch_id || (p.job_id && x.route?.polish_job?.id === p.job_id)); if (!b) continue;
+      const lc = b.last_cycle; const now = { ...(b.now_heights ?? lc?.final_heights ?? {}) } as Record<string, number>;
+      const route: Route = b.route ?? { after_cycle: lc?.cycle_no ?? b.cycles_done, at: 'lab', steps: [], polish_job: null };
+      const heldNow = new Set<number>();
+      if (it.kind === 'laser.receive_separate') {
+        for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.height; }
+        if (lc) { lc.output = 'pieces'; lc.output_weight = p.total_weight ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
+        route.at = 'lab'; route.steps = [...route.steps.filter((x) => !(x.dept === 'laser' && !x.back_at)), { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
+      } else if (it.kind === 'polish.issue') {
+        const pick = new Set<number>(p.cells ?? []);
+        route.at = 'polish'; route.steps = [...route.steps, { dept: 'polish', what: `${p.sides} side${p.sides > 1 ? 's' : ''}`, out_at: it.device_time, back_at: null }];
+        route.polish_job = { id: p.job_id, sides: p.sides, issued_at: it.device_time, to: null,
+          cells: b.cells.filter((c) => !pick.size || pick.has(c.cell_no)).map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no, before: now[String(c.cell_no)] ?? null })) };
+      } else {
+        for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.after; }
+        route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x));
+      }
+      b.cells = b.cells.filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = b.cells.length;
+      for (const n of heldNow) delete now[String(n)];
+      b.now_heights = now; b.route = route; continue;
+    }
     if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
       f.batches.unshift(newBatch(p, it.device_time)); (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id)); continue;
     }
@@ -73,7 +103,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         }
         f.batches = f.batches.filter((b) => b.id !== m.batch?.id);
         if (m.batch) { m.batch.held_by = null; if (!m.batch.machine) { m.batch.machine = m.code; if (m.batch.batch_no && !m.batch.batch_no.includes('/')) m.batch.batch_no = `${m.code}/${m.batch.batch_no}`; } }
-        const prevFinal = m.batch?.last_cycle?.final_heights ?? null;
+        const prevFinal = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? null;
         const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
         const sh: Record<string, number | null> = {};
@@ -183,6 +213,19 @@ export async function act(kind: string, payload: Record<string, unknown>, person
 }
 
 // ───── display helpers ─────
+/** Where a waiting batch is and what comes next (owner 05-12-2026). `blocked` = it cannot start a cycle yet. */
+export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' | 'blue' | 'green'; blocked?: string } {
+  if (!b.cycles_done) return { text: 'New', tone: 'violet' };
+  const r = b.route; const next = `Cycle ${b.cycles_done + 1}`;
+  if (r?.at === 'polish') return { text: 'At polish', tone: 'amber', blocked: 'The pieces are at polish. Receive them from polish first.' };
+  const choc = b.last_cycle?.output !== 'pieces' ? b.last_cycle?.chocolate : null;
+  if (r?.at === 'laser' || choc?.status === 'at_laser') return { text: 'At laser', tone: 'amber', blocked: 'The chocolate is at the laser. Receive it from the laser first.' };
+  if (choc?.status && choc.status !== 'available') return { text: `Chocolate ${choc.status.replace('_', ' ')}`, tone: 'amber', blocked: `The chocolate is ${choc.status.replace('_', ' ')}.` };
+  const done = (r?.steps ?? []).filter((x) => x.back_at);
+  const last = done[done.length - 1];
+  if (last) return { text: `In lab · ${last.dept === 'polish' ? 'polished' : last.mode === 'separate' ? 'separated' : 'lasered'} · ${next} next`, tone: 'green' };
+  return { text: `${next} next${b.last_cycle?.output === 'pieces' ? ' · pieces' : ''}`, tone: 'blue' };
+}
 export const STATE_LABEL: Record<MState, string> = { prep_needed: 'Prep needed', cleaning: 'Cleaning', available: 'Available', loaded: 'Loaded', operational: 'Running', down: 'Down' };
 export const STATE_COLOR: Record<MState, string> = {
   prep_needed: 'bg-amber-100 text-amber-900 border-amber-300', cleaning: 'bg-sky-100 text-sky-900 border-sky-300',

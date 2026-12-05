@@ -5,7 +5,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight, LayoutDots } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
 import { Button, Card, Empty, List, Page, Pill, Row, Section, Stat } from '@/components/ui';
-import { fmtHours, hoursSince, STATE_LABEL, useFloor } from '@/lib/floor';
+import { PolishReceive, PolishSend } from '@/components/floor/Polish';
+import { type Batch, batchWhere, fmtHours, hoursSince, STATE_LABEL, useFloor } from '@/lib/floor';
 import { photoUrl } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -27,6 +28,7 @@ function BatchInner() {
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [all, setAll] = useState(false);
   const [signed, setSigned] = useState(false); const [bad, setBad] = useState<Set<string>>(new Set());
+  const [view, setView] = useState<'polish-send' | 'polish-receive' | null>(null);
 
   useEffect(() => {
     if (!online || !id) return;
@@ -54,6 +56,10 @@ function BatchInner() {
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
 
   if (!floor && d === undefined) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (view && wait) return (
+    <Page title={view === 'polish-send' ? `Send ${wait.batch_no} to polish` : `Receive ${wait.batch_no} from polish`} action={<Button kind="ghost" onClick={() => setView(null)}>Close</Button>}>
+      {view === 'polish-send' ? <PolishSend batch={wait} done={() => setView(null)} /> : <PolishReceive batch={wait} done={() => setView(null)} />}
+    </Page>);
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
   const batchNo = d?.batch_no ?? bat?.batch_no ?? 'New batch';
   const run = m?.state === 'operational' && m.cycle;
@@ -62,7 +68,8 @@ function BatchInner() {
 
   return (
     <Page back title={batchNo} sub={m ? [m.code, STATE_LABEL[m.state]].join(' · ') : wait ? (wait.cycles_done ? `Waiting for cycle ${wait.cycles_done + 1}${wait.last_cycle?.machine ? ` · last on ${wait.last_cycle.machine}` : ''}` : 'New · waiting for a machine') : d?.status}>
-      {wait && can('floor.start_cycle') && (
+      {wait && wait.cycles_done > 0 && <AfterCycle b={wait} can={can} open={setView} />}
+      {wait && can('floor.start_cycle') && !batchWhere(wait).blocked && (
         <Section title="Start on a machine">
           {free.length ? <div className="flex flex-wrap gap-2">{free.map((x) => (
             <Button key={x.id} kind="secondary" href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>))}</div>
@@ -118,4 +125,27 @@ function BatchInner() {
     </Page>
   );
 }
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+/** After a cycle (owner 05-12-2026): where the batch is now, what was done since the cycle, and the next step. */
+function AfterCycle({ b, can, open }: { b: Batch; can: (c: string) => boolean; open: (v: 'polish-send' | 'polish-receive') => void }) {
+  const w = batchWhere(b); const r = b.route; const pieces = b.last_cycle?.output === 'pieces';
+  const chocFree = !pieces && b.last_cycle?.chocolate?.status === 'available';
+  return (
+    <Section title={`After cycle ${b.cycles_done}`}>
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between gap-2"><span className="text-sm text-slate-500">Now</span><Pill tone={w.tone}>{w.text}</Pill></div>
+        <ol className="space-y-1.5 text-sm">
+          <li className="flex justify-between gap-2"><span>✓ Cycle {b.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : 'chocolate'}</span><span className="text-slate-500">{when(b.last_cycle?.end_at ?? null)}</span></li>
+          {(r?.steps ?? []).map((x, k) => (
+            <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · pieces keep their numbers' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
+              <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
+        </ol>
+        {r?.at === 'polish' && can('polish.work') && <Button full onClick={() => open('polish-receive')}>Receive from polish</Button>}
+        {r?.at !== 'polish' && pieces && can('polish.work') && <Button full kind={r?.steps.some((x) => x.dept === 'polish' && x.back_at) ? 'secondary' : 'primary'} onClick={() => open('polish-send')}>Send to polish</Button>}
+        {chocFree && can('laser.issue') && <Button full kind="secondary" href="/laser">Send chocolate to laser (separate, side DLC…)</Button>}
+        {w.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: choose “Separated into pieces” so each piece keeps its number.</p>}
+      </Card>
+    </Section>);
+}
+
 export default function BatchPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchInner /></Suspense>; }

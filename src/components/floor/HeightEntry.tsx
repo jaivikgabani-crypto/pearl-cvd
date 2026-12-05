@@ -7,23 +7,28 @@ import { useEffect, useRef, useState } from 'react';
 type C = { cell_no: number; row: number; col: number };
 const f2 = (v: number) => v.toFixed(2);
 
-export default function HeightEntry({ cells, start, values, onChange, label = 'cell' }:
-  { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string }) {
+export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold }:
+  { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string;
+    /** what is measured, e.g. "Height after polish" */ what?: string;
+    /** pieces put on hold (defect / not suited): they need no height (laser / polish receive) */ held?: Record<number, string>; onHold?: (cellNo: number, reason: string | null) => void }) {
   const order = [...cells].sort((a, b) => a.cell_no - b.cell_no);
-  const firstEmpty = order.findIndex((c) => !values[String(c.cell_no)]);
+  const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
+  const firstEmpty = order.findIndex((c) => !isDone(c));
   const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty);
   const ref = useRef<HTMLInputElement>(null);
   // a small "saved" note after each move, so the operator sees the last value was taken and a new piece is up
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
   useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(null), 2500); return () => clearTimeout(t); }, [saved]);
   const cur = order[Math.min(i, order.length - 1)];
-  const done = order.filter((c) => values[String(c.cell_no)]).length;
+  const done = order.filter(isDone).length;
+  const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState('');
   const allDone = done === order.length;
   useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); }, [i]);
   if (!cur) return null;
   const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
   const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
-  const next = () => { if (v !== '' && Number(v) > 0) setSaved({ n: cur.cell_no, v, k: Date.now() }); const n = order.findIndex((c, k) => k > i && !values[String(c.cell_no)]); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
+  const curHeld = held?.[cur.cell_no];
+  const next = () => { if (v !== '' && Number(v) > 0) setSaved({ n: cur.cell_no, v, k: Date.now() }); setAskHold(false); const n = order.findIndex((c, k) => k > i && !isDone(c)); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
 
   // holder map: rows × cols of the layout
   const rows = order.map((c) => c.row), cols = order.map((c) => c.col);
@@ -34,7 +39,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   return (
     <div className="space-y-3" aria-label="Final heights" data-no-ack>
       <div className="flex items-baseline justify-between text-sm font-medium">
-        <span>Final height per {label}</span>
+        <span>{what} per {label}</span>
         <span className={allDone ? 'font-semibold text-emerald-700' : 'text-slate-600'}>{done} of {order.length} done</span>
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${(done / order.length) * 100}%` }} /></div>
@@ -46,7 +51,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
         </div>
         <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
-          <input ref={ref} data-own-enter inputMode="decimal" enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`Final height ${label} ${cur.cell_no}`}
+          <input ref={ref} data-own-enter inputMode="decimal" enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
             value={v} onChange={(e) => onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
@@ -62,6 +67,14 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-40">← Back</button>
           <button type="button" onClick={next} className="h-12 rounded-xl bg-slate-900 font-semibold text-white">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button>
         </div>
+        {onHold && (curHeld
+          ? <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-200 px-3 py-2 text-sm"><span>On hold · {curHeld}</span>
+              <button type="button" onClick={() => onHold(cur.cell_no, null)} className="font-semibold underline">Take off hold</button></div>
+          : askHold
+            ? <div className="mt-2 flex gap-2"><input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? (crack, height…)" aria-label="Hold reason"
+                className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />
+                <button type="button" onClick={() => { onHold(cur.cell_no, reason.trim() || 'Not suited'); setReason(''); next(); }} className="h-11 rounded-xl bg-amber-600 px-3 font-semibold text-white">Hold</button></div>
+            : <button type="button" onClick={() => setAskHold(true)} className="mt-2 text-sm font-medium text-amber-700 underline">Hold this {label} (defect / not suited)</button>)}
       </div>
 
       {/* holder map: green = entered, blue ring = now, tap to jump */}
@@ -69,12 +82,12 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
         {Array.from({ length: nr * nc }, (_, k) => {
           const c = order.find((x) => x.row === r0 + Math.floor(k / nc) && x.col === c0 + (k % nc));
           if (!c) return <div key={k} />;
-          const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const low = lower.includes(c);
+          const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c);
           return (
             <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${val ? (low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
-              <span>{c.cell_no}</span>{val && <span className="text-[9px] font-normal">{val}</span>}
+                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val ? (low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
+              <span>{c.cell_no}</span>{h ? <span className="text-[9px] font-normal">hold</span> : val && <span className="text-[9px] font-normal">{val}</span>}
             </button>);
         })}
       </div>

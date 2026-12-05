@@ -7,16 +7,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import GrowingBatches, { LayoutDots } from '@/components/floor/GrowingBatches';
 import LoadBatch from '@/components/floor/LoadBatch';
 import { Button, Empty, List, Page, Pill, Row, Section } from '@/components/ui';
-import { type Batch, useFloor } from '@/lib/floor';
+import { type Batch, batchWhere, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
-
-function note(b: Batch): { text: string; tone: 'violet' | 'amber' | 'blue' } {
-  const st = b.last_cycle?.chocolate?.status;
-  if (!b.cycles_done) return { text: 'New', tone: 'violet' };
-  if (st && st !== 'available') return { text: `Chocolate ${st.replace('_', ' ')}`, tone: 'amber' };
-  if (b.last_cycle?.output === 'pieces') return { text: `Cycle ${b.cycles_done + 1} · pieces`, tone: 'blue' };
-  return { text: `Cycle ${b.cycles_done + 1} next`, tone: 'blue' };
-}
 
 function BatchesInner() {
   const { floor, pieces, cached } = useFloor(); const { can } = useSession();
@@ -42,7 +34,7 @@ function BatchesInner() {
   const fresh = waiting.filter((b) => !b.cycles_done), between = waiting.filter((b) => b.cycles_done);
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   const row = (b: Batch) => {
-    const n = note(b);
+    const n = batchWhere(b);
     return <Row key={b.id} href={`/batch?id=${b.id}`} ariaLabel={`Batch ${b.batch_no ?? 'new'}`}
       lead={<div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-slate-100"><LayoutDots cells={b.cells ?? []} /></div>}
       title={b.batch_no ?? 'New batch (number on sync)'}
