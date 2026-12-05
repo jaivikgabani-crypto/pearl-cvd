@@ -1,5 +1,6 @@
 'use client';
 // Utilities readings on the phone: last server snapshot (cached offline) + not-yet-synced readings applied on top.
+import { sharedRefresh } from './shared';
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
 import { pendingItems, subscribe } from './outbox';
@@ -25,12 +26,12 @@ export function projectUtility(base: Utility, items: OutboxItem[]): Utility {
   return u;
 }
 
-export async function refreshUtility() {
+export const refreshUtility = sharedRefresh(async () => {
   if (!navigator.onLine) return false;
   const { data, error } = await supabase().rpc('utility_snapshot');
   if (!error && data) { await kvSet('utility', data); listeners.forEach((f) => f()); }
   return !error;
-}
+});
 const listeners = new Set<() => void>();
 
 export function useUtility() {

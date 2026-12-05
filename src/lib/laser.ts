@@ -1,5 +1,6 @@
 'use client';
 // Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
+import { sharedRefresh } from './shared';
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
@@ -45,13 +46,13 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
   return l;
 }
 
-export async function refreshLaser() {
+export const refreshLaser = sharedRefresh(async () => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('laser_snapshot');
   if (!error && data) { await kvSet('laser', data); await kvSet('laser_asked', asked); listeners.forEach((f) => f()); }
   return !error;
-}
+});
 const listeners = new Set<() => void>();
 
 export function useLaser() {

@@ -1,4 +1,5 @@
 'use client';
+import { sharedRefresh } from './shared';
 import { ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
@@ -133,7 +134,7 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])) };
 }
 
-export async function refreshFloor(): Promise<boolean> {
+export const refreshFloor = sharedRefresh(async (): Promise<boolean> => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;   // entries the server accepted after this may be missing from the snapshot
   const [{ data: snap, error: e1 }, { data: pcs, error: e2 }] = await Promise.all([supabase().rpc('floor_snapshot'), supabase().rpc('floor_pieces')]);
@@ -141,7 +142,7 @@ export async function refreshFloor(): Promise<boolean> {
   if (!e2 && pcs) await kvSet('pieces', pcs);
   notifyFloor();
   return !e1;
-}
+});
 
 const listeners = new Set<() => void>();
 const notifyFloor = () => listeners.forEach((f) => f());
@@ -164,7 +165,7 @@ export function useFloor() {
     const un1 = subscribe(() => {
       void recompute();
       clearTimeout(t2);
-      t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 1500);
+      t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 1500);   // a sent save already forces a fresh copy (session sync)
     });
     listeners.add(recompute);
     const t = setInterval(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
