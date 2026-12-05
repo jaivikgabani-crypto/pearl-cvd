@@ -6,8 +6,8 @@ import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
 
-export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel }:
-  { title: string; allowOther?: boolean; signer?: string | null; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel, fullTitle }:
+  { title: string; allowOther?: boolean; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person } = useSession();
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
   const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
@@ -26,21 +26,45 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
         </div>
       </div>
     </div>);
-  return <PinPad title={`${title} · ${who.name}`} onCancel={onCancel} onSubmit={async (pin) => {
+  return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     await onSigned(who); return null;
   }} />;
 }
 
-/** Two signatures in a row, like the register book: e.g. the laser person returns (signs first), then the lab person receives (signs second).
- *  Leave `first` out to have only the second signature (e.g. an outside party has no PIN). */
+/** Hand-over between two people with ONE PIN (owner 05-12-2026): the other person (who takes / returns the pieces) is chosen by name,
+ *  only the signed-in person enters their PIN. `first.signer` already known (e.g. the operator chosen on the form) → no extra step.
+ *  Leave `first` out when there is no other person (an outside party). */
 export function TwoSignOff({ first, second, onSigned, onCancel }: {
-  first?: { title: string; signer?: string | null }; second: { title: string; signer?: string | null; allowOther?: boolean };
+  first?: { title: string; signer?: string | null; suggest?: string | null }; second: { title: string; signer?: string | null; allowOther?: boolean };
   onSigned: (first: BootPerson | null, second: BootPerson) => void | Promise<void>; onCancel: () => void }) {
-  const [a, setA] = useState<BootPerson | null | undefined>(first ? undefined : null);
-  if (a === undefined) return <SignOff title={first!.title} signer={first!.signer} allowOther={!first!.signer} onCancel={onCancel} onSigned={(p) => setA(p)} />;
-  return <SignOff key="second" title={second.title} signer={second.signer} allowOther={second.allowOther} onCancel={onCancel} onSigned={(p) => onSigned(a, p)} />;
+  const { boot, person } = useSession();
+  const known = first?.signer ? boot?.people.find((p) => p.id === first.signer) ?? ({ id: first.signer, name: '' } as BootPerson) : null;
+  const [a, setA] = useState<BootPerson | null | undefined>(!first ? null : known ?? undefined);
+  if (a === undefined && boot) {
+    const sug = (first?.suggest ?? '').trim().toLowerCase();
+    const list = [...boot.people].sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
+    return (
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
+        <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl">
+          <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold">{first!.title}</h2>
+            <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
+          <p className="mb-3 text-sm text-slate-500">Tap the name. Only you enter your PIN next.</p>
+          <div className="grid grid-cols-2 gap-2">
+            {list.map((p) => (
+              <button key={p.id} onClick={() => setA(p)} className={`min-h-14 rounded-xl border p-2 text-left ${p.name.toLowerCase() === sug ? 'border-sky-500 bg-sky-50' : 'border-slate-200'}`}>
+                <span className="block font-semibold">{p.name}{p.id === person?.personId ? ' (me)' : ''}</span><span className="text-xs text-slate-500">{p.role}</span>
+              </button>))}
+          </div>
+        </div>
+      </div>);
+  }
+  // one line that reads like the register: "Taken by Ramesh · handed over by Priya"
+  const bare = (t: string) => t.replace(/\s*\(.*\)$/, '');
+  const me = boot?.people.find((p) => p.id === (second.signer ?? person?.personId));
+  const full = a?.name && me && !second.allowOther ? `${bare(first!.title)} ${a.name} · ${bare(second.title).toLowerCase()} ${me.name}` : null;
+  return <SignOff key="second" title={full ?? second.title} fullTitle={!!full} signer={second.signer} allowOther={second.allowOther} onCancel={onCancel} onSigned={(p) => onSigned(a ?? null, p)} />;
 }
 
 /** Every save is confirmed with the signed-in person's PIN (owner 02-12-2026): gate('Save reading', async () => { …save… }); render {pinEl}. */

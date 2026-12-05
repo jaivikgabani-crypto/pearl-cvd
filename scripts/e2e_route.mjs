@@ -79,7 +79,7 @@ try {
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2ER Lab' });
-  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');
+  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await page.getByText(/Taken by .* · handed over by /).waitFor(); await page.screenshot({ path: 'scripts/.shots/route-one-pin.png' }); await pin('4444');   // one PIN
   await card('Issued to laser'); await syncWait();
   await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByText('After cycle 1').waitFor();
   await page.getByText('At laser').first().waitFor({ timeout: 10000 }).catch(() => {});
@@ -91,9 +91,12 @@ try {
   await page.getByRole('button', { name: /came back separated into pieces/ }).click();
   await heights('Height after laser', ['2.00', 'hold:crack', '2.05']);
   check('laser receive: 3 of 3 done (one on hold)', await page.getByText('3 of 3 done').isVisible());
-  await page.getByLabel('Total weight of all pieces').fill('2.8');
-  await page.getByRole('button', { name: /Receive 2 pcs · 1 on hold/ }).click();
-  await page.getByRole('button', { name: /E2ER Lab \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444');
+  await page.screenshot({ path: 'scripts/.shots/route-height-saved.png' });
+  check('heights: "Piece 3 saved · 2.05 mm" note stays after Next', await page.getByRole('status').filter({ hasText: 'Piece 3 saved · 2.05 mm' }).isVisible());
+  await page.getByLabel('Total weight of all pieces').fill('2.8'); await page.getByLabel('Total weight of all pieces').blur(); await page.waitForTimeout(300);
+  check('ordinary field: no tick badge after typing', (await page.locator('.field-tick').count()) === 0);
+  await page.getByRole('button', { name: /Receive 2 pcs · 1 on hold/ }).click(); await page.getByText('Tap the name. Only you enter your PIN next.').waitFor(); await page.screenshot({ path: 'scripts/.shots/route-returned-by.png' });
+  await page.getByRole('button', { name: /E2ER Lab \(me\)/ }).click(); await page.getByText(/Returned by .* · received by /).waitFor(); await pin('4444');   // returned by: a name, one PIN
   const nbCard = page.getByRole('alertdialog', { name: /3 new block numbers/ }).waitFor({ timeout: 45000 }).then(async () => { await page.screenshot({ path: 'scripts/.shots/route-new-blocks-card.png' }).catch(() => {}); return [true, await page.getByRole('alertdialog').innerText().catch(() => '')]; }, () => [false, '']);
   check('big card: "Received · separate pieces · seeds become new blocks"', await page.getByRole('alertdialog').getByText(/seeds become new blocks/).isVisible().catch(() => false) || await card('separate pieces'));
   await page.getByRole('alertdialog').click().catch(() => {}); await syncWait();

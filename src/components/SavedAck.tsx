@@ -2,20 +2,9 @@
 // Shows the save confirmations (see lib/saved.ts):
 //  · big: a full-screen card with a drawn tick, title and what was saved; closes by itself or on tap
 //  · small: a toast above the bottom bar
-//  · field tick: when a typed box is left with a new value, a small green ✓ appears at its right edge
+//  No tick on single fields (owner 05-12-2026): forms with many boxes are confirmed once, on save. One-at-a-time entry shows StepSaved.
 import { useEffect, useState } from 'react';
 import { ACK_KEY, type Ack } from '@/lib/saved';
-
-const SKIP = new Set(['checkbox', 'radio', 'file', 'range', 'search', 'button', 'submit', 'hidden', 'color']);
-
-function tickField(el: HTMLElement) {
-  const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
-  el.classList.remove('field-ok'); void el.offsetWidth; el.classList.add('field-ok');
-  const t = document.createElement('span'); t.className = 'field-tick'; t.textContent = '✓'; t.setAttribute('aria-hidden', 'true');
-  const box = el.closest('span,div') as HTMLElement | null; const rr = box && box.getBoundingClientRect().width - r.width < 120 ? box.getBoundingClientRect() : r;
-  t.style.left = `${rr.right - 14 + window.scrollX}px`; t.style.top = `${rr.top - 9 + window.scrollY}px`;   // a badge on the top-right corner of the box
-  document.body.appendChild(t); setTimeout(() => { t.remove(); el.classList.remove('field-ok'); }, 1400);
-}
 
 export default function SavedAck() {
   const [big, setBig] = useState<(Ack & { k: number; online: boolean }) | null>(null);
@@ -28,20 +17,12 @@ export default function SavedAck() {
       if (a.level === 'big') { setSmall(null); setBig({ ...a, k: Date.now(), online: navigator.onLine }); }
       else setSmall({ ...a, k: Date.now() });
     };
-    const onChange = (e: Event) => {
-      const t = e.target as HTMLElement;
-      if (!(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement)) return;
-      if (t.closest('[data-no-ack]') || (t instanceof HTMLInputElement && SKIP.has(t.type))) return;
-      const hint = `${t.getAttribute('placeholder') ?? ''} ${t.getAttribute('aria-label') ?? ''}`.toLowerCase();
-      if (hint.includes('search') || hint.includes('find') || !t.value) return;
-      tickField(t);
-    };
     try {   // a card saved just before a page reload (offline navigation)
       const kept = JSON.parse(sessionStorage.getItem(ACK_KEY) ?? 'null') as (Ack & { at: number }) | null;
       if (kept && Date.now() - kept.at < 4000) setBig({ ...kept, k: kept.at, online: navigator.onLine }); else sessionStorage.removeItem(ACK_KEY);
     } catch { /* storage blocked */ }
-    window.addEventListener('pearl-saved', onSaved); document.addEventListener('change', onChange, true);
-    return () => { window.removeEventListener('pearl-saved', onSaved); document.removeEventListener('change', onChange, true); };
+    window.addEventListener('pearl-saved', onSaved);
+    return () => { window.removeEventListener('pearl-saved', onSaved); };
   }, []);
   const close = () => { setBig(null); try { sessionStorage.removeItem(ACK_KEY); } catch { /* storage blocked */ } };
   useEffect(() => { if (!big) return; const t = setTimeout(close, Math.max(1200, 2600 - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);

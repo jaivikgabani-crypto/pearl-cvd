@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Card, Empty, List, Page, Pill, Row, Section } from '@/components/ui';
+import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -139,7 +140,8 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
         <button key={x.cell_no} type="button" onClick={() => { setMsg(null); setAt(x.cell_no); }} aria-current={x.cell_no === p.cell_no}
           aria-label={`Piece ${x.cell_no}${ok.has(x.cell_no) ? ' done' : ''}`}
           className={`h-10 min-w-10 rounded-lg px-2 text-sm font-semibold ${x.cell_no === p.cell_no ? 'ring-2 ring-slate-900' : ''} ${ok.has(x.cell_no) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}`}>{x.cell_no}</button>))}</div>
-      <p className="text-sm text-slate-600" role="status">{ok.size} of {pieces.length} done{last != null && last !== p.cell_no ? ` · ✓ Piece ${last} saved` : ''}</p>
+      <div className="flex min-h-8 flex-wrap items-center gap-2"><p className="text-sm text-slate-600">{ok.size} of {pieces.length} done</p>
+        {last != null && last !== p.cell_no && <StepSaved k={last} text={`Piece ${last} saved`} />}</div>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500">{p.code ? `${p.code} · ` : ''}{p.piece_no}{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
         <div className="grid grid-cols-2 gap-3">

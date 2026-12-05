@@ -74,7 +74,7 @@ try {
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
   await page.getByLabel('Issue to').selectOption({ label: 'E2EF Lab' });
-  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await pin('4444'); await page.getByText(/Handed over by \(lab\)/).waitFor(); await pin('4444');
+  await page.getByRole('button', { name: /Issue 1 pcs/ }).click(); await page.getByText(/Taken by .* · handed over by /).waitFor(); await pin('4444');   // one PIN
   await card('Issued to laser'); await syncWait();
 
   // 3. receive: separated into 3 pieces with their heights, total 2.9 ct
@@ -84,7 +84,7 @@ try {
   await heights('Height after laser', ['6.10', '6.20', '6.30']);
   await page.getByLabel('Total weight of all pieces').fill('2.9');
   await page.getByRole('button', { name: /Receive 3 pcs/ }).click();
-  await page.getByRole('button', { name: /E2EF Lab \(me\)/ }).click(); await pin('4444'); await page.getByText(/Received by \(lab\)/).waitFor(); await pin('4444');
+  await page.getByRole('button', { name: /E2EF Lab \(me\)/ }).click(); await page.getByText(/Returned by .* · received by /).waitFor(); await pin('4444');   // returned by: a name, one PIN
   await page.getByRole('alertdialog').click({ timeout: 5000 }).catch(() => {}); await syncWait();
   const r1 = (await sql(`select string_agg(status || ' ' || height, ',' order by bc.cell_no) s from batch_cells bc join blocks b on b.id = bc.block_id where bc.batch_id = '${batchId}'`))[0];
   check('server: the 3 pieces are finished with their laser heights', r1.s === 'finished 6.10,finished 6.20,finished 6.30', JSON.stringify(r1));
@@ -107,7 +107,7 @@ try {
   await page.getByRole('button', { name: /^Save piece 1 · next$/ }).click();
   check('details: weight is required', await page.getByRole('alert').filter({ hasText: 'weight' }).isVisible());
   await piece('1.05', '10.2', '9.8', 'WHITE', 'A');
-  check('details: "✓ Piece 1 saved" and on to piece 2', await page.getByText('✓ Piece 1 saved').isVisible() && await page.getByText('Entering piece 2').isVisible());
+  check('details: "Piece 1 saved" note and on to piece 2', await page.getByRole('status').filter({ hasText: 'Piece 1 saved' }).isVisible() && await page.getByText('Entering piece 2').isVisible());
   await page.screenshot({ path: 'scripts/.shots/final-details.png', fullPage: true });
   await piece('0.95', '10.1', '9.7', 'WHITE', 'B'); await piece('0.90', '10.0', '9.6', 'BROWN', '');
   check('details: 3 of 3 done', await page.getByText('3 of 3 done').isVisible());

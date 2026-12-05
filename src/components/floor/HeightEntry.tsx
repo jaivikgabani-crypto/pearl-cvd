@@ -3,6 +3,7 @@
 // A big box for the current cell (its start height and the growth shown live), Next / Enter moves on,
 // and a small holder map shows which cells are done; tap any cell on the map to jump to it.
 import { useEffect, useRef, useState } from 'react';
+import StepSaved from '@/components/StepSaved';
 
 type C = { cell_no: number; row: number; col: number };
 const f2 = (v: number) => v.toFixed(2);
@@ -16,9 +17,8 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const firstEmpty = order.findIndex((c) => !isDone(c));
   const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty);
   const ref = useRef<HTMLInputElement>(null);
-  // a small "saved" note after each move, so the operator sees the last value was taken and a new piece is up
+  // the "taken" note after each Next: stays until the next value is saved, so the operator sees it was taken and a new piece is up
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
-  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(null), 2500); return () => clearTimeout(t); }, [saved]);
   const cur = order[Math.min(i, order.length - 1)];
   const done = order.filter(isDone).length;
   const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState('');
@@ -28,7 +28,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
   const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
   const curHeld = held?.[cur.cell_no];
-  const next = () => { if (v !== '' && Number(v) > 0) setSaved({ n: cur.cell_no, v, k: Date.now() }); setAskHold(false); const n = order.findIndex((c, k) => k > i && !isDone(c)); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
+  const next = () => { if (v !== '' && Number(v) > 0) { setSaved({ n: cur.cell_no, v, k: Date.now() }); try { navigator.vibrate?.(15); } catch { /* not supported */ } } setAskHold(false); const n = order.findIndex((c, k) => k > i && !isDone(c)); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
 
   // holder map: rows × cols of the layout
   const rows = order.map((c) => c.row), cols = order.map((c) => c.col);
@@ -44,6 +44,8 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
       </div>
       <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-600 transition-all" style={{ width: `${(done / order.length) * 100}%` }} /></div>
 
+      <div className="flex h-8 items-center">{saved && <StepSaved k={saved.k} text={`${label === 'piece' ? 'Piece' : 'Cell'} ${saved.n} saved · ${saved.v} mm`} />}</div>
+
       {/* the one box to type in */}
       <div key={cur.cell_no} className="animate-[slidein_.25s_ease-out] rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
         <div className="flex items-baseline justify-between">
@@ -57,11 +59,8 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
           <span className="pr-4 text-lg text-slate-500">mm</span>
         </div>
-        <div className="mt-2 flex h-7 items-center" role="status" aria-live="polite">
-          {growth != null
-            ? <span className={`text-sm tabular-nums ${growth < 0 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{growth < 0 ? `Lower than start by ${f2(-growth)} mm — please check` : `Grew +${f2(growth)} mm`}</span>
-            : saved && saved.n !== cur.cell_no && <span key={saved.k} className="inline-flex animate-[slidein_.25s_ease-out] items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-sm font-semibold text-emerald-800">
-              ✓ {label === 'piece' ? 'Piece' : 'Cell'} {saved.n} saved · {saved.v} mm</span>}
+        <div className="mt-2 flex h-7 items-center">
+          {growth != null && <span className={`text-sm tabular-nums ${growth < 0 ? 'font-semibold text-amber-700' : 'text-slate-600'}`}>{growth < 0 ? `Lower than start by ${f2(-growth)} mm — please check` : `Grew +${f2(growth)} mm`}</span>}
         </div>
         <div className="mt-2 grid grid-cols-[1fr_2fr] gap-2">
           <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-40">← Back</button>
