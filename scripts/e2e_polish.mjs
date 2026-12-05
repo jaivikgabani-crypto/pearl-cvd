@@ -99,7 +99,7 @@ try {
   await page.getByRole('button', { name: /Send 1 pcs to polish · PIN/ }).click(); await page.getByText(/Taken by E2EP Lab/).waitFor(); await pin('4444');
   await card('Sent to polish'); await syncWait();
   await page.goto('http://localhost:3000/polish');
-  const row2 = page.getByRole('region', { name: 'At polish' }).getByRole('button').filter({ hasText: '· stock · 1 pc' });
+  const row2 = page.getByRole('region', { name: 'At polish' }).getByRole('button').filter({ hasText: '· stock · 1 pc' }).filter({ hasText: 'E2EP Lab' });
   await row2.waitFor({ timeout: 15000 }); await row2.click();
   await page.getByRole('button', { name: /Cancel this job/ }).click();
   check('cancel: needs a reason', await page.getByRole('button', { name: 'Cancel job · PIN' }).isDisabled());
