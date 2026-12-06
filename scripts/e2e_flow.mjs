@@ -34,7 +34,7 @@ try {
   await page.goto('http://localhost:3000/batches'); await page.getByRole('heading', { name: 'Batches', exact: true }).waitFor();
   const nav = page.getByRole('navigation', { name: 'Stages' }); await nav.waitFor();
   const chips = await nav.getByRole('button').allTextContents();
-  check('stage chips only for stages with batches, each with its count', chips.length >= 1 && chips.length <= 9 && chips.every((c) => /[1-9]\d*$/.test(c)), chips.join(' | '));
+  check('stage chips only for stages with batches, each with its count', chips.length >= 2 && chips.length <= 10 && /^All/.test(chips[0]) && chips.every((c) => /[1-9]\d*$/.test(c)), chips.join(' | '));
   const db = (await sql(`select count(*)::int n from machine_state ms join machines m on m.id = ms.machine_id join sites s on s.id = m.site_id where s.code = 'MASMA' and ms.state = 'operational' and ms.cycle_id is not null`))[0].n;
   const growN = Number((chips.find((c) => c.startsWith('Growing')) ?? '').replace(/\D/g, ''));
   check('Growing count = running cycles in the database', growN === db, `${growN} vs ${db}`);
@@ -56,8 +56,19 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400);
   // 2. chip tap scrolls to its stage; search filters
   const firstFull = STAGE_ORDER.find((k) => chips.some((c) => c.startsWith(k) && !/ 0$/.test(c) && !c.endsWith('0')));
-  if (firstFull) { await nav.getByRole('button', { name: new RegExp(`^${firstFull}`) }).click(); await page.waitForTimeout(800);
-    check(`tap "${firstFull}" shows that stage`, await page.getByRole('region', { name: firstFull }).isVisible()); }
+  if (firstFull) {
+    await page.mouse.wheel(0, 1500); await page.waitForTimeout(700);
+    const nb = await nav.boundingBox();
+    check('stage buttons stay at the top while scrolling (under the hidden top bar)', nb && nb.y >= -1 && nb.y < 10, JSON.stringify(nb && Math.round(nb.y)));
+    await nav.getByRole('button', { name: new RegExp(`^${firstFull}`) }).click(); await page.waitForTimeout(1200);
+    const regs = await page.locator('main section[aria-label]').evaluateAll((els) => els.filter((e) => e.offsetParent !== null).map((e) => e.getAttribute('aria-label')));
+    const top = (await page.getByRole('region', { name: firstFull }).boundingBox())?.y ?? 9999; const nb2 = await nav.boundingBox();
+    check(`tap "${firstFull}" shows only that stage, right under the stage buttons`, regs.length === 1 && regs[0] === firstFull && nb2 && top - (nb2.y + nb2.height) < 30 && top < 400, `${regs.join(',')} at ${Math.round(top)}, buttons end ${nb2 && Math.round(nb2.y + nb2.height)}`);
+    await page.screenshot({ path: 'scripts/.shots/flow-one-stage.png' });
+    await nav.getByRole('button', { name: /^All/ }).click(); await page.waitForTimeout(800);
+    const regs2 = await page.locator('main section[aria-label]').evaluateAll((els) => els.filter((e) => e.offsetParent !== null).length);
+    check('"All" shows every stage again', regs2 > 1, String(regs2));
+  }
   const one = (await page.locator('main section li b').first().textContent()).trim();
   await page.getByRole('searchbox', { name: 'Search batches' }).fill(one);
   const left = await page.locator('main section li b').allTextContents();

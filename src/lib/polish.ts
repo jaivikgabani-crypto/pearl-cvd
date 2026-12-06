@@ -67,7 +67,7 @@ export function usePolish() {
   useEffect(() => {
     void recompute(); void refreshPolish();
     let t2: ReturnType<typeof setTimeout> | undefined;
-    const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(), 1500); });
+    const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(true), 1500); });   // force: a just-synced job must not stay "still being sent" for the 15 s fresh window
     listeners.add(recompute);
     const t = setInterval(() => void refreshPolish(), 60_000);
     return () => { un(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
