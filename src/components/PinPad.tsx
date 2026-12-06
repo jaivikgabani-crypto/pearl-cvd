@@ -19,8 +19,8 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
     if (e) { setErr(e); setPin(''); setFirst(null); }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 pt-[12vh] sm:items-center sm:pt-0" onClick={() => ref.current?.focus()}>
-      <div className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] pt-[12vh] sm:items-center sm:pt-0" onClick={() => ref.current?.focus()}>
+      <div className="glass-sheet sheet-pop w-full max-w-sm rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
           <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button>

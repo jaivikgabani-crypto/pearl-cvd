@@ -14,8 +14,8 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
   const [who, setWho] = useState<BootPerson | null>(fixed ?? (allowOther ? null : me));
   if (!boot || !person) return null;
   if (!who) return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-      <div className="max-h-[80dvh] w-full max-w-sm overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
+      <div className="max-h-[80dvh] w-full max-w-sm overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">{title}: who signs?</h2>
           <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
         <div className="grid grid-cols-2 gap-2">
@@ -46,8 +46,8 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
     const sug = (first?.suggest ?? '').trim().toLowerCase();
     const list = [...boot.people].sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
     return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-        <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl">
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
+        <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">
           <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold">{first!.title}</h2>
             <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
           <p className="mb-3 text-sm text-slate-500">Tap the name. Only you enter your PIN next.</p>

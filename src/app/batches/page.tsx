@@ -59,7 +59,7 @@ function BatchesInner() {
         </Link>
         {(c.action || c.alt) && <div className="mt-2 flex items-center justify-end gap-4 pl-[52px]">
           {c.alt && <Link href={c.alt.href} className="flex min-h-10 items-center text-sm font-medium text-slate-500 underline">{c.alt.label}</Link>}
-          {c.action && <Link href={c.action.href} className="flex min-h-10 items-center rounded-full bg-sky-50 px-4 text-sm font-semibold text-sky-800 ring-1 ring-sky-200 active:bg-sky-100">{c.action.label}</Link>}
+          {c.action && <Link href={c.action.href} className="press glass-on flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-sky-800">{c.action.label}</Link>}
         </div>}
       </li>);
   };
@@ -71,11 +71,11 @@ function BatchesInner() {
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, machine, CH no., recipe"
         className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
       {/* stage buttons stay at the top while scrolling; a tap shows only that stage (owner 06-12-2026) */}
-      <nav aria-label="Stages" className="under-bar sticky z-30 -mx-4 flex gap-1.5 overflow-x-auto bg-slate-50/85 px-4 py-2 backdrop-blur-md [scrollbar-width:none] lg:mx-0 lg:px-0">
-        <button onClick={() => pick(null)} aria-pressed={!only} className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${!only ? 'bg-slate-900 text-white shadow' : 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-900/10'}`}>
+      <nav aria-label="Stages" className="under-bar glass-bar sticky z-30 -mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:rounded-2xl lg:px-2">
+        <button onClick={() => pick(null)} aria-pressed={!only} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${!only ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
           All<span className={`rounded-full px-1.5 text-xs tabular-nums ${!only ? 'bg-white/20' : 'bg-slate-100'}`}>{cards.length - stale.length}</span></button>
         {STAGES.filter((st) => by(st.k).length).map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = only === st.k;
-          return <button key={st.k} onClick={() => pick(on ? null : st.k)} aria-pressed={on} className={`flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${on ? 'bg-slate-900 text-white shadow' : 'bg-white text-slate-800 shadow-sm ring-1 ring-slate-900/10'}`}>
+          return <button key={st.k} onClick={() => pick(on ? null : st.k)} aria-pressed={on} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${on ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
             {st.label}<span className={`rounded-full px-1.5 text-xs tabular-nums ${l ? 'bg-red-600 text-white' : on ? 'bg-white/20' : 'bg-slate-100'}`}>{n}</span></button>; })}
       </nav>
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">

@@ -1,13 +1,13 @@
 'use client';
 // Receive from polish (owner 05-12-2026): the height after polish one piece at a time (with the side that was polished shown),
 // hold a damaged piece, optional photos, one PIN. Stock pieces go back to stock with the new height.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import HeightEntry from '@/components/floor/HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
-import { type PolishJob, sideLabel } from '@/lib/polish';
+import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
@@ -15,6 +15,9 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
   const [after, setAfter] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
   const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
+  // tapped while the job was still being confirmed: wait for it, then carry on to the PIN by itself (no second tap)
+  const [queued, setQueued] = useState(false); const goRef = useRef<() => void>(() => {});
+  useEffect(() => { if (queued && !job.pending) { setQueued(false); goRef.current(); } }, [queued, job.pending]);
   if (!person) return null;
   const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
   const cells = job.pieces.map((x, k) => byNo.get(x.cell_no) ?? { cell_no: x.cell_no, row: Math.floor(k / 6), col: k % 6 });
@@ -22,7 +25,8 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   const missing = job.pieces.filter((x) => !held[x.cell_no] && !(Number(after[String(x.cell_no)]) > 0));
   const go = () => {
     setErr(null);
-    if (job.pending) return setErr('This job is still being sent. Receive it once it is saved on the server.');
+    if (job.pending && !navigator.onLine) return setErr('This job is still being sent (no internet). Receive it once it is saved on the server.');
+    if (job.pending) { setQueued(true); void refreshPolish(true); return; }
     if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
     gate(`Receive ${job.job_no ?? 'job'} from polish`, async () => {
       await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos,
@@ -30,6 +34,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       done();
     });
   };
+  goRef.current = go;
   return (
     <div className="space-y-4">
       <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
@@ -42,7 +47,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       </section>
       <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {job.pieces.length - Object.keys(held).length} pcs from polish · PIN</button>
+      <button onClick={go} disabled={queued} className="btn-liquid press h-14 w-full rounded-2xl text-lg font-semibold text-white disabled:opacity-70">{queued ? 'Confirming the job with the server…' : `Receive ${job.pieces.length - Object.keys(held).length} pcs from polish · PIN`}</button>
       {can('polish.supervise') && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (

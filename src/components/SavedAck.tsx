@@ -35,7 +35,7 @@ export default function SavedAck() {
     </div>}
     {big && <div key={big.k} role="alertdialog" aria-live="assertive" aria-label={`${big.title} · saved`} onClick={close}
       className="fixed inset-0 z-[70] flex animate-[fadein_.2s_ease-out] items-center justify-center bg-slate-900/50 p-6 backdrop-blur-sm">
-      <div className="w-full max-w-sm animate-[popin_.35s_cubic-bezier(.2,1.4,.4,1)] rounded-3xl bg-white p-7 text-center shadow-2xl">
+      <div className="glass-sheet w-full max-w-sm animate-[popin_.35s_cubic-bezier(.2,1.4,.4,1)] rounded-3xl p-7 text-center">
         <svg viewBox="0 0 52 52" className="mx-auto h-24 w-24" aria-hidden="true">
           <circle cx="26" cy="26" r="24" fill="#059669" className="origin-center animate-[popin_.4s_ease-out]" />
           <path d="M15 27 l7 7 l15 -16" fill="none" stroke="white" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" className="ack-draw" />

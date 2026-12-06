@@ -140,8 +140,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
           </section>);
       })()}
       {askHold !== null && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={() => setAskHold(null)}>
-          <div className="w-full max-w-sm rounded-t-3xl bg-white p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Hold piece">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={() => setAskHold(null)}>
+          <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Hold piece">
             <h3 className="mb-3 text-lg font-bold">Hold cell {askHold}? Why</h3>
             <div className="grid grid-cols-2 gap-2">{['Defect', 'Not suited'].map((why) => (
               <button key={why} onClick={() => { setHold((h) => ({ ...h, [askHold]: why })); setAskHold(null); }} className="h-14 rounded-xl bg-red-600 font-semibold text-white">{why}</button>))}</div>

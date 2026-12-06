@@ -57,12 +57,19 @@ export const refreshPolish = sharedRefresh(async (): Promise<boolean> => {
   return !error;
 });
 const listeners = new Set<() => void>();
+const reread = new Set<string>();
 
 export function usePolish() {
   const [board, setBoard] = useState<PolishBoard | null>(null); const [loaded, setLoaded] = useState(false);
   const recompute = useCallback(async () => {
     const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]);
-    setBoard(projectPolish(base ?? null, await itemsSince(asked ?? Date.now()))); setLoaded(true);
+    const items = await itemsSince(asked ?? Date.now());
+    setBoard(projectPolish(base ?? null, items)); setLoaded(true);
+    // a job already sent to the server but missing from the saved copy: read the server now (once per job), so it is never
+    // stuck as "still being sent" (the earlier 1.5 s re-read is lost when the screen is left)
+    const missing = items.filter((it) => it.status === 'sent' && it.kind === 'polish.issue' && !reread.has(it.client_id)
+      && !(base?.open ?? []).some((j) => j.id === (it.payload as { job_id?: string }).job_id) && !(base?.recent ?? []).some((j) => j.id === (it.payload as { job_id?: string }).job_id));
+    if (missing.length) { missing.forEach((it) => reread.add(it.client_id)); void refreshPolish(true); }
   }, []);
   useEffect(() => {
     void recompute(); void refreshPolish();

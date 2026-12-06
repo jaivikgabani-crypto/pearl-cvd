@@ -202,8 +202,8 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax 
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
   }, [pieces, ql, q, used, hMin, hMax]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-      <div className="flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white p-4 sm:rounded-3xl">
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
+      <div className="flex max-h-[85dvh] w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3><button onClick={onClose} className="min-h-12 px-3 text-slate-500">Cancel</button></div>
         <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Scan or search" aria-label="Search pieces" value={q} onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq); const code = fromShortCode(qq);

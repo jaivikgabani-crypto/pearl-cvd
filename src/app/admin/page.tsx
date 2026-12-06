@@ -142,8 +142,8 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
   if (person.role === 'admin') return null;
   return (<>
     <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={() => setOpen(true)}>Rights</button>
-    {open && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center">
-      <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-4 sm:rounded-3xl">
+    {open && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
+      <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl">
         <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Rights · {person.name} ({person.role})</h2>
           <button onClick={() => setOpen(false)} className="min-h-12 px-3 text-slate-500">Close</button></div>
         <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>

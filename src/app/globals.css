@@ -50,3 +50,95 @@ input, select, button { font-size: 16px; } /* no zoom-on-focus on phones */
 .under-bar { top: calc(4rem + env(safe-area-inset-top)); transition: top 300ms ease-out; }
 @media (max-width: 1023px) { html[data-bar-hidden] .under-bar { top: env(safe-area-inset-top); } }
 @media (prefers-reduced-motion: reduce) { .under-bar { transition: none; } }
+
+/* ═════════ Liquid glass design (owner 06-12-2026) ═════════
+   Fast by design: the coloured backdrop is painted once on a fixed layer; cards are see-through glass with a bright rim and
+   a sheen but NO blur (cheap to scroll); real blur only on the few floating parts (top bar, bottom bar, sheets, sticky rows).
+   Motion uses only transform / opacity (GPU), with a soft spring; switched off for "reduce motion". */
+:root {
+  --spring: cubic-bezier(.34, 1.36, .5, 1);
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --glass-fill: rgba(255, 255, 255, 0.72);
+  --glass-rim: rgba(255, 255, 255, 0.9);
+  --glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px -12px rgba(30, 58, 138, 0.22);
+}
+body { background: #eef3f9; }
+/* the backdrop: soft colour pools, fixed, one paint */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(60vmax 50vmax at 0% 0%, rgba(125, 211, 252, 0.45), transparent 60%),
+    radial-gradient(50vmax 45vmax at 100% 10%, rgba(196, 181, 253, 0.40), transparent 60%),
+    radial-gradient(60vmax 50vmax at 80% 100%, rgba(153, 246, 228, 0.40), transparent 60%),
+    radial-gradient(45vmax 40vmax at 10% 90%, rgba(253, 230, 138, 0.30), transparent 60%),
+    #eef3f9;
+}
+@media print { body::before { display: none; } }
+
+/* glass surface for cards, lists, tiles (no blur) */
+.surface,
+:where(.rounded-2xl, .rounded-xl, .rounded-3xl).bg-white.shadow-sm,
+:where(.rounded-2xl, .rounded-3xl).bg-white[role="dialog"] {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.86), var(--glass-fill));
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-rim), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  --tw-ring-color: rgba(255, 255, 255, 0.0);
+}
+.surface { border-radius: 1.25rem; }
+/* dividers inside glass lists: light, so the glass shows through */
+.surface > li + li, :where(.rounded-2xl).bg-white.shadow-sm > li + li { border-color: rgba(148, 163, 184, 0.18); }
+
+/* page arrives with a soft rise; rows/buttons give a springy press */
+@keyframes pagein { from { opacity: 0; transform: translateY(10px) scale(.995); } to { opacity: 1; transform: none; } }
+main { animation: pagein .42s var(--ease-out) both; }
+.press { transition: transform .35s var(--spring), background-color .2s, box-shadow .2s; }
+.press:active { transform: scale(.96); transition-duration: .08s; }
+a.flex:active, button:active { transition: transform .08s; }
+
+/* liquid buttons */
+.btn-liquid {
+  background: linear-gradient(180deg, #334155 0%, #0f172a 55%, #020617 100%);
+  box-shadow: 0 8px 18px -8px rgba(15, 23, 42, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -2px 6px rgba(0, 0, 0, 0.25);
+}
+.btn-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.66));
+  box-shadow: 0 4px 14px -8px rgba(30, 58, 138, 0.35), inset 0 1px 0 #fff, inset 0 0 0 1px rgba(148, 163, 184, 0.35);
+}
+.btn-danger-liquid {
+  background: linear-gradient(180deg, #ef4444, #b91c1c);
+  box-shadow: 0 8px 18px -8px rgba(185, 28, 28, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* real glass for the floating parts (top bar, sheets) */
+.glass-bar {
+  background: rgba(255, 255, 255, 0.6);
+  -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8) inset, 0 6px 20px -14px rgba(15, 23, 42, 0.35);
+}
+.glass-sheet {
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%);
+  box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.45), inset 0 1px 0 #fff;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass-bar, .glass-sheet { background: rgba(255, 255, 255, 0.97); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-bar, .glass-sheet { background: rgba(255, 255, 255, 0.98); }
+  .surface, :where(.rounded-2xl, .rounded-xl, .rounded-3xl).bg-white.shadow-sm { background: #fff; }
+}
+/* sliding tab bubble */
+.tab-bubble { transition: transform .5s var(--spring), width .5s var(--spring); }
+
+@media (prefers-reduced-motion: reduce) {
+  main { animation: none; }
+  .press, .tab-bubble, .press:active { transition: none; transform: none; }
+}
+/* sheets rise from the bottom with a soft spring; small dialogs pop */
+@keyframes sheetup { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.sheet-up { animation: sheetup .45s var(--spring) both; }
+.sheet-pop { animation: popin .35s var(--spring) both; }
+@media (prefers-reduced-motion: reduce) { .sheet-up, .sheet-pop { animation: none; } }
+.btn-sky {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 60%, #0369a1 100%);
+  box-shadow: 0 8px 18px -8px rgba(2, 132, 199, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -2px 6px rgba(3, 105, 161, 0.35);
+}

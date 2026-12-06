@@ -3,12 +3,12 @@
 // One page header, sections, list rows (key facts only, details on tap), status pills, buttons. Use these everywhere.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 const TONE: Record<Tone, string> = {
-  neutral: 'bg-slate-100 text-slate-700', green: 'bg-emerald-100 text-emerald-800', amber: 'bg-amber-100 text-amber-900',
-  red: 'bg-red-100 text-red-800', blue: 'bg-sky-100 text-sky-800', violet: 'bg-violet-100 text-violet-800' };
+  neutral: 'bg-slate-500/10 text-slate-700 ring-slate-500/15', green: 'bg-emerald-500/15 text-emerald-800 ring-emerald-500/25', amber: 'bg-amber-400/20 text-amber-900 ring-amber-500/25',
+  red: 'bg-red-500/15 text-red-800 ring-red-500/25', blue: 'bg-sky-500/15 text-sky-800 ring-sky-500/25', violet: 'bg-violet-500/15 text-violet-800 ring-violet-500/25' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
 /** Page: back arrow (optional), title + one line under it, at most one action on the right. */
@@ -19,9 +19,9 @@ export function Page({ title, sub, back, action, children, wide = false }:
     <main className={`mx-auto w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'} px-4 pb-6 pt-4 lg:pb-10`}>
       <div className="mb-4 flex items-center gap-3">
         {back && (typeof back === 'string'
-          ? <Link href={back} aria-label="Back" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</Link>
-          : <button onClick={() => router.back()} aria-label="Back" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>)}
-        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>{sub && <p className="truncate text-sm text-slate-500">{sub}</p>}</div>
+          ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
+          : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
+        <div className="min-w-0 flex-1"><h1 className="truncate text-[1.65rem] font-bold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-500">{sub}</p>}</div>
         {action}
       </div>
       <div className="space-y-6">{children}</div>
@@ -40,12 +40,12 @@ export function Section({ title, action, children }: { title?: ReactNode; action
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 ${className}`}>{children}</div>;
+  return <div className={`surface p-4 ${className}`}>{children}</div>;
 }
 
 /** A list of rows in one white card. */
 export function List({ children }: { children: ReactNode }) {
-  return <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{children}</ul>;
+  return <ul className="surface divide-y overflow-hidden">{children}</ul>;
 }
 
 /** One row: a left mark, title + one line, a right value; the whole row is the tap target. */
@@ -59,28 +59,35 @@ export function Row({ href, onClick, lead, title, sub, right, tone, chevron = tr
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
       {(href || onClick) && chevron && <span className="shrink-0 text-slate-300" aria-hidden>›</span>}
     </>);
-  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left active:bg-slate-50';
+  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-white/70';
   return <li>{href ? <Link href={href} className={cls} aria-label={ariaLabel}>{body}</Link> : onClick ? <button onClick={onClick} className={cls} aria-label={ariaLabel}>{body}</button> : <div className={cls}>{body}</div>}</li>;
 }
 
 export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${TONE[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${TONE[tone]}`}>{children}</span>;
 }
 
 type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
 export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
-  const k = { primary: 'bg-slate-900 text-white hover:bg-slate-800', secondary: 'bg-white text-slate-900 ring-1 ring-slate-300 hover:bg-slate-50',
-    danger: 'bg-red-600 text-white hover:bg-red-700', ghost: 'text-slate-600 hover:bg-slate-100' }[kind];
-  const cls = `inline-flex items-center justify-center gap-2 rounded-xl px-5 font-semibold disabled:opacity-40 ${big ? 'h-14 text-lg' : 'h-12'} ${full ? 'w-full' : ''} ${k}`;
+  const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
+    danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];
+  const cls = `press inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-semibold disabled:opacity-40 disabled:active:scale-100 ${big ? 'h-14 text-lg' : 'h-12'} ${full ? 'w-full' : ''} ${k}`;
   return href ? <Link href={href} className={cls} aria-label={ariaLabel}>{children}</Link> : <button type={type} onClick={onClick} disabled={disabled} className={cls} aria-label={ariaLabel}>{children}</button>;
 }
 
-/** Segmented switch for 2–5 views of the same data. */
+/** Segmented switch for 2–5 views of the same data; a glass bubble slides to the chosen view. */
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {
+  const box = useRef<HTMLDivElement>(null); const [pos, setPos] = useState<{ x: number; w: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); if (!el) return;
+    const place = () => setPos({ x: el.offsetLeft, w: el.offsetWidth }); place();
+    const ro = new ResizeObserver(place); ro.observe(box.current!); return () => ro.disconnect();
+  }, [value, items.length]);
   return (
-    <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-200/70 p-1" role="tablist">
+    <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
+      {pos && <span aria-hidden className="tab-bubble btn-glass pointer-events-none absolute inset-y-1 left-0 rounded-xl" style={{ width: pos.w, transform: `translateX(${pos.x}px)` }} />}
       {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-        className={`h-10 min-w-max flex-1 rounded-lg px-3 text-sm font-semibold ${value === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}`}>{l}</button>)}
+        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-semibold transition-colors duration-300 ${value === k ? 'text-slate-900' : 'text-slate-600'}`}>{l}</button>)}
     </div>
   );
 }
@@ -88,7 +95,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 /** Big number with a label — for the few figures that matter on a screen. */
 export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
   return (
-    <div className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5">
+    <div className="surface p-4">
       <div className="text-sm text-slate-500">{label}</div>
       <div className={`mt-0.5 text-3xl font-bold tabular-nums ${tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : tone === 'green' ? 'text-emerald-700' : ''}`}>{value}</div>
       {sub && <div className="text-xs text-slate-500">{sub}</div>}
@@ -97,5 +104,5 @@ export function Stat({ label, value, sub, tone }: { label: ReactNode; value: Rea
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center text-slate-500">{children}</div>;
+  return <div className="rounded-2xl border-2 border-dashed border-white/80 bg-white/35 p-6 text-center text-slate-500">{children}</div>;
 }

@@ -84,15 +84,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ];
   const more = nav.find((n) => n.href === '/more'); const places = nav.filter((n) => n.href !== '/more'); const onIdx = places.findIndex((n) => n.on);
   return (
-    <div className="min-h-dvh bg-slate-50 lg:pl-60 print:pl-0">
-      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
+    <div className="min-h-dvh lg:pl-60 print:pl-0">
+      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 glass-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" className="mr-auto min-w-0 leading-tight">
           <span className="block truncate font-bold">Pearl CVD</span>
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="flex h-12 items-center gap-1.5 rounded-full bg-sky-600 pl-3.5 pr-4 font-semibold text-white shadow-sm active:bg-sky-700"><Icon d={I.scan} className="h-6 w-6" /><span className="text-sm">Scan</span></Link>}
-        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">
+        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-sky press flex h-12 items-center gap-1.5 rounded-full pl-3.5 pr-4 font-semibold text-white"><Icon d={I.scan} className="h-6 w-6" /><span className="text-sm">Scan</span></Link>}
+        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-liquid press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800">{bootError}</p>}
@@ -116,10 +116,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}
-          <nav className="fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r border-slate-200 bg-white px-3 pt-20 lg:flex print:hidden" aria-label="Main">
+          <nav className="glass-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
-                className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-slate-100 text-slate-900' : 'text-slate-500'}`}>
+                className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'glass-on text-sky-800' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}
           </nav>
         </>
