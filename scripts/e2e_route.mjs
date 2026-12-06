@@ -149,7 +149,10 @@ try {
   check('polish receive: piece 3 shows "Both sides"', await page.getByText(/^Both sides · /).isVisible());
   await heights('Height after polish', ['1.98']);
   await page.getByRole('button', { name: /Receive 2 pcs from polish · PIN/ }).click(); await pin('4444');
-  check('big card: "Received from polish · 2 heights saved"', await card('Received from polish'));
+  { const c = page.getByRole('alertdialog', { name: /Received from polish/ });
+    check('big card: "Received from polish · 2 heights saved"', await c.waitFor({ timeout: 5000 }).then(() => c.getByText(/2 heights saved/).isVisible(), () => false));
+    check('hand-off: the card offers "Start the next cycle"', await c.getByRole('link', { name: 'Start the next cycle' }).isVisible());
+    await c.getByRole('link', { name: 'Start the next cycle' }).click(); await page.waitForURL(/\/batch\?id=/); }
   await syncWait();
   await page.goto(`http://localhost:3000/batch?id=${batchId}`);
   await page.getByText(/In lab · polished · Cycle 2 next/).first().waitFor({ timeout: 10000 });

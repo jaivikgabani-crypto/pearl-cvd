@@ -2,7 +2,9 @@
 //  · 'small' — one value among many (a step signed, one height): a short toast at the bottom.
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
-export type Ack = { level: 'small' | 'big'; title: string; sub?: string };
+export type Ack = { level: 'small' | 'big'; title: string; sub?: string;
+  /** guided hand-off (owner 06-12-2026): the card asks what comes next and stays until answered */
+  ask?: string; next?: { label: string; href: string }[] };
 export const ACK_KEY = 'pearl-ack';
 export const announce = (a: Ack) => {
   if (typeof window === 'undefined') return;

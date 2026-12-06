@@ -88,7 +88,7 @@ try {
   await heights('Height after polish', ['hold:chip', '0.70']);
   await page.screenshot({ path: 'scripts/.shots/polish-receive.png', fullPage: true });
   await page.getByRole('button', { name: /Receive 2 pcs from polish · PIN/ }).click(); await pin('4444');
-  check('big card: "Received from polish"', await card('Received from polish'));
+  check('big card: "Received from polish"', await card('Received from polish')); await page.getByRole('button', { name: 'Later' }).click({ timeout: 3000 }).catch(() => {});
   await syncWait();
   const r2 = (await sql(`select (select string_agg(status || ' ' || height, ',' order by block_no) from blocks where block_no like 'E2EP/%') b, (select status || ' ' || height from seeds where seed_no = 'E2EP/S/1') s`))[0];
   check('server: back in stock: block 1 at 1.40, block 2 (held) unchanged 1.60, seed at 0.70', r2.b === 'available 1.40,available 1.60' && r2.s === 'available 0.70', JSON.stringify(r2));

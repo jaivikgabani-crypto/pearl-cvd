@@ -7,7 +7,7 @@ import Receive from '@/components/laser/Receive';
 import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
 import { fmtHours, hoursSince } from '@/lib/floor';
-import { useLaser } from '@/lib/laser';
+import { refreshLaser, useLaser } from '@/lib/laser';
 import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 
@@ -22,12 +22,31 @@ function LaserInner() {
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue');
   const [tab, setTab] = useState<Tab>(fromLink ? 'issue' : 'pending'); const [jobId, setJobId] = useState<string | null>(null);
   const [pre, setPre] = useState<string | null>(fromLink);
+  // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
+  const forBatch = sp.get('batch'); const forEnd = sp.get('end');
+  const fresh = forBatch && laser ? laser.chocolates.find((c) => c[8] === forBatch && (!forEnd || (c[10] && Math.abs(Date.parse(c[10]) - Date.parse(forEnd)) < 60_000)) && !issuedIds.has(c[0])) : undefined;
+  useEffect(() => { if (fresh && !pre) { setPre(fresh[0]); setTab('issue'); } }, [fresh, pre]);
+  const [waitTries, setWaitTries] = useState(0);
+  useEffect(() => {
+    if (!forBatch || fresh || waitTries > 40) return;
+    const t = setTimeout(() => { if (navigator.onLine) void refreshLaser(true); setWaitTries((n) => n + 1); }, waitTries ? 3000 : 800);
+    return () => clearTimeout(t);
+  }, [forBatch, fresh, waitTries]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!laser) return <p className="p-6 text-slate-500">Loading laser… (first time needs internet)</p>;
   const job = laser.pending.find((j) => j.id === jobId);
   if (job) return <Receive job={job} laser={laser} done={() => setJobId(null)} />;
-  const close = () => { setTab('pending'); setPre(null); if (fromLink) router.replace('/laser'); };
+  const close = () => { setTab('pending'); setPre(null); if (fromLink || forBatch) router.replace('/laser'); };
+  if (forBatch && !fresh && !pre) return (
+    <Page title="Issue to laser" action={<Button kind="ghost" onClick={close}>Close</Button>}>
+      <div role="status" className="surface rounded-2xl p-6 text-center">
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-sky-200 border-t-sky-600 motion-reduce:animate-none" aria-hidden />
+        <p className="mt-4 text-lg font-semibold">Getting the {forBatch} chocolate ready…</p>
+        <p className="mt-1 text-slate-600">{waitTries > 40 ? 'It is taking long. Close and find it under “Waiting for laser” in a minute.'
+          : typeof navigator !== 'undefined' && !navigator.onLine ? 'No internet: it will be here once the cycle end is sent.' : 'Saving the cycle end on the server. This takes a few seconds.'}</p>
+      </div>
+    </Page>);
   if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? 'new'} laser={laser} issuedIds={issuedIds} preselect={pre} done={close} /></Page>;
   if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={() => setTab('pending')}>Close</Button>}><Transfer laser={laser} done={() => setTab('pending')} /></Page>;
   // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)

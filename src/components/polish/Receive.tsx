@@ -30,7 +30,10 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
     gate(`Receive ${job.job_no ?? 'job'} from polish`, async () => {
       await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos,
-        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id);
+        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
+        // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
+        job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
+          ...(Object.keys(held).length ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined);
       done();
     });
   };

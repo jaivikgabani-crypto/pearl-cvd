@@ -140,7 +140,7 @@ try {
   check('polish receive: piece 3 shows "Both sides"', await page.getByText(/^Both sides · /).isVisible());
   await heights('Height after polish', ['1.98']);
   await page.getByRole('button', { name: /Receive 2 pcs from polish · PIN/ }).click(); await pin('4444');
-  check('big card: "Received from polish · 2 heights saved"', await card('Received from polish'));
+  check('big card: "Received from polish · 2 heights saved"', await card('Received from polish')); await page.getByRole('button', { name: 'Later' }).click({ timeout: 3000 }).catch(() => {});
   await syncWait();
   await page.goto(`http://localhost:3000/batch?id=${batchId}`);
   await page.getByText(/In lab · polished · Cycle 2 next/).first().waitFor({ timeout: 10000 });

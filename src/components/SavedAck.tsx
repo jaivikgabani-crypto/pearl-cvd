@@ -3,6 +3,7 @@
 //  · big: a full-screen card with a drawn tick, title and what was saved; closes by itself or on tap
 //  · small: a toast above the bottom bar
 //  No tick on single fields (owner 05-12-2026): forms with many boxes are confirmed once, on save. One-at-a-time entry shows StepSaved.
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ACK_KEY, type Ack } from '@/lib/saved';
 
@@ -25,7 +26,7 @@ export default function SavedAck() {
     return () => { window.removeEventListener('pearl-saved', onSaved); };
   }, []);
   const close = () => { setBig(null); try { sessionStorage.removeItem(ACK_KEY); } catch { /* storage blocked */ } };
-  useEffect(() => { if (!big) return; const t = setTimeout(close, Math.max(1200, 2600 - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
+  useEffect(() => { if (!big || big.next?.length) return; const t = setTimeout(close, Math.max(1200, 2600 - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
   useEffect(() => { if (!small) return; const t = setTimeout(() => setSmall(null), 2000); return () => clearTimeout(t); }, [small]);
 
   return (<>
@@ -33,7 +34,7 @@ export default function SavedAck() {
       <span className="inline-flex animate-[slidein_.25s_ease-out] items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 font-semibold text-white shadow-lg">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-sm text-emerald-700">✓</span>{small.title}{small.sub && <span className="font-normal opacity-90">· {small.sub}</span>}</span>
     </div>}
-    {big && <div key={big.k} role="alertdialog" aria-live="assertive" aria-label={`${big.title} · saved`} onClick={close}
+    {big && <div key={big.k} role="alertdialog" aria-live="assertive" aria-label={`${big.title} · saved`} onClick={big.next?.length ? undefined : close}
       className="fixed inset-0 z-[70] flex animate-[fadein_.2s_ease-out] items-center justify-center bg-slate-900/50 p-6 backdrop-blur-sm">
       <div className="glass-sheet w-full max-w-sm animate-[popin_.35s_cubic-bezier(.2,1.4,.4,1)] rounded-3xl p-7 text-center">
         <svg viewBox="0 0 52 52" className="mx-auto h-24 w-24" aria-hidden="true">
@@ -44,7 +45,12 @@ export default function SavedAck() {
         {big.sub && <p className="mt-1 text-slate-600">{big.sub}</p>}
         <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
           {big.online ? 'Saved · sending to the server now' : 'Saved on this phone · it will send when internet is back'}</p>
-        <p className="mt-3 text-xs text-slate-400">Tap anywhere to close</p>
+        {big.next?.length ? (<div className="mt-5 space-y-2" role="group" aria-label="What next">
+          {big.ask && <p className="text-base font-semibold text-slate-800">{big.ask}</p>}
+          {big.next.map((n, i) => <Link key={n.href} href={n.href} onClick={close}
+            className={`press flex h-14 w-full items-center justify-center rounded-2xl text-lg font-semibold ${i === 0 ? 'btn-liquid text-white' : 'btn-glass text-slate-900'}`}>{n.label}</Link>)}
+          <button onClick={close} className="press h-12 w-full rounded-2xl font-semibold text-slate-600">Later</button></div>)
+          : <p className="mt-3 text-xs text-slate-400">Tap anywhere to close</p>}
       </div>
     </div>}
   </>);

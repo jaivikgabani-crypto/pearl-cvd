@@ -144,7 +144,9 @@ try {
   await page.getByRole('button', { name: 'End cycle · sign with PIN' }).click(); await pin('2468');
   const card = page.getByRole('alertdialog', { name: /Cycle ended/ });
   check('big save card (offline, survives the reload): "Cycle ended · 3 heights saved"', await card.waitFor({ timeout: 4000 }).then(() => card.getByText(/3 heights saved/).isVisible(), () => false));
-  await card.click().catch(() => {});
+  check('hand-off: the card asks "Send the chocolate to laser now?" and stays until answered', await card.getByRole('link', { name: 'Send to laser now' }).isVisible()
+    && await card.getByText('Send the chocolate to laser now?').isVisible() && (await page.waitForTimeout(3200), await card.isVisible()));
+  await card.getByRole('button', { name: 'Later' }).click();
   await page.getByRole('button', { name: /Cleaning checklist/ }).waitFor();
   check('cycle ended offline → prep needed', true);
 
@@ -184,6 +186,12 @@ try {
   const { data: files } = await admin.storage.from('photos').list(`MASMA/${new Date().getFullYear()}/${String(new Date().getMonth() + 1).padStart(2, '0')}`, { limit: 1000 });
   const photoPaths = (await sql(`select storage_path from photos p join cycles c on c.id = p.entity_id join machines m on m.id = c.machine_id where m.code='TST01'`)).map((r) => r.storage_path);
   check('photos are in storage', photoPaths.every((p) => files?.some((f) => p.endsWith(f.name))), photoPaths.join(','));
+
+  // hand-off link "Send to laser now" (/laser?batch=…&end=…) opens Issue with this cycle's chocolate already picked
+  { const back = page.url(); const e = (await sql(`select c.end_at from cycles c join machines m on m.id = c.machine_id where m.code = 'TST01' order by c.end_at desc limit 1`))[0];
+    await page.goto(`http://localhost:3000/laser?batch=${encodeURIComponent(db.batch_no)}&end=${encodeURIComponent(new Date(e.end_at).toISOString())}`);
+    check('hand-off: "Send to laser now" opens Issue with the new chocolate picked', await page.getByRole('button', { name: /Issue 1 pcs/ }).waitFor({ timeout: 20000 }).then(() => true, () => false));
+    await page.goto(back); }
 
   // 6. re-growth (cycle 2): checklist again, then hold cell 2 (Defect) and add a seed in a free spot → Run pcs 3
   await page.getByRole('button', { name: /Cleaning checklist/ }).click();

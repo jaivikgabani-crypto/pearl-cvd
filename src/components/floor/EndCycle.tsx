@@ -124,7 +124,11 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
-          is_final: isFinal, photos, free_machine: true }, person.id);   // machine is freed; the batch waits for its next cycle on any machine
+          is_final: isFinal, photos, free_machine: true }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
+          // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
+          result !== 'pieces'
+            ? { ask: 'Send the chocolate to laser now?', next: [{ label: 'Send to laser now', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
+            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] });
         done();
       }} />}
     </div>
