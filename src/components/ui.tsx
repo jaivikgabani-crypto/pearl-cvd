@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { slideLens } from '@/lib/motion';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 const TONE: Record<Tone, string> = {
@@ -77,15 +78,15 @@ export function Button({ children, onClick, href, kind = 'primary', disabled, fu
 
 /** Segmented switch for 2–5 views of the same data; a glass bubble slides to the chosen view. */
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {
-  const box = useRef<HTMLDivElement>(null); const [pos, setPos] = useState<{ x: number; w: number } | null>(null);
+  const box = useRef<HTMLDivElement>(null); const bub = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); if (!el) return;
-    const place = () => setPos({ x: el.offsetLeft, w: el.offsetWidth }); place();
+    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); const b = bub.current; if (!el || !b) return;
+    const place = () => slideLens(b, el.offsetLeft, el.offsetWidth); place();
     const ro = new ResizeObserver(place); ro.observe(box.current!); return () => ro.disconnect();
   }, [value, items.length]);
   return (
     <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
-      {pos && <span aria-hidden className="tab-bubble btn-glass pointer-events-none absolute inset-y-1 left-0 rounded-xl" style={{ width: pos.w, transform: `translateX(${pos.x}px)` }} />}
+      <span ref={bub} aria-hidden className="tab-bubble pointer-events-none absolute inset-y-1 left-0 origin-left rounded-xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.12)]" />
       {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
         className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-semibold transition-colors duration-300 ${value === k ? 'text-slate-900' : 'text-slate-600'}`}>{l}</button>)}
     </div>

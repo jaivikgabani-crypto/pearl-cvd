@@ -3,7 +3,8 @@
 // bottom tab bar on phones (thumb reach), sidebar on a PC. Five places: Today · Machines · Laser · Stock · More.
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { slideLens } from '@/lib/motion';
 import { focusNextField } from '@/lib/focus';
 import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
@@ -70,6 +71,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(go); else setTimeout(go, 1500);
   }, []);
+  // the lens slides (and stretches) to the open place on a spring — transform only, run by the GPU
+  const pill = useRef<HTMLDivElement>(null); const lens = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const box = pill.current; const l = lens.current; if (!box || !l) return;
+    const place = () => { const a = box.querySelector<HTMLElement>('a[aria-current="page"]'); if (a) slideLens(l, a.offsetLeft, a.offsetWidth); };
+    place(); const ro = new ResizeObserver(place); ro.observe(box); return () => ro.disconnect();
+  });
   if (isSetup) return <>{children}</>;
   if (!ready || !signedIn) return <p className="p-6 text-slate-500">Loading…</p>;
 
@@ -85,7 +93,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const more = nav.find((n) => n.href === '/more'); const places = nav.filter((n) => n.href !== '/more'); const onIdx = places.findIndex((n) => n.on);
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
-      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 glass-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
+      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" className="mr-auto min-w-0 leading-tight">
           <span className="block truncate font-bold">Pearl CVD</span>
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span>
@@ -102,24 +110,23 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <SavedAck />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
           <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">
-            <div className="glass pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
+            <div ref={pill} className="lg pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
               {/* the bubble slides to the open place (liquid motion) */}
-              {onIdx >= 0 && <span aria-hidden className="glass-on pointer-events-none absolute inset-y-1 left-1 rounded-full transition-transform duration-500 [transition-timing-function:cubic-bezier(.34,1.4,.5,1)] motion-reduce:transition-none"
-                style={{ width: `calc((100% - 0.5rem) / ${places.length})`, transform: `translateX(${onIdx * 100}%)` }} />}
+              <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
                 <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
                   className={`relative z-10 flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] transition-transform duration-300 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="whitespace-nowrap">{n.label}</span></Link>))}
             </div>
             {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
-              className={`glass pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'glass-on-ring text-sky-700' : 'text-slate-600'}`}>
+              className={`lg pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
               <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}
-          <nav className="glass-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
+          <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
             {nav.map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
-                className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'glass-on text-sky-800' : 'text-slate-600 hover:bg-white/50'}`}>
+                className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-500/20' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}
           </nav>
         </>

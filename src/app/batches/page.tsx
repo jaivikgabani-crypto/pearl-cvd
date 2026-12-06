@@ -59,7 +59,7 @@ function BatchesInner() {
         </Link>
         {(c.action || c.alt) && <div className="mt-2 flex items-center justify-end gap-4 pl-[52px]">
           {c.alt && <Link href={c.alt.href} className="flex min-h-10 items-center text-sm font-medium text-slate-500 underline">{c.alt.label}</Link>}
-          {c.action && <Link href={c.action.href} className="press glass-on flex min-h-10 items-center rounded-full px-4 text-sm font-semibold text-sky-800">{c.action.label}</Link>}
+          {c.action && <Link href={c.action.href} className="press flex min-h-10 bg-sky-50 ring-1 ring-inset ring-sky-200 items-center rounded-full px-4 text-sm font-semibold text-sky-800">{c.action.label}</Link>}
         </div>}
       </li>);
   };
@@ -71,7 +71,7 @@ function BatchesInner() {
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, machine, CH no., recipe"
         className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
       {/* stage buttons stay at the top while scrolling; a tap shows only that stage (owner 06-12-2026) */}
-      <nav aria-label="Stages" className="under-bar glass-bar sticky z-30 -mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:rounded-2xl lg:px-2">
+      <nav aria-label="Stages" className="under-bar lg-bar sticky z-30 -mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:rounded-2xl lg:px-2">
         <button onClick={() => pick(null)} aria-pressed={!only} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${!only ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
           All<span className={`rounded-full px-1.5 text-xs tabular-nums ${!only ? 'bg-white/20' : 'bg-slate-100'}`}>{cards.length - stale.length}</span></button>
         {STAGES.filter((st) => by(st.k).length).map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = only === st.k;
