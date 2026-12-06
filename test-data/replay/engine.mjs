@@ -300,9 +300,16 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
   for (const v of heights) {
     if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
-    else { const box = page.getByLabel(/^Height after laser piece \d+$/); await box.fill(val(v, `${where} laser height`)); await box.press('Enter'); }
-    await page.waitForTimeout(100);
+    else {
+      const box = page.getByLabel(/^Height after laser piece \d+$/); const label = await box.getAttribute('aria-label');
+      await box.fill(val(v, `${where} laser height`)); await box.press('Enter');
+      // wait until the app moved on (next piece, or the last one saved) before typing the next height
+      await page.waitForFunction((l) => !document.querySelector(`[aria-label="${l}"]`) || document.querySelector(`[aria-label="${l}"]`).value === '', label, { timeout: 5000 }).catch(() => {});
+    }
+    await page.waitForTimeout(150);
   }
+  const missing = page.getByText(/^Enter the height of piece \d+, or hold it\.$/);   // last height not taken yet: type it again
+  if (await missing.isVisible().catch(() => false)) { const last = heights.at(-1); const box = page.getByLabel(/^Height after laser piece \d+$/); await box.fill(val(last, `${where} laser height`)); await box.press('Enter'); await page.waitForTimeout(300); }
   if (total != null) { await page.getByLabel('Total weight of all pieces').fill(String(total)); }
   await shot(page, `${where}-laser-separate`.replace(/\W+/g, '_'));
   await page.getByRole('button', { name: /^Receive \d+ pcs/ }).click();

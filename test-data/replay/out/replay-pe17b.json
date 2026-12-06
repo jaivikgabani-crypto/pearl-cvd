@@ -1,11 +1,26 @@
 {
  "results": [],
  "stats": {
-  "unknownSigners": {},
-  "blanks": [],
+  "unknownSigners": {
+   "SIG-N": 5,
+   "?": 3
+  },
+  "blanks": [
+   "PE17 C5 16-10-26 07:15 PM RP: 60(?)"
+  ],
   "syncErrors": [],
-  "readings": 0,
-  "notes": []
+  "readings": 23,
+  "notes": [
+   "unknown signer SIG-N at PE17 C5 16-10-26 09:19 AM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 10:41 AM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 02:45 PM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 05:29 PM → Gopal",
+   "unknown signer SIG-N at PE17 C5 17-10-26 09:49 AM → Gopal",
+   "unknown signer ? at PE17 C5 17-10-26 06:46 PM → Gopal",
+   "unknown signer ? at PE17 C5 18-10-26 07:41 AM → Gopal",
+   "unknown signer ? at PE17 C5 close → Gopal",
+   "PIN box missing for Gopal: ce 2, 3, 5, 6, 7, 9 (allowed, please check). Total weight of all pieces ct Loss 18.640 ct (11.38 %) Photos (optional) 📷 Add After the laser Back to the lab next cycle or polish later Straight to polish laser → polish → lab Enter the height of piece 10, or hold it. Receive 7 pcs · sign with PIN"
+  ]
  },
  "report": {}
 }
