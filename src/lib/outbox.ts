@@ -47,7 +47,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
           return { sent, conflicts, failed: true };
         }
         const byId = new Map(res.map((r) => [r.client_id, r]));
-        const made: { cell_no: number; block_no: string }[] = [];
+        const made: { cell_no: number; block_no: string }[] = []; const renamed: { old: string; now: string }[] = [];
         await db().transaction('rw', db().outbox, async () => {
           for (const b of batch) {
             const r = byId.get(b.client_id);
@@ -56,12 +56,16 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
               await db().outbox.put({ ...b, status: 'sent', error: null, sent_at: Date.now() }); sent++;
               const nb = (r.result as { new_blocks?: { cell_no: number; block_no: string }[] } | null)?.new_blocks;   // seeds that became blocks (owner 05-12-2026)
               if (Array.isArray(nb)) made.push(...nb);
+              const rn = r.result as { new_batch_no?: string; old_batch_no?: string } | null;   // pieces changed → new batch number (owner 06-12-2026)
+              if (rn?.new_batch_no) renamed.push({ old: rn.old_batch_no ?? '', now: rn.new_batch_no });
             }
             else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; }
           }
         });
         if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
           sub: made.sort((a, b) => a.cell_no - b.cell_no).map((x) => `${x.cell_no} → ${x.block_no}`).join(' · ') });
+        if (renamed.length) announce({ level: 'big', title: `New batch number ${renamed.map((x) => x.now).join(', ')}`,
+          sub: `${renamed.map((x) => `${x.old} → ${x.now}`).join(' · ')} · the pieces changed, earlier cycles stay with it` });
         if (res.length < batch.length) return { sent, conflicts, failed: true };
         if (batch.length < all.length) return { sent, conflicts, failed: false, waiting: all.length - batch.length };
       }

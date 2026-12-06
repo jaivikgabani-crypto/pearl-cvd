@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
 import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
-import { type Batch, batchWhere, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
 type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
-type Detail = { batch_no: string | null; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
+type Detail = { batch_no: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
 const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
@@ -57,6 +57,8 @@ function BatchInner() {
   if (!floor && d === undefined) return <p className="p-6 text-slate-500">Loading…</p>;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
   const batchNo = d?.batch_no ?? bat?.batch_no ?? 'New batch';
+  const former = d?.former_nos ?? bat?.former_nos ?? [];
+  const wasText = former.length ? `was ${former.map((f) => `${f.no} (cycle${f.from_cycle === f.to_cycle ? ` ${f.to_cycle}` : `s ${f.from_cycle}–${f.to_cycle}`})`).join(', ')}` : null;
   const run = m?.state === 'operational' && m.cycle;
   const photos = d?.photos ?? [];
 
@@ -65,7 +67,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={batchNo} sub={[stage?.label ?? d?.status, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
+    <Page back title={batchNo} sub={[stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

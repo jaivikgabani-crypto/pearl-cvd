@@ -37,7 +37,7 @@ function BatchesInner() {
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase();
-  const cards = t ? all.filter((c) => `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''}`.toLowerCase().includes(t)) : all;
+  const cards = t ? all.filter((c) => `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`.toLowerCase().includes(t)) : all;
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;

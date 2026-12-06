@@ -99,6 +99,7 @@ try {
   await page.getByText(/^More details \(run no/).click();
   await page.getByLabel('Microscope checked by').selectOption({ label: 'E2E2 Operator' });
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
+  const renCard = page.getByRole('alertdialog', { name: /New batch number/ }).waitFor({ timeout: 60000 }).then(async () => page.getByRole('alertdialog', { name: /New batch number/ }).innerText().catch(() => 'seen'), () => '');
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   check('cycle started offline with photo + late reason', true);
 
@@ -212,6 +213,7 @@ try {
   await page.getByRole('textbox', { name: 'Search pieces' }).fill(extraSeed.seed_no);
   await page.getByRole('button', { name: new RegExp(extraSeed.seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
   check('re-growth screen: Hold 1 · Add 1 · Run pcs 3', /Hold 1 · Add 1 · Run pcs 3/.test(await page.locator('section').filter({ hasText: 'Pieces this run' }).textContent()));
+  check('re-growth screen: note that the batch gets a new batch number', await page.getByRole('note').filter({ hasText: 'new batch number' }).isVisible());
   await shot(page, '5-regrowth-hold-add');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg'); await page.getByAltText('Plotting / layout photo').waitFor();
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
@@ -222,6 +224,11 @@ try {
       (select count(*) from cycle_cell_heights h join cycles c on c.id = h.cycle_id where c.batch_id = b.id and c.cycle_no = 2) run_pcs,
       (select count(*) from sync_inbox where device_id = '${devId}' and status <> 'applied') conflicts
     from batches b join machines m on m.id = b.machine_id where m.code = 'TST01'`))[0];
+  const rn = (await sql(`select b.batch_no, b.former_nos from batches b join machines m on m.id = b.machine_id where m.code = 'TST01'`))[0];
+  const cardTxt = await renCard;
+  check('pieces changed → new batch number; old one kept with cycle 1', rn.batch_no !== db.batch_no && /^P\d+$/.test(rn.batch_no) && rn.former_nos?.[0]?.no === db.batch_no
+    && rn.former_nos[0].from_cycle === 1 && rn.former_nos[0].to_cycle === 1, JSON.stringify(rn));
+  check('big card after sync: "New batch number" old → new', cardTxt.includes(rn.batch_no) && cardTxt.includes(db.batch_no), cardTxt.replace(/\n/g, ' '));
   check('server: cell 2 held (Defect), new seed added at cycle 2, run pcs 3, no conflicts', ha.held === 'Defect' && Number(ha.added) === 1 && Number(ha.run_pcs) === 3 && Number(ha.conflicts) === 0, JSON.stringify(ha));
   await page.goto('http://localhost:3000/machine?code=TST01');
   check('machine page shows the plotting photo of the running cycle (tap to open)', await page.getByRole('button', { name: 'Open Plotting photo TST01' }).waitFor({ timeout: 20000 }).then(() => true, () => false));

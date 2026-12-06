@@ -11,7 +11,8 @@ import { supabase } from './supabase';
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
 export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string;
   start_weight: number | null; start_width: number | null; start_height: number | null }
-export interface Batch { id: string; batch_no: string | null; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
+export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
+export interface Batch { id: string; batch_no: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   last_cycle: null | { cycle_no: number; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;

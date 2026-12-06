@@ -135,6 +135,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
               {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
               {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
+            {(Object.keys(hold).length > 0 || adds.length > 0) && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">
+              The pieces change, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ?? 'The old number'} stays in its history.</p>}
             <div className="mt-3"><DepositionBar dep={dep} diameter={Number(m.batch.holder_size)} approx source="holder" />
               {Object.keys(hold).length > 0 && <p className="-mt-1 text-xs text-amber-800">Pieces held back: fill the free spots with pieces of the same height (from Hold pieces or stock) to keep the area up.</p>}</div>
           </section>);
