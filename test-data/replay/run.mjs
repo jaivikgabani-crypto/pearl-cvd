@@ -22,12 +22,13 @@ const start = process.env.START ?? 'pe17a', stop = process.env.STOP;
 let st = {}; const phones = [];
 const report = {};
 try {
-  if (start === 'pe17a') psql('test-data/replay/reset.sql'); else st = load(start);
+  if (start === 'pe17a') psql('test-data/replay/reset.sql'); else if (process.env.RESUME) st = JSON.parse(fs.readFileSync(`${SNAP}/${start}.json`, 'utf8'));   // keep the DB as it is (resume mid-phase)
+  else st = load(start);
   for (const ph of order.slice(order.indexOf(start))) {
     console.log('── phase', ph, new Date().toISOString());
     if (ph !== start) save(ph, st);
     if (ph === 'pe17a') { const P = await pe17.phase1(); phones.push(P); await P.browser.close(); st.jun = pe17.ctx.jun; }
-    if (ph === 'pe02') { report.pe02 = await pe02.part1(st.jun); st.sep = pe02.ctx.sep; await pe02.ctx.P.browser.close(); }
+    if (ph === 'pe02') { report.pe02 = await pe02.part1(st.jun, process.env.FROM); st.sep = pe02.ctx.sep; await pe02.ctx.P.browser.close(); }
     if (ph === 'pe28') { report.pe28 = await pe28.run(st.sep); await pe28.ctx.P.browser.close(); }
     if (ph === 'pe02c7') { const P = await E.floorPhone('PE02 phone C7', E.at('09-11-26', '06:00 PM')); pe02.ctx.P = P; report.pe02c7 = await pe02.part2(); await P.browser.close(); }
     if (ph === 'pe17b') { const P = await E.floorPhone('PE17 phone 2', E.at('10-06-26', '06:00 PM')); pe17.ctx.P = P; report.pe17 = await pe17.phase2(P); await P.browser.close(); }

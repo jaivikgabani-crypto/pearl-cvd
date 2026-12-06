@@ -71,8 +71,10 @@ const action = (page, re) => page.getByRole('button', { name: re }).first();
 
 /** 8-step cleaning checklist; `who` = { window, chamber, moly, layout_made, put_layout, condition, pre_leak, final } */
 export async function checklist(P, code, who, { leak, where } = {}) {
-  const { page } = P; await openMachine(P, code);
-  await action(page, /^(Cleaning checklist|Continue checklist)/).click({ timeout: 20000 });
+  const { page } = P; await go(P, `/machine?code=${code}`);   // always reload: the floor view after a cycle end can be stale
+  const btn = action(page, /^(Cleaning checklist|Continue checklist)/);
+  if (!(await btn.waitFor({ timeout: 20000 }).then(() => true, () => false))) { await settle(P, `${where} before checklist`); await go(P, `/machine?code=${code}`); }
+  await btn.click({ timeout: 30000 });
   const keys = ['window', 'chamber', 'moly', 'layout_made', 'put_layout', 'condition', 'pre_leak', 'final'];
   for (let i = 0; i < 8; i++) {
     const s = signer(who?.[keys[i]], `${where} checklist step ${i + 1}`);

@@ -1,0 +1,41 @@
+{
+ "results": [],
+ "stats": {
+  "unknownSigners": {
+   "SIG-A": 1,
+   "SIG-G": 7,
+   "SIG-D": 1,
+   "SIG-H": 5,
+   "JS/SP": 1,
+   "SD/SP": 1
+  },
+  "blanks": [
+   "PE02 C1 18-06-26 05:00 AM Temp: 943(?)",
+   "PE02 C2 23-06-26 02:48 PM Temp: 873(?)",
+   "PE02 C2 24-06-26 09:28 AM Plenum Set: 11.?(?)",
+   "PE02 C2 24-06-26 09:28 AM Plenum Act.: 11.?(?)",
+   "PE02 C3 02-07-26 07:42 PM Temp: 885(?)"
+  ],
+  "syncErrors": [],
+  "readings": 42,
+  "notes": [
+   "unknown signer SIG-A at PE02 C1 17-06-26 08:44 AM → Gopal",
+   "unknown signer SIG-G at PE02 C1 17-06-26 11:50 AM → Gopal",
+   "unknown signer SIG-G at PE02 C1 17-06-26 02:52 PM → Gopal",
+   "unknown signer SIG-G at PE02 C1 17-06-26 05:32 PM → Gopal",
+   "unknown signer SIG-D at PE02 C1 17-06-26 07:18 PM → Gopal",
+   "unknown signer SIG-G at PE02 C1 18-06-26 08:37 AM → Gopal",
+   "unknown signer SIG-G at PE02 C1 18-06-26 10:30 AM → Gopal",
+   "unknown signer SIG-G at PE02 C1 18-06-26 12:44 PM → Gopal",
+   "unknown signer SIG-G at PE02 C1 close → Gopal",
+   "unknown signer SIG-H at PE02 C2 23-06-26 09:32 PM → Gopal",
+   "unknown signer SIG-H at PE02 C2 23-06-26 11:38 PM → Gopal",
+   "unknown signer SIG-H at PE02 C2 24-06-26 05:06 AM → Gopal",
+   "unknown signer JS/SP at PE02 C3 checklist step 3 → Gopal",
+   "unknown signer SD/SP at PE02 C3 checklist step 6 → Gopal",
+   "unknown signer SIG-H at PE02 C3 03-07-26 09:26 AM → Gopal",
+   "unknown signer SIG-H at PE02 C3 close → Gopal"
+  ]
+ },
+ "report": {}
+}
