@@ -15,7 +15,7 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {
-  const { floor, pieces } = useFloor(); const { board, loaded } = usePolish(); const { can, online } = useSession();
+  const { floor, pieces } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online } = useSession();
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
@@ -40,6 +40,8 @@ function PolishInner() {
     <Page title="Polish" sub={`${open.length} job${open.length === 1 ? '' : 's'} at polish${late ? ` · ${late} late` : ''}`}
       action={can('polish.work') ? <Button onClick={() => setIssue(null)}>Issue</Button> : undefined}>
       {!online && !board?.open.length && <p className="text-sm text-amber-700">Offline: showing the last saved list.</p>}
+      {online && error && <p className="text-sm font-medium text-red-600" role="alert">
+        Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
       {waiting.length > 0 && (
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for polish ({waiting.length})</h2>

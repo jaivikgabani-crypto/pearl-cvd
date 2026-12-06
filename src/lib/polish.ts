@@ -52,16 +52,19 @@ export const refreshPolish = sharedRefresh(async (): Promise<boolean> => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('polish_board');
+  boardError = error ? error.message : null;   // shown on the polish page, so a refused read is not mistaken for "nothing at polish"
   if (!error && data) { await kvSet('polish', data); await kvSet('polish_asked', asked); }
   listeners.forEach((f) => f());
   return !error;
 });
+let boardError: string | null = null;
 const listeners = new Set<() => void>();
 const reread = new Set<string>();
 
 export function usePolish() {
-  const [board, setBoard] = useState<PolishBoard | null>(null); const [loaded, setLoaded] = useState(false);
+  const [board, setBoard] = useState<PolishBoard | null>(null); const [loaded, setLoaded] = useState(false); const [error, setError] = useState<string | null>(null);
   const recompute = useCallback(async () => {
+    setError(boardError);
     const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]);
     const items = await itemsSince(asked ?? Date.now());
     setBoard(projectPolish(base ?? null, items)); setLoaded(true);
@@ -79,7 +82,7 @@ export function usePolish() {
     const t = setInterval(() => void refreshPolish(), 60_000);
     return () => { un(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
   }, [recompute]);
-  return { board, loaded, refresh: refreshPolish };
+  return { board, loaded, error, refresh: refreshPolish };
 }
 
 /** a batch after its cycle, separated into pieces, in the lab, not polished since → waiting for polish */
