@@ -1,27 +1,11 @@
 {
  "results": [],
  "stats": {
-  "unknownSigners": {
-   "SIG-M": 9,
-   "?": 1
-  },
-  "blanks": [
-   "PE17 C4 01-10-26 04:20 AM Plenum Set: 18(?)"
-  ],
+  "unknownSigners": {},
+  "blanks": [],
   "syncErrors": [],
-  "readings": 20,
-  "notes": [
-   "unknown signer SIG-M at PE17 C4 29-09-26 09:43 AM → Gopal",
-   "unknown signer SIG-M at PE17 C4 29-09-26 11:19 AM → Gopal",
-   "unknown signer SIG-M at PE17 C4 29-09-26 07:32 PM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 09:19 AM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 11:37 AM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 01:54 PM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 04:17 PM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 06:03 PM → Gopal",
-   "unknown signer SIG-M at PE17 C4 30-09-26 07:13 PM → Gopal",
-   "unknown signer ? at PE17 C4 30-09-26 10:13 PM → Gopal"
-  ]
+  "readings": 0,
+  "notes": []
  },
  "report": {}
 }

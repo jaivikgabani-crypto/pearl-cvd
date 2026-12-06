@@ -42,8 +42,10 @@ const personBtn = (page, name) => page.locator('button').filter({ has: page.loca
 export async function as(P, who) {
   const { page } = P;
   if (P.who === who && P.now.getTime() - P.since < 11 * 3600e3) return;
-  if (P.who && await page.getByRole('button', { name: / · Switch person$/ }).isVisible().catch(() => false)) { await page.getByRole('button', { name: / · Switch person$/ }).click(); }
-  await page.getByText('Who are you?').waitFor({ timeout: 20000 });
+  const picker = page.getByText('Who are you?'), sw = page.getByRole('button', { name: / · Switch person$/ });
+  // whoever is signed in (known or not, e.g. a session left from an online sign-in): open the picker
+  if (await Promise.race([picker.waitFor({ timeout: 10000 }).then(() => 'p'), sw.waitFor({ timeout: 10000 }).then(() => 's')]).catch(() => '') === 's') await sw.click();
+  await picker.waitFor({ timeout: 20000 });
   const search = page.getByPlaceholder('Search name'); if (await search.isVisible().catch(() => false)) await search.fill(who);
   await personBtn(page, who).first().click(); await pin(page, who);
   await page.getByRole('button', { name: / · Switch person$/ }).waitFor({ timeout: 20000 });
@@ -218,12 +220,7 @@ export { check, sql, shot, pin, ist };
 /** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
 export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {
   const { page } = P;
-  await page.unroute('**/rest/v1/rpc/open_person_session').catch(() => {});
-  P.who = null; await page.goto(`${APP}/`); await page.waitForTimeout(500);
-  if (await page.getByRole('button', { name: / · Switch person$/ }).isVisible().catch(() => false)) await page.getByRole('button', { name: / · Switch person$/ }).click();
-  await page.getByText('Who are you?').waitFor({ timeout: 20000 });
-  await page.getByPlaceholder('Search name').fill(who).catch(() => {}); await personBtn(page, who).first().click(); await pin(page, who);
-  await page.getByRole('button', { name: / · Switch person$/ }).waitFor({ timeout: 20000 });
+  await onlineSession(P, who);
   await page.goto(`${APP}/purchase`);
   await page.getByRole('button', { name: 'Seeds', exact: true }).click({ timeout: 20000 });
   const [dd, mm, yy] = date.split('-'); await page.locator('input[type=date]').fill(`20${yy}-${mm}-${dd}`);
@@ -237,10 +234,25 @@ export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where
   await page.getByRole('heading', { name: /^Saved / }).waitFor({ timeout: 30000 });
   const items = await page.locator('main ul li').allInnerTexts();
   await shot(page, `${where}-purchase-saved`.replace(/\W+/g, '_'), true);
-  // back to offline-session mode for the floor
+  await offlineAgain(P);
+  return items;
+}
+/** screens that read the server as the person (purchase, polish board) need a real server-side person session */
+export async function onlineSession(P, who) {
+  const { page } = P;
+  await page.unroute('**/rest/v1/rpc/open_person_session').catch(() => {});
+  P.who = null; await page.goto(`${APP}/`); await page.waitForTimeout(500);
+  if (await page.getByRole('button', { name: / · Switch person$/ }).isVisible().catch(() => false)) await page.getByRole('button', { name: / · Switch person$/ }).click();
+  await page.getByText('Who are you?').waitFor({ timeout: 20000 });
+  await page.getByPlaceholder('Search name').fill(who).catch(() => {}); await personBtn(page, who).first().click(); await pin(page, who);
+  await page.getByRole('button', { name: / · Switch person$/ }).waitFor({ timeout: 20000 });
+  P.who = who; P.since = P.now?.getTime?.() ?? Date.now();
+}
+/** back to offline-session mode for the floor */
+export async function offlineAgain(P) {
+  const { page } = P;
   await page.route('**/rest/v1/rpc/open_person_session', (r) => r.abort());
   await page.getByRole('button', { name: / · Switch person$/ }).click().catch(() => {}); P.who = null;
-  return items;
 }
 
 const card = async (page, re) => { const c = page.getByRole('alertdialog', { name: re }); const ok = await c.waitFor({ timeout: 8000 }).then(() => true, () => false); if (ok) await c.click().catch(() => {}); return ok; };
@@ -341,8 +353,9 @@ export async function laserCancel(P, { to, reason }) {
 }
 
 /** Polish a waiting batch (growth side) and receive the heights after polish */
-export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, backAt }) {
+export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, backAt, receiveOnly = false }) {
   const { page } = P;
+  if (!receiveOnly) {
   if (sendAt) await tick(P, sendAt);
   await go(P, `/polish?batch=${batchId}`);
   await page.getByRole('group', { name: 'Side for the whole job' }).waitFor({ timeout: 20000 });
@@ -351,7 +364,13 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   await page.getByRole('button', { name: /Send \d+ pcs to polish · PIN/ }).click(); await signAs(page, P.who);
   await card(page, /Sent to polish/);
   await settle(P, `${where} polish issue`);
+  }
   if (backAt) await tick(P, backAt);
+  // the polish board is read from the server as the person (NOT_ALLOWED without a server-side session). Load it once online (the app
+  // keeps a copy on the phone), then sign the receive with a session at the sheet time (an online session starts at server time,
+  // so a receive dated on the sheet would be refused: NO_VALID_PERSON_SESSION)
+  await onlineSession(P, 'Gopal'); await page.goto(`${APP}/polish`); await page.getByText(/[1-9]\d* jobs? at polish/).waitFor({ timeout: 20000 });
+  await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal');
   await go(P, `/batch?id=${batchId}`);
   await page.getByRole('link', { name: 'Receive from polish' }).click({ timeout: 20000 });
   await page.getByText(/Entering piece/).waitFor({ timeout: 20000 });
