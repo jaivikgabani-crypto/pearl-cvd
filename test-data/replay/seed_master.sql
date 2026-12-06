@@ -11,6 +11,6 @@ do $$ declare masma uuid := (select id from sites where code = 'MASMA'); begin
   select s.name, s.role::app_role, masma, extensions.crypt(s.pin, extensions.gen_salt('bf', 6))
   from (values ('Gopal','supervisor','1101'), ('SD','operator','1102'), ('SP','operator','1103'), ('AY','operator','1104'),
                ('DK','operator','1105'), ('Roshan','operator','1106'), ('Jayesh','operator','1107'), ('Raj','laser','1108'),
-               ('JS','operator','1109'), ('RJ','polish','1110'), ('Sauvendra','operator','1111'), ('Jaivik','admin','1112')) s(name, role, pin)
+               ('JS','operator','1109'), ('RJ','operator','1110'), ('Sauvendra','operator','1111'), ('Jaivik','admin','1112')) s(name, role, pin)
   where not exists (select 1 from people p where p.name = s.name);
 end $$;
