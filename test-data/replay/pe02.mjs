@@ -19,23 +19,23 @@ async function facing(P, prev, next, w, h, where) {
 export async function part1(junBarcodes, from) {   // from = 'C4' … resumes on a DB that already holds the earlier cycles
   const P = await E.floorPhone('PE02 phone', E.at('16-06-26', '06:00 PM')); ctx.P = P;
   const r = {}; const B = D.between;
-  const c1 = cyc.C1; const k = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'slice'].indexOf(from ?? 'C1'), skip = (n) => k > n;
-  if (!skip(0)) r.C1 = await E.runCycle(P, 'PE02', { ...c1, pre_leak: D.pre_leak?.pre_leak }, { lot: 'JUN-04-26', heights: grid(D.c1_start_grid),
-    load: { pieces: junBarcodes, layout: '3-4-3', recipe: 'M-1', seedMake: 'MSV', treatment: c1.treatment_time, moly: c1.moly_written, notes: 'JUN-04-26 · PE-17-MAY-01-26-10PC' } });
-  ctx.batchId = E.sql(`select id from batches where batch_no = (select batch_no from batches b join machines m on m.id = b.machine_id where m.code = 'PE02' order by b.created_at desc limit 1)`)[0]?.id;
-  if (!skip(1)) {
-  await facing(P, c1, cyc.C2, B[0].w[1], B[0].h[1], 'PE02 C1-C2');
-  r.C2 = await E.runCycle(P, 'PE02', cyc.C2, { lot: 'JUN-04-26' });
-  await facing(P, cyc.C2, cyc.C3, B[1].w[1], B[1].h[1], 'PE02 C2-C3');
-  r.C3 = await E.runCycle(P, 'PE02', cyc.C3, { lot: 'JUN-04-26', heights: grid(cyc.C3.start_grid) });
-  }
-  if (!skip(3)) {
-  r.C4 = await E.runCycle(P, 'PE02', cyc.C4, { lot: 'JUN-04-26' });      // no laser between C3 and C4
-  await facing(P, cyc.C4, cyc.C5, B[3].w[1], B[3].h[1], 'PE02 C4-C5');
-  r.C5 = await E.runCycle(P, 'PE02', cyc.C5, { lot: 'JUN-04-26' });
-  await facing(P, cyc.C5, cyc.C6, B[4].w[1], B[4].h[1], 'PE02 C5-C6');
-  r.C6 = await E.runCycle(P, 'PE02', cyc.C6, { lot: 'JUN-04-26', heights: grid(cyc.C6.start_grid) });
-  }
+  const c1 = cyc.C1;
+  const steps = [
+    ['C1', async () => { r.C1 = await E.runCycle(P, 'PE02', { ...c1, pre_leak: D.pre_leak?.pre_leak }, { lot: 'JUN-04-26', heights: grid(D.c1_start_grid),
+      load: { pieces: junBarcodes, layout: '3-4-3', recipe: 'M-1', seedMake: 'MSV', treatment: c1.treatment_time, moly: c1.moly_written, notes: 'JUN-04-26 · PE-17-MAY-01-26-10PC' } }); }],
+    ['C1-C2', () => facing(P, c1, cyc.C2, B[0].w[1], B[0].h[1], 'PE02 C1-C2')],
+    ['C2', async () => { r.C2 = await E.runCycle(P, 'PE02', cyc.C2, { lot: 'JUN-04-26' }); }],
+    ['C2-C3', () => facing(P, cyc.C2, cyc.C3, B[1].w[1], B[1].h[1], 'PE02 C2-C3')],
+    ['C3', async () => { r.C3 = await E.runCycle(P, 'PE02', cyc.C3, { lot: 'JUN-04-26', heights: grid(cyc.C3.start_grid) }); }],
+    ['C4', async () => { r.C4 = await E.runCycle(P, 'PE02', cyc.C4, { lot: 'JUN-04-26' }); }],      // no laser between C3 and C4
+    ['C4-C5', () => facing(P, cyc.C4, cyc.C5, B[3].w[1], B[3].h[1], 'PE02 C4-C5')],
+    ['C5', async () => { r.C5 = await E.runCycle(P, 'PE02', cyc.C5, { lot: 'JUN-04-26' }); }],
+    ['C5-C6', () => facing(P, cyc.C5, cyc.C6, B[4].w[1], B[4].h[1], 'PE02 C5-C6')],
+    ['C6', async () => { r.C6 = await E.runCycle(P, 'PE02', cyc.C6, { lot: 'JUN-04-26', heights: grid(cyc.C6.start_grid) }); }],
+  ];
+  const k = from ? steps.findIndex(([n]) => n === from) : 0;
+  for (const [n, f] of steps.slice(k < 0 ? steps.length : k)) { console.log('  step', n); await f(); }
+  ctx.batchId = E.sql(`select b.id from batches b join machines m on m.id = b.machine_id where m.code = 'PE02' order by b.created_at desc limit 1`)[0]?.id;
   // slice ~01-09-26 → 9 seeds SEP01-26. The slice of a grown batch cannot be recorded (see PE17), so: WORKAROUND
   //  · the continuing PE02 chocolate comes back from the laser at 4.18 mm / 188.01 ct (facing receive)
   //  · the 9 SEP01-26 seeds are received as a purchase (CY-1 seed table is EMPTY on the PE28 sheet: 9 × 0.78 mm, total 33.12 ct)

@@ -6,7 +6,7 @@
   {"name": "DK", "role": "operator", "pin": "1105"},
   {"name": "Roshan", "role": "operator", "pin": "1106"},
   {"name": "Jayesh", "role": "operator", "pin": "1107"},
-  {"name": "Raj", "role": "laser", "pin": "1108", "note": "role assumed (sheet does not say who runs the laser)"},
+  {"name": "Raj", "role": "operator", "pin": "1108", "note": "signs PE02 C5 cleaning steps, so a floor operator; the laser hand-off to Raj is still assumed (data question)"},
   {"name": "JS", "role": "operator", "pin": "1109"},
   {"name": "RJ", "role": "operator", "pin": "1110", "note": "signs PE02 C4 window/chamber cleaning, so a floor operator; the polish hand-off to RJ is still assumed (data question)"},
   {"name": "Sauvendra", "role": "operator", "pin": "1111"},

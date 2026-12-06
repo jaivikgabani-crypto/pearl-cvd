@@ -1,11 +1,34 @@
 {
  "results": [],
  "stats": {
-  "unknownSigners": {},
-  "blanks": [],
+  "unknownSigners": {
+   "?": 5,
+   "SIG-H": 3
+  },
+  "blanks": [
+   "PE02 C4 04-07-26 03:00 PM Power: 7700(?)",
+   "PE02 C4 04-07-26 07:46 PM Power: 7896(?)",
+   "PE02 C4 05-07-26 11:17 AM Temp: 875(?)",
+   "PE02 C4 08-07-26 07:25 AM Temp: 890(?)",
+   "PE02 C4 08-07-26 05:18 PM Plenum Act.: 18.37(?)",
+   "PE02 C4 09-07-26 12:29 AM Plenum Act.: 16(?)",
+   "PE02 C4 09-07-26 11:18 AM Power: 8600(?)",
+   "PE02 C4 09-07-26 01:18 PM Chamber Set: 100.31(?)",
+   "PE02 C4 11-07-26 03:01 PM Chamber Set: 100.5(?)",
+   "PE02 C4 11-07-26 05:00 PM Chamber Set: 100.0(?)"
+  ],
   "syncErrors": [],
-  "readings": 0,
-  "notes": []
+  "readings": 71,
+  "notes": [
+   "unknown signer ? at PE02 C4 04-07-26 06:15 PM → Gopal",
+   "unknown signer ? at PE02 C4 05-07-26 09:26 AM → Gopal",
+   "unknown signer ? at PE02 C4 05-07-26 03:55 PM → Gopal",
+   "unknown signer SIG-H at PE02 C4 09-07-26 11:18 AM → Gopal",
+   "unknown signer SIG-H at PE02 C4 09-07-26 01:18 PM → Gopal",
+   "unknown signer ? at PE02 C4 11-07-26 03:01 PM → Gopal",
+   "unknown signer SIG-H at PE02 C4 11-07-26 05:00 PM → Gopal",
+   "unknown signer ? at PE02 C4 11-07-26 07:22 PM → Gopal"
+  ]
  },
  "report": {}
 }
