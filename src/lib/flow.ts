@@ -67,8 +67,10 @@ export function flowCards(floor: Floor): Card[] {
     else if (s === 'ended' || s === 'final') {
       const what = choc ? `${choc.chocolate_no ?? 'chocolate'} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
       const action = choc?.status === 'available' && choc.id ? { label: `Send ${choc.chocolate_no ?? 'chocolate'} to laser →`, href: `/laser?issue=${choc.id}` }
-        : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : { label: 'Next step →', href: `/batch?id=${b.id}` };
-      out.push({ ...base, sub: `After cycle ${b.cycles_done}${lc?.machine ? ` on ${lc.machine}` : ''} · ${what}`, since: lc?.end_at ?? null, action });
+        : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : !choc ? { label: `Start cycle ${b.cycles_done + 1} →`, href: `/batch?id=${b.id}` } : { label: 'Next step →', href: `/batch?id=${b.id}` };
+      // short cycle (loose pieces): usually straight back in; the laser is optional (owner 06-12-2026)
+      const alt = !choc && s === 'ended' ? { label: 'or send pieces to laser', href: `/laser?pieces=${b.id}` } : undefined;
+      out.push({ ...base, sub: `After cycle ${b.cycles_done}${lc?.machine ? ` on ${lc.machine}` : ''} · ${what}`, since: lc?.end_at ?? null, action, alt });
     } else if (s === 'laser') {
       const st = lastOut(b, 'laser');
       out.push({ ...base, sub: `${st?.job_no ?? 'Laser'} · ${st?.what ?? 'at laser'}`, since: st?.out_at ?? lc?.end_at ?? null, action: { label: 'Receive from laser →', href: '/laser' } });

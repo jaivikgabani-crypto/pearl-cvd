@@ -19,8 +19,8 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 function LaserInner() {
   const { laser, issuedIds } = useLaser(); const { can } = useSession();
   // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
-  const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue');
-  const [tab, setTab] = useState<Tab>(fromLink ? 'issue' : 'pending'); const [jobId, setJobId] = useState<string | null>(null);
+  const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
+  const [tab, setTab] = useState<Tab>(fromLink || piecesOf ? 'issue' : 'pending'); const [jobId, setJobId] = useState<string | null>(null);
   const [pre, setPre] = useState<string | null>(fromLink);
   // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
   const forBatch = sp.get('batch'); const forEnd = sp.get('end');
@@ -37,7 +37,7 @@ function LaserInner() {
   if (!laser) return <p className="p-6 text-slate-500">Loading laser… (first time needs internet)</p>;
   const job = laser.pending.find((j) => j.id === jobId);
   if (job) return <Receive job={job} laser={laser} done={() => setJobId(null)} />;
-  const close = () => { setTab('pending'); setPre(null); if (fromLink || forBatch) router.replace('/laser'); };
+  const close = () => { setTab('pending'); setPre(null); if (fromLink || forBatch || piecesOf) router.replace('/laser'); };
   if (forBatch && !fresh && !pre) return (
     <Page title="Issue to laser" action={<Button kind="ghost" onClick={close}>Close</Button>}>
       <div role="status" className="surface rounded-2xl p-6 text-center">
@@ -47,7 +47,7 @@ function LaserInner() {
           : typeof navigator !== 'undefined' && !navigator.onLine ? 'No internet: it will be here once the cycle end is sent.' : 'Saving the cycle end on the server. This takes a few seconds.'}</p>
       </div>
     </Page>);
-  if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? 'new'} laser={laser} issuedIds={issuedIds} preselect={pre} done={close} /></Page>;
+  if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? piecesOf ?? 'new'} laser={laser} issuedIds={issuedIds} preselect={pre} batchId={piecesOf} done={close} /></Page>;
   if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={() => setTab('pending')}>Close</Button>}><Transfer laser={laser} done={() => setTab('pending')} /></Page>;
   // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !issuedIds.has(c[0])).sort((a, b) => String(b[10]).localeCompare(String(a[10])));

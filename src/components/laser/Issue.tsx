@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
@@ -15,14 +15,25 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
 const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
 
-export default function Issue({ laser, issuedIds, done, preselect }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null }) {
-  const { person } = useSession(); const { pieces } = useFloor();
+export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
+  const { person } = useSession(); const { pieces, floor } = useFloor();
+  // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
+  const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
   const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useState<string[]>([]); const [q, setQ] = useState('');
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
   const [picked, setPicked] = useState<Pick[]>(() => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
-    return c ? [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }] : [];
+    if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }];
+    return (forBatch?.cells ?? []).filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
+      code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
+      height: Number(forBatch?.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch?.batch_no ?? null }));
   });
+  useEffect(() => {   // the batch arrived after the screen opened (first load): pick its pieces then
+    if (!forBatch || picked.length) return;
+    setPicked(forBatch.cells.filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
+      code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
+      height: Number(forBatch.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch.batch_no ?? null })));
+  }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
@@ -101,6 +112,7 @@ export default function Issue({ laser, issuedIds, done, preselect }: { laser: La
         </div>}
         <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
+      {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{forBatch.batch_no ?? 'the batch'}</b> after cycle {forBatch.cycles_done}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
@@ -108,7 +120,7 @@ export default function Issue({ laser, issuedIds, done, preselect }: { laser: La
         await act('laser.issue', { job_id: uuid(), operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          pieces: picked.map((p) => ({ ...p, input_id: uuid() })) }, person.id);
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id);
         setSigning(false); done();
       }} />}
     </div>

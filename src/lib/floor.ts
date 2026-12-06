@@ -9,7 +9,7 @@ import { enqueue, itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
-export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string;
+export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string; barcode?: string | null;
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
 export interface Batch { id: string; batch_no: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
@@ -54,6 +54,14 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   for (const it of items) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
     const p = it.payload as Record<string, any>;
+    // loose pieces of a waiting batch sent to the laser (owner 06-12-2026): the batch is at the laser until they are back
+    if (it.kind === 'laser.issue' && p.batch_id) {
+      const b = f.batches.find((x) => x.id === p.batch_id); if (!b) continue;
+      const route: Route = b.route ?? { after_cycle: b.last_cycle?.cycle_no ?? b.cycles_done, at: 'lab', steps: [], polish_job: null };
+      if (!route.steps.some((x) => x.dept === 'laser' && Date.parse(x.out_at) === Date.parse(it.device_time)))
+        route.steps = [...route.steps, { dept: 'laser', what: `${(p.processes ?? []).join(', ') || 'Laser'} · ${(p.pieces ?? []).length} pcs`, out_at: it.device_time, back_at: null }];
+      route.at = 'laser'; b.route = route; continue;
+    }
     // after a cycle: laser separation and polish change a waiting batch (owner 05-12-2026)
     if (it.kind === 'laser.receive_separate' || it.kind === 'polish.issue' || it.kind === 'polish.receive' || it.kind === 'polish.cancel') {
       const b = f.batches.find((x) => x.id === p.batch_id || (p.job_id && x.route?.polish_job?.id === p.job_id)); if (!b) continue;
