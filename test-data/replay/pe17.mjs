@@ -83,7 +83,8 @@ const day = 24 * 3600e3;
 export async function between(P, prev, next, { processes = ['Separate'], heights, total, polishHeights, where }) {
   const t1 = new Date(E.at(...prev.close).getTime() + day), t2 = new Date(E.at(...next.start).getTime() - day * (polishHeights ? 2 : 1));
   await E.tick(P, t1); await E.as(P, 'Gopal');
-  await E.laserIssue(P, { pieces: [E.chocNo()], processes, to: 'Raj', where });
+  const resumed = process.env.FROM && Number(E.sql(`select count(*) n from laser_jobs where status = 'issued'`)[0].n) > 0;   // resume: already at the laser
+  if (!resumed) await E.laserIssue(P, { pieces: [E.chocNo()], processes, to: 'Raj', where });
   await E.tick(P, t2); await E.as(P, 'Gopal');   // weeks can pass between issue and receive: sign in again first
   await E.laserReceiveSeparate(P, { to: 'Raj', heights, total, where });
   await E.settle(P, `${where} laser`);

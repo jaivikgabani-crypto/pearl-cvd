@@ -51,10 +51,15 @@ export async function as(P, who) {
 }
 
 /** the PIN pad is open for the signed-in person (or a "who signs?" list first) */
+// isVisible() does not wait: wait for whichever comes first (name list or PIN box), then act
+async function firstOf(page, list) {
+  const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last();
+  return Promise.race([list.waitFor({ timeout: 15000 }).then(() => 'list'), box.waitFor({ timeout: 15000 }).then(() => 'pin')]).catch(() => 'none');
+}
 async function signAs(page, who) {
-  const list = page.getByText(/: who signs\?$/);
-  if (await list.isVisible({ timeout: 1500 }).catch(() => false)) await personBtn(page, who).first().click();
-  await pin(page, who);
+  if (await firstOf(page, page.getByText(/: who signs\?$/)) === 'list') await personBtn(page, who).first().click();
+  try { await pin(page, who); }
+  catch (e) { await shot(page, `fail-pin-${who}-${Date.now()}`, true); stats.notes.push(`PIN box missing for ${who}: ${(await page.locator('main').innerText().catch(() => '')).slice(-300).replace(/\s+/g, ' ')}`); throw e; }
 }
 
 /** after a page load the cached person session may have expired (clock moved on) → sign in again */
@@ -262,8 +267,7 @@ async function openJob(P, to) {
   await row.waitFor({ timeout: 30000 }); await row.click();
 }
 async function returnedBy(page, to, me) {
-  const t = page.getByText('Tap the name. Only you enter your PIN next.');
-  if (await t.isVisible({ timeout: 3000 }).catch(() => false)) await personBtn(page, to).first().click();
+  if (await firstOf(page, page.getByText('Tap the name. Only you enter your PIN next.')) === 'list') await personBtn(page, to).first().click();
   await signAs(page, me);
 }
 /** Facing receive (same piece back, new size) */
