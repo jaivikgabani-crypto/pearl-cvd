@@ -15,7 +15,10 @@ export function signer(s, where = '') {
 }
 /** "(?)" or null → blank (left empty, listed as a data question) */
 export function val(v, where) { if (v == null) return ''; if (typeof v === 'string' && /\?/.test(v)) { stats.blanks.push(`${where}: ${v}`); return ''; } return String(v); }
-export const at = (d, t) => ist(d, t);
+export const at = (d, t) => {   // a time read as uncertain on the scan ("05:47 AM(?)") is used as written and logged
+  if (typeof t === 'string' && t.includes('(?)')) { const k = `${d} ${t}`; if (!stats.blanks.includes(`time ${k}`)) stats.blanks.push(`time ${k}`); t = t.replace('(?)', '').trim(); }
+  return ist(d, t);
+};
 const localInput = (d) => { const x = new Date(d.getTime() + 5.5 * 3600e3); return x.toISOString().slice(0, 16); };   // datetime-local in IST
 
 /** a phone whose online PIN check is blocked, so sessions are opened offline at the phone's (sheet) time */
@@ -358,15 +361,20 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
 export async function runCycle(P, code, c, { lot, load, heights, hold, where = `${code} ${c.cycle}`, closer, offlineTail = 0 } = {}) {
   const t0 = at(...c.start);
   const prep = new Date(t0.getTime() - 2 * 3600e3);
-  await tick(P, prep);
   const ck = typeof c.checklist === 'object' ? c.checklist : null;
+  // resume a cycle that is already running in the DB (after a script stop): skip checklist, start and the readings already saved
+  const done = process.env.RESUME_CYCLE === c.cycle ? Number(sql(`select count(*) n from readings r join cycles y on y.id = r.cycle_id join batches b on b.id = y.batch_id join machines m on m.id = b.machine_id where m.code = '${code}' and y.status = 'running'`)[0].n) : -1;
+  let summary;
+  if (done < 0) {
+  await tick(P, prep);
   await as(P, signer(ck?.window ?? null));
   await checklist(P, code, ck, { leak: c.pre_leak, where });
   if (load) { await as(P, signer(ck?.layout_made ?? null)); await loadBatch(P, code, { ...load, where }); }
   await tick(P, t0); await as(P, signer(ck?.final ?? c.microscope ?? null, `${where} start`));
-  const summary = await startCycle(P, code, { when: t0, runNo: lot, microscope: c.microscope, heights, hold, where, remark: (c.remarks ?? []).find((r) => /H2|H-2/.test(r)) ? undefined : undefined });
+  summary = await startCycle(P, code, { when: t0, runNo: lot, microscope: c.microscope, heights, hold, where, remark: (c.remarks ?? []).find((r) => /H2|H-2/.test(r)) ? undefined : undefined });
+  }
   const rows = c.readings ?? [];
-  for (let i = 0; i < rows.length; i++) {
+  for (let i = Math.max(done, 0); i < rows.length; i++) {
     if (offlineTail && i === rows.length - offlineTail) { await settle(P, `${where} before offline`); await P.ctx.setOffline(true); await shot(P.page, `B6-${where}-offline`.replace(/\W+/g, '_')); }
     if (at(rows[i][0], rows[i][1]) < t0) { stats.notes.push(`${where}: reading ${rows[i][0]} ${rows[i][1]} is before the start → skipped`); continue; }
     try { await reading(P, code, rows[i], { first: i === 0, where }); }
