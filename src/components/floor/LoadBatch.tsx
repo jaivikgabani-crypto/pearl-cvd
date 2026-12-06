@@ -152,6 +152,11 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <span className="text-sm font-medium">2 · Grid · tap an empty cell to add, a filled cell to remove</span>
           <span className="text-sm font-semibold">{cells.length} pcs · {totalW.toFixed(2)} ct</span>
         </div>
+        {(() => {   // lab seeds (sliced / seed removed) need facing at the laser and polish on both sides before cycle 1 (owner 06-12-2026)
+          const lab = cells.filter((c) => c.piece_type === 'seed' && (pieces?.seeds ?? []).find((s) => s[0] === c.piece_id)?.[7]).length;
+          return lab > 0 && <p role="note" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
+            <b>{lab} lab seed{lab === 1 ? '' : 's'}</b> in this layout (sliced or seed removed): face at the laser and polish both sides before cycle 1. Purchased seeds come ready.</p>;
+        })()}
         {cells.length > 0 && <DepositionBar dep={dep} diameter={molyD} source={topMoly ? 'top moly' : 'holder size (pick the molies)'} />}
         {sizeOk && n > 0 ? (
           <div className="overflow-x-auto">
@@ -215,7 +220,8 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax 
             <li key={r[0]}><button onClick={() => onPick(t, r)} className="min-h-14 w-full py-2 text-left">
               <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
               <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
-              <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span></button></li>))}
+              <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
+              {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
           {ql.length >= 2 && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
         </ul>
       </div>

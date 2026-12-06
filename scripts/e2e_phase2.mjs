@@ -99,7 +99,6 @@ try {
   await page.getByText(/^More details \(run no/).click();
   await page.getByLabel('Microscope checked by').selectOption({ label: 'E2E2 Operator' });
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
-  const renCard = page.getByRole('alertdialog', { name: /New batch number/ }).waitFor({ timeout: 60000 }).then(async () => page.getByRole('alertdialog', { name: /New batch number/ }).innerText().catch(() => 'seen'), () => '');
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   check('cycle started offline with photo + late reason', true);
 
@@ -217,6 +216,7 @@ try {
   await shot(page, '5-regrowth-hold-add');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg'); await page.getByAltText('Plotting / layout photo').waitFor();
   await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click(); await pin('2468');
+  const renCard = page.getByRole('alertdialog', { name: /New batch number/ }).waitFor({ timeout: 60000 }).then(async () => page.getByRole('alertdialog', { name: /New batch number/ }).innerText().catch(() => 'seen'), () => '');
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event('online'))); await page.getByLabel('Sync status').getByText('Synced').waitFor({ timeout: 60000 }); await page.waitForTimeout(1500);
   const ha = (await sql(`select (select hold_reason from batch_cells bc where bc.batch_id = b.id and bc.cell_no = 2 and bc.held_at_cycle = 2) held,

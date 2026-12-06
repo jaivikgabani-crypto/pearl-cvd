@@ -37,7 +37,8 @@ export interface Floor { server_time: string; machines: Machine[]; /** batches n
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
   molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
-export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null];
+/** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
+export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null];
 export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[] }
 
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */

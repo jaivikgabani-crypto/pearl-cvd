@@ -59,7 +59,10 @@ function PieceInner() {
       </div>
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
-        {p.purchase && <div>Purchase: <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
+        {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
+          ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}>{p.origin.block_no}</Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
+          : p.origin.text}</div>}
+        {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine} · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
         {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
         {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}

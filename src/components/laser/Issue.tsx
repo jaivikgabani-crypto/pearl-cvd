@@ -13,7 +13,7 @@ interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
-const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove'];
+const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
 
 export default function Issue({ laser, issuedIds, done, preselect }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null }) {
   const { person } = useSession(); const { pieces } = useFloor();
@@ -56,7 +56,7 @@ export default function Issue({ laser, issuedIds, done, preselect }: { laser: La
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
-    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove).');
+    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
     setSigning(true);
   };
   return (

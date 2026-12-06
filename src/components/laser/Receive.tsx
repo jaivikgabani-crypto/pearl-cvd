@@ -25,6 +25,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const [inputId, setInputId] = useState<string | null>(() => (sepIssued && chocs.length === 1 ? chocs[0].id : null));
   const [whole, setWhole] = useState(false); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const sel = pending.find((i) => i.id === inputId);
+  // Slice / Seed Remove ticked (owner 06-12-2026): each block is cut (slices → new seeds) or has its seed removed, one at a time
+  const cutting = job.operation === 'facing' && !!job.processes?.some((x) => x === 'Slice' || x === 'Seed Remove');
+  const cutBlocks = cutting ? pending.filter((i) => i.piece_type === 'block') : [];
   const { gate, pinEl } = usePinGate();
   const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
   return (
@@ -48,8 +51,13 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       {canRecv && job.operation === 'facing' && sel?.piece_type === 'chocolate' && <Separate job={job} inp={sel} done={() => setInputId(null)} />}
       {canRecv && job.operation === 'facing' && !sel && (() => {
         // with Separate ticked, a chocolate that came back whole is the exception: behind a link; loose blocks are entered as before
-        const rest = sepIssued && !whole ? pending.filter((i) => i.piece_type !== 'chocolate') : pending;
+        const rest = (sepIssued && !whole ? pending.filter((i) => i.piece_type !== 'chocolate') : pending).filter((i) => !cutBlocks.includes(i));
         return <>
+          {cutBlocks.length > 0 && <section className="space-y-2" aria-label="Blocks to cut">
+            <p className="px-1 text-sm font-semibold text-slate-700">Tap each block: cut into slices (new seeds) or remove its seed</p>
+            {cutBlocks.map((i) => <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-3 text-left">
+              <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-600">{i.has_seed ? 'Block with seed → remove seed or slice' : 'Block → slices become new seeds'} · {i.weight} ct</span></span><span aria-hidden>→</span></button>)}
+          </section>}
           {rest.length > 0 && <Facing key={rest.length} job={job} inputs={rest} done={done} />}
           {sepIssued && !whole && chocs.length > 0 && <button onClick={() => setWhole(true)} className="min-h-11 w-full text-sm font-medium text-slate-600 underline">Chocolate came back whole (not separated)?</button>}
         </>;
@@ -59,7 +67,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
             <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → remove seed or cut' : i.has_seed === false ? 'Block → cut in 2 or slices' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
       {sel && job.operation === 'pkt' && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
-      {sel && job.operation === 'pkt' && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
+      {sel && (job.operation === 'pkt' || cutting) && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
       {isSup && !sel && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
@@ -335,7 +343,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const inW = Number(inp.weight ?? 0), outW = pieces.reduce((s, d) => s + (Number(d.weight) || 0), 0);
   const name = (i: number) => (i === 0 ? `Block ${inp.piece_no}` : mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''}` : `New slice ${i}`);
-  const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run' : `new block ${inp.piece_no}/n (number given at sync)`);
+  const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run' : 'new seed S… (number given at sync) · remembers this block');
   const photoKind = (i: number) => (mode === 'seed_removal' && i === 1 ? 'S (1)' : `B (${i + 1})`);
   const choose = (m: 'seed_removal' | 'slice', parts: number) => {
     setMode(m); setErr(null);

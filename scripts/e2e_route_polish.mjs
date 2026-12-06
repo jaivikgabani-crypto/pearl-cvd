@@ -75,7 +75,7 @@ try {
   await page.goto(`http://localhost:3000/batch?id=${batchId}`); await page.getByRole('link', { name: new RegExp(`Send ${CH} to laser`) }).click();
   await page.getByRole('group', { name: 'Process' }).waitFor({ timeout: 15000 });
   const procs = await page.getByRole('group', { name: 'Process' }).getByRole('button').allTextContents();
-  check('Issue: only the tag processes, no Facing / PKT choice', procs.join('|') === 'Separate|Side DLC|Same Ht Facing|Seed Remove' && !(await page.getByText('Laser cutting / PKT').count()), procs.join('|'));
+  check('Issue: only the tag processes, no Facing / PKT choice', procs.join('|') === 'Separate|Side DLC|Same Ht Facing|Seed Remove|Slice' && !(await page.getByText('Laser cutting / PKT').count()), procs.join('|'));
   check('Issue: the chocolate is already picked', await page.getByText(/Issue 1 pcs/).isVisible());
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Separate' }).click();
   await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: 'Side DLC' }).click();
