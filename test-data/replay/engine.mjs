@@ -236,10 +236,11 @@ export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where
 const card = async (page, re) => { const c = page.getByRole('alertdialog', { name: re }); const ok = await c.waitFor({ timeout: 8000 }).then(() => true, () => false); if (ok) await c.click().catch(() => {}); return ok; };
 
 /** Laser issue: pieces (search text each), processes, operator */
-export async function laserIssue(P, { pieces, processes, to, remarks, where }) {
-  const { page } = P; await go(P, '/laser');
-  await page.getByRole('button', { name: 'Issue', exact: true }).click({ timeout: 20000 });
-  for (const q of pieces) {
+export async function laserIssue(P, { pieces, processes, to, remarks, where, batchId }) {
+  const { page } = P;
+  if (batchId) { await go(P, `/laser?pieces=${batchId}`); await page.getByRole('group', { name: 'Process' }).waitFor({ timeout: 20000 }); }
+  else { await go(P, '/laser'); await page.getByRole('button', { name: 'Issue', exact: true }).click({ timeout: 20000 }); }
+  for (const q of batchId ? [] : pieces) {
     await page.getByRole('textbox', { name: 'Search pieces' }).fill(q);
     await page.locator('ul li button').filter({ hasText: q }).first().click({ timeout: 10000 });
   }
@@ -307,3 +308,78 @@ export async function laserSlice(P, { to, parts, where }) {
     await openJob(P, to);
   }
 }
+
+/** Try to cut the first block of the slice job; returns the error shown if the app refuses, else null (and saves it) */
+export async function laserSliceFirst(P, { to, part, where }) {
+  const { page } = P; await openJob(P, to);
+  const cut = page.getByRole('region', { name: 'Blocks to cut' }); await cut.waitFor({ timeout: 20000 });
+  await cut.getByRole('button').first().click();
+  await page.getByRole('button', { name: '2 parts' }).click(); await page.getByRole('button', { name: 'Enter 2 pieces →' }).click();
+  const d = part[0];
+  await page.getByLabel(/^Cts/).fill(String(d.ct));
+  for (const [key, lab] of [['l', /^Length mm/], ['w', /^Width mm/], ['h', /^Height mm/]]) { const v = val(d[key], where); if (v) await page.getByLabel(lab).fill(v); }
+  await page.getByRole('button', { name: /^Next: / }).click(); await page.waitForTimeout(400);
+  const err = page.locator('p.text-red-600, [role=alert]').filter({ hasText: /more than|cannot/ });
+  if (await err.count()) { const t = await err.first().innerText(); await shot(page, `${where}-slice-refused`.replace(/\W+/g, '_'), true); return t; }
+  return null;
+}
+/** supervisor cancels the pending pieces of the laser job */
+export async function laserCancel(P, { to, reason }) {
+  const { page } = P; await openJob(P, to);
+  await page.getByRole('button', { name: /^Cancel pending pieces/ }).click();
+  await page.getByPlaceholder('Why cancel?').fill(reason);
+  await page.getByRole('button', { name: 'Cancel job' }).click(); await signAs(page, P.who);
+}
+
+/** Polish a waiting batch (growth side) and receive the heights after polish */
+export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, backAt }) {
+  const { page } = P;
+  if (sendAt) await tick(P, sendAt);
+  await go(P, `/polish?batch=${batchId}`);
+  await page.getByRole('group', { name: 'Side for the whole job' }).waitFor({ timeout: 20000 });
+  await page.getByLabel('Given to').selectOption({ label: to });
+  await shot(page, `${where}-polish-issue`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: /Send \d+ pcs to polish · PIN/ }).click(); await signAs(page, P.who);
+  await card(page, /Sent to polish/);
+  await settle(P, `${where} polish issue`);
+  if (backAt) await tick(P, backAt);
+  await go(P, `/batch?id=${batchId}`);
+  await page.getByRole('link', { name: 'Receive from polish' }).click({ timeout: 20000 });
+  await page.getByText(/Entering piece/).waitFor({ timeout: 20000 });
+  for (const v of heights) { const box = page.getByLabel(/^Height after polish piece \d+$/); await box.fill(val(v, `${where} polish height`)); await box.press('Enter'); await page.waitForTimeout(100); }
+  await page.getByRole('button', { name: /Receive \d+ pcs from polish · PIN/ }).click(); await signAs(page, P.who);
+  const c = page.getByRole('alertdialog', { name: /Received from polish/ }); if (await c.waitFor({ timeout: 8000 }).then(() => true, () => false)) await c.click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await settle(P, `${where} polish receive`);
+}
+
+/** one whole cycle as on the sheet */
+export async function runCycle(P, code, c, { lot, load, heights, hold, where = `${code} ${c.cycle}`, closer, offlineTail = 0 } = {}) {
+  const t0 = at(...c.start);
+  const prep = new Date(t0.getTime() - 2 * 3600e3);
+  await tick(P, prep);
+  const ck = typeof c.checklist === 'object' ? c.checklist : null;
+  await as(P, signer(ck?.window ?? null));
+  await checklist(P, code, ck, { leak: c.pre_leak, where });
+  if (load) { await as(P, signer(ck?.layout_made ?? null)); await loadBatch(P, code, { ...load, where }); }
+  await tick(P, t0); await as(P, signer(ck?.final ?? c.microscope ?? null, `${where} start`));
+  const summary = await startCycle(P, code, { when: t0, runNo: lot, microscope: c.microscope, heights, hold, where, remark: (c.remarks ?? []).find((r) => /H2|H-2/.test(r)) ? undefined : undefined });
+  const rows = c.readings ?? [];
+  for (let i = 0; i < rows.length; i++) {
+    if (offlineTail && i === rows.length - offlineTail) { await settle(P, `${where} before offline`); await P.ctx.setOffline(true); await shot(P.page, `B6-${where}-offline`.replace(/\W+/g, '_')); }
+    if (at(rows[i][0], rows[i][1]) < t0) { stats.notes.push(`${where}: reading ${rows[i][0]} ${rows[i][1]} is before the start → skipped`); continue; }
+    try { await reading(P, code, rows[i], { first: i === 0, where }); }
+    catch (e) { stats.notes.push(`${where}: reading ${rows[i][0]} ${rows[i][1]} failed: ${e.message.split('\n')[0]}`); await shot(P.page, `fail-${where}-r${i}`.replace(/\W+/g, '_'), true); await go(P, `/machine?code=${code}`); }
+  }
+  const close = at(...c.close);
+  await tick(P, close); await as(P, signer(closer ?? c.closed_by ?? rows.at(-1)?.[10] ?? null, `${where} close`));
+  const live = await endCycle(P, code, { when: close, reason: REASON[c.reason] ?? 'Check Lot Condition', finals: c.final_grid, weight: c.fw, where });
+  if (offlineTail) {
+    const waiting = await P.page.getByLabel('Sync status').textContent().catch(() => '');
+    await shot(P.page, `B6-${where}-waiting`.replace(/\W+/g, '_'));
+    await P.ctx.setOffline(false); await P.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    const bad = await settle(P, where);
+    check('B6', `${where}: ${offlineTail} readings + closure entered offline, then synced`, bad.length === 0, `while offline: "${waiting}"; not applied after reconnect: ${bad.length}`);
+  } else await settle(P, where);
+  return { summary, live };
+}
+export const chocNo = () => sql(`select chocolate_no from chocolates order by created_at desc limit 1`)[0].chocolate_no;

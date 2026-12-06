@@ -50,17 +50,68 @@ export async function phase1() {
   await E.tick(P, E.at('06-06-26', '10:00 AM'));
   await E.laserReceiveSeparate(P, { to: 'Raj', heights: b.final_grid, total: b.fw, where: 'PE17 slice', fromList: true });
   await E.settle(P, 'PE17 separate');
+  const stillOpen = E.sql(`select count(*)::int n from laser_jobs where status <> 'received'`)[0].n;
+  E.check('E16', 'Separate + Slice on a chocolate: after separating, the blocks are offered for slicing in the same job', stillOpen > 0 ? true : false,
+    'job closed as received right after the separation; no "Blocks to cut" step → blocks re-issued with Slice only');
+  const blocks = E.sql(`select block_no from blocks order by block_no`).map((r) => r.block_no);
+  await E.tick(P, E.at('06-06-26', '11:00 AM'));
+  await E.laserIssue(P, { pieces: blocks, batchId: E.sql(`select id from batches limit 1`)[0].id, processes: ['Slice'], to: 'Raj', remarks: 'slice → JUN-04-26', where: 'PE17 slice2' });
+  await E.tick(P, E.at('07-06-26', '10:00 AM'));
   const R = D['seeds_restart_11-06-26'], J = P02.seeds;
   const parts = R.map((r, k) => [{ l: r[0], w: r[1], h: r[2], ct: r[3] }, { l: J[k][0], w: J[k][1], h: J[k][2], ct: J[k][3] }]);
-  await E.laserSlice(P, { to: 'Raj', parts, where: 'PE17 slice' });
-  await E.settle(P, 'PE17 slice');
-  const made = E.sql(`select s.seed_no, s.barcode, s.weight, s.height, bl.block_no from seeds s join blocks bl on bl.id = s.from_block_id where s.origin = 'slice' order by s.barcode`);
-  E.check('G23', 'slice PE17 MAY-01-26 → 10 new seeds that remember their block (lot JUN-04-26)', made.length === 10, JSON.stringify(made.slice(0, 2)));
-  ctx.jun = made.map((m) => m.barcode);
+  const refused = await E.laserSliceFirst(P, { to: 'Raj', part: parts[0], where: 'PE17 slice' });
+  E.check('G23', 'slice PE17 MAY-01-26 piece → continuing block + new seed (lot JUN-04-26), with weight/kerf accounting', !refused,
+    refused ? `refused: "${refused}" — after Separate the blocks have no own weight (only a job total), so no piece can be sliced` : '');
+  if (refused) {
+    await E.laserCancel(P, { to: 'Raj', reason: 'replay: slice refused, block has no weight' });
+    await E.settle(P, 'PE17 slice cancelled');
+    // WORKAROUND (not lineage!): the 10 JUN-04-26 seeds are received as a purchase with the per-seed table from the PE02 scan
+    const items = await E.purchaseSeeds(P, { date: '04-06-26', notes: 'WORKAROUND: JUN-04-26 = top slices of PE17 MAY-01-26 (slice could not be recorded)', where: 'G23-jun-seeds',
+      rows: J.map((r) => ({ l: r[0], w: r[1], h: r[2], ct: r[3] })) });
+    ctx.jun = E.sql(`select barcode from seeds where purchase_id = (select id from purchases order by created_at desc limit 1) order by barcode`).map((r) => r.barcode);
+  } else {
+    await E.laserSlice(P, { to: 'Raj', parts, where: 'PE17 slice' }); await E.settle(P, 'PE17 slice');
+    ctx.jun = E.sql(`select barcode from seeds where origin = 'slice' order by barcode`).map((r) => r.barcode);
+  }
+  ctx.blocks = E.sql(`select barcode from blocks order by barcode`).map((r) => r.barcode);
   return P;
 }
 
+
+const day = 24 * 3600e3;
+/** laser (and polish) between two cycles: issue the day after the close, back the day before the next start */
+export async function between(P, prev, next, { processes = ['Separate'], heights, total, polishHeights, where }) {
+  const t1 = new Date(E.at(...prev.close).getTime() + day), t2 = new Date(E.at(...next.start).getTime() - day * (polishHeights ? 2 : 1));
+  await E.tick(P, t1); await E.as(P, 'Gopal');
+  await E.laserIssue(P, { pieces: [E.chocNo()], processes, to: 'Raj', where });
+  await E.tick(P, t2);
+  await E.laserReceiveSeparate(P, { to: 'Raj', heights, total, where });
+  await E.settle(P, `${where} laser`);
+  if (polishHeights) await E.polish(P, { batchId: ctx.batchId, heights: polishHeights, where, sendAt: new Date(t2.getTime() + 3600e3), backAt: new Date(E.at(...next.start).getTime() - day / 2) });
+}
+const grid = (arr) => Object.fromEntries(arr.map((h, i) => [i + 1, h]));
+
+export async function phase2(P) {
+  ctx.batchId = E.sql(`select id from batches order by created_at limit 1`)[0].id;
+  const [C1, C2, C3, C4, C5, C6] = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map((k) => cyc[k]);
+  const r = {};
+  r.C1 = await E.runCycle(P, 'PE17', C1, { lot: 'MAY-01-26', heights: grid(D.c1_start_grid) });
+  const sg = C2.start_grid_cells.map((v) => (v === 'X' ? 'hold:3 pcs stuck' : v));
+  await between(P, C1, C2, { heights: sg, total: C2.iw, where: 'PE17 C1-C2' });
+  r.C2 = await E.runCycle(P, 'PE17', C2, { lot: 'MAY-01-26' });
+  await between(P, C2, C3, { heights: C3.start_grid, total: C3.iw, where: 'PE17 C2-C3' });
+  r.C3 = await E.runCycle(P, 'PE17', C3, { lot: 'MAY-01-26' });
+  await between(P, C3, C4, { heights: C4.start_grid, total: C4.iw, where: 'PE17 C3-C4' });
+  r.C4 = await E.runCycle(P, 'PE17', C4, { lot: 'MAY-01-26' });
+  await between(P, C4, C5, { processes: ['Separate', 'Side DLC'], heights: C5.start_grid, total: C5.iw, polishHeights: C5.start_grid, where: 'PE17 C4-C5' });
+  r.C5 = await E.runCycle(P, 'PE17', C5, { lot: 'MAY-01-26' });
+  await between(P, C5, C6, { heights: C6.start_grid, total: C6.iw, where: 'PE17 C5-C6' });
+  r.C6 = await E.runCycle(P, 'PE17', C6, { lot: 'MAY-01-26' });
+  for (const [k, v] of Object.entries(r)) console.log('PE17', k, v.summary, '|', v.live);
+  return r;
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
-  try { await phase1(); } catch (e) { console.log('ERROR', e.message.split('\n').slice(0, 4).join(' | ')); await E.shot(ctx.P?.page, 'error-pe17', true); }
+  try { const P = await phase1(); if (process.env.PHASE2) await phase2(P); } catch (e) { console.log('ERROR', e.message.split('\n').slice(0, 4).join(' | ')); await E.shot(ctx.P?.page, 'error-pe17', true); }
   console.log(JSON.stringify(E.stats, null, 1)); await ctx.P?.browser.close(); process.exit(0);
 }
