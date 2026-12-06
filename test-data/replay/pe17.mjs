@@ -84,7 +84,7 @@ export async function between(P, prev, next, { processes = ['Separate'], heights
   const t1 = new Date(E.at(...prev.close).getTime() + day), t2 = new Date(E.at(...next.start).getTime() - day * (polishHeights ? 2 : 1));
   await E.tick(P, t1); await E.as(P, 'Gopal');
   await E.laserIssue(P, { pieces: [E.chocNo()], processes, to: 'Raj', where });
-  await E.tick(P, t2);
+  await E.tick(P, t2); await E.as(P, 'Gopal');   // weeks can pass between issue and receive: sign in again first
   await E.laserReceiveSeparate(P, { to: 'Raj', heights, total, where });
   await E.settle(P, `${where} laser`);
   if (polishHeights) await E.polish(P, { batchId: ctx.batchId, heights: polishHeights, where, sendAt: new Date(t2.getTime() + 3600e3), backAt: new Date(E.at(...next.start).getTime() - day / 2) });
@@ -95,19 +95,23 @@ export async function phase2(P) {
   ctx.batchId = E.sql(`select id from batches order by created_at limit 1`)[0].id;
   const [C1, C2, C3, C4, C5, C6] = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6'].map((k) => cyc[k]);
   const r = {};
-  r.C1 = await E.runCycle(P, 'PE17', C1, { lot: 'MAY-01-26', heights: grid(D.c1_start_grid) });
   const sg = C2.start_grid_cells.map((v) => (v === 'X' ? 'hold:3 pcs stuck' : v));
-  await between(P, C1, C2, { heights: sg, total: C2.iw, where: 'PE17 C1-C2' });
-  r.C2 = await E.runCycle(P, 'PE17', C2, { lot: 'MAY-01-26' });
-  await between(P, C2, C3, { heights: C3.start_grid, total: C3.iw, where: 'PE17 C2-C3' });
-  r.C3 = await E.runCycle(P, 'PE17', C3, { lot: 'MAY-01-26' });
-  await between(P, C3, C4, { heights: C4.start_grid, total: C4.iw, where: 'PE17 C3-C4' });
-  r.C4 = await E.runCycle(P, 'PE17', C4, { lot: 'MAY-01-26' });
-  await between(P, C4, C5, { processes: ['Separate', 'Side DLC'], heights: C5.start_grid, total: C5.iw, polishHeights: C5.start_grid, where: 'PE17 C4-C5' });
-  r.C5 = await E.runCycle(P, 'PE17', C5, { lot: 'MAY-01-26' });
-  await between(P, C5, C6, { heights: C6.start_grid, total: C6.iw, where: 'PE17 C5-C6' });
-  r.C6 = await E.runCycle(P, 'PE17', C6, { lot: 'MAY-01-26' });
-  for (const [k, v] of Object.entries(r)) console.log('PE17', k, v.summary, '|', v.live);
+  const steps = [
+    ['C1', async () => { r.C1 = await E.runCycle(P, 'PE17', C1, { lot: 'MAY-01-26', heights: grid(D.c1_start_grid) }); }],
+    ['C1-C2', () => between(P, C1, C2, { heights: sg, total: C2.iw, where: 'PE17 C1-C2' })],
+    ['C2', async () => { r.C2 = await E.runCycle(P, 'PE17', C2, { lot: 'MAY-01-26' }); }],
+    ['C2-C3', () => between(P, C2, C3, { heights: C3.start_grid, total: C3.iw, where: 'PE17 C2-C3' })],
+    ['C3', async () => { r.C3 = await E.runCycle(P, 'PE17', C3, { lot: 'MAY-01-26' }); }],
+    ['C3-C4', () => between(P, C3, C4, { heights: C4.start_grid, total: C4.iw, where: 'PE17 C3-C4' })],
+    ['C4', async () => { r.C4 = await E.runCycle(P, 'PE17', C4, { lot: 'MAY-01-26' }); }],
+    ['C4-C5', () => between(P, C4, C5, { processes: ['Separate', 'Side DLC'], heights: C5.start_grid, total: C5.iw, polishHeights: C5.start_grid, where: 'PE17 C4-C5' })],
+    ['C5', async () => { r.C5 = await E.runCycle(P, 'PE17', C5, { lot: 'MAY-01-26' }); }],
+    ['C5-C6', () => between(P, C5, C6, { heights: C6.start_grid, total: C6.iw, where: 'PE17 C5-C6' })],
+    ['C6', async () => { r.C6 = await E.runCycle(P, 'PE17', C6, { lot: 'MAY-01-26' }); }],
+  ];
+  const from = process.env.FROM, k = from ? steps.findIndex(([n]) => n === from) : 0;
+  for (const [n, f] of steps.slice(k < 0 ? steps.length : k)) { console.log('  step', n); await f(); }
+  for (const [n, v] of Object.entries(r)) console.log('PE17', n, v.summary, '|', v.live);
   return r;
 }
 

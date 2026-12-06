@@ -1,0 +1,6 @@
+── phase pe28 2026-12-06T17:23:51.158Z
+PASS B6 PE28 CY-4: 5 readings + closure entered offline, then synced · while offline: "Offline · 8 waiting"; not applied after reconnect: 0
+── phase pe02c7 2026-12-06T17:31:41.535Z
+── phase pe17b 2026-12-06T17:32:57.642Z
+ERROR locator.waitFor: Timeout 15000ms exceeded. | Call log: | [2m  - waiting for getByRole('textbox', { name: 'PIN', exact: true }).last() to be visible[22m | 
+[] readings 181 notes 0
