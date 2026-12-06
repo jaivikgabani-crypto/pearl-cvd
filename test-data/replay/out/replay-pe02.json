@@ -2,29 +2,39 @@
  "results": [],
  "stats": {
   "unknownSigners": {
-   "GP(?)": 1,
-   "SIG-K": 1,
-   "LP": 4
+   "Gopal / Jadav(?)": 1,
+   "SP/Gopal": 1
   },
   "blanks": [
-   "PE02 C5 23-07-26 02:40 AM Temp: 880(?)",
-   "PE02 C5 23-07-26 04:21 AM Temp: 884(?)",
-   "PE02 C5 23-07-26 09:10 AM Temp: 893(?)",
-   "PE02 C5 23-07-26 10:40 AM Temp: 896(?)",
-   "PE02 C5 23-07-26 12:59 PM Temp: 896(?)",
-   "PE02 C5 23-07-26 02:20 PM Plenum Act.: 30.87(?)",
-   "PE02 C5 23-07-26 05:51 PM Plenum Act.: 24.87(?)"
+   "time 24-07-26 05:47 AM(?)",
+   "PE02 C5 26-07-26 08:45 PM Temp: 1016(?)",
+   "PE02 C6 start cell 1: 4.57(?)",
+   "PE02 C6 start cell 2: 4.50(?)",
+   "PE02 C6 start cell 3: 4.12(?)",
+   "PE02 C6 start cell 4: 4.43(?)",
+   "PE02 C6 start cell 5: 4.27(?)",
+   "PE02 C6 start cell 6: 4.11(?)",
+   "PE02 C6 start cell 7: 4.37(?)",
+   "PE02 C6 start cell 8: 4.48(?)",
+   "PE02 C6 start cell 9: 4.36(?)",
+   "PE02 C6 start cell 10: 4.59(?)"
   ],
   "syncErrors": [],
-  "readings": 15,
+  "readings": 31,
   "notes": [
-   "unknown signer GP(?) at PE02 C5 checklist step 7 → Gopal",
-   "unknown signer SIG-K at PE02 C5 23-07-26 11:53 AM → Gopal",
-   "unknown signer LP at PE02 C5 23-07-26 12:59 PM → Gopal",
-   "unknown signer LP at PE02 C5 23-07-26 02:20 PM → Gopal",
-   "unknown signer LP at PE02 C5 23-07-26 05:51 PM → Gopal",
-   "unknown signer LP at PE02 C5 23-07-26 06:53 PM → Gopal"
+   "unknown signer Gopal / Jadav(?) at PE02 C6 checklist step 4 → Gopal",
+   "unknown signer SP/Gopal at PE02 C6 checklist step 5 → Gopal"
   ]
  },
- "report": {}
+ "report": {
+  "pe02": {
+   "C5": {
+    "live": "RUN HOURS 92.5 NET HEIGHT 0.47 mm GROWTH 5.05 µm/h MKB 2.67 % MAX/MIN 6.54/2.43 NET WEIGHT 33.635 ct"
+   },
+   "C6": {
+    "summary": "10 pcs · avg height 4.44 mm · 209.09 ct",
+    "live": "RUN HOURS 198.47 NET HEIGHT 1.5 mm GROWTH 7.55 µm/h MKB 8.57 % MAX/MIN 8.1/6.84 NET WEIGHT 85.745 ct"
+   }
+  }
+ }
 }
