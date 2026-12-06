@@ -3,7 +3,7 @@
 Branch: `test/real-batch-replay`. Source scans: `test-data/Document_67.pdf` (PE17, 23 pp), `Document_68.pdf` (PE02, 21 pp),
 `Document_69.pdf` (PE28, 18 pp). They are in the repo folder but **git-ignored** (35 MB of company scans; not pushed to GitHub).
 
-Status: **plan only, nothing executed yet.** One decision is needed first (§1).
+Status: **executed 06-12-2026 on a local Supabase (option A). Results: `TEST_REPORT.md`.**
 
 ---
 

@@ -1,0 +1,364 @@
+== pe17_may-01-26.json
+ top doc : "Document_67.pdf"
+ top machine : "PE17"
+ top lot : "MAY-01-26"
+ top seed_make : "MSV"
+ top recipe : "M-1"
+ top pcs : 10
+ top layout : "3-4-3 staggered"
+ top seeds_restart_11-06-26 : [[17.06, 16.65, 0.87, 4.72], ["16.85", 16.66, 0.79, 4.275], [17.08, 16.97, 0.79, 4.335], [16.91, 16.82, 0.74, 3.975], [17.3, 17.1, 0.71, 3.995], [16.77, "16.72", 0.71, 3.86], [17.25, 17.23, 0.74, 4.235], [17.53, 17.24, 0.82, 4.75], [17.24, 17.05, 0.78, 4.385], ["17.16(?)", 17.63, 0.84, 5.03]]
+ top seeds_vs_key : "scan #2 L reads 16.85 (key 16.25); #6 W reads 16.72 (key 16.71); #10 L 17.16 or 17.66 (?). Sum 43.56 vs sheet R.Sw 43.560(?)/key 43.725"
+ top c1_start_grid : [0.87, 0.79, 0.79, 0.74, 0.71, 0.71, 0.74, 0.82, 0.78, 0.84]
+ top c1_start_grid_note : "* cell 6 = pyrometer set (P-1 pc); layout 77.0 / 75.0 / 72.0 mm"
+ top result_page_p7 : (long) {"C1": "start written 16/6/26 7:50 AM, close 21/6/26 8:20 PM (main sheet: 11/6 \u2192 16/6); approved SD/AY; top moly 5.0mm 4.0/0.5(45); moly dia 80/64 (main sheet 60\u00d8); height 5+4; IW 43.725; GR 6.10; FW 88.74; 10 pcs", "C2": "start written 26/6/26 11:52 PM (main sheet 27/6); close 9/7/26 7:30 PM; moly 80\u00d8/64\u00d8 height 8mm; IW 60.33; FH 3.71; GH 2.03; GR 7.19; FW 157.805; total 07, hold 03, run 07", "C3": "10/8/26 01:15 AM \u2192 16/8/26 9:10 AM; approved SD/SD; top moly 4.0mm 3.0/0.5(45); 80/64; 4+3; IW 134.97; IH 3.77; 151:20 hrs; FW 193.07; run 07", "C6": "13/11/26 3:45 PM \u2
+ top grids_p8 : {"C1": [1.63, 1.55, 1.63, 1.56, 1.46, 1.46, 1.61, 1.57, 1.6, 1.74], "C2": [3.58, 3.87, 3.87, 3.65, 3.56, 3.71, 3.77], "C3": [4.76, 4.92, 4.77, 4.75, 4.72, 4.94, 5.0], "C6": [5.0, 4.91, 5.0, 4.8, 4.83, 5.02, 5.07]}
+ top result_page_p20 : (long) {"purpose": "Lot condition cheak", "seed": "20x20mm / 10 PCS", "C1": "16/6/26 7:50 AM SD \u2192 21/6/26 8:20 PM AY; 5.0mm 4.0/0.5(45); 80/64; 5+4; IW 43.725; IH 0.77; FH 1.58; GH 0.81; 132:08; GR 6.10; FW 88.74; 10 pcs; 'Check Lot Condition'", "C2": "26/6/26 11:52 PM AY \u2192 9/7/26 7:30 PM Sd; 4mm flat 80\u00d8 4.0/0.5(45)/64\u00d8; 80/64; 8mm; IW 60.33; IH 1.68; FH 3.71; GH 2.03; 282:45; GR 7.19; FW 157.805; total 07, hold 03, run 07", "C3": "10/8/26 01:15 AM SD \u2192 16/8/26 9:10 AM SD; 4.0mm 3.0/0.5(45); 80/64; 4+3; IW 134.97; IH 3.77; FH/GH/GR blank; 151.20 HRS; FW 193.07; 07 pcs", "C6"
+ top result_page_p22 : {"a": "6/05/26 12:00 AM SD \u2192 11/5/26 2:02 AM SD; IW 33.88; IH 0.61; FH 1.33; GH 0.72; 121:42; GR 5.94; FW 73.020; 10 pcs; Check lot condition", "b": "31/5/26 5:57 AM AY \u2192 4/6/26 12:55 PM AY; IW 70.36; IH 1.31; FH 2.46; GH 1.15; 102:40; GR 11.20; FW 135.24; 10 pcs", "C5": "16/10/26 7:15 AM Gopal \u2192 18/10/26 8:24 AM SD; 4mm flat 4.0/0.5(40); 80\u00d864\u00d8; 8mm; IW 150.100; IH 4.53; FH 4.86; GH 0.33; 49:00; GR 6.73; FW 163.820; 07 total, 03 hold, 07 run; 'multiple inclusion seen'"}
+ top p23_notes : "empty C5 layout: '? pc have scratch(?)', '02 pc have inclusion (NEW)'"
+ top signatures : {"SIG-A": "triangle/'A' scribble (also microscope/approval)", "SIG-M": "'MSh'-like scribble (C4 p12)", "SIG-N": "'J/S' loop scribble (C5 p15, C6 p17/p19)", "SIG-G/H/L": "other scribbles on C1/C2 pages"}
+ top between : (long) [{"between": "b\u2192slice", "w": [135.24, null], "h": [2.46, null], "note": "~04-06-26 the 10 pieces are sliced: top slices = 10 new seeds lot JUN-04-26 (0.83 mm, 46.445 ct) \u2192 PE02; the continuing pieces stay MAY-01-26"}, {"between": "slice\u2192C1", "w": [null, 43.725], "h": [null, 0.77], "note": "C1 restarts 11-06-26 at 0.77 mm, 43.725 ct (seed sum 43.56); weight of the continuing parts right after the slice is not on the scan"}, {"between": "C1\u2192C2", "w": [88.74, 60.33], "h": [1.58, 1.68], "note": "hold 3 pcs ('3 pcs stuck'); 7 run; separate before C2. IH rises 1.58\u21921.68 beca
+ -- a
+    moly_written: "5mm flat 80\u00d8 4.0/0.5(50)/64\u00d8(?)"
+    reason_written: Check lot condition (result page p22)
+    final_grid: ["(?)", 1.28, 1.39, 1.39, 1.23, 1.24, "1.88(?)", 1.37, 1.31, 1.39]
+    gaps: ['cycle a: only the result page (p22) and final grid (p23) are in the scan: no main sheet, no readings, no checklist, no seed table for the original 10 MSV seeds', "p23 grid a: first cell cut off; '1.88' does not fit the FH 1.33 mean (with 1.38 the missing cell would be ~1.32); both are data questions"]
+ -- b
+    moly_written: "4.0mm 4.0/0.5(45); dia 80/10(?)"
+    gaps: ['cycle b: only result page + final grid; no readings/checklist/closure reason', 'GR 11.20 is ~2x the norm (outlier, D13)', 'a→b: FW 73.02 → IW 70.36, FH 1.33 → IH 1.31 (facing between a and b, not on the scan)']
+ -- C1
+    iw_written: "43.560(?) \u2014 overwritten on the scan; key 43.725"
+    microscope: "?"
+    notes: ["header written 'PE17 / P00340' (a Kodllin-style batch number)", '1:00 hrs ✓', 'temp before start RCP 885 °C', 'H2 500 sccm']
+    reading 11-06-26 08:23 AM col2=00:34(?)
+    signer 11-06-26 08:23 AM=SIG-L
+    signer 11-06-26 11:21 AM=SIG-L
+    signer 11-06-26 12:47 PM=SIG-L
+    signer 11-06-26 02:35 PM=SIG-L
+    signer 11-06-26 04:34 PM=SIG-L
+    signer 11-06-26 06:56 PM=SIG-L
+    reading 12-06-26 12:01 AM col10=?
+    signer 12-06-26 12:01 AM=?
+    reading 12-06-26 03:52 AM(?) col1=03:52 AM(?)
+    reading 12-06-26 03:52 AM(?) col2=19:59(?)
+    reading 12-06-26 03:52 AM(?) col3=85?(?)
+    reading 12-06-26 03:52 AM(?) col8=35(?)
+    reading 12-06-26 03:52 AM(?) col9=35(?)
+    reading 12-06-26 03:52 AM(?) col10=?
+    signer 12-06-26 03:52 AM(?)=?
+    reading 12-06-26 11:56 AM col2=28:06(?)
+    signer 12-06-26 11:56 AM=SIG-G
+    reading 16-06-26 05:18 PM col6=102(?)
+    reason_written: M/C closed after 132:08 Hrs at 8:20 PM due to Check lot condition
+    gaps: ['no running sheet in the scan for 12-06-26 11:56 AM → 16-06-26 03:18 PM (28:06 → 127:06 hrs)', 'p3 date written "2?-6-26"(?) — run hrs put it on 16-06-26']
+ -- C2
+    reading 28-06-26 08:38 AM col3=786(?)
+    reading 28-06-26 08:38 AM col4=7607(?)
+    signer 28-06-26 12:52 PM=SIG-H
+    reading 28-06-26 05:19 PM col4=7960(?)
+    reading 28-06-26 06:59 PM col4=5950(?)
+    reading 09-07-26 11:07 AM col8=50.70(?)
+    signer 09-07-26 11:07 AM=SIG-H
+    signer 09-07-26 01:07 PM=SIG-H
+    reading 09-07-26 03:07 PM col9=53.75(?)
+    signer 09-07-26 03:07 PM=SIG-H
+    seeds: [[16.81, 16.61, 1.63, 8.18], ["17.13(?)", 17.11, 1.64, 8.33], [16.95, 16.92, 1.64, 8.33], [17.02, 16.86, 1.66, 8.11], [17.69, 17.62, 1.7, 9.21], [17.92, 17.53, 1.72, 9.37], [16.89, 16.52, 1.8, 8.8]]
+    post_leak: "90-100 ?, 100-110 \u2192 7:..(?), 110-120 \u2192 10 min"
+    reason_written: M/C closed due to check lot condition at 282:45 hrs at 07:30 PM (9/7/26)
+    gaps: ['no running sheets in the scan for 29-06-26 06:44 AM → 09-07-26 09:09 AM (30:47 → 272:30 hrs)']
+ -- C3
+    reading 10-08-26 01:15 AM col5=72(?)
+    reading 10-08-26 02:46 PM col9=53.25(?)
+    reading 11-08-26 07:09 AM col6=98(?)
+    reading 11-08-26 09:39 AM col6=98(?)
+    gaps: ['C3 readings stop at 11-08 11:58 AM (34:36); rest of the running sheets to 16-08 09:10 AM are not in the scan']
+ -- C4
+    reason_written: M/C closed after (47:12 HR) at 7:02 AM due to 1 pc over HIT — 'hit' is used for heat on these sheets ('Hitting ok', Kodllin 'UNEVEN HIT'); key says over-height(?)
+    signer 29-09-26 09:43 AM=SIG-M
+    signer 29-09-26 11:19 AM=SIG-M
+    signer 29-09-26 07:32 PM=SIG-M
+    signer 30-09-26 09:19 AM=SIG-M
+    signer 30-09-26 11:37 AM=SIG-M
+    signer 30-09-26 01:54 PM=SIG-M
+    signer 30-09-26 04:17 PM=SIG-M
+    signer 30-09-26 06:03 PM=SIG-M
+    signer 30-09-26 07:13 PM=SIG-M
+    reading 30-09-26 10:13 PM col10=?
+    signer 30-09-26 10:13 PM=?
+    reading 01-10-26 04:20 AM col8=18(?)
+    gaps: ['p11 has no date (top cut); dated 01-10-26 from run hrs', "p12 row 4 written '7:32 Am' but run hrs 11:48 from 07:41 AM = 7:29 PM; replayed as 07:32 PM (data question)", 'p12 sign column is skewed one line; aligned by count (16 times, 16 signs)', "SIG-M = 'MSh'-like scribble on p12, not a staff name (replayed as Gopal)", "last p12 row (10:13 PM) sign '8P'(?) unreadable", 'no readings 30-09 10:13 PM → 01-10 12:15 AM gap is only 2 h: OK']
+ -- C5
+    reason_written: M/C closed after 49:00 Hrs at 08:24 AM due to Inclusion in pcs (18/10/26)
+    signer 16-10-26 09:19 AM=SIG-N
+    signer 16-10-26 10:41 AM=SIG-N
+    signer 16-10-26 02:45 PM=SIG-N
+    signer 16-10-26 05:29 PM=SIG-N
+    reading 16-10-26 07:15 PM col5=60(?)
+    signer 17-10-26 09:49 AM=SIG-N
+    reading 17-10-26 06:46 PM col10=?
+    signer 17-10-26 06:46 PM=?
+    reading 18-10-26 07:41 AM col10=?
+    signer 18-10-26 07:41 AM=?
+    gaps: ["p14 'Sheet No 1' continuation page: readings 16-10 07:15 AM → 17-10 ~03 PM are on the main sheet (p15)", "p14 row 4 time written '12:2?' (last digit unclear); run hrs 40:57 → 00:18 AM; replayed 12:20 AM (data question)", 'sign column skewed one line; aligned by count; rows 2 and 7 unreadable scribbles', "p15 row 10 written '1:07 pm' on 17-10, run hrs 17:49 → 01:04 AM; replayed 01:07 AM (data question)", "p15 7:15 PM RP overwritten ('60'?)", 'p14 run hrs imply start 07:21 AM; p15 main sheet says 07:15 AM (used)', "SIG-N = 'J/S'-like loop scribble on p15, not a staff name"]
+    start_grid_note: "p16, 7 pcs 2-3-2; mean 4.533 = sheet IH 4.53; layout 50.0 / 50.0 / 58.0 mm; empty-layout note 'crack + inclusion + dust type & polish mark + ind. crack already'; side note '78-88 \u2192 4(?), 88-98 \
+ -- C6
+    reason_written: M/C closed due to Dots at 10:11 AM (90:10 HRS) 17/11/26
+    signer 13-11-26 03:45 PM=SIG-A
+    signer 13-11-26 06:11 PM=SIG-A
+    signer 13-11-26 07:39 PM=SIG-N
+    signer 13-11-26 09:11 PM=SIG-N
+    signer 14-11-26 12:00 AM=SIG-N
+    signer 14-11-26 02:31 AM=SIG-N
+    signer 14-11-26 04:34 AM=SIG-N
+    reading 14-11-26 07:18 AM col3=887(?)
+    signer 14-11-26 07:18 AM=SIG-N
+    reading 14-11-26 04:59 PM col10=?
+    signer 14-11-26 04:59 PM=?
+    reading 14-11-26 07:24 PM col8=62(?)
+    signer 14-11-26 09:26 PM=SIG-N
+    signer 14-11-26 11:35 PM=SIG-N
+    signer 17-11-26 12:23 AM=SIG-N
+    signer 17-11-26 02:35 AM=SIG-N
+    signer 17-11-26 04:28 AM=SIG-N
+    signer 17-11-26 06:36 AM=SIG-N
+    gaps: ['p19 main sheet then p17 sheet No 3: running sheet No 2 (14-11 11:35 PM → 17-11 12:23 AM, ~48 h) is missing from the scan', 'p17 run hrs are ~15 min behind the clock (12:23 AM = 80:38 from 13-11 03:45 PM, sheet 80:23; close 10:11 AM = 90:26, sheet 90:10): possible downtime, C10', "p19 condition-check signer written 'GP'/'SP'(?): read as SP", "p19 07:18 AM temp overwritten 884/887; 07:24 PM time last digit and plenum set '61.9?' unclear", 'p19 04:59 PM row has no signature']
+    gr_written: "6.5? (last digit unclear on p20/p21)"
+== pe02_jun-04-26.json
+ top doc : "Document_68.pdf"
+ top machine : "PE02"
+ top lot : "JUN-04-26"
+ top seed_make : "MSV"
+ top recipe : "M-1"
+ top pcs : 10
+ top layout : "3-4-3 staggered"
+ top origin : "10 seeds sliced from PE17 MAY-01-26 (C1 remark: 'PE-17-MAY-01-26-10PC')"
+ top seeds : [[17.13, 17.11, 0.88, 4.92], ["16.72(?)", 16.57, 0.84, 4.485], [17.56, 17.48, 0.85, 5.005], [16.72, 16.68, 0.82, 4.57], [16.67, 16.59, 0.74, 3.95], [16.94, 16.49, 0.81, 4.41], [17.11, 16.89, 0.84, 4.7], [17.18, 17.01, 0.88, 4.835], [16.97, "16.88(?)", 0.82, 4.595], [17.38, 17.35, 0.88, 5.04]]
+ top seeds_vs_key : "scan #2 L reads 16.72 (key 16.92); #9 W reads 16.88 (key 16.98). Sum 46.51 vs sheet Initial Sw 46.445"
+ top pre_leak : {"iv": 0.0095, "av": 0.03, "time": "28 min", "pre_leak": 0.87, "post_leak": "60-70 4:20 \u00b7 78-80 5:30 \u00b7 80-90 cf(?)"}
+ top c1_start_grid : [0.88, 0.84, 0.85, 0.82, 0.74, 0.81, 0.84, 0.88, 0.82, 0.88]
+ top c1_start_grid_note : "* on cell 6 (0.81) = pyrometer spot"
+ top result_page_p17 : (long) {"seed_size_qty": "10 PC / WS / 20x20", "start_approved": ["SD", "SD", "SD", "SD", "AY", "DK"], "close_approved": ["SD", "AY", "SD", "SIG-A", "Auto Recipe (closed)", "AY"], "moly_height": ["4+4=8", "7.5mm", "8mm", "4+4", "4+4", "4+4"], "gr": [7.01, 6.5, "5.96(?)", 7.25, 6.04, 7.78], "fw": [89.86, 131.41, 128.475, 199.33, 217.33, 294.84], "close_reason": ["Check Lot Condition", "Lot Check Condition", "Check chiller temp high (main sheet: Auto shut at ventilation error)", "Check lot condition", "Auto Recipe closed", "\u2014"], "notes": ["C4 close date written 12/5/26 (main sheet 12/7/26)", "C3 G
+ top p18_note : "C1 grid on p18 reads 1.69 1.65 1.96 / 1.69 1.64 1.55 1.70 / 1.71 1.55 1.72 (mean 1.69); p4 (and the key) 1.74 1.72 1.76 / 1.72 1.50 1.51 1.66 / 1.73 1.65 1.72 (mean 1.67). Replay uses p4."
+ top between : (long) [{"between": "C1\u2192C2", "w": [89.86, 83.86], "h": [1.68, 1.67], "source": "key + p4 'S.W 83.86 ct'"}, {"between": "C2\u2192C3", "w": [131.41, 125.035], "h": [2.52, 2.51], "source": "key + C3 sheet R.Sw"}, {"between": "C3\u2192C4", "w": [128.475, 128.475], "h": [2.59, 2.59], "note": "no laser between C3 and C4 (C4 IW = C3 FW)"}, {"between": "C4\u2192C5", "w": [199.33, 183.695], "h": [3.97, 3.88], "source": "key + C5 sheet"}, {"between": "C5\u2192C6", "w": [217.33, 209.095], "h": [4.43, 4.4], "source": "key + C6 sheet"}, {"between": "C6\u2192slice\u2192C7", "w": [294.84, 188.01], "h": [5.94, 
+ -- C1
+    notes: ['1:00 HRS hitting ok', 'pyrometer temp 948 before RCP start, 926 °C after', 'H2-500 sccm', 'remark: PE-17-MAY-01-26-10PC']
+    signer 17-06-26 08:44 AM=SIG-A
+    signer 17-06-26 11:50 AM=SIG-G
+    signer 17-06-26 02:52 PM=SIG-G
+    signer 17-06-26 05:32 PM=SIG-G
+    signer 17-06-26 07:18 PM=SIG-D
+    reading 18-06-26 05:00 AM col3=943(?)
+    signer 18-06-26 08:37 AM=SIG-G
+    signer 18-06-26 10:30 AM=SIG-G
+    signer 18-06-26 12:44 PM=SIG-G
+    gaps: ['no running sheets in the scan after 18-06-26 12:44 PM (28:55) until the close on 22-06-26 10:00 AM; close time/reason only from the answer key']
+ -- C2
+    moly_written: "3.5mm flat 78.50\u00d8(?) 4.0/0.5(50)/64\u00d8"
+    notes: ['pyrometer: before RCP start 882, after 894', 'H2-500 sccm', '5:07 PM: suddenly temp down']
+    reading 23-06-26 02:48 PM col3=873(?)
+    reading 23-06-26 07:27 PM col2=09:21(?)
+    reading 23-06-26 09:32 PM col2=11:25(?)
+    signer 23-06-26 09:32 PM=SIG-H
+    signer 23-06-26 11:38 PM=SIG-H
+    signer 24-06-26 05:06 AM=SIG-H
+    reading 24-06-26 09:28 AM col8=11.?(?)
+    reading 24-06-26 09:28 AM col9=11.?(?)
+    reading 24-06-26 03:10 PM col2=29:00(?)
+    reason_written: M/C closed after (130:35 Hrs) at 9:00 PM due to Lot condition check
+    gaps: ['no running sheets in the scan for 24-06-26 07:16 PM → 28-06-26 05:32 PM (33:05 → 127:05 hrs)']
+ -- C3
+    notes: ['pyrometer before RCP start 800, after 830(?)', 'H2-500 sccm', 'Initial Hg 1.67 / Initial Sw 83.860 written again from C2 start; Re-growth Hg 2.51, R.Sw 125.035']
+    reason_written: M/C closed due Auto Shut at ventilation error at 10:05 AM at 14:21 Hrs
+    reading 02-07-26 07:42 PM col3=885(?)
+    signer 03-07-26 09:26 AM=SIG-H
+    gr_sheet: "5.96(?)"
+ -- C4
+    reading 04-07-26 03:00 PM col4=7700(?)
+    reading 04-07-26 06:15 PM col10=?
+    signer 04-07-26 06:15 PM=?
+    reading 04-07-26 07:46 PM col4=7896(?)
+    reading 05-07-26 09:26 AM col2=22:29(?)
+    reading 05-07-26 09:26 AM col10=?
+    signer 05-07-26 09:26 AM=?
+    reading 05-07-26 11:17 AM col2=24:19(?)
+    reading 05-07-26 11:17 AM col3=875(?)
+    reading 05-07-26 01:41 PM col2=26:39(?)
+    reading 05-07-26 03:55 PM col2=28:36(?)
+    reading 05-07-26 03:55 PM col10=?
+    signer 05-07-26 03:55 PM=?
+    reading 05-07-26 07:49 PM col2=32:17(?)
+    reading 08-07-26 12:10 AM col2=84:56(?)
+    reading 08-07-26 07:25 AM col3=890(?)
+    reading 08-07-26 05:18 PM col9=18.37(?)
+    reading 09-07-26 12:29 AM col9=16(?)
+    reading 09-07-26 11:18 AM col4=8600(?)
+    signer 09-07-26 11:18 AM=SIG-H
+    reading 09-07-26 01:18 PM col2=122:00(?)
+    reading 09-07-26 01:18 PM col6=100.31(?)
+    signer 09-07-26 01:18 PM=SIG-H
+    reading 11-07-26 03:01 PM col6=100.5(?)
+    reading 11-07-26 03:01 PM col10=?
+    signer 11-07-26 03:01 PM=?
+    reading 11-07-26 05:00 PM col2=174:12(?)
+    reading 11-07-26 05:00 PM col6=100.0(?)
+    signer 11-07-26 05:00 PM=SIG-H
+    reading 11-07-26 07:22 PM col10=?
+    signer 11-07-26 07:22 PM=?
+    notes: ['06-07 10:25 AM remark: "Pyro..."(?)', '07-07 07:41 AM remark: "1 minor SC"(?)', '08-07 04:58 AM remark: "Tapper GC 1pc"(?)', '09-07 11:18 AM remark: "Tapper GC on 1pc, pressure increase by Bharat sir due to plasma ..." (Bharat is not in the staff list)', '08-07 12:10 written "PM" but run hrs → AM']
+    gaps: ['p9 ends 07-07 01:01 PM (73:51), p10 starts 07-07 03:30 PM (76:19) — fine', 'no running sheet in the scan for 09-07-26 01:18 PM → 11-07-26 03:01 PM (122:00 → 171:39 hrs)']
+    reason_written: M/C closed due to check lot condition at 190:30 hrs at 10:00 AM (12/7/26)
+ -- C5
+    treatment_time: "14:48 min(?)"
+    moly_written: "4mm flat 80\u00d8 4.0/0.5(45 or 49, overwritten)(?)/64\u00d8"
+    checklist: {"window": "Raj", "chamber": "Raj", "moly": "Raj", "layout_made": "SD", "put_layout": "DK", "condition": "SD", "pre_leak": "GP(?)", "final": "AY"}
+    reading 23-07-26 02:40 AM col3=880(?)
+    reading 23-07-26 04:21 AM col3=884(?)
+    reading 23-07-26 09:10 AM col3=893(?)
+    reading 23-07-26 10:40 AM col3=896(?)
+    signer 23-07-26 11:53 AM=SIG-K
+    reading 23-07-26 12:59 PM col3=896(?)
+    signer 23-07-26 12:59 PM=LP
+    reading 23-07-26 02:20 PM col9=30.87(?)
+    signer 23-07-26 02:20 PM=LP
+    reading 23-07-26 05:51 PM col2=15:09(?)
+    reading 23-07-26 05:51 PM col9=24.87(?)
+    signer 23-07-26 05:51 PM=LP
+    signer 23-07-26 06:53 PM=LP
+    reading 24-07-26 05:47 AM(?) col1=05:47 AM(?)
+    reading 26-07-26 05:27 PM col2=86:32(?)
+    reading 26-07-26 08:45 PM col3=1016(?)
+    reason_written: M/C closed after 92:14 Hrs at 11:10 PM due to Auto RCP closed
+    gaps: ['no running sheet in the scan for 24-07-26 05:47 AM → 26-07-26 11:07 AM (27:03 → 80:13 hrs)']
+ -- C6
+    moly_written: "4mm flat 80\u00d8 4.mm/0.5/(50?)/64\u00d8"
+    checklist: {"window": "SP", "chamber": "SP", "moly": "SP", "layout_made": "Gopal / Jadav(?)", "put_layout": "SP/Gopal", "condition": "Gopal", "pre_leak": "SP", "final": "DK"}
+    reading 03-08-26 11:10 PM col2=02:11(?)
+    reading 04-08-26 03:29 PM col2=18:27(?)
+    reading 05-08-26 01:54 AM col2=28:50(?)
+    start_grid: ["4.57(?)", "4.50(?)", "4.12(?)", "4.43(?)", "4.27(?)", "4.11(?)", "4.37(?)", "4.48(?)", "4.36(?)", "4.59(?)"]
+    gaps: ['no running sheet in the scan for 05-08-26 04:19 AM → 11-08-26 12:10 PM (31:15 → 182:41 hrs)']
+ -- C7
+    moly_written: "4mm flat 80\u00d8 4.0/0.5(40?)(?)/64\u00d8"
+    post_leak: "Not ok, last down 524..(?)"
+    signer 11-11-26 08:31 AM=SIG-C
+    signer 11-11-26 11:15 AM=SIG-C
+    signer 11-11-26 01:28 PM=SIG-C
+    reading 11-11-26 04:00 PM col6=95.65(?)
+    reading 11-11-26 04:00 PM col7=95.50(?)
+    signer 11-11-26 04:00 PM=SIG-C
+    reading 11-11-26 06:02 PM col6=95.00(?)
+    reading 11-11-26 06:02 PM col7=95.00(?)
+    signer 11-11-26 06:02 PM=SIG-C
+    signer 11-11-26 07:30 PM=SIG-A
+    reason_written: result page: Low power
+    gaps: ['no running sheets in the scan for 11-11-26 09:53 PM → close 20-11-26 08:15 AM (only a cut-off row "8:28 … 227:44" at the foot of p21)']
+== pe28_sep01-26.json
+ top doc : "Document_69.pdf"
+ top machine : "PE28"
+ top lot : "SEP01-26"
+ top seed_make : "MSV"
+ top recipe : "P-1"
+ top h2 : "500 sccm (P1)"
+ top origin : "9 seeds sliced from PE02 JUN-04-26 (sheet note p1: 'PE02/JUN04-26 = 9 seeds')"
+ top layout : "3x3 (CY-1..3), 2-4-2 for 8 pcs (CY-4)"
+ top signer_notes : ["SIG-B mapped to Roshan (same scribble signed 'Rosesh' on PE02)", "'R.J' mapped to RJ", "'Rajesh' mapped to Raj (data question: is Rajesh = Raj?)"]
+ -- CY-1
+    reason_written: M/C Closed due to INC at 6:35 AM (126:14 HRS) 03/10/26
+    signer 28-09-26 09:03 AM=SIG-A
+    reading 28-09-26 11:37 AM col6=130(?)
+    reading 28-09-26 11:37 AM col7=150(?)
+    signer 28-09-26 11:37 AM=SIG-A
+    signer 28-09-26 01:10 PM=SIG-A
+    signer 28-09-26 02:58 PM=SIG-A
+    signer 28-09-26 05:18 PM=SIG-A
+    reading 28-09-26 06:39 PM col3=916(?)
+    signer 28-09-26 06:39 PM=SIG-A
+    signer 28-09-26 07:54 PM=SIG-A
+    reading 29-09-26 01:14 AM col9=1.56(?)
+    reading 29-09-26 05:21 AM col8=5(?)
+    reading 29-09-26 07:54 AM col9=1.80(?)
+    signer 01-10-26 11:18 AM=SIG-A
+    signer 01-10-26 01:01 PM=SIG-A
+    reading 01-10-26 03:32 PM col10=?
+    signer 01-10-26 03:32 PM=?
+    reading 01-10-26 05:33 PM col10=?
+    signer 01-10-26 05:33 PM=?
+    reading 01-10-26 07:27 PM col4=8858(?)
+    reading 01-10-26 07:27 PM col9=21.72(?)
+    signer 01-10-26 07:27 PM=SIG-A
+    reading 02-10-26 07:32 AM col8=30.07(?)
+    signer 02-10-26 09:19 AM=SIG-A
+    signer 02-10-26 11:43 AM=SIG-A
+    reading 02-10-26 02:17 PM col2=110:00(?)
+    signer 02-10-26 02:17 PM=SIG-A
+    signer 02-10-26 04:28 PM=SIG-A
+    signer 02-10-26 06:27 PM=SIG-A
+    reading 02-10-26 07:58 PM col2=115:39(?)
+    signer 02-10-26 07:58 PM=SIG-A
+    reading 02-10-26 09:23 PM col10=?
+    signer 02-10-26 09:23 PM=?
+    reading 03-10-26 05:11 AM col7=100(?)
+    gaps: ['no running sheet in the scan for 29-09-26 07:54 AM → 01-10-26 11:18 AM (31:47 → 83:44 hrs)']
+ -- None
+ -- CY-2
+    treatment_time: "1:01 H2(?)"
+    checklist: {"window": "RJ", "chamber": "RJ", "moly": "RJ", "layout_made": "SIG-A", "put_layout": "SP", "condition": "SP/GP(?)", "pre_leak": "SP", "final": "Gopal"}
+    reason_written: M/C closed after 63:15 Hrs at 6:46 PM due to Inclusion in pcs
+    fw_result_page: "55.165(?)"
+    reading 22-10-26 05:09 AM col9=8(?)
+    reading 23-10-26 09:57 AM col2=30:38(?)
+    reading 23-10-26 09:57 AM col3=977(?)
+    reading 23-10-26 09:57 AM col5=?
+    signer 23-10-26 09:57 AM=SIG-C
+    reading 23-10-26 11:40 AM col2=32:21(?)
+    reading 23-10-26 12:05 PM col5=12(?)
+    reading 23-10-26 12:05 PM col9=32.6(?)
+    signer 23-10-26 12:05 PM=SIG-C
+    reading 23-10-26 02:13 PM col2=34:59(?)
+    signer 23-10-26 02:13 PM=SIG-C
+    reading 23-10-26 05:09 PM col2=37:49(?)
+    signer 23-10-26 05:09 PM=SIG-C
+    signer 23-10-26 07:20 PM=SIG-C
+    reading 23-10-26 09:14 PM col9=38.13(?)
+    reading 23-10-26 11:14 PM col3=972(?)
+    reading 24-10-26 03:49 AM col3=980(?)
+    reading 24-10-26 09:41 AM col9=42.62(?)
+    signer 24-10-26 09:41 AM=SIG-C
+    reading 24-10-26 02:14 PM col7=95.?(?)
+    signer 24-10-26 02:14 PM=SIG-C
+    signer 24-10-26 04:25 PM=SIG-C
+    notes: ["sheet writes '12:05 AM' on 23-10 but run hrs 32:47 means 12:05 PM"]
+ -- None
+ -- CY-3
+    start_grid: ["0.91(?)", "?", "?", 0.81, 0.83, 0.84, 0.87, 0.79, 0.89]
+    reason_written: M/C closed after (101:10 HRS) at 9:25 AM due to SHSC (result page also 'SHSC'); owner confirmed: check lot condition
+    signer 05-11-26 02:30 PM=SIG-C
+    signer 05-11-26 05:44 PM=SIG-C
+    reading 06-11-26 12:25 AM col9=?
+    signer 06-11-26 05:31 AM=SIG-D
+    signer 06-11-26 11:36 AM=SIG-C
+    signer 06-11-26 01:45 PM=SIG-C
+    reading 06-11-26 03:39 PM col2=35:34(?)
+    signer 06-11-26 03:39 PM=SIG-C
+    reading 08-11-26 07:41 PM(?) col1=07:41 PM(?)
+    reading 09-11-26 07:25 AM col9=?
+    reading 09-11-26 07:25 AM col10=?
+    signer 09-11-26 07:25 AM=?
+    gaps: ['no running sheet in the scan for 06-11-26 03:39 PM → 08-11-26 (35:34 → 87:28 hrs)', 'p6 top row cut off']
+ -- None
+ -- CY-4
+    reason_written: M/C closed after 300:40 Hrs at 08:54 PM due to Check lot condition (05/12/26)
+    gr_sheet: "4.65(?)"
+    signer 23-11-26 09:02 PM=SIG-C
+    reading 23-11-26 11:48 PM col2=16:15(?)
+    signer 23-11-26 11:48 PM=SIG-C
+    reading 24-11-26 01:35 AM col9=13.98(?)
+    signer 24-11-26 01:35 AM=SIG-C
+    signer 24-11-26 03:38 AM=SIG-C
+    signer 24-11-26 06:00 AM=SIG-C
+    reading 24-11-26 11:23 AM col8=15(?)
+    reading 05-12-26 02:52 PM col2=294:40(?)
+    signer 05-12-26 02:52 PM=SIG-E
+    signer 05-12-26 05:15 PM=SIG-F
+    signer 05-12-26 06:18 PM=SIG-F
+    signer 05-12-26 07:36 PM=SIG-A
+    gaps: ['no running sheets in the scan for 24-11-26 03:42 PM → 05-12-26 02:52 PM (32:13 → 294:40 hrs) — so the Nov→Dec month-end readings are not on the scan']
