@@ -1,0 +1,14 @@
+[
+  {"name": "Gopal", "role": "supervisor", "pin": "1101", "does": "moly centering, layout, condition check, pre leak rate, final approval"},
+  {"name": "SD", "role": "operator", "pin": "1102"},
+  {"name": "SP", "role": "operator", "pin": "1103"},
+  {"name": "AY", "role": "operator", "pin": "1104"},
+  {"name": "DK", "role": "operator", "pin": "1105"},
+  {"name": "Roshan", "role": "operator", "pin": "1106"},
+  {"name": "Jayesh", "role": "operator", "pin": "1107"},
+  {"name": "Raj", "role": "laser", "pin": "1108", "note": "role assumed (sheet does not say who runs the laser)"},
+  {"name": "JS", "role": "operator", "pin": "1109"},
+  {"name": "RJ", "role": "polish", "pin": "1110", "note": "role assumed (sheet does not say who polishes)"},
+  {"name": "Sauvendra", "role": "operator", "pin": "1111"},
+  {"name": "Jaivik", "role": "admin", "pin": "1112"}
+]
