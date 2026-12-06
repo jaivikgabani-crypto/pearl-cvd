@@ -65,8 +65,8 @@ try {
   await page.getByRole('button', { name: /Issue 2 pcs/ }).click(); await pin('5252');
   await page.getByRole('alertdialog', { name: /Issued to laser/ }).click().catch(() => {}); await syncWait();
   const j = (await sql(`select j.batch_id, (select string_agg(status, ',' order by block_no) from blocks where block_no like 'E2EO/BLK/%') st,
-      batch_route('${batchId}')->>'at' at from laser_jobs j where j.batch_id = '${batchId}'`))[0];
-  check('server: the job belongs to the batch; blocks at laser; batch route "laser"', j?.batch_id === batchId && j.st === 'at_laser,at_laser' && j.at === 'laser', JSON.stringify(j));
+      batch_route('${batchId}')->>'at' at_now from laser_jobs j where j.batch_id = '${batchId}'`))[0];
+  check('server: the job belongs to the batch; blocks at laser; batch route "laser"', j?.batch_id === batchId && j.st === 'at_laser,at_laser' && j.at_now === 'laser', JSON.stringify(j));
   await page.goto('http://localhost:3000/batches');
   check('Batches board: the batch is under "At laser"', await page.getByRole('region', { name: /laser/i }).first().getByText(BATCH).first().waitFor({ timeout: 15000 }).then(() => true, () => false));
 
