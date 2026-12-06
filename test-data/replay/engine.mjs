@@ -1,0 +1,309 @@
+// Replay engine: drives the real UI on a phone, on the sheet's clock, signed by the person on the sheet.
+// Every floor action goes through the app's own offline outbox → sync, exactly as on the floor.
+import { APP, PHOTO, check, clockTo, ist, phone, pin, shot, sql, syncWait } from './lib.mjs';
+
+export const STAFF_NAMES = ['Gopal', 'SD', 'SP', 'AY', 'DK', 'Roshan', 'Jayesh', 'Raj', 'JS', 'RJ', 'Sauvendra', 'Jaivik'];
+export const stats = { unknownSigners: {}, blanks: [], syncErrors: [], readings: 0, notes: [] };
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+/** sheet signer → staff name; unknown scribbles are signed by Gopal and counted */
+export function signer(s, where = '') {
+  if (s && STAFF_NAMES.includes(s)) return s;
+  const k = s ?? '(blank)'; stats.unknownSigners[k] = (stats.unknownSigners[k] ?? 0) + 1;
+  if (where) stats.notes.push(`unknown signer ${k} at ${where} → Gopal`);
+  return 'Gopal';
+}
+/** "(?)" or null → blank (left empty, listed as a data question) */
+export function val(v, where) { if (v == null) return ''; if (typeof v === 'string' && /\?/.test(v)) { stats.blanks.push(`${where}: ${v}`); return ''; } return String(v); }
+export const at = (d, t) => ist(d, t);
+const localInput = (d) => { const x = new Date(d.getTime() + 5.5 * 3600e3); return x.toISOString().slice(0, 16); };   // datetime-local in IST
+
+/** a phone whose online PIN check is blocked, so sessions are opened offline at the phone's (sheet) time */
+export async function floorPhone(label, when, opts = {}) {
+  const P = await phone({ label, at: when, ...opts });
+  await P.page.route('**/rest/v1/rpc/open_person_session', (r) => r.abort());
+  await P.page.route('**/rest/v1/rpc/close_person_session', (r) => r.abort());
+  P.who = null; P.since = 0; P.now = when;
+  return P;
+}
+
+/** move the phone clock forward to `when` (never backwards) */
+export async function tick(P, when) {
+  if (when.getTime() < P.now.getTime()) { stats.notes.push(`${P.label}: clock asked to go back ${P.now.toISOString()} → ${when.toISOString()} (kept)`); return; }
+  P.now = when; await clockTo(P, when);
+}
+
+const personBtn = (page, name) => page.locator('button').filter({ has: page.locator('span', { hasText: new RegExp(`^${esc(name)}( \\(me\\))?$`) }) });
+
+/** make sure `who` is the signed-in person with a fresh (<11 h) session at the phone's time */
+export async function as(P, who) {
+  const { page } = P;
+  if (P.who === who && P.now.getTime() - P.since < 11 * 3600e3) return;
+  if (P.who && await page.getByRole('button', { name: / · Switch person$/ }).isVisible().catch(() => false)) { await page.getByRole('button', { name: / · Switch person$/ }).click(); }
+  await page.getByText('Who are you?').waitFor({ timeout: 20000 });
+  const search = page.getByPlaceholder('Search name'); if (await search.isVisible().catch(() => false)) await search.fill(who);
+  await personBtn(page, who).first().click(); await pin(page, who);
+  await page.getByRole('button', { name: / · Switch person$/ }).waitFor({ timeout: 20000 });
+  P.who = who; P.since = P.now.getTime();
+}
+
+/** the PIN pad is open for the signed-in person (or a "who signs?" list first) */
+async function signAs(page, who) {
+  const list = page.getByText(/: who signs\?$/);
+  if (await list.isVisible({ timeout: 1500 }).catch(() => false)) await personBtn(page, who).first().click();
+  await pin(page, who);
+}
+
+/** after a page load the cached person session may have expired (clock moved on) → sign in again */
+export async function ensure(P) {
+  const { page } = P;
+  const who = page.getByText('Who are you?'), me = page.getByRole('button', { name: / · Switch person$/ });
+  await Promise.race([who.waitFor({ timeout: 20000 }), me.waitFor({ timeout: 20000 })]).catch(() => {});
+  if (await who.isVisible().catch(() => false)) { const w = P.who ?? 'Gopal'; P.who = null; await as(P, w); }
+}
+export async function go(P, path) { await P.page.goto(`${APP}${path}`); await ensure(P); }
+export async function openMachine(P, code) {
+  const { page } = P;
+  if (!page.url().includes(`/machine?code=${code}`)) await go(P, `/machine?code=${code}`);
+  await page.getByRole('heading').first().waitFor({ timeout: 20000 });
+}
+const action = (page, re) => page.getByRole('button', { name: re }).first();
+
+/** 8-step cleaning checklist; `who` = { window, chamber, moly, layout_made, put_layout, condition, pre_leak, final } */
+export async function checklist(P, code, who, { leak, where } = {}) {
+  const { page } = P; await openMachine(P, code);
+  await action(page, /^(Cleaning checklist|Continue checklist)/).click({ timeout: 20000 });
+  const keys = ['window', 'chamber', 'moly', 'layout_made', 'put_layout', 'condition', 'pre_leak', 'final'];
+  for (let i = 0; i < 8; i++) {
+    const s = signer(who?.[keys[i]], `${where} checklist step ${i + 1}`);
+    await page.locator('ol li button').nth(i).click();
+    if (i === 6 && leak != null && val(leak, `${where} pre leak`)) await page.getByRole('textbox', { name: /^Leak rate/ }).fill(String(leak)).catch(() => {});
+    await page.getByRole('button', { name: 'Done · sign with PIN' }).click();
+    await signAs(page, s);
+    await page.locator('ol li').nth(i).getByText('✓').waitFor({ timeout: 15000 });
+  }
+  await page.getByText('All steps done').waitFor();
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** 3-4-3 staggered → square grid of a 17 mm seed in an 80 mm holder (4×4, all 16 cells usable) */
+export const LAYOUT = {   // rows 2-4 (row 1 of the 4×4 grid loses its corner cell to the round holder)
+  '3-4-3': [[2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3], [3, 4], [4, 1], [4, 2], [4, 3]],
+  '3x3': [[2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3], [4, 1], [4, 2], [4, 3]],
+  '2-4-2': [[2, 2], [2, 3], [3, 1], [3, 2], [3, 3], [3, 4], [4, 2], [4, 3]],
+};
+
+/** Make a batch on the machine: pieces in cell order (piece numbers), recipe, seed make, treatment, moly text */
+export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, treatment, moly, notes, where }) {
+  const { page } = P; await go(P, `/machine?code=${code}`);   // fresh piece list
+  await action(page, /^Make a new batch here/).click({ timeout: 20000 });
+  await page.getByRole('combobox', { name: 'Recipe' }).selectOption({ label: recipe }).catch(async () => { stats.notes.push(`${where}: recipe ${recipe} not in the list`); });
+  await page.getByRole('textbox', { name: /^Seed size/ }).fill('17'); await page.getByRole('textbox', { name: /^Holder size/ }).fill('80');
+  const spots = LAYOUT[layout];
+  for (let i = 0; i < pieces.length; i++) {
+    const [r, c] = spots[i];
+    await page.getByRole('gridcell', { name: `Empty r${r} c${c}` }).click();
+    const box = page.getByRole('textbox', { name: 'Search pieces' }); await box.fill(pieces[i]); await page.waitForTimeout(150); await box.press('Enter');   // barcode, as a scan
+    await page.getByRole('gridcell', { name: new RegExp(`^Cell ${i + 1} `) }).waitFor({ timeout: 10000 });
+  }
+  await page.getByText('More details (optional)').click();
+  if (seedMake) await page.getByRole('textbox', { name: /^Seed make/ }).fill(seedMake);
+  if (treatment) await page.getByRole('textbox', { name: /^Treatment time/ }).fill(treatment);
+  if (moly) await page.getByRole('textbox', { name: /^Moly stacking/ }).fill(moly).catch(() => stats.notes.push(`${where}: no moly text box`));
+  if (notes) await page.getByRole('textbox', { name: /^Notes/ }).fill(notes).catch(() => {});
+  await shot(page, `${where}-load`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: new RegExp(`Save batch \\(${pieces.length} pcs\\)`) }).click();
+  await signAs(page, P.who);
+  await page.getByText(/number on sync|Start cycle 1/).first().waitFor({ timeout: 20000 });
+}
+
+/** Start the next cycle at the sheet start time */
+export async function startCycle(P, code, { when, runNo, microscope, remark, heights, hold, where }) {
+  const { page } = P; await openMachine(P, code);
+  await action(page, /^Start cycle/).click({ timeout: 20000 });
+  await page.locator('input[type=datetime-local]').fill(localInput(when));
+  await page.locator('input[type=file]').first().setInputFiles(PHOTO);
+  await page.getByAltText('Plotting / layout photo').waitFor();
+  for (const [no, reason] of Object.entries(hold ?? {})) {
+    await page.getByRole('button', { name: `Cell ${no}`, exact: true }).click();
+    const dlg = page.getByRole('dialog', { name: 'Hold piece' }); const b = dlg.getByRole('button', { name: new RegExp(reason, 'i') });
+    if (await b.count()) await b.first().click(); else await dlg.getByRole('button').first().click();
+  }
+  if (heights) {
+    await page.getByRole('button', { name: /^Start heights per cell/ }).click();
+    for (const [no, h] of Object.entries(heights)) { const v = val(h, `${where} start cell ${no}`); if (v) await page.getByRole('textbox', { name: new RegExp(`^Cell ${no}\\b`) }).fill(v); }
+  }
+  await page.getByText(/^More details \(run no/).click();
+  if (runNo) await page.getByRole('textbox', { name: /^Run no/ }).fill(runNo);
+  if (microscope) await page.getByLabel('Microscope checked by').selectOption({ label: signer(microscope, `${where} microscope`) });
+  if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark);
+  const summary = await page.getByLabel('Pieces summary').textContent();
+  await shot(page, `${where}-start`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: 'Start cycle · sign with PIN' }).click();
+  await signAs(page, P.who);
+  await action(page, /^Add reading/).waitFor({ timeout: 20000 });
+  return summary;
+}
+
+/** one running-sheet row */
+export async function reading(P, code, row, { first = false, where } = {}) {
+  const { page } = P; await openMachine(P, code);
+  const [d, t, , temp, power, rp, chSet, chAct, plSet, plAct, sign] = row;
+  await tick(P, at(d, t)); await as(P, signer(sign, `${where} ${d} ${t}`));
+  await openMachine(P, code);
+  await action(page, /^Add reading/).click({ timeout: 20000 });
+  const w = `${where} ${d} ${t}`;
+  const fill = async (name, v) => { const box = page.getByRole('textbox', { name, exact: true }); await box.fill(val(v, `${w} ${name}`)); };
+  await fill('Temp', temp); await fill('Power', power); await fill('RP', rp);
+  await fill('Chamber Set', chSet); await fill('Chamber Act.', chAct); await fill('Plenum Set', plSet); await fill('Plenum Act.', plAct);
+  if (first) await fill('H2', 500);
+  const only = page.getByRole('button', { name: 'Save only', exact: true });
+  if (await only.isVisible().catch(() => false)) await only.click(); else await page.getByRole('button', { name: /^Save reading/ }).click();
+  const same = page.getByRole('button', { name: 'Save anyway' });
+  const pad = page.getByRole('textbox', { name: 'PIN', exact: true });
+  await Promise.race([same.waitFor({ timeout: 8000 }), pad.waitFor({ timeout: 8000 })]).catch(() => {});
+  if (await same.isVisible().catch(() => false)) await same.click();
+  await signAs(page, P.who);
+  await action(page, /^Add reading/).waitFor({ timeout: 20000 });
+  stats.readings++;
+}
+
+/** End the cycle: reason, end time, chocolate weight, final grid, photo */
+export async function endCycle(P, code, { when, reason, finals, weight, remark, leak, where }) {
+  const { page } = P; await openMachine(P, code);
+  await tick(P, when);
+  await action(page, /^End cycle/).click({ timeout: 20000 });
+  await page.getByLabel('End reason').selectOption({ label: reason });
+  await page.locator('input[type=datetime-local]').fill(localInput(when));
+  await page.getByRole('button', { name: /^Chocolate/ }).click();
+  for (let i = 0; i < finals.length; i++) {
+    const box = page.getByLabel(/^Final height cell \d+$/); await box.waitFor();
+    await box.fill(val(finals[i], `${where} final cell ${i + 1}`)); await box.press('Enter'); await page.waitForTimeout(80);
+  }
+  await page.getByRole('textbox', { name: /^Weight/ }).fill(String(weight));
+  if (leak) { await page.getByText(/More details \(post leak rate\)/).click().catch(() => {}); await page.getByRole('textbox', { name: /^Post leak rate/ }).fill(String(leak)).catch(() => {}); }
+  if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark).catch(() => {});
+  await page.locator('input[type=file]').last().setInputFiles(PHOTO);
+  await page.getByAltText('Result photo').waitFor();
+  const live = await page.getByLabel('Live results').innerText();
+  await shot(page, `${where}-end`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: 'End cycle · sign with PIN' }).click();
+  await signAs(page, P.who);
+  const card = page.getByRole('alertdialog', { name: /Cycle ended/ });
+  if (await card.waitFor({ timeout: 8000 }).then(() => true, () => false)) { const later = card.getByRole('button', { name: 'Later' }); if (await later.isVisible().catch(() => false)) await later.click(); else await card.click().catch(() => {}); }
+  return live.replace(/\n/g, ' ');
+}
+
+export async function settle(P, where) {
+  const bad = await syncWait(P, 180000);
+  if (bad.length) { stats.syncErrors.push({ where, bad }); console.log('SYNC NOT APPLIED', where, JSON.stringify(bad).slice(0, 600)); }
+  return bad;
+}
+
+export const REASON = { CLC: 'Check Lot Condition', IOP: 'Inclusion On Pcs', DOP: 'Dots on Pcs', LP: 'Low Power', POH: 'PCS OVER HEAT', POHT: 'Pcs Over Height',
+  ARC: 'Auto Recipe Closed', VENT: 'Auto Shut - Ventilation Error', ASD: 'Auto Shut Down', PC: 'Pcs Crack', SHSC: 'UNEVEN HIT' };
+
+export { check, sql, shot, pin, ist };
+
+/** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
+export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {
+  const { page } = P;
+  await page.unroute('**/rest/v1/rpc/open_person_session').catch(() => {});
+  P.who = null; await page.goto(`${APP}/`); await page.waitForTimeout(500);
+  if (await page.getByRole('button', { name: / · Switch person$/ }).isVisible().catch(() => false)) await page.getByRole('button', { name: / · Switch person$/ }).click();
+  await page.getByText('Who are you?').waitFor({ timeout: 20000 });
+  await page.getByPlaceholder('Search name').fill(who).catch(() => {}); await personBtn(page, who).first().click(); await pin(page, who);
+  await page.getByRole('button', { name: / · Switch person$/ }).waitFor({ timeout: 20000 });
+  await page.goto(`${APP}/purchase`);
+  await page.getByRole('button', { name: 'Seeds', exact: true }).click({ timeout: 20000 });
+  const [dd, mm, yy] = date.split('-'); await page.locator('input[type=date]').fill(`20${yy}-${mm}-${dd}`);
+  if (notes) await page.getByRole('textbox', { name: 'Notes' }).fill(notes);
+  await page.getByLabel('Size family').selectOption('20/20');
+  await page.getByText(/^Paste from Excel/).click();
+  await page.locator('textarea').fill(rows.map((r) => [r.ct, r.l ?? '', r.w ?? '', r.h ?? ''].join('\t')).join('\n'));
+  await page.getByRole('button', { name: 'Add pasted rows' }).click();
+  await shot(page, `${where}-purchase`.replace(/\W+/g, '_'), true);
+  await page.getByRole('button', { name: 'Save purchase' }).click(); await pin(page, who);
+  await page.getByRole('heading', { name: /^Saved / }).waitFor({ timeout: 30000 });
+  const items = await page.locator('main ul li').allInnerTexts();
+  await shot(page, `${where}-purchase-saved`.replace(/\W+/g, '_'), true);
+  // back to offline-session mode for the floor
+  await page.route('**/rest/v1/rpc/open_person_session', (r) => r.abort());
+  await page.getByRole('button', { name: / · Switch person$/ }).click().catch(() => {}); P.who = null;
+  return items;
+}
+
+const card = async (page, re) => { const c = page.getByRole('alertdialog', { name: re }); const ok = await c.waitFor({ timeout: 8000 }).then(() => true, () => false); if (ok) await c.click().catch(() => {}); return ok; };
+
+/** Laser issue: pieces (search text each), processes, operator */
+export async function laserIssue(P, { pieces, processes, to, remarks, where }) {
+  const { page } = P; await go(P, '/laser');
+  await page.getByRole('button', { name: 'Issue', exact: true }).click({ timeout: 20000 });
+  for (const q of pieces) {
+    await page.getByRole('textbox', { name: 'Search pieces' }).fill(q);
+    await page.locator('ul li button').filter({ hasText: q }).first().click({ timeout: 10000 });
+  }
+  for (const pr of processes) await page.getByRole('group', { name: 'Process' }).getByRole('button', { name: pr, exact: true }).click();
+  await page.getByLabel('Issue to').selectOption({ label: to });
+  if (remarks) await page.getByRole('textbox', { name: 'Remarks' }).fill(remarks);
+  await shot(page, `${where}-laser-issue`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: new RegExp(`^Issue ${pieces.length} pcs`) }).click();
+  await signAs(page, P.who); await card(page, /Issued to laser/);
+}
+async function openJob(P, to) {
+  const { page } = P; await go(P, '/laser');
+  const row = page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
+  await row.waitFor({ timeout: 30000 }); await row.click();
+}
+async function returnedBy(page, to, me) {
+  const t = page.getByText('Tap the name. Only you enter your PIN next.');
+  if (await t.isVisible({ timeout: 3000 }).catch(() => false)) await personBtn(page, to).first().click();
+  await signAs(page, me);
+}
+/** Facing receive (same piece back, new size) */
+export async function laserReceiveFacing(P, { to, rows, where }) {
+  const { page } = P; await openJob(P, to);
+  for (let i = 0; i < rows.length; i++) {
+    const sec = page.locator('section').filter({ has: page.getByRole('textbox', { name: /^Ct/ }) }).nth(i);
+    for (const [k, lab] of [['ct', /^Ct/], ['l', /^L\b/], ['w', /^W\b/], ['h', /^H\b/]]) if (rows[i][k] != null) await sec.getByRole('textbox', { name: lab }).fill(String(rows[i][k]));
+  }
+  await shot(page, `${where}-laser-receive`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: /^Receive \d+ pcs · sign with PIN/ }).click();
+  await returnedBy(page, to, P.who); await card(page, /Received/);
+}
+/** Separate receive: a chocolate comes back as separate pieces; heights per piece ('hold:<why>' holds it), total weight */
+export async function laserReceiveSeparate(P, { to, heights, total, where, fromList = false }) {
+  const { page } = P; await openJob(P, to);
+  if (fromList) await page.getByRole('region', { name: 'Separated chocolates' }).getByRole('button').first().click({ timeout: 10000 }).catch(() => {});
+  await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
+  for (const v of heights) {
+    if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
+    else { const box = page.getByLabel(/^Height after laser piece \d+$/); await box.fill(val(v, `${where} laser height`)); await box.press('Enter'); }
+    await page.waitForTimeout(100);
+  }
+  if (total != null) { await page.getByLabel('Total weight of all pieces').fill(String(total)); }
+  await shot(page, `${where}-laser-separate`.replace(/\W+/g, '_'));
+  await page.getByRole('button', { name: /^Receive \d+ pcs/ }).click();
+  await returnedBy(page, to, P.who);
+  await card(page, /separate pieces|Received/);
+}
+/** Slice every block of the job into 2 parts: the block keeps its number (continuing piece), the slice becomes a NEW seed */
+export async function laserSlice(P, { to, parts, where }) {
+  const { page } = P; await openJob(P, to);
+  const cut = page.getByRole('region', { name: 'Blocks to cut' });
+  for (let k = 0; k < parts.length; k++) {
+    await cut.waitFor({ timeout: 20000 });
+    await cut.getByRole('button').first().click();
+    await page.getByRole('button', { name: '2 parts' }).click(); await page.getByRole('button', { name: 'Enter 2 pieces →' }).click();
+    for (const d of parts[k]) {
+      await page.getByLabel(/^Cts/).fill(String(d.ct));
+      for (const [key, lab] of [['l', /^Length mm/], ['w', /^Width mm/], ['h', /^Height mm/]]) { const v = val(d[key], `${where} slice ${k + 1}`); if (v) await page.getByLabel(lab).fill(v); }
+      await page.getByRole('button', { name: /^Next: |^Review →/ }).click(); await page.waitForTimeout(150);
+    }
+    if (k === 0) await shot(page, `${where}-slice-review`.replace(/\W+/g, '_'));
+    await page.getByRole('button', { name: 'Save · sign with PIN' }).click();
+    await returnedBy(page, to, P.who);
+    await card(page, /new seed number|Saved|Received/);
+    await openJob(P, to);
+  }
+}

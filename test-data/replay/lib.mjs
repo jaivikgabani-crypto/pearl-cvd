@@ -14,7 +14,7 @@ export const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SER
 /** run SQL locally; returns rows as objects */
 export function sql(q) {
   const out = execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-qAt', '-c', `select coalesce(json_agg(t), '[]') from (${q}) t`], { encoding: 'utf8' });
-  return JSON.parse(out.trim().split('\n').pop());
+  return JSON.parse(out.trim());
 }
 export function exec(q) { execFileSync('psql', [DB, '-v', 'ON_ERROR_STOP=1', '-q', '-c', q], { encoding: 'utf8' }); }
 
