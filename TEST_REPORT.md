@@ -191,7 +191,7 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
 
 ## 6. Top 5 problems (after the third run)
 
-1. **Fixes 0065–0069 are only on the branch.** Production still has the slicing blocker, the wrong start heights after a facing, the PIN clock issue and the lost first laser height until they are deployed.
+1. **Fixes 0065–0069 are now in production** (07-12-2026). Watch the first real Separate + Slice and the first cycle after a facing on the floor.
 2. **Dashboard is fixed to 7/30/90 days from today** (H26–H28): no date range, machine or lot filter, no drill-down from a closure reason.
 3. **No export** of batch history (I30), and no ct/h figure (D14).
 4. **Running hours** follow the clock (your choice); the app is 0.2–0.9 h above the sheet.
@@ -209,7 +209,7 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
 | 0068 + piece page | Genealogy on the piece page: back to the purchased seed, forward to every block and seed made from it | Yes: G25 both directions |
 | 0069 + `Receive.tsx`, `floor.ts` | Laser job cell list skips pieces held earlier; receive screen waits for the floor | Yes: 6 PE17 laser receives, no script wait |
 
-Production: **0064 applied 07-12-2026** (your OK). **0065–0069 and the app code are not in production yet** (see section 8).
+Production: **0064 applied 07-12-2026**; **0065–0069 applied 07-12-2026** and the app deployed (`main` fast-forwarded to `cdb877f`, Vercel build succeeded), both with your OK.
 
 All the other `Replay:` commits are test-script changes only.
 
@@ -217,4 +217,5 @@ All the other `Replay:` commits are test-script changes only.
 
 Second round: 1 yes (deploy), 2 yes (genealogy, done), 3 OK (bug 14, done), 4 yes (per-piece values received and used).
 
-1. **Production deploy of 0065–0069 + the app:** your yes covered 0065–0067. 0068 (genealogy, read-only) and 0069 (laser cell list, read-only change to `laser_snapshot`) were added after. Please confirm the full list; the order is migrations first, then the app (fast-forward `main` to this branch, Vercel deploys from `main`).
+1. ~~Production deploy of 0065–0069 + the app~~ **Done 07-12-2026** with your OK.
+2. Open items for later: dashboard date range / filters / drill-down (H26–H28), batch history export (I30), staff roles (laser / polish) when you enter them.
