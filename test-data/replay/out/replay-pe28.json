@@ -10,18 +10,13 @@
  "stats": {
   "unknownSigners": {
    "DN": 2,
-   "SIG-A": 20,
-   "?": 8,
+   "SIG-A": 19,
+   "?": 5,
    "SP/GP(?)": 1,
-   "SIG-C": 24,
+   "SIG-C": 19,
    "SIG-D": 1,
    "SIG-E": 1,
-   "SIG-F": 2,
-   "SIG-L": 6,
-   "SIG-G": 1,
-   "JS/SP": 4,
-   "SD/SP": 2,
-   "SIG-H": 4
+   "SIG-F": 2
   },
   "blanks": [
    "PE28 CY-1 28-09-26 11:37 AM Chamber Set: 130(?)",
@@ -51,31 +46,13 @@
    "time 08-11-26 07:41 PM(?)",
    "PE28 CY-3 09-11-26 07:25 AM Plenum Act.: ?",
    "PE28 CY-4 24-11-26 01:35 AM Plenum Act.: 13.98(?)",
-   "PE28 CY-4 24-11-26 11:23 AM Plenum Set: 15(?)",
-   "PE02 C7 11-11-26 04:00 PM Chamber Set: 95.65(?)",
-   "PE02 C7 11-11-26 04:00 PM Chamber Act.: 95.50(?)",
-   "PE02 C7 11-11-26 06:02 PM Chamber Set: 95.00(?)",
-   "PE02 C7 11-11-26 06:02 PM Chamber Act.: 95.00(?)",
-   "time 12-06-26 03:52 AM(?)",
-   "PE17 C1 12-06-26 03:52 AM(?) Temp: 85?(?)",
-   "PE17 C1 12-06-26 03:52 AM(?) Plenum Set: 35(?)",
-   "PE17 C1 12-06-26 03:52 AM(?) Plenum Act.: 35(?)",
-   "PE17 C1 16-06-26 05:18 PM Chamber Set: 102(?)",
-   "PE17 C2 28-06-26 08:38 AM Temp: 786(?)",
-   "PE17 C2 28-06-26 08:38 AM Power: 7607(?)",
-   "PE17 C2 28-06-26 05:19 PM Power: 7960(?)",
-   "PE17 C2 28-06-26 06:59 PM Power: 5950(?)",
-   "PE17 C2 09-07-26 11:07 AM Plenum Set: 50.70(?)",
-   "PE17 C2 09-07-26 03:07 PM Plenum Act.: 53.75(?)",
-   "PE17 C3 10-08-26 01:15 AM RP: 72(?)",
-   "PE17 C3 10-08-26 02:46 PM Plenum Act.: 53.25(?)",
-   "PE17 C3 11-08-26 07:09 AM Chamber Set: 98(?)",
-   "PE17 C3 11-08-26 09:39 AM Chamber Set: 98(?)"
+   "PE28 CY-4 24-11-26 11:23 AM Plenum Set: 15(?)"
   ],
   "syncErrors": [],
-  "readings": 181,
+  "readings": 108,
   "notes": [
    "unknown signer DN at PE28 CY-1 checklist step 4 → Gopal",
+   "PE28 CY-1: cycle 1 uses the batch plotting photo",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 09:03 AM → Gopal",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 11:37 AM → Gopal",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 01:10 PM → Gopal",
@@ -123,57 +100,26 @@
    "unknown signer SIG-E at PE28 CY-4 05-12-26 02:52 PM → Gopal",
    "unknown signer SIG-F at PE28 CY-4 05-12-26 05:15 PM → Gopal",
    "unknown signer SIG-F at PE28 CY-4 05-12-26 06:18 PM → Gopal",
-   "unknown signer SIG-A at PE28 CY-4 05-12-26 07:36 PM → Gopal",
-   "unknown signer SIG-C at PE02 C7 11-11-26 08:31 AM → Gopal",
-   "unknown signer SIG-C at PE02 C7 11-11-26 11:15 AM → Gopal",
-   "unknown signer SIG-C at PE02 C7 11-11-26 01:28 PM → Gopal",
-   "unknown signer SIG-C at PE02 C7 11-11-26 04:00 PM → Gopal",
-   "unknown signer SIG-C at PE02 C7 11-11-26 06:02 PM → Gopal",
-   "unknown signer SIG-A at PE02 C7 11-11-26 07:30 PM → Gopal",
-   "unknown signer ? at PE17 C1 microscope → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 08:23 AM → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 11:21 AM → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 12:47 PM → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 02:35 PM → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 04:34 PM → Gopal",
-   "unknown signer SIG-L at PE17 C1 11-06-26 06:56 PM → Gopal",
-   "unknown signer ? at PE17 C1 12-06-26 12:01 AM → Gopal",
-   "unknown signer ? at PE17 C1 12-06-26 03:52 AM(?) → Gopal",
-   "unknown signer SIG-G at PE17 C1 12-06-26 11:56 AM → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 1 → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 2 → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 3 → Gopal",
-   "unknown signer SD/SP at PE17 C2 checklist step 5 → Gopal",
-   "unknown signer SD/SP at PE17 C2 checklist step 6 → Gopal",
-   "unknown signer SIG-H at PE17 C2 28-06-26 12:52 PM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 11:07 AM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 01:07 PM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 03:07 PM → Gopal"
+   "unknown signer SIG-A at PE28 CY-4 05-12-26 07:36 PM → Gopal"
   ]
  },
  "report": {
   "pe28": {
    "CY-1": {
     "summary": "9 pcs · avg height 0.78 mm · 33.12 ct",
-    "live": "RUN HOURS 126.55 NET HEIGHT 0.58 mm GROWTH 4.6 µm/h MKB 0 % MAX/MIN 5.61/3.71 NET WEIGHT 26.9 ct"
+    "live": "RUN HOURS 126.55 NET HEIGHT 0.58 mm GROWTH 4.61 µm/h MKB 3.52 % MAX/MIN 5.62/3.72 NET WEIGHT 26.9 ct"
    },
    "CY-2": {
     "summary": "9 pcs · avg height 1.05 mm · 43.14 ct",
-    "live": "RUN HOURS 63.53 NET HEIGHT 0.23 mm GROWTH 3.59 µm/h MKB 0 % MAX/MIN 5.12/1.82 NET WEIGHT 12.02 ct"
+    "live": "RUN HOURS 63.53 NET HEIGHT 0.23 mm GROWTH 3.59 µm/h MKB 1.38 % MAX/MIN 5.12/1.82 NET WEIGHT 12.02 ct"
    },
    "CY-3": {
-    "summary": "9 pcs · avg height 0.99 mm · 36.73 ct",
-    "live": "RUN HOURS 101.42 NET HEIGHT 0.27 mm GROWTH 2.68 µm/h MKB 0 % MAX/MIN 3.54/1.76 NET WEIGHT 18.485 ct"
+    "summary": "9 pcs · avg height 0.84 mm · 36.73 ct",
+    "live": "RUN HOURS 101.42 NET HEIGHT 0.42 mm GROWTH 4.15 µm/h MKB 2.54 % MAX/MIN 5.01/3.23 NET WEIGHT 18.485 ct"
    },
    "CY-4": {
     "summary": "8 pcs · avg height 0.80 mm · 30.58 ct",
-    "live": "RUN HOURS 301.4 NET HEIGHT 1.4 mm GROWTH 4.64 µm/h MKB 0 % MAX/MIN 4.98/4.31 NET WEIGHT 57.39 ct"
-   }
-  },
-  "pe02c7": {
-   "C7": {
-    "summary": "10 pcs · avg height 5.94 mm · 188.01 ct",
-    "live": "RUN HOURS 236.37 NET HEIGHT 0.21 mm GROWTH 0.91 µm/h MKB 1.22 % MAX/MIN 1.65/0.04 NET WEIGHT 102.59 ct"
+    "live": "RUN HOURS 301.4 NET HEIGHT 1.4 mm GROWTH 4.64 µm/h MKB 8.45 % MAX/MIN 4.98/4.31 NET WEIGHT 57.39 ct"
    }
   }
  }
