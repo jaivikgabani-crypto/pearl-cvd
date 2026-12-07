@@ -9,6 +9,7 @@ Full list of unreadable / uncertain values per page: `test-data/replay/out/data_
 - All three scans transcribed to JSON (62 pages): **404 hourly readings**, 19 cycles (PE17 a, b, C1–C6 · PE02 C1–C7 · PE28 CY-1–CY-4), every checklist, every final grid, every laser step between cycles.
 - Replayed **through the real UI** with Playwright on a 390×844 phone (floor, laser, polish) and a 1440×900 desktop (owner screens). The phone clock was set to the sheet time for every action. Every step was signed with the PIN of the person on the sheet: 12 staff, each with their own PIN. Master data (machines, staff, recipes, closure reasons) was the only thing seeded by SQL.
 - Result in the DB (second run): **404/404 readings, 19 completed cycles, 15 laser jobs** (the two slice jobs are now one step each), **19 seeds made by slicing** (10 JUN-04-26 + 9 SEP01-26, no purchase workaround), **906 synced actions applied, 0 rejected**.
+- Third run (after the fixes below): from the PE02 snapshot with your per-piece slice values, through PE28, PE02 C7, PE17 and the extras. No stops: every laser receive took its heights first time.
 - Second run: from a clean DB at 02:51, all phases in sheet order. It stopped twice in PE17 at a laser receive, because the script typed the first height before the screen had loaded the batch's piece numbers (see bug 14). I fixed the script and resumed from that step (`RESUME=1 START=pe17b FROM=…`). Nothing else was re-run or edited.
 
 ## 1. Scenario results
@@ -38,8 +39,8 @@ Full list of unreadable / uncertain values per page: `test-data/replay/out/data_
 | F21 | Crack / corner-heat status | PASS (free text) | Hold reason is free text; there is no list of hold statuses |
 | F22 | 8 of 9 running | PASS | PE28 CY-4 with 1 pc on hold |
 | G23 | Slice PE17 pieces → new lot JUN-04-26 → PE02 | **PASS** | 10 blocks continue (43.56 ct = seed-table sum; sheet IW 43.725) + 10 new seeds 46.51 ct (sheet 46.445), each linked to its block. PE02 is loaded with these seeds |
-| G24 | Slice PE02 → SEP01-26 (9) → PE28; PE02 continues | **PASS** | 9 new seeds linked to PE02 blocks; PE02 continues at 188.01 ct / 4.18 mm. Split per piece is a data question (section 4, item 13) |
-| G25 | Genealogy PE28 → PE02 → PE17 → MSV seed and forward | **FAIL (display)** | The links now exist in the data, but each page shows one step: PE28 block → *Seed S20021* → that seed page says *Sliced from block B2xxxx* → … You can click back to the MSV seed; there is no full chain on one page, and a block's page does not list the seeds sliced off it |
+| G24 | Slice PE02 → SEP01-26 (9) → PE28; PE02 continues | **PASS** | With your per-piece values (PE02 xlsx): 11 seeds, each linked to its block. Blocks 1–9 → one seed each (PE28, 33.12 ct ✓); block 10 → two half seeds 2.38 + 2.25 (on hold ✓). PE02 continues with 188.0 ct / 4.18 mm |
+| G25 | Genealogy PE28 → PE02 → PE17 → MSV seed and forward | **PASS** | New *Genealogy* section on the piece page (0068): PE28 block B20021 → S20021 (sliced) → B20011 (PE02) → S20011 (sliced) → B20001 (PE17) → S20001 purchased; the seed's page lists everything grown or sliced from it, each a link |
 | H26 | Dashboard GR and ct per machine | GAP | Per machine GR / net ct are shown and now right (PE02 8.35 µm/h, was 0.91), but only for 7/30/90 days back from today |
 | H27 | Closure reasons with counts + drill-down | GAP | Counts are shown as bars; tapping a reason does not list its cycles |
 | H28 | Date range May–Dec, machine / lot filters | GAP | Only 7/30/90 days; no custom range, no machine or lot filter |
@@ -49,7 +50,7 @@ Full list of unreadable / uncertain values per page: `test-data/replay/out/data_
 | PIN | Work dated on the sheet, signed with a PIN opened online | **PASS** (new) | PE17 C4→C5 polish receive dated 15-10, PIN opened online at server time 07-12: accepted (0067) |
 | J32 | One-hand mobile check | PASS / GAP | No horizontal scroll at 390 px on 11 screens ✓. Tap targets < 44 px: /batches 10, /hold 10, /stock 7, /piece 7, /laser 4, others 2 (`J32_*.png`) |
 
-**Totals (second run):** PASS 22 (some with notes) · FAIL 1 (G25, display only) · GAP 7 · partial or not checked 3. First run: PASS 19 · FAIL 6.
+**Totals (second run):** PASS 23 (some with notes) · FAIL 0 · GAP 7 · partial or not checked 3. First run: PASS 19 · FAIL 6.
 
 ## 2. Bugs, by severity
 
@@ -104,7 +105,7 @@ Full list of unreadable / uncertain values per page: `test-data/replay/out/data_
 11. **MKB is always 0 %:** no widths are entered during a cycle.
 12. **Tap targets under 44 px** on 11 screens (see J32), mostly the small chips on /batches and /hold.
 13. **`cycles.output_weight` changes after a Separate.** It holds the laser output (e.g. PE17 C2: 134.97) instead of the cycle-end weight (157.85). The result sheet uses the chocolate weight, so FW is shown right; only the raw column is confusing. (With Separate + Slice it now holds the weight of the continuing blocks.)
-14. **Laser receive: a height typed in the first second can be lost.** The screen first numbers the pieces from the job, then switches to the batch's cells when the floor data arrives; a height typed before that is kept under the old number. The app then refuses ("Enter the height of piece 2, or hold it"), so nothing wrong is saved, but the operator has to type it again. Suspected code: `Separate` in `src/components/laser/Receive.tsx` (`base` switches from `inp.cells` to `batch.cells`). Not fixed.
+14. **Laser receive: the first height could land on a piece held in an earlier cycle. FIXED (0069 + Receive screen).** The job's own cell list held every cell of the batch, also the pieces put on hold at C1 (PE17: 1, 4, 8). Before the floor loaded, the screen showed that list, the first height went to "piece 1" and vanished when the real list arrived, so piece 2 stayed empty and the receive was refused. Now the list only has the cells grown in the chocolate's cycle, and the screen waits for the floor. Re-tested: all 6 PE17 laser receives went through with no script wait.
 
 ## 3. Calculation diff (sheet / answer key vs app)
 
@@ -125,9 +126,9 @@ GR = growth rate in µm/h; "after laser" = the weight after the laser separate.
 | PE02 | C3 | 14:21 | 14.38 | 0.08 | 0.08 | 5.96(?) | 5.22 |  | 125.035 | 125.035 | 128.475 | 128.475 | VENT ✓ | 7 / 7 |
 | PE02 | C4 | 190:30 | 191.05 | 1.38 | 1.38 | 7.25 | 7.22 | -0.4% | 128.475 | 128.475 | 199.33 | 199.33 | CLC ✓ | 71 / 71 |
 | PE02 | C5 | 92:14 | 92.5 | 0.55 | 0.56 | 6.04 | 6.08 | 0.7% | 183.695 | 183.695 | 217.33 | 217.33 | ARC ✓ | 23 / 23 |
-| PE02 | C6 | 197:56 | 198.47 | 1.54 | 1.54 | 7.78 | 7.76 | -0.3% | 209.095 | 209.095 | 294.84 | 294.84 (after laser 188.01) | ARC ✓ | 23 / 23 |
-| PE02 | C7 | 235:43 | 236.37 | 1.97 | 1.97 | 8.38 | 8.35 | -0.4% | 188.01 | 188.01 | 290.6 | 290.6 | LP ✓ | 16 / 16 |
-| PE28 | CY-1 | 126:14 | 126.55 | 0.59 | 0.58 | 4.65 | 4.6 | -1.1% | 33.12 | 33.12 | 60.02 | 60.02 | IOP ✓ | 36 / 36 |
+| PE02 | C6 | 197:56 | 198.47 | 1.54 | 1.54 | 7.78 | 7.76 | -0.3% | 209.095 | 209.095 | 294.84 | 294.84 (after laser 188.00) | ARC ✓ | 23 / 23 |
+| PE02 | C7 | 235:43 | 236.37 | 1.97 | 1.97 | 8.38 | 8.33 | -0.6% | 188.01 | 188.00 | 290.6 | 290.6 | LP ✓ | 16 / 16 |
+| PE28 | CY-1 | 126:14 | 126.55 | 0.59 | 0.58 | 4.65 | 4.61 | -0.9% | 33.12 | 33.12 | 60.02 | 60.02 | IOP ✓ | 36 / 36 |
 | PE28 | CY-2 | 63:15 | 63.53 | 0.23 | 0.23 | 3.66 | 3.59 | -1.9% | 43.14 | 43.14 | 55.16 | 55.16 | IOP ✓ | 29 / 29 |
 | PE28 | CY-3 | 101:10 | 101.42 | 0.41 | 0.42 | 4.07 | 4.15 | 2.0% | 36.735 | 36.735 | 55.22 | 55.22 (after laser 30.58) | CLC ✓ | 22 / 22 |
 | PE28 | CY-4 | 300:40 | 301.4 | 1.39 | 1.4 | 4.65(?) (key 4.62) | 4.64 | 0.4% | 30.58 | 30.58 | 90.51 | 90.51 | CLC ✓ | 21 / 21 |
@@ -168,7 +169,8 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
     - PE28 CY-4: 32:13 → 294:40 h, which includes the Nov→Dec month end.
     - PE17 C6: running sheet No 2 (~48 h) is missing.
 12. **PE17 cycles a and b:** only the result page and final grid exist; there are no readings, checklist or seed table for the original 10 MSV seeds.
-13. **Which slice came off which piece?** For PE17 → JUN-04-26 the replay pairs row k of the restart table with row k of the PE02 seed table. For PE02 → SEP01-26 the sheets give only totals, so the replay splits them evenly: 10 blocks of 18.80 ct / 4.18 mm, and 9 seeds of 3.68 ct / 0.78 mm (piece 10 gave no seed). Real per-piece values would be needed to check per-piece lineage.
+13. **Which slice came off which piece? Answered by your spreadsheets.** PE02 → SEP01-26: block k before − block k after = seed k (blocks 1–9), and block 10 (B56) gave two half seeds (2.38 + 2.25, on hold). PE17 → JUN-04-26: row k ↔ row k, as the replay assumed (43.56 / 46.45 ct). The replay now uses these values (`test-data/replay/data/pe02_slice_sep01-26.json`).
+14. **From your PE17 spreadsheet, not in the replay** (no running sheets for these): after C1, of the 3 pieces held, 2 went to PE13 (lot JUL02-26) and 1 stayed on hold; after C6 the PE17 blocks were cut into about 33 small seeds for PE18 (lot SEP02-26, 15-11 / 29-11), 5 of which are listed as lab stock and 2 as reject.
 
 ## 5. Missing features (what the sheets need and the app lacks)
 
@@ -176,7 +178,7 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
 |---|---|---|
 | Slice a grown batch into a new lot (bulk) | PE17 → JUN-04-26 (10), PE02 → SEP01-26 (9) | **Done on the branch:** Separate + Slice in one receive (bug 1) |
 | Per-block weight (and L/W) after Separate | Laser packet B (1)… with ct/L/W/H | **Done when Slice is ticked**; Separate alone still takes height + one total |
-| Full genealogy on one page (G25) | PE28 piece → PE02 → PE17 → MSV seed | One step per page (seed → "Sliced from block"); block page does not list seeds sliced off it |
+| Full genealogy on one page (G25) | PE28 piece → PE02 → PE17 → MSV seed | **Done on the branch** (0068) |
 | Running hours typed from the sheet, downtime | 197:56 vs 198:28; ~15 min PE17 C6 | Clock difference only |
 | GR mismatch / outlier flag | PE17 b 11.20 | None |
 | Initial weight (IW/SW) typed at start | "R.Sw", "S.W" on every sheet | Computed only |
@@ -187,13 +189,13 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
 | Batch history export (CSV/Excel) | I30 | None |
 | Moly as structured fields | "4mm flat 80Ø 4.0/0.5(45)/64Ø" | Free text |
 
-## 6. Top 5 problems (after the second run)
+## 6. Top 5 problems (after the third run)
 
-1. **Fixes 0065–0067 are only on the branch.** Production still has the slicing blocker, the wrong start heights after a facing, and the PIN clock issue until they are deployed.
-2. **Genealogy is one step per page** (G25). The links exist; a full chain view and "seeds sliced off this block" are missing.
-3. **Dashboard is fixed to 7/30/90 days from today** (H26–H28): no date range, machine or lot filter, no drill-down from a closure reason.
-4. **No export** of batch history (I30), and no ct/h figure (D14).
-5. **Small tap targets** on /batches and /hold (J32), and a laser height typed in the first second can be lost (bug 14).
+1. **Fixes 0065–0069 are only on the branch.** Production still has the slicing blocker, the wrong start heights after a facing, the PIN clock issue and the lost first laser height until they are deployed.
+2. **Dashboard is fixed to 7/30/90 days from today** (H26–H28): no date range, machine or lot filter, no drill-down from a closure reason.
+3. **No export** of batch history (I30), and no ct/h figure (D14).
+4. **Running hours** follow the clock (your choice); the app is 0.2–0.9 h above the sheet.
+5. **Small tap targets** on /batches and /hold (J32).
 
 ## 7. Fixes on this branch
 
@@ -204,16 +206,15 @@ Uncertain values: PE17 22, PE02 44, PE28 34. Every one is listed by page in `tes
 | 0065 + `Receive.tsx` | Separate + Slice in one laser receive: block ct/L/W + 1..n seeds ct/L/W/H per piece; new seed numbers linked to block and batch | Yes: E16, G23, G24; PE02 and PE28 ran on the sliced seeds |
 | 0066 + `StartCycle.tsx` | Faced height is the default start height after a facing | Yes: GR within 2 % for PE02 C5, C7, PE28 CY-3, PE17 b |
 | 0067 | Online PIN session accepts earlier device times (90 days) | Yes: PIN check on the PE17 C4→C5 polish receive |
+| 0068 + piece page | Genealogy on the piece page: back to the purchased seed, forward to every block and seed made from it | Yes: G25 both directions |
+| 0069 + `Receive.tsx`, `floor.ts` | Laser job cell list skips pieces held earlier; receive screen waits for the floor | Yes: 6 PE17 laser receives, no script wait |
 
-Production: **0064 applied 07-12-2026** (your OK). **0065, 0066, 0067 and the app code are not in production.**
+Production: **0064 applied 07-12-2026** (your OK). **0065–0069 and the app code are not in production yet** (see section 8).
 
 All the other `Replay:` commits are test-script changes only.
 
 ## 8. Decisions needed from you
 
-Your answers to the first round: 1 yes (slicing), 2 yes (faced height), 3 keep the clock, 4 yes (PIN), 5 yes (0064, done), 6 you will enter the real staff roles later.
+Second round: 1 yes (deploy), 2 yes (genealogy, done), 3 OK (bug 14, done), 4 yes (per-piece values received and used).
 
-1. **Deploy 0065–0067 to production and the app (Vercel)?** Needs your explicit OK. Order: migrations first, then the app.
-2. **Genealogy (G25):** add a full chain on the piece page (back to the purchased seed, and forward to seeds sliced off and blocks grown on them)? Read-only, no schema change to tables.
-3. **Bug 14 (lost first laser height):** OK to fix (keep typed heights when the piece list switches to the batch cells)? Small UI change.
-4. **Slice values per piece** for PE02 → SEP01-26 (data question 13), if the laser packet has them.
+1. **Production deploy of 0065–0069 + the app:** your yes covered 0065–0067. 0068 (genealogy, read-only) and 0069 (laser cell list, read-only change to `laser_snapshot`) were added after. Please confirm the full list; the order is migrations first, then the app (fast-forward `main` to this branch, Vercel deploys from `main`).
