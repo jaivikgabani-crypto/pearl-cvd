@@ -1,13 +1,77 @@
 {
- "results": [],
+ "results": [
+  {
+   "id": "PIN",
+   "name": "PE17 C4-C5: work dated on the sheet, signed with a PIN opened online (server time later) is accepted",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "G25",
+   "name": "genealogy of a PE28 piece shows PE28 SEP01-26 ← PE02 JUN-04-26 ← PE17 MAY-01-26 ← MSV seed",
+   "ok": true,
+   "extra": "piece B20021: block in_batch B20021 B20021 3000020021 · — ct · 15.88 × 15.84 × 0.83 mm · 10/10/0.01-1.20 · WHITE · T2 Seed: S20021 (consumed) Grown 3 times Print label Genealogy Came from (oldest first) seed S20001 Purchased · PUR/050526/1001 3.388 ct block B20001 block · grown 2× · PE17 · P1005 · MAY-01-26 4.72 "
+  },
+  {
+   "id": "G25",
+   "name": "forward genealogy from a MAY-01-26 seed lists its descendants (JUN-04-26 / SEP01-26 seeds)",
+   "ok": true,
+   "extra": "seed consumed S20001 050526/20/20/0.01-1.20/SC01/PS1001_1 1000020001 · 3.388 ct · — × — × 0.61 mm · 20/20/0.01-1.20 · WHITE · T2 Purchase (from outside): PUR/050526/1001 · 2026-05-05 · Pearl Exim Grown 0 times Blocks grown on it: B20001 Print label Genealogy Grown or sliced from it block B20001 bloc"
+  },
+  {
+   "id": "H26",
+   "name": "dashboard: growth rate + carat per machine (PE02 ≈7.2, PE17 ≈6.8, PE28 ≈4.3 µm/h; PE28 weakest)",
+   "ok": "GAP",
+   "extra": "PE02\t\nPrep needed\t1\t8.33\t11.27%\t102.6\t\n11% || PE17\t\nPrep needed\t3\t6.58\t—\t52.63\t\n9% || PE28\t\nPrep needed\t4\t4.25\t3.97%\t117.34\t\n27%"
+  },
+  {
+   "id": "H27",
+   "name": "dashboard: closure reasons with counts, click a reason → its cycles",
+   "ok": "GAP",
+   "extra": "reasons shown as bars for the period; checked whether a bar opens the cycles"
+  },
+  {
+   "id": "H28",
+   "name": "dashboard date range May–Dec 2026 + machine and lot filters",
+   "ok": "GAP",
+   "extra": "periods offered: Last 7 days, Last 30 days, Last 90 days, Net ct, Cycles; drill-down: http://localhost:3000/dashboard"
+  },
+  {
+   "id": "I30",
+   "name": "export batch history (CSV/Excel) from the result sheet",
+   "ok": "GAP",
+   "extra": "no export control on /result (P1005)"
+  },
+  {
+   "id": "I29",
+   "name": "operator cannot open admin / edit closed cycles",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "J32",
+   "name": "no horizontal scroll at 390 px on the operator screens",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "J32",
+   "name": "tap targets ≥ 44 px",
+   "ok": "GAP",
+   "extra": "/: 2 · /machines: 2 · /machine?code=PE28: 2 · /batches: 10 · /laser: 4 · /polish: 2 · /hold: 10 · /stock: 9 · /batch?id=4f44676f-3f39-4a91-ad51-0e427f2247c2: 2 · /dashboard: 2 · /piece?q=1000020001: 12"
+  }
+ ],
  "stats": {
   "unknownSigners": {
-   "?": 3,
+   "?": 8,
    "SIG-L": 6,
    "SIG-G": 1,
    "JS/SP": 4,
    "SD/SP": 2,
-   "SIG-H": 4
+   "SIG-H": 4,
+   "SIG-M": 9,
+   "SIG-N": 17,
+   "SIG-A": 7
   },
   "blanks": [
    "time 12-06-26 03:52 AM(?)",
@@ -24,10 +88,14 @@
    "PE17 C3 10-08-26 01:15 AM RP: 72(?)",
    "PE17 C3 10-08-26 02:46 PM Plenum Act.: 53.25(?)",
    "PE17 C3 11-08-26 07:09 AM Chamber Set: 98(?)",
-   "PE17 C3 11-08-26 09:39 AM Chamber Set: 98(?)"
+   "PE17 C3 11-08-26 09:39 AM Chamber Set: 98(?)",
+   "PE17 C4 01-10-26 04:20 AM Plenum Set: 18(?)",
+   "PE17 C5 16-10-26 07:15 PM RP: 60(?)",
+   "PE17 C6 14-11-26 07:18 AM Temp: 887(?)",
+   "PE17 C6 14-11-26 07:24 PM Plenum Set: 62(?)"
   ],
   "syncErrors": [],
-  "readings": 57,
+  "readings": 121,
   "notes": [
    "unknown signer ? at PE17 C1 microscope → Gopal",
    "unknown signer SIG-L at PE17 C1 11-06-26 08:23 AM → Gopal",
@@ -48,8 +116,239 @@
    "unknown signer SIG-H at PE17 C2 09-07-26 11:07 AM → Gopal",
    "unknown signer SIG-H at PE17 C2 09-07-26 01:07 PM → Gopal",
    "unknown signer SIG-H at PE17 C2 09-07-26 03:07 PM → Gopal",
-   "PIN box missing for Gopal: ce 3, 5, 6, 7, 9, 10 (allowed, please check). Total weight of all pieces ct Loss 37.095 ct (19.21 %) Photos (optional) 📷 Add After the laser Back to the lab next cycle or polish later Straight to polish laser → polish → lab Enter the height of piece 2, or hold it. Receive 7 pcs · sign with PIN"
+   "unknown signer SIG-M at PE17 C4 29-09-26 09:43 AM → Gopal",
+   "unknown signer SIG-M at PE17 C4 29-09-26 11:19 AM → Gopal",
+   "unknown signer SIG-M at PE17 C4 29-09-26 07:32 PM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 09:19 AM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 11:37 AM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 01:54 PM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 04:17 PM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 06:03 PM → Gopal",
+   "unknown signer SIG-M at PE17 C4 30-09-26 07:13 PM → Gopal",
+   "unknown signer ? at PE17 C4 30-09-26 10:13 PM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 09:19 AM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 10:41 AM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 02:45 PM → Gopal",
+   "unknown signer SIG-N at PE17 C5 16-10-26 05:29 PM → Gopal",
+   "unknown signer SIG-N at PE17 C5 17-10-26 09:49 AM → Gopal",
+   "unknown signer ? at PE17 C5 17-10-26 06:46 PM → Gopal",
+   "unknown signer ? at PE17 C5 18-10-26 07:41 AM → Gopal",
+   "unknown signer ? at PE17 C5 close → Gopal",
+   "unknown signer SIG-A at PE17 C6 checklist step 4 → Gopal",
+   "unknown signer SIG-A at PE17 C6 checklist step 7 → Gopal",
+   "unknown signer SIG-A at PE17 C6 checklist step 8 → Gopal",
+   "unknown signer SIG-A at PE17 C6 start → Gopal",
+   "unknown signer SIG-A at PE17 C6 microscope → Gopal",
+   "unknown signer SIG-A at PE17 C6 13-11-26 03:45 PM → Gopal",
+   "unknown signer SIG-A at PE17 C6 13-11-26 06:11 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 13-11-26 07:39 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 13-11-26 09:11 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 12:00 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 02:31 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 04:34 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 07:18 AM → Gopal",
+   "unknown signer ? at PE17 C6 14-11-26 04:59 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 09:26 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 14-11-26 11:35 PM → Gopal",
+   "unknown signer SIG-N at PE17 C6 17-11-26 12:23 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 17-11-26 02:35 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 17-11-26 04:28 AM → Gopal",
+   "unknown signer SIG-N at PE17 C6 17-11-26 06:36 AM → Gopal"
   ]
  },
- "report": {}
+ "report": {
+  "pe17": {
+   "C1": {
+    "summary": "10 pcs · avg height 0.78 mm · 43.56 ct",
+    "live": "RUN HOURS 132.5 NET HEIGHT 0.8 mm GROWTH 6.05 µm/h MKB 0 % MAX/MIN 7.25/5.14 NET WEIGHT 54.86 ct"
+   },
+   "C2": {
+    "summary": "7 pcs · avg height 1.68 mm · 60.33 ct",
+    "live": "RUN HOURS 283.63 NET HEIGHT 2.03 mm GROWTH 7.16 µm/h MKB 0 % MAX/MIN 7.71/6.61 NET WEIGHT 123.97 ct"
+   },
+   "C3": {
+    "summary": "7 pcs · avg height 3.77 mm · 134.97 ct",
+    "live": "RUN HOURS 151.92 NET HEIGHT 1.07 mm GROWTH 7.01 µm/h MKB 0 % MAX/MIN 8.09/6.24 NET WEIGHT 159.19 ct"
+   },
+   "C4": {
+    "summary": "7 pcs · avg height 4.47 mm · 155.97 ct",
+    "live": "RUN HOURS 47.35 NET HEIGHT 0.31 mm GROWTH 6.64 µm/h MKB 0 % MAX/MIN 9.02/4.16 NET WEIGHT 134.54 ct"
+   },
+   "C5": {
+    "summary": "7 pcs · avg height 4.53 mm · 150.10 ct",
+    "live": "RUN HOURS 49.15 NET HEIGHT 0.33 mm GROWTH 6.66 µm/h MKB 0 % MAX/MIN 8.08/3.6 NET WEIGHT 129.94 ct"
+   },
+   "C6": {
+    "summary": "7 pcs · avg height 4.36 mm · 145.18 ct",
+    "live": "RUN HOURS 90.43 NET HEIGHT 0.58 mm GROWTH 6.45 µm/h MKB 0 % MAX/MIN 7.8/4.82 NET WEIGHT 137.76 ct"
+   }
+  },
+  "extras": {
+   "dash7": "←\nDashboard\n\nAs of 7 Dec, 10:54 am\n\nRIGHT NOW\nMachines\nOpen →\nRunning\n0\nLoaded\n0\nAvailable\n0\nCleaning\n0\nPrep needed\n30\nDown\n0\nBatches waiting\n3\nfor a machine\nAt the laser\n0\nnone late\nAt polish\n0\nnone late\nHold pieces\n4\nout of a batch\nFinished, to issue\n0\n0 ct\nOUTPUT\nLast 7 days\nLast 30 days\nLast 90 days\nNet weight\n59.93 ct\n1 cycle ended\nGrowth rate\n4.64\nµm/h, average\nMKB\n8.45%\naverage\nRun hours\n301.4\n0 running now\nNet weight per day\nNet ct\nCycles\nTap a bar for the day\n60 ct\n30 ct\n1 Dec\n7 Dec\n\nNet weight is counted on the day it is entered, so some days show none.\n\nShow as a table\nMACHINES\nMachine\tNow\tCycles\tµm/h\tMKB\tNet ct\tUse\nPE01\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE02\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE03\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE04\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE05\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE06\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE07\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE08\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE09\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE10\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE11\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE12\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE13\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE14\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE15\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE16\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE17\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE18\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE19\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE20\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE21\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE22\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE23\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE24\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE25\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE26\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE27\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE28\t\nPrep needed\t1\t4.64\t8.45%\t59.93\t\n77%\n\nPE29\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE30\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nUse = hours a cycle was running in the period.\n\nWHY CYCLES ENDED\nCheck Lot Condition\n1 cycle\nDOWNTIME\n\nNo machine was down in this period.\n\nISSUED TO OWNERS\nIn the last 7 days\n0 ct\n0 pcs · 0 slips\nSTOCK IN HAND\nSeeds\n2 · 4.63 ct\nBlocks\n0 · 0 ct\nChocolates\n3 · 552.75 ct",
+   "dash30": "←\nDashboard\n\nAs of 7 Dec, 10:54 am\n\nRIGHT NOW\nMachines\nOpen →\nRunning\n0\nLoaded\n0\nAvailable\n0\nCleaning\n0\nPrep needed\n30\nDown\n0\nBatches waiting\n3\nfor a machine\nAt the laser\n0\nnone late\nAt polish\n0\nnone late\nHold pieces\n4\nout of a batch\nFinished, to issue\n0\n0 ct\nOUTPUT\nLast 7 days\nLast 30 days\nLast 90 days\nNet weight\n207.48 ct\n4 cycles ended\nGrowth rate\n5.89\nµm/h, average\nMKB\n7.42%\naverage\nRun hours\n729.6\n0 running now\nNet weight per day\nNet ct\nCycles\nTap a bar for the day\n110 ct\n55 ct\n8 Nov\n7 Dec\n\nNet weight is counted on the day it is entered, so some days show none.\n\nShow as a table\nMACHINES\nMachine\tNow\tCycles\tµm/h\tMKB\tNet ct\tUse\nPE01\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE02\t\nPrep needed\t1\t8.33\t11.27%\t102.6\t\n33%\n\nPE03\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE04\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE05\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE06\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE07\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE08\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE09\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE10\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE11\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE12\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE13\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE14\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE15\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE16\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE17\t\nPrep needed\t1\t6.45\t—\t26.46\t\n13%\n\nPE18\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE19\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE20\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE21\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE22\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE23\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE24\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE25\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE26\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE27\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE28\t\nPrep needed\t2\t4.4\t5.5%\t78.42\t\n48%\n\nPE29\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE30\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nUse = hours a cycle was running in the period.\n\nWHY CYCLES ENDED\nCheck Lot Condition\n2 cycles\nDots on Pcs\n1 cycle\nLow Power\n1 cycle\nDOWNTIME\n\nNo machine was down in this period.\n\nISSUED TO OWNERS\nIn the last 30 days\n0 ct\n0 pcs · 0 slips\nSTOCK IN HAND\nSeeds\n2 · 4.63 ct\nBlocks\n0 · 0 ct\nChocolates\n3 · 552.75 ct",
+   "dash90": "←\nDashboard\n\nAs of 7 Dec, 10:54 am\n\nRIGHT NOW\nMachines\nOpen →\nRunning\n0\nLoaded\n0\nAvailable\n0\nCleaning\n0\nPrep needed\n30\nDown\n0\nBatches waiting\n3\nfor a machine\nAt the laser\n0\nnone late\nAt polish\n0\nnone late\nHold pieces\n4\nout of a batch\nFinished, to issue\n0\n0 ct\nOUTPUT\nLast 7 days\nLast 30 days\nLast 90 days\nNet weight\n272.56 ct\n8 cycles ended\nGrowth rate\n5.63\nµm/h, average\nMKB\n5.43%\naverage\nRun hours\n1,016.2\n0 running now\nNet weight per day\nNet ct\nCycles\nTap a bar for the day\n110 ct\n55 ct\n9 Sept\n7 Dec\n\nNet weight is counted on the day it is entered, so some days show none.\n\nShow as a table\nMACHINES\nMachine\tNow\tCycles\tµm/h\tMKB\tNet ct\tUse\nPE01\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE02\t\nPrep needed\t1\t8.33\t11.27%\t102.6\t\n11%\n\nPE03\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE04\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE05\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE06\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE07\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE08\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE09\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE10\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE11\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE12\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE13\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE14\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE15\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE16\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE17\t\nPrep needed\t3\t6.58\t—\t52.63\t\n9%\n\nPE18\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE19\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE20\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE21\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE22\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE23\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE24\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE25\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE26\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE27\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE28\t\nPrep needed\t4\t4.25\t3.97%\t117.34\t\n27%\n\nPE29\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nPE30\t\nPrep needed\t—\t—\t—\t—\t\n0%\n\nUse = hours a cycle was running in the period.\n\nWHY CYCLES ENDED\nInclusion On Pcs\n3 cycles\nCheck Lot Condition\n2 cycles\nPCS OVER HEAT\n1 cycle\nDots on Pcs\n1 cycle\nLow Power\n1 cycle\nDOWNTIME\n\nNo machine was down in this period.\n\nISSUED TO OWNERS\nIn the last 90 days\n0 ct\n0 pcs · 0 slips\nSTOCK IN HAND\nSeeds\n2 · 4.63 ct\nBlocks\n0 · 0 ct\nChocolates\n3 · 552.75 ct",
+   "dashRows": [
+    "PE02\t\nPrep needed\t1\t8.33\t11.27%\t102.6\t\n11%",
+    "PE17\t\nPrep needed\t3\t6.58\t—\t52.63\t\n9%",
+    "PE28\t\nPrep needed\t4\t4.25\t3.97%\t117.34\t\n27%"
+   ],
+   "drill": "http://localhost:3000/dashboard",
+   "result_PE17": "←\nP1005\n\nPE17 · 7 pcs · 8 runs · MAY-01-26\n\nPrint\nMain run\nRe growth 1\nRe growth 2\nRe growth 3\nRe growth 4\nRe growth 5\nRe growth 6\nRe growth 7\nGrowth rate\n6.45\nµm/h\nGrowth\n+0.58\n4.36 → 4.95 mm\nRun time\n90:25\nhours\nWeight\n171.64\nin 33.88 ct\n\n13/11/26 3:45 PM → 17/11/26 10:11 AM\n\nDots on Pcs · CH_1019\n\n7 pcs\n\nPlotting photo\nFinal height of each piece · Re growth 7\n\n(L) LOWER\n\n—\n5.00\n4.91\n—\n5.00\n4.80\n4.83\n—\n5.02\n5.07\n\n(F) FRONT\n\nMore details",
+   "result_PE02": "←\nP1002\n\nPE02 · 10 pcs · 7 runs · JUN-04-26\n\nPrint\nMain run\nRe growth 1\nRe growth 2\nRe growth 3\nRe growth 4\nRe growth 5\nRe growth 6\nGrowth rate\n8.33\nµm/h\nGrowth\n+1.97\n4.18 → 6.15 mm\nRun time\n236:22\nhours\nWeight\n290.60\nin 46.51 ct\n\n10/11/26 11:53 AM → 20/11/26 8:15 AM\n\nLow Power · CH_1013\n\n10 pcs\n\nPlotting photo\nFinal height of each piece · Re growth 6\n\n(L) LOWER\n\n6.17\n6.19\n6.08\n6.22\n5.95\n6.14\n6.33\n6.32\n5.96\n6.18\n\n(F) FRONT\n\nMore details",
+   "result_PE28": "←\nP1004\n\nPE28 · 8 pcs · 4 runs · SEP01-26\n\nPrint\nMain run\nRe growth 1\nRe growth 2\nRe growth 3\nGrowth rate\n4.64\nµm/h\nGrowth\n+1.40\n0.80 → 2.20 mm\nRun time\n301:23\nhours\nWeight\n90.51\nin 33.12 ct\n\n23/11/26 7:30 AM → 05/12/26 8:54 PM\n\nCheck Lot Condition · CH_1012\n\n8 pcs · held 1\n\nPlotting photo\nFinal height of each piece · Re growth 3\n\n(L) LOWER\n\n2.13\n2.17\n2.17\n2.10\n2.30\n2.23\n2.27\n2.22\n—\n\n(F) FRONT\n\nMore details",
+   "audit": [
+    {
+     "screen": "/",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/machines",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/machine?code=PE28",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/batches",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36",
+      "button:All3 74×40",
+      "button:Cycle ended3 150×40",
+      "a:P1005waiting 20 daysAfte 334×40",
+      "a:Send CH_1019 to laser → 197×40",
+      "a:P1002waiting 17 daysAfte 334×40",
+      "a:Send CH_1013 to laser → 197×40",
+      "a:P1004waiting 38 hAfter c 334×40",
+      "a:Send CH_1012 to laser → 197×40"
+     ],
+     "nSmall": 10,
+     "inputs": [
+      "search"
+     ]
+    },
+    {
+     "screen": "/laser",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36",
+      "button:Pending (0) 173×40",
+      "button:Register 173×40"
+     ],
+     "nSmall": 4,
+     "inputs": []
+    },
+    {
+     "screen": "/polish",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/hold",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36",
+      "a:B20029 71×21",
+      "a:P1004 41×17",
+      "a:B20001 67×21",
+      "a:P1005 41×17",
+      "a:B20004 72×21",
+      "a:P1005 41×17",
+      "a:B20008 71×21",
+      "a:P1005 41×17"
+     ],
+     "nSmall": 10,
+     "inputs": []
+    },
+    {
+     "screen": "/stock",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36",
+      "button:Seeds 2 86×40",
+      "button:Blocks 76×40",
+      "button:Chocolates 3 126×40",
+      "button:Moly 62×40",
+      "button:Purchases 105×40",
+      "input:Select S20031 24×24",
+      "input:Select S20030 24×24"
+     ],
+     "nSmall": 9,
+     "inputs": [
+      "text",
+      "checkbox",
+      "checkbox"
+     ]
+    },
+    {
+     "screen": "/batch?id=4f44676f-3f39-4a91-ad51-0e427f2247c2",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/dashboard",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36"
+     ],
+     "nSmall": 2,
+     "inputs": []
+    },
+    {
+     "screen": "/piece?q=1000020001",
+     "hscroll": false,
+     "small": [
+      "a:Pearl CVDMasma, Surat 79×36",
+      "button:Sync status 82×36",
+      "a:B20001 52×20",
+      "a:B20001 52×17",
+      "a:S20011 48×17",
+      "a:B20011 48×17",
+      "a:S20021 51×17",
+      "a:B20021 51×17",
+      "a:P1005 41×17",
+      "a:P1005 42×17",
+      "a:P1005 42×17",
+      "a:P1005 42×17"
+     ],
+     "nSmall": 12,
+     "inputs": []
+    }
+   ]
+  }
+ }
 }
