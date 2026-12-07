@@ -39,13 +39,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const dep = depositionArea(cells.map((c) => ({ length: lenOf.get(c.piece_id), width: c.start_width })), molyD);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
 
+  // cell numbers follow the holder: first row left to right 1, 2, 3…, then the next row (owner 07-12-2026)
+  const byRows = <T extends { row: number; col: number }>(cs: T[]) => [...cs].sort((a, b) => a.row - b.row || a.col - b.col).map((x, i) => ({ ...x, cell_no: i + 1 }));
   const add = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
-    setCells((cs) => [...cs, { cell_no: cs.length + 1, row: picking.row, col: picking.col, piece_type: type, piece_id: p[0], piece_no: p[1],
-      start_weight: p[3], start_width: p[5], start_height: p[6] }]);
+    setCells((cs) => byRows([...cs, { cell_no: cs.length + 1, row: picking.row, col: picking.col, piece_type: type, piece_id: p[0], piece_no: p[1],
+      start_weight: p[3], start_width: p[5], start_height: p[6] }]));
     setPicking(null);
   };
-  const remove = (cell: FullCell) => setCells((cs) => cs.filter((x) => x !== cell).map((x, i) => ({ ...x, cell_no: i + 1 })));
+  const remove = (cell: FullCell) => setCells((cs) => byRows(cs.filter((x) => x !== cell)));
   // available pieces in the height range, lowest first
   const inRange = useMemo(() => {
     if (!pieces || (hMin === '' && hMax === '')) return [];
@@ -61,8 +63,8 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_width: row[5], start_height: row[6], height: row[6] }))];
     const out = autoArrange(all, ss, hs);
     if (!out) return setErr(`Too many pieces for this holder (${all.length} pieces, ${grid.cells.length} cells).`);
-    setErr(null); setCells(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
-      start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height }))); setTick({});
+    setErr(null); setCells(byRows(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
+      start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height })))); setTick({});
   };
   const placedH = cells.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
   const shade = (h: number | null) => { if (h == null || maxH <= minH) return '#0ea5e9'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${62 - t * 30}%)`; };

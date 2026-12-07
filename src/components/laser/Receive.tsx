@@ -89,6 +89,8 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
     if (!filled.length) return setErr('Enter the weight of at least one piece.');
     const grew = filled.find((i) => Number(rows[i.id].weight) > Number(i.weight ?? 0));
     if (grew) return setErr(`${grew.code ?? grew.piece_no}: weight cannot be more than issued (${grew.weight} ct).`);
+    const taller = filled.find((i) => Number(i.height ?? 0) > 0 && (n(rows[i.id].height) ?? 0) > Number(i.height));
+    if (taller) return setErr(`${taller.code ?? taller.piece_no}: height cannot be more than issued (${taller.height} mm). The laser cannot add height.`);
     setSigning(true);
   };
   return (
@@ -146,6 +148,9 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const go = () => {
     setErr(null);
     if (missing.length) return setErr(`Enter the height of piece ${missing.map((c) => c.cell_no).join(', ')}, or hold it.`);
+    // the laser only takes material off (owner 07-12-2026)
+    const up = going.filter((c) => { const st = Number(prev[String(c.cell_no)] ?? 0); return st > 0 && Number(h[String(c.cell_no)]) > st; });
+    if (up.length) return setErr(`Piece ${up.map((c) => c.cell_no).join(', ')}: height after laser is more than before. The laser cannot add height: measure again.`);
     if (slicing) {
       const noBlock = going.filter((c) => !(Number(blockOf(c.cell_no).weight) > 0));
       if (noBlock.length) return setErr(`Enter the block weight of piece ${noBlock.map((c) => c.cell_no).join(', ')}.`);
@@ -169,7 +174,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
     <div className="space-y-4">
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no ?? batch?.batch_no ?? '—'} · issued {inp.weight} ct · {base.length} pcs</div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={base} start={(n) => Number(prev[String(n)] ?? 0)} values={h} label="piece" what="Height after laser"
+        <HeightEntry cells={base} start={(n) => Number(prev[String(n)] ?? 0)} values={h} label="piece" what="Height after laser" noGrow="The laser"
           onChange={(n, v) => setH((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
       </section>

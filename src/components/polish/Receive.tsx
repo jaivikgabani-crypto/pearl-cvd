@@ -28,6 +28,9 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     if (job.pending && !navigator.onLine) return setErr('This job is still being sent (no internet). Receive it once it is saved on the server.');
     if (job.pending) { setQueued(true); void refreshPolish(true); return; }
     if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
+    // polish only takes material off (owner 07-12-2026)
+    const up = job.pieces.filter((x) => !held[x.cell_no] && Number(x.before ?? 0) > 0 && Number(after[String(x.cell_no)]) > Number(x.before));
+    if (up.length) return setErr(`Piece ${up.map((x) => x.cell_no).join(', ')}: height after polish is more than before. Polish cannot add height: measure again.`);
     gate(`Receive ${job.job_no ?? 'job'} from polish`, async () => {
       await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos,
         rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
@@ -43,7 +46,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
         <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={cells} start={(n) => Number(pc(n)?.before ?? 0)} values={after} label="piece" what="Height after polish"
+        <HeightEntry cells={cells} start={(n) => Number(pc(n)?.before ?? 0)} values={after} label="piece" what="Height after polish" noGrow="Polish"
           note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.code ?? x.no ?? ''}` : null; }}
           onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
