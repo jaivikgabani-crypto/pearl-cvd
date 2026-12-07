@@ -36,19 +36,21 @@ export async function part1(junBarcodes, from) {   // from = 'C4' … resumes on
   const k = from ? steps.findIndex(([n]) => n === from) : 0;
   for (const [n, f] of steps.slice(k < 0 ? steps.length : k)) { console.log('  step', n); await f(); }
   ctx.batchId = E.sql(`select b.id from batches b join machines m on m.id = b.machine_id where m.code = 'PE02' order by b.created_at desc limit 1`)[0]?.id;
-  // slice ~01-09-26 → 9 seeds SEP01-26 with Separate + Slice ticked together (one receive). The sheet gives only totals, so (data questions):
-  //  · continuing pieces: 10 × 4.18 mm, 188.01 ct in all → 18.801 ct each (per-piece weights not on the scan)
-  //  · new seeds: 9 × 0.78 mm, 33.12 ct in all → 3.68 ct each (CY-1 seed table on the PE28 sheet is empty); piece 10 had no slice (which one is unknown)
+  // slice ~01-09-26 → seeds SEP01-26 with Separate + Slice ticked together (one receive). Per piece from the owner's PE02 xlsx:
+  // block k after the slice (ct/L/W/H) + the seed(s) cut off it; blocks 1–9 → one seed each (PE28 CY-1 seeds 1–9), block 10 → two seeds (Hold)
   await E.tick(P, E.at('01-09-26', '10:00 AM')); await E.as(P, 'Gopal');
   await E.laserIssue(P, { pieces: [E.chocNo()], processes: ['Separate', 'Slice'], to: 'Raj', remarks: 'slice → SEP01-26 (9 seeds)', where: 'PE02 slice' });
   await E.tick(P, E.at('03-09-26', '10:00 AM')); await E.as(P, 'Gopal');
-  E.stats.notes.push('PE02 slice: per-piece block weights / heights and per-seed weights are not on the scans — even split of the sheet totals (188.01 ct, 4.18 mm; 33.12 ct, 0.78 mm); piece 10 = no slice');
-  const sl = Array.from({ length: 10 }, (_, k) => ({ block: { ct: (B[5].w[1] / 10).toFixed(3) }, seeds: k < 9 ? [{ ct: (33.12 / 9).toFixed(3), h: 0.78 }] : [] }));
-  await E.laserReceiveSeparate(P, { to: 'Raj', heights: Array(10).fill(B[5].h[1]), pieces: sl, where: 'PE02 slice', fromList: true });
+  const X = JSON.parse(fs.readFileSync(new URL('./data/pe02_slice_sep01-26.json', import.meta.url), 'utf8'));
+  const sl = X.blocks_ct_l_w_h.map((b, k) => ({ block: { ct: b[0], l: b[1], w: b[2] }, seeds: X.seeds_ct_l_w_h[k].map((q) => ({ ct: q[0], l: q[1], w: q[2], h: q[3] })) }));
+  await E.laserReceiveSeparate(P, { to: 'Raj', heights: X.blocks_ct_l_w_h.map((b) => b[3]), pieces: sl, where: 'PE02 slice', fromList: true });
   await E.settle(P, 'PE02 slice');
   const made = E.sql(`select s.barcode from seeds s where s.origin = 'slice' and s.from_batch_id = '${ctx.batchId}' and s.from_block_id is not null`);
-  ctx.sep = E.sql(`select barcode from seeds where origin = 'slice' order by seed_no desc limit 9`).map((x) => x.barcode).reverse();
-  E.check('G24', 'slice PE02 JUN-04-26 → 9 new seeds (SEP01-26) for PE28; PE02 continues with its 10 blocks', ctx.sep.length === 9, `${ctx.sep.length} seeds · ${made.length} linked to PE02 blocks`);
+  const all = E.sql(`select s.barcode, s.weight, b.block_no from seeds s left join blocks b on b.id = s.from_block_id where s.origin = 'slice' and s.from_batch_id = '${ctx.batchId}' order by s.seed_no`);
+  ctx.sep = all.slice(0, 9).map((x) => x.barcode);   // seeds of blocks 1–9 go to PE28; the two from block 10 stay on hold
+  const sw = all.slice(0, 9).reduce((a, x) => a + Number(x.weight), 0), bw = E.sql(`select sum(b.weight)::numeric(10,3) w from blocks b join batch_cells bc on bc.block_id = b.id where bc.batch_id = '${ctx.batchId}' and bc.held_at_cycle is null`)[0].w;
+  E.check('G24', 'slice PE02 JUN-04-26 → 11 new seeds (9 for PE28 SEP01-26, 2 on hold); PE02 continues with its 10 blocks', all.length === 11 && ctx.sep.length === 9 && made.length === 11,
+    `${all.length} seeds · ${made.length} linked to PE02 blocks · PE28 seeds ${sw.toFixed(2)} ct (sheet 33.12) · blocks ${bw} ct (sheet 188.0) · block 10 → ${all.slice(9).map((x) => `${x.weight} ct`).join(' + ')} (sheet 2.38 + 2.25)`);
   return r;
 }
 export async function part2() {

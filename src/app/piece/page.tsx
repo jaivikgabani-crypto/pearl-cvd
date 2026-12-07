@@ -17,18 +17,42 @@ const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'As
 const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.length ?? '—'} × ${p.width ?? '—'} × ${p.height ?? '—'} mm`;
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
+/** one line of the family tree: number (link) · where it grew · lot · weight */
+function LineageRow({ s, here }: { s: any; here?: boolean }) {
+  const where = [s.machine, s.batch_no, s.lot].filter(Boolean).join(' · ');
+  const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed') : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
+  return (<span className="flex min-h-11 items-center justify-between gap-2">
+    <span><Pill tone={s.type === 'seed' ? 'blue' : 'violet'}>{s.type}</Pill>{' '}
+      {here ? <b>{s.code ?? s.no}</b> : <Link href={link(s.code ?? s.no)} className="font-semibold text-sky-700 underline">{s.code ?? s.no}</Link>}
+      <span className="block text-xs text-slate-600">{[how, where].filter(Boolean).join(' · ')}</span></span>
+    <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
+}
+
+/** Where this piece came from (back to the purchased seed) and everything grown or sliced from it (owner 07-12-2026, G25) */
+function Genealogy({ lin }: { lin: { back: any[]; forward: any[] } }) {
+  const back = [...lin.back].reverse();   // oldest first
+  return (<section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Genealogy">
+    <h2 className="mb-1 font-bold">Genealogy</h2>
+    {back.length > 1 && <><p className="text-xs text-slate-500">Came from (oldest first)</p>
+      <ol className="border-l-2 border-slate-200 pl-3 text-sm">{back.map((s, i) => <li key={s.id}><LineageRow s={s} here={i === back.length - 1} /></li>)}</ol></>}
+    {lin.forward.length > 0 && <><p className="mt-3 text-xs text-slate-500">Grown or sliced from it</p>
+      <ul className="text-sm">{lin.forward.map((s) => <li key={`${s.type}${s.id}`} style={{ marginLeft: `${(s.depth - 1) * 12}px` }} className="border-l-2 border-slate-200 pl-3"><LineageRow s={s} /></li>)}</ul></>}
+  </section>);
+}
+
 function PieceInner() {
   const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
-  const [growth, setGrowth] = useState<any[]>([]);
+  const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(async () => {
     const { data: d, error } = await supabase().rpc('piece_history', { p_query: q });
     if (error) { setMsg(error.message); setData(null); return; }
     setData(d);
     if (d?.piece?.id && d?.type !== 'chocolate') void supabase().rpc('piece_growth', { p_id: d.piece.id }).then(({ data: g }) => setGrowth((g ?? []) as any[]));
+    if (d?.type === 'seed' || d?.type === 'block') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
       const { data: signed } = await supabase().storage.from('photos').createSignedUrls(paths, 3600);
@@ -73,6 +97,8 @@ function PieceInner() {
           <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline">{c.no}</Link>))}</div>}
         <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
+
+      {lin && (lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={lin} />}
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>

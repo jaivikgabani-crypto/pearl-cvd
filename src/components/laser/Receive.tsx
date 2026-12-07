@@ -119,7 +119,7 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
 /** A batch chocolate (not final) comes back separated (owner 03/05-12-2026): each piece keeps its seed / block number and goes on to polish
  * and the next cycle. Height per piece, one at a time; a cracked / unsuited piece can be held. Total weight of all pieces together. */
 function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: () => void }) {
-  const { person, boot, can } = useSession(); const { floor } = useFloor();
+  const { person, boot, can } = useSession(); const { floor, fresh } = useFloor();
   // owner 05-12-2026: after side DLC / separate + facing, the pieces often go straight from the laser to polish (growth side), then back to the lab
   const [next, setNext] = useState<'lab' | 'polish'>('lab'); const [side, setSide] = useState<Side>('growth');
   const [pside, setPside] = useState<Record<number, Side>>({}); const [to, setTo] = useState(''); const [other, setOther] = useState(false);
@@ -136,6 +136,9 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const setBlock = (c: number, k: keyof Dim, v: string) => setBlk((m) => ({ ...m, [c]: { ...blockOf(c), [k]: v } }));
   const setSeed = (c: number, j: number, k: keyof Dim, v: string) => setCuts((m) => ({ ...m, [c]: seedsOf(c).map((d, x) => (x === j ? { ...d, [k]: v } : d)) }));
   const pieceCt = (c: number) => (Number(blockOf(c).weight) || 0) + seedsOf(c).reduce((a, d) => a + (Number(d.weight) || 0), 0);
+  // wait for the floor before height entry: the job's own cell list still holds the held cells, so a height typed
+  // before the batch's cells arrive would land on the wrong piece (replay 07-12-2026)
+  if (!batch && !fresh) return <p className="rounded-2xl bg-white p-4 text-slate-500 shadow-sm">Loading the pieces…</p>;
   if (!base.length) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s pieces, then receive.</p>;
   const missing = base.filter((c) => !held[c.cell_no] && !(Number(h[String(c.cell_no)]) > 0));
   const going = base.filter((c) => !held[c.cell_no]);

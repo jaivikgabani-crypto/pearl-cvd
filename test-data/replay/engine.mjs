@@ -298,8 +298,7 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   const { page } = P; await openJob(P, to);
   if (fromList) await page.getByRole('region', { name: 'Separated chocolates' }).getByRole('button').first().click({ timeout: 10000 }).catch(() => {});
   await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
-  // the piece numbers switch from the job's own list to the batch cells once the floor has loaded: wait for that before typing
-  await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(800);
+  // (no extra wait: the app now shows the height entry only once the batch's pieces are loaded, bug 14)
   const seen = {};   // piece label → the sheet height meant for it (to re-type any entry the app did not take)
   for (const v of heights) {
     if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }

@@ -188,17 +188,18 @@ export const refreshFloor = sharedRefresh(async (): Promise<boolean> => {
   const [{ data: snap, error: e1 }, { data: pcs, error: e2 }] = await Promise.all([supabase().rpc('floor_snapshot'), supabase().rpc('floor_pieces')]);
   if (!e1 && snap) { await kvSet('floor', snap); await kvSet('floor_asked', asked); }
   if (!e2 && pcs) await kvSet('pieces', pcs);
-  notifyFloor();
+  await notifyFloor();   // lists re-read before the refresh counts as done
   return !e1;
 });
 
-const listeners = new Set<() => void>();
-const notifyFloor = () => listeners.forEach((f) => f());
+const listeners = new Set<() => void | Promise<void>>();
+const notifyFloor = () => Promise.all([...listeners].map((f) => f()));
 
 export function useFloor() {
   const [floor, setFloor] = useState<Floor | null>(null);
   const [pieces, setPieces] = useState<Pieces | null>(null);
   const [cached, setCached] = useState(false);
+  const [fresh, setFresh] = useState(false);   // the first server refresh has finished (ok or offline)
   const recompute = useCallback(async () => {
     const [base, pcs, asked] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
     const items = await itemsSince(asked ?? Date.now());
@@ -207,7 +208,7 @@ export function useFloor() {
   }, []);
   useEffect(() => {
     void recompute();
-    void refreshFloor().then((ok) => setCached(!ok));
+    void refreshFloor().then((ok) => setCached(!ok)).finally(() => setFresh(true));
     let t2: ReturnType<typeof setTimeout> | undefined;
     // after anything is queued/sent, re-read the floor + pieces so lists don't go stale
     const un1 = subscribe(() => {
@@ -219,7 +220,7 @@ export function useFloor() {
     const t = setInterval(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
     return () => { un1(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
   }, [recompute]);
-  return { floor, pieces, cached, refresh: refreshFloor };
+  return { floor, pieces, cached, fresh, refresh: refreshFloor };
 }
 
 /** Queue a floor action for the current person and try to sync right away. */
