@@ -308,6 +308,9 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
       await box.fill(val(v, `${where} laser height`)); await box.press('Enter');
       // wait until the app moved on (next piece, or the last one saved) before typing the next height
       await page.waitForFunction((l) => !document.querySelector(`[aria-label="${l}"]`) || document.querySelector(`[aria-label="${l}"]`).value === '', label, { timeout: 5000 }).catch(() => {});
+      if (process.env.TRACE14) { const now = await page.locator('input[aria-label^="Height after laser"]').getAttribute('aria-label').catch(() => null);
+        const tiles = await page.locator('[aria-label="Holder map"] button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label').replace('Go to piece ', ''))).catch(() => []);
+        console.log('TRACE', where, `typed ${v} into ${label} → now ${now} | ${tiles.join(' ; ')}`); }
     }
     await page.waitForTimeout(150);
   }
