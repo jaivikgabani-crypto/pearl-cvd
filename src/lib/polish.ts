@@ -87,7 +87,14 @@ export function usePolish() {
 
 /** a batch after its cycle, separated into pieces, in the lab, not polished since → waiting for polish */
 export function waitingForPolish(batches: Batch[]) {
-  return batches.filter((b) => b.cycles_done > 0 && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
-    && !(b.route?.steps ?? []).some((s) => s.dept === 'polish') && b.cells.length > 0);
+  return batches.filter(canSendToPolish);
+}
+
+// loose pieces after a cycle, or a chocolate the laser separated and sent back; not at laser / polish, not polished yet
+export function canSendToPolish(b: Batch) {
+  const steps = b.route?.steps ?? [];
+  const laserBack = steps.some((s) => s.dept === 'laser' && s.back_at);
+  return b.cycles_done > 0 && (b.last_cycle?.output === 'pieces' || laserBack) && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+    && !steps.some((s) => s.dept === 'polish') && b.cells.length > 0;
 }
 

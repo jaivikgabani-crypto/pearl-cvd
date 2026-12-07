@@ -58,7 +58,7 @@ async function firstOf(page, list) {
   const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last();
   return Promise.race([list.waitFor({ timeout: 15000 }).then(() => 'list'), box.waitFor({ timeout: 15000 }).then(() => 'pin')]).catch(() => 'none');
 }
-async function signAs(page, who) {
+export async function signAs(page, who) {
   if (await firstOf(page, page.getByText(/: who signs\?$/)) === 'list') await personBtn(page, who).first().click();
   try { await pin(page, who); }
   catch (e) { await shot(page, `fail-pin-${who}-${Date.now()}`, true); stats.notes.push(`PIN box missing for ${who}: ${(await page.locator('main').innerText().catch(() => '')).slice(-300).replace(/\s+/g, ' ')}`); throw e; }
@@ -278,7 +278,7 @@ async function openJob(P, to) {
   const row = page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
   await row.waitFor({ timeout: 30000 }); await row.click();
 }
-async function returnedBy(page, to, me) {
+export async function returnedBy(page, to, me) {
   if (await firstOf(page, page.getByText('Tap the name. Only you enter your PIN next.')) === 'list') await personBtn(page, to).first().click();
   await signAs(page, me);
 }

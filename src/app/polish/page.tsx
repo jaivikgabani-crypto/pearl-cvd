@@ -15,7 +15,7 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {
-  const { floor, pieces } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online } = useSession();
+  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online } = useSession();
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
@@ -27,8 +27,10 @@ function PolishInner() {
   const leave = () => { setIssue(false); setJobId(null); if (sp.toString()) router.replace('/polish'); };
 
   // "Send to polish" on a batch page also works for a batch polished before (a second polish)
-  const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.last_cycle?.output === 'pieces' && b.route?.at !== 'polish' && b.route?.at !== 'laser') : null;
+  const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+    && (b.last_cycle?.output === 'pieces' || (b.route?.steps ?? []).some((s) => s.dept === 'laser' && s.back_at))) : null;
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
+  if (issue && !pre && !fresh) return <p className="p-6 text-slate-500">Loading the batch…</p>;
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
     <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} /></Page>;
   const job = open.find((j) => j.id === jobId);
