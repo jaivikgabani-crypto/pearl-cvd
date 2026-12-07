@@ -294,7 +294,7 @@ export async function laserReceiveFacing(P, { to, rows, where }) {
   await returnedBy(page, to, P.who); await card(page, /Received/);
 }
 /** Separate receive: a chocolate comes back as separate pieces; heights per piece ('hold:<why>' holds it), total weight */
-export async function laserReceiveSeparate(P, { to, heights, total, where, fromList = false }) {
+export async function laserReceiveSeparate(P, { to, heights, total, where, fromList = false, pieces = null }) {
   const { page } = P; await openJob(P, to);
   if (fromList) await page.getByRole('region', { name: 'Separated chocolates' }).getByRole('button').first().click({ timeout: 10000 }).catch(() => {});
   await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
@@ -310,7 +310,21 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   }
   const missing = page.getByText(/^Enter the height of piece \d+, or hold it\.$/);   // last height not taken yet: type it again
   if (await missing.isVisible().catch(() => false)) { const last = heights.at(-1); const box = page.getByLabel(/^Height after laser piece \d+$/); await box.fill(val(last, `${where} laser height`)); await box.press('Enter'); await page.waitForTimeout(300); }
-  if (total != null) { await page.getByLabel('Total weight of all pieces').fill(String(total)); }
+  if (pieces) {   // Separate + Slice in one step: per going piece the continuing block (ct / L / W) + the seed(s) sliced off (ct / L / W / H)
+    const nos = (await page.locator('input[aria-label^="Block piece "][aria-label$=" ct"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))))
+      .map((l) => Number(l.match(/^Block piece (\d+) ct$/)[1]));
+    for (let k = 0; k < nos.length; k++) {
+      const no = nos[k], pc = pieces[k] ?? { block: {}, seeds: [] }, f = (lab, v) => page.getByLabel(lab, { exact: true }).fill(val(v, `${where} piece ${no} ${lab}`));
+      await f(`Block piece ${no} ct`, pc.block.ct); await f(`Block piece ${no} length`, pc.block.l); await f(`Block piece ${no} width`, pc.block.w);
+      const seeds = pc.seeds ?? [];
+      if (!seeds.length) await page.getByRole('button', { name: `Remove Seed 1 piece ${no}`, exact: true }).click();
+      for (let j = 0; j < seeds.length; j++) {
+        if (j > 0) await page.locator(`[aria-label="Piece ${no}"]`).getByRole('button', { name: '+ Add seed' }).click();
+        const q = seeds[j], nm = `Seed ${j + 1} piece ${no}`;
+        await f(`${nm} ct`, q.ct); await f(`${nm} length`, q.l); await f(`${nm} width`, q.w); await f(`${nm} height`, q.h);
+      }
+    }
+  } else if (total != null) { await page.getByLabel('Total weight of all pieces').fill(String(total)); }
   await shot(page, `${where}-laser-separate`.replace(/\W+/g, '_'));
   await page.getByRole('button', { name: /^Receive \d+ pcs/ }).click();
   await returnedBy(page, to, P.who);
@@ -377,14 +391,16 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   // keeps a copy on the phone), then sign the receive with a session at the sheet time (an online session starts at server time,
   // so a receive dated on the sheet would be refused: NO_VALID_PERSON_SESSION)
   await onlineSession(P, 'Gopal'); await page.goto(`${APP}/polish`); await page.getByText(/[1-9]\d* jobs? at polish/).waitFor({ timeout: 20000 });
-  await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal');
+  // the receive is signed under this ONLINE session (opened at server time), dated on the sheet — accepted since migration 0067
   await go(P, `/batch?id=${batchId}`);
   await page.getByRole('link', { name: 'Receive from polish' }).click({ timeout: 20000 });
   await page.getByText(/Entering piece/).waitFor({ timeout: 20000 });
   for (const v of heights) { const box = page.getByLabel(/^Height after polish piece \d+$/); await box.fill(val(v, `${where} polish height`)); await box.press('Enter'); await page.waitForTimeout(100); }
   await page.getByRole('button', { name: /Receive \d+ pcs from polish · PIN/ }).click(); await signAs(page, P.who);
   const c = page.getByRole('alertdialog', { name: /Received from polish/ }); if (await c.waitFor({ timeout: 8000 }).then(() => true, () => false)) await c.click({ position: { x: 5, y: 5 } }).catch(() => {});
-  await settle(P, `${where} polish receive`);
+  const bad = await settle(P, `${where} polish receive`);
+  check('PIN', `${where}: work dated on the sheet, signed with a PIN opened online (server time later) is accepted`, bad.length === 0, bad.map((b) => b.error).join(', '));
+  await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal');
 }
 
 /** one whole cycle as on the sheet */

@@ -70,7 +70,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       const heldNow = new Set<number>();
       if (it.kind === 'laser.receive_separate') {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.height; }
-        if (lc) { lc.output = 'pieces'; lc.output_weight = p.total_weight ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
+        if (lc) { lc.output = 'pieces'; lc.output_weight = p.continuing_weight ?? p.total_weight ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
         route.at = 'lab';
         // the laser step is marked back (keeping its processes); added only if the board has none yet, so it never shows twice
         if (route.steps.some((x) => x.dept === 'laser')) route.steps = route.steps.map((x) => (x.dept === 'laser' && !x.back_at ? { ...x, back_at: it.device_time, mode: 'separate' } : x));

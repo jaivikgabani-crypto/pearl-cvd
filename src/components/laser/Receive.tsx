@@ -129,17 +129,30 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
   const [h, setH] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
   const [total, setTotal] = useState(''); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  // Separate + Slice ticked together at issue (owner 07-12-2026): per piece the block that continues + the seed(s) sliced off it
+  const slicing = !!job.processes?.includes('Slice');
+  const [blk, setBlk] = useState<Record<number, Dim>>({}); const [cuts, setCuts] = useState<Record<number, Dim[]>>({});
+  const blockOf = (c: number) => blk[c] ?? blank; const seedsOf = (c: number) => cuts[c] ?? [blank];
+  const setBlock = (c: number, k: keyof Dim, v: string) => setBlk((m) => ({ ...m, [c]: { ...blockOf(c), [k]: v } }));
+  const setSeed = (c: number, j: number, k: keyof Dim, v: string) => setCuts((m) => ({ ...m, [c]: seedsOf(c).map((d, x) => (x === j ? { ...d, [k]: v } : d)) }));
+  const pieceCt = (c: number) => (Number(blockOf(c).weight) || 0) + seedsOf(c).reduce((a, d) => a + (Number(d.weight) || 0), 0);
   if (!base.length) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s pieces, then receive.</p>;
   const missing = base.filter((c) => !held[c.cell_no] && !(Number(h[String(c.cell_no)]) > 0));
+  const going = base.filter((c) => !held[c.cell_no]);
+  const outTotal = slicing ? going.reduce((a, c) => a + pieceCt(c.cell_no), 0) : Number(total);
   const go = () => {
     setErr(null);
     if (missing.length) return setErr(`Enter the height of piece ${missing.map((c) => c.cell_no).join(', ')}, or hold it.`);
-    if (!(Number(total) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
-    if (Number(total) > Number(inp.weight ?? Infinity)) return setErr(`Total weight cannot be more than issued (${inp.weight} ct).`);
+    if (slicing) {
+      const noBlock = going.filter((c) => !(Number(blockOf(c.cell_no).weight) > 0));
+      if (noBlock.length) return setErr(`Enter the block weight of piece ${noBlock.map((c) => c.cell_no).join(', ')}.`);
+      const noSeed = going.filter((c) => seedsOf(c.cell_no).some((d) => !(Number(d.weight) > 0)));
+      if (noSeed.length) return setErr(`Enter the weight of every seed sliced off piece ${noSeed.map((c) => c.cell_no).join(', ')} (or remove the empty seed).`);
+    } else if (!(Number(total) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
+    if (outTotal > Number(inp.weight ?? Infinity)) return setErr(`Total weight cannot be more than issued (${inp.weight} ct).`);
     if (next === 'polish' && !to) return setErr('Choose who takes the pieces to polish.');
     setSigning(true);
   };
-  const going = base.filter((c) => !held[c.cell_no]);
   const eff = (c: number) => pside[c] ?? side;
   const sendPolish = async () => {
     const list = going; const toName = boot?.people.find((x) => x.id === to)?.name ?? null;
@@ -157,10 +170,26 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
           onChange={(n, v) => setH((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
       </section>
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {slicing && <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Block and seeds">
+        <div><h3 className="font-semibold">Block and sliced seeds</h3>
+          <p className="text-xs text-slate-500">Separate + Slice: for each piece, the block that goes on (keeps its number) and the seed(s) sliced off (new seed numbers). Piece = block + seeds.</p></div>
+        {going.map((c) => (
+          <div key={c.cell_no} className="space-y-2 rounded-xl border border-slate-200 p-3" aria-label={`Piece ${c.cell_no}`}>
+            <div className="flex items-baseline justify-between text-sm"><b>Piece {c.cell_no}</b><span className="text-slate-600">piece {pieceCt(c.cell_no) ? `${pieceCt(c.cell_no).toFixed(3)} ct` : '—'}</span></div>
+            <DimRow title="Block · continues" sub={`H ${h[String(c.cell_no)] || '—'} mm (above)`} d={blockOf(c.cell_no)} noH name={`Block piece ${c.cell_no}`} set={(k, v) => setBlock(c.cell_no, k, v)} />
+            {seedsOf(c.cell_no).map((d, j) => (
+              <DimRow key={j} title={`Seed ${j + 1} · new S…`} d={d} name={`Seed ${j + 1} piece ${c.cell_no}`} set={(k, v) => setSeed(c.cell_no, j, k, v)}
+                onRemove={() => setCuts((m) => ({ ...m, [c.cell_no]: seedsOf(c.cell_no).filter((_, x) => x !== j) }))} />))}
+            <button type="button" onClick={() => setCuts((m) => ({ ...m, [c.cell_no]: [...seedsOf(c.cell_no), blank] }))}
+              className="min-h-11 text-sm font-medium text-sky-700 underline">+ Add seed</button>
+          </div>))}
+        <p className="text-sm font-semibold" aria-live="polite">Total {outTotal ? outTotal.toFixed(3) : '—'} ct · blocks {going.reduce((a, c) => a + (Number(blockOf(c.cell_no).weight) || 0), 0).toFixed(3)} ct · {going.reduce((a, c) => a + seedsOf(c.cell_no).length, 0)} new seeds
+          {outTotal > 0 && <span className={`block text-xs font-normal ${outTotal > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), outTotal)}</span>}</p>
+      </section>}
+      {!slicing && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <Num label="Total weight of all pieces" unit="ct" value={total} onChange={setTotal} />
         {Number(total) > 0 && <p className={`mt-1 text-xs ${Number(total) > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), Number(total))}</p>}
-      </section>
+      </section>}
       <PhotoInput label="Photos (optional)" kind="laser" value={photos} onChange={setPhotos} />
       {batch && can('polish.work') && <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="After the laser">
         <h3 className="mb-2 font-semibold">After the laser</h3>
@@ -192,11 +221,29 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{next === 'polish' ? `Receive & send ${going.length} pcs to polish` : `Receive ${going.length} pcs`}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
-        await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: Number(total),
-          rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no] } : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]) })) }, person!.id);
+        await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: outTotal,
+          continuing_weight: slicing ? going.reduce((a, c) => a + Number(blockOf(c.cell_no).weight), 0) : null,
+          rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no] }
+            : !slicing ? { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]) }
+            : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(blockOf(c.cell_no).weight), length: n(blockOf(c.cell_no).length), width: n(blockOf(c.cell_no).width),
+                slices: seedsOf(c.cell_no).map((d) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height) })) })) }, person!.id);
         if (next === 'polish' && batch && going.length) await sendPolish();   // queued after the receive, so the server applies them in order
         done();
       }} />}
+    </div>);
+}
+
+/** one line of ct / L / W (/ H) for a block or a sliced seed; decimal keypad, labelled for screen readers */
+function DimRow({ title, sub, d, set, name, noH, onRemove }: { title: string; sub?: string; d: Dim; set: (k: keyof Dim, v: string) => void; name: string; noH?: boolean; onRemove?: () => void }) {
+  const f: [keyof Dim, string][] = [['weight', 'ct'], ['length', 'L mm'], ['width', 'W mm'], ...(noH ? [] : [['height', 'H mm']] as [keyof Dim, string][])];
+  const label = { weight: 'ct', length: 'length', width: 'width', height: 'height' } as const;
+  return (
+    <div>
+      <div className="mb-1 flex items-center justify-between text-xs"><span className="font-semibold text-slate-700">{title}{sub && <span className="font-normal text-slate-500"> · {sub}</span>}</span>
+        {onRemove && <button type="button" onClick={onRemove} className="min-h-9 px-2 font-medium text-red-600" aria-label={`Remove ${name}`}>Remove</button>}</div>
+      <div className={`grid gap-1.5 ${noH ? 'grid-cols-3' : 'grid-cols-4'}`}>{f.map(([k, ph]) => (
+        <input key={k} inputMode="decimal" placeholder={ph} aria-label={`${name} ${label[k]}`} value={d[k]} onChange={(e) => set(k, e.target.value.replace(',', '.'))}
+          className="h-12 min-w-0 rounded-xl border border-slate-300 px-2 text-base" />))}</div>
     </div>);
 }
 

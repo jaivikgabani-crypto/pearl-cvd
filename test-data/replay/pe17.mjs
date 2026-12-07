@@ -44,35 +44,23 @@ export async function phase1() {
   const lb = await E.endCycle(P, 'PE17', { when: E.at(...b.close), reason: 'Check Lot Condition', finals: b.final_grid, weight: b.fw, where: 'PE17 b' });
   console.log('live b', lb);
   await E.settle(P, 'PE17 b');
-  // SLICE ~04-06-26: separate the chocolate, then cut every piece in 2 → continuing piece (MAY-01-26) + new seed (lot JUN-04-26)
+  // SLICE ~04-06-26: Separate + Slice ticked together at issue → one receive: per piece the continuing block (MAY-01-26, the restart table
+  // of 11-06-26) + the top slice = new seed (lot JUN-04-26, the seed table of the PE02 scan). Piece k ↔ row k of both tables (data question).
   await E.tick(P, E.at('04-06-26', '03:00 PM')); await E.as(P, 'Gopal');
   await E.laserIssue(P, { pieces: [ch()], processes: ['Separate', 'Slice'], to: 'Raj', remarks: 'slice → JUN-04-26', where: 'PE17 slice' });
-  await E.tick(P, E.at('06-06-26', '10:00 AM'));
-  await E.laserReceiveSeparate(P, { to: 'Raj', heights: b.final_grid, total: b.fw, where: 'PE17 slice', fromList: true });
-  await E.settle(P, 'PE17 separate');
-  const stillOpen = E.sql(`select count(*)::int n from laser_jobs where status <> 'received'`)[0].n;
-  E.check('E16', 'Separate + Slice on a chocolate: after separating, the blocks are offered for slicing in the same job', stillOpen > 0 ? true : false,
-    'job closed as received right after the separation; no "Blocks to cut" step → blocks re-issued with Slice only');
-  const blocks = E.sql(`select block_no from blocks order by block_no`).map((r) => r.block_no);
-  await E.tick(P, E.at('06-06-26', '11:00 AM'));
-  await E.laserIssue(P, { pieces: blocks, batchId: E.sql(`select id from batches limit 1`)[0].id, processes: ['Slice'], to: 'Raj', remarks: 'slice → JUN-04-26', where: 'PE17 slice2' });
-  await E.tick(P, E.at('07-06-26', '10:00 AM'));
+  await E.tick(P, E.at('06-06-26', '10:00 AM')); await E.as(P, 'Gopal');
   const R = D['seeds_restart_11-06-26'], J = P02.seeds;
-  const parts = R.map((r, k) => [{ l: r[0], w: r[1], h: r[2], ct: r[3] }, { l: J[k][0], w: J[k][1], h: J[k][2], ct: J[k][3] }]);
-  const refused = await E.laserSliceFirst(P, { to: 'Raj', part: parts[0], where: 'PE17 slice' });
-  E.check('G23', 'slice PE17 MAY-01-26 piece → continuing block + new seed (lot JUN-04-26), with weight/kerf accounting', !refused,
-    refused ? `refused: "${refused}" — after Separate the blocks have no own weight (only a job total), so no piece can be sliced` : '');
-  if (refused) {
-    await E.laserCancel(P, { to: 'Raj', reason: 'replay: slice refused, block has no weight' });
-    await E.settle(P, 'PE17 slice cancelled');
-    // WORKAROUND (not lineage!): the 10 JUN-04-26 seeds are received as a purchase with the per-seed table from the PE02 scan
-    const items = await E.purchaseSeeds(P, { date: '04-06-26', notes: 'WORKAROUND: JUN-04-26 = top slices of PE17 MAY-01-26 (slice could not be recorded)', where: 'G23-jun-seeds',
-      rows: J.map((r) => ({ l: r[0], w: r[1], h: r[2], ct: r[3] })) });
-    ctx.jun = E.sql(`select barcode from seeds where purchase_id = (select id from purchases order by created_at desc limit 1) order by barcode`).map((r) => r.barcode);
-  } else {
-    await E.laserSlice(P, { to: 'Raj', parts, where: 'PE17 slice' }); await E.settle(P, 'PE17 slice');
-    ctx.jun = E.sql(`select barcode from seeds where origin = 'slice' order by barcode`).map((r) => r.barcode);
-  }
+  const sliced = R.map((r, k) => ({ block: { l: r[0], w: r[1], ct: r[3] }, seeds: [{ l: J[k][0], w: J[k][1], h: J[k][2], ct: J[k][3] }] }));
+  await E.laserReceiveSeparate(P, { to: 'Raj', heights: R.map((r) => r[2]), pieces: sliced, where: 'PE17 slice', fromList: true });
+  await E.settle(P, 'PE17 separate + slice');
+  const made = E.sql(`select s.barcode, s.seed_no, s.weight, b.block_no from seeds s left join blocks b on b.id = s.from_block_id where s.origin = 'slice' order by s.seed_no`);
+  const job = E.sql(`select status from laser_jobs order by created_at desc limit 1`)[0];
+  E.check('E16', 'Separate + Slice ticked together: one receive takes each block + the seed sliced off (ct/L/W/H each)', made.length === 10 && job.status === 'received',
+    `${made.length} new seeds, job ${job.status}; e.g. ${made.slice(0, 2).map((m) => `${m.seed_no} ${m.weight} ct from ${m.block_no}`).join(', ')}`);
+  const cont = E.sql(`select sum(weight)::numeric(10,3) w from blocks`)[0].w;
+  E.check('G23', 'slice PE17 MAY-01-26 → continuing blocks + 10 new seeds (lot JUN-04-26) with weight accounting', made.length === 10 && made.every((m) => m.block_no),
+    `blocks ${cont} ct (sheet C1 IW 43.725, seed sum 43.56) · seeds ${made.reduce((a, m) => a + Number(m.weight), 0).toFixed(3)} ct (sheet 46.445)`);
+  ctx.jun = made.map((m) => m.barcode);
   ctx.blocks = E.sql(`select barcode from blocks order by barcode`).map((r) => r.barcode);
   return P;
 }

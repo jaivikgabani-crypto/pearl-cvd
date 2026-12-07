@@ -63,7 +63,11 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
-  const prev = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? {};   // after polish / laser separation if done
+  // after polish / laser separation if done; a faced chocolate (same height facing) starts every piece at the faced height (owner 07-12-2026),
+  // also when the facing was received offline on this phone and the server copy does not have it yet
+  const faced = isChoc && m.batch?.last_cycle?.chocolate?.faced ? Number(m.batch.last_cycle.chocolate.height) || null : null;
+  const prev: Record<string, number | null> = faced ? Object.fromEntries((m.batch?.cells ?? []).map((c) => [String(c.cell_no), faced]))
+    : m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? {};
   const [heights, setHeights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
     [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
