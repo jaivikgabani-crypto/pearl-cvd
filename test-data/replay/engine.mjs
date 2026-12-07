@@ -298,10 +298,12 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   const { page } = P; await openJob(P, to);
   if (fromList) await page.getByRole('region', { name: 'Separated chocolates' }).getByRole('button').first().click({ timeout: 10000 }).catch(() => {});
   await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
+  const seen = {};   // piece label → the sheet height meant for it (to re-type any entry the app did not take)
   for (const v of heights) {
     if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
     else {
-      const box = page.getByLabel(/^Height after laser piece \d+$/); const label = await box.getAttribute('aria-label');
+      const box = page.getByLabel(/^Height after laser piece \d+$/); await box.waitFor({ timeout: 10000 }); const label = await box.getAttribute('aria-label');
+      if (!(label in seen)) seen[label] = v;
       await box.fill(val(v, `${where} laser height`)); await box.press('Enter');
       // wait until the app moved on (next piece, or the last one saved) before typing the next height
       await page.waitForFunction((l) => !document.querySelector(`[aria-label="${l}"]`) || document.querySelector(`[aria-label="${l}"]`).value === '', label, { timeout: 5000 }).catch(() => {});
@@ -310,6 +312,10 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   }
   const missing = page.getByText(/^Enter the height of piece \d+, or hold it\.$/);   // last height not taken yet: type it again
   if (await missing.isVisible().catch(() => false)) { const last = heights.at(-1); const box = page.getByLabel(/^Height after laser piece \d+$/); await box.fill(val(last, `${where} laser height`)); await box.press('Enter'); await page.waitForTimeout(300); }
+  for (const [label, v] of Object.entries(seen)) {   // any piece still empty (entry lost while the page was busy): go to it and type its height again
+    const no = label.match(/(\d+)$/)[1], tile = page.getByRole('button', { name: `Go to piece ${no}`, exact: true });
+    if (await tile.count()) { await tile.click(); const box = page.getByLabel(label, { exact: true }); await box.fill(val(v, `${where} laser height`)); await box.press('Enter'); await page.waitForTimeout(300); }
+  }
   if (pieces) {   // Separate + Slice in one step: per going piece the continuing block (ct / L / W) + the seed(s) sliced off (ct / L / W / H)
     const nos = (await page.locator('input[aria-label^="Block piece "][aria-label$=" ct"]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label'))))
       .map((l) => Number(l.match(/^Block piece (\d+) ct$/)[1]));
