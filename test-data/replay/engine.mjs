@@ -123,6 +123,9 @@ export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, tre
   if (treatment) await page.getByRole('textbox', { name: /^Treatment time/ }).fill(treatment);
   if (moly) await page.getByRole('textbox', { name: /^Moly stacking/ }).fill(moly).catch(() => stats.notes.push(`${where}: no moly text box`));
   if (notes) await page.getByRole('textbox', { name: /^Notes/ }).fill(notes).catch(() => {});
+  if (!moly) stats.notes.push(`${where}: no moly stacking on the sheet`);
+  await page.locator('input[type=file]').first().setInputFiles(PHOTO);   // plotting photo, needed when making a batch (owner 07-12-2026)
+  await page.getByAltText('Plotting photo').waitFor();
   await shot(page, `${where}-load`.replace(/\W+/g, '_'));
   await page.getByRole('button', { name: new RegExp(`Save batch \\(${pieces.length} pcs\\)`) }).click();
   await signAs(page, P.who);
@@ -135,7 +138,7 @@ export async function startCycle(P, code, { when, runNo, microscope, remark, hei
   await action(page, /^Start cycle/).click({ timeout: 20000 });
   await page.locator('input[type=datetime-local]').fill(localInput(when));
   await page.locator('input[type=file]').first().setInputFiles(PHOTO);
-  await page.getByAltText('Plotting / layout photo').waitFor();
+  await page.getByAltText(/^(Plotting \/ layout photo|New plotting photo)/).first().waitFor();
   for (const [no, reason] of Object.entries(hold ?? {})) {
     await page.getByRole('button', { name: `Cell ${no}`, exact: true }).click();
     const dlg = page.getByRole('dialog', { name: 'Hold piece' }); const b = dlg.getByRole('button', { name: new RegExp(reason, 'i') });

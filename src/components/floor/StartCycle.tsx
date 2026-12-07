@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { act, type Batch, batchWhere, depositionArea, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
+import { useBatchMade } from '@/lib/batchMade';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
@@ -63,6 +64,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
+  // cycle 1 uses the plotting photo taken when the batch was made (owner 07-12-2026); later cycles take a new one
+  const { made } = useBatchMade(cycleNo === 1 ? batch.id : null); const batchPhoto = cycleNo === 1 && !!made?.photo;
   // after polish / laser separation if done; a faced chocolate (same height facing) starts every piece at the faced height (owner 07-12-2026),
   // also when the facing was received offline on this phone and the server copy does not have it yet
   const faced = isChoc && m.batch?.last_cycle?.chocolate?.faced ? Number(m.batch.last_cycle.chocolate.height) || null : null;
@@ -90,7 +93,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const go = () => {
     setErr(null);
     if (startDate.getTime() > Date.now() + 5 * 60_000) return setErr('Start time is in the future.');
-    if (!photos.length) return setErr('Take the plotting/layout photo first.');
+    if (!photos.length && !batchPhoto) return setErr('Take the plotting/layout photo first.');
     setSigning(true);
   };
   return (
@@ -102,7 +105,11 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
           <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></p>
-        <PhotoInput label="Plotting / layout photo" kind="plotting" value={photos} onChange={setPhotos} required />
+        {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
+          {/* eslint-disable-next-line @next/next/no-img-element -- local / signed photo */}
+          {made?.url && <img src={made.url} alt="Plotting photo of the batch" className="h-16 w-16 rounded-lg object-cover" />}
+          <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
+        <PhotoInput label={batchPhoto ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto} />
         <details>
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (run no {runNo || '—'}, microscope, remark)</summary>
           <div className="mt-2 space-y-3">

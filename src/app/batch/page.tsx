@@ -8,6 +8,7 @@ import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
 import { type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
+import { useBatchMade } from '@/lib/batchMade';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -24,7 +25,7 @@ function BatchInner() {
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
-  const { can } = useSession();
+  const { can } = useSession(); const { made } = useBatchMade(id || null);
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [all, setAll] = useState(false);
   const [signed, setSigned] = useState(false); const [bad, setBad] = useState<Set<string>>(new Set());
@@ -82,6 +83,7 @@ function BatchInner() {
         <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Colour</span>
           {online || d ? <>{colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}{!colours.length && <span className="text-sm text-slate-500">No pieces.</span>}</>
             : <span className="text-sm text-slate-500">Colour needs internet.</span>}</div>
+        {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
       </Card>
 
       {/* 3. photos only when there are some */}

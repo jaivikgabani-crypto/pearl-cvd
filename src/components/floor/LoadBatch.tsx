@@ -2,6 +2,9 @@
 import { usePinGate } from '@/components/SignOff';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
+import PhotoInput from '@/components/PhotoInput';
+import { rememberBatchMade } from '@/lib/batchMade';
+import type { PhotoRef } from '@/lib/photos';
 import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
@@ -22,6 +25,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const [cells, setCells] = useState<FullCell[]>([]);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [hMin, setHMin] = useState(''); const [hMax, setHMax] = useState(''); const [kind, setKind] = useState<'all' | 'seed' | 'block'>('all');
   const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
 
@@ -74,9 +78,14 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     if (!person) return;
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
-    gate(m ? `Load batch on ${m.code}` : 'Make batch', async () => { await act('batch.load', { batch_id: uuid(), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
+    // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
+    if (!stack.trim()) return setErr('Moly stacking is needed: pick the molies (bottom to top) or type the stacking.');
+    if (!photos.length) return setErr('Take the plotting photo.');
+    const bid = uuid();
+    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep.total && cells.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
-      notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells }, person!.id);
+      notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells, photos }, person!.id);
+    await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     done(); });
   };
 
@@ -102,7 +111,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-1 text-sm font-medium">Molies ({pickedMolies.length})</div>
+        <div className="mb-1 text-sm font-medium">Molies ({pickedMolies.length})<span className="text-red-600"> *</span></div>
         <p className="mb-2 text-xs text-slate-500">Pick from the bottom up. The last one is the top moly: the pieces sit on it, and the deposition area uses its diameter.</p>
         <div className="mb-2 flex flex-wrap gap-2">
           {pickedMolies.map((x, i) => <button key={x.id} onClick={() => { setMolyIds((ids) => ids.filter((id) => id !== x.id)); setStackEdited(null); }} aria-label={`Remove moly ${x.moly_no}`}
@@ -114,7 +123,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           {floor.molies.filter((x) => !molyIds.includes(x.id) && x.moly_no.toLowerCase().includes(molyQ.toLowerCase())).slice(0, 20).map((x) => (
             <li key={x.id}><button className="min-h-12 w-full px-3 text-left" onClick={() => { setMolyIds((ids) => [...ids, x.id]); setMolyQ(''); setStackEdited(null); }}>{x.moly_no}</button></li>))}
         </ul>}
-        <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)
+        <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)<span className="text-red-600"> *</span>
           <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
         </label>
       </section>
@@ -188,6 +197,10 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           </ol>)}
       </section>
 
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
+        <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
+      </section>
       <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({cells.length} pcs)</button>
