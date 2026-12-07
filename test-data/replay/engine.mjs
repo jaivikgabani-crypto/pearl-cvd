@@ -137,8 +137,10 @@ export async function startCycle(P, code, { when, runNo, microscope, remark, hei
   const { page } = P; await openMachine(P, code);
   await action(page, /^Start cycle/).click({ timeout: 20000 });
   await page.locator('input[type=datetime-local]').fill(localInput(when));
-  await page.locator('input[type=file]').first().setInputFiles(PHOTO);
-  await page.getByAltText(/^(Plotting \/ layout photo|New plotting photo)/).first().waitFor();
+  // cycle 1: the plotting photo taken when the batch was made is used (owner 07-12-2026), no new photo
+  const reuse = await page.getByLabel('Batch plotting photo').waitFor({ timeout: 4000 }).then(() => true, () => false);
+  if (reuse) stats.notes.push(`${where}: cycle 1 uses the batch plotting photo`);
+  else { await page.locator('input[type=file]').first().setInputFiles(PHOTO); await page.getByAltText('Plotting / layout photo').first().waitFor(); }
   for (const [no, reason] of Object.entries(hold ?? {})) {
     await page.getByRole('button', { name: `Cell ${no}`, exact: true }).click();
     const dlg = page.getByRole('dialog', { name: 'Hold piece' }); const b = dlg.getByRole('button', { name: new RegExp(reason, 'i') });
