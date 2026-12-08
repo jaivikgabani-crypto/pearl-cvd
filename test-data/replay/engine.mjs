@@ -114,7 +114,7 @@ export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, tre
   const spots = given ?? LAYOUT[layout];
   for (let i = 0; i < pieces.length; i++) {
     const [r, c] = spots[i];
-    await page.getByRole('gridcell', { name: `Empty r${r} c${c}` }).click();
+    await page.getByRole('gridcell', { name: `Empty r${r} c${c}`, exact: true }).click();
     const box = page.getByRole('textbox', { name: 'Search pieces' }); await box.fill(pieces[i]); await page.waitForTimeout(150); await box.press('Enter');   // barcode, as a scan
     await page.getByRole('gridcell', { name: new RegExp(`^Cell ${i + 1} `) }).waitFor({ timeout: 10000 });
   }
