@@ -48,7 +48,7 @@ function BatchesInner() {
   const card = (c: Card) => {
     const h = hoursSince(c.since, now); const isLate = late(c) && !old(c);
     return (
-      <li key={c.id} className="px-3 py-3" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
+      <li key={c.id} className="cv-row px-3 py-3" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
         <Link href={`/batch?id=${c.batch.id}`} className="flex items-start gap-3">
           <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-100"><LayoutDots cells={c.batch.cells ?? []} /></div>
           <span className="min-w-0 flex-1">

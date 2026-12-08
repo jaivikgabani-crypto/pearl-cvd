@@ -1,4 +1,5 @@
 'use client';
+import { poll } from '@/lib/shared';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { counts, subscribe } from '@/lib/outbox';
@@ -15,8 +16,8 @@ export default function SyncBadge() {
   const [c, setC] = useState({ pending: 0, conflict: 0, lastSync: null as Date | null });
   useEffect(() => {
     const load = () => { void counts().then(setC); };
-    load(); const un = subscribe(load); const t = setInterval(load, 15_000);
-    return () => { un(); clearInterval(t); };
+    load(); const un = subscribe(load); const stop = poll(load, 15_000);
+    return () => { un(); stop(); };
   }, []);
   const stale = c.pending > 0 && (!c.lastSync || Date.now() - c.lastSync.getTime() > 30 * 60_000);
   const color = c.conflict ? 'bg-red-600' : !online ? 'bg-slate-500' : stale ? 'bg-amber-500' : c.pending ? 'bg-sky-600' : 'bg-emerald-600';

@@ -47,6 +47,11 @@ const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['availabl
   block: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'], chocolate: ['available', 'in_machine', 'at_laser', 'consumed', 'completed', 'all'],
   moly: ['available', 'in_use', 'scrapped', 'all'] };
 const PAGE = 100;
+// the last answer for each list (tab, search, filters) is shown at once when that list opens again, then refreshed
+// quietly in the background (owner 09-12-2026: "everything loads fast"); kept until the app is closed
+const memo = new Map<string, { rows: unknown[]; total: number }>();
+const rangesMemo = new Map<string, { v: Record<string, (number | null)[] | null>; at: number }>();
+const masters: { bands?: { id: string; label: string }[]; colors?: { id: string; code: string }[]; mtypes?: { id: string; code: string }[]; sum?: { v: unknown; at: number } } = {};
 const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
@@ -60,14 +65,24 @@ export default function Stock() {
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
-  useEffect(() => { if (!online) return;
-    const getSum = (n: number) => void supabase().rpc('stock_summary').then(({ data, error }) => { if (data && !error) setSum(data as Summary); else if (n < 2) setTimeout(() => getSum(n + 1), 2000); });
-    getSum(0);
-    void supabase().from('size_bands').select('id, label').eq('active', true).order('label').then(({ data }) => setBands(data ?? []));
-    void supabase().from('colors').select('id, code').order('sort_order').then(({ data }) => setColors(data ?? []));
-    void supabase().from('moly_types').select('id, code').eq('active', true).order('code').then(({ data }) => setMtypes(data ?? [])); }, [online]);
-  useEffect(() => { if (!online || tab === 'moly' || tab === 'purchases') return;
-    void supabase().rpc('stock_ranges', { p_type: tab, p_status: status }).then(({ data }) => setRanges((data ?? {}) as Record<string, (number | null)[] | null>)); }, [online, tab, status]);
+  useEffect(() => {
+    // the fixed lists (sizes, colours, moly types) are read once per app session, the counts at most every 30 s (owner 09-12-2026: little load on the server)
+    if (masters.bands) { setBands(masters.bands); setColors(masters.colors ?? []); setMtypes(masters.mtypes ?? []); }
+    if (masters.sum) setSum(masters.sum.v as Summary);
+    if (!online) return;
+    const getSum = (n: number) => void supabase().rpc('stock_summary').then(({ data, error }) => { if (data && !error) { setSum(data as Summary); masters.sum = { v: data, at: Date.now() }; } else if (n < 2) setTimeout(() => getSum(n + 1), 2000); });
+    if (!masters.sum || Date.now() - masters.sum.at > 30_000) getSum(0);
+    if (masters.bands) return;
+    void Promise.all([supabase().from('size_bands').select('id, label').eq('active', true).order('label'), supabase().from('colors').select('id, code').order('sort_order'),
+      supabase().from('moly_types').select('id, code').eq('active', true).order('code')]).then(([b, c, m]) => {
+      setBands(b.data ?? []); setColors(c.data ?? []); setMtypes(m.data ?? []);
+      if (!b.error && !c.error && !m.error) Object.assign(masters, { bands: b.data ?? [], colors: c.data ?? [], mtypes: m.data ?? [] });
+    }); }, [online]);
+  useEffect(() => { if (tab === 'moly' || tab === 'purchases') return;
+    const k = `${tab}|${status}`; const hit = rangesMemo.get(k); if (hit) setRanges(hit.v);
+    if (!online || (hit && Date.now() - hit.at < 60_000)) return;
+    void supabase().rpc('stock_ranges', { p_type: tab, p_status: status }).then(({ data, error }) => {
+      const v = (data ?? {}) as Record<string, (number | null)[] | null>; setRanges(v); if (!error) rangesMemo.set(k, { v, at: Date.now() }); }); }, [online, tab, status]);
   // Only the newest answer is shown (an older, slower one must not overwrite it), and a failed call says so
   // instead of showing "0 found" (owner 05-12-2026: stock sometimes showed 0 / nothing).
   const seq = useRef(0); const [err, setErr] = useState<string | null>(null); const [loading, setLoading] = useState(true); const [retry, setRetry] = useState(0);
@@ -87,7 +102,12 @@ export default function Stock() {
     if (my !== seq.current) return; setLoading(false);
     if (error || !data) { setErr(error?.message.includes('NOT_ALLOWED') ? 'Your sign-in has ended. Tap your name at the top and enter your PIN again.' : 'Could not load the stock. Check the internet and try again.'); return; }   // keep the last list
     const d = data as { total: number; rows: Row[] }; setErr(null); setRows(d.rows ?? []); setTotal(d.total ?? 0);
+    memo.set(JSON.stringify([tab, q.trim(), status, band, f, page]), { rows: d.rows ?? [], total: d.total ?? 0 });
   }, [tab, q, status, band, f, page, online, retry]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {   // a list seen before shows at once (no blank wait), the fresh answer replaces it
+    const m = tab === 'purchases' ? null : memo.get(JSON.stringify([tab, q.trim(), status, band, f, page]));
+    if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); }
+  }, [tab, q, status, band, f, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
   useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, f]);
 
@@ -161,7 +181,7 @@ export default function Stock() {
         </div>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
-            <li key={r.id} className="flex items-center gap-3 p-2 pl-3">
+            <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1"><span className="block truncate font-semibold">{r.no}</span><span className="text-xs text-slate-500">{r.type} · {r.status.replace(/_/g, ' ')}</span></span>

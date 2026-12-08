@@ -2,6 +2,7 @@
 // Owner dashboard (05-12-2026): the floor right now, output of the last 7 / 30 / 90 days, net weight per day,
 // each machine, why cycles ended, downtime, issued to owners and stock in hand. One server call (dashboard RPC);
 // the last answer is kept on the phone so it opens offline too.
+import { poll } from '@/lib/shared';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { Card, Empty, Page, Section, Stat, Tabs } from '@/components/ui';
@@ -106,7 +107,7 @@ export default function Dashboard() {
     if (error) { if (!cached) setErr(error.message.includes('NOT_ALLOWED') ? 'You do not have the right to see reports.' : error.message); return; }
     setD(data as Dash); setSaved(false); setErr(null); await kvSet(`dash_${k}`, data);
   }, []);
-  useEffect(() => { void load(days); const t = setInterval(() => void load(days), 5 * 60_000); return () => clearInterval(t); }, [days, load]);
+  useEffect(() => { void load(days); return poll(() => void load(days), 5 * 60_000); }, [days, load]);
 
   if (!can('reports.view')) return <Page title="Dashboard" back="/more"><Empty>You do not have the right to see reports.</Empty></Page>;
   const m = d?.now.machines ?? {}; const totalM = Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
