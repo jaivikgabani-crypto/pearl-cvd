@@ -12,7 +12,7 @@ import { shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-interface SeedRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string }
+interface SeedRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string; photos?: PhotoRef[] }
 interface Band { id: string; label: string; length: number; width: number; thickness_min: number | null; thickness_max: number | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
@@ -79,16 +79,18 @@ export default function Purchase() {
       const bad = kind === 'seed' ? good.findIndex((r) => !r.size_band_id) : -1;
       if (!good.length) { setBusy(false); return setErr(kind === 'block' ? 'Enter at least one block.' : 'Enter at least one seed.'); }
       if (bad >= 0) { setBusy(false); return setErr(`Row ${bad + 1}: choose the size band.`); }
-      if (!photos.length) { setBusy(false); return setErr('Take a photo of the purchased pieces.'); }
+      // a photo of the pieces: one of the whole purchase, or one on every row (owner 08-12-2026)
+      if (!photos.length && good.some((r) => !r.photos?.length)) { setBusy(false); return setErr('Take a photo of the purchased pieces, or a photo on every row.'); }
       p.photos = photos;
       p[kind === 'block' ? 'blocks' : 'seeds'] = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
     } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
     else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
     gate('Save purchase', async () => {
       setBusy(true);
-      if (photos.length) {   // the purchase is saved online: upload the photo first so the server copy is complete
+      const allPhotos = [...photos, ...(pieceKind ? rows.flatMap((r) => (r.weight ? r.photos ?? [] : [])) : [])];
+      if (allPhotos.length) {   // the purchase is saved online: upload the photos first so the server copy is complete
         await uploadPendingPhotos().catch(() => 0);
-        if (!(await photosUploaded(photos.map((x) => x.id)))) { setBusy(false); return setErr('The photo could not be uploaded. Check the internet and save again.'); }
+        if (!(await photosUploaded(allPhotos.map((x) => x.id)))) { setBusy(false); return setErr('The photo could not be uploaded. Check the internet and save again.'); }
       }
       const { data, error } = await supabase().rpc('create_purchase', { p });
       setBusy(false);
@@ -135,7 +137,7 @@ export default function Purchase() {
         <p className="mb-2 text-xs text-slate-500">Size band is picked from the height (e.g. 1.46 → {family}/1.21-2.00); change it if needed. Default color WHITE, stress T2.</p>
         <div className="space-y-2">
           {rows.map((r, i) => (
-            <div key={i} className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-100 p-2 sm:grid-cols-9">
+            <div key={i} className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-100 p-2 sm:grid-cols-10">
               <span className="col-span-4 text-xs font-semibold text-slate-500 sm:col-span-1 sm:self-center">#{i + 1}</span>
               <input className={cellIn} inputMode="decimal" placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
               <input className={cellIn} inputMode="decimal" placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
@@ -145,6 +147,7 @@ export default function Purchase() {
                 <option value="">size…</option>{masters.bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
               <select className={cellIn} aria-label={`Row ${i + 1} color`} value={r.color_id} onChange={(e) => setRow(i, 'color_id', e.target.value)}>{masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
               <select className={cellIn} aria-label={`Row ${i + 1} stress`} value={r.stress_id} onChange={(e) => setRow(i, 'stress_id', e.target.value)}>{masters.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
+              <PhotoInput compact label={`Row ${i + 1} photo`} kind="piece" value={r.photos ?? []} onChange={(v) => setRows((rs) => rs.map((x, j) => j === i ? { ...x, photos: v } : x))} />
               <button className="h-11 rounded-lg text-red-600" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>
             </div>))}
         </div>
@@ -156,8 +159,8 @@ export default function Purchase() {
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>
       </section>}
       {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <PhotoInput label={`Photo of the purchased ${kind === 'block' ? 'blocks' : 'seeds'}`} kind="purchase" value={photos} onChange={setPhotos} required />
-        <p className="mt-1 text-xs text-slate-500">Shown on every piece of this purchase. Needs internet to save.</p></section>}
+        <PhotoInput label={`Photo of the purchased ${kind === 'block' ? 'blocks' : 'seeds'}`} kind="purchase" value={photos} onChange={setPhotos} required={!rows.filter((r) => r.weight).every((r) => r.photos?.length)} />
+        <p className="mt-1 text-xs text-slate-500">Shown on every piece of this purchase. Not needed when every row has its own photo (📷 on the row). Needs internet to save.</p></section>}
 
       {kind === 'moly' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
         <input className={input} placeholder="Search moly type" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />

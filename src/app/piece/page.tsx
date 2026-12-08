@@ -11,6 +11,8 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
+import PhotoInput from '@/components/PhotoInput';
+import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -47,6 +49,7 @@ function PieceInner() {
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
+  const [newPh, setNewPh] = useState<PhotoRef[]>([]); const [phBusy, setPhBusy] = useState(false);
   const load = useCallback(async () => {
     const { data: d0, error } = await supabase().rpc('piece_history', { p_query: q }); let d = d0;
     if (error) { setMsg(error.message); setData(null); return; }
@@ -132,6 +135,19 @@ function PieceInner() {
           <a key={ph.path} href={urls[ph.path]} target="_blank" rel="noreferrer" className="block">
             {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
             <img src={urls[ph.path]} alt={ph.kind} className="aspect-square w-full rounded-lg object-cover" /><span className="text-xs">{ph.kind}</span></a>))}</div>
+      </section>}
+
+      {(data.type === 'seed' || data.type === 'block') && !!person && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <PhotoInput label={`Add a photo of this ${data.type}`} kind="piece" value={newPh} onChange={setNewPh} />
+        {newPh.length > 0 && <button disabled={phBusy} className="mt-2 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50" onClick={async () => {
+          setPhBusy(true); setMsg(null);
+          await uploadPendingPhotos().catch(() => 0);
+          if (!(await photosUploaded(newPh.map((x) => x.id)))) { setPhBusy(false); return setMsg('The photo could not be uploaded. Check the internet and try again.'); }
+          const { error } = await supabase().rpc('piece_add_photos', { p_type: data.type, p_id: p.id, p_photos: newPh });
+          setPhBusy(false);
+          if (error) return setMsg(error.message.replace(/_/g, ' '));
+          setNewPh([]); announce({ level: 'small', title: 'Photo saved' }); void load();
+        }}>{phBusy ? 'Saving…' : `Save ${newPh.length} photo${newPh.length > 1 ? 's' : ''}`}</button>}
       </section>}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
