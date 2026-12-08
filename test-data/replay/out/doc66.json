@@ -1,0 +1,150 @@
+{
+ "results": [
+  {
+   "id": "DOC66",
+   "name": "the 5 held pieces are back in stock (available for another batch)",
+   "ok": false,
+   "extra": "available 0"
+  }
+ ],
+ "stats": {
+  "unknownSigners": {
+   "(blank)": 9
+  },
+  "blanks": [],
+  "syncErrors": [
+   {
+    "where": "DOC66 hold",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:02.918+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:06.114+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:08.827+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:12+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:14.718+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C2",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:02.918+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:06.114+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:08.827+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:12+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:14.718+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C2-C3 laser",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:02.918+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:06.114+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:08.827+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:12+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:14.718+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C2-C3 polish issue",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:02.918+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:06.114+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:08.827+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:12+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-06-27T04:30:14.718+00:00"
+     }
+    ]
+   }
+  ],
+  "readings": 6,
+  "notes": [
+   "unknown signer (blank) at DOC66 C2 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC66 C2 checklist step 8 → Gopal",
+   "PIN box missing for Gopal: sh cannot add height: measure again. Photos (optional) 📷 Add Enter the height after polish for piece 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, or hold it. Receive 32 pcs from polish · PIN Cancel this job (sent by mistake)…"
+  ]
+ }
+}

@@ -384,7 +384,8 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
   );
 }
 
-type Piece = Dim & { photos: PhotoRef[] };
+/** kind: a new part is a new seed (default) or a sub-block with its own block number (owner 08-12-2026) */
+type Piece = Dim & { photos: PhotoRef[]; kind?: 'seed' | 'block' };
 const PARTS = [2, 3, 4, 5, 6];
 
 /** PKT of a block (owner 02-12-2026): choose Remove seed or how many parts, then enter the pieces ONE AT A TIME, each with its own photo, then review. */
@@ -397,8 +398,10 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
   const [step, setStep] = useState<number | 'choose' | 'review'>('choose');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const inW = Number(inp.weight ?? 0), outW = pieces.reduce((s, d) => s + (Number(d.weight) || 0), 0);
-  const name = (i: number) => (i === 0 ? `Block ${inp.piece_no}` : mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''}` : `New slice ${i}`);
-  const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run' : 'new seed S… (number given at sync) · remembers this block');
+  const isBlock = (i: number) => mode === 'slice' && i > 0 && pieces[i]?.kind === 'block';
+  const name = (i: number) => (i === 0 ? `Block ${inp.piece_no}` : mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''}` : isBlock(i) ? `Sub-block ${i}` : `New seed ${i}`);
+  const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run'
+    : isBlock(i) ? 'new block B… (number given at sync) · cut from this block' : 'new seed S… (number given at sync) · remembers this block');
   const photoKind = (i: number) => (mode === 'seed_removal' && i === 1 ? 'S (1)' : `B (${i + 1})`);
   const choose = (m: 'seed_removal' | 'slice', parts: number) => {
     setMode(m); setErr(null);
@@ -454,6 +457,12 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {pieces.length}</p>
           <h2 className="text-xl font-bold">{name(step)}</h2>
           <p className={`mb-3 text-sm ${mode === 'seed_removal' && step === 1 ? 'text-emerald-700' : 'text-slate-500'}`}>{sub(step)}</p>
+          {mode === 'slice' && step > 0 && (
+            <div role="group" aria-label={`Piece ${step + 1} becomes`} className="mb-3 grid grid-cols-2 gap-2">
+              {([['seed', 'New seed'], ['block', 'Sub-block']] as const).map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={(d.kind ?? 'seed') === k} onClick={() => patch(step, { kind: k })}
+                  className={`h-12 rounded-xl border font-semibold ${(d.kind ?? 'seed') === k ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>{l}</button>))}
+            </div>)}
           <div className="grid grid-cols-2 gap-2">
             <Num label="Cts" value={d.weight} onChange={(v) => patch(step, { weight: v })} className="col-span-2" />
             {(['length', 'width', 'height'] as const).map((k) => <Num key={k} label={k[0].toUpperCase() + k.slice(1) + ' mm'} value={d[k]} onChange={(v) => patch(step, { [k]: v })} className={k === 'height' ? 'col-span-2' : ''} />)}
@@ -486,7 +495,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });
         await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
-          ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map(dimOf) }) }, person!.id);
+          ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map((d) => ({ ...dimOf(d), kind: d.kind ?? 'seed' })) }) }, person!.id);
         done();
       }} />}
     </div>

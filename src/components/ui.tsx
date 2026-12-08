@@ -3,7 +3,7 @@
 // One page header, sections, list rows (key facts only, details on tap), status pills, buttons. Use these everywhere.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { slideLens } from '@/lib/motion';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
