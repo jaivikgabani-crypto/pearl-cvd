@@ -1,0 +1,23 @@
+// Working screen per person (owner 08-12-2026): the home screen and the bottom bar follow what the person does.
+import type { Boot, PersonSession } from './session';
+
+export type Desk = 'laser' | 'polish' | 'lab' | 'admin' | 'owner';
+export const DESK_LABEL: Record<Desk, string> = { laser: 'Laser', polish: 'Polish', lab: 'Lab', admin: 'Admin', owner: 'Owner' };
+
+/** laser person → laser desk, polish person → polish desk, operator / supervisor / viewer → lab, admin → admin desk, the owner → owner desk */
+export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
+  if (!person) return 'lab';
+  if (person.role === 'laser') return 'laser';
+  if (person.role === 'polish') return 'polish';
+  if (person.role === 'admin') return boot?.people.find((p) => p.id === person.personId)?.owner ? 'owner' : 'admin';
+  return 'lab';
+}
+
+/** the places on the bottom bar, in order, for each desk (only those the person has the right for are shown; the rest stay under More) */
+export const DESK_PLACES: Record<Desk, string[]> = {
+  laser: ['/', '/laser', '/polish', '/stock'],
+  polish: ['/', '/polish', '/stock'],
+  lab: ['/', '/machines', '/batches', '/laser', '/stock'],
+  admin: ['/', '/machines', '/batches', '/stock', '/admin'],
+  owner: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],
+};

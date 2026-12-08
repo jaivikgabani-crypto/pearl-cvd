@@ -10,5 +10,8 @@
   {"name": "JS", "role": "operator", "pin": "1109"},
   {"name": "RJ", "role": "operator", "pin": "1110", "note": "signs PE02 C4 window/chamber cleaning, so a floor operator; the polish hand-off to RJ is still assumed (data question)"},
   {"name": "Sauvendra", "role": "operator", "pin": "1111"},
-  {"name": "Jaivik", "role": "admin", "pin": "1112"}
+  {"name": "Jaivik", "role": "admin", "pin": "1112", "owner": true},
+  {"name": "Lalit", "role": "laser", "pin": "1113", "note": "test laser person (working screens, 08-12-2026)"},
+  {"name": "Pinal", "role": "polish", "pin": "1114", "note": "test polish person"},
+  {"name": "Amit", "role": "admin", "pin": "1115", "note": "test admin (not owner)"}
 ]

@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 
 interface Site { id: string; code: string; name: string; active: boolean }
 interface Area { id: string; site_id: string; name: string }
-interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean }
+interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean; is_owner?: boolean }
 interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null }
 interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area_id: string | null }
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
@@ -26,13 +26,15 @@ export default function Admin() {
     const [s, a, p, d, m] = await Promise.all([
       sb.from('sites').select('id, code, name, active').order('code'),
       sb.from('areas').select('id, site_id, name').order('sort_order'),
-      sb.from('people').select('id, name, role, home_site_id, active').is('deleted_at', null).order('name'),
+      sb.from('people').select('id, name, role, home_site_id, active, is_owner').is('deleted_at', null).order('name'),
       sb.from('devices').select('id, label, site_id, kind, last_seen_at').order('label'),
       sb.from('machines').select('id, code, site_id, capacity_kw, area_id').order('code'),
     ]);
     setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // ?tab=machines etc. (from the admin desk, owner 08-12-2026)
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && ['people', 'machines', 'devices', 'parties', 'utilities', 'import'].includes(t)) setTab(t as typeof tab); }, []);
   if (!can('admin.manage')) return <p className="p-6">Admin only.</p>;
   const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? '—';
   const done = async (m: string, level: 'big' | 'small' = 'big') => { setMsg(m); announce(level === 'big' ? { level, title: 'Saved', sub: m } : { level, title: m }); await load(); await refreshBoot(); };
@@ -74,7 +76,11 @@ function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; peop
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
         {people.map((p) => (
           <li key={p.id} className="flex items-center gap-3 p-3">
-            <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+            <div className="mr-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+            {p.role === 'admin' && <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" aria-pressed={!!p.is_owner} onClick={async () => {
+              const { error } = await supabase().rpc('admin_set_owner', { p_person: p.id, p_owner: !p.is_owner });
+              if (error) setMsg(error.message); else await done(p.is_owner ? `${p.name} is no longer the owner.` : `${p.name} is the owner: the app opens the owner screen for them.`);
+            }}>{p.is_owner ? 'Not owner' : 'Make owner'}</button>}
             <RightsButton person={p} done={done} setMsg={setMsg} />
             <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={async () => {
               const nn = window.prompt('New name', p.name)?.trim(); if (!nn || nn === p.name) return;

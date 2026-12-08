@@ -1,0 +1,55 @@
+'use client';
+// Laser desk (owner 08-12-2026): the laser person's home — what waits for the laser, what is at the laser (receive),
+// and the few actions they do all day. Every row is one tap to the action.
+import { Button, Empty, List, Row, Section, Stat } from '@/components/ui';
+import { fmtHours, hoursSince } from '@/lib/floor';
+import { useLaser } from '@/lib/laser';
+import { useSession } from '@/lib/session';
+
+const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
+
+export default function LaserDesk({ now }: { now: number }) {
+  const { laser, issuedIds } = useLaser(); const { can } = useSession();
+  if (!laser) return <p className="text-slate-500">Loading laser… (first time needs internet)</p>;
+  const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !issuedIds.has(c[0]))
+    .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
+  const jobs = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
+  const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} />
+        <Stat label="At laser" value={jobs.length} />
+        <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        {can('laser.issue') && <Button big full href="/laser?new=1">Issue to laser</Button>}
+        {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
+        {can('transfer.dept') && <Button full kind="secondary" href="/laser?tab=transfer">Dept transfer</Button>}
+        <Button full kind="secondary" href="/laser?tab=register">Register</Button>
+      </div>
+
+      <Section title={`Waiting for laser (${waiting.length})`}>
+        {waiting.length === 0 ? <Empty>Nothing waiting. Batches show here when their cycle ends.</Empty> : (
+          <List>{waiting.slice(0, 8).map((c) => (
+            <Row key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
+              title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
+              sub={`${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+              right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}
+            {waiting.length > 8 && <Row href="/laser" title={`${waiting.length - 8} more`} sub="Open Laser" />}
+          </List>)}
+      </Section>
+
+      <Section title={`At the laser (${jobs.length})`}>
+        {jobs.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
+          <List>{jobs.map((j) => {
+            const age = hoursSince(j.issued_at, now) ?? 0; const left = j.inputs.filter((i) => i.status === 'pending');
+            return <Row key={j.id} href={can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined} tone={age > laser.alert_hours ? 'red' : 'blue'}
+              title={`${j.job_no ?? 'New job'} · ${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'}`}
+              sub={`${j.to} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
+              right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
+          })}</List>)}
+      </Section>
+    </>
+  );
+}
