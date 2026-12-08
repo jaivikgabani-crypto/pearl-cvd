@@ -7,7 +7,7 @@ import * as E from './engine.mjs';
 const D = JSON.parse(fs.readFileSync(new URL('./data/doc74_pe05_may01-26.json', import.meta.url)));
 const [C6, C7] = D.cycles; const day = 86_400_000;
 const grid = (arr) => Object.fromEntries(arr.map((h, i) => [i + 1, h]));
-const spots = [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]];   // 20 mm in the 80 mm holder: 4×4 grid, 3×3 used
+const spots = [[1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [2, 4], [3, 1], [3, 2], [3, 3]];   // 20 mm in the 80 mm holder: round 12-spot layout (4×4 without corners), 9 used
 
 E.exec(`insert into parties(name, kind) select 'MSV', 'supplier' where not exists (select 1 from parties where name = 'MSV')`);
 const P = await E.floorPhone('DOC74 phone', E.at(D.purchase.date, '10:00 AM')); const { page } = P;
