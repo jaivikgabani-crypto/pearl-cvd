@@ -224,7 +224,7 @@ export const REASON = { CLC: 'Check Lot Condition', IOP: 'Inclusion On Pcs', DOP
   ARC: 'Auto Recipe Closed', VENT: 'Auto Shut - Ventilation Error', ASD: 'Auto Shut Down', PC: 'Pcs Crack', SHSC: 'UNEVEN HIT' };
 
 export { check, sql, shot, pin, ist };
-export { APP, exec, results } from './lib.mjs';
+export { APP, PHOTO, exec, results } from './lib.mjs';
 
 /** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
 export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {
@@ -350,12 +350,14 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   await card(page, /separate pieces|Received/);
 }
 /** Slice every block of the job into 2 parts: the block keeps its number (continuing piece), the slice becomes a NEW seed */
-export async function laserSlice(P, { to, parts, where }) {
+export async function laserSlice(P, { to, parts, where, pick }) {
   const { page } = P; await openJob(P, to);
   const cut = page.getByRole('region', { name: 'Blocks to cut' });
   for (let k = 0; k < parts.length; k++) {
     await cut.waitFor({ timeout: 20000 });
-    await cut.getByRole('button').first().click();
+    // pick = block numbers in the order of parts (else the first block in the list)
+    if (pick) await cut.getByRole('button').filter({ hasText: new RegExp(`\\b${esc(pick[k])}\\b`) }).first().click({ timeout: 10000 });
+    else await cut.getByRole('button').first().click();
     await page.getByRole('button', { name: '2 parts' }).click(); await page.getByRole('button', { name: 'Enter 2 pieces →' }).click();
     for (const d of parts[k]) {
       await page.getByLabel(/^Cts/).fill(String(d.ct));

@@ -2,6 +2,8 @@
 import { announce } from '@/lib/saved';
 import { Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
+import PhotoInput from '@/components/PhotoInput';
+import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
@@ -27,6 +29,7 @@ export default function Purchase() {
   const [rows, setRows] = useState<SeedRow[]>([]); const [paste, setPaste] = useState('');
   const [molyType, setMolyType] = useState(''); const [molyQ, setMolyQ] = useState(''); const [qty, setQty] = useState('1');
   const [lines, setLines] = useState([{ item: '', qty: '', unit: '', rate: '' }]);
+  const [photos, setPhotos] = useState<PhotoRef[]>([]);   // seed / block purchase: photo of the pieces (owner 08-12-2026)
   const [result, setResult] = useState<{ purchase_no: string; items: { no: string; barcode?: string; weight?: number }[] } | null>(null);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
 
@@ -76,11 +79,17 @@ export default function Purchase() {
       const bad = kind === 'seed' ? good.findIndex((r) => !r.size_band_id) : -1;
       if (!good.length) { setBusy(false); return setErr(kind === 'block' ? 'Enter at least one block.' : 'Enter at least one seed.'); }
       if (bad >= 0) { setBusy(false); return setErr(`Row ${bad + 1}: choose the size band.`); }
+      if (!photos.length) { setBusy(false); return setErr('Take a photo of the purchased pieces.'); }
+      p.photos = photos;
       p[kind === 'block' ? 'blocks' : 'seeds'] = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
     } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
     else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
     gate('Save purchase', async () => {
       setBusy(true);
+      if (photos.length) {   // the purchase is saved online: upload the photo first so the server copy is complete
+        await uploadPendingPhotos().catch(() => 0);
+        if (!(await photosUploaded(photos.map((x) => x.id)))) { setBusy(false); return setErr('The photo could not be uploaded. Check the internet and save again.'); }
+      }
       const { data, error } = await supabase().rpc('create_purchase', { p });
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));
@@ -98,7 +107,7 @@ export default function Purchase() {
         {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode(kind === 'block' ? 'block' : 'seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
       {pieceKind && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode(kind === 'block' ? 'block' : 'seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
-      <button onClick={() => { setResult(null); setRows([blank]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
+      <button onClick={() => { setResult(null); setRows([blank]); setPhotos([]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
     </main>);
 
   return (
@@ -146,6 +155,9 @@ export default function Purchase() {
           <textarea className="mt-1 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'1.33\t11.05\t9.53\t1.46\n1.20\t10.90\t9.40\t1.40'} />
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>
       </section>}
+      {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <PhotoInput label={`Photo of the purchased ${kind === 'block' ? 'blocks' : 'seeds'}`} kind="purchase" value={photos} onChange={setPhotos} required />
+        <p className="mt-1 text-xs text-slate-500">Shown on every piece of this purchase. Needs internet to save.</p></section>}
 
       {kind === 'moly' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
         <input className={input} placeholder="Search moly type" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />

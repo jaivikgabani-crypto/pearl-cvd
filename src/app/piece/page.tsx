@@ -48,8 +48,14 @@ function PieceInner() {
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const { data: d, error } = await supabase().rpc('piece_history', { p_query: q });
+    const { data: d0, error } = await supabase().rpc('piece_history', { p_query: q }); let d = d0;
     if (error) { setMsg(error.message); setData(null); return; }
+    // photo of the purchase this piece (or the piece its line started from) came in (owner 08-12-2026)
+    if (d?.piece?.id && (d?.type === 'seed' || d?.type === 'block')) {
+      const { data: pp } = await supabase().rpc('piece_purchase_photos', { p_type: d.type, p_id: d.piece.id });
+      const have = new Set((d.photos ?? []).map((x: any) => x.path));
+      d = { ...d, photos: [...((pp as any[]) ?? []).filter((x) => !have.has(x.path)), ...(d.photos ?? [])] };
+    }
     setData(d);
     if (d?.piece?.id && d?.type !== 'chocolate') void supabase().rpc('piece_growth', { p_id: d.piece.id }).then(({ data: g }) => setGrowth((g ?? []) as any[]));
     if (d?.type === 'seed' || d?.type === 'block') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
