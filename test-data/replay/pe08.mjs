@@ -38,13 +38,18 @@ E.check('PE08', 'purchase: 41 blocks, 126.17 ct, every ct / L / W / H as on the 
 
 // 2. laser: slice every block into 2 (block keeps its number = sheet "block" row, new slice = sheet "Seed" row)
 const blockOf = (j) => bought[j - 1];
-if (!E.sql(`select 1 from seeds where origin = 'slice' and from_block_id = '${bought[0].id}'`).length) {
+const sliced = (j) => E.sql(`select 1 from seeds where origin = 'slice' and from_block_id = '${blockOf(j).id}'`).length > 0;
+const issued = E.sql(`select 1 from laser_job_inputs where piece_id = '${bought[0].id}'`).length > 0;
+if (!issued) {
   await E.tick(P, E.at('06-12-26', '12:00 PM')); await E.as(P, 'Gopal');
   await E.laserIssue(P, { pieces: bought.map((b) => b.block_no), processes: ['Slice'], to: 'Raj', remarks: 'Double slicing 1/2', where: 'PE08 slice' });
   await E.settle(P, 'PE08 laser issue');
+}
+const todo = D.pairs.filter((x) => !sliced(x.buy));   // resumable: only the blocks not cut yet
+if (todo.length) {
   await E.tick(P, E.at('06-12-26', '06:00 PM')); await E.as(P, 'Gopal');
-  const parts = D.pairs.map((x) => { const k = pc[x.block], s = pc[x.seed]; return [{ ct: k.ct, l: k.l, w: k.w, h: k.h }, { ct: s.ct, l: s.l, w: s.w, h: s.h }]; });
-  await E.laserSlice(P, { to: 'Raj', parts, pick: D.pairs.map((x) => blockOf(x.buy).block_no), where: 'PE08 slice' });
+  const parts = todo.map((x) => { const k = pc[x.block], s = pc[x.seed]; return [{ ct: k.ct, l: k.l, w: k.w, h: k.h }, { ct: s.ct, l: s.l, w: s.w, h: s.h }]; });
+  await E.laserSlice(P, { to: 'Raj', parts, pick: todo.map((x) => blockOf(x.buy).block_no), where: 'PE08 slice' });
   await E.settle(P, 'PE08 slice');
 }
 const after = D.pairs.map((x) => {

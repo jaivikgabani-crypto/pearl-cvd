@@ -34,7 +34,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
         <button onClick={() => (sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
-        <div><h1 className="text-2xl font-bold tracking-tight">Receive {job.job_no ?? '(new job)'} · {OP[job.operation]}</h1>
+        <div><h1 className="text-2xl font-bold tracking-tight">Receive {job.job_no ?? '(new job)'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]}</h1>
           <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
       </div>
       {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
@@ -287,14 +287,14 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
   const next = (i: number) => {
     setErr(null); const r = rows[i];
     if (!isDone(r)) return setErr(`${title(r)}: enter Cts, or mark it broken.`);
-    if (outW > inW) return setErr(`Blocks so far weigh ${outW.toFixed(3)} ct, more than the chocolate (${inW} ct).`);
+    if (outW - inW > 0.00005) return setErr(`Blocks so far weigh ${outW.toFixed(3)} ct, more than the chocolate (${inW} ct).`);
     setStep(i < rows.length - 1 ? i + 1 : 'review');
   };
   const save = () => {
     setErr(null);
     const missing = rows.find((r) => !isDone(r));
     if (missing) { setStep(rows.indexOf(missing)); return setErr(`${title(missing)}: enter Cts, or mark it broken.`); }
-    if (outW > inW) return setErr(`Blocks weigh more than the chocolate (${outW.toFixed(3)} > ${inW} ct).`);
+    if (outW - inW > 0.00005) return setErr(`Blocks weigh more than the chocolate (${outW.toFixed(3)} > ${inW} ct).`);
     setSigning(true);
   };
   const head = <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no} · {inW} ct · {inp.cells.length} cells</div>;
@@ -409,7 +409,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
   const next = (i: number) => {
     setErr(null);
     if (!pieces[i].weight || Number(pieces[i].weight) <= 0) return setErr(`Enter the Cts of ${name(i)}.`);
-    if (outW > inW) return setErr(`Pieces so far weigh ${outW.toFixed(3)} ct, more than the block (${inW} ct).`);
+    if (outW - inW > 0.00005) return setErr(`Pieces so far weigh ${outW.toFixed(3)} ct, more than the block (${inW} ct).`);
     setStep(i < pieces.length - 1 ? i + 1 : 'review');
   };
 
@@ -481,7 +481,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       </ul>
       <div className="rounded-2xl bg-slate-900 p-3 text-white">{pieces.length} pcs · out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={() => { if (outW > inW) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
+      <button onClick={() => { if (outW - inW > 0.00005) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });

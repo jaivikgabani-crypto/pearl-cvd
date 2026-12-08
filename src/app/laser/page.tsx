@@ -70,7 +70,7 @@ function LaserInner() {
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
           return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-            title={`${j.job_no ?? 'New job (no. on sync)'} · ${OP[j.operation]}`}
+            title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]}`}
             sub={`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
