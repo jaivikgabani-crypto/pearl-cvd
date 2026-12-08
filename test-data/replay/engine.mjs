@@ -312,7 +312,7 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   // (no extra wait: the app now shows the height entry only once the batch's pieces are loaded, bug 14)
   const seen = {};   // piece label → the sheet height meant for it (to re-type any entry the app did not take)
   for (const v of heights) {
-    if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
+    if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click({ timeout: 15000 }).catch(async (e) => { await shot(page, `${where}-hold-missing`.replace(/\W+/g, '_'), true); throw e; }); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
     else {
       const box = page.getByLabel(/^Height after laser piece \d+$/); await box.waitFor({ timeout: 10000 }); const label = await box.getAttribute('aria-label');
       if (!(label in seen)) seen[label] = v;
