@@ -1,59 +1,59 @@
 {
- "purchase": "PUR/051226/1002",
+ "purchase": "PUR/051226/1004",
  "rows": [
   {
    "sr": 1,
    "ok": true,
-   "block": "B20030 11.1ct h2.72 available",
-   "seed": "S20032 2.1ct 16.4×12.33×0.56 available"
+   "block": "B20071 11.1ct h2.72 available",
+   "seed": "S20122 2.1ct 16.4×12.33×0.56 available"
   },
   {
    "sr": 2,
    "ok": true,
-   "block": "B20031 9.4415ct h1.98 available",
-   "seed": "S20033 3.35ct 16.47×15.81×0.59 available"
+   "block": "B20072 9.4415ct h1.98 available",
+   "seed": "S20123 3.35ct 16.47×15.81×0.59 available"
   },
   {
    "sr": 3,
    "ok": true,
-   "block": "B20032 11.23ct h2 available",
-   "seed": "S20034 2.88ct 16.32×14.72×0.56 available"
+   "block": "B20073 11.23ct h2 available",
+   "seed": "S20124 2.88ct 16.32×14.72×0.56 available"
   },
   {
    "sr": 4,
    "ok": true,
-   "block": "B20033 11.42ct h2.08 available",
-   "seed": "S20035 3.475ct 16.85×16.73×0.5 available"
+   "block": "B20074 11.42ct h2.08 available",
+   "seed": "S20125 3.475ct 16.85×16.73×0.5 available"
   },
   {
    "sr": 5,
    "ok": true,
-   "block": "B20034 8.25ct h1.81 available",
-   "seed": "S20036 2.485ct 16.43×14.64×0.47 available"
+   "block": "B20075 8.25ct h1.81 available",
+   "seed": "S20126 2.485ct 16.43×14.64×0.47 available"
   },
   {
    "sr": 6,
    "ok": true,
-   "block": "B20035 9.16ct h1.98 available",
-   "seed": "S20037 3.12ct 16.52×16.33×0.54 available"
+   "block": "B20076 9.16ct h1.98 available",
+   "seed": "S20127 3.12ct 16.52×16.33×0.54 available"
   },
   {
    "sr": 7,
    "ok": true,
-   "block": "B20036 7.09ct h1.94 available",
-   "seed": "S20038 3.305ct 17.05×16.59×0.56 available"
+   "block": "B20077 7.09ct h1.94 available",
+   "seed": "S20128 3.305ct 17.05×16.59×0.56 available"
   },
   {
    "sr": 8,
    "ok": true,
-   "block": "B20037 8.29ct h2.16 available",
-   "seed": "S20039 3.745ct 16.84×16.72×0.56 available"
+   "block": "B20078 8.29ct h2.16 available",
+   "seed": "S20129 3.745ct 16.84×16.72×0.56 available"
   },
   {
    "sr": 9,
    "ok": true,
-   "block": "B20038 8.23ct h2.07 available",
-   "seed": "S20040 3.155ct 16.6×16.43×0.56 available"
+   "block": "B20079 8.23ct h2.07 available",
+   "seed": "S20131 3.155ct 16.6×16.43×0.56 available"
   }
  ]
 }

@@ -284,9 +284,10 @@ export async function laserIssue(P, { pieces, processes, to, remarks, where, bat
   await page.getByRole('button', { name: new RegExp(`^Issue ${pieces.length} pcs`) }).click();
   await signAs(page, P.who); await card(page, /Issued to laser/);
 }
-async function openJob(P, to) {
+async function openJob(P, to, piece) {   // piece: a piece number in the job (picks it when several jobs are open with the same person)
   const { page } = P; await go(P, '/laser');
-  const row = page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
+  const row = piece ? page.getByRole('button').filter({ has: page.getByText(new RegExp(`^${esc(to)} · \\d+ pcs? · (.*, )?${esc(piece)}(,|$)`)) }).first()
+    : page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
   await row.waitFor({ timeout: 30000 }); await row.click();
 }
 export async function returnedBy(page, to, me) {
@@ -353,7 +354,7 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
 }
 /** Slice every block of the job into 2 parts: the block keeps its number (continuing piece), the slice becomes a NEW seed */
 export async function laserSlice(P, { to, parts, where, pick }) {
-  const { page } = P; await openJob(P, to);
+  const { page } = P; await openJob(P, to, pick?.[0]);
   const cut = page.getByRole('region', { name: 'Blocks to cut' });
   for (let k = 0; k < parts.length; k++) {
     await cut.waitFor({ timeout: 20000 });
@@ -370,7 +371,7 @@ export async function laserSlice(P, { to, parts, where, pick }) {
     await page.getByRole('button', { name: 'Save · sign with PIN' }).click();
     await returnedBy(page, to, P.who);
     await card(page, /new seed number|Saved|Received/);
-    if (k < parts.length - 1) await openJob(P, to);   // the job closes after its last block
+    if (k < parts.length - 1) await openJob(P, to, pick?.[k + 1]);   // the job closes after its last block
   }
 }
 

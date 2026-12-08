@@ -99,7 +99,18 @@ export async function phase2(P) {
     ['C6', async () => { r.C6 = await E.runCycle(P, 'PE17', C6, { lot: 'MAY-01-26' }); }],
   ];
   const from = process.env.FROM, k = from ? steps.findIndex(([n]) => n === from) : 0;
-  for (const [n, f] of steps.slice(k < 0 ? steps.length : k)) { console.log('  step', n); await f(); }
+  for (const [n, f] of steps.slice(k < 0 ? steps.length : k)) {
+    console.log('  step', n);
+    if (n !== 'C1-C2') { await f(); continue; }
+    // The sheet's C2 start heights (avg 1.68) are above the C1 finals (avg 1.58). Owner 08-12-2026: keep refusing
+    // ("laser never adds height"); the sheet stays as it is, so the app must refuse here and PE17 cannot go on.
+    let err = null; try { await f(); } catch (e) { err = e; }
+    const msg = await P.page.getByRole('alert').first().innerText().catch(() => '');
+    await E.shot(P.page, 'PE17_C1_C2_height_refused', true);
+    E.check('A5', 'PE17 C1→C2: laser receive refuses the sheet\'s C2 heights that are above the C1 final heights (owner: keep refusing)', !!err && /height/i.test(msg), msg || String(err?.message).slice(0, 120));
+    console.log('  PE17 stops at C1-C2 (sheet heights refused); C2-C6 not replayed');
+    break;
+  }
   for (const [n, v] of Object.entries(r)) console.log('PE17', n, v.summary, '|', v.live);
   return r;
 }
