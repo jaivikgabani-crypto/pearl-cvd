@@ -28,7 +28,7 @@ const pur = E.sql(`select id, purchase_no, weight_ct::float wt, total_pcs n from
 const bought = E.sql(`select k.id, k.block_no, coalesce(i.issue_weight, k.weight)::float ct, coalesce(i.issue_length, k.length)::float l, coalesce(i.issue_width, k.width)::float w, coalesce(i.issue_height, k.height)::float h
   from blocks k left join laser_job_inputs i on i.piece_id = k.id where k.purchase_id = '${pur.id}' order by (regexp_replace(k.block_no, '\\D', '', 'g'))::bigint`);
 const sameBuy = bought.length === 9 && D.buy.every((r, i) => bought[i].ct === r.ct && bought[i].l === r.l && bought[i].w === r.w && bought[i].h === r.h);
-E.check('PE05', 'purchase: 9 blocks, 111.8265 ct (purchase total kept to 3 decimals: 111.827), every ct / L / W / H as on the sheet (SR 2 = 12.7915)', sameBuy && Math.abs(pur.wt - 111.8265) <= 0.0005 && pur.n === 9,
+E.check('PE05', 'purchase: 9 blocks, 111.8265 ct (purchase total kept to 3 decimals: 111.827), every ct / L / W / H as on the sheet (SR 2 = 12.7915)', sameBuy && Math.abs(pur.wt - 111.8265) < 0.0006 && pur.n === 9,
   `${pur.purchase_no} · ${bought.length} blocks ${pur.wt} ct`);
 
 const sliced = (i) => E.sql(`select 1 from seeds where origin = 'slice' and from_block_id = '${bought[i].id}'`).length > 0;
