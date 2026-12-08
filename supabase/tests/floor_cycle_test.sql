@@ -128,7 +128,7 @@ begin
   -- T13b genealogy ledger: seed 'loaded' into this batch; chocolate 'grown' from this cycle
   if exists (select 1 from piece_events where piece_id = s1.id and event_type = 'loaded' and batch_id = bat and person_id = op)
      and exists (select 1 from piece_events e join chocolates ch on ch.id = e.piece_id where ch.batch_id = bat and e.event_type = 'grown' and e.cycle_id = cyc)
-  then passed := passed + 1; else failed := failed || 'T13b ledger events missing'; end if;
+  then passed := passed + 1; else failed := failed || 'T13b ledger events missing'::text; end if;
 
   -- T14 next cycle (chocolate input) needs a new cleaning checklist first
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
