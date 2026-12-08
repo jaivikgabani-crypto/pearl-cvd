@@ -19,6 +19,20 @@ const batchNo = () => E.sql(`select batch_no from batches where id = '${batchId(
 const choc = () => E.sql(`select h.chocolate_no from cycles y join chocolates h on h.id = y.output_chocolate_id where y.batch_id = '${batchId()}' order by y.cycle_no desc limit 1`)[0].chocolate_no;
 const cyclesDone = () => Number(E.sql(`select count(*) n from cycles where batch_id = '${batchId()}' and status = 'completed'`)[0].n);
 
+// owner 09-12-2026 "not able to issue to laser": separated pieces in the lab can go to the laser again (batch page + Laser issue list)
+async function laserAgainCheck(when) {
+  await E.go(P, `/batch?id=${batchId()}`); await page.waitForTimeout(2500);
+  const again = page.getByRole('link', { name: /^Send pieces to laser/ }); const ok1 = await again.first().isVisible().catch(() => false);
+  E.check('DOC74', `${when}: batch page offers "Send pieces to laser again"`, ok1, ok1 ? await again.first().innerText() : 'no link');
+  await E.go(P, '/laser?new=1'); const sec = page.getByRole('region', { name: 'Pieces of a batch' });
+  const ok2 = await sec.waitFor({ timeout: 8000 }).then(() => true, () => false);
+  E.check('DOC74', `${when}: Laser → Issue lists the batch's pieces ("Pieces of a batch")`, ok2 && (await sec.innerText()).includes(batchNo()), ok2 ? (await sec.innerText()).replace(/\n/g, ' · ') : 'no section');
+  await E.shot(page, 'DOC74_laser_again_issue', true);
+  if (ok2) { await sec.getByRole('link').filter({ hasText: batchNo() }).first().click(); await page.waitForTimeout(2000);
+    const t = (await page.locator('main').innerText()).match(/(\d+) pcs · [\d.]+ ct/); E.check('DOC74', `${when}: "Pick all" puts the 9 pieces in the laser issue`, t?.[1] === '9', t?.[0] ?? 'none');
+    await E.shot(page, 'DOC74_laser_again_picked', true); }
+  await E.go(P, '/');
+}
 const steps = {
   async purchase() {
     if (pur()) return;
@@ -49,6 +63,7 @@ const steps = {
     await E.tick(P, t2); await E.as(P, 'Gopal');
     await E.laserReceiveSeparate(P, { to: 'Lalit', heights: D.between.laser, total: D.between.total, where: 'DOC74 C6-C7' });
     await E.settle(P, 'DOC74 C6-C7 laser');
+    await laserAgainCheck('after the C6 laser separation');
     await E.polish(P, { batchId: batchId(), to: 'Pinal', heights: D.between.polish, where: 'DOC74 C6-C7', sendAt: new Date(t2.getTime() + 3600e3), backAt: new Date(E.at(...C7.start).getTime() - day) });
   },
   async C7() { await E.runCycle(P, 'PE05', C7, { lot: D.lot, where: 'DOC74 C7', batchNo: batchNo() }); E.check('DOC74', `C7 on PE05 is cycle 2 of ${batchNo()}`, cyclesDone() === 2, `${cyclesDone()} done`); },

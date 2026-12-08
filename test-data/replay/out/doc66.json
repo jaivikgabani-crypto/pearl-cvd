@@ -2,14 +2,62 @@
  "results": [
   {
    "id": "DOC66",
+   "name": "purchase: 37 MSV seeds 10/10, every ct / L / W / H as on the sheet",
+   "ok": true,
+   "extra": "37 seeds"
+  },
+  {
+   "id": "DOC66",
+   "name": "C1 batch on PE05: 37 pcs, weight = purchase total",
+   "ok": true,
+   "extra": "{\"n\":37,\"tw\":49.2}"
+  },
+  {
+   "id": "PIN",
+   "name": "DOC66 C1-C2: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "DOC66",
+   "name": "C1→C2: 5 pcs held at the laser receive (sheet \"5 PC Hold\"), 32 go on",
+   "ok": true,
+   "extra": "held 5"
+  },
+  {
+   "id": "DOC66",
    "name": "the 5 held pieces are back in stock (available for another batch)",
    "ok": false,
    "extra": "available 0"
+  },
+  {
+   "id": "DOC66",
+   "name": "C2 on PE19 is cycle 2 of P1002",
+   "ok": true,
+   "extra": "2 done"
+  },
+  {
+   "id": "PIN",
+   "name": "DOC66 C2-C3: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
+   "ok": false,
+   "extra": "NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION"
+  },
+  {
+   "id": "DOC66",
+   "name": "C3 on PE19 is cycle 3 of P1002",
+   "ok": true,
+   "extra": "3 done"
+  },
+  {
+   "id": "PIN",
+   "name": "DOC66 C3-C4: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
+   "ok": false,
+   "extra": "NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION, NO_VALID_PERSON_SESSION"
   }
  ],
  "stats": {
   "unknownSigners": {
-   "(blank)": 9
+   "(blank)": 37
   },
   "blanks": [],
   "syncErrors": [
@@ -19,27 +67,27 @@
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:02.918+00:00"
+      "device_time": "2026-07-03T17:13:09.969+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:06.114+00:00"
+      "device_time": "2026-07-03T17:13:13.128+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:08.827+00:00"
+      "device_time": "2026-07-03T17:13:16.325+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:12+00:00"
+      "device_time": "2026-07-03T17:13:19.477+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:14.718+00:00"
+      "device_time": "2026-07-03T17:13:22.159+00:00"
      }
     ]
    },
@@ -49,27 +97,27 @@
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:02.918+00:00"
+      "device_time": "2026-07-03T17:13:09.969+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:06.114+00:00"
+      "device_time": "2026-07-03T17:13:13.128+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:08.827+00:00"
+      "device_time": "2026-07-03T17:13:16.325+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:12+00:00"
+      "device_time": "2026-07-03T17:13:19.477+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:14.718+00:00"
+      "device_time": "2026-07-03T17:13:22.159+00:00"
      }
     ]
    },
@@ -79,27 +127,27 @@
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:02.918+00:00"
+      "device_time": "2026-07-03T17:13:09.969+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:06.114+00:00"
+      "device_time": "2026-07-03T17:13:13.128+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:08.827+00:00"
+      "device_time": "2026-07-03T17:13:16.325+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:12+00:00"
+      "device_time": "2026-07-03T17:13:19.477+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:14.718+00:00"
+      "device_time": "2026-07-03T17:13:22.159+00:00"
      }
     ]
    },
@@ -109,33 +157,192 @@
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:02.918+00:00"
+      "device_time": "2026-07-03T17:13:09.969+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:06.114+00:00"
+      "device_time": "2026-07-03T17:13:13.128+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:08.827+00:00"
+      "device_time": "2026-07-03T17:13:16.325+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:12+00:00"
+      "device_time": "2026-07-03T17:13:19.477+00:00"
      },
      {
       "kind": "hold.release",
       "error": "NO_VALID_PERSON_SESSION",
-      "device_time": "2026-06-27T04:30:14.718+00:00"
+      "device_time": "2026-07-03T17:13:22.159+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C2-C3 polish receive",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:09.969+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:13.128+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:16.325+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:19.477+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:22.159+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C3",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:09.969+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:13.128+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:16.325+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:19.477+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:22.159+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C3-C4 laser",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:09.969+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:13.128+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:16.325+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:19.477+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:22.159+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C3-C4 polish issue",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:09.969+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:13.128+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:16.325+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:19.477+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:22.159+00:00"
+     }
+    ]
+   },
+   {
+    "where": "DOC66 C3-C4 polish receive",
+    "bad": [
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:09.969+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:13.128+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:16.325+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:19.477+00:00"
+     },
+     {
+      "kind": "hold.release",
+      "error": "NO_VALID_PERSON_SESSION",
+      "device_time": "2026-07-03T17:13:22.159+00:00"
      }
     ]
    }
   ],
-  "readings": 6,
+  "readings": 24,
   "notes": [
+   "unknown signer (blank) at DOC66 C1 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC66 C1 checklist step 8 → Gopal",
+   "DOC66 C1: cycle 1 uses the batch plotting photo",
    "unknown signer (blank) at DOC66 C2 checklist step 1 → Gopal",
    "unknown signer (blank) at DOC66 C2 checklist step 2 → Gopal",
    "unknown signer (blank) at DOC66 C2 checklist step 3 → Gopal",
@@ -144,7 +351,22 @@
    "unknown signer (blank) at DOC66 C2 checklist step 6 → Gopal",
    "unknown signer (blank) at DOC66 C2 checklist step 7 → Gopal",
    "unknown signer (blank) at DOC66 C2 checklist step 8 → Gopal",
-   "PIN box missing for Gopal: sh cannot add height: measure again. Photos (optional) 📷 Add Enter the height after polish for piece 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, or hold it. Receive 32 pcs from polish · PIN Cancel this job (sent by mistake)…"
+   "unknown signer (blank) at DOC66 C3 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC66 C3 checklist step 8 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC66 C4 checklist step 8 → Gopal"
   ]
  }
 }

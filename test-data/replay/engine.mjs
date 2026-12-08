@@ -203,7 +203,7 @@ export async function endCycle(P, code, { when, reason, finals, weight, remark, 
     await box.fill(val(finals[i], `${where} final cell ${i + 1}`)); await box.press('Enter'); await page.waitForTimeout(80);
   }
   await page.getByRole('textbox', { name: /^Weight/ }).fill(String(weight));
-  if (final) await page.getByLabel(/^Final cycle/).check();
+  if (final) await page.getByLabel(/^Final (cycle|chocolate)/).check();
   if (leak) { await page.getByText(/More details \(post leak rate\)/).click().catch(() => {}); await page.getByRole('textbox', { name: /^Post leak rate/ }).fill(String(leak)).catch(() => {}); }
   if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark).catch(() => {});
   await page.locator('input[type=file]').last().setInputFiles(PHOTO);
