@@ -29,6 +29,9 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
 export default function AppShell({ children }: { children: ReactNode }) {
   const { ready, signedIn, boot, person, bootError, can, signOutPerson } = useSession();
   const path = usePathname(); const router = useRouter();
+  // the tapped place lights up at once, before its screen has loaded (owner 09-12-2026: "Batches does not respond"); cleared when the page changes
+  const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
+  useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
   // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
@@ -93,7 +96,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(can('stock.view') ? [{ href: '/stock', label: 'Stock', icon: I.stock, on: ['/stock', '/purchase', '/piece', '/labels'].some((p) => path.startsWith(p)) }] : []),
     ...(can('admin.manage') ? [{ href: '/admin', label: 'Admin', icon: I.admin, on: path.startsWith('/admin') }] : []),
   ];
-  const places = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n);
+  const going = tapped && tapped.from === path ? tapped.href : null;
+  const places = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n)
+    .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
   const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' };
   return (
@@ -121,7 +126,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               {/* the bubble slides to the open place (liquid motion) */}
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
-                <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
+                <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
                   className={`relative z-10 flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] transition-transform duration-300 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="whitespace-nowrap">{n.label}</span></Link>))}
             </div>
