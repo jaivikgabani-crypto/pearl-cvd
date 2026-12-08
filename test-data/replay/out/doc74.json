@@ -1,28 +1,12 @@
 {
- "results": [
-  {
-   "id": "DOC74",
-   "name": "purchase: 9 blocks 154.25 ct",
-   "ok": true,
-   "extra": "{\"wt\":154.25,\"n\":9}"
-  }
- ],
+ "results": [],
  "stats": {
   "unknownSigners": {
-   "(blank)": 10
+   "(blank)": 1
   },
   "blanks": [],
   "syncErrors": [],
   "readings": 0,
-  "notes": [
-   "unknown signer (blank) at DOC74 C6 checklist step 1 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 2 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 3 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 4 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 5 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 6 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 7 → Gopal",
-   "unknown signer (blank) at DOC74 C6 checklist step 8 → Gopal"
-  ]
+  "notes": []
  }
 }
