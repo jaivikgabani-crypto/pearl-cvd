@@ -106,12 +106,12 @@ export const LAYOUT = {   // rows 2-4 (row 1 of the 4×4 grid loses its corner c
 };
 
 /** Make a batch on the machine: pieces in cell order (piece numbers), recipe, seed make, treatment, moly text */
-export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, treatment, moly, notes, where }) {
+export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, treatment, moly, notes, where, seedSize = '17', spots: given, photo = PHOTO }) {
   const { page } = P; await go(P, `/machine?code=${code}`);   // fresh piece list
   await action(page, /^Make a new batch here/).click({ timeout: 20000 });
   await page.getByRole('combobox', { name: 'Recipe' }).selectOption({ label: recipe }).catch(async () => { stats.notes.push(`${where}: recipe ${recipe} not in the list`); });
-  await page.getByRole('textbox', { name: /^Seed size/ }).fill('17'); await page.getByRole('textbox', { name: /^Holder size/ }).fill('80');
-  const spots = LAYOUT[layout];
+  await page.getByRole('textbox', { name: /^Seed size/ }).fill(String(seedSize)); await page.getByRole('textbox', { name: /^Holder size/ }).fill('80');
+  const spots = given ?? LAYOUT[layout];
   for (let i = 0; i < pieces.length; i++) {
     const [r, c] = spots[i];
     await page.getByRole('gridcell', { name: `Empty r${r} c${c}` }).click();
@@ -124,11 +124,14 @@ export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, tre
   if (moly) await page.getByRole('textbox', { name: /^Moly stacking/ }).fill(moly).catch(() => stats.notes.push(`${where}: no moly text box`));
   if (notes) await page.getByRole('textbox', { name: /^Notes/ }).fill(notes).catch(() => {});
   if (!moly) stats.notes.push(`${where}: no moly stacking on the sheet`);
-  await page.locator('input[type=file]').first().setInputFiles(PHOTO);   // plotting photo, needed when making a batch (owner 07-12-2026)
+  await page.locator('input[type=file]').first().setInputFiles(photo);   // plotting photo, needed when making a batch (owner 07-12-2026)
   await page.getByAltText('Plotting photo').waitFor();
   await shot(page, `${where}-load`.replace(/\W+/g, '_'));
   await page.getByRole('button', { name: new RegExp(`Save batch \\(${pieces.length} pcs\\)`) }).click();
   await signAs(page, P.who);
+  await page.waitForTimeout(800); await shot(page, `${where}-load-saved`.replace(/\W+/g, '_'));
+  const err = await page.getByRole('alert').first().innerText({ timeout: 1000 }).catch(() => '');
+  if (err) throw new Error(`${where}: make batch refused: ${err}`);
   await page.getByText(/number on sync|Start cycle 1/).first().waitFor({ timeout: 20000 });
 }
 
@@ -221,6 +224,7 @@ export const REASON = { CLC: 'Check Lot Condition', IOP: 'Inclusion On Pcs', DOP
   ARC: 'Auto Recipe Closed', VENT: 'Auto Shut - Ventilation Error', ASD: 'Auto Shut Down', PC: 'Pcs Crack', SHSC: 'UNEVEN HIT' };
 
 export { check, sql, shot, pin, ist };
+export { APP, exec, results } from './lib.mjs';
 
 /** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
 export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {

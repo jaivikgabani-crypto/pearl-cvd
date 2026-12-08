@@ -1,0 +1,275 @@
+{
+ "results": [
+  {
+   "id": "MIX25",
+   "name": "purchase: 50 seeds, every ct / L / W / H as on the sheet",
+   "ok": true,
+   "extra": "50 seeds · 051226/10/10/0.01-1.20/SC01/PS1002_1 1.38ct 9.63×9.21×0.88 | 051226/10/10/0.01-1.20/SC01/PS1002_2 1.15ct 8.87×8.14×0.93"
+  },
+  {
+   "id": "MIX25",
+   "name": "purchase total 59.13 ct, 50 pcs, supplier EDP",
+   "ok": true,
+   "extra": "{\"wt\":59.13,\"n\":50,\"sup\":\"EDP\"}"
+  },
+  {
+   "id": "MIX25",
+   "name": "batch P1005: 36 seeds, 43.59 ct, made by Gopal, plotting photo kept",
+   "ok": true,
+   "extra": "{\"id\":\"929af87c-ee51-4c1f-9900-45e9ca300d2e\",\"batch_no\":\"P1005\",\"n\":36,\"tw\":43.59,\"by_\":\"Gopal\",\"ph\":1}"
+  },
+  {
+   "id": "MIX25",
+   "name": "cells numbered row by row, Sr.No 1-36 in cell 1-36",
+   "ok": true,
+   "extra": "1:r2c2 2:r2c3 3:r2c4 4:r2c5 5:r2c6 6:r3c2 7:r3c3 8:r3c4"
+  },
+  {
+   "id": "MIX25",
+   "name": "14 \"Hold\" seeds stay in stock (available)",
+   "ok": true,
+   "extra": "14: 051226/10/10/0.01-1.20/SC01/PS1002_37, 051226/10/10/0.01-1.20/SC01/PS1002_38, 051226/10/10/0.01-1.20/SC01/PS1002_39…"
+  },
+  {
+   "id": "MIX25",
+   "name": "cycle 1 running on PE23 with the plate photo as its plotting photo",
+   "ok": true,
+   "extra": "{\"status\":\"running\",\"ph\":1,\"same\":1}"
+  }
+ ],
+ "stats": {
+  "unknownSigners": {},
+  "blanks": [],
+  "syncErrors": [],
+  "readings": 0,
+  "notes": [
+   "MIX25 CY-1: cycle 1 uses the batch plotting photo"
+  ]
+ },
+ "batch": {
+  "id": "929af87c-ee51-4c1f-9900-45e9ca300d2e",
+  "batch_no": "P1005",
+  "n": 36,
+  "tw": 43.59,
+  "by_": "Gopal",
+  "ph": 1
+ },
+ "cells": [
+  {
+   "cell_no": 1,
+   "row": 2,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_1"
+  },
+  {
+   "cell_no": 2,
+   "row": 2,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_2"
+  },
+  {
+   "cell_no": 3,
+   "row": 2,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_3"
+  },
+  {
+   "cell_no": 4,
+   "row": 2,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_4"
+  },
+  {
+   "cell_no": 5,
+   "row": 2,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_5"
+  },
+  {
+   "cell_no": 6,
+   "row": 3,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_6"
+  },
+  {
+   "cell_no": 7,
+   "row": 3,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_7"
+  },
+  {
+   "cell_no": 8,
+   "row": 3,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_8"
+  },
+  {
+   "cell_no": 9,
+   "row": 3,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_9"
+  },
+  {
+   "cell_no": 10,
+   "row": 3,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_10"
+  },
+  {
+   "cell_no": 11,
+   "row": 3,
+   "col": 7,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_11"
+  },
+  {
+   "cell_no": 12,
+   "row": 4,
+   "col": 1,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_12"
+  },
+  {
+   "cell_no": 13,
+   "row": 4,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_13"
+  },
+  {
+   "cell_no": 14,
+   "row": 4,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_14"
+  },
+  {
+   "cell_no": 15,
+   "row": 4,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_15"
+  },
+  {
+   "cell_no": 16,
+   "row": 4,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_16"
+  },
+  {
+   "cell_no": 17,
+   "row": 4,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_17"
+  },
+  {
+   "cell_no": 18,
+   "row": 4,
+   "col": 7,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_18"
+  },
+  {
+   "cell_no": 19,
+   "row": 5,
+   "col": 1,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_19"
+  },
+  {
+   "cell_no": 20,
+   "row": 5,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_20"
+  },
+  {
+   "cell_no": 21,
+   "row": 5,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_21"
+  },
+  {
+   "cell_no": 22,
+   "row": 5,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_22"
+  },
+  {
+   "cell_no": 23,
+   "row": 5,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_23"
+  },
+  {
+   "cell_no": 24,
+   "row": 5,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_24"
+  },
+  {
+   "cell_no": 25,
+   "row": 5,
+   "col": 7,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_25"
+  },
+  {
+   "cell_no": 26,
+   "row": 6,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_26"
+  },
+  {
+   "cell_no": 27,
+   "row": 6,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_27"
+  },
+  {
+   "cell_no": 28,
+   "row": 6,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_28"
+  },
+  {
+   "cell_no": 29,
+   "row": 6,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_29"
+  },
+  {
+   "cell_no": 30,
+   "row": 6,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_30"
+  },
+  {
+   "cell_no": 31,
+   "row": 6,
+   "col": 7,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_31"
+  },
+  {
+   "cell_no": 32,
+   "row": 7,
+   "col": 2,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_32"
+  },
+  {
+   "cell_no": 33,
+   "row": 7,
+   "col": 3,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_33"
+  },
+  {
+   "cell_no": 34,
+   "row": 7,
+   "col": 4,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_34"
+  },
+  {
+   "cell_no": 35,
+   "row": 7,
+   "col": 5,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_35"
+  },
+  {
+   "cell_no": 36,
+   "row": 7,
+   "col": 6,
+   "seed_no": "051226/10/10/0.01-1.20/SC01/PS1002_36"
+  }
+ ]
+}
