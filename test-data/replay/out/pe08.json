@@ -1,0 +1,72 @@
+{
+ "results": [
+  {
+   "id": "PE08",
+   "name": "purchase: 41 blocks, 126.17 ct, every ct / L / W / H as on the sheet, photo kept",
+   "ok": true,
+   "extra": "41 blocks 126.17 ct, photos 1 · B20030 3.18 | B20031 3.17"
+  },
+  {
+   "id": "PE08",
+   "name": "41 blocks sliced: each block keeps its number with the sheet block ct, each slice is a new seed with the sheet seed ct / L / W / H",
+   "ok": true,
+   "extra": "41 pairs"
+  },
+  {
+   "id": "PE08",
+   "name": "batch P1006: 69 pcs, 106.47 ct (= R.Sw on the main sheet), P-1, MSV, moly as written, made by SD",
+   "ok": true,
+   "extra": "{\"id\":\"84f04ca7-216c-4ea5-b8ea-748846d8e7b8\",\"batch_no\":\"P1006\",\"n\":69,\"tw\":106.47,\"moly\":\"4mm Flat-90Ø 4.0/0.5(58)70Ø\",\"seed_make\":\"MSV\",\"recipe\":\"P-1\",\"by_\":\"SD\"}"
+  },
+  {
+   "id": "PE08",
+   "name": "cells 1-69 hold SR 1-69 (41 new seeds, then 28 blocks)",
+   "ok": true,
+   "extra": "69 cells"
+  },
+  {
+   "id": "PE08",
+   "name": "cycle 1 running on PE08 from 07-12-26 07:53, run NOV-01-26, microscope SD, plotting drawing as its photo, 12 readings",
+   "ok": true,
+   "extra": "{\"status\":\"running\",\"cycle_no\":1,\"start_at\":\"2026-12-07T02:23:00+00:00\",\"run_no\":\"NOV-01-26\",\"mic\":\"SD\",\"nread\":12,\"plot\":1}"
+  },
+  {
+   "id": "PE08",
+   "name": "13 blocks not loaded (SR 70-78 ok, 79-82 reject) stay in stock",
+   "ok": true,
+   "extra": "13: available,available,available,available,available,available,available,available,available,available,available,available,available"
+  },
+  {
+   "id": "PE08",
+   "name": "piece page of a sliced seed shows the photo of the purchase",
+   "ok": true,
+   "extra": "1 purchase photo(s)"
+  }
+ ],
+ "stats": {
+  "unknownSigners": {},
+  "blanks": [],
+  "syncErrors": [],
+  "readings": 0,
+  "notes": []
+ },
+ "batch": {
+  "id": "84f04ca7-216c-4ea5-b8ea-748846d8e7b8",
+  "batch_no": "P1006",
+  "n": 69,
+  "tw": 106.47,
+  "moly": "4mm Flat-90Ø 4.0/0.5(58)70Ø",
+  "seed_make": "MSV",
+  "recipe": "P-1",
+  "by_": "SD"
+ },
+ "cycle": {
+  "status": "running",
+  "cycle_no": 1,
+  "start_at": "2026-12-07T02:23:00+00:00",
+  "run_no": "NOV-01-26",
+  "mic": "SD",
+  "nread": 12,
+  "plot": 1
+ }
+}

@@ -109,6 +109,7 @@ E.check('PE08', '13 blocks not loaded (SR 70-78 ok, 79-82 reject) stay in stock'
 // 5. piece page of a new seed shows the purchase photo (walks back to the block it was sliced from)
 await E.onlineSession(P, 'Gopal');
 await page.goto(`${E.APP}/piece?q=${encodeURIComponent(after[0].s[0].seed_no)}`); await page.getByText('Photos').first().waitFor({ timeout: 20000 }).catch(() => {});
+await page.getByAltText('purchase').first().waitFor({ timeout: 20000 }).catch(() => {});
 const purPhoto = await page.getByAltText('purchase').count();
 await E.shot(page, 'PE08_new_seed_page', true);
 E.check('PE08', 'piece page of a sliced seed shows the photo of the purchase', purPhoto > 0, `${purPhoto} purchase photo(s)`);
