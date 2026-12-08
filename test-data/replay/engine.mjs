@@ -227,7 +227,7 @@ export { check, sql, shot, pin, ist };
 export { APP, PHOTO, exec, results } from './lib.mjs';
 
 /** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
-export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {
+export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where, photo = PHOTO }) {
   const { page } = P;
   await onlineSession(P, who);
   await page.goto(`${APP}/purchase`);
@@ -238,6 +238,8 @@ export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where
   await page.getByText(/^Paste from Excel/).click();
   await page.locator('textarea').fill(rows.map((r) => [r.ct, r.l ?? '', r.w ?? '', r.h ?? ''].join('\t')).join('\n'));
   await page.getByRole('button', { name: 'Add pasted rows' }).click();
+  await page.locator('input[type=file]').last().setInputFiles(photo);   // a photo of the pieces is needed (owner 08-12-2026)
+  await page.getByAltText('Photo of the purchased seeds').waitFor();
   await shot(page, `${where}-purchase`.replace(/\W+/g, '_'), true);
   await page.getByRole('button', { name: 'Save purchase' }).click(); await pin(page, who);
   await page.getByRole('heading', { name: /^Saved / }).waitFor({ timeout: 30000 });
