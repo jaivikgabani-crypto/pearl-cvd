@@ -31,7 +31,9 @@ if (!E.sql(`select 1 from purchases where notes = '${NOTE}'`).length) {
   await E.offlineAgain(P);
 }
 const pur = E.sql(`select id, weight_ct::float wt, total_pcs n, (select count(*) from photos where entity_type = 'purchase' and entity_id = purchases.id) ph from purchases where notes = '${NOTE}'`)[0];
-const bought = E.sql(`select id, block_no, weight::float ct, length::float l, width::float w, height::float h from blocks where purchase_id = '${pur.id}' order by (regexp_replace(block_no, '\\D', '', 'g'))::bigint`);
+// bought sizes: as issued to the laser once sliced (the block itself is smaller afterwards)
+const bought = E.sql(`select k.id, k.block_no, coalesce(i.issue_weight, k.weight)::float ct, coalesce(i.issue_length, k.length)::float l, coalesce(i.issue_width, k.width)::float w, coalesce(i.issue_height, k.height)::float h
+  from blocks k left join laser_job_inputs i on i.piece_id = k.id where k.purchase_id = '${pur.id}' order by (regexp_replace(k.block_no, '\\D', '', 'g'))::bigint`);
 const sameBuy = bought.length === 41 && D.buy.every((r, i) => bought[i].ct === r.ct && bought[i].l === r.l && bought[i].w === r.w && bought[i].h === r.h);
 E.check('PE08', 'purchase: 41 blocks, 126.17 ct, every ct / L / W / H as on the sheet, photo kept', sameBuy && Math.abs(pur.wt - 126.17) < 0.005 && pur.n === 41 && Number(pur.ph) === 1,
   `${bought.length} blocks ${pur.wt} ct, photos ${pur.ph} · ${bought.slice(0, 2).map((b) => `${b.block_no} ${b.ct}`).join(' | ')}`);

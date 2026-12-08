@@ -368,7 +368,7 @@ export async function laserSlice(P, { to, parts, where, pick }) {
     await page.getByRole('button', { name: 'Save · sign with PIN' }).click();
     await returnedBy(page, to, P.who);
     await card(page, /new seed number|Saved|Received/);
-    await openJob(P, to);
+    if (k < parts.length - 1) await openJob(P, to);   // the job closes after its last block
   }
 }
 
