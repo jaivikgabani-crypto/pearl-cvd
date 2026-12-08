@@ -81,9 +81,13 @@ export function flowCards(floor: Floor): Card[] {
     } else {
       const st = lastBack(b); const start = { label: `Start cycle ${b.cycles_done + 1} →`, href: `/batch?id=${b.id}` };
       // back from the laser, not polished yet: polish is the usual next step (growth side / both sides); starting the cycle stays possible
-      const toPolish = st?.dept === 'laser';
-      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${pcs(b.cells.length)} · cycle ${b.cycles_done + 1} next`, since: st?.back_at ?? null,
-        action: toPolish ? { label: 'Send to polish →', href: `/polish?batch=${b.id}` } : start, alt: toPolish ? { label: `or start cycle ${b.cycles_done + 1}`, href: start.href } : undefined });
+      // only separate pieces go to polish (server: SEPARATE_FIRST); a chocolate back whole (side DLC, facing) goes to the laser to separate first
+      const toPolish = st?.dept === 'laser' && lc?.output === 'pieces';
+      const toSeparate = st?.dept === 'laser' && !toPolish && choc?.status === 'available' && choc.id
+        ? { label: `Separate ${choc.chocolate_no ?? 'chocolate'} at laser (before polish) →`, href: `/laser?issue=${choc.id}` } : null;
+      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${choc ? `${choc.chocolate_no ?? 'chocolate'} (not separated)` : pcs(b.cells.length)} · cycle ${b.cycles_done + 1} next`, since: st?.back_at ?? null,
+        action: toPolish ? { label: 'Send to polish →', href: `/polish?batch=${b.id}` } : toSeparate ?? start,
+        alt: toPolish || toSeparate ? { label: `or start cycle ${b.cycles_done + 1}`, href: start.href } : undefined });
     }
   }
   return out;

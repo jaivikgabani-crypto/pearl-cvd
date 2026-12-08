@@ -90,11 +90,19 @@ export function waitingForPolish(batches: Batch[]) {
   return batches.filter(canSendToPolish);
 }
 
-// loose pieces after a cycle, or a chocolate the laser separated and sent back; not at laser / polish, not polished yet
+// separate pieces after the cycle (loose, or the laser separated the chocolate); not at laser / polish, not polished yet.
+// Same rule as the server (polish_issue: SEPARATE_FIRST): a chocolate back from the laser WHOLE (side DLC, facing) is not separated
+// (owner 09-12-2026: P00270 was listed here and every issue was refused)
 export function canSendToPolish(b: Batch) {
   const steps = b.route?.steps ?? [];
-  const laserBack = steps.some((s) => s.dept === 'laser' && s.back_at);
-  return b.cycles_done > 0 && (b.last_cycle?.output === 'pieces' || laserBack) && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+  return b.cycles_done > 0 && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && b.route?.at !== 'polish' && b.route?.at !== 'laser'
     && !steps.some((s) => s.dept === 'polish') && b.cells.length > 0;
+}
+
+/** back from the laser but still one chocolate (not separated): it must go to the laser for "Separate" before polish */
+export function needsSeparating(b: Batch) {
+  const steps = b.route?.steps ?? [];
+  return b.cycles_done > 0 && b.last_cycle?.output !== 'pieces' && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
+    && steps.some((s) => s.dept === 'laser' && s.back_at) && !steps.some((s) => s.dept === 'polish') && b.last_cycle?.chocolate?.status === 'available';
 }
 

@@ -14,7 +14,7 @@ interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
 const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
-  && (b.last_cycle?.output === 'pieces' || !!b.route?.steps.some((x) => x.dept === 'laser' && x.back_at)) && b.cells.some((c) => c.piece_type === 'block' && c.piece_id);
+  && b.last_cycle?.output === 'pieces' && b.cells.some((c) => c.piece_type === 'block' && c.piece_id);
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
 const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds

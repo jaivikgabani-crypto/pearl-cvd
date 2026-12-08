@@ -7,7 +7,7 @@ import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
 import { Button, Empty, List, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
-import { usePolish, waitingForPolish } from '@/lib/polish';
+import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 const LATE_HOURS = 24;
@@ -23,12 +23,13 @@ function PolishInner() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!floor || !loaded) return <p className="p-6 text-slate-500">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
+  const sep = (floor.batches ?? []).filter(needsSeparating);
   const open = board?.open ?? []; const recent = board?.recent ?? [];
   const leave = () => { setIssue(false); setJobId(null); if (sp.toString()) router.replace('/polish'); };
 
   // "Send to polish" on a batch page also works for a batch polished before (a second polish)
   const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
-    && (b.last_cycle?.output === 'pieces' || (b.route?.steps ?? []).some((s) => s.dept === 'laser' && s.back_at))) : null;
+    && b.last_cycle?.output === 'pieces') : null;
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
   if (issue && !pre && !fresh) return <p className="p-6 text-slate-500">Loading the batch…</p>;
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
@@ -51,6 +52,15 @@ function PolishInner() {
             <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={`${b.batch_no ?? 'Batch'} · ${b.cells.length} pcs`}
               sub={`After cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
+        </section>)}
+      {sep.length > 0 && (
+        <section aria-label="Separate first">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Separate at the laser first ({sep.length})</h2>
+          <List>{sep.map((b) => (
+            <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
+              title={`${b.batch_no ?? 'Batch'} · ${b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'}`}
+              sub={`After cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
+              right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}
       <section aria-label="At polish">
         <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">At polish ({open.length})</h2>

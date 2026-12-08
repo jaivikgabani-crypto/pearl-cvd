@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Batch, Floor, Machine } from '../src/lib/floor';
 import { flowCards, stageOf, waitText } from '../src/lib/flow';
 import { project } from '../src/lib/floor';
+import { canSendToPolish, needsSeparating } from '../src/lib/polish';
 import type { OutboxItem } from '../src/lib/db';
 
 const batch = (over: Partial<Batch> = {}): Batch => ({ id: 'b1', batch_no: 'P1002', seed_size: 10, holder_size: 80, recipe: 'Main Run', moly_stacking_text: null,
@@ -28,6 +29,14 @@ describe('flow stages', () => {
     const lz = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } });
     const [d] = flowCards(floor([], [lz]));
     expect(d.stage).toBe('lasered'); expect(d.done).toEqual(['Lasered']); expect(d.action).toEqual({ label: 'Send to polish →', href: '/polish?batch=b1' }); expect(d.alt?.label).toBe('or start cycle 2');
+  });
+  it('chocolate back from the laser WHOLE (side DLC, not separated) → not for polish, separate at laser first (P00270, owner 09-12-2026)', () => {
+    const whole = batch({ route: { after_cycle: 4, at: 'lab', steps: [{ ...step('laser', '2026-12-04T03:00:00Z'), what: 'Side DLC', mode: null }], polish_job: null } });
+    expect(canSendToPolish(whole)).toBe(false); expect(needsSeparating(whole)).toBe(true);
+    const [c] = flowCards(floor([], [whole]));
+    expect(c.action).toEqual({ label: 'Separate CH_1002 at laser (before polish) →', href: '/laser?issue=c1' }); expect(c.alt?.label).toBe('or start cycle 2');
+    const sep = batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } });
+    expect(canSendToPolish(sep)).toBe(true); expect(needsSeparating(sep)).toBe(false);
   });
   it('final cycle ended → final; machine running → growing; batch on a machine being cleaned → ready (not listed twice)', () => {
     expect(stageOf(batch({ last_cycle: { ...batch().last_cycle!, is_final: true } }))).toBe('final');
