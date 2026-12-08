@@ -141,9 +141,10 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
   else if (m && card?.action) acts.push(card.action);
   if (wait) {
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
-    if (choc?.status === 'available' && !laserBack && can('laser.issue')) acts.push({ label: `Send ${choc.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
+    if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
+      ? `Send ${choc.chocolate_no ?? 'chocolate'} to laser to separate (needed before polish)` : `Send ${choc.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
     if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Receive pieces from laser', href: '/laser' });
-    if (r?.at !== 'polish' && (pieces || laserBack) && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });
+    if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     if (pieces && r?.at === 'lab' && !laserBack && !lc?.is_final && can('laser.issue')) acts.push({ label: 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
     if (lc?.is_final && can('final.issue')) acts.push({ label: 'Final details · issue', href: '/final' });
