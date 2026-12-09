@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
+import { supabase } from '@/lib/supabase';
 
 /** QR with the piece details — 26 mm, error correction M (~0.7 mm per module): phones and 2D guns read it fast, at any angle. */
 function QR({ value }: { value: string }) {
@@ -12,7 +13,21 @@ function QR({ value }: { value: string }) {
 
 export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<'thermal' | 'a4'>('thermal');
-  useEffect(() => setItems(readLabels()), []);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    // /labels?choc=CH_1,CH_2,… prints those chocolates in one go (owner 09-12-2026: all old-stock labels at once)
+    const want = (new URLSearchParams(location.search).get('choc') ?? '').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean)
+      .map((x) => (/^C\d+$/.test(x) ? `CH_${x.slice(1)}` : x));
+    if (!want.length) { setItems(readLabels()); return; }
+    setMsg('Loading…');
+    void supabase().from('chocolates').select('chocolate_no, barcode, short_code, weight, current_weight, length, width, height').in('chocolate_no', want).then(({ data, error }) => {
+      if (error) { setMsg('Could not load the chocolates. Check the internet and open this page again.'); return; }
+      const by = new Map((data ?? []).map((c) => [c.chocolate_no as string, c]));
+      setItems(want.flatMap((no) => { const c = by.get(no); if (!c) return []; const w = c.weight ?? c.current_weight;
+        return [{ no, barcode: c.barcode, code: c.short_code, weight: w, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; }));
+      const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : '');
+    });
+  }, []);
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4">
       <style>{`@media print {
@@ -31,7 +46,8 @@ export default function Labels() {
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper 50 × 30 mm · margins None · scale 100%</span>
         <button onClick={() => window.print()} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
       </div>
-      {!items.length && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
+      {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
+      {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
         {items.map((it, i) => (
           <div key={i} className="label flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
@@ -43,7 +59,8 @@ export default function Labels() {
               </div>
               <div className="text-[12pt] font-black leading-none">{it.code ?? ''}</div>
               <div className="mt-[1mm] text-[10pt] font-bold">{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
-              {dimsText(it) && <div className="mt-[0.5mm] text-[7pt]">{dimsText(it)} mm</div>}
+              {it.length == null && it.width == null && it.height != null ? <div className="mt-[0.5mm] text-[7pt]">H {Number(it.height).toFixed(2)} mm</div>
+                : dimsText(it) && <div className="mt-[0.5mm] text-[7pt]">{dimsText(it)} mm</div>}
             </div>
           </div>))}
       </div>
