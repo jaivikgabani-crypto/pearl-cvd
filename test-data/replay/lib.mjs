@@ -47,7 +47,7 @@ export async function phone({ label = 'Replay phone', desktop = false, at } = {}
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   if (at) await page.clock.install({ time: at });
   await page.goto(`${APP}/setup`);
-  await page.getByLabel('Device email').fill(email); await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Device user name or mobile number').fill(email); await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await page.getByRole('button', { name: /Gopal/ }).waitFor({ timeout: 30000 });
   const P = { browser, ctx, page, label, deviceUser: u.user.id };
