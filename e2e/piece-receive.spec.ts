@@ -1,0 +1,19 @@
+import { expect, test } from '@playwright/test';
+import { expectAccessible, pickPerson, requireStaging } from './helpers';
+
+requireStaging();
+
+// Opens the receive form for the first job at the laser and checks it; does not submit (staging pieces stay put).
+test('piece receive: laser job → receive form @piece-receive', async ({ page }) => {
+  await pickPerson(page);
+  await page.goto('/laser');
+  await expect(page.getByRole('heading', { level: 1, name: 'Laser' })).toBeVisible();
+  await expectAccessible(page);
+  const atLaser = page.getByRole('heading', { name: /At the laser \((\d+)\)/ });
+  const n = Number((await atLaser.textContent().catch(() => ''))?.match(/\((\d+)\)/)?.[1] ?? 0);
+  test.skip(n === 0, 'no jobs at the laser on staging');
+  await atLaser.locator('xpath=ancestor::section[1]').getByRole('button').first().click();
+  await expect(page.getByRole('heading', { level: 1, name: /^Receive / })).toBeVisible();
+  await expect(page.getByRole('button', { name: /sign with PIN/ }).first()).toBeVisible();
+  await expectAccessible(page);
+});

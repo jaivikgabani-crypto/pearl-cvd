@@ -54,3 +54,4 @@ test-data/replay/.photo.jpg
 /playwright-report/
 /test-results/
 /.lighthouseci/
+e2e/.auth/

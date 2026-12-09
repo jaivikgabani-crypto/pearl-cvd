@@ -14,7 +14,9 @@
     "predev": "node scripts/copy_zxing.mjs",
     "typecheck": "tsc --noEmit -p .",
     "lhci": "node scripts/lhci.mjs",
-    "advisors": "bash scripts/supabase-advisors.sh"
+    "advisors": "bash scripts/supabase-advisors.sh",
+    "test:e2e": "playwright test --trace off",
+    "test:affected": "node scripts/test-affected.mjs"
   },
   "dependencies": {
     "@sentry/nextjs": "^11.25.0",
