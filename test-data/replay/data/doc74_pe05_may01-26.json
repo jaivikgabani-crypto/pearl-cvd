@@ -1,8 +1,8 @@
 {
- "doc": "Document_74.pdf (owner 08-12-2026): PE05/MAY-01-26, 9 pcs 20x20 MSV \u2014 cycles 6 and 7 on the sheet; laser + polish between; after the end the 9 blocks are cut into 9 seeds and 19 sub-blocks (one block gives 3)",
+ "doc": "Document_74.pdf (owner 08-12-2026): PE05/MAY-01-26, 9 pcs 20x20 MSV — cycles 6 and 7 on the sheet; laser + polish between; after the end the 9 blocks are cut into 9 seeds and 19 sub-blocks (one block gives 3)",
  "note": "Sheet: start/close, IW 154.25 / 198.07, FW 233.11, IH/FH, C6 start heights (p2), C7 start heights (p7), C7 final heights (p11), readings (a few, p1/p3-6/p8-10). Made up: blocks L/W and ct split, C6 FW, laser/polish heights, the cut sizes and weights. The lot is new in the app, so sheet cycles 6 and 7 are the app cycles 1 and 2.",
  "lot": "MAY-01-26",
- "moly": "4mm flat 80\u00d8 4.0/0.5(50)64\u00d8",
+ "moly": "4mm flat 80Ø 4.0/0.5(50)64Ø",
  "recipe": "M-1",
  "purchase": {
   "date": "25-07-26",
@@ -279,7 +279,9 @@
      90,
      "SP"
     ]
-   ]
+   ],
+   "final": true,
+   "final_note": "last cycle: the batch ends here, then laser + cut (owner 08-12-2026 \"after end\")"
   }
  ],
  "between": {

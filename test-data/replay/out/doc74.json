@@ -1,12 +1,67 @@
 {
- "results": [],
+ "results": [
+  {
+   "id": "DOC74",
+   "name": "purchase: 9 blocks 154.25 ct",
+   "ok": true,
+   "extra": "{\"wt\":154.25,\"n\":9}"
+  },
+  {
+   "id": "DOC74",
+   "name": "after the C6 laser separation: batch page offers \"Send pieces to laser again\"",
+   "ok": true,
+   "extra": "Send pieces to laser again"
+  },
+  {
+   "id": "DOC74",
+   "name": "after the C6 laser separation: Laser → Issue lists the batch's pieces (\"Pieces of a batch\")",
+   "ok": true,
+   "extra": "Pieces of a batch · P1003 · 9 pcs · After cycle 1 · separated, in the lab · Pick all →"
+  },
+  {
+   "id": "DOC74",
+   "name": "after the C6 laser separation: \"Pick all\" puts the 9 pieces in the laser issue",
+   "ok": true,
+   "extra": "9 pcs · 154.250 ct"
+  },
+  {
+   "id": "PIN",
+   "name": "DOC74 C6-C7: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "DOC74",
+   "name": "C7 on PE05 is cycle 2 of P1003",
+   "ok": true,
+   "extra": "2 done"
+  }
+ ],
  "stats": {
   "unknownSigners": {
-   "(blank)": 1
+   "(blank)": 19
   },
   "blanks": [],
   "syncErrors": [],
-  "readings": 0,
-  "notes": []
+  "readings": 11,
+  "notes": [
+   "unknown signer (blank) at DOC74 C6 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC74 C6 checklist step 8 → Gopal",
+   "DOC74 C6: cycle 1 uses the batch plotting photo",
+   "unknown signer (blank) at DOC74 C7 checklist step 1 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 2 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 3 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 4 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 5 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 6 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 7 → Gopal",
+   "unknown signer (blank) at DOC74 C7 checklist step 8 → Gopal"
+  ]
  }
 }
