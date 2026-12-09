@@ -24,6 +24,11 @@ const r = await waitDb(`select c.chocolate_no || '|' || c.status || '|' || c.wei
   from chocolates c join cycles y on y.id = c.origin_cycle_id join batches b on b.id = y.batch_id join machines m on m.id = y.machine_id where b.former_nos ? '${OLD}'`, (s) => s.includes('|'));
 E.check('OLD', 'old chocolate saved: available, 212.35 ct, 12 pieces in a new batch, completed cycle on PE16 ended 20-09-2026', /^CH_\d+\|available\|212\.35\d*\|12\|P\d+\|12\|completed\|PE16\|2026-09-20$/.test(r), r);
 
+const shown = page.getByLabel('New chocolate number').first();
+for (let i = 0; i < 30 && !/^C\d+$/.test((await shown.innerText()).trim()); i++) await page.waitForTimeout(1000);
+const cno = (await shown.innerText()).trim();
+E.check('OLD', 'the new C number is shown after adding, with Print labels', cno === r.split('|')[0].replace('CH_', 'C') && await page.getByRole('link', { name: /Print labels \(1\)/ }).isVisible(), cno);
+await E.shot(page, 'OLD_added_number', true);
 await E.go(P, '/laser');
 const sec = page.getByRole('region', { name: 'Older chocolates' });
 await sec.waitFor({ timeout: 20000 });
