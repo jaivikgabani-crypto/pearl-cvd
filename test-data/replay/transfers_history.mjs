@@ -1,0 +1,28 @@
+// Transfers & issues history (owner 09-12-2026): dept transfers + final issued to owner, filters, piece search
+import * as E from './engine.mjs';
+import { execFileSync } from 'node:child_process';
+const q = (sql) => execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' }).trim();
+const [no, piece] = q(`select t.transfer_no || '|' || l.piece_no from dept_transfers t join dept_transfer_lines l on l.transfer_id = t.id order by t.at desc limit 1`).split('|');
+const P = await E.floorPhone('transfers', new Date()); const { page } = P;
+await E.as(P, 'Jaivik'); await E.onlineSession(P, 'Jaivik');
+await E.go(P, '/more');
+E.check('TRH', 'More lists "Transfers & issues"', await page.getByRole('link', { name: /Transfers & issues/ }).isVisible());
+await page.getByRole('link', { name: /Transfers & issues/ }).click();
+await page.getByRole('heading', { name: 'Transfers & issues' }).waitFor({ timeout: 20000 });
+await page.getByRole('button', { name: '1 year' }).click(); await page.getByText(no).first().waitFor({ timeout: 20000 });
+let t = await page.locator('main').innerText();
+E.check('TRH', 'dept transfers listed with slip no., pieces and carats', t.includes(no) && /Dept transfer/i.test(t) && / pcs?\b/.test(t), t.slice(0, 300).replace(/\n/g, ' | '));
+await page.getByRole('button', { name: 'Issued to owner' }).click(); await page.waitForTimeout(300);
+t = await page.locator('main').innerText();
+E.check('TRH', 'type filter: issued to owner hides the dept transfers', !t.includes(no));
+await page.getByRole('button', { name: 'All' }).click();
+await page.getByLabel('Search').fill(piece); await page.waitForTimeout(300);
+t = await page.locator('main').innerText();
+E.check('TRH', 'search by piece finds the slip and says it has the piece', t.includes(no) && t.includes(`Has ${piece}`), t.slice(0, 300).replace(/\n/g, ' | '));
+await E.shot(page, 'TRH_history');
+await page.getByLabel('Search').fill('ZZ999999'); await page.waitForTimeout(300);
+E.check('TRH', 'unknown piece: clear "no slip" message', /No slip has this piece/.test(await page.locator('main').innerText()));
+await page.getByLabel('Search').fill(piece); await page.getByRole('link', { name: new RegExp(no) }).first().click();
+await page.waitForURL(/\/challan\?type=transfer/, { timeout: 20000 });
+E.check('TRH', 'tapping a transfer opens its challan', /challan\?type=transfer/.test(page.url()));
+await P.browser.close();
