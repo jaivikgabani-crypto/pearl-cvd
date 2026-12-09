@@ -69,7 +69,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={batchNo} sub={[stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
+    <Page back title={batchNo} sub={[run ? m!.cycle!.run_no : null, !run ? bat?.last_cycle?.run_no : null, stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

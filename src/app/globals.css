@@ -135,9 +135,12 @@ main { animation: pagein 200ms var(--ease-out) backwards; }   /* backwards, not 
 .tab-bubble { will-change: transform; }   /* moved by slideLens (src/lib/motion.ts) */
 .under-bar { top: calc(4rem + env(safe-area-inset-top)); transition: top var(--d-snappy) var(--spring-snappy); }
 @media (max-width: 1023px) { html[data-bar-hidden] .under-bar { top: env(safe-area-inset-top); } }
+/* a sticky bar that goes away with the top bar (Batches states + search) and returns on scroll up */
+.hide-with-bar { transition: top var(--d-snappy) var(--spring-snappy), transform var(--d-snappy) var(--spring-snappy); }
+@media (max-width: 1023px) { html[data-bar-hidden] .hide-with-bar { transform: translateY(calc(-100% - env(safe-area-inset-top) - 0.5rem)); } }
 
 @media (prefers-reduced-motion: reduce) {
   main, .sheet-up, .sheet-pop { animation: none; }
-  .press, .press:active, .under-bar { transition: none; }
+  .press, .press:active, .under-bar, .hide-with-bar { transition: none; }
   .press:active { transform: none; }
 }

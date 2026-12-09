@@ -93,4 +93,7 @@ export function flowCards(floor: Floor): Card[] {
   return out;
 }
 
+/** the run name that identifies a batch (owner 09-12-2026): the running cycle's, else the last cycle's */
+export const runOf = (c: Card) => (c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null;
+
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
