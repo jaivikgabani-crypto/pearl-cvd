@@ -1,4 +1,5 @@
 'use client';
+import { loginProblem, isMobile } from '@/lib/login';
 import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
@@ -362,17 +363,64 @@ function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => vo
     </div>);
 }
 
+// what each kind of device shows (owner 09-12-2026 "explain how different screen people appear")
+const GUIDE: { k: string; title: string; who: string; opens: string; bar: string; tone: string }[] = [
+  { k: 'lab-shared', title: 'Lab · shared floor phone / PC', tone: 'border-sky-500',
+    who: 'The list of names shows only the ticked roles (usually lab operators and the plant head). Each person taps their name and types their own PIN. Admin and owner never appear here.',
+    opens: 'Lab desk: machines to start or end, readings due, batches waiting in the lab.',
+    bar: 'Today · Machines · Batches · Laser · Stock (a place shows only if that person has the right). The rest is under More.' },
+  { k: 'laser-shared', title: 'Laser · shared phone / PC', tone: 'border-violet-400',
+    who: 'Only people with the Laser role (or other ticked roles). Name + PIN.',
+    opens: 'Laser desk: chocolates waiting for the laser, jobs at the laser, what to receive.',
+    bar: 'Today · Laser (or Laser·Polish with the Laser | Polish switch, for someone who may do both) · Stock.' },
+  { k: 'polish-shared', title: 'Polish · shared phone / PC', tone: 'border-violet-400',
+    who: 'Only people with the Polish role (or other ticked roles). Name + PIN.',
+    opens: 'Polish desk: pieces waiting for polish, jobs at polish, what to receive.',
+    bar: 'Today · Polish · Stock.' },
+  { k: 'personal', title: 'Personal mobile (lab, laser or polish)', tone: 'border-emerald-500',
+    who: 'Opens with that one person already picked; it asks only their PIN. Nobody else can sign in on it.',
+    opens: 'The same desk as its area (lab, laser or polish).',
+    bar: 'Same as the shared device of that area, with that person’s rights.' },
+  { k: 'admin', title: 'Admin · personal', tone: 'border-slate-900',
+    who: 'Only the admin it belongs to; PIN only.',
+    opens: 'Admin desk: everything waiting across the plant. Tabs on Today let the admin look at the Lab, Laser and Polish desks exactly as those people see them.',
+    bar: 'Today · Machines · Batches · Laser·Polish · Stock. Admin (people, rights, devices) is under More.' },
+  { k: 'owner', title: 'Owner · personal', tone: 'border-amber-500',
+    who: 'Only the owner; PIN only.',
+    opens: 'Owner desk: output, stock and insights in plain words, with a Dashboard. Tabs show every other desk.',
+    bar: 'Today · Machines · Batches · Laser·Polish · Stock; Dashboard and reports under More.' },
+];
+function DeviceGuide() {
+  return (
+    <details className="mt-5 rounded-2xl bg-white p-4 shadow-sm" open>
+      <summary className="cursor-pointer font-bold">How each device looks to people</summary>
+      <p className="mt-1 text-sm text-slate-600">Each phone or PC signs in once with its user name (or mobile) and password. After that, every person uses their own 4-digit PIN. What a person sees depends on two things: the device (what it is used for) and the person’s rights.</p>
+      <ul className="mt-3 space-y-3">{GUIDE.map((g) => (
+        <li key={g.k} className={`border-l-4 pl-3 ${g.tone}`}>
+          <b className="block">{g.title}</b>
+          <dl className="mt-1 grid gap-y-1 text-sm sm:grid-cols-[7rem_1fr]">
+            <dt className="font-semibold text-slate-500">Who signs in</dt><dd>{g.who}</dd>
+            <dt className="font-semibold text-slate-500">Opens on</dt><dd>{g.opens}</dd>
+            <dt className="font-semibold text-slate-500">Bottom bar</dt><dd>{g.bar}</dd>
+          </dl></li>))}</ul>
+      <p className="mt-3 text-sm text-slate-600"><b>Not set up yet:</b> the screen follows the person instead: laser people get the Laser desk, polish people the Polish desk, operators, plant head and viewers the Lab desk, the admin the Admin desk.</p>
+      <p className="mt-1 text-sm text-slate-600"><b>Rights still apply everywhere:</b> a button or place someone has no right for is not shown, whatever the device.</p>
+    </details>);
+}
+
 const configure = async (deviceId: string, v: Setup) => {
   const { error } = await supabase().rpc('device_configure', { p: { device_id: deviceId, area: v.area, mode: v.mode, person_id: v.person_id || null, roles: v.roles } });
   return error?.message ?? null;
 };
 
-function DeviceRow({ d, people, siteName, done, setMsg }: { d: Device; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+function DeviceRow({ d, login, people, siteName, done, setMsg }: { d: Device; login: string | null | undefined; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
   const [edit, setEdit] = useState(false); const [v, setV] = useState<Setup>({ area: d.area ?? '', mode: d.mode, person_id: d.person_id ?? '', roles: d.roles ?? [] });
   return (
     <li className="p-3">
       <div className="flex items-start justify-between gap-2">
         <div><div className="font-semibold">{d.label}{!d.active && <span className="ml-2 text-xs text-red-700">switched off</span>}</div>
+          {login !== undefined && <div className="mt-0.5 text-sm" aria-label={`Signs in with ${login ?? 'nothing'}`}><span className="text-slate-500">{login && isMobile(login) ? 'Mobile' : 'Signs in as'} </span>
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[13px] font-semibold text-slate-800">{login ?? '—'}</span></div>}
           <div className={`text-sm ${d.area ? 'text-slate-700' : 'font-semibold text-amber-800'}`}>{setupText(d, people)}</div>
           <div className="text-xs text-slate-500">{d.kind} · {siteName(d.site_id)} · last seen {d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'never'}</div></div>
         <button className="h-10 shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-semibold" onClick={() => setEdit((x) => !x)} aria-expanded={edit}>{edit ? 'Close' : 'Set up'}</button>
@@ -387,16 +435,23 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
   const [label, setLabel] = useState(''); const [site, setSite] = useState(''); const [kind, setKind] = useState('phone');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
+  // each device's sign-in id (user name / mobile), read on the server
+  const [logins, setLogins] = useState<Record<string, string | null> | null>(null);
+  const headers = async () => {
+    const { data: { session } } = await supabase().auth.getSession();
+    const ps = (await import('@/lib/db').then((m) => m.kvGet<{ id: string }>('person_session')))?.id ?? '';
+    return { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps };
+  };
+  useEffect(() => { void (async () => { try { const r = await fetch('/api/admin/device-logins', { headers: await headers() }); if (r.ok) setLogins((await r.json()).logins); } catch { /* offline */ } })(); }, [devices]);
   return (
     <>
       <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
-        e.preventDefault(); if (!setup.area) return setMsg('Choose what the device is used for.'); setBusy(true);
-        const { data: { session } } = await supabase().auth.getSession();
-        const ps = (await import('@/lib/db').then((m) => m.kvGet<{ id: string }>('person_session')))?.id ?? '';
-        const r = await fetch('/api/admin/devices', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps },
-          body: JSON.stringify({ label, site_id: site, kind, email, password, setup }) });
+        e.preventDefault(); if (!setup.area) return setMsg('Choose what the device is used for.');
+        const bad = loginProblem(email); if (bad) return setMsg(bad); setBusy(true);
+        const r = await fetch('/api/admin/devices', { method: 'POST', headers: await headers(),
+          body: JSON.stringify({ label, site_id: site, kind, login: email, password, setup }) });
         const j = await r.json(); setBusy(false);
-        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); setSetup({ area: '', mode: 'shared', person_id: '', roles: [] }); await done(`Device "${j.device.label}" created. Sign in on that phone with ${email}.`); }
+        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); setSetup({ area: '', mode: 'shared', person_id: '', roles: [] }); await done(`Device "${j.device.label}" created. On that phone open the app and sign in with ${email.trim()} and the password.`); }
       }}>
         <h2 className="font-bold">Add device (phone / PC)</h2>
         <input className={input} placeholder='Label, e.g. "Masma floor phone 1"' required value={label} onChange={(e) => setLabel(e.target.value)} />
@@ -405,13 +460,17 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
           <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}><option value="phone">Phone</option><option value="tablet">Tablet</option><option value="office_pc">Office PC</option></select>
         </div>
         <DeviceSetupFields v={setup} set={setSetup} people={people} />
-        <input className={input} type="email" placeholder="Device sign-in email (e.g. masma-phone1@pearl.local)" required value={email} onChange={(e) => setEmail(e.target.value)} />
+        <label className="block text-sm font-medium">Sign-in: user name or mobile number
+          <input className={input} type="text" aria-label="Device user name or mobile" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            placeholder="e.g. laser-phone-1 or 98250 12345" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          <span className="block text-xs font-normal text-slate-500">No email needed. Typed once on that phone with the password; after that each person uses their PIN.</span></label>
         <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
         <button disabled={busy || !site} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
-        {devices.map((d) => <DeviceRow key={d.id} d={d} people={people} siteName={siteName} done={done} setMsg={setMsg} />)}
+        {devices.map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} />)}
       </ul>
+      <DeviceGuide />
     </>
   );
 }

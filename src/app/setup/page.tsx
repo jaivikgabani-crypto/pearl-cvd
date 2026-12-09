@@ -1,6 +1,7 @@
 'use client';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { loginEmail } from '@/lib/login';
 import { useSession } from '@/lib/session';
 
 export default function DeviceSetup() {
@@ -14,9 +15,10 @@ export default function DeviceSetup() {
       <img src="/logo.svg" alt="Pearl Exim · lab-grown diamonds" width={1340} height={1230} className="mx-auto mb-4 h-40 w-auto" />
       <h1 className="text-center text-2xl font-bold">Pearl CVD</h1>
       <p className="mb-6 text-slate-600">Sign in this phone or PC once with its device account. After that, each person uses their own PIN.</p>
-      <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(await signInDevice(email.trim(), password)); setBusy(false); }} className="space-y-3">
-        <label className="block text-sm font-medium">Device email
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username"
+      <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(await signInDevice(loginEmail(email), password)); setBusy(false); }} className="space-y-3">
+        <label className="block text-sm font-medium">Device user name or mobile number
+          <input type="text" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                 placeholder="e.g. laser-phone-1 or 98250 12345"
                  className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-4" />
         </label>
         <label className="block text-sm font-medium">Password

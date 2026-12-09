@@ -68,6 +68,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
   useEffect(() => { setBarHidden(false); }, [path]);
+  // Laser ⇄ Polish swap (ProcessSwitch) turns the page fade off; any other screen gets it back
+  useEffect(() => { if (!/^\/(laser|polish)/.test(path)) document.documentElement.removeAttribute('data-proc-swap'); }, [path]);
   const [lastProc, setLastProc] = useState<string | null>(null);   // which of Laser / Polish the shared tab opens
   useEffect(() => {
     const k = path.startsWith('/polish') ? 'polish' : path.startsWith('/laser') ? 'laser' : null;
