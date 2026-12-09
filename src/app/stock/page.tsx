@@ -181,7 +181,7 @@ export default function Stock() {
             {tab !== 'moly' && rows.length > 0 && <input type="checkbox" className="h-6 w-6" aria-label="Select all shown" checked={rows.every((r) => sel[r.id])}
               onChange={(e) => setSel((s) => { const n = { ...s }; for (const r of rows) { if (e.target.checked) n[r.id] = r; else delete n[r.id]; } return n; })} />}
             {loading && !rows.length ? 'Loading…' : `${total} found`}{selList.length ? ` · ${selList.length} selected` : ''}</span>
-          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, length: r.length, width: r.width, height: r.height })), router)}
+          {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">

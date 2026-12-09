@@ -20,11 +20,11 @@ export default function Labels() {
       .map((x) => (/^C\d+$/.test(x) ? `CH_${x.slice(1)}` : x));
     if (!want.length) { setItems(readLabels()); return; }
     setMsg('Loading…');
-    void supabase().from('chocolates').select('chocolate_no, barcode, short_code, weight, current_weight, length, width, height').in('chocolate_no', want).then(({ data, error }) => {
+    void supabase().from('chocolates').select('chocolate_no, barcode, short_code, weight, current_weight, total_pieces, length, width, height, color:colors(code)').in('chocolate_no', want).then(({ data, error }) => {
       if (error) { setMsg('Could not load the chocolates. Check the internet and open this page again.'); return; }
       const by = new Map((data ?? []).map((c) => [c.chocolate_no as string, c]));
       setItems(want.flatMap((no) => { const c = by.get(no); if (!c) return []; const w = c.weight ?? c.current_weight;
-        return [{ no, barcode: c.barcode, code: c.short_code, weight: w, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; }));
+        return [{ no, barcode: c.barcode, code: c.short_code, weight: w, pcs: c.total_pieces, color: (c.color as unknown as { code: string } | null)?.code ?? null, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; }));
       const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : '');
     });
   }, []);
@@ -59,8 +59,10 @@ export default function Labels() {
               </div>
               <div className="text-[12pt] font-black leading-none">{it.code ?? ''}</div>
               <div className="mt-[1mm] text-[10pt] font-bold">{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
-              {it.length == null && it.width == null && it.height != null ? <div className="mt-[0.5mm] text-[7pt]">H {Number(it.height).toFixed(2)} mm</div>
-                : dimsText(it) && <div className="mt-[0.5mm] text-[7pt]">{dimsText(it)} mm</div>}
+              {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
+                const extra = [it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
+                return <>{extra.map((x) => <div key={x} className="mt-[0.3mm] whitespace-nowrap text-[8pt] font-bold leading-none">{x}</div>)}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
             </div>
           </div>))}
       </div>
