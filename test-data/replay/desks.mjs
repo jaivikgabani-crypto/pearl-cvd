@@ -2,11 +2,11 @@
 //   node test-data/replay/desks.mjs   (local only)
 import * as E from './engine.mjs';
 const PEOPLE = [
-  ['Lalit', 'laser', ['Waiting for laser', 'At the laser'], ['Today', 'Laser', 'Polish', 'Stock']],
-  ['Pinal', 'polish', ['Waiting for polish', 'At polish'], ['Today', 'Polish', 'Stock']],
+  ['Lalit', 'laser', ['At the laser'], ['Today', 'Laser·Polish', 'Stock']],
+  ['Pinal', 'polish', ['At polish'], ['Today', 'Polish', 'Stock']],
   ['Gopal', 'lab', [], ['Today', 'Machines', 'Batches', 'Laser', 'Stock']],
-  ['Amit', 'admin', ['Needs attention', 'Set-up'], ['Today', 'Machines', 'Batches', 'Laser', 'Polish', 'Stock']],   // 09-12-2026: admin does every task
-  ['Jaivik', 'owner', ['Needs attention', 'What the numbers say', 'Where machine time goes', 'Work by person', 'Pieces', 'Everything'], ['Today', 'Machines', 'Batches', 'Laser', 'Polish', 'Stock']],
+  ['Amit', 'admin', ['Needs attention', 'Set-up'], ['Today', 'Machines', 'Batches', 'Laser·Polish', 'Stock']],   // 09-12-2026: admin does every task
+  ['Jaivik', 'owner', ['Needs attention', 'What the numbers say', 'Where machine time goes', 'Work by person', 'Pieces', 'Everything'], ['Today', 'Machines', 'Batches', 'Laser·Polish', 'Stock']],
 ];
 const P = await E.floorPhone('desks', new Date()); const { page } = P;
 for (const [who, desk, sections, bar] of PEOPLE) {

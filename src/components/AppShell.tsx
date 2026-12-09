@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
+import { PROC_KEY } from './ProcessSwitch';
 
 const I = {
   today: 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -66,7 +67,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-  useEffect(() => { setBarHidden(false); }, [path]);   // a new screen always starts with the bar
+  useEffect(() => { setBarHidden(false); }, [path]);
+  const [lastProc, setLastProc] = useState<string | null>(null);   // which of Laser / Polish the shared tab opens
+  useEffect(() => {
+    const k = path.startsWith('/polish') ? 'polish' : path.startsWith('/laser') ? 'laser' : null;
+    try { if (k) localStorage.setItem(PROC_KEY, k); setLastProc(k ?? localStorage.getItem(PROC_KEY)); } catch { if (k) setLastProc(k); }
+  }, [path]);   // a new screen always starts with the bar
   // pages with their own sticky bar (Batches stages) sit right under the top bar, or at the very top while it is hidden
   useEffect(() => { document.documentElement.toggleAttribute('data-bar-hidden', barHidden); }, [barHidden]);
   // phones: load the barcode reader in the background so the first scan is instant
@@ -97,7 +103,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
     ...(can('admin.manage') ? [{ href: '/admin', label: 'Admin', icon: I.admin, on: path.startsWith('/admin') }] : []),
   ];
   const going = tapped && tapped.from === path ? tapped.href : null;
-  const places = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n)
+  // Laser and Polish share one place in the bottom bar (owner 09-12-2026); it opens the one used last, the page has a switch
+  const desk = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n);
+  const both = desk.some((n) => n.href === '/laser') && desk.some((n) => n.href === '/polish');
+  const procHref = path.startsWith('/polish') || (!path.startsWith('/laser') && lastProc === 'polish') ? '/polish' : '/laser';
+  const places = (both ? desk.filter((n) => n.href !== '/polish').map((n) => (n.href === '/laser'
+      ? { href: procHref, label: 'Laser·Polish', icon: I.laser, on: path.startsWith('/laser') || path.startsWith('/polish') } : n)) : desk)
     .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
   const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' };

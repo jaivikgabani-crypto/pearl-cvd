@@ -11,6 +11,7 @@ import { fmtHours, hoursSince } from '@/lib/floor';
 import { refreshLaser, useLaser } from '@/lib/laser';
 import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
+import ProcessSwitch from '@/components/ProcessSwitch';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
@@ -70,6 +71,7 @@ function LaserInner() {
   return (
     <Page title="Laser" sub={`${laser.pending.length} job${laser.pending.length === 1 ? '' : 's'} at the laser${late ? ` · ${late} late` : ''}`}
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
+      <ProcessSwitch on="laser" />
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
