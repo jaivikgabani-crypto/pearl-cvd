@@ -99,6 +99,7 @@ function PieceInner() {
           ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}>{p.origin.block_no}</Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
           : p.origin.text}</div>}
         {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
+        {data.type === 'chocolate' && <BoxLine no={no} />}
         {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine} · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
         {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
         {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
@@ -107,7 +108,7 @@ function PieceInner() {
         {p.scrap_reason && <div className="text-red-700">Scrap reason: {p.scrap_reason}</div>}
         {(data.children ?? []).length > 0 && <div>{data.type === 'seed' ? 'Blocks grown on it' : 'Child pieces'}: {data.children.map((c: any) => (
           <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline">{c.no}</Link>))}</div>}
-        <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
+        <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, pcs: data.type === 'chocolate' ? p.total_pieces ?? null : null, color: p.color ?? null, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
       {lin && (lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={lin} />}
@@ -181,4 +182,14 @@ function PieceInner() {
     </main>
   );
 }
+/** which storage box a chocolate is kept in (owner 09-12-2026) */
+function BoxLine({ no }: { no: string }) {
+  const [b, setB] = useState<{ id: string; box_no: string; name: string | null } | null>(null);
+  useEffect(() => { if (!navigator.onLine) return;
+    void supabase().from('chocolates').select('box:storage_boxes(id, box_no, name)').eq('chocolate_no', no).maybeSingle()
+      .then(({ data }) => setB((data?.box as unknown as { id: string; box_no: string; name: string | null } | null) ?? null)); }, [no]);
+  if (!b) return null;
+  return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline">{b.box_no}{b.name ? ` · ${b.name}` : ''}</Link></div>;
+}
+
 export default function PiecePage() { return <Suspense fallback={<p className="p-6">Loading…</p>}><PieceInner /></Suspense>; }

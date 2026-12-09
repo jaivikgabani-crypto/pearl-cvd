@@ -31,6 +31,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.end': return { level: 'big', title: 'Back from maintenance', sub: 'Next: the prep checklist' };
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };
+    case 'box.create': return { level: 'big', title: 'Box created', sub: String(p.name ?? '') };
+    case 'box.put': return { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
+    case 'box.take': return { level: 'small', title: 'Taken out of box', sub: '' };
     case 'stock.old_chocolate': return { level: 'big', title: 'Old chocolate added', sub: `${String(p.machine_code ?? '')} · ${String(p.weight ?? '')} ct · waiting for laser` };
     case 'repair.back': return { level: 'big', title: 'Repair received back', sub: String(p.repair_no ?? '') };
     case 'machine.photos': return { level: 'big', title: 'Photos saved', sub: `${n(p.photos)} photo${n(p.photos) === 1 ? '' : 's'}` };

@@ -15,18 +15,24 @@ export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<'thermal' | 'a4'>('thermal');
   const [msg, setMsg] = useState('');
   useEffect(() => {
-    // /labels?choc=CH_1,CH_2,… prints those chocolates in one go (owner 09-12-2026: all old-stock labels at once)
+    // /labels?choc=CH_1,CH_2,… prints those chocolates in one go (owner 09-12-2026: all old-stock labels at once).
+    // Every chocolate label (from here, Stock or the piece page) is filled from the server: pieces, colour, run name.
     const want = (new URLSearchParams(location.search).get('choc') ?? '').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean)
       .map((x) => (/^C\d+$/.test(x) ? `CH_${x.slice(1)}` : x));
-    if (!want.length) { setItems(readLabels()); return; }
-    setMsg('Loading…');
-    void supabase().from('chocolates').select('chocolate_no, barcode, short_code, weight, current_weight, length, width, height').in('chocolate_no', want).then(({ data, error }) => {
-      if (error) { setMsg('Could not load the chocolates. Check the internet and open this page again.'); return; }
-      const by = new Map((data ?? []).map((c) => [c.chocolate_no as string, c]));
-      setItems(want.flatMap((no) => { const c = by.get(no); if (!c) return []; const w = c.weight ?? c.current_weight;
-        return [{ no, barcode: c.barcode, code: c.short_code, weight: w, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; }));
-      const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : '');
-    });
+    const given = want.length ? [] : readLabels();
+    const chocs = want.length ? want : given.filter((i) => /^CH_\d+$/.test(i.no)).map((i) => i.no);
+    if (!chocs.length) { setItems(given); return; }
+    setItems(given); setMsg(want.length ? 'Loading…' : '');
+    void supabase().from('chocolates').select('chocolate_no, barcode, short_code, weight, current_weight, total_pieces, length, width, height, color:colors(code), cycle:cycles!chocolates_cycle_fk(run_no)')
+      .in('chocolate_no', chocs).then(({ data, error }) => {
+        if (error) { if (want.length) setMsg('Could not load the chocolates. Check the internet and open this page again.'); return; }
+        const by = new Map((data ?? []).map((c) => [c.chocolate_no as string, c]));
+        const fill = (no: string, base?: LabelItem): LabelItem[] => { const c = by.get(no); if (!c) return base ? [base] : []; const w = c.weight ?? c.current_weight;
+          return [{ ...base, no, barcode: c.barcode, code: c.short_code, weight: w, pcs: c.total_pieces, color: (c.color as unknown as { code: string } | null)?.code ?? null,
+            run: (c.cycle as unknown as { run_no: string | null } | null)?.run_no ?? null, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; };
+        if (want.length) { setItems(want.flatMap((no) => fill(no))); const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : ''); }
+        else setItems(given.flatMap((i) => (/^CH_\d+$/.test(i.no) ? fill(i.no, i) : [i])));
+      });
   }, []);
   return (
     <main className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4">
@@ -49,20 +55,22 @@ export default function Labels() {
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => (
+        {items.map((it, i) => { const t = !!(it.run || it.pcs != null); return (
           <div key={i} className="label flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
             <QR value={qrPayload(it)} />
             <div className="min-w-0 flex-1 leading-tight">
-              <div className="mb-[1.2mm] flex items-center gap-[0.8mm]">
-                <img src="/logo-mono.png" alt="" width={128} height={240} className="h-[4.5mm] w-auto" />
+              <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
+                <img src="/logo-mono.png" alt="" width={128} height={240} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
               </div>
-              <div className="text-[12pt] font-black leading-none">{it.code ?? ''}</div>
-              <div className="mt-[1mm] text-[10pt] font-bold">{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
-              {it.length == null && it.width == null && it.height != null ? <div className="mt-[0.5mm] text-[7pt]">H {Number(it.height).toFixed(2)} mm</div>
-                : dimsText(it) && <div className="mt-[0.5mm] text-[7pt]">{dimsText(it)} mm</div>}
+              <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-none`}>{it.code ?? ''}</div>
+              <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
+              {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
+                const extra = [it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
+                return <>{it.run && <div className="mt-[0.3mm] line-clamp-2 break-words text-[6.5pt] font-semibold leading-[1.15]">{it.run.replace(/\//g, '/\u200b')}</div>}{extra.map((x) => <div key={x} className="mt-[0.3mm] whitespace-nowrap text-[8pt] font-bold leading-none">{x}</div>)}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
             </div>
-          </div>))}
+          </div>); })}
       </div>
     </main>
   );

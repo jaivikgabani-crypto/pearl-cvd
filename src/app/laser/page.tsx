@@ -61,7 +61,7 @@ function LaserInner() {
   const chocRow = (c: (typeof open)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
-      sub={`${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
@@ -89,6 +89,7 @@ function LaserInner() {
         })}</List>))}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,
         sub: `${j.inputs.filter((i) => i.status === 'pending').map((i) => i.code ?? i.piece_no).join(', ')}` }))} />}
+      {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes</Button>}
       {tab === 'pending' && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}
