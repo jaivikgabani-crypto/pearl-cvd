@@ -120,6 +120,8 @@ export default function Stock() {
       <Tabs value={tab} onChange={(t) => { setTab(t); setRows([]); setTotal(0); setErr(null); setStatus('available'); setBand(''); setF({}); setMeasures([]); }} items={[
         ['seed', `Seeds ${sum?.totals.seeds?.available ?? ''}`], ['block', `Blocks ${sum?.totals.blocks?.available ?? ''}`],
         ['chocolate', `Chocolates ${sum?.totals.chocolates?.available ?? ''}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />
+      {tab === 'chocolate' && canBuy && <Link href="/oldstock" className="press flex min-h-12 items-center justify-between rounded-2xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800">
+        <span>+ Add old chocolate <span className="block text-xs font-normal text-slate-500">A chocolate from an earlier cycle that is not in the app yet</span></span><span aria-hidden>→</span></Link>}
       <div>
       {tab === 'purchases' ? (
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">

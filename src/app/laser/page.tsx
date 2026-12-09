@@ -54,7 +54,15 @@ function LaserInner() {
   if (tab === 'issue') return <Page title="Issue to laser" back={undefined} action={<Button kind="ghost" onClick={close}>Close</Button>}><Issue key={pre ?? piecesOf ?? 'new'} laser={laser} issuedIds={issuedIds} preselect={pre} batchId={piecesOf} done={close} /></Page>;
   if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={close}>Close</Button>}><Transfer laser={laser} done={close} /></Page>;
   // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)
-  const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !issuedIds.has(c[0])).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
+  const open = laser.chocolates.filter((c) => c[10] && !issuedIds.has(c[0]));
+  const waiting = open.filter((c) => now - new Date(c[10]!).getTime() < 30 * 86_400_000).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
+  // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
+  const older = open.filter((c) => now - new Date(c[10]!).getTime() >= 30 * 86_400_000).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
+  const chocRow = (c: (typeof open)[number]) => (
+    <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
+      title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
+      sub={`${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
     <Page title="Laser" sub={`${laser.pending.length} job${laser.pending.length === 1 ? '' : 's'} at the laser${late ? ` · ${late} late` : ''}`}
@@ -63,11 +71,12 @@ function LaserInner() {
       {tab === 'pending' && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for laser ({waiting.length})</h2>
-          <List>{waiting.map((c) => (
-            <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-              title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
-              sub={`${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
-              right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
+          <List>{waiting.map(chocRow)}</List>
+        </section>)}
+      {tab === 'pending' && older.length > 0 && (
+        <section aria-label="Older chocolates">
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Older chocolates ({older.length} · {older.reduce((t, c) => t + Number(c[3] ?? 0), 0).toFixed(2)} ct)</h2>
+          <List>{older.map(chocRow)}</List>
         </section>)}
       {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">At the laser ({laser.pending.length})</h2>}
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
