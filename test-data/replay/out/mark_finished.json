@@ -1,0 +1,28 @@
+{
+ "results": [
+  {
+   "id": "FIN",
+   "name": "batch P1001 after cycle 1 is not final",
+   "ok": true,
+   "extra": "{\"id\":\"f3d8dda9-f3f8-4c9c-a047-4982f6494c57\",\"batch_no\":\"P1001\",\"status\":\"growing\",\"fin\":false,\"choc\":\"available\"}"
+  },
+  {
+   "id": "FIN",
+   "name": "batch page offers \"Mark batch finished\" (supervisor)",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "FIN",
+   "name": "batch completed, last cycle final, chocolate still available (now a final chocolate)",
+   "ok": true,
+   "extra": "{\"id\":\"f3d8dda9-f3f8-4c9c-a047-4982f6494c57\",\"batch_no\":\"P1001\",\"status\":\"completed\",\"fin\":true,\"choc\":\"available\"}"
+  },
+  {
+   "id": "FIN",
+   "name": "the button is gone once finished",
+   "ok": true,
+   "extra": ""
+  }
+ ]
+}
