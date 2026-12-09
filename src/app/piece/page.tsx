@@ -186,7 +186,7 @@ function PieceInner() {
 function BoxLine({ no }: { no: string }) {
   const [b, setB] = useState<{ id: string; box_no: string; name: string | null } | null>(null);
   useEffect(() => { if (!navigator.onLine) return;
-    void supabase().from('chocolates').select('box:storage_boxes(id, box_no, name)').eq('chocolate_no', no).maybeSingle()
+    void supabase().from('chocolates').select('box:storage_boxes!chocolates_box_id_fkey(id, box_no, name)').eq('chocolate_no', no).maybeSingle()
       .then(({ data }) => setB((data?.box as unknown as { id: string; box_no: string; name: string | null } | null) ?? null)); }, [no]);
   if (!b) return null;
   return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline">{b.box_no}{b.name ? ` · ${b.name}` : ''}</Link></div>;
