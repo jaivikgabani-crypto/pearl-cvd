@@ -180,6 +180,7 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   if (!pieces) return null;
   const used = new Set<string>();
   for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'laser.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at the laser (seeds for repair)
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
   return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
 }

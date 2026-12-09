@@ -12,7 +12,7 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 
-interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
+interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
 const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
@@ -47,6 +47,9 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
   const laserBlocks = useMemo(() => [...(pieces?.blocks ?? []), ...(pieces?.finished ?? [])], [pieces]);
   const fin = useMemo(() => new Set((pieces?.finished ?? []).map((b) => b[0])), [pieces]);
+  // seeds for repair (owner 09-12-2026): facing / rework only
+  const seeds = useMemo(() => pieces?.seeds ?? [], [pieces]);
+  const seedPick = (s: (typeof seeds)[number]): Pick => ({ piece_type: 'seed', piece_id: s[0], piece_no: s[1], code: shortCode('seed', s[2]), weight: s[3], length: s[4], width: s[5], height: s[6], batch_no: 'seed · repair' });
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
@@ -54,15 +57,19 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
     const blk = laserBlocks.filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined }));
-    return [...choc, ...blk];
-  }, [q, op, laser.chocolates, laserBlocks, fin, picked, issuedIds]);
+    const sds = seeds.filter((x) => !taken.has(x[0]) && (x[1].toLowerCase().includes(t) || x[2] === q.trim() || x[2] === code || (shortCode('seed', x[2]) ?? '').toLowerCase() === t || numMatch(q, x[3], x[4], x[5], x[6])))
+      .slice(0, 15).map(seedPick);
+    return [...choc, ...blk, ...sds];
+  }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
     const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : true) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
     if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] };
     const b = laserBlocks.find((x) => x[2] === v || x[2] === code || x[1] === v);
-    return b ? { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined } : null;
+    if (b) return { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined };
+    const sd = seeds.find((x) => x[2] === v || x[2] === code || x[1] === v || (shortCode('seed', x[2]) ?? '').toUpperCase() === up);
+    return sd ? seedPick(sd) : null;
   };
   const addScanned = (raw: string) => {
     const r = exact(raw);
@@ -105,7 +112,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </div>
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
-            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
+            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
             <b>{r.code}</b> {r.piece_no}<span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
