@@ -167,20 +167,21 @@ begin
   -- real numbers: 4.40 ct ×3.60 → parent 3.86 mm + new plate 0.57 mm
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '4 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'plate', 'main', '{"weight": 3.50, "height": 3.00}'::jsonb, 'other', '{"weight": 0.84, "height": 0.57}'::jsonb))))->0;
-  if r->'result'->>'child_no' = bno || '/B2/1' and (select parent_block_id from blocks where block_no = bno || '/B2/1') = b2.id
-     and (select height from blocks where id = b2.id) = 3.00 and (select status from blocks where block_no = bno || '/B2/1') = 'available'
+  -- since 0060 (owner 06-12-2026) a slice becomes a new seed (S…), linked back to its block
+  if r->'result'->>'child_no' like 'S%' and (select from_block_id from seeds where seed_no = r->'result'->>'child_no') = b2.id
+     and (select height from blocks where id = b2.id) = 3.00 and (select status from seeds where seed_no = r->'result'->>'child_no') = 'available'
   then passed := passed + 1; else failed := failed || ('T9 ' || r::text); end if;
 
-  -- T10 a second slice gives /2 (next free child number)
+  -- T10 a second slice gives a second new seed
   j := gen_random_uuid();
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '3 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
   select id into inp from laser_job_inputs where job_id = j;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '2 hours',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'plate', 'main', '{"weight": 2.80}'::jsonb, 'other', '{"weight": 0.60}'::jsonb))))->0;
-  if r->'result'->>'child_no' = bno || '/B2/2' then passed := passed + 1; else failed := failed || ('T10 ' || r::text); end if;
+  if r->'result'->>'child_no' like 'S%' and (select count(*) from seeds where from_block_id = b2.id) = 2 then passed := passed + 1; else failed := failed || ('T10 ' || r::text); end if;
 
-  -- T10b many slices in one go (owner 02-12-2026): block keeps its number, slices → /3, /4, /5 in the order entered
+  -- T10b many slices in one go (owner 02-12-2026): block keeps its number, each slice is a new seed
   j := gen_random_uuid();
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_las, 'device_time', now() - interval '2 hours',
          'payload', jsonb_build_object('job_id', j, 'operation', 'pkt', 'person_id', laser, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b2.id))))));
@@ -188,8 +189,8 @@ begin
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_pkt_block', 'person_session_id', s_las, 'device_time', now() - interval '90 minutes',
          'payload', jsonb_build_object('job_id', j, 'input_id', inp, 'mode', 'slice', 'main', '{"weight": 1.50, "height": 1.2}'::jsonb,
            'slices', '[{"weight": 0.40, "height": 0.5}, {"weight": 0.40, "height": 0.5}, {"weight": 0.30, "height": 0.4}]'::jsonb))))->0;
-  if r->'result'->'children' = to_jsonb(array[bno || '/B2/3', bno || '/B2/4', bno || '/B2/5'])
-     and (select count(*) from blocks where parent_block_id = b2.id) = 5 and (select weight from blocks where id = b2.id) = 1.50
+  if jsonb_array_length(r->'result'->'children') = 3 and (r->'result'->'children'->>0) like 'S%'
+     and (select count(*) from seeds where from_block_id = b2.id) = 5 and (select weight from blocks where id = b2.id) = 1.50
      and (select mode from laser_job_inputs where id = inp) = 'slice' and (select loss_weight from laser_jobs where id = j) = 0.20
   then passed := passed + 1; else failed := failed || ('T10b ' || r::text); end if;
   -- a slice without weight is refused
@@ -239,7 +240,7 @@ begin
      and exists (select 1 from piece_events where piece_id = b2.id and event_type = 'cut_from_chocolate')
      and exists (select 1 from piece_events where piece_id = b2.id and event_type = 'seed_removed')
      and exists (select 1 from piece_events where piece_id = b2.id and event_type = 'sliced')
-     and exists (select 1 from piece_events e join blocks k on k.id = e.piece_id where k.block_no = bno || '/B2/1' and e.event_type = 'plate_created')
+     and exists (select 1 from piece_events e join seeds sd on sd.id = e.piece_id where sd.from_block_id = b2.id and e.event_type = 'sliced')
      and exists (select 1 from piece_events where piece_id = bx.id and event_type = 'received_grown')
   then passed := passed + 1; else failed := failed || ('T14 ledger: choc2=' || (select string_agg(event_type, ',') from piece_events where piece_id = choc2) || ' b2=' || (select string_agg(event_type, ',') from piece_events where piece_id = b2.id) || ' bx=' || (select string_agg(event_type, ',') from piece_events where piece_id = bx.id))::text; end if;
 

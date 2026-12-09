@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { focusNextField } from '@/lib/focus';
+import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import SavedAck from './SavedAck';
@@ -19,6 +20,7 @@ const I = {
   polish: 'M4 15h16M6 15l1.5-6h9L18 15M8 19h8M12 5v4',
   stock: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  admin: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
   scan: 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10',
 };
 const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
@@ -84,17 +86,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
   if (isSetup) return <>{children}</>;
   if (!ready || !signedIn) return <p className="p-6 text-slate-500">Loading…</p>;
 
-  const nav: { href: string; label: string; icon: string; on: boolean }[] = [
+  // every place this person may open; the bottom bar shows the ones of their working screen (owner 08-12-2026), the rest are under More
+  const all: { href: string; label: string; icon: string; on: boolean }[] = [
     { href: '/', label: 'Today', icon: I.today, on: path === '/' },
     ...(can('machines.view') ? [{ href: '/machines', label: 'Machines', icon: I.machines, on: path.startsWith('/machine') || path === '/result' }] : []),
     ...(can('machines.view') ? [{ href: '/batches', label: 'Batches', icon: I.batches, on: path.startsWith('/batch') }] : []),
     ...(can('laser.view') ? [{ href: '/laser', label: 'Laser', icon: I.laser, on: path.startsWith('/laser') }] : []),
     ...(can('polish.work') ? [{ href: '/polish', label: 'Polish', icon: I.polish, on: path.startsWith('/polish') }] : []),
     ...(can('stock.view') ? [{ href: '/stock', label: 'Stock', icon: I.stock, on: ['/stock', '/purchase', '/piece', '/labels'].some((p) => path.startsWith(p)) }] : []),
-    { href: '/more', label: 'More', icon: I.more, on: ['/more', '/utilities', '/admin', '/help', '/sync', '/scan', '/hold', '/final', '/issue'].some((p) => path.startsWith(p)) },
+    ...(can('admin.manage') ? [{ href: '/admin', label: 'Admin', icon: I.admin, on: path.startsWith('/admin') }] : []),
   ];
   const going = tapped && tapped.from === path ? tapped.href : null;
-  const more = nav.find((n) => n.href === '/more'); const places = nav.filter((n) => n.href !== '/more').map((n) => (going ? { ...n, on: n.href === going } : n)); const onIdx = places.findIndex((n) => n.on);
+  const places = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n)
+    .map((n) => (going ? { ...n, on: n.href === going } : n));
+  const onIdx = places.findIndex((n) => n.on);
+  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
@@ -130,7 +136,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </nav>
           {/* PC: left sidebar */}
           <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
-            {nav.map((n) => (
+            {[...all, { ...more, on: !all.some((n) => n.on) }].map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
                 className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-500/20' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}

@@ -12,7 +12,7 @@ import { checkPinOffline } from './pin';
 import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
-export interface BootPerson { id: string; name: string; role: Role; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
+export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
 export interface Boot { device: { id: string; label: string; site_id: string }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
 export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean }
 

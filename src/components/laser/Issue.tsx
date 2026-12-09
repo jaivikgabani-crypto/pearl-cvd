@@ -1,9 +1,10 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
-import { act, useFloor } from '@/lib/floor';
+import { act, type Batch, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -11,6 +12,9 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 
 interface Pick { piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
+/** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
+const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
+  && b.last_cycle?.output === 'pieces' && b.cells.some((c) => c.piece_type === 'block' && c.piece_id);
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
 const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
@@ -80,6 +84,15 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
           className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
       </div>
+      {!forBatch && !picked.length && (floor?.batches ?? []).some(piecesInLab) && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
+          <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
+          <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter(piecesInLab).map((b) => (
+            <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
+              <span><b>{b.batch_no ?? 'Batch'}</b> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+                <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
+              <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>
+        </section>)}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex gap-2">
           <input className={input} placeholder="Scan or search" aria-label="Search pieces" value={q} autoFocus
