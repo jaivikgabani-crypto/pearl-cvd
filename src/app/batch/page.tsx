@@ -5,7 +5,8 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
 import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
-import { type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { usePinGate } from '@/components/SignOff';
+import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
@@ -117,7 +118,7 @@ function BatchInner() {
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
-        <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>
+        {can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>}
       </div>
       <KodllinRecord type="batch" id={id} />
     </Page>
@@ -174,7 +175,26 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
         <div><p className="mb-1.5 text-sm font-semibold text-slate-700">Start on a machine{first ? <span className="font-normal text-slate-500"> (skip the steps above)</span> : null}</p>
           {free.length ? <div className="flex flex-wrap gap-2">{free.map((x) => <Button key={x.id} kind={first ? 'secondary' : 'primary'} href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>)}</div>
             : <p className="text-sm text-slate-500">No cleaned machine free right now.</p>}</div>)}
+      {wait && wait.cycles_done > 0 && !lc?.is_final && (r?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
     </Card>);
+}
+
+/** The last cycle ended without the "Final" tick (owner 09-12-2026, Doc74): mark the batch finished afterwards.
+ *  Separated pieces become finished pieces (final details → owner, or the laser to be cut); a chocolate becomes a final chocolate. */
+function FinishBatch({ b }: { b: Batch }) {
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false);
+  if (!person) return null;
+  if (!ask) return <button type="button" onClick={() => setAsk(true)} className="min-h-11 text-sm font-medium text-slate-600 underline">No more cycles? Mark batch finished</button>;
+  return (
+    <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+      <p>Mark <b>{b.batch_no ?? 'this batch'}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
+        {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
+      <div className="mt-2 flex gap-2">
+        <Button onClick={() => gate(`Mark ${b.batch_no ?? 'batch'} finished`, async () => { await act('batch.finish', { batch_id: b.id }, person.id); setAsk(false); })}>Mark finished · PIN</Button>
+        <Button kind="secondary" onClick={() => setAsk(false)}>Cancel</Button>
+      </div>
+      {pinEl}
+    </div>);
 }
 
 export default function BatchPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchInner /></Suspense>; }

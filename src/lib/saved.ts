@@ -39,6 +39,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'final.details': return { level: 'big', title: 'Final details saved', sub: `${n(p.rows)} piece${n(p.rows) === 1 ? '' : 's'}` };
     case 'owner.issue': return { level: 'big', title: 'Issued to owner', sub: `${n(p.pieces)} pcs${p.weight ? ` · ${Number(p.weight).toFixed(2)} ct` : ''}${p.owner ? ` · ${String(p.owner)}` : ''}` };
     case 'owner.cancel': return { level: 'big', title: 'Issue cancelled', sub: `${String(p.issue_no ?? '')} · pieces ready to issue again` };
+    case 'batch.finish': return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
     default: return kind.startsWith('laser.receive') ? { level: 'big', title: 'Received from laser', sub: n(p.rows) ? pcs(n(p.rows)) : undefined } : { level: 'big', title: 'Saved' };

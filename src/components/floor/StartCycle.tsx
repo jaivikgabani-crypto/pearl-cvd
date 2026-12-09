@@ -93,6 +93,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const go = () => {
     setErr(null);
     if (startDate.getTime() > Date.now() + 5 * 60_000) return setErr('Start time is in the future.');
+    const lastEnd = batch.last_cycle?.end_at ? Date.parse(batch.last_cycle.end_at) : NaN;   // same rule as the server (0075)
+    if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batch.batch_no ?? 'this batch'} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
     if (!photos.length && !batchPhoto) return setErr('Take the plotting/layout photo first.');
     setSigning(true);
   };

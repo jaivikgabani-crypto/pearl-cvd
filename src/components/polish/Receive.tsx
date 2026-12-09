@@ -36,7 +36,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
         rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
         // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
         job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
-          ...(Object.keys(held).length ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined);
+          ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined);
       done();
     });
   };

@@ -131,7 +131,7 @@ export default function Dashboard() {
             <Link href="/batches"><Stat label="Batches waiting" value={n0(d.now.batches_waiting)} sub="for a machine" tone={d.now.batches_waiting ? 'amber' : undefined} /></Link>
             <Link href="/laser"><Stat label="At the laser" value={n0(d.now.laser_jobs)} sub={d.now.laser_late ? `${d.now.laser_late} late` : 'none late'} tone={d.now.laser_late ? 'red' : undefined} /></Link>
             <Link href="/polish"><Stat label="At polish" value={n0(d.now.polish_jobs)} sub={d.now.polish_late ? `${d.now.polish_late} over 24 h` : 'none late'} tone={d.now.polish_late ? 'red' : undefined} /></Link>
-            <Link href="/hold"><Stat label="Hold pieces" value={n0(d.now.hold)} sub="out of a batch" tone={d.now.hold ? 'amber' : undefined} /></Link>
+            {(() => { const st = <Stat label="Hold pieces" value={n0(d.now.hold)} sub="out of a batch" tone={d.now.hold ? 'amber' : undefined} />; return can('admin.manage') ? <Link href="/hold">{st}</Link> : <div>{st}</div>; })()}
             <Link href="/final" className="col-span-2 lg:col-span-4"><Stat label="Finished, to issue" value={n0(d.now.finished)} sub={ct(d.now.finished_ct)} tone={d.now.finished ? 'green' : undefined} /></Link>
           </div>
         </Section>

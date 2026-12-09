@@ -39,7 +39,7 @@ export interface Floor { server_time: string; machines: Machine[]; /** batches n
   molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
 /** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
 export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null];
-export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[] }
+export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
 
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
 export function project(base: Floor, items: OutboxItem[]): Floor {
@@ -179,7 +179,7 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   const used = new Set<string>();
   for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
-  return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])) };
+  return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };
 }
 
 // the list of every seed / block in stock is big (thousands of rows): fetched after a save (force) or when older than 3 minutes,
