@@ -3,6 +3,7 @@
 // gas supplier with a printed challan, and mark them received back. Sending works offline (outbox, like every entry);
 // the list of what is out needs internet once and is then kept on the phone.
 import Link from 'next/link';
+import OneChallan from '@/components/OneChallan';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Issued from '@/components/Issued';
@@ -135,6 +136,7 @@ function CylindersInner() {
           <Row key={r.id} href={canWork ? `/cylinders?receive=${r.id}` : `/challan?type=cylinder&ids=${r.id}`} tone="amber" wrap
             title={<span>{r.refill_no} · {r.party ?? '—'}</span>} sub={`${r.lines.map((l) => `${l.qty} × ${l.type}`).join(', ')} · sent ${day(r.issued_at)}`} />))}</List>}
       </Section>
+      <OneChallan type="cylinder" label="One challan for several lots" items={out.map((r) => ({ id: r.id, no: r.refill_no === 'new' ? null : r.refill_no, party: r.party ?? '—', sub: r.lines.map((l) => `${l.qty} × ${l.type}`).join(', ') }))} />
       {backList.length > 0 && <Section title="Back in the last 30 days">
         <List>{backList.map((r) => (
           <Row key={r.id} href={`/challan?type=cylinder&ids=${r.id}`} tone="green" wrap title={<span>{r.refill_no} · {r.party ?? '—'}</span>}

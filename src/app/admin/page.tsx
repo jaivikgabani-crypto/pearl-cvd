@@ -217,7 +217,7 @@ function Parties({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) 
   const [name, setName] = useState(''); const [kind, setKind] = useState('owner'); const [mobile, setMobile] = useState('');
   const load = useCallback(async () => { const { data } = await supabase().from('parties').select('id, name, kind, mobile, address, gstin').eq('active', true).order('kind').order('name'); setList((data ?? []) as Party[]); }, []);
   useEffect(() => { void load(); }, [load]);
-  const KIND: Record<string, string> = { owner: 'Owner (finished pieces)', laser_party: 'Outside laser party', polish_party: 'Outside polish party', supplier: 'Supplier', customer: 'Customer' };
+  const KIND: Record<string, string> = { owner: 'Owner (finished pieces)', laser_party: 'Outside laser party', polish_party: 'Outside polish party', supplier: 'Supplier', repair_party: 'Repair / service party', customer: 'Customer' };
   return (
     <>
       <Company done={done} setMsg={setMsg} />

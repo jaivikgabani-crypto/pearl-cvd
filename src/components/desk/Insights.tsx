@@ -29,7 +29,7 @@ const GROUPS = [
   { k: 'running', label: 'Growing', cls: 'bg-green-600' },
   { k: 'waiting', label: 'Waiting to load / start', cls: 'bg-violet-500' },
   { k: 'cleaning', label: 'Cleaning / prep', cls: 'bg-sky-500' },
-  { k: 'down', label: 'Down', cls: 'bg-red-600' },
+  { k: 'down', label: 'Maintenance', cls: 'bg-red-600' },
 ] as const;
 /** where machine time went: one bar split by state, legend with share and hours (never colour alone) */
 function MachineTime({ p }: { p: Period }) {

@@ -1,6 +1,7 @@
 'use client';
 // Polish (owner 05-12-2026), like the laser: what waits for polish, Issue (batch pieces or seeds / blocks from stock, side per job and per piece),
 // what is at polish now (receive), and what came back in the last 7 days. In-house only.
+import OneChallan from '@/components/OneChallan';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
@@ -73,6 +74,7 @@ function PolishInner() {
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
       </section>
+      <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Back from polish · last 7 days</h2>

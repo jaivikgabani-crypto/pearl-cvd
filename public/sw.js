@@ -1,7 +1,7 @@
 // Pearl CVD service worker: keeps the app shell available offline.
 // Data entry offline is handled by IndexedDB + the outbox, not by this cache. Supabase calls are never cached here.
-const CACHE = 'pearl-shell-v20';
-const SHELL = ['/', '/machines', '/batch', '/batches', '/more', '/result', '/setup', '/admin', '/machine', '/sync', '/laser', '/utilities', '/help', '/scan', '/stock', '/piece', '/labels', '/purchase', '/hold', '/final', '/issue', '/polish', '/dashboard', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png', '/logo-mark.png', '/logo-mono.png', '/zxing_reader.wasm'];
+const CACHE = 'pearl-shell-v21';
+const SHELL = ['/', '/machines', '/batch', '/batches', '/more', '/result', '/setup', '/admin', '/machine', '/sync', '/laser', '/utilities', '/help', '/scan', '/stock', '/piece', '/labels', '/purchase', '/hold', '/final', '/issue', '/polish', '/dashboard', '/maintenance', '/cylinders', '/challan', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.png', '/logo-mark.png', '/logo-mono.png', '/zxing_reader.wasm'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

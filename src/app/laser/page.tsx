@@ -6,6 +6,7 @@ import LossReport from '@/components/laser/LossReport';
 import Receive from '@/components/laser/Receive';
 import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
+import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { refreshLaser, useLaser } from '@/lib/laser';
 import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
@@ -77,6 +78,8 @@ function LaserInner() {
             sub={`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
+      {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,
+        sub: `${j.inputs.filter((i) => i.status === 'pending').map((i) => i.code ?? i.piece_no).join(', ')}` }))} />}
       {tab === 'pending' && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}

@@ -34,7 +34,7 @@ export default function AdminDesk({ now }: { now: number }) {
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" tone="red" title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}
-          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} is down`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
+          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} in maintenance`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
           {noPin.length > 0 && <Row href="/admin?tab=people" tone="amber" title={`${noPin.length} ${noPin.length === 1 ? 'person has' : 'people have'} no PIN yet`} sub={noPin.slice(0, 4).map((p) => p.name).join(', ')} />}
           {!owner && <Row href="/admin?tab=people" tone="amber" title="No owner marked" sub="Mark the owner (an admin) on People: they get the owner screen" />}
           {c.pending > 0 && <Row href="/sync" tone="blue" title={`${c.pending} entr${c.pending === 1 ? 'y' : 'ies'} waiting to sync`} sub="Sent when the phone is online" />}
@@ -59,6 +59,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/purchase', title: 'Purchase', sub: 'Seeds and blocks bought', show: can('stock.purchase') },
           { href: '/stock', title: 'Stock', sub: 'Seeds, blocks, chocolates', show: can('stock.view') },
           { href: '/labels', title: 'Labels', sub: 'Print barcode labels', show: can('stock.view') },
+          { href: '/maintenance', title: 'Maintenance', sub: 'Hours, parts changed, repairs', show: true },
           { href: '/hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('admin.manage') },
           { href: '/final', title: 'Final pieces', sub: 'Final details, issue to owner', show: can('final.record') || can('owner.issue') },
           { href: '/dashboard', title: 'Dashboard', sub: 'Output, machines, downtime', show: can('reports.view') },

@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui';
 
-export type ChallanType = 'laser' | 'polish' | 'transfer' | 'cylinder';
+export type ChallanType = 'laser' | 'polish' | 'transfer' | 'cylinder' | 'repair';
 /** where "Done" on the challan goes back to */
-export const CHALLAN_BACK: Record<ChallanType, string> = { laser: '/laser', polish: '/polish', transfer: '/laser', cylinder: '/cylinders' };
+export const CHALLAN_BACK: Record<ChallanType, string> = { laser: '/laser', polish: '/polish', transfer: '/laser', cylinder: '/cylinders', repair: '/maintenance' };
 
 export default function Issued({ type, ids, what, done, title = 'Issued' }: { type: ChallanType; ids: string[]; what: string; done: () => void; title?: string }) {
   return (
