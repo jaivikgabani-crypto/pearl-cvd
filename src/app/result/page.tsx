@@ -94,6 +94,10 @@ function ResultInner() {
         </dl>
       </details>
       {/* paper copy: the full table only when printing */}
+      <div className="mb-2 hidden items-center gap-3 border-b border-slate-300 pb-2 print:flex">
+        <img src="/logo.png" alt="Pearl Exim" width={600} height={675} className="h-14 w-auto" />
+        <div><p className="text-base font-bold">Growth result · {r.batch_no}</p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
+      </div>
       <table className="hidden w-full border-collapse text-xs print:table">
         <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
         <tbody>{rows.map(([label, f], i) => <tr key={i}><td className="border px-1">{label}</td>{cyc.map((cc, j) => <td key={j} className="border px-1">{f(cc)}</td>)}</tr>)}</tbody>

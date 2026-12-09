@@ -104,9 +104,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
-        <Link href="/" className="mr-auto min-w-0 leading-tight">
-          <span className="block truncate font-bold">Pearl CVD</span>
-          <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span>
+        <Link href="/" aria-label="Pearl CVD · home" className="mr-auto flex min-w-0 items-center gap-2 leading-tight">
+          <img src="/logo-mark.png" alt="" width={117} height={160} className="h-10 w-auto shrink-0" />
+          <span className="hidden min-w-0 sm:block"><span className="block truncate font-bold">Pearl CVD</span>
+          <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
         {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-sky press flex h-12 items-center gap-1.5 rounded-full pl-3.5 pr-4 font-semibold text-white"><Icon d={I.scan} className="h-6 w-6" /><span className="text-sm">Scan</span></Link>}

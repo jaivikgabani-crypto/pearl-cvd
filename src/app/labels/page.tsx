@@ -37,6 +37,10 @@ export default function Labels() {
           <div key={i} className="label flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
             <QR value={qrPayload(it)} />
             <div className="min-w-0 flex-1 leading-tight">
+              <div className="mb-[1.2mm] flex items-center gap-[0.8mm]">
+                <img src="/logo-mono.png" alt="" width={128} height={240} className="h-[4.5mm] w-auto" />
+                <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
+              </div>
               <div className="text-[12pt] font-black leading-none">{it.code ?? ''}</div>
               <div className="mt-[1mm] text-[10pt] font-bold">{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {dimsText(it) && <div className="mt-[0.5mm] text-[7pt]">{dimsText(it)} mm</div>}

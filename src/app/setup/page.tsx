@@ -11,7 +11,8 @@ export default function DeviceSetup() {
   useEffect(() => { if (ready && signedIn) router.replace('/'); }, [ready, signedIn, router]);
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
-      <h1 className="text-2xl font-bold">Pearl CVD</h1>
+      <img src="/logo.png" alt="Pearl Exim · lab-grown diamonds" width={600} height={675} className="mx-auto mb-4 h-40 w-auto" />
+      <h1 className="text-center text-2xl font-bold">Pearl CVD</h1>
       <p className="mb-6 text-slate-600">Sign in this phone or PC once with its device account. After that, each person uses their own PIN.</p>
       <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setErr(await signInDevice(email.trim(), password)); setBusy(false); }} className="space-y-3">
         <label className="block text-sm font-medium">Device email
