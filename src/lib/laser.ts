@@ -55,13 +55,16 @@ export const refreshLaser = sharedRefresh(async () => {
 });
 const listeners = new Set<() => void>();
 
+// the last projected board, kept in memory: switching Laser ⇄ Polish draws at once instead of flashing "Loading…"
+let memLaser: { laser: Laser; issued: Set<string> } | null = null;
 export function useLaser() {
-  const [laser, setLaser] = useState<Laser | null>(null); const [issuedIds, setIssuedIds] = useState<Set<string>>(new Set());
+  const [laser, setLaser] = useState<Laser | null>(() => memLaser?.laser ?? null); const [issuedIds, setIssuedIds] = useState<Set<string>>(() => memLaser?.issued ?? new Set());
   const recompute = useCallback(async () => {
     const [base, asked] = await Promise.all([kvGet<Laser>('laser'), kvGet<number>('laser_asked')]);
     const items = await itemsSince(asked ?? Date.now());
-    if (base) setLaser(projectLaser(base, items));
-    setIssuedIds(new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id))));
+    const issued = new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id)));
+    if (base) { const l = projectLaser(base, items); memLaser = { laser: l, issued }; setLaser(l); }
+    setIssuedIds(issued);
   }, []);
   useEffect(() => {
     void recompute(); void refreshLaser();

@@ -123,7 +123,9 @@ body::before {
 .press:active { transform: scale(.94); transition: transform 90ms var(--ease-out); }
 /* page arrives at once with a short soft settle (owner 09-12-2026 "snappy"): 0.2 s, never starts invisible */
 @keyframes pagein { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-main { animation: pagein 200ms var(--ease-out) backwards; }   /* backwards, not both: a kept transform would trap pop-up sheets (PIN, who signs) inside the page, under the top bar */
+main { animation: pagein 200ms var(--ease-out) backwards; }
+html[data-proc-swap] main { animation: none; }   /* Laser ⇄ Polish: the page swaps in place under the sliding pill */
+.proc-pill { transition: transform var(--d-smooth) var(--spring-smooth); will-change: transform; }   /* backwards, not both: a kept transform would trap pop-up sheets (PIN, who signs) inside the page, under the top bar */
 /* long lists: rows off screen are not drawn until scrolled near (fast open and scroll with hundreds of rows) */
 .cv-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 /* sheets rise on a spring; small dialogs grow from 92 % */
@@ -141,6 +143,6 @@ main { animation: pagein 200ms var(--ease-out) backwards; }   /* backwards, not 
 
 @media (prefers-reduced-motion: reduce) {
   main, .sheet-up, .sheet-pop { animation: none; }
-  .press, .press:active, .under-bar, .hide-with-bar { transition: none; }
+  .press, .press:active, .under-bar, .hide-with-bar, .proc-pill { transition: none; }
   .press:active { transform: none; }
 }

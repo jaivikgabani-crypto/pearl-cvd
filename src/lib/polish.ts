@@ -61,13 +61,15 @@ let boardError: string | null = null;
 const listeners = new Set<() => void>();
 const reread = new Set<string>();
 
+// the last projected board, kept in memory: switching Laser ⇄ Polish draws at once instead of flashing "Loading…"
+let memBoard: PolishBoard | null | undefined;
 export function usePolish() {
-  const [board, setBoard] = useState<PolishBoard | null>(null); const [loaded, setLoaded] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [board, setBoard] = useState<PolishBoard | null>(() => memBoard ?? null); const [loaded, setLoaded] = useState(memBoard !== undefined); const [error, setError] = useState<string | null>(null);
   const recompute = useCallback(async () => {
     setError(boardError);
     const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]);
     const items = await itemsSince(asked ?? Date.now());
-    setBoard(projectPolish(base ?? null, items)); setLoaded(true);
+    const b = projectPolish(base ?? null, items); memBoard = b; setBoard(b); setLoaded(true);
     // a job already sent to the server but missing from the saved copy: read the server now (once per job), so it is never
     // stuck as "still being sent" (the earlier 1.5 s re-read is lost when the screen is left)
     const missing = items.filter((it) => it.status === 'sent' && it.kind === 'polish.issue' && !reread.has(it.client_id)
