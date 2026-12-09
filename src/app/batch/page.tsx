@@ -147,7 +147,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     if (pieces && r?.at === 'lab' && !laserBack && !lc?.is_final && can('laser.issue')) acts.push({ label: 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
-    if (lc?.is_final && can('final.issue')) acts.push({ label: 'Final details · issue', href: '/final' });
+    if (lc?.is_final && (can('final.record') || can('owner.issue'))) acts.push({ label: 'Final details · issue', href: '/final' });
   }
   const canStart = !!wait && can('floor.start_cycle') && !batchWhere(wait).blocked;
   const [first, ...rest] = acts;

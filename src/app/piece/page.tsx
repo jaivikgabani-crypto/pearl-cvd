@@ -68,7 +68,7 @@ function PieceInner() {
       setUrls(Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path!, s.signedUrl])));
     }
   }, [q]);
-  useEffect(() => { if (online) void load(); }, [load, online]);
+  useEffect(() => { if (online) void load(); }, [load, online, person?.id]);   // again after a person switch (a refused lookup can now succeed)
 
   if (!online && !quick.no) return <p className="p-6">Piece history needs internet.</p>;
   if (data === undefined || (!online && quick.no)) return quick.no ? (
@@ -78,7 +78,10 @@ function PieceInner() {
         <p className="mt-1 text-lg font-semibold tabular-nums">{[quick.ct && `${quick.ct} ct`, quick.d && `${quick.d.replace(/x/g, ' × ')} mm`].filter(Boolean).join(' · ')}</p>
         <p className="text-sm text-slate-500">{q} · {online ? 'loading status and history…' : 'status and history need internet'}</p></div>
     </main>) : <p className="p-6 text-slate-500">Looking up {q}…</p>;
-  if (data === null) return <div className="p-6"><p className="mb-3">Nothing found for <b>{q}</b>.</p><Link href="/scan" className="underline">Scan again</Link></div>;
+  // a refused or failed lookup is not "nothing found" (replay Doc74 09-12-2026: a person signed in without internet saw "Nothing found")
+  if (data === null) return <main className="p-6">{msg
+    ? <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{/NOT_ALLOWED/.test(msg) ? `Could not look up ${q}: switch person once with internet, then try again.` : `Could not look up ${q}: ${msg}`}</p>
+    : <p className="mb-3">Nothing found for <b>{q}</b>.</p>}<Link href="/scan" className="underline">Scan again</Link></main>;
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
   const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';
   return (
