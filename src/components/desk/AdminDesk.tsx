@@ -51,7 +51,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/purchase', title: 'Purchase', sub: 'Seeds and blocks bought', show: can('stock.purchase') },
           { href: '/stock', title: 'Stock', sub: 'Seeds, blocks, chocolates', show: can('stock.view') },
           { href: '/labels', title: 'Labels', sub: 'Print barcode labels', show: can('stock.view') },
-          { href: '/hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('hold.manage') },
+          { href: '/hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('admin.manage') },
           { href: '/final', title: 'Final pieces', sub: 'Final details, issue to owner', show: can('final.record') || can('owner.issue') },
           { href: '/dashboard', title: 'Dashboard', sub: 'Output, machines, downtime', show: can('reports.view') },
         ]} />

@@ -58,16 +58,16 @@ const steps = {
     const held = E.sql(`select count(*) n from batch_cells where batch_id = '${batchId()}' and held_at_cycle is not null`)[0].n;
     E.check('DOC66', 'C1→C2: 5 pcs held at the laser receive (sheet "5 PC Hold"), 32 go on', Number(held) === 5, `held ${held}`);
   },
-  async hold() {   // the 5 held pieces: back to stock with their height now (the day before C2)
+  async hold() {   // the hold box: admin and owner only (owner 09-12-2026) → Amit (admin)   // the 5 held pieces: back to stock with their height now (the day before C2)
     await E.tick(P, new Date(E.at(...C2.start).getTime() - day / 4));
-    await E.onlineSession(P, 'Gopal'); await page.goto(`${E.APP}/hold`);
+    await E.onlineSession(P, 'Amit'); await page.goto(`${E.APP}/hold`);
     await page.getByText(/pieces? on hold/).waitFor({ timeout: 20000 });
     // the hold box is read online; the releases are signed at the sheet time (an online PIN accepts work up to 90 days back only)
-    await E.offlineAgain(P); await E.as(P, 'Gopal');
+    await E.offlineAgain(P); await E.as(P, 'Amit');
     for (let i = 0; i < D.hold.length; i++) {
       const btn = page.getByRole('button', { name: 'Back to stock' }).first(); if (!(await btn.isVisible().catch(() => false))) break;
       await btn.click(); await page.getByLabel('Height now').fill(''); await page.getByRole('button', { name: 'To stock', exact: true }).click();
-      await E.pin(page, 'Gopal'); await page.waitForTimeout(1500);
+      await E.pin(page, 'Amit'); await page.waitForTimeout(1500);
     }
     await E.shot(page, 'DOC66_hold_back_to_stock', true);
     await E.settle(P, 'DOC66 hold');

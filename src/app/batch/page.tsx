@@ -118,7 +118,7 @@ function BatchInner() {
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
-        <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>
+        {can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>}
       </div>
       <KodllinRecord type="batch" id={id} />
     </Page>

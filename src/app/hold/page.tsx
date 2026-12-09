@@ -36,6 +36,7 @@ export default function HoldPage() {
       setTimeout(() => { void load(); }, 2500);
     });
 
+  if (!can('admin.manage')) return <Page back title="Hold pieces"><Empty>Only the admin and the owner see the hold box.</Empty></Page>;
   if (!online && !list) return <Page back title="Hold pieces"><Empty>The hold box needs internet.</Empty></Page>;
   return (
     <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
