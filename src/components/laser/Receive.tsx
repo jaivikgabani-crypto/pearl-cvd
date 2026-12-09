@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -36,6 +37,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
         <button onClick={() => (sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
         <div><h1 className="text-2xl font-bold tracking-tight">Receive {job.job_no ?? '(new job)'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]}</h1>
           <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
+        <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
       {sepIssued && <p className="text-sm text-slate-600">Issued for: <b>{job.processes!.join(' · ')}</b></p>}

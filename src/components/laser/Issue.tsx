@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
@@ -38,6 +39,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
       height: Number(forBatch.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch.batch_no ?? null })));
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [issued, setIssued] = useState<{ id: string; what: string } | null>(null);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
   const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
@@ -77,6 +79,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
     setSigning(true);
   };
+  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} done={done} />;
   return (
     <div className="space-y-4">
       <h2 className="font-semibold">Process</h2>
@@ -112,9 +115,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct</p>
       </section>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex gap-2">
-          <button onClick={() => { setOutside(false); setTo(''); }} className={`h-11 flex-1 rounded-xl font-semibold ${!outside ? 'bg-slate-900 text-white' : 'border border-slate-300'}`}>In-house operator</button>
-          <button onClick={() => { setOutside(true); setTo(''); }} className={`h-11 flex-1 rounded-xl font-semibold ${outside ? 'bg-slate-900 text-white' : 'border border-slate-300'}`}>Outside party</button>
+        {/* in-house laser is the usual way; an outside party is rare (owner 09-12-2026), so it is a small link */}
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-semibold">{outside ? 'Outside laser party' : 'Laser operator'}</span>
+          <button type="button" onClick={() => { setOutside(!outside); setTo(''); }} className="min-h-11 px-1 text-sm text-slate-500 underline underline-offset-2">
+            {outside ? 'Back to in-house' : 'Outside party (rare)'}</button>
         </div>
         <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Issue to">
           <option value="">{outside ? 'Choose party…' : 'Choose operator…'}</option>
@@ -133,11 +138,14 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
       {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
-        await act('laser.issue', { job_id: uuid(), operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
+        const jobId = uuid();
+        await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id);
-        setSigning(false); done();
+        setSigning(false);
+        const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? '';
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}` });
       }} />}
     </div>
   );
