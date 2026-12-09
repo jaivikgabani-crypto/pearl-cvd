@@ -41,7 +41,7 @@ function SlipInner() {
       action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push('/final')}>Final</Button><Button onClick={() => window.print()}>Print / PDF</Button></span>}>
       <article className="slip space-y-4 rounded-2xl bg-white p-4 shadow-sm print:p-0 print:shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
-          <div className="flex items-start gap-3"><img src="/logo.png" alt="Pearl Exim" width={600} height={675} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{slip.site?.company ?? 'Pearl CVD'}</p>
+          <div className="flex items-start gap-3"><img src="/logo.png" alt="Pearl Exim" width={600} height={675} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{slip.site?.company ?? 'Pearl Exim'}</p>
             <p className="text-sm text-slate-600">{[slip.site?.name, slip.site?.address].filter(Boolean).join(' · ')}{slip.site?.gstin ? ` · GSTIN ${slip.site.gstin}` : ''}</p></div></div>
           <div className="text-right"><p className="text-xl font-bold">Issue to owner</p><p className="font-mono">{slip.issue_no}</p><p className="text-sm text-slate-600">{when}</p>
             {slip.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}</div>
