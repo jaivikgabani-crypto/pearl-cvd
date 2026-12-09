@@ -42,7 +42,7 @@ export async function phone({ label = 'Replay phone', desktop = false, at } = {}
   exec(`insert into devices(auth_user_id, site_id, label) select '${u.user.id}', id, '${label}' from sites where code = 'MASMA'`);
   const browser = await chromium.launch();
   const vp = desktop ? { viewport: { width: 1440, height: 900 } } : { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
-  const ctx = await browser.newContext({ ...vp, timezoneId: 'Asia/Kolkata', locale: 'en-IN' });
+  const ctx = await browser.newContext({ ...vp, timezoneId: 'Asia/Kolkata', locale: 'en-IN', ...(process.env.NO_SW ? { serviceWorkers: 'block' } : {}) });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('pageerror', e.message));
   if (at) await page.clock.install({ time: at });
