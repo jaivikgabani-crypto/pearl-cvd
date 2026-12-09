@@ -16,6 +16,7 @@ import { useSession } from '@/lib/session';
 const OLD_H = 30 * 24; const SHOW = 5;
 /** who acts in each state: the lab, the machine, or another department */
 const GROUP: Record<Stage, 'lab' | 'machine' | 'away'> = { layout: 'lab', ready: 'lab', growing: 'machine', ended: 'lab', laser: 'away', lasered: 'lab', polish: 'away', polished: 'lab', final: 'lab' };
+const BG = { lab:'bg-sky-500', machine:'bg-emerald-500', away:'bg-violet-400' } as const;
 const DOT = { lab: 'border-sky-500', machine: 'border-emerald-500', away: 'border-violet-400' } as const;
 /** the next step in two or three words for the list button ("Send CH_1072 to laser →" → "To laser") */
 const shortStep = (l: string) => {
@@ -80,30 +81,34 @@ function BatchesInner() {
   const live = STAGES.filter((st) => by(st.k).length);
   const auto = live.find((st) => by(st.k).some(late)) ?? live.find((st) => GROUP[st.k] === 'lab') ?? live[0];
   const cur = sel && by(sel).length ? sel : auto?.k ?? null;
-  const pick = (k: Stage) => { setSel(k); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const pick = (k: Stage) => { setSel(k); if (window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const shown = STAGES.filter((st) => (t ? true : st.k === cur));
   return (
     <Page title="Batches" sub={[free ? `${free} machine${free > 1 ? 's' : ''} free` : 'no machine free', cached ? 'saved copy (offline)' : null].filter(Boolean).join(' · ')} wide
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
-      {/* state map: every state in flow order with its count; tap one to list it (colour = who acts: lab, machine, laser/polish) */}
-      {live.length > 0 && <nav aria-label="Batch states" className="grid grid-cols-3 gap-1.5 lg:grid-cols-9">
-        {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
-          return <button key={st.k} type="button" onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
-            className={`press relative flex min-h-[3.75rem] flex-col justify-between rounded-xl border-l-4 px-2.5 py-2 text-left ${DOT[GROUP[st.k]]} ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/5'}`}>
-            <span className={`truncate text-[11px] font-semibold leading-tight ${on ? 'text-white/80' : 'text-slate-500'}`}>{st.label}</span>
-            <span className="flex items-baseline gap-1"><b className="text-xl tabular-nums leading-none">{n}</b>
-              {l > 0 && <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[10px] font-bold tabular-nums text-white">{l} late</span>}</span>
-          </button>; })}
-      </nav>}
-      <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, run, machine, CH no."
-        className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
+      {/* one slim sticky bar (owner 09-12-2026): state badges in one row + search. It slides away while scrolling down the list
+          and comes back on any scroll up, with the top bar, so the batches get the screen */}
+      <div className="under-bar hide-with-bar lg-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
+        {live.length > 0 && <nav aria-label="Batch states" ref={(n) => { const b = n?.querySelector<HTMLElement>('[data-on]'); if (n && b && (b.offsetLeft < n.scrollLeft || b.offsetLeft + b.offsetWidth > n.scrollLeft + n.clientWidth)) n.scrollLeft = b.offsetLeft - 16; }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+          {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
+            return <button key={st.k} type="button" data-on={on || undefined} onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
+              className={`press flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-2.5 pr-3 text-[13px] font-semibold ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
+              <span aria-hidden className={`h-2 w-2 rounded-full ${BG[GROUP[st.k]]}`} />{st.label}
+              <b className={`tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
+              {l > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold tabular-nums leading-4 text-white">{l}</span>}
+            </button>; })}
+        </nav>}
+        <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, run, machine, CH no."
+          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
+      </div>
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">
         {shown.map((st) => { const list = by(st.k); const more = list.length > SHOW + 2 && !open.has(st.k) && !t;
           return (
             <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={`lg:w-72 lg:shrink-0 ${list.length ? '' : 'hidden'}`}>
-              {t ? <h2 className="mb-1.5 flex items-baseline gap-2 px-1"><span className="text-sm font-semibold uppercase tracking-wide text-slate-700">{st.label} <span className="text-slate-400">{list.length}</span></span>
-                <span className="truncate text-xs text-slate-400">{st.hint}</span></h2>
-                : <p className="mb-1.5 px-1 text-xs text-slate-500">{st.label} · {st.hint}</p>}
+              <h2 className={`mb-2 flex items-center gap-2 rounded-xl border-l-4 px-3 py-2 ${DOT[GROUP[st.k]]} ${t ? 'bg-slate-100' : 'bg-slate-900 text-white'}`}>
+                <span className="text-sm font-bold uppercase tracking-wide">{st.label}</span><b className="tabular-nums">{list.length}</b>
+                <span className={`min-w-0 flex-1 truncate text-xs ${t ? 'text-slate-500' : 'text-white/70'}`}>{st.hint}</span>
+                {list.filter(late).length > 0 && <span className="shrink-0 rounded-full bg-red-600 px-2 text-[11px] font-bold leading-5 text-white">{list.filter(late).length} late</span>}</h2>
               <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{(more ? list.slice(0, SHOW) : list).map(card)}</ul>
               {more && <button onClick={() => setOpen((x) => new Set(x).add(st.k))} className="mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-slate-600">Show all {list.length}</button>}
             </section>);
