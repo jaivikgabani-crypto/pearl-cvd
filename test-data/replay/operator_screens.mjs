@@ -14,5 +14,5 @@ await E.shot(page, 'OPS_polish_home');
 await E.go(P, '/polish'); await page.waitForTimeout(2000); t = await txt();
 E.check('OPS', 'polish operator Polish page: no Waiting for polish', !/Waiting for polish/.test(t) && /At polish/i.test(t));
 await E.as(P, 'Gopal'); await E.go(P, '/laser'); await page.waitForTimeout(2000); t = await txt();
-E.check('OPS', 'plant head still sees the waiting list and Dept transfer', /Waiting for laser|older chocolate/i.test(t) && /Dept transfer/.test(t));
+E.check('OPS', 'plant head still sees the waiting list and Dept transfer', /Waiting for laser|older (or boxed )?chocolate/i.test(t) && /Dept transfer/.test(t));
 await P.browser.close(); process.exit(0);

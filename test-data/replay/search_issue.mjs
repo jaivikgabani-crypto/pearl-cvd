@@ -5,7 +5,7 @@ await E.as(P, 'Gopal'); await E.onlineSession(P, 'Gopal');
 await E.go(P, '/laser'); await page.waitForTimeout(2500);
 const older = page.getByRole('region', { name: 'Older chocolates' });
 const olderTxt = (await older.count()) ? await older.innerText() : '';
-E.check('ISSUE', 'laser: older chocolates are one short line (scan / search), not a long list', !olderTxt || (/older chocolate/.test(olderTxt) && (await older.getByRole('listitem').count()) === 0), olderTxt.split('\n')[0]);
+E.check('ISSUE', 'laser: older chocolates are one short line (scan / search), not a long list', !olderTxt || (/older (or boxed )?chocolate/.test(olderTxt) && (await older.getByRole('listitem').count()) === 0), olderTxt.split('\n')[0]);
 await E.shot(page, 'SEARCH_laser_list');
 await page.getByRole('button', { name: 'Issue', exact: true }).first().click();
 const box = page.getByLabel('Search pieces');

@@ -21,7 +21,7 @@ function BatchesInner() {
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
   const [q, setQ] = useState(''); const [open, setOpen] = useState<Set<string>>(new Set()); const [only, setOnly] = useState<Stage | null>(null);
-  const [now, setNow] = useState(() => Date.now()); const [oldOpen, setOldOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);
   if (!floor) return <p className="p-6 text-slate-500">Loading batches… (first time needs internet)</p>;
@@ -91,11 +91,12 @@ function BatchesInner() {
             </section>);
         })}
       </div>
-      {/* built only when opened (owner 09-12-2026: the Batches button did not respond — hundreds of old Kodllin batches were built hidden on every open) */}
-      {stale.length > 0 && !only && <details open={oldOpen} onToggle={(e) => setOldOpen((e.currentTarget as HTMLDetailsElement).open)}>
-        <summary className="flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold text-slate-600">Old, not closed · {stale.length} <span className="ml-2 font-normal text-slate-400">idle over 30 days</span></summary>
-        {oldOpen && <ul aria-label="Old, not closed" className="mt-1 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.map(card)}</ul>}
-      </details>}
+      {/* old batches (idle over 30 days): no long list, only a count; a search finds them (owner 09-12-2026) */}
+      {stale.length > 0 && !only && (t
+        ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-sm font-semibold uppercase tracking-wide text-slate-700">Old, not closed <span className="text-slate-400">{stale.length}</span></h2>
+            <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.slice(0, 30).map(card)}</ul>
+            {stale.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {stale.length}. Type more of the number to narrow it.</p>}</section>
+        : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed. Search the batch, machine or CH no. to open one.</p>)}
       {only && !by(only).length && <Empty>No batch in this stage.</Empty>}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}
       {!all.length && <Empty>No batch yet. Make one, then start it on a cleaned machine.</Empty>}

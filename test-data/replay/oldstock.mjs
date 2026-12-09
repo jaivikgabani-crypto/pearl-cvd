@@ -33,7 +33,7 @@ await E.go(P, '/laser');
 const sec = page.getByRole('region', { name: 'Older chocolates' });
 await sec.waitFor({ timeout: 20000 });
 const t = (await sec.innerText()).replace(/\s+/g, ' ');
-E.check('OLD', 'Laser shows older chocolates as one line (no long list), issued by scan / search', /\d+ older chocolates? waiting/.test(t) && (await sec.getByRole('listitem').count()) === 0, t.slice(0, 300));
+E.check('OLD', 'Laser shows older chocolates as one line (no long list), issued by scan / search', /\d+ older or boxed chocolates? not listed/.test(t) && (await sec.getByRole('listitem').count()) === 0, t.slice(0, 300));
 await E.shot(page, 'OLD_laser_list', true);
 await sec.getByRole('button', { name: 'Scan to issue' }).click();
 await page.getByLabel('Search pieces').fill(cno); await page.waitForTimeout(500); await page.getByLabel('Search pieces').press('Enter');

@@ -20,6 +20,10 @@ const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.len
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 /** one line of the family tree: number (link) · where it grew · lot · weight */
+/** machine number as a badge everywhere on the piece page (owner 09-12-2026) */
+function MachineBadge({ m }: { m?: string | null }) {
+  return m ? <span className="mx-1 inline-flex items-center rounded-md bg-slate-900 px-1.5 py-0.5 align-middle text-xs font-bold tracking-wide text-white" aria-label={`Machine ${m}`}>{m}</span> : null;
+}
 function LineageRow({ s, here }: { s: any; here?: boolean }) {
   const where = [s.batch_no, s.lot].filter(Boolean).join(' · ');   // machine: its own badge (owner 09-12-2026)
   const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed') : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
@@ -48,6 +52,7 @@ function PieceInner() {
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
+  const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const [newPh, setNewPh] = useState<PhotoRef[]>([]); const [phBusy, setPhBusy] = useState(false);
@@ -61,6 +66,9 @@ function PieceInner() {
       d = { ...d, photos: [...((pp as any[]) ?? []).filter((x) => !have.has(x.path)), ...(d.photos ?? [])] };
     }
     setData(d);
+    // the machine it grew on, the same way the label finds it (chocolates have no batch line of their own)
+    const key = d?.piece?.chocolate_no ?? d?.piece?.block_no ?? d?.piece?.seed_no ?? d?.piece?.no;
+    if (key) void supabase().rpc('piece_label_info', { p_keys: [key] }).then(({ data: m }) => setGrown(((m as any) ?? {})[key] ?? null));
     if (d?.piece?.id && d?.type !== 'chocolate') void supabase().rpc('piece_growth', { p_id: d.piece.id }).then(({ data: g }) => setGrowth((g ?? []) as any[]));
     if (d?.type === 'seed' || d?.type === 'block') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
@@ -99,9 +107,10 @@ function PieceInner() {
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
           ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}>{p.origin.block_no}</Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
           : p.origin.text}</div>}
+        {grown?.machine && <div>Grown on: <MachineBadge m={grown.machine} />{grown.run ? <b>{grown.run}</b> : null}</div>}
         {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {data.type === 'chocolate' && <BoxLine no={no} />}
-        {p.batch && <div>Batch: <b>{p.batch.batch_no}</b> on {p.batch.machine} · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
+        {p.batch && <div>Batch: <MachineBadge m={p.batch.machine} /><b>{p.batch.batch_no}</b> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
         {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
         {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
         {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}>{p.chocolate.no}</Link></div>}
@@ -116,7 +125,7 @@ function PieceInner() {
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>
-        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="text-sky-700 underline">{b.batch_no}</Link> · cell {b.cell_no} · {b.machine} · {b.status}</li>)}</ul>
+        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><MachineBadge m={b.machine} /><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="text-sky-700 underline">{b.batch_no}</Link> · cell {b.cell_no} · {b.status}</li>)}</ul>
       </section>}
 
       {(data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -129,7 +138,7 @@ function PieceInner() {
         <h2 className="mb-2 font-bold">Growth per cycle</h2>
         <ul className="divide-y divide-slate-100 text-sm">{growth.map((g: any, i: number) => (
           <li key={i} className="flex items-baseline justify-between gap-2 py-1.5">
-            <span><Link href={`/batch?id=${g.batch_id}`} className="font-semibold text-sky-700 underline">{g.batch_no}</Link> · C{g.cycle_no} · cell {g.cell_no}<span className="block text-xs text-slate-500">{g.machine ?? ''}{g.hours ? ` · ${Number(g.hours).toFixed(0)} h` : ''}{g.status === 'running' ? ' · growing' : ''}{g.is_final ? ' · final' : ''}</span></span>
+            <span><MachineBadge m={g.machine} /><Link href={`/batch?id=${g.batch_id}`} className="font-semibold text-sky-700 underline">{g.batch_no}</Link> · C{g.cycle_no} · cell {g.cell_no}<span className="block text-xs text-slate-500">{g.hours ? `${Number(g.hours).toFixed(0)} h` : ''}{g.status === 'running' ? ' · growing' : ''}{g.is_final ? ' · final' : ''}</span></span>
             <span className="text-right tabular-nums">{g.start != null ? Number(g.start).toFixed(2) : '—'} → <b>{g.final != null ? Number(g.final).toFixed(2) : '—'}</b> mm<span className="block text-xs text-slate-500">{g.rate != null ? `${Number(g.rate).toFixed(2)} µm/h` : ''}</span></span>
           </li>))}</ul>
       </section>}

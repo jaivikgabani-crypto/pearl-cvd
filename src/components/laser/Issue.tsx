@@ -19,6 +19,9 @@ const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final &
   && b.last_cycle?.output === 'pieces' && b.cells.some((c) => c.piece_type === 'block' && c.piece_id);
 // processes written in the Lab ↔ Laser register (owner 02-12-2026)
 // only the processes on the laser tag in use (owner 05-12-2026); the plant head ticks which. No facing / PKT choice any more.
+// batches whose pieces wait in the lab: only those whose cycle ended in the last 30 days are listed; older ones are found by search (owner 09-12-2026)
+const RECENT_MS = 30 * 86_400_000;
+const recentEnd = (b: Batch) => Date.now() - new Date(b.last_cycle?.end_at ?? 0).getTime() <= RECENT_MS;
 const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
@@ -61,6 +64,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       .slice(0, 15).map(seedPick);
     return [...choc, ...blk, ...sds];
   }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
+    return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && (b.batch_no ?? '').toLowerCase().includes(t)).slice(0, 10); }, [q, floor, forBatch]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
@@ -95,10 +100,10 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
           className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
       </div>
-      {!forBatch && !picked.length && (floor?.batches ?? []).some(piecesInLab) && (
+      {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
           <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
-          <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter(piecesInLab).map((b) => (
+          <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter((b) => piecesInLab(b) && recentEnd(b)).map((b) => (
             <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
               <span><b>{b.batch_no ?? 'Batch'}</b> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
                 <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
@@ -110,12 +115,17 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>
+        {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
+          <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
+            <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><b>{b.batch_no}</b> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+              <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
+            <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
             <b>{r.code}</b> {r.piece_no}<span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
         </ul>}
-        {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
+        {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
           {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><b>{p.code}</b> {p.piece_no} · {p.weight} ct</span>
             <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
