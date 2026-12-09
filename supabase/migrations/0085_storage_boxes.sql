@@ -1,7 +1,7 @@
--- Owner 09-12-2026: storage boxes. Chocolates waiting for the laser are kept in boxes (holders) at the laser. A box has a
+-- Owner 09-12-2026: storage boxes to organise chocolates (waiting for the laser, final chocolates, …) in boxes / holders. A box has a
 -- number (BOX-1, BOX-2 …) and its own label (QR) to stick on it; scanning it lists what is inside. Every chocolate shows
 -- the box it is in (piece page, Laser list). A chocolate leaves its box by itself when it is issued / loaded / used.
--- Actions (right laser.issue): box.create, box.put (chocolates into a box, moved from any other box), box.take (out of their box).
+-- Actions (right stock.view: boxes are for any chocolates, waiting for the laser, final, …): box.create, box.put (chocolates into a box, moved from any other box), box.take (out of their box).
 
 create table if not exists storage_boxes (
   id uuid primary key default gen_random_uuid(),
@@ -148,7 +148,7 @@ language sql immutable as $$
     when 'hold.release' then 'hold.manage'
     when 'batch.finish' then 'final.record'
     when 'stock.old_chocolate' then 'stock.purchase'
-    when 'box.create' then 'laser.issue' when 'box.put' then 'laser.issue' when 'box.take' then 'laser.issue'
+    when 'box.create' then 'stock.view' when 'box.put' then 'stock.view' when 'box.take' then 'stock.view'
     when 'cylinder.issue' then 'utility.entry' when 'cylinder.receive' then 'utility.entry'
     when 'final.details' then 'final.record' when 'owner.issue' then 'owner.issue' when 'owner.cancel' then 'owner.issue' end $$;
 

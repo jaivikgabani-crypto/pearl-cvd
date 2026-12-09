@@ -1,5 +1,5 @@
 'use client';
-// Storage boxes (owner 09-12-2026): chocolates waiting for the laser are kept in boxes (holders) at the laser. Each box has
+// Storage boxes (owner 09-12-2026): chocolates are organised in boxes / holders (waiting for the laser, final chocolates, …). Each box has
 // a number (BOX-1 …) and a label to stick on it; scanning that label opens the box and lists what is inside. Chocolates go
 // in by scanning their labels (or typing C1004); a chocolate leaves its box by itself when it is issued to the laser.
 // ?box=<id> or ?no=BOX-3 opens one box · &print=label | list prints the box label (50 × 30 mm) or the contents sheet (A4).
@@ -86,7 +86,7 @@ function Boxes() {
   const [newBox, setNewBox] = useState<{ name: string; location: string } | null>(null);
   const boxParam = sp.get('box'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-'); const print = sp.get('print');
   const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
-  const edit = can('laser.issue');
+  const edit = can('stock.view');
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
   useEffect(() => { setAdding([]); setMsg(''); }, [box?.id]);
 

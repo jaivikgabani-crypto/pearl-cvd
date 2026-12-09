@@ -89,7 +89,7 @@ function LaserInner() {
         })}</List>))}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,
         sub: `${j.inputs.filter((i) => i.status === 'pending').map((i) => i.code ?? i.piece_no).join(', ')}` }))} />}
-      {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes (where chocolates are kept)</Button>}
+      {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes</Button>}
       {tab === 'pending' && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}
