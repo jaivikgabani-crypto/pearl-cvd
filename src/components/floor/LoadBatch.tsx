@@ -5,12 +5,15 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
-import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces, stackingText } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
+import { type Moly, stackText, stackWarning } from '@/lib/moly';
+import MolyPicker from './MolyPicker';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
+const LAST_MOLIES = 'pearl-last-molies';
 type FullCell = Cell & { piece_id: string };
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
@@ -19,7 +22,10 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const [recipe, setRecipe] = useState(floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useState('10'); const [holderSize, setHolderSize] = useState('80');
   const [diag, setDiag] = useState('');
-  const [molyIds, setMolyIds] = useState<string[]>([]); const [molyQ, setMolyQ] = useState('');
+  // molies (owner 09-12-2026): top = flat, bigger (pieces sit on it); bottom = smaller, usually groove; a middle one only when needed
+  const [topId, setTopId] = useState<string | null>(null); const [bottomId, setBottomId] = useState<string | null>(null);
+  const [midId, setMidId] = useState<string | null>(null); const [midOn, setMidOn] = useState(false);
+  const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>('top');
   const [stackEdited, setStackEdited] = useState<string | null>(null); const [notes, setNotes] = useState('');
   const [seedMake, setSeedMake] = useState(''); const [treat, setTreat] = useState('');
   const [cells, setCells] = useState<FullCell[]>([]);
@@ -32,13 +38,22 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const ss = Number(seedSize), hs = Number(holderSize);
   const sizeOk = ss >= 1 && hs <= 200 && ss < hs;
   const grid = useMemo(() => gridCells(ss, hs), [ss, hs]);
-  const pickedMolies = molyIds.map((id) => floor.molies.find((x) => x.id === id)).filter(Boolean) as Floor['molies'];
-  const stack = stackEdited ?? stackingText(pickedMolies);
+  const molyOf = (id: string | null) => (id ? floor.molies.find((x) => x.id === id) ?? null : null);
+  const top = molyOf(topId), mid = midOn ? molyOf(midId) : null, bottom = molyOf(bottomId);
+  const topFirst = [top, mid, bottom].filter(Boolean) as Moly[];
+  const molyIds = [...topFirst].reverse().map((x) => x.id);   // saved bottom → top (the last one is the top moly)
+  const freeFor = (own: string | null) => floor.molies.filter((x) => x.id === own || !molyIds.includes(x.id));
+  const stack = stackEdited ?? stackText(topFirst);
+  const warn = stackWarning(top, bottom);
+  const last = useMemo(() => { try { const v = JSON.parse(localStorage.getItem(LAST_MOLIES) ?? 'null') as { top?: string; bottom?: string } | null;
+    const t = v?.top ? floor.molies.find((x) => x.id === v.top) : null, b = v?.bottom ? floor.molies.find((x) => x.id === v.bottom) : null; return t || b ? { t: t ?? null, b: b ?? null } : null; } catch { return null; } }, [floor.molies]);
+  const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { (k === 'top' ? setTopId : k === 'mid' ? setMidId : setBottomId)(x?.id ?? null); setStackEdited(null);
+    if (x) setOpenSlot(k === 'top' && !bottomId ? 'bottom' : null); };
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
   const totalW = cells.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
-  const topMoly = pickedMolies[pickedMolies.length - 1];   // the top moly touches the pieces (owner 04-12-2026)
+  const topMoly = topFirst[0];   // the top moly touches the pieces (owner 04-12-2026)
   const molyD = Number(topMoly?.diameter ?? 0) || hs;
   const dep = depositionArea(cells.map((c) => ({ length: lenOf.get(c.piece_id), width: c.start_width })), molyD);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
@@ -79,13 +94,14 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
     // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
-    if (!stack.trim()) return setErr('Moly stacking is needed: pick the molies (bottom to top) or type the stacking.');
+    if (!stack.trim()) return setErr('Moly stacking is needed: pick the top and bottom moly or type the stacking.');
     if (!photos.length) return setErr('Take the plotting photo.');
     const bid = uuid();
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep.total && cells.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells, photos }, person!.id);
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
+    try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
     done(); });
   };
 
@@ -111,20 +127,20 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-1 text-sm font-medium">Molies ({pickedMolies.length})<span className="text-red-600"> *</span></div>
-        <p className="mb-2 text-xs text-slate-500">Pick from the bottom up. The last one is the top moly: the pieces sit on it, and the deposition area uses its diameter.</p>
-        <div className="mb-2 flex flex-wrap gap-2">
-          {pickedMolies.map((x, i) => <button key={x.id} onClick={() => { setMolyIds((ids) => ids.filter((id) => id !== x.id)); setStackEdited(null); }} aria-label={`Remove moly ${x.moly_no}`}
-            className={`rounded-full px-3 py-2 text-sm ${i === pickedMolies.length - 1 ? 'bg-violet-600 text-white' : 'bg-violet-100 text-violet-900'}`}>
-            <b>{i === pickedMolies.length - 1 ? 'Top' : i === 0 ? 'Bottom' : 'Middle'}</b> · {x.moly_no} ×</button>)}
+        <div className="mb-2 flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Molies<span className="text-red-600"> *</span></span>
+          {last && !topId && !bottomId && <button type="button" onClick={() => { setTopId(last.t?.id ?? null); setBottomId(last.b?.id ?? null); setStackEdited(null); setOpenSlot(null); }}
+            className="text-sm font-semibold text-violet-700 underline">Same as last batch</button>}</div>
+        <div className="space-y-2">
+          <MolyPicker label="Top moly" hint="flat, bigger · pieces sit on it" prefer="flat" molies={freeFor(topId)} value={top} onChange={(x) => setSlot('top', x)} open={openSlot === 'top'} setOpen={(v) => setOpenSlot(v ? 'top' : null)} />
+          {midOn ? <MolyPicker label="Middle moly" hint="only for 3 molies" prefer="all" molies={freeFor(midId)} value={mid} onChange={(x) => { setSlot('mid', x); if (!x) setMidOn(false); }} open={openSlot === 'mid'} setOpen={(v) => setOpenSlot(v ? 'mid' : null)} />
+            : <button type="button" onClick={() => { setMidOn(true); setOpenSlot('mid'); }} className="min-h-9 px-1 text-sm font-medium text-slate-500 underline">+ a middle moly</button>}
+          <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(bottomId)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
         </div>
-        <input className={input} placeholder="Search moly" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
-        {molyQ && <ul className="mt-1 max-h-48 overflow-y-auto rounded-xl border border-slate-200">
-          {floor.molies.filter((x) => !molyIds.includes(x.id) && x.moly_no.toLowerCase().includes(molyQ.toLowerCase())).slice(0, 20).map((x) => (
-            <li key={x.id}><button className="min-h-12 w-full px-3 text-left" onClick={() => { setMolyIds((ids) => [...ids, x.id]); setMolyQ(''); setStackEdited(null); }}>{x.moly_no}</button></li>))}
-        </ul>}
+        {warn && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">{warn}
+          <button type="button" onClick={() => { setTopId(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button></p>}
         <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)<span className="text-red-600"> *</span>
           <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
+          <span className="mt-1 block text-xs font-normal text-slate-500">Written top first, as on the paper.</span>
         </label>
       </section>
 
