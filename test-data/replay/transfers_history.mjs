@@ -15,7 +15,7 @@ E.check('TRH', 'dept transfers listed with slip no., pieces and carats', t.inclu
 await page.getByRole('button', { name: 'Issued to owner' }).click(); await page.waitForTimeout(300);
 t = await page.locator('main').innerText();
 E.check('TRH', 'type filter: issued to owner hides the dept transfers', !t.includes(no));
-await page.getByRole('button', { name: 'All' }).click();
+await page.getByRole('group', { name: 'Type' }).getByRole('button', { name: 'All' }).click();
 await page.getByLabel('Search').fill(piece); await page.waitForTimeout(300);
 t = await page.locator('main').innerText();
 E.check('TRH', 'search by piece finds the slip and says it has the piece', t.includes(no) && t.includes(`Has ${piece}`), t.slice(0, 300).replace(/\n/g, ' | '));
@@ -25,4 +25,18 @@ E.check('TRH', 'unknown piece: clear "no slip" message', /No slip has this piece
 await page.getByLabel('Search').fill(piece); await page.getByRole('link', { name: new RegExp(no) }).first().click();
 await page.waitForURL(/\/challan\?type=transfer/, { timeout: 20000 });
 E.check('TRH', 'tapping a transfer opens its challan', /challan\?type=transfer/.test(page.url()));
+// old Kodllin transfers and process issues (owner 09-12-2026)
+const [kno, kpiece] = q(`select data->>'transaction_no' || '|' || substring(data->>'chocolate_details' from 's:7:"seed_no";s:[0-9]+:"(CH_[0-9]+)"') from import_raw where entity = 'laser_issue' and data->>'chocolate_details' is not null order by kodllin_id desc limit 1`).split('|');
+await E.go(P, '/transfers'); await page.getByRole('heading', { name: 'Transfers & issues' }).waitFor({ timeout: 20000 });
+await page.getByRole('group', { name: 'Period' }).getByRole('button', { name: 'All' }).click(); await page.getByRole('button', { name: 'Old (Kodllin)' }).click();
+await page.getByText(kno, { exact: true }).first().waitFor({ timeout: 20000 }).catch(() => {});
+t = await page.locator('main').innerText();
+E.check('TRH', 'old Kodllin process issues listed (slip no., to whom, came back or not)', t.includes(kno) && /Kodllin · Laser Cutting/i.test(t) && /came back|not received in Kodllin/.test(t), t.slice(0, 300).replace(/\n/g, ' | '));
+const shortC = kpiece.replace('CH_', 'C');
+await page.getByLabel('Search').fill(shortC); await page.waitForTimeout(300);
+t = await page.locator('main').innerText();
+E.check('TRH', `search ${shortC} finds the old Kodllin slip with that chocolate`, t.includes(kno) && t.includes(`Has ${shortC}`), t.slice(0, 300).replace(/\n/g, ' | '));
+await page.getByRole('button', { name: new RegExp(`${kno.replace('/', '\\/')}: show pieces`) }).first().click();
+E.check('TRH', 'tapping an old slip shows its pieces with carats', /\(CH_\d+\) · [\d.]+ ct/.test(await page.locator('main').innerText()));
+await E.shot(page, 'TRH_kodllin');
 await P.browser.close();
