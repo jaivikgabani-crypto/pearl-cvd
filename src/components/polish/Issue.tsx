@@ -3,6 +3,7 @@
 // choose the side for the whole job, change it per piece where it differs (e.g. 9 × growth side, 1 × both sides), who takes it, one PIN.
 // Growth side is the usual after a cycle; thin seed plates from stock default to both sides; seed side when the seed side is dull.
 import { useMemo, useState } from 'react';
+import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { TwoSignOff } from '@/components/SignOff';
 import { useTouch } from '@/lib/device';
@@ -27,6 +28,7 @@ function batchPicks(b: Batch): Pick[] {
 export default function PolishIssue({ waiting, pieces, preselect, done }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void }) {
   const { person, boot } = useSession(); const touch = useTouch();
   const [jobSide, setJobSide] = useState<Side>('growth');
+  const [issued, setIssued] = useState<{ ids: string[]; what: string } | null>(null);   // challan offer after issue (owner 09-12-2026)
   const [picked, setPicked] = useState<Pick[]>(() => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
   const [q, setQ] = useState(''); const [to, setTo] = useState(''); const [notes, setNotes] = useState('');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
@@ -67,7 +69,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
     setSigning(true);
   };
   const send = async (taker: string | null) => {
-    const toName = boot.people.find((p) => p.id === taker)?.name ?? null;
+    const toName = boot.people.find((p) => p.id === taker)?.name ?? null; const ids: string[] = [];
     for (const g of groups) {   // one polish job per batch, and one for the stock pieces
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
@@ -80,10 +82,13 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
       } else {
         await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id);
       }
+      ids.push(base.job_id);
     }
-    setSigning(false); done();
+    setSigning(false);
+    setIssued({ ids, what: `${picked.length} pcs to ${boot.people.find((p) => p.id === to)?.name ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
+  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} />;
   return (
     <div className="space-y-4">
       <section className="rounded-2xl bg-white p-4 shadow-sm">

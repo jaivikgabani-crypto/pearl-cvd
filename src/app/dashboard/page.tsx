@@ -52,7 +52,7 @@ function DayBars({ rows }: { rows: Dash['per_day'] }) {
       </div>
       {!any ? <Empty>No cycle ended in this period.</Empty> : <>
       <div className="mb-1 h-5 text-sm tabular-nums text-slate-600" aria-live="polite">
-        {r ? <><b className="text-slate-900">{dayLabel(r.day)}</b> · {ct(r.net_weight)} · {r.cycles} cycle{r.cycles === 1 ? '' : 's'}{r.growth_rate ? ` · ${r.growth_rate} µm/h` : ''}</>
+        {r ? <><b className="text-slate-900">{dayLabel(r.day)}</b> · {ct(r.net_weight)} · {r.cycles} cycle{r.cycles === 1 ? '' : 's'}{r.growth_rate ? ` · avg ${r.growth_rate} µm/h` : ''}</>
           : <span className="text-slate-400">Tap a bar for the day</span>}
       </div>
       <div className="relative">
@@ -76,7 +76,7 @@ function DayBars({ rows }: { rows: Dash['per_day'] }) {
       <details className="mt-2 text-sm">
         <summary className="cursor-pointer text-slate-500">Show as a table</summary>
         <table className="mt-2 w-full tabular-nums">
-          <thead><tr className="text-left text-slate-500"><th className="font-medium">Day</th><th className="text-right font-medium">Cycles</th><th className="text-right font-medium">Net ct</th><th className="text-right font-medium">µm/h</th></tr></thead>
+          <thead><tr className="text-left text-slate-500"><th className="font-medium">Day</th><th className="text-right font-medium">Cycles</th><th className="text-right font-medium">Net ct</th><th className="text-right font-medium">Avg µm/h</th></tr></thead>
           <tbody>{rows.filter((d) => d.cycles > 0).map((d) => <tr key={d.day} className="border-t border-slate-100"><td>{dayLabel(d.day)}</td><td className="text-right">{d.cycles}</td><td className="text-right">{d.net_weight || '—'}</td><td className="text-right">{d.growth_rate ?? '—'}</td></tr>)}</tbody>
         </table>
       </details></>}
@@ -140,7 +140,7 @@ export default function Dashboard() {
           <Tabs value={days} onChange={setDays} items={[['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']]} />
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Net weight" value={ct(d.output.net_weight)} sub={`${d.output.cycles} cycle${d.output.cycles === 1 ? '' : 's'} ended${d.output.final_cycles ? ` · ${d.output.final_cycles} final` : ''}`} />
-            <Stat label="Growth rate" value={d.output.growth_rate ?? '—'} sub="µm/h, average" />
+            <Stat label="Avg growth rate" value={d.output.growth_rate ?? '—'} sub={`µm/h · average of ${d.output.cycles} cycle${d.output.cycles === 1 ? '' : 's'}`} />
             <Stat label="MKB" value={d.output.mkb != null ? `${d.output.mkb}%` : '—'} sub="average" />
             <Stat label="Run hours" value={n0(d.output.run_hours)} sub={`${d.running_now} running now`} />
           </div>
@@ -153,7 +153,7 @@ export default function Dashboard() {
               <table className="w-full text-[13px] tabular-nums sm:text-sm" aria-label="Machines">
                 <thead><tr className="border-b border-slate-100 text-left text-slate-500">
                   <th className="px-1.5 py-2 sm:px-2.5 font-medium">Machine</th><th className="hidden px-1.5 py-2 sm:px-2.5 font-medium sm:table-cell">Now</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Cycles</th>
-                  <th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">µm/h</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">MKB</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Net ct</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium sm:text-left">Use</th></tr></thead>
+                  <th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Avg µm/h</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">MKB</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Net ct</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium sm:text-left">Use</th></tr></thead>
                 <tbody>{[...d.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((x) => (
                   <tr key={x.code} className="border-b border-slate-50 last:border-0">
                     <td className="px-1.5 py-2 sm:px-2.5 font-semibold"><Link href={`/machine?code=${x.code}`} className="inline-flex items-center gap-1.5 text-sky-700">{x.state && <span className={`h-2 w-2 rounded-full sm:hidden ${STATE_DOT[x.state]}`} aria-label={STATE_LABEL[x.state]} />}{x.code}</Link></td>

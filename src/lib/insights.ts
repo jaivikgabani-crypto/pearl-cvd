@@ -44,10 +44,10 @@ export function interpret(d: Insights): Finding[] {
   else if (dw != null && dw >= 10) add({ tone: 'good', title: `Output up ${pct(dw)}`, detail: `${ct(cur.net_weight)} grown in the last ${span}, against ${ct(prev.net_weight)} the ${span} before.`, href: '/dashboard' });
   else add({ tone: 'info', title: `${ct(cur.net_weight)} grown in the last ${span}`, detail: dw == null ? `${cur.cycles} cycles ended.` : `About the same as the ${span} before (${ct(prev.net_weight)}).`, href: '/dashboard' });
 
-  // 2. growth rate: the speed of the process itself
+  // 2. growth rate: the speed of the process itself — the plain average of each cycle's rate (owner 09-12-2026), not total height / total hours
   const dg = change(cur.growth_rate, prev.growth_rate);
-  if (dg != null && dg <= -5) add({ tone: 'bad', title: `Growth slowed ${pct(-dg)}`, detail: `${cur.growth_rate} µm/h now, ${prev.growth_rate} µm/h before. Look at the slowest machines on the dashboard: recipe, gas, power or seed quality.`, href: '/dashboard' });
-  else if (dg != null && dg >= 5) add({ tone: 'good', title: `Growth faster by ${pct(dg)}`, detail: `${cur.growth_rate} µm/h now, ${prev.growth_rate} µm/h before. Find what changed and keep it.`, href: '/dashboard' });
+  if (dg != null && dg <= -5) add({ tone: 'bad', title: `Average growth rate slowed ${pct(-dg)}`, detail: `${cur.growth_rate} µm/h now (average of ${cur.cycles} cycles), ${prev.growth_rate} µm/h before. Look at the slowest machines on the dashboard: recipe, gas, power or seed quality.`, href: '/dashboard' });
+  else if (dg != null && dg >= 5) add({ tone: 'good', title: `Average growth rate up ${pct(dg)}`, detail: `${cur.growth_rate} µm/h now (average of ${cur.cycles} cycles), ${prev.growth_rate} µm/h before. Find what changed and keep it.`, href: '/dashboard' });
 
   // 3. machine time: what share actually grew diamond, and what the rest cost
   const t = machineTime(cur);

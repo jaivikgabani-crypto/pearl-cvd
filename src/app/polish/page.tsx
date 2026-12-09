@@ -35,7 +35,7 @@ function PolishInner() {
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
     <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} /></Page>;
   const job = open.find((j) => j.id === jobId);
-  if (job) return <Page title={`Receive ${job.job_no ?? 'from polish'}`} action={<Button kind="ghost" onClick={leave}>Close</Button>}>
+  if (job) return <Page title={`Receive ${job.job_no ?? 'from polish'}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
     <PolishReceive job={job} batch={(floor.batches ?? []).find((b) => b.id === job.batch_id) ?? null} done={leave} /></Page>;
 
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS).length;

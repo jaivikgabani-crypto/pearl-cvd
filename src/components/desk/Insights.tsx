@@ -79,7 +79,7 @@ export default function Insights({ now }: { now: number }) {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Compare label="Net weight grown" cur={c.net_weight} prev={p.net_weight} unit="ct" />
           <Compare label="Cycles ended" cur={c.cycles} prev={p.cycles} d={0} />
-          <Compare label="Growth rate" cur={c.growth_rate} prev={p.growth_rate} unit="µm/h" d={2} />
+          <Compare label={`Avg growth rate (${c.cycles} cycles)`} cur={c.growth_rate} prev={p.growth_rate} unit="µm/h" d={2} />
           <Compare label="Cycle length" cur={c.cycle_hours} prev={p.cycle_hours} unit="h" />
           <Compare label="Laser loss" cur={loss(c)} prev={loss(p)} unit="%" lowerBetter />
           <Compare label="Laser turnaround" cur={c.laser_hours} prev={p.laser_hours} unit="h" lowerBetter />
