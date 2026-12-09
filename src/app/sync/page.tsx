@@ -7,7 +7,7 @@ import { pendingPhotoCount } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 
 const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', 'checklist.step': 'Checklist step', 'batch.load': 'Batch loaded', 'cycle.start': 'Cycle started',
-  'reading.add': 'Reading', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'machine.photos': 'Machine photos',
+  'reading.add': 'Reading', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'box.create': 'New box', 'box.put': 'Put in box', 'box.take': 'Out of box', 'machine.photos': 'Machine photos',
   'person_session.open_offline': 'Sign-in (offline)' };
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
