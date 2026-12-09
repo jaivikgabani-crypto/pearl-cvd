@@ -95,7 +95,7 @@ function ChallanInner() {
           return (
             <article key={src.map((x) => x.id).join(',')} className="challan space-y-4 rounded-2xl bg-white p-4 shadow-sm print:rounded-none print:p-0 print:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
-                <div className="flex items-start gap-3"><img src="/logo.png" alt="Pearl Exim" width={600} height={675} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{d.site?.company ?? 'Pearl Exim'}</p>
+                <div className="flex items-start gap-3"><img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{d.site?.company ?? 'Pearl Exim'}</p>
                   <p className="text-sm text-slate-600">{[d.site?.name, d.site?.address].filter(Boolean).join(' · ')}{d.site?.gstin ? ` · GSTIN ${d.site.gstin}` : ''}</p></div></div>
                 <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : d.type === 'repair' ? 'machine parts for repair · returnable · not for sale' : 'for job work · not for sale'}</p>
                   <p className="font-mono">{many ? nos.join(', ') : j.challan_no ?? j.job_no ?? '—'}</p>{j.challan_no && j.job_no && <p className="text-xs text-slate-500">Job {j.job_no}</p>}<p className="text-sm text-slate-600">{when}</p></div>

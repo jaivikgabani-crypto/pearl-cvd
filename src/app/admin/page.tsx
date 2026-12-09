@@ -77,10 +77,10 @@ function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; peop
         </div>
         <button disabled={!site} className={btn}>Add</button>
       </form>
-      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
-        {people.map((p) => (
-          <li key={p.id} className="flex items-center gap-3 p-3">
-            <div className="mr-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm" aria-label="People">
+        {people.filter((p) => p.active).map((p) => (
+          <li key={p.id} className="flex flex-wrap items-center gap-2 p-3">
+            <div className="mr-auto min-w-[9rem] basis-full sm:basis-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
             {p.role === 'admin' && <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" aria-pressed={!!p.is_owner} onClick={async () => {
               const { error } = await supabase().rpc('admin_set_owner', { p_person: p.id, p_owner: !p.is_owner });
               if (error) setMsg(error.message); else await done(p.is_owner ? `${p.name} is no longer the owner.` : `${p.name} is the owner: the app opens the owner screen for them.`);
@@ -95,9 +95,30 @@ function People({ sites, people, siteName, done, setMsg }: { sites: Site[]; peop
               const { error } = await supabase().rpc('reset_person_pin', { p_person_id: p.id });
               if (error) setMsg(error.message); else await done(`PIN cleared for ${p.name}. They choose a new one next time.`);
             }}>Reset PIN</button>
+            {!p.is_owner && <button className="min-h-12 rounded-xl border border-red-200 px-3 text-sm text-red-800" onClick={async () => {
+              if (!window.confirm(`Switch off ${p.name}? They can no longer sign in. Their history stays.`)) return;
+              const { error } = await supabase().from('people').update({ active: false }).eq('id', p.id);
+              if (error) setMsg(error.message); else await done(`${p.name} is switched off.`);
+            }}>Switch off</button>}
           </li>
         ))}
       </ul>
+      {people.some((p) => !p.active) && (
+        <details className="mt-4 rounded-2xl bg-white shadow-sm">
+          <summary className="min-h-12 cursor-pointer p-3 font-semibold text-slate-600">Switched off ({people.filter((p) => !p.active).length}) · cannot sign in, history kept</summary>
+          <ul className="divide-y divide-slate-100 border-t border-slate-100" aria-label="Switched off people">
+            {people.filter((p) => !p.active).map((p) => (
+              <li key={p.id} className="flex items-center gap-3 p-3 text-slate-500">
+                <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs">{p.role} · {siteName(p.home_site_id)} · switched off</div></div>
+                <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm text-slate-800" onClick={async () => {
+                  const { error } = await supabase().from('people').update({ active: true }).eq('id', p.id);
+                  if (error) setMsg(error.message); else await done(`${p.name} is switched on again.`);
+                }}>Switch on</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </>
   );
 }
