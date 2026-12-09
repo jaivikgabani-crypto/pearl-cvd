@@ -18,6 +18,6 @@ export const DESK_PLACES: Record<Desk, string[]> = {
   laser: ['/', '/laser', '/polish', '/stock'],
   polish: ['/', '/polish', '/stock'],
   lab: ['/', '/machines', '/batches', '/laser', '/stock'],
-  admin: ['/', '/machines', '/batches', '/stock', '/admin'],
+  admin: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],   // owner 09-12-2026: the admin does every task; Admin is under More
   owner: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],
 };

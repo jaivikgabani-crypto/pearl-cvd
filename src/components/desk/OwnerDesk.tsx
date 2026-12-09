@@ -1,7 +1,6 @@
 'use client';
 // Owner desk (owner 08-12-2026): the whole factory on one screen — floor now, laser and polish, hold and final pieces
-// waiting to be handed over, output of the last 7 days, and what needs attention. All rights: every place is one tap away.
-import Link from 'next/link';
+// waiting to be handed over, and what needs attention. Owner 09-12-2026: the numbers read in plain words (Insights). All rights: every place is one tap away.
 import { useEffect, useState } from 'react';
 import { List, Row, Section, Stat } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
@@ -10,6 +9,7 @@ import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
 import { Tiles } from './AdminDesk';
+import Insights from './Insights';
 
 interface Dash7 {
   now: { batches_waiting: number; laser_jobs: number; laser_late: number; polish_jobs: number; polish_late: number; hold: number; finished: number; finished_ct: number };
@@ -59,6 +59,8 @@ export default function OwnerDesk({ now }: { now: number }) {
         </List>
       </Section>
 
+      <Insights now={now} />
+
       <Section title="Pieces">
         <List>
           <Row href="/final" tone="violet" title="Final pieces in hand" sub={d ? `${d.now.finished} pcs · ${ct(d.now.finished_ct)} · issue to owner` : 'Final details, issue to owner'} />
@@ -68,15 +70,6 @@ export default function OwnerDesk({ now }: { now: number }) {
         </List>
       </Section>
 
-      {d && <Section title="Last 7 days" action={<Link href="/dashboard" className="text-sm font-semibold text-sky-700">Dashboard ›</Link>}>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat label="Cycles ended" value={d.output.cycles} sub={`${d.output.final_cycles} final`} />
-          <Stat label="Net weight" value={ct(d.output.net_weight)} />
-          <Stat label="Growth" value={d.output.growth_rate != null ? d.output.growth_rate.toFixed(2) : '—'} sub="µm/h" />
-          <Stat label="Issued to owner" value={d.issued.pieces} sub={ct(d.issued.weight)} />
-        </div>
-      </Section>}
-
       <Section title="Everything">
         <Tiles items={[
           { href: '/purchase', title: 'Purchase', sub: 'Seeds and blocks' },
@@ -85,6 +78,7 @@ export default function OwnerDesk({ now }: { now: number }) {
           { href: '/polish', title: 'Polish', sub: 'Issue, receive' },
           { href: '/final', title: 'Issue to owner', sub: 'Hand-over slips' },
           { href: '/admin', title: 'Admin', sub: 'People, rights, set-up' },
+          { href: '/dashboard', title: 'Dashboard', sub: 'Per day, per machine, downtime' },
         ]} />
       </Section>
     </>
