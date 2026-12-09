@@ -31,6 +31,9 @@ export default function Admin() {
       sb.from('machines').select('id, code, site_id, capacity_kw, area_id').order('code'),
     ]);
     setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
+    // say it when a list cannot be read, instead of an empty page (owner 09-12-2026: People was empty, no "Make owner")
+    const failed = ([['people', p], ['devices', d], ['machines', m], ['sites', s]] as const).filter(([, r]) => r.error).map(([n]) => n);
+    if (failed.length) setMsg(`Could not load ${failed.join(', ')}. Check the internet and open Admin again.`);
   }, []);
   useEffect(() => { void load(); }, [load]);
   // ?tab=machines etc. (from the admin desk, owner 08-12-2026)
