@@ -123,14 +123,14 @@ body::before {
 .press:active { transform: scale(.94); transition: transform 90ms var(--ease-out); }
 /* page arrives at once with a short soft settle (owner 09-12-2026 "snappy"): 0.2 s, never starts invisible */
 @keyframes pagein { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-main { animation: pagein 200ms var(--ease-out) both; }
+main { animation: pagein 200ms var(--ease-out) backwards; }   /* backwards, not both: a kept transform would trap pop-up sheets (PIN, who signs) inside the page, under the top bar */
 /* long lists: rows off screen are not drawn until scrolled near (fast open and scroll with hundreds of rows) */
 .cv-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 /* sheets rise on a spring; small dialogs grow from 92 % */
 @keyframes sheetup { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes dialogin { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
-.sheet-up { animation: sheetup var(--d-smooth) var(--spring-smooth) both; }
-.sheet-pop { animation: dialogin var(--d-bouncy) var(--spring-bouncy) both; }
+.sheet-up { animation: sheetup var(--d-smooth) var(--spring-smooth) backwards; }
+.sheet-pop { animation: dialogin var(--d-bouncy) var(--spring-bouncy) backwards; }
 @media (min-width: 640px) { .sheet-up { animation-name: dialogin; } }
 .tab-bubble { will-change: transform; }   /* moved by slideLens (src/lib/motion.ts) */
 .under-bar { top: calc(4rem + env(safe-area-inset-top)); transition: top var(--d-snappy) var(--spring-snappy); }

@@ -77,11 +77,17 @@ const steps = {
   async cut() {   // 9 blocks → 9 new seeds + 19 sub-blocks
     const bs = blocks().map((b) => b.block_no);
     const t = new Date(E.at(...C7.close).getTime() + 2 * day); await E.tick(P, t); await E.as(P, 'Gopal');
-    await E.laserIssue(P, { pieces: bs, processes: ['Slice'], to: 'Lalit', remarks: 'Cut: 1 seed + sub-blocks each', where: 'DOC74 cut' });
-    await E.settle(P, 'DOC74 cut issue');
+    const done = Number(E.sql(`select count(*) n from blocks k join blocks par on par.id = k.parent_block_id where par.block_no in (${bs.map((b) => `'${b}'`).join(',')})`)[0].n) > 0;
+    if (!done) {   // resume: already cut → only the checks below
+    const open = Number(E.sql(`select count(*) n from laser_job_inputs i join blocks k on k.id = i.piece_id where i.status = 'pending' and k.block_no in (${bs.map((b) => `'${b}'`).join(',')})`)[0].n);
+    if (!open) {   // resume: already issued
+      await E.laserIssue(P, { pieces: bs, processes: ['Slice'], to: 'Lalit', remarks: 'Cut: 1 seed + sub-blocks each', where: 'DOC74 cut' });
+      await E.settle(P, 'DOC74 cut issue');
+    }
     await E.tick(P, new Date(t.getTime() + day / 2)); await E.as(P, 'Gopal');
     await E.laserSlice(P, { to: 'Lalit', parts: D.after.cuts, pick: bs, where: 'DOC74 cut' });
     await E.settle(P, 'DOC74 cut');
+    }
     const ids = blocks().map((b) => `'${b.id}'`).join(',');
     const seeds = E.sql(`select count(*) n from seeds where origin = 'slice' and from_block_id in (${ids})`)[0].n;
     const subs = E.sql(`select count(*) n from blocks where parent_block_id in (${ids})`)[0].n;
@@ -90,6 +96,7 @@ const steps = {
     E.check('DOC74', 'cut after the end: 19 sub-blocks (9 blocks keep their number + 10 new; block 5 gave 3)', total === 19, `9 + ${subs} new = ${total}`);
     const five = E.sql(`select count(*) n from blocks where parent_block_id = (select id from blocks where block_no = '${bs[4]}')`)[0].n;
     E.check('DOC74', `block 5 (${bs[4]}) → 3 sub-blocks (itself + 2 new) + 1 seed`, Number(five) === 2, `${five} new`);
+    await E.onlineSession(P, 'Gopal');   // the piece history is read online (a PIN checked by the server)
     const b0 = bs[0]; await E.go(P, `/piece?q=${b0}`); await page.waitForTimeout(2000); await E.shot(page, 'DOC74_block_after_cut', true);
     const kid = E.sql(`select block_no from blocks where parent_block_id = (select id from blocks where block_no = '${b0}') limit 1`)[0]?.block_no;
     if (kid) { await E.go(P, `/piece?q=${kid}`); await page.waitForTimeout(2000); await E.shot(page, 'DOC74_sub_block_page', true);
