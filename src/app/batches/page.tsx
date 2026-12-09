@@ -68,16 +68,18 @@ function BatchesInner() {
   return (
     <Page title="Batches" sub={`${all.length} batches${lateN ? ` · ${lateN} waiting too long` : ''}${free ? ` · ${free} machine${free > 1 ? 's' : ''} free` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
+      {/* search + stage buttons stay at the top while scrolling (owner 06-12 / 09-12-2026); a tap shows only that stage */}
+      <div className="under-bar lg-bar sticky z-30 -mx-4 px-4 pt-2 lg:mx-0 lg:rounded-2xl lg:px-2">
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, machine, CH no., recipe"
         className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
-      {/* stage buttons stay at the top while scrolling; a tap shows only that stage (owner 06-12-2026) */}
-      <nav aria-label="Stages" className="under-bar lg-bar sticky z-30 -mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:rounded-2xl lg:px-2">
+      <nav aria-label="Stages" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:px-0">
         <button onClick={() => pick(null)} aria-pressed={!only} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${!only ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
           All<span className={`rounded-full px-1.5 text-xs tabular-nums ${!only ? 'bg-white/20' : 'bg-slate-100'}`}>{cards.length - stale.length}</span></button>
         {STAGES.filter((st) => by(st.k).length).map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = only === st.k;
           return <button key={st.k} onClick={() => pick(on ? null : st.k)} aria-pressed={on} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${on ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
             {st.label}<span className={`rounded-full px-1.5 text-xs tabular-nums ${l ? 'bg-red-600 text-white' : on ? 'bg-white/20' : 'bg-slate-100'}`}>{n}</span></button>; })}
       </nav>
+      </div>
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">
         {STAGES.filter((st) => !only || st.k === only).map((st) => { const list = by(st.k); const more = list.length > SHOW && !open.has(st.k) && !t && !only;
           return (

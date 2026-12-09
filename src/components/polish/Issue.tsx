@@ -12,6 +12,7 @@ import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
+import { numMatch } from '@/lib/numMatch';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -42,9 +43,9 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   const results = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q).toLowerCase();
-    const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t))).slice(0, 15);
+    const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
     const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && (r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
-      || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t)).slice(0, 20).map(({ type, r }) => stockPick(type, r));
+      || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
   }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
   const add = (p: Pick | Pick[]) => setPicked((x) => [...x, ...(Array.isArray(p) ? p : [p]).filter((y) => !x.some((z) => z.key === y.key))]);
@@ -107,7 +108,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
               <button key={b.id} type="button" onClick={() => add(batchPicks(b))} className="min-h-11 rounded-full border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800">
                 + {b.batch_no} · {b.cells.length} pcs</button>))}</div></div>)}
         <div className="flex gap-2">
-          <input className={input} placeholder="Scan or search seed / block" aria-label="Search pieces" value={q}
+          <input className={input} placeholder="Scan, or type seed / block no., carat or size" aria-label="Search pieces" value={q}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>

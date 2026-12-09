@@ -44,9 +44,7 @@ await E.go(P, `/piece?q=${c1.replace('C', 'CH_')}`);
 await page.getByText(`In box:`).waitFor({ timeout: 20000 });
 t = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
 E.check('BOX', 'piece page shows the box', t.includes(`In box: ${boxNo}`), t.match(/In box:[^·]+/)?.[0]);
-await E.go(P, '/laser'); await page.waitForTimeout(1500);
-t = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-E.check('BOX', 'Laser list shows the box on the chocolate', t.includes(`📦 ${boxNo}`), (t.match(new RegExp(`.{0,40}📦 ${boxNo}.{0,40}`)) ?? [''])[0]);
+// (old chocolates are no longer listed on the Laser page, owner 09-12-2026: the box shows on recent rows and on the piece page)
 
 // take one out; one leaving stock leaves the box by itself
 await E.go(P, `/boxes?box=${boxId}`);
@@ -64,6 +62,7 @@ await page.getByLabel('What goes in this box').selectOption('laser'); await page
 await page.getByRole('button', { name: /^Save/ }).click(); await E.signAs(page, 'Gopal');
 const rule = await waitDb(`select purpose || '|' || auto_fill from storage_boxes where id = '${boxId}'`, (r) => r === 'laser|true');
 E.check('BOX', 'rules saved: Hold for laser, fills by itself', rule === 'laser|true', rule);
+q(`update storage_boxes set auto_fill = false where id <> '${boxId}'`);   // boxes left by earlier runs must not take it
 const cid = q("select gen_random_uuid()");
 q(`select old_chocolate_add('{"chocolate_id":"${cid}","machine_code":"PE03","pieces":4,"weight":44.4,"ended_on":"2026-11-20"}', now())`);
 const auto = q(`select box_id = '${boxId}' from chocolates where id = '${cid}'`);

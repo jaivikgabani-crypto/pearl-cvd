@@ -9,7 +9,8 @@ const LATE_HOURS = 24;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 export default function PolishDesk({ now }: { now: number }) {
-  const { floor } = useFloor(); const { board, loaded } = usePolish(); const { can } = useSession();
+  const { floor } = useFloor(); const { board, loaded } = usePolish(); const { can, person } = useSession();
+  const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
   if (!floor || !loaded) return <p className="text-slate-500">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
   const open = [...(board?.open ?? [])].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
@@ -17,8 +18,8 @@ export default function PolishDesk({ now }: { now: number }) {
   const pcs = open.reduce((n, j) => n + j.pieces.filter((p) => !p.held).length, 0);
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} sub="batches" />
+      <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        {!op && <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} sub="batches" />}
         <Stat label="At polish" value={open.length} sub={`${pcs} pcs`} />
         <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${LATE_HOURS} h`} />
       </div>
@@ -27,13 +28,13 @@ export default function PolishDesk({ now }: { now: number }) {
         {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
       </div>
 
-      <Section title={`Waiting for polish (${waiting.length})`}>
+      {!op && <Section title={`Waiting for polish (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting for polish.</Empty> : (
           <List>{waiting.map((b) => (
             <Row key={b.id} href={can('polish.work') ? `/polish?batch=${b.id}` : undefined} tone="amber" title={`${b.batch_no ?? 'Batch'} · ${b.cells.length} pcs`}
               sub={`After cycle ${b.cycles_done}${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>)}
-      </Section>
+      </Section>}
 
       <Section title={`At polish (${open.length})`}>
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (

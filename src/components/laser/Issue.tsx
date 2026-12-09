@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
+import { numMatch } from '@/lib/numMatch';
 import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
 import { act, type Batch, useFloor } from '@/lib/floor';
@@ -49,9 +50,9 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
-    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t))
-      .slice(0, 15).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
-    const blk = laserBlocks.filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code))
+    const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t || (c[8] ?? '').toLowerCase().includes(t) || numMatch(q, c[3], c[4], c[5], c[6])))
+      .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
+    const blk = laserBlocks.filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined }));
     return [...choc, ...blk];
   }, [q, op, laser.chocolates, laserBlocks, fin, picked, issuedIds]);
@@ -98,7 +99,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </section>)}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex gap-2">
-          <input className={input} placeholder="Scan or search" aria-label="Search pieces" value={q} autoFocus
+          <input className={input} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" aria-label="Search pieces" value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>
