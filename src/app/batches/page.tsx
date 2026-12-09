@@ -10,7 +10,7 @@ import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
 import { Button, Empty, Page } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
-import { type Card, flowCards, type Stage, STAGES, waitText } from '@/lib/flow';
+import { type Card, flowCards, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 
 const OLD_H = 30 * 24; const SHOW = 5;
@@ -50,7 +50,7 @@ function BatchesInner() {
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase();
-  const cards = t ? all.filter((c) => `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`.toLowerCase().includes(t)) : all;
+  const cards = t ? all.filter((c) => `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`.toLowerCase().includes(t)) : all;
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;
@@ -70,7 +70,7 @@ function BatchesInner() {
           <span className="min-w-0 flex-1">
             <span className="flex items-baseline gap-2"><b className="truncate leading-tight">{c.title}</b>
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
-            <span className="block truncate text-xs text-slate-500">{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
+            <span className="block truncate text-xs text-slate-500">{runOf(c) && <b className="font-bold text-slate-800" aria-label={`Run ${runOf(c)}`}>{runOf(c)} · </b>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
         {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-50 px-3 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-200">{shortStep(c.action.label)}</Link>}
       </li>);
@@ -93,7 +93,7 @@ function BatchesInner() {
               {l > 0 && <span className={`ml-auto rounded-full px-1.5 text-[11px] font-bold tabular-nums ${on ? 'bg-white text-red-700' : 'bg-red-600 text-white'}`} aria-label={`${l} late`}>{l} late</span>}</span>
           </button>; })}
       </nav>
-      <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search any batch, machine, CH no., recipe"
+      <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, run, machine, CH no."
         className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">
         {shown.map((st) => { const list = by(st.k); const more = list.length > SHOW + 2 && !open.has(st.k) && !t;

@@ -20,4 +20,17 @@ E.check('GRP', 'Growing tile shows only growing batches', g ? await page.locator
 const one = q(`select batch_no from batches where status <> 'completed' and batch_no is not null order by created_at desc limit 1`);
 await page.getByRole('searchbox', { name: 'Search batches' }).fill(one); await page.waitForTimeout(500);
 E.check('GRP', 'search looks in every group', await page.locator(`li[aria-label^="${one} ·"]`).count() >= 1, one);
+// run name identifies the batch (owner 09-12-2026); local test data: give one waiting batch a run name if none has one
+q(`update cycles set run_no = 'TESTRUN-' || cycle_no where id = (select c.id from cycles c join batches b on b.id = c.batch_id where b.status <> 'completed' and c.end_at > now() - interval '30 days' order by c.end_at desc limit 1) and run_no is null and kodllin_job_no is null`);
+await E.go(P, '/batches'); await tiles.waitFor({ timeout: 20000 });
+await page.getByRole('searchbox', { name: 'Search batches' }).fill(''); await tiles.getByRole('button', { name: /^To do/ }).click(); await page.waitForTimeout(400);
+const [rb, rr] = q(`select b.batch_no || '|' || coalesce(c.run_no, c.kodllin_job_no) from batches b join cycles c on c.batch_id = b.id
+  where b.status <> 'completed' and coalesce(c.run_no, c.kodllin_job_no) is not null and c.end_at > now() - interval '30 days'
+    and c.cycle_no = (select max(cycle_no) from cycles where batch_id = b.id) order by c.end_at desc limit 1`).split('|');
+if (rr) {
+  E.check('GRP', 'row shows the run name next to the batch no.', await page.locator(`li[aria-label^="${rb} ·"]`).getByLabel(`Run ${rr}`).isVisible().catch(() => false), `${rb} ${rr}`);
+  await page.getByRole('searchbox', { name: 'Search batches' }).fill(rr); await page.waitForTimeout(400);
+  E.check('GRP', 'search by run name finds it', await page.locator(`li[aria-label^="${rb} ·"]`).count() >= 1, rr);
+  await page.screenshot({ path: 'screenshots/GRP_run.png' });
+}
 await P.browser.close(); process.exit(0);
