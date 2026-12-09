@@ -30,7 +30,7 @@ await E.go(P, '/scan');
 await page.getByRole('textbox', { name: 'Code' }).fill(`PEARLBOX|${boxId}|${boxNo}`); await page.getByRole('button', { name: 'Open' }).click();
 await page.getByText(`${boxNo} · ${NAME}`).first().waitFor({ timeout: 20000 });
 let t = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-E.check('BOX', 'scanning the box label opens the box with its 3 chocolates', t.includes('3 chocolates') && t.includes(c1) && t.includes(c3), t.slice(0, 200));
+E.check('BOX', 'scanning the box label opens the box with its 3 chocolates', /3 chocolates/i.test(t) && t.includes(c1) && t.includes(c3), t.slice(0, 200));
 await E.shot(page, 'BOX_open', true);
 await page.getByRole('button', { name: 'Print box label' }).click(); await page.getByText(`Box label · ${boxNo}`).waitFor();
 await page.emulateMedia({ media: 'print' }); await page.setViewportSize({ width: 190, height: 114 }); await E.shot(page, 'BOX_label', true);
@@ -56,4 +56,23 @@ q(`update chocolates set status = 'at_laser' where box_id = '${boxId}' and short
 const after2 = q(`select count(*) from chocolates where box_id = '${boxId}'`);
 q(`update chocolates set status = 'available' where short_code = '${c3}'`);
 E.check('BOX', 'take out → 2 left; issued to the laser → out of the box (1 left)', after === '2' && after2 === '1', `${after} → ${after2}`);
+
+// box rules: make it "Hold for laser" that fills by itself; serial numbers, by machine, totals
+await E.go(P, `/boxes?box=${boxId}`);
+await page.getByRole('button', { name: 'Change rules' }).click();
+await page.getByLabel('What goes in this box').selectOption('laser'); await page.getByLabel('Fill by itself').check();
+await page.getByRole('button', { name: /^Save/ }).click(); await E.signAs(page, 'Gopal');
+const rule = await waitDb(`select purpose || '|' || auto_fill from storage_boxes where id = '${boxId}'`, (r) => r === 'laser|true');
+E.check('BOX', 'rules saved: Hold for laser, fills by itself', rule === 'laser|true', rule);
+const cid = q("select gen_random_uuid()");
+q(`select old_chocolate_add('{"chocolate_id":"${cid}","machine_code":"PE03","pieces":4,"weight":44.4,"ended_on":"2026-11-20"}', now())`);
+const auto = q(`select box_id = '${boxId}' from chocolates where id = '${cid}'`);
+E.check('BOX', 'a new chocolate (cycle ended / old stock) goes into the box by itself', auto === 't', auto);
+await E.go(P, `/boxes?box=${boxId}`); await page.getByRole('region', { name: 'Box rule' }).waitFor({ timeout: 20000 }); await page.waitForTimeout(1500);
+t = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
+const tot = q(`select count(*) || ' ' || sum(total_pieces) || ' ' || to_char(sum(coalesce(current_weight, weight)), 'FM99999990.00') from chocolates where box_id = '${boxId}'`).split(' ');
+const order = [...t.matchAll(/\b(PE\d\d) \d+ · [\d.]+ ct/g)].map((m) => m[1]);
+E.check('BOX', 'box shows totals (chocolates, pieces, ct), serial numbers and machines in order (PE03 before PE16)',
+  t.includes(`${tot[0]} Chocolates`) && t.includes(`${tot[1]} Pieces`) && t.includes(`${tot[2]} Total ct`) && /\b1\. C\d+/.test(t) && order.join(',') === [...order].sort().join(',') && order[0] === 'PE03', `${tot.join('/')} · ${order.join(',')} · ${t.slice(0, 260)}`);
+await E.shot(page, 'BOX_rules', true);
 await P.browser.close(); process.exit(0);
