@@ -69,9 +69,10 @@ function BatchesInner() {
         <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
           <span className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tracking-tight ${mc ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`} aria-label={mc ? `Machine ${mc}` : 'No machine yet'}>{mc ?? 'new'}</span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-2"><b className="truncate leading-tight">{c.title}</b>
+            <span className="flex items-center gap-2"><b className="truncate leading-tight">{c.title}</b>
+              {runOf(c) && <span aria-label={`Run ${runOf(c)}`} className="shrink-0 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{runOf(c)}</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
-            <span className="block truncate text-xs text-slate-500">{runOf(c) && <b className="font-bold text-slate-800" aria-label={`Run ${runOf(c)}`}>{runOf(c)} · </b>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
+            <span className="block truncate text-xs text-slate-500">{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
         {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-50 px-3 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-200">{shortStep(c.action.label)}</Link>}
       </li>);
