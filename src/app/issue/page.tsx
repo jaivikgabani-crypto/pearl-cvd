@@ -7,6 +7,7 @@ import { Button, Empty, Page } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 type SlipPiece = { piece_no: string; code: string | null; batch_no: string | null; cell_no: number | null; weight: number | null; length: number | null; width: number | null;
   height: number | null; color: string | null; stress: string | null; grade: string | null; note: string | null; cycles: number | null; start_height: number | null };
@@ -38,7 +39,7 @@ function SlipInner() {
   const when = new Date(slip.issued_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   return (
     <Page wide title={slip.issue_no} sub={`${slip.owner.name} · ${when}`}
-      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push('/final')}>Final</Button><Button onClick={() => window.print()}>Print / PDF</Button></span>}>
+      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push('/final')}>Final</Button><Button onClick={() => void printDoc({ name: `Issue ${slip.issue_no}`, w: 210, h: 297, margin: 10, pages: '.slip' })}>Print / PDF</Button></span>}>
       <article className="slip space-y-4 rounded-2xl bg-white p-4 shadow-sm print:p-0 print:shadow-none">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
           <div className="flex items-start gap-3"><img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{slip.site?.company ?? 'Pearl Exim'}</p>

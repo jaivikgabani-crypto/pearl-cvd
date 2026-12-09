@@ -7,6 +7,7 @@ import { hhmm } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- batch_result returns a nested report */
 const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
@@ -44,7 +45,7 @@ function ResultInner() {
   const lo = Math.min(...finals), hi = Math.max(...finals);
   return (
     <Page back title={r.batch_no} sub={`${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}${cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}`}
-      action={<span className="no-print"><Button kind="secondary" onClick={() => window.print()}>Print</Button></span>}>
+      action={<span className="no-print"><Button kind="secondary" onClick={() => void printDoc({ name: `Result ${r.batch_no}`, w: 297, h: 210, margin: 8 })}>Print</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">

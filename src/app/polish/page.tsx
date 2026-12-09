@@ -2,6 +2,7 @@
 // Polish (owner 05-12-2026), like the laser: what waits for polish, Issue (batch pieces or seeds / blocks from stock, side per job and per piece),
 // what is at polish now (receive), and what came back in the last 7 days. In-house only.
 import OneChallan from '@/components/OneChallan';
+import ProcessSwitch from '@/components/ProcessSwitch';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
@@ -44,6 +45,7 @@ function PolishInner() {
   return (
     <Page title="Polish" sub={`${open.length} job${open.length === 1 ? '' : 's'} at polish${late ? ` · ${late} late` : ''}`}
       action={can('polish.work') ? <Button onClick={() => setIssue(null)}>Issue</Button> : undefined}>
+      <ProcessSwitch on="polish" />
       {!online && !board?.open.length && <p className="text-sm text-amber-700">Offline: showing the last saved list.</p>}
       {online && error && <p className="text-sm font-medium text-red-600" role="alert">
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}

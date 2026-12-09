@@ -13,6 +13,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { Button, Empty, Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 type Piece = { job?: string; piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
 type Job = { id: string; job_no: string | null; challan_no: string | null; issued_at: string; status: string; process: string; outside: boolean;
@@ -83,7 +84,7 @@ function ChallanInner() {
   const docs: { j: Job; src: Job[] }[] = merge ? [{ j: combine(d.jobs), src: d.jobs }] : d.jobs.map((j) => ({ j, src: [j] }));
   return (
     <Page wide title={merge ? `Challan · ${d.jobs.length} jobs` : d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `${d.jobs.length} challans`} sub={merge ? `${KIND[type]} · ${parties[0]}` : KIND[type]}
-      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push(back)}>Done</Button><Button onClick={() => window.print()}>Print / PDF</Button></span>}>
+      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push(back)}>Done</Button><Button onClick={() => void printDoc({ name: d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `Challans ${d.jobs.length}`, w: 210, h: 297, margin: 10, pages: '.challan' })}>Print / PDF</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 10mm } .challan { break-after: page } .challan:last-child { break-after: auto } }'}</style>
       {waiting > 0 && <p className="no-print mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">{waiting} more job{waiting === 1 ? ' is' : 's are'} still being sent; open the challan again in a minute.</p>}
       {one && d.jobs.length > 1 && !merge && <p className="no-print mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">These jobs go to different parties ({parties.join(', ')}), so each has its own challan.</p>}

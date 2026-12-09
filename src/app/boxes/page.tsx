@@ -15,6 +15,7 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 type Item = { id: string; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null };
 type Purpose = 'laser' | 'final' | 'any';
@@ -109,7 +110,7 @@ function Boxes() {
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">{print === 'label' ? 'Box label' : 'Box contents'} · {box.box_no}</h1>
         <Button kind="ghost" onClick={() => router.replace(`/boxes?box=${box.id}`)}>Back</Button>
-        <button onClick={() => window.print()} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
+        <button onClick={() => void printDoc(print === 'label' ? { name: `Box label ${box.box_no}`, w: 50, h: 30, pages: '.label' } : { name: `Box ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 50 × 30 mm · margins None · scale 100%</p>}
       {print === 'label' ? <BoxLabel b={box} /> : <ContentsSheet b={box} />}
