@@ -3,7 +3,7 @@
 // One page header, sections, list rows (key facts only, details on tap), status pills, buttons. Use these everywhere.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { slideLens } from '@/lib/motion';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
@@ -60,7 +60,7 @@ export function Row({ href, onClick, lead, title, sub, right, tone, chevron = tr
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
       {(href || onClick) && chevron && <span className="shrink-0 text-slate-300" aria-hidden>›</span>}
     </>);
-  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-white/70';
+  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75 active:bg-sky-100/70';   // visible tap feedback
   return <li>{href ? <Link href={href} className={cls} aria-label={ariaLabel}>{body}</Link> : onClick ? <button onClick={onClick} className={cls} aria-label={ariaLabel}>{body}</button> : <div className={cls}>{body}</div>}</li>;
 }
 

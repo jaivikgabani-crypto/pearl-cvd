@@ -46,15 +46,16 @@ body::before {
 }
 @media print { body::before { display: none; } }
 
-/* content surfaces: clean, solid, soft depth (no blur) */
+/* content surfaces: glass look without blur (owner 09-12-2026 "real glass in the entire app, not slow") — a faint see-through
+   white over the coloured backdrop, a bright top edge like light on glass, soft depth. No backdrop-filter, so lists scroll fast. */
 .surface,
 :where(.rounded-2xl, .rounded-xl, .rounded-3xl).bg-white.shadow-sm {
-  background: #fff;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 16px -10px rgba(15, 23, 42, 0.12);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.84));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 1px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px -12px rgba(15, 23, 42, 0.16);
   --tw-ring-color: transparent;
 }
 .surface { border-radius: 1.25rem; }
-.surface > li + li { border-color: rgba(15, 23, 42, 0.06); }
+.surface > li { border-color: rgba(15, 23, 42, 0.06); }
 
 /* ── the glass material ── */
 .lg {
@@ -120,9 +121,11 @@ body::before {
 /* press: squash quickly, spring back */
 .press { transition: transform var(--d-bouncy) var(--spring-bouncy); }
 .press:active { transform: scale(.94); transition: transform 90ms var(--ease-out); }
-/* page arrives softly */
-@keyframes pagein { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
-main { animation: pagein var(--d-smooth) var(--spring-smooth) both; }
+/* page arrives at once with a short soft settle (owner 09-12-2026 "snappy"): 0.2 s, never starts invisible */
+@keyframes pagein { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+main { animation: pagein 200ms var(--ease-out) both; }
+/* long lists: rows off screen are not drawn until scrolled near (fast open and scroll with hundreds of rows) */
+.cv-row { content-visibility: auto; contain-intrinsic-size: auto 72px; }
 /* sheets rise on a spring; small dialogs grow from 92 % */
 @keyframes sheetup { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes dialogin { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }

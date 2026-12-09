@@ -1,6 +1,6 @@
 'use client';
 // Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
-import { sharedRefresh } from './shared';
+import { poll, sharedRefresh } from './shared';
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
@@ -66,8 +66,8 @@ export function useLaser() {
   useEffect(() => {
     void recompute(); void refreshLaser();
     const un = subscribe(() => { void recompute(); }); listeners.add(recompute);
-    const t = setInterval(() => { void refreshLaser(); }, 60_000);
-    return () => { un(); listeners.delete(recompute); clearInterval(t); };
+    const stop = poll(() => { void refreshLaser(); }, 60_000);
+    return () => { un(); listeners.delete(recompute); stop(); };
   }, [recompute]);
   return { laser, issuedIds };
 }

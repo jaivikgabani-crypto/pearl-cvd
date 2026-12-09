@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
 import type { Batch } from './floor';
 import { itemsSince, subscribe } from './outbox';
-import { sharedRefresh } from './shared';
+import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
 
 /** which side is polished: growth side (usual, after every cycle) · seed side (sometimes, dull seed side) · both (thin seed plates before cycle 1) */
@@ -79,8 +79,8 @@ export function usePolish() {
     let t2: ReturnType<typeof setTimeout> | undefined;
     const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(true), 1500); });   // force: a just-synced job must not stay "still being sent" for the 15 s fresh window
     listeners.add(recompute);
-    const t = setInterval(() => void refreshPolish(), 60_000);
-    return () => { un(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
+    const stop = poll(() => void refreshPolish(), 60_000);
+    return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t2); };
   }, [recompute]);
   return { board, loaded, error, refresh: refreshPolish };
 }

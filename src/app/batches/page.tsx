@@ -21,7 +21,7 @@ function BatchesInner() {
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
   const [q, setQ] = useState(''); const [open, setOpen] = useState<Set<string>>(new Set()); const [only, setOnly] = useState<Stage | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now()); const [oldOpen, setOldOpen] = useState(false);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);
   if (!floor) return <p className="p-6 text-slate-500">Loading batches… (first time needs internet)</p>;
@@ -48,7 +48,7 @@ function BatchesInner() {
   const card = (c: Card) => {
     const h = hoursSince(c.since, now); const isLate = late(c) && !old(c);
     return (
-      <li key={c.id} className="px-3 py-3" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
+      <li key={c.id} className="cv-row px-3 py-3" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
         <Link href={`/batch?id=${c.batch.id}`} className="flex items-start gap-3">
           <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-100"><LayoutDots cells={c.batch.cells ?? []} /></div>
           <span className="min-w-0 flex-1">
@@ -89,9 +89,10 @@ function BatchesInner() {
             </section>);
         })}
       </div>
-      {stale.length > 0 && !only && <details>
+      {/* built only when opened (owner 09-12-2026: the Batches button did not respond — hundreds of old Kodllin batches were built hidden on every open) */}
+      {stale.length > 0 && !only && <details open={oldOpen} onToggle={(e) => setOldOpen((e.currentTarget as HTMLDetailsElement).open)}>
         <summary className="flex min-h-11 cursor-pointer items-center px-1 text-sm font-semibold text-slate-600">Old, not closed · {stale.length} <span className="ml-2 font-normal text-slate-400">idle over 30 days</span></summary>
-        <ul aria-label="Old, not closed" className="mt-1 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.map(card)}</ul>
+        {oldOpen && <ul aria-label="Old, not closed" className="mt-1 divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.map(card)}</ul>}
       </details>}
       {only && !by(only).length && <Empty>No batch in this stage.</Empty>}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}

@@ -1,5 +1,5 @@
 'use client';
-import { sharedRefresh } from './shared';
+import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
@@ -182,12 +182,18 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])) };
 }
 
-export const refreshFloor = sharedRefresh(async (): Promise<boolean> => {
+// the list of every seed / block in stock is big (thousands of rows): fetched after a save (force) or when older than 3 minutes,
+// not with every floor refresh (owner 09-12-2026: fast app, little load on the server)
+const PIECES_MS = 3 * 60_000; let piecesAt = 0;
+// the saved copies, also kept in memory: opening a screen does not read and unpack them from the phone storage again
+const mem: { floor?: Floor; pieces?: Pieces; asked?: number } = {};
+export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;   // entries the server accepted after this may be missing from the snapshot
-  const [{ data: snap, error: e1 }, { data: pcs, error: e2 }] = await Promise.all([supabase().rpc('floor_snapshot'), supabase().rpc('floor_pieces')]);
-  if (!e1 && snap) { await kvSet('floor', snap); await kvSet('floor_asked', asked); }
-  if (!e2 && pcs) await kvSet('pieces', pcs);
+  const wantPieces = force || Date.now() - piecesAt > PIECES_MS;
+  const [{ data: snap, error: e1 }, pr] = await Promise.all([supabase().rpc('floor_snapshot'), wantPieces ? supabase().rpc('floor_pieces') : Promise.resolve(null)]);
+  if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); }
+  if (pr && !pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
   await notifyFloor();   // lists re-read before the refresh counts as done
   return !e1;
 });
@@ -201,7 +207,9 @@ export function useFloor() {
   const [cached, setCached] = useState(false);
   const [fresh, setFresh] = useState(false);   // the first server refresh has finished (ok or offline)
   const recompute = useCallback(async () => {
-    const [base, pcs, asked] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
+    if (!mem.floor) { const [f, p, a] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
+      mem.floor ??= f ?? undefined; mem.pieces ??= p ?? undefined; mem.asked ??= a ?? undefined; }
+    const base = mem.floor ?? null, pcs = mem.pieces ?? null, asked = mem.asked ?? null;
     const items = await itemsSince(asked ?? Date.now());
     if (base) setFloor(project(base, items));
     setPieces(availablePieces(pcs ?? null, items));
@@ -217,8 +225,8 @@ export function useFloor() {
       t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 1500);   // a sent save already forces a fresh copy (session sync)
     });
     listeners.add(recompute);
-    const t = setInterval(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
-    return () => { un1(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
+    const stop = poll(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
+    return () => { un1(); listeners.delete(recompute); stop(); clearTimeout(t2); };
   }, [recompute]);
   return { floor, pieces, cached, fresh, refresh: refreshFloor };
 }

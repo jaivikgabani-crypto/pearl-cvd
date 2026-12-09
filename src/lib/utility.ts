@@ -1,6 +1,6 @@
 'use client';
 // Utilities readings on the phone: last server snapshot (cached offline) + not-yet-synced readings applied on top.
-import { sharedRefresh } from './shared';
+import { poll, sharedRefresh } from './shared';
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
 import { pendingItems, subscribe } from './outbox';
@@ -45,8 +45,8 @@ export function useUtility() {
     // after anything syncs, fetch the server's latest (so the last readings include what was just sent)
     let t2: ReturnType<typeof setTimeout> | undefined;
     const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => { void refreshUtility(); }, 1500); }); listeners.add(recompute);
-    const t = setInterval(() => { void refreshUtility(); }, 120_000);
-    return () => { un(); listeners.delete(recompute); clearInterval(t); clearTimeout(t2); };
+    const stop = poll(() => { void refreshUtility(); }, 120_000);
+    return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t2); };
   }, [recompute]);
   return util;
 }
