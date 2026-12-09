@@ -22,6 +22,7 @@ export default function More() {
       <Section><List>
         {can('reports.view') && <Row href="/dashboard" title="Dashboard" sub="Output, machines, downtime, stock" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" title="Utilities" sub="Chiller, H2 generator, gas, water" />}
+        {(can('utility.entry') || can('reports.view')) && <Row href="/cylinders" title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}
         {can('stock.view') && <Row href="/scan" title="Scan a piece" sub="Camera or barcode gun" />}
         {(can('stock.view') || can('machines.view')) && <Row href="/final" title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
         {can('admin.manage') && <Row href="/hold" title="Hold pieces" sub="Pieces taken out of a batch: back to stock, scrap or back in" />}

@@ -42,6 +42,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'batch.finish': return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
+    case 'cylinder.issue': return { level: 'big', title: 'Cylinders sent for refilling', sub: `${(Array.isArray(p.lines) ? p.lines : []).reduce((a: number, l: { qty?: number }) => a + (Number(l.qty) || 0), 0)} cylinders${p.party_name ? ` · ${String(p.party_name)}` : ''}` };
+    case 'cylinder.receive': return { level: 'big', title: 'Cylinders received back', sub: String(p.refill_no ?? '') || undefined };
     default: return kind.startsWith('laser.receive') ? { level: 'big', title: 'Received from laser', sub: n(p.rows) ? pcs(n(p.rows)) : undefined } : { level: 'big', title: 'Saved' };
   }
 }

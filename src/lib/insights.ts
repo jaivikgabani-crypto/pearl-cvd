@@ -98,7 +98,7 @@ const KIND: Record<string, string> = {
   'batch.load': 'batches loaded', 'batch.finish': 'batches finished', 'laser.issue': 'laser issues', 'polish.issue': 'polish issues', 'polish.receive': 'polish receipts',
   'hold.release': 'hold releases', 'machine.down': 'machines marked down', 'machine.up': 'machines back up', 'machine.photos': 'photos', 'final.details': 'final details',
   'owner.issue': 'issues to owner', 'utility.entry': 'utility readings', 'transfer.dept': 'transfers', 'laser.correct': 'laser corrections', 'laser.cancel': 'laser cancels',
-  'polish.cancel': 'polish cancels', 'owner.cancel': 'issue cancels',
+  'polish.cancel': 'polish cancels', 'owner.cancel': 'issue cancels', 'cylinder.issue': 'cylinder sends', 'cylinder.receive': 'cylinders received',
 };
 /** "readings", "laser receipts" … for an action kind */
 export function kindLabel(k: string) {

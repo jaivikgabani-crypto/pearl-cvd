@@ -1,9 +1,13 @@
 'use client';
 // Delivery challan for job work (owner 09-12-2026: "if stock is issued for process, an option to print a challan").
-// /challan?type=laser|polish&ids=<job id>,<job id>  — one challan per job, printed one after the other (A4).
+// /challan?type=laser|polish|transfer|cylinder&ids=<id>,<id>  — one challan per job, printed one after the other (A4).
+// Each challan carries its number as a QR code and a Code 128 barcode: scanned in the app (Scan) it opens the receive
+// screen of that job (owner 09-12-2026). Department transfers and gas cylinders for refilling too.
 // Just issued on this phone: waits until the job reaches the server, like the owner issue slip.
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import JsBarcode from 'jsbarcode';
+import QRCode from 'qrcode';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Button, Empty, Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -11,14 +15,30 @@ import { supabase } from '@/lib/supabase';
 type Piece = { piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
 type Job = { id: string; job_no: string | null; challan_no: string | null; issued_at: string; status: string; process: string; outside: boolean;
   to: { name: string; mobile?: string | null; address?: string | null; gstin?: string | null } | null; issued_by: string | null; taken_by: string | null;
-  rate: number | null; rate_basis: string | null; notes: string | null; batch_no: string | null; pieces: Piece[] };
-type Data = { type: 'laser' | 'polish'; site: { name: string; company: string | null; address: string | null; gstin: string | null } | null; jobs: Job[] };
+  rate: number | null; rate_basis: string | null; notes: string | null; batch_no: string | null; pieces: Piece[];
+  vehicle_no?: string | null; cylinders?: { type: string; qty: number; nos: string | null; back: number | null }[] };
+type Kind = 'laser' | 'polish' | 'transfer' | 'cylinder';
+type Data = { type: Kind; site: { name: string; company: string | null; address: string | null; gstin: string | null } | null; jobs: Job[] };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
+const KIND: Record<Kind, string> = { laser: 'Laser job work', polish: 'Polish job work', transfer: 'Department transfer', cylinder: 'Gas cylinders for refilling' };
+const BACK: Record<Kind, string> = { laser: '/laser', polish: '/polish', transfer: '/laser', cylinder: '/cylinders' };
+/** QR (phones) + Code 128 (barcode guns) of the challan number: scanning it in the app opens the job to receive it */
+function JobCodes({ kind, id, no }: { kind: Kind; id: string; no: string }) {
+  const bar = useRef<SVGSVGElement>(null); const [qr, setQr] = useState('');
+  useEffect(() => { void QRCode.toString(`PEARLJOB|${kind}|${id}|${no}`, { type: 'svg', errorCorrectionLevel: 'M', margin: 0 }).then(setQr); }, [kind, id, no]);
+  useEffect(() => { if (bar.current) try { JsBarcode(bar.current, no, { format: 'CODE128', height: 36, width: 1.6, displayValue: false, margin: 0 }); } catch { /* not encodable: QR still works */ } }, [no]);
+  return (
+    <div className="flex items-center gap-3">
+      <div className="h-20 w-20 shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ shapeRendering: 'crispEdges' }} aria-label={`QR code ${no}`} dangerouslySetInnerHTML={{ __html: qr }} />
+      <div className="min-w-0"><svg ref={bar} className="h-9 max-w-full" aria-label={`Barcode ${no}`} /><p className="font-mono text-sm">{no}</p>
+        <p className="text-xs text-slate-500">{kind === 'transfer' ? 'Scan in the app to open this transfer' : 'Scan in the app to receive'}</p></div>
+    </div>);
+}
 const dims = (p: Piece) => (p.length || p.width || p.height ? `${f2(p.length)}×${f2(p.width)}×${f2(p.height)}` : '—');
 
 function ChallanInner() {
   const sp = useSearchParams(); const router = useRouter(); const { online } = useSession();
-  const type = sp.get('type') === 'polish' ? 'polish' : 'laser'; const ids = (sp.get('ids') ?? '').split(',').filter(Boolean); const back = sp.get('back') ?? `/${type}`;
+  const t0 = sp.get('type'); const type: Kind = t0 === 'polish' || t0 === 'transfer' || t0 === 'cylinder' ? t0 : 'laser'; const ids = (sp.get('ids') ?? '').split(',').filter(Boolean); const back = sp.get('back') ?? BACK[type];
   const [d, setD] = useState<Data | null | undefined>(undefined); const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!online || !ids.length) return;
@@ -41,7 +61,7 @@ function ChallanInner() {
   if (d === null) return <Page back title={title}><Empty>Challan not found.</Empty></Page>;
   const waiting = ids.length - d.jobs.length;
   return (
-    <Page wide title={d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `${d.jobs.length} challans`} sub={type === 'laser' ? 'Laser job work' : 'Polish job work'}
+    <Page wide title={d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `${d.jobs.length} challans`} sub={KIND[type]}
       action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push(back)}>Done</Button><Button onClick={() => window.print()}>Print / PDF</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 10mm } .challan { break-after: page } .challan:last-child { break-after: auto } }'}</style>
       {waiting > 0 && <p className="no-print mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">{waiting} more job{waiting === 1 ? ' is' : 's are'} still being sent; open the challan again in a minute.</p>}
@@ -54,18 +74,25 @@ function ChallanInner() {
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
                 <div><p className="text-lg font-bold">{d.site?.company ?? 'Pearl CVD'}</p>
                   <p className="text-sm text-slate-600">{[d.site?.name, d.site?.address].filter(Boolean).join(' · ')}{d.site?.gstin ? ` · GSTIN ${d.site.gstin}` : ''}</p></div>
-                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">for job work · not for sale</p>
+                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : 'for job work · not for sale'}</p>
                   <p className="font-mono">{j.challan_no ?? j.job_no ?? '—'}</p>{j.challan_no && j.job_no && <p className="text-xs text-slate-500">Job {j.job_no}</p>}<p className="text-sm text-slate-600">{when}</p></div>
               </div>
               <div className="grid gap-3 text-sm sm:grid-cols-3">
-                <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside ? '' : ' (in-house)'}</p>
+                <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside || d.type === 'transfer' ? '' : ' (in-house)'}</p>
                   {j.to?.mobile && <p>{j.to.mobile}</p>}{j.to?.address && <p>{j.to.address}</p>}{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>
                 <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch {j.batch_no}</p>}
-                  {j.rate != null && <p>Rate {j.rate} {j.rate_basis === 'per_piece' ? 'per piece' : 'per ct'}</p>}</div>
+                  {j.rate != null && <p>Rate {j.rate} {j.rate_basis === 'per_piece' ? 'per piece' : 'per ct'}</p>}{j.vehicle_no && <p>Vehicle {j.vehicle_no}</p>}</div>
                 <div><span className="text-slate-500">Given by · taken by</span><p className="font-semibold">{j.issued_by ?? '—'} · {j.taken_by ?? '—'}</p>
-                  {j.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}</div>
+                  {j.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}{j.status === 'back' && <p className="font-semibold text-emerald-700">Received back</p>}</div>
               </div>
-              <div className="overflow-x-auto">
+              {(j.challan_no ?? j.job_no) && <JobCodes kind={d.type} id={j.id} no={j.job_no ?? j.challan_no ?? ''} />}
+              {d.type === 'cylinder' ? (
+                <table className="w-full border-collapse text-sm">
+                  <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500"><th className="py-1.5 pr-2">#</th><th className="pr-2">Cylinder</th><th className="pr-2 text-right">Qty</th><th>Cylinder numbers</th>{j.status === 'back' && <th className="text-right">Back</th>}</tr></thead>
+                  <tbody>{(j.cylinders ?? []).map((c, k) => <tr key={k} className="border-b border-slate-100"><td className="py-1.5 pr-2">{k + 1}</td><td className="pr-2 font-semibold">{c.type}</td>
+                    <td className="pr-2 text-right tabular-nums">{c.qty}</td><td className="text-slate-600">{c.nos ?? '—'}</td>{j.status === 'back' && <td className="text-right tabular-nums">{c.back ?? c.qty}</td>}</tr>)}</tbody>
+                  <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={2}>Total</td><td className="pr-2 text-right tabular-nums">{(j.cylinders ?? []).reduce((a, c) => a + c.qty, 0)}</td><td colSpan={2} /></tr></tfoot>
+                </table>) : <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm">
                   <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500">
                     <th className="py-1.5 pr-2">#</th><th className="pr-2">Piece</th>{d.type === 'polish' && <th className="pr-2">Cell · side</th>}
@@ -78,7 +105,7 @@ function ChallanInner() {
                   <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={d.type === 'polish' ? 3 : 2}>{j.pieces.length} piece{j.pieces.length === 1 ? '' : 's'}</td>
                     <td className="pr-2 text-right tabular-nums">{ct > 0 ? ct.toFixed(2) : '—'}</td><td /></tr></tfoot>
                 </table>
-              </div>
+              </div>}
               {j.notes && <p className="text-sm"><span className="text-slate-500">Remarks:</span> {j.notes}</p>}
               <div className="grid grid-cols-2 gap-8 pt-10 text-sm">
                 <div className="border-t border-slate-400 pt-1">Issued by (signature)</div><div className="border-t border-slate-400 pt-1 text-right">Received by (signature)</div>

@@ -25,6 +25,7 @@ export default function UtilitiesPage() {
     <Page title="Utilities" sub={due.length ? `${due.length} due` : 'All done'}>
       {!can('utility.entry') && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see utilities but not add readings.</p>}
       {util.forms.length === 0 && <Empty>No utility forms yet. Admin adds them under Admin → Utilities.</Empty>}
+      <List><Row href="/cylinders" title="Gas cylinders for refilling" sub="Send with a challan, receive back" /></List>
       {util.forms.map((f) => (
         <Section key={f.id} title={`${f.icon ? `${f.icon} ` : ''}${f.name}`} action={<button onClick={() => setHist(f)} className="text-sm font-medium text-sky-700">History</button>}>
           <List>{(f.unit_label ? f.units.map((u) => ({ id: u.id as string | null, name: u.name })) : [{ id: null, name: null as string | null }]).map((u) => {

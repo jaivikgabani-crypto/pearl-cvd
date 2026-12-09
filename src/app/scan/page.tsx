@@ -4,21 +4,36 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
-import { normalizeScan, parseLabel } from '@/lib/shortcode';
+import { challanHref, normalizeScan, parseChallan, parseLabel } from '@/lib/shortcode';
+import { supabase } from '@/lib/supabase';
 
 export default function Scan() {
   const router = useRouter(); const [q, setQ] = useState(''); const [found, setFound] = useState(false); const touchDevice = useTouch(); const [noCam, setNoCam] = useState(false); const touch = touchDevice === null ? null : touchDevice && !noCam;
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
+  const [msg, setMsg] = useState('');
   const open = (code: string, raw: string) => {
+    // a challan: open the job to receive it (owner 09-12-2026)
+    const ch = parseChallan(raw);
+    if (ch) {
+      setMsg(`Opening ${ch.no || 'the challan'}…`);
+      void supabase().rpc('challan_lookup', { p_code: ch.no || 'none' }).then(({ data }) => {
+        const r = data as { type: 'laser' | 'polish' | 'transfer' | 'cylinder'; id: string; open: boolean } | null;
+        if (r) router.push(challanHref(r.type, r.id, r.open));
+        else if (ch.kind && ch.id) router.push(challanHref(ch.kind, ch.id, true));   // offline or not yet on the server: try the job itself
+        else { setMsg(`No job found for ${ch.no}.`); setFound(false); }
+      });
+      return;
+    }
     const l = parseLabel(raw); const qs = new URLSearchParams({ q: code });
     if (l?.no) qs.set('no', l.no); if (l?.ct) qs.set('ct', l.ct); if (l?.dims) qs.set('d', l.dims);
     router.push(`/piece?${qs}`);
   };
   return (
-    <Page title="Scan a piece">
+    <Page title="Scan a piece or challan">
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
         : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm">🔫 Scan the label with the <b>barcode gun</b>, or type the code and press Enter.</p>}
+      {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}
       <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) open(normalizeScan(q), q); }} className="flex gap-2">
         <input className="h-12 flex-1 rounded-xl border border-slate-300 px-3" placeholder="Scan or type code" value={q} onChange={(e) => setQ(e.target.value)}
           autoFocus={touch === false} onBlur={(e) => { if (touch === false) setTimeout(() => e.target.focus(), 0); }} aria-label="Code" />
