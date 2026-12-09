@@ -11,7 +11,7 @@ const before = b(); E.check('FIN', `batch ${before.batch_no} after cycle 1 is no
 const P = await E.floorPhone('FIN phone', new Date(E.at(...D.cycles[0].close).getTime() + day)); const { page } = P;
 await E.as(P, 'Gopal');
 await E.go(P, `/batch?id=${before.id}`);
-const link = page.getByRole('button', { name: 'No more cycles? Mark batch finished' });
+const link = page.getByRole('button', { name: 'Mark batch finished' });
 const shown = await link.waitFor({ timeout: 20000 }).then(() => true, () => false);
 E.check('FIN', 'batch page offers "Mark batch finished" (supervisor)', shown);
 if (shown) {
@@ -22,7 +22,7 @@ if (shown) {
   const after = b();
   E.check('FIN', 'batch completed, last cycle final, chocolate still available (now a final chocolate)', after.status === 'completed' && after.fin === true && after.choc === 'available', JSON.stringify(after));
   await E.go(P, `/batch?id=${before.id}`); await page.waitForTimeout(2500); await E.shot(page, 'FIN_batch_after', true);
-  const again = await page.getByRole('button', { name: 'No more cycles? Mark batch finished' }).isVisible().catch(() => false);
+  const again = await page.getByRole('button', { name: 'Mark batch finished' }).isVisible().catch(() => false);
   E.check('FIN', 'the button is gone once finished', !again);
 }
 fs.writeFileSync(new URL('./out/mark_finished.json', import.meta.url), JSON.stringify({ results: E.results }, null, 1));

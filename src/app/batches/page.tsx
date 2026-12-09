@@ -7,7 +7,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { LayoutDots } from '@/components/floor/GrowingBatches';
 import LoadBatch from '@/components/floor/LoadBatch';
 import { Button, Empty, Page } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
@@ -15,6 +14,17 @@ import { type Card, flowCards, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 
 const OLD_H = 30 * 24; const SHOW = 5;
+/** the next step in two or three words for the list button ("Send CH_1072 to laser →" → "To laser") */
+const shortStep = (l: string) => {
+  const t = l.replace(/\s*→$/, '');
+  if (/^Send .* to laser/i.test(t) || /^Separate .* at laser/i.test(t)) return 'To laser';
+  if (/^Send to polish/i.test(t)) return 'To polish';
+  if (/^Receive/i.test(t)) return 'Receive';
+  if (/^Start (cycle|on a machine)/i.test(t)) return 'Start';
+  if (/^Final details/i.test(t)) return 'Final';
+  if (/^Open machine/i.test(t)) return 'Open';
+  return t;
+};
 
 function BatchesInner() {
   const { floor, pieces, cached } = useFloor(); const { can } = useSession();
@@ -44,44 +54,43 @@ function BatchesInner() {
   const stale = cards.filter(old);
   const by = (k: Stage) => cards.filter((c) => c.stage === k && !old(c)).sort((x, y) => String(x.since ?? '').localeCompare(String(y.since ?? '')));
   const late = (c: Card) => { const st = STAGES.find((x) => x.k === c.stage)!; return (hoursSince(c.since, now) ?? 0) > st.lateH; };
-  // one light row per batch (owner 05-12-2026: not cluttered): name · wait, what it is, ✓ steps, and one small next-step button
+  // one calm two-line row per batch (owner 09-12-2026 "looks cluttered"): machine · batch · wait, then what it is and one short next step.
+  // Only a late wait is red; the full step text is on the button's name and on the batch page, with every other choice.
   const card = (c: Card) => {
     const h = hoursSince(c.since, now); const isLate = late(c) && !old(c);
+    const mc = c.machine?.code ?? c.batch.last_cycle?.machine ?? null;
+    const sub = mc ? c.sub.replace(new RegExp(`^${mc} · |\\s+on ${mc}(?= ·|$)`), '') : c.sub;
     return (
-      <li key={c.id} className="cv-row px-3 py-3" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
-        <Link href={`/batch?id=${c.batch.id}`} className="flex items-start gap-3">
-          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-slate-100"><LayoutDots cells={c.batch.cells ?? []} /></div>
+      <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
+        <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+          <span className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tracking-tight ${mc ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`} aria-label={mc ? `Machine ${mc}` : 'No machine yet'}>{mc ?? 'new'}</span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-baseline justify-between gap-2"><b className="break-all leading-tight">{c.title}</b>
-              {h != null && <span className={`shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{c.running ? `${Math.round(h)} h run` : `waiting ${waitText(h)}`}</span>}</span>
-            <span className="block text-xs text-slate-600">{c.sub}</span>
-            {c.done.length > 0 && <span className="mt-1 flex flex-wrap gap-1">{c.done.map((d) => <span key={d} className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">✓ {d}</span>)}</span>}</span>
+            <span className="flex items-baseline gap-2"><b className="truncate leading-tight">{c.title}</b>
+              {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
+            <span className="block truncate text-xs text-slate-500">{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
-        {(c.action || c.alt) && <div className="mt-2 flex items-center justify-end gap-4 pl-[52px]">
-          {c.alt && <Link href={c.alt.href} className="flex min-h-10 items-center text-sm font-medium text-slate-500 underline">{c.alt.label}</Link>}
-          {c.action && <Link href={c.action.href} className="press flex min-h-10 bg-sky-50 ring-1 ring-inset ring-sky-200 items-center rounded-full px-4 text-sm font-semibold text-sky-800">{c.action.label}</Link>}
-        </div>}
+        {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-50 px-3 text-xs font-semibold text-sky-800 ring-1 ring-inset ring-sky-200">{shortStep(c.action.label)}</Link>}
       </li>);
   };
   const pick = (k: Stage | null) => { setOnly(k); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   const lateN = cards.filter((c) => late(c) && !old(c)).length;
   return (
-    <Page title="Batches" sub={`${all.length} batches${lateN ? ` · ${lateN} waiting too long` : ''}${free ? ` · ${free} machine${free > 1 ? 's' : ''} free` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
+    <Page title="Batches" sub={`${all.length - all.filter(old).length} active${lateN ? ` · ${lateN} waiting too long` : ''}${free ? ` · ${free} machine${free > 1 ? 's' : ''} free` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
       {/* search + stage buttons stay at the top while scrolling (owner 06-12 / 09-12-2026); a tap shows only that stage */}
       <div className="under-bar lg-bar sticky z-30 -mx-4 px-4 pt-2 lg:mx-0 lg:rounded-2xl lg:px-2">
       <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, machine, CH no., recipe"
         className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
-      <nav aria-label="Stages" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:px-0">
+      {STAGES.filter((st) => by(st.k).length).length > 1 && <nav aria-label="Stages" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none] lg:mx-0 lg:px-0">
         <button onClick={() => pick(null)} aria-pressed={!only} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${!only ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
           All<span className={`rounded-full px-1.5 text-xs tabular-nums ${!only ? 'bg-white/20' : 'bg-slate-100'}`}>{cards.length - stale.length}</span></button>
         {STAGES.filter((st) => by(st.k).length).map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = only === st.k;
           return <button key={st.k} onClick={() => pick(on ? null : st.k)} aria-pressed={on} className={`press flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ${on ? 'btn-liquid text-white' : 'btn-glass text-slate-800'}`}>
             {st.label}<span className={`rounded-full px-1.5 text-xs tabular-nums ${l ? 'bg-red-600 text-white' : on ? 'bg-white/20' : 'bg-slate-100'}`}>{n}</span></button>; })}
-      </nav>
+      </nav>}
       </div>
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">
-        {STAGES.filter((st) => !only || st.k === only).map((st) => { const list = by(st.k); const more = list.length > SHOW && !open.has(st.k) && !t && !only;
+        {STAGES.filter((st) => !only || st.k === only).map((st) => { const list = by(st.k); const more = list.length > SHOW + 2 && !open.has(st.k) && !t && !only;
           return (
             <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={`lg:w-72 lg:shrink-0 ${list.length ? '' : 'hidden'}`}>
               <h2 className="mb-1.5 flex items-baseline gap-2 px-1"><span className="text-sm font-semibold uppercase tracking-wide text-slate-700">{st.label} <span className="text-slate-400">{list.length}</span></span>
@@ -96,7 +105,7 @@ function BatchesInner() {
         ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-sm font-semibold uppercase tracking-wide text-slate-700">Old, not closed <span className="text-slate-400">{stale.length}</span></h2>
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.slice(0, 30).map(card)}</ul>
             {stale.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {stale.length}. Type more of the number to narrow it.</p>}</section>
-        : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed. Search the batch, machine or CH no. to open one.</p>)}
+        : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}
       {only && !by(only).length && <Empty>No batch in this stage.</Empty>}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}
       {!all.length && <Empty>No batch yet. Make one, then start it on a cleaned machine.</Empty>}

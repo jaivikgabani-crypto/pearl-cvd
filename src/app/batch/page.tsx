@@ -75,15 +75,15 @@ function BatchInner() {
 
       {/* 2. one compact summary instead of four tiles + a colour section */}
       <Card className="space-y-3">
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <Mini label="Total pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
-          <Mini label="Height" value={h != null ? h.toFixed(2) : '—'} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />
-          <Mini label="Weight" value={weight ? weight.toFixed(2) : '—'} sub="ct loaded" />
+        {/* only the numbers that are known (owner 09-12-2026: no empty "—" tiles) */}
+        <div className="flex justify-around gap-2 text-center">
+          <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
+          {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
+          {weight > 0 && <Mini label="Weight" value={weight.toFixed(2)} sub="ct loaded" />}
           <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Colour</span>
-          {online || d ? <>{colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}{!colours.length && <span className="text-sm text-slate-500">No pieces.</span>}</>
-            : <span className="text-sm text-slate-500">Colour needs internet.</span>}</div>
+        {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Colour</span>
+          {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
       </Card>
 
@@ -119,6 +119,7 @@ function BatchInner() {
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>}
+        {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
       <KodllinRecord type="batch" id={id} />
     </Page>
@@ -143,7 +144,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
   if (wait) {
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
-      ? `Send ${choc.chocolate_no ?? 'chocolate'} to laser to separate (needed before polish)` : `Send ${choc.chocolate_no ?? 'chocolate'} to laser (separate, side DLC…)`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
+      ? `Send ${choc.chocolate_no ?? 'chocolate'} to laser to separate` : `Send ${choc.chocolate_no ?? 'chocolate'} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
     if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Receive pieces from laser', href: '/laser' });
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
@@ -174,10 +175,9 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
       {rest.map((a) => <Button key={a.href} full kind="secondary" href={a.href}>{a.label}</Button>)}
       {w?.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: each seed becomes a new block (B…).</p>}
       {canStart && (
-        <div><p className="mb-1.5 text-sm font-semibold text-slate-700">Start on a machine{first ? <span className="font-normal text-slate-500"> (skip the steps above)</span> : null}</p>
-          {free.length ? <div className="flex flex-wrap gap-2">{free.map((x) => <Button key={x.id} kind={first ? 'secondary' : 'primary'} href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>)}</div>
-            : <p className="text-sm text-slate-500">No cleaned machine free right now.</p>}</div>)}
-      {wait && wait.cycles_done > 0 && !lc?.is_final && (r?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
+        free.length ? <div><p className="mb-1.5 text-sm font-semibold text-slate-700">{first ? 'Or start the next cycle on' : 'Start on'}</p>
+          <div className="flex flex-wrap gap-2">{free.map((x) => <Button key={x.id} kind={first ? 'secondary' : 'primary'} href={`/machine?code=${x.code}&do=start&batch=${id}`}>{x.code}</Button>)}</div></div>
+          : <p className="text-sm text-slate-500">No cleaned machine free to start the next cycle.</p>)}
     </Card>);
 }
 
@@ -186,9 +186,9 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
 function FinishBatch({ b }: { b: Batch }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false);
   if (!person) return null;
-  if (!ask) return <button type="button" onClick={() => setAsk(true)} className="min-h-11 text-sm font-medium text-slate-600 underline">No more cycles? Mark batch finished</button>;
+  if (!ask) return <button type="button" onClick={() => setAsk(true)} className="flex min-h-11 items-center text-sm font-medium text-slate-600 underline">Mark batch finished</button>;
   return (
-    <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+    <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
       <p>Mark <b>{b.batch_no ?? 'this batch'}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
         {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
       <div className="mt-2 flex gap-2">
