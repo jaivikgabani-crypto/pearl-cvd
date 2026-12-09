@@ -10,13 +10,14 @@ await page.evaluate(([n, b]) => sessionStorage.setItem('pearl-labels', JSON.stri
 await E.go(P, '/labels'); await page.waitForTimeout(2500);
 await page.emulateMedia({ media: 'print' }); await page.waitForTimeout(400);
 const lab = page.locator('.label').first(); let t = await lab.innerText();
-E.check('LBL', 'block label shows its machine and run', t.includes(info[bno].machine) && t.replace(/​/g, '').includes(info[bno].run), t.replace(/\n/g, ' | '));
+E.check('LBL', 'block label shows its machine and run', t.includes(info[bno].machine) && t.replace(/​/g, '').includes(info[bno].run.replace(new RegExp(`^${info[bno].machine}\\s*[/·-]\\s*`), '')), t.replace(/\n/g, ' | '));
 E.check('LBL', 'block label: nothing cut off at 50 × 30 mm', await lab.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
 await lab.screenshot({ path: 'screenshots/LBL_block.png', scale: 'device' });
 await page.emulateMedia({ media: 'screen' });
 await E.go(P, '/labels?choc=C1066'); await page.waitForTimeout(3000); await page.emulateMedia({ media: 'print' }); await page.waitForTimeout(400);
 const lc = page.locator('.label').first(); t = await lc.innerText();
-E.check('LBL', 'chocolate label shows machine + run', t.includes(info.CH_1066.machine) && t.replace(/​/g, '').includes(info.CH_1066.run), t.replace(/\n/g, ' | '));
+E.check('LBL', 'chocolate label shows machine + run', t.includes(info.CH_1066.machine) && t.replace(/​/g, '').includes(info.CH_1066.run.replace(new RegExp(`^${info.CH_1066.machine}\\s*[/·-]\\s*`), '')), t.replace(/\n/g, ' | '));
+E.check('LBL', 'machine is its own badge by the number, not in the run line', await lc.getByLabel(`Machine ${info.CH_1066.machine}`).isVisible().catch(() => false));
 E.check('LBL', 'chocolate label: nothing cut off', await lc.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
 await lc.screenshot({ path: 'screenshots/LBL_chocolate.png', scale: 'device' });
 await page.emulateMedia({ media: 'screen' });

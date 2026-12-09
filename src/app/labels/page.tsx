@@ -15,7 +15,7 @@ export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<'thermal' | 'a4'>('thermal');
   const [msg, setMsg] = useState('');
   useEffect(() => {
-    // machine number on every label, block / seed / chocolate, with the run name (owner 09-12-2026)
+    // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
     const put = (list: LabelItem[]) => {
       setItems(list);
       const keys = [...new Set(list.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
@@ -73,12 +73,14 @@ export default function Labels() {
                 <img src="/logo-mono.png" alt="" width={176} height={240} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
               </div>
-              <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-none`}>{it.code ?? ''}</div>
+              <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} flex items-center gap-[1mm] font-black leading-none`}><span>{it.code ?? ''}</span>{it.machine && <span aria-label={`Machine ${it.machine}`} className="rounded-[0.6mm] bg-black px-[0.8mm] py-[0.2mm] text-[8.5pt] font-black leading-none text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{it.machine}</span>}</div>
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
                 const extra = [it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                // machine sits as its own badge by the number, not inside the run name (owner 09-12-2026)
+                const run = it.machine && it.run ? it.run.replace(new RegExp(`^${it.machine}\\s*[/·-]\\s*`, 'i'), '') : it.run;
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
-                return <>{(it.machine || it.run) && <div className="mt-[0.3mm] line-clamp-2 break-words text-[6.5pt] font-semibold leading-[1.15]">{it.machine && <span className="mr-[0.6mm] rounded-[0.6mm] bg-black px-[0.6mm] text-[7pt] font-black text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{it.machine}</span>}{(it.run ?? '').replace(/\//g, '/\u200b')}</div>}{extra.map((x) => <div key={x} className="mt-[0.3mm] whitespace-nowrap text-[8pt] font-bold leading-none">{x}</div>)}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
+                return <>{run && <div className="mt-[0.3mm] line-clamp-2 break-words text-[6.5pt] font-semibold leading-[1.15]">{run.replace(/\//g, '/\u200b')}</div>}{extra.map((x) => <div key={x} className="mt-[0.3mm] whitespace-nowrap text-[8pt] font-bold leading-none">{x}</div>)}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
             </div>
           </div>); })}
       </div>
