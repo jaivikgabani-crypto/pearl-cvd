@@ -97,6 +97,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('pearl-sync', kick); stopPoll(); sub.subscription.unsubscribe(); };
   }, [applyPerson, refreshBoot, syncNow]);
 
+  // A person switched off (or no longer allowed on this device) is signed out here as soon as the device list says so (owner 09-12-2026:
+  // a phone kept showing "Admin" signed in after the reset).
+  useEffect(() => {
+    if (person && boot && !boot.people.some((x) => x.id === person.personId)) void applyPerson(null);
+  }, [boot, person, applyPerson]);
+
   // Person session expiry check.
   useEffect(() => {
     if (!person) return;

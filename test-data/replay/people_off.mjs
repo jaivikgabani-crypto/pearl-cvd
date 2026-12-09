@@ -1,0 +1,25 @@
+// Switched-off people (owner 09-12-2026): listed apart in Admin → People, and a phone signs a switched-off person out
+import * as E from './engine.mjs';
+import { execFileSync } from 'node:child_process';
+const q = (sql) => execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', sql], { encoding: 'utf8' }).trim();
+const who = 'Raj';
+q(`update people set active = true where name = '${who}'`);
+const P = await E.floorPhone('peopleoff', new Date()); const { page } = P;
+await E.as(P, who); await E.onlineSession(P, who);
+await E.go(P, '/'); await page.waitForTimeout(1500);
+const signedIn = async () => (await page.evaluate(() => document.body.innerText)).includes('Who are you?') === false;
+E.check('OFF', 'person signed in on the phone', await signedIn());
+q(`update people set active = false where name = '${who}'`);
+await page.reload(); await page.getByText('Who are you?').waitFor({ timeout: 30000 }).catch(() => {});
+const body = await page.evaluate(() => document.body.innerText);
+E.check('OFF', 'after being switched off the phone signs them out', body.includes('Who are you?') && !body.includes(`${who} · Switch person`), body.slice(0, 200).replace(/\n/g, ' | '));
+await E.as(P, 'Jaivik'); await E.onlineSession(P, 'Jaivik');
+await E.go(P, '/admin'); await page.getByRole('list', { name: 'People' }).waitFor({ timeout: 20000 }).catch(() => {});
+const active = await page.getByRole('list', { name: 'People' }).innerText().catch(() => '');
+E.check('OFF', 'Admin → People does not list them with the active people', active.length > 0 && !active.split('\n').some((l) => l.trim() === who));
+await page.getByText(/^Switched off \(\d+\)/).click();
+const off = await page.getByRole('list', { name: 'Switched off people' }).innerText();
+E.check('OFF', 'they are under "Switched off" with Switch on', off.includes(who) && /Switch on/.test(off));
+await E.shot(page, 'OFF_people');
+q(`update people set active = true where name = '${who}'`);
+await P.browser.close(); E.done?.();
