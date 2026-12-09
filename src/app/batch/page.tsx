@@ -62,6 +62,7 @@ function BatchInner() {
   const former = d?.former_nos ?? bat?.former_nos ?? [];
   const wasText = former.length ? `was ${former.map((f) => `${f.no} (cycle${f.from_cycle === f.to_cycle ? ` ${f.to_cycle}` : `s ${f.from_cycle}–${f.to_cycle}`})`).join(', ')}` : null;
   const run = m?.state === 'operational' && m.cycle;
+  const runNo = (run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null;
   const photos = d?.photos ?? [];
 
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
@@ -69,7 +70,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={batchNo} sub={[run ? m!.cycle!.run_no : null, !run ? bat?.last_cycle?.run_no : null, stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
+    <Page back title={<span className="flex items-center gap-2"><span className="truncate">{batchNo}</span>{runNo && <span aria-label={`Run ${runNo}`} className="shrink-0 rounded-lg bg-indigo-50 px-2 py-1 text-sm font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{runNo}</span>}</span>} sub={[stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
