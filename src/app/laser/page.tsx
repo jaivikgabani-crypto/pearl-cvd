@@ -56,9 +56,11 @@ function LaserInner() {
   if (tab === 'transfer') return <Page title="Department transfer" action={<Button kind="ghost" onClick={close}>Close</Button>}><Transfer laser={laser} done={close} /></Page>;
   // chocolates from cycles ended in the last 30 days, not yet issued: waiting for the laser (owner 05-12-2026)
   const open = laser.chocolates.filter((c) => c[10] && !issuedIds.has(c[0]));
-  const waiting = open.filter((c) => now - new Date(c[10]!).getTime() < 30 * 86_400_000).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
+  // a chocolate kept in a storage box is stored, not waiting (owner 09-12-2026: only the current ones listed); it is issued by scan / search
+  const isCurrent = (c: (typeof open)[number]) => now - new Date(c[10]!).getTime() < 30 * 86_400_000 && !c[12];
+  const waiting = open.filter(isCurrent).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
-  const older = open.filter((c) => now - new Date(c[10]!).getTime() >= 30 * 86_400_000).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
+  const older = open.filter((c) => !isCurrent(c)).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
@@ -77,7 +79,7 @@ function LaserInner() {
       {tab === 'pending' && !op && older.length > 0 && (
         // no long list (owner 09-12-2026): only recently ended cycles are listed; older chocolates are issued by scanning their QR label or searching
         <section aria-label="Older chocolates" className="surface flex items-center justify-between gap-3 rounded-2xl p-4">
-          <p className="text-sm text-slate-600"><b className="text-slate-900">{older.length} older chocolate{older.length === 1 ? '' : 's'}</b> waiting ({older.reduce((t, c) => t + Number(c[3] ?? 0), 0).toFixed(2)} ct).
+          <p className="text-sm text-slate-600"><b className="text-slate-900">{older.length} older or boxed chocolate{older.length === 1 ? '' : 's'}</b> not listed ({older.reduce((t, c) => t + Number(c[3] ?? 0), 0).toFixed(2)} ct).
             <span className="block">Scan the QR label, or search by no., carat or size.</span></p>
           {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
