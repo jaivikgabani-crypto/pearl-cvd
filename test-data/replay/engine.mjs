@@ -44,7 +44,7 @@ export async function as(P, who) {
   if (P.who === who && P.now.getTime() - P.since < 11 * 3600e3) return;
   const picker = page.getByText('Who are you?'), sw = page.getByRole('button', { name: / · Switch person$/ });
   // whoever is signed in (known or not, e.g. a session left from an online sign-in): open the picker
-  if (await Promise.race([picker.waitFor({ timeout: 10000 }).then(() => 'p'), sw.waitFor({ timeout: 10000 }).then(() => 's')]).catch(() => '') === 's') await sw.click();
+  if (await Promise.race([picker.waitFor({ timeout: 10000 }).then(() => 'p'), sw.waitFor({ timeout: 10000 }).then(() => 's')]).catch(() => '') === 's' && !(await picker.isVisible().catch(() => false))) await sw.click({ timeout: 5000 }).catch(() => {});   // the picker may already be opening
   await picker.waitFor({ timeout: 20000 });
   const search = page.getByPlaceholder('Search name'); if (await search.isVisible().catch(() => false)) await search.fill(who);
   await personBtn(page, who).first().click(); await pin(page, who);
