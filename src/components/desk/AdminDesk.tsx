@@ -1,12 +1,17 @@
 'use client';
 // Admin desk (owner 08-12-2026): set-up and checks — people and rights, machines, devices, parties, forms;
 // what needs the admin's attention (people without a PIN, machines down, entries that need review).
+// Owner 09-12-2026: "admin also can issue, take readings and do all tasks in process" — so the admin desk also holds
+// all the work: the lab (readings, cleaning, start), the laser and the polish, one tap to each action.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { List, Row, Section } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { counts, subscribe } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import LabDesk from './LabDesk';
+import LaserDesk from './LaserDesk';
+import PolishDesk from './PolishDesk';
 
 export function Tiles({ items }: { items: { href: string; title: string; sub: string; show?: boolean }[] }) {
   return (
@@ -36,6 +41,9 @@ export default function AdminDesk({ now }: { now: number }) {
           {!c.conflict && !down.length && !noPin.length && owner && !c.pending && <Row tone="green" title="All in order" sub="Nothing needs the admin right now" />}
         </List>
       </Section>
+      <LabDesk now={now} />
+      {can('laser.view') && <LaserDesk now={now} />}
+      {can('polish.work') && <PolishDesk now={now} />}
       <Section title="Set-up">
         <Tiles items={[
           { href: '/admin?tab=people', title: 'People & rights', sub: 'Add people, roles, owner, rights' },

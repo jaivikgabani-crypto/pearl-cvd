@@ -50,13 +50,13 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /** One row: a left mark, title + one line, a right value; the whole row is the tap target. */
-export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel }:
-  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string }) {
+export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel, wrap }:
+  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string; wrap?: boolean }) {
   const body = (
     <>
       {tone && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
       {lead}
-      <span className="min-w-0 flex-1"><span className="block truncate font-semibold">{title}</span>{sub && <span className="block truncate text-sm text-slate-500">{sub}</span>}</span>
+      <span className="min-w-0 flex-1"><span className={`block font-semibold ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-500 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
       {(href || onClick) && chevron && <span className="shrink-0 text-slate-300" aria-hidden>›</span>}
     </>);
