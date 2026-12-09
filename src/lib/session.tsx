@@ -13,7 +13,7 @@ import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
-export interface Boot { device: { id: string; label: string; site_id: string }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
+export interface Boot { device: { id: string; label: string; site_id: string; mode?: 'personal' | 'shared'; area?: 'lab' | 'laser' | 'polish' | 'admin' | 'owner' | null; person_id?: string | null; roles?: string[] }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
 export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean }
 
 interface Ctx {
@@ -33,7 +33,7 @@ export const useSession = () => { const c = useContext(SessionCtx); if (!c) thro
 
 const APP_VERSION = '0.1.0';
 const errMsg: Record<string, string> = {
-  WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first',
+  WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first', NOT_ALLOWED_ON_DEVICE: 'Not allowed on this device',
 };
 
 export function SessionProvider({ children }: { children: ReactNode }) {

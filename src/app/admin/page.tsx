@@ -9,7 +9,8 @@ import { supabase } from '@/lib/supabase';
 interface Site { id: string; code: string; name: string; active: boolean }
 interface Area { id: string; site_id: string; name: string }
 interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean; is_owner?: boolean }
-interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null }
+interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null; active: boolean; mode: 'personal' | 'shared'; area: Area_ | null; person_id: string | null; roles: string[] }
+type Area_ = 'lab' | 'laser' | 'polish' | 'admin' | 'owner';
 interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area_id: string | null }
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
 const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
@@ -27,10 +28,10 @@ export default function Admin() {
       sb.from('sites').select('id, code, name, active').order('code'),
       sb.from('areas').select('id, site_id, name').order('sort_order'),
       sb.from('people').select('id, name, role, home_site_id, active, is_owner').is('deleted_at', null).order('name'),
-      sb.from('devices').select('id, label, site_id, kind, last_seen_at').order('label'),
+      sb.from('devices').select('id, label, site_id, kind, last_seen_at, active, mode, area, person_id, roles').is('deleted_at', null).order('label'),
       sb.from('machines').select('id, code, site_id, capacity_kw, area_id').order('code'),
     ]);
-    setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices(d.data ?? []); setMachines(m.data ?? []);
+    setSites(s.data ?? []); setAreas(a.data ?? []); setPeople((p.data ?? []) as Person[]); setDevices((d.data ?? []) as Device[]); setMachines(m.data ?? []);
     // say it when a list cannot be read, instead of an empty page (owner 09-12-2026: People was empty, no "Make owner")
     const failed = ([['people', p], ['devices', d], ['machines', m], ['sites', s]] as const).filter(([, r]) => r.error).map(([n]) => n);
     if (failed.length) setMsg(`Could not load ${failed.join(', ')}. Check the internet and open Admin again.`);
@@ -49,7 +50,7 @@ export default function Admin() {
 
       {tab === 'people' && <People sites={sites} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'machines' && <Machines sites={sites} areas={areas} machines={machines} siteName={siteName} done={done} setMsg={setMsg} />}
-      {tab === 'devices' && <Devices sites={sites} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
+      {tab === 'devices' && <Devices sites={sites} devices={devices} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
       {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
       {tab === 'import' && <ImportReport />}
@@ -303,20 +304,78 @@ function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; don
     </li>);
 }
 
-function Devices({ sites, devices, siteName, done, setMsg }: { sites: Site[]; devices: Device[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+// Devices for the pilot run (owner 09-12-2026): every device has an area; personal (one person) or shared (ticked roles only).
+const AREAS: [Area_, string][] = [['lab', 'Lab'], ['laser', 'Laser'], ['polish', 'Polish'], ['admin', 'Admin (personal)'], ['owner', 'Owner (personal)']];
+const SHARED_ROLES: [string, string][] = [['operator', 'Lab operator'], ['laser', 'Laser'], ['polish', 'Polish'], ['supervisor', 'Plant head'], ['viewer', 'Viewer']];
+const AREA_ROLES: Record<string, string[]> = { lab: ['operator'], laser: ['laser'], polish: ['polish'] };
+interface Setup { area: Area_ | ''; mode: 'personal' | 'shared'; person_id: string; roles: string[] }
+const setupText = (d: Device, people: Person[]) => !d.area ? 'Not set up yet — set what it is for'
+  : d.mode === 'personal' ? `${AREAS.find(([a]) => a === d.area)?.[1].replace(' (personal)', '')} · personal: ${people.find((p) => p.id === d.person_id)?.name ?? '—'}`
+  : `${AREAS.find(([a]) => a === d.area)?.[1]} · shared: ${d.roles.map((x) => SHARED_ROLES.find(([k]) => k === x)?.[1] ?? x).join(', ')}`;
+
+function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => void; people: Person[] }) {
+  const personalOk = people.filter((p) => p.active && (p.role === 'admin' || p.role === 'supervisor' || p.is_owner)
+    && (v.area !== 'owner' || p.is_owner) && (v.area !== 'admin' || p.role === 'admin'));
+  const pickArea = (a: Area_) => set(a === 'admin' || a === 'owner' ? { ...v, area: a, mode: 'personal', roles: [] } : { ...v, area: a, roles: v.mode === 'shared' ? AREA_ROLES[a] : [] });
+  return (
+    <div className="space-y-2">
+      <label className="block text-sm font-medium">Used for
+        <select className={input} aria-label="Used for" value={v.area} onChange={(e) => pickArea(e.target.value as Area_)} required>
+          <option value="">Choose…</option>{AREAS.map(([a, l]) => <option key={a} value={a}>{l}</option>)}</select></label>
+      {(v.area === 'lab' || v.area === 'laser' || v.area === 'polish') && (
+        <div className="flex gap-2" role="group" aria-label="Device kind">
+          {(['shared', 'personal'] as const).map((m) => <button type="button" key={m} aria-pressed={v.mode === m}
+            onClick={() => set({ ...v, mode: m, roles: m === 'shared' ? AREA_ROLES[v.area] ?? [] : [], person_id: m === 'shared' ? '' : v.person_id })}
+            className={`h-11 flex-1 rounded-xl font-semibold ${v.mode === m ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}>{m === 'shared' ? 'Shared (floor)' : 'Personal mobile'}</button>)}
+        </div>)}
+      {v.area && v.mode === 'personal' && (
+        <label className="block text-sm font-medium">Whose device
+          <select className={input} aria-label="Whose device" value={v.person_id} onChange={(e) => set({ ...v, person_id: e.target.value })} required>
+            <option value="">Choose the person…</option>{personalOk.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.is_owner ? 'owner' : p.role === 'supervisor' ? 'plant head' : p.role})</option>)}</select>
+          <span className="block text-xs font-normal text-slate-500">Opens with this person already picked and asks only the PIN. Nobody else can sign in.</span></label>)}
+      {v.area && v.mode === 'shared' && (
+        <fieldset className="text-sm"><legend className="font-medium">Who can sign in</legend>
+          <div className="mt-1 flex flex-wrap gap-2">{SHARED_ROLES.map(([k, l]) => <label key={k} className="flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
+            <input type="checkbox" checked={v.roles.includes(k)} onChange={(e) => set({ ...v, roles: e.target.checked ? [...v.roles, k] : v.roles.filter((x) => x !== k) })} />{l}</label>)}</div>
+          <span className="block text-xs text-slate-500">Each person signs in with their own PIN. Admin and owner never sign in on a shared device.</span></fieldset>)}
+    </div>);
+}
+
+const configure = async (deviceId: string, v: Setup) => {
+  const { error } = await supabase().rpc('device_configure', { p: { device_id: deviceId, area: v.area, mode: v.mode, person_id: v.person_id || null, roles: v.roles } });
+  return error?.message ?? null;
+};
+
+function DeviceRow({ d, people, siteName, done, setMsg }: { d: Device; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const [edit, setEdit] = useState(false); const [v, setV] = useState<Setup>({ area: d.area ?? '', mode: d.mode, person_id: d.person_id ?? '', roles: d.roles ?? [] });
+  return (
+    <li className="p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div><div className="font-semibold">{d.label}{!d.active && <span className="ml-2 text-xs text-red-700">switched off</span>}</div>
+          <div className={`text-sm ${d.area ? 'text-slate-700' : 'font-semibold text-amber-800'}`}>{setupText(d, people)}</div>
+          <div className="text-xs text-slate-500">{d.kind} · {siteName(d.site_id)} · last seen {d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'never'}</div></div>
+        <button className="h-10 shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-semibold" onClick={() => setEdit((x) => !x)} aria-expanded={edit}>{edit ? 'Close' : 'Set up'}</button>
+      </div>
+      {edit && <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const err = await configure(d.id, v); if (err) setMsg(err); else { setEdit(false); await done(`${d.label}: ${v.area} · ${v.mode}`); } }}>
+        <DeviceSetupFields v={v} set={setV} people={people} /><button className={btn}>Save</button></form>}
+    </li>);
+}
+
+function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Site[]; devices: Device[]; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const [setup, setSetup] = useState<Setup>({ area: '', mode: 'shared', person_id: '', roles: [] });
   const [label, setLabel] = useState(''); const [site, setSite] = useState(''); const [kind, setKind] = useState('phone');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
   return (
     <>
       <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
-        e.preventDefault(); setBusy(true);
+        e.preventDefault(); if (!setup.area) return setMsg('Choose what the device is used for.'); setBusy(true);
         const { data: { session } } = await supabase().auth.getSession();
         const ps = (await import('@/lib/db').then((m) => m.kvGet<{ id: string }>('person_session')))?.id ?? '';
         const r = await fetch('/api/admin/devices', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps },
-          body: JSON.stringify({ label, site_id: site, kind, email, password }) });
+          body: JSON.stringify({ label, site_id: site, kind, email, password, setup }) });
         const j = await r.json(); setBusy(false);
-        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); await done(`Device "${j.device.label}" created. Sign in on that phone with ${email}.`); }
+        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); setSetup({ area: '', mode: 'shared', person_id: '', roles: [] }); await done(`Device "${j.device.label}" created. Sign in on that phone with ${email}.`); }
       }}>
         <h2 className="font-bold">Add device (phone / PC)</h2>
         <input className={input} placeholder='Label, e.g. "Masma floor phone 1"' required value={label} onChange={(e) => setLabel(e.target.value)} />
@@ -324,15 +383,13 @@ function Devices({ sites, devices, siteName, done, setMsg }: { sites: Site[]; de
           <select className={input} value={site} onChange={(e) => setSite(e.target.value)}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
           <select className={input} value={kind} onChange={(e) => setKind(e.target.value)}><option value="phone">Phone</option><option value="tablet">Tablet</option><option value="office_pc">Office PC</option></select>
         </div>
+        <DeviceSetupFields v={setup} set={setSetup} people={people} />
         <input className={input} type="email" placeholder="Device sign-in email (e.g. masma-phone1@pearl.local)" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
         <button disabled={busy || !site} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
-        {devices.map((d) => (
-          <li key={d.id} className="p-3"><div className="font-semibold">{d.label}</div>
-            <div className="text-xs text-slate-500">{d.kind} · {siteName(d.site_id)} · last seen {d.last_seen_at ? new Date(d.last_seen_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : 'never'}</div></li>
-        ))}
+        {devices.map((d) => <DeviceRow key={d.id} d={d} people={people} siteName={siteName} done={done} setMsg={setMsg} />)}
       </ul>
     </>
   );

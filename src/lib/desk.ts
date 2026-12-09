@@ -4,9 +4,11 @@ import type { Boot, PersonSession } from './session';
 export type Desk = 'laser' | 'polish' | 'lab' | 'admin' | 'owner';
 export const DESK_LABEL: Record<Desk, string> = { laser: 'Laser', polish: 'Polish', lab: 'Lab', admin: 'Admin', owner: 'Owner' };
 
-/** laser person → laser desk, polish person → polish desk, operator / supervisor / viewer → lab, admin → admin desk, the owner → owner desk */
+/** device area first; otherwise: laser person → laser desk, polish person → polish desk, operator / supervisor / viewer → lab, admin → admin desk, the owner → owner desk */
 export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
   if (!person) return 'lab';
+  // the device decides (owner 09-12-2026): a laser phone opens the laser desk for whoever signs in
+  if (boot?.device.area) return boot.device.area;
   if (person.role === 'laser') return 'laser';
   if (person.role === 'polish') return 'polish';
   if (person.role === 'admin') return boot?.people.find((p) => p.id === person.personId)?.owner ? 'owner' : 'admin';

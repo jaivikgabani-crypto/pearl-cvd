@@ -21,10 +21,11 @@ const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 /** one line of the family tree: number (link) · where it grew · lot · weight */
 function LineageRow({ s, here }: { s: any; here?: boolean }) {
-  const where = [s.machine, s.batch_no, s.lot].filter(Boolean).join(' · ');
+  const where = [s.batch_no, s.lot].filter(Boolean).join(' · ');   // machine: its own badge (owner 09-12-2026)
   const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed') : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
   return (<span className="flex min-h-11 items-center justify-between gap-2">
     <span><Pill tone={s.type === 'seed' ? 'blue' : 'violet'}>{s.type}</Pill>{' '}
+      {s.machine && <span className="mr-1 inline-flex items-center rounded-md bg-slate-900 px-1.5 py-0.5 text-xs font-bold tracking-wide text-white" aria-label={`Machine ${s.machine}`}>{s.machine}</span>}
       {here ? <b>{s.code ?? s.no}</b> : <Link href={link(s.code ?? s.no)} className="font-semibold text-sky-700 underline">{s.code ?? s.no}</Link>}
       <span className="block text-xs text-slate-600">{[how, where].filter(Boolean).join(' · ')}</span></span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
