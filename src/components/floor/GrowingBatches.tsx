@@ -64,10 +64,10 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
   const grid = 'grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4';
   return (
     <div className="space-y-5">
-      <label className="relative block">
+      <div className="under-bar lg-bar sticky z-30 -mx-4 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2"><label className="relative block">
         <svg viewBox="0 0 24 24" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 fill-none stroke-slate-400 stroke-2" aria-hidden><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
         <input className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search growing batches" />
-      </label>
+      </label></div>
       {!sorted.length && <p className="text-slate-500">{t ? `Nothing found for “${q}”.` : 'No batch on any machine.'}</p>}
       {running.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Growing now ({running.length})</h2>
         <ul className={grid}>{running.map(card)}</ul></section>}

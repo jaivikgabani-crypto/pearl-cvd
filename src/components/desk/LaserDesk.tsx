@@ -9,7 +9,9 @@ import { useSession } from '@/lib/session';
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 export default function LaserDesk({ now }: { now: number }) {
-  const { laser, issuedIds } = useLaser(); const { can } = useSession();
+  const { laser, issuedIds } = useLaser(); const { can, person } = useSession();
+  // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
+  const op = person?.role === 'laser';
   if (!laser) return <p className="text-slate-500">Loading laser… (first time needs internet)</p>;
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
@@ -17,19 +19,19 @@ export default function LaserDesk({ now }: { now: number }) {
   const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} />
+      <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
+        {!op && <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} />}
         <Stat label="At laser" value={jobs.length} />
         <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         {can('laser.issue') && <Button big full href="/laser?new=1">Issue to laser</Button>}
         {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
-        {can('transfer.dept') && <Button full kind="secondary" href="/laser?tab=transfer">Dept transfer</Button>}
+        {!op && can('transfer.dept') && <Button full kind="secondary" href="/laser?tab=transfer">Dept transfer</Button>}
         <Button full kind="secondary" href="/laser?tab=register">Register</Button>
       </div>
 
-      <Section title={`Waiting for laser (${waiting.length})`}>
+      {!op && <Section title={`Waiting for laser (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting. Batches show here when their cycle ends.</Empty> : (
           <List>{waiting.slice(0, 8).map((c) => (
             <Row key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
@@ -38,7 +40,7 @@ export default function LaserDesk({ now }: { now: number }) {
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}
             {waiting.length > 8 && <Row href="/laser" title={`${waiting.length - 8} more`} sub="Open Laser" />}
           </List>)}
-      </Section>
+      </Section>}
 
       <Section title={`At the laser (${jobs.length})`}>
         {jobs.length === 0 ? <Empty>Nothing at the laser.</Empty> : (

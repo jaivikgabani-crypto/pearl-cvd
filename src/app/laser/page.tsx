@@ -18,7 +18,8 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 function LaserInner() {
-  const { laser, issuedIds } = useLaser(); const { can } = useSession();
+  const { laser, issuedIds } = useLaser(); const { can, person } = useSession();
+  const op = person?.role === 'laser';   // laser operator: no waiting list, no dept transfer (owner 09-12-2026)
   // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
   // ?new=1 · ?tab=transfer|register · ?job=<id> (from the laser desk, owner 08-12-2026)
@@ -58,7 +59,7 @@ function LaserInner() {
   const waiting = open.filter((c) => now - new Date(c[10]!).getTime() < 30 * 86_400_000).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
   const older = open.filter((c) => now - new Date(c[10]!).getTime() >= 30 * 86_400_000).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
-  const chocRow = (c: (typeof open)[number]) => (
+  const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
       sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
@@ -68,15 +69,17 @@ function LaserInner() {
     <Page title="Laser" sub={`${laser.pending.length} job${laser.pending.length === 1 ? '' : 's'} at the laser${late ? ` · ${late} late` : ''}`}
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
-      {tab === 'pending' && waiting.length > 0 && (
+      {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for laser ({waiting.length})</h2>
           <List>{waiting.map(chocRow)}</List>
         </section>)}
-      {tab === 'pending' && older.length > 0 && (
-        <section aria-label="Older chocolates">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Older chocolates ({older.length} · {older.reduce((t, c) => t + Number(c[3] ?? 0), 0).toFixed(2)} ct)</h2>
-          <List>{older.map(chocRow)}</List>
+      {tab === 'pending' && !op && older.length > 0 && (
+        // no long list (owner 09-12-2026): only recently ended cycles are listed; older chocolates are issued by scanning their QR label or searching
+        <section aria-label="Older chocolates" className="surface flex items-center justify-between gap-3 rounded-2xl p-4">
+          <p className="text-sm text-slate-600"><b className="text-slate-900">{older.length} older chocolate{older.length === 1 ? '' : 's'}</b> waiting ({older.reduce((t, c) => t + Number(c[3] ?? 0), 0).toFixed(2)} ct).
+            <span className="block">Scan the QR label, or search by no., carat or size.</span></p>
+          {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
       {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">At the laser ({laser.pending.length})</h2>}
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
@@ -90,7 +93,7 @@ function LaserInner() {
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,
         sub: `${j.inputs.filter((i) => i.status === 'pending').map((i) => i.code ?? i.piece_no).join(', ')}` }))} />}
       {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes</Button>}
-      {tab === 'pending' && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
+      {tab === 'pending' && !op && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}
     </Page>
