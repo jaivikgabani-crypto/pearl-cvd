@@ -60,7 +60,7 @@ export default function Labels() {
             <QR value={qrPayload(it)} />
             <div className="min-w-0 flex-1 leading-tight">
               <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
-                <img src="/logo-mono.png" alt="" width={128} height={240} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
+                <img src="/logo-mono.png" alt="" width={176} height={240} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
               </div>
               <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-none`}>{it.code ?? ''}</div>
