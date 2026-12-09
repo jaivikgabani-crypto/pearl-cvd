@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 /** QR with the piece details — 26 mm, error correction M (~0.7 mm per module): phones and 2D guns read it fast, at any angle. */
 function QR({ value }: { value: string }) {
@@ -60,7 +61,7 @@ export default function Labels() {
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as 'thermal' | 'a4')}>
           <option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper 50 × 30 mm · margins None · scale 100%</span>
-        <button onClick={() => window.print()} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
+        <button onClick={() => void printDoc(size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
       </div>
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}

@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { printDoc } from '@/lib/print';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- laser_register report rows */
 const dt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true }) : '');
@@ -16,7 +17,7 @@ export default function Register() {
       <div className="flex items-center gap-2">
         <select className="h-11 rounded-xl border border-slate-300 bg-white px-3" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
           {[1, 7, 30, 90].map((d) => <option key={d} value={d}>{d === 1 ? 'Today' : `${d} days`}</option>)}</select>
-        <button onClick={() => window.print()} className="ml-auto h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium">Print</button>
+        <button onClick={() => void printDoc({ name: 'Laser register', w: 210, h: 297, margin: 10 })} className="ml-auto h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium">Print</button>
       </div>
       {err && <p className="text-red-600">{err}</p>}
       {!rows && !err && <p className="text-slate-500">Loading…</p>}
