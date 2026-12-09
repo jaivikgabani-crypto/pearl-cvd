@@ -95,7 +95,7 @@ function ResultInner() {
       </details>
       {/* paper copy: the full table only when printing */}
       <div className="mb-2 hidden items-center gap-3 border-b border-slate-300 pb-2 print:flex">
-        <img src="/logo.png" alt="Pearl Exim" width={600} height={675} className="h-14 w-auto" />
+        <img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-14 w-auto" />
         <div><p className="text-base font-bold">Growth result · {r.batch_no}</p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
       </div>
       <table className="hidden w-full border-collapse text-xs print:table">

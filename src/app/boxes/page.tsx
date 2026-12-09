@@ -57,7 +57,7 @@ function BoxLabel({ b }: { b: Box }) {
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
       <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[26mm] w-[26mm] shrink-0" />
       <div className="min-w-0 flex-1 leading-tight">
-        <div className="mb-[0.8mm] flex items-center gap-[0.8mm]"><img src="/logo-mono.png" alt="" width={176} height={240} className="h-[3.4mm] w-auto" /><span className="text-[6.5pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
+        <div className="mb-[0.8mm] flex items-center gap-[0.8mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3.4mm] w-auto" /><span className="text-[6.5pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
         <div className="text-[13pt] font-black leading-none">{b.box_no}</div>
         {b.name && <div className="mt-[0.6mm] line-clamp-2 text-[8pt] font-bold leading-tight">{b.name}</div>}
         <div className="mt-[0.6mm] text-[7pt]">Scan to see the pieces inside</div>
@@ -74,7 +74,7 @@ function ContentsSheet({ b }: { b: Box }) {
         <div className="flex-1"><div className="text-[16pt] font-black">{title(b)}</div>
           <div>{b.items.length} chocolate{b.items.length === 1 ? '' : 's'} · {b.items.reduce((t, i) => t + (i.pcs ?? 0), 0)} pcs · {ct(b.items).toFixed(2)} ct{b.location ? ` · ${b.location}` : ''}</div>
           <div className="text-[8pt]">Printed {new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · scan the code for the latest list</div></div>
-        <img src="/logo-mono.png" alt="" width={176} height={240} className="h-[14mm] w-auto" />
+        <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-[14mm] w-auto" />
       </div>
       <table className="w-full border-collapse text-left">
         <thead><tr className="border-b border-black">{['#', 'Chocolate', 'Machine', 'Run', 'Pcs', 'Weight ct', 'H mm', 'Colour'].map((h) => <th key={h} className="py-1 pr-2">{h}</th>)}</tr></thead>
