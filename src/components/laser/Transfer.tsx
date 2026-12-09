@@ -1,4 +1,5 @@
 'use client';
+import Issued from '@/components/Issued';
 import { usePinGate } from '@/components/SignOff';
 import { useMemo, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
@@ -13,6 +14,7 @@ interface P { piece_type: 'seed' | 'block' | 'chocolate'; piece_id: string; piec
 export default function Transfer({ laser, done }: { laser: Laser; done: () => void }) {
   const { person } = useSession(); const { pieces } = useFloor(); const { gate, pinEl } = usePinGate();
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<P[]>([]); const [loc, setLoc] = useState(''); const [notes, setNotes] = useState(''); const [scan, setScan] = useState(false); const touch = useTouch();
+  const [sent, setSent] = useState<{ id: string; what: string } | null>(null);   // challan offer after the transfer (owner 09-12-2026)
   const results = useMemo<P[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set(picked.map((p) => p.piece_id));
@@ -33,6 +35,7 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
     setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no}` };
   };
   if (!person) return null;
+  if (sent) return <Issued type="transfer" title="Transferred" ids={[sent.id]} what={sent.what} done={done} />;
   return (
     <div className="space-y-3">
       <p className="text-sm text-slate-600">Move pieces between departments / managers (no processing).</p>
@@ -49,7 +52,7 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
       <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={loc} onChange={(e) => setLoc(e.target.value)} aria-label="To department">
         <option value="">Move to…</option>{laser.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
       <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <button disabled={!picked.length || !loc} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { await act('transfer.dept', { transfer_id: uuid(), to_location_id: loc, notes: notes.trim() || null, pieces: picked }, person.id); done(); })}
+      <button disabled={!picked.length || !loc} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { const id = uuid(); await act('transfer.dept', { transfer_id: id, to_location_id: loc, notes: notes.trim() || null, pieces: picked }, person.id); setSent({ id, what: `${picked.length} pcs to ${laser.locations.find((l) => l.id === loc)?.name ?? 'the department'}` }); })}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">Transfer {picked.length} pcs</button>
       {pinEl}
     </div>
