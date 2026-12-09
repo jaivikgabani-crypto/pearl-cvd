@@ -6,6 +6,8 @@ import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
 import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
+import { downText, REASONS } from '@/lib/maintenance';
+import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { Button, Card, List, Row, Section } from '@/components/ui';
 
@@ -15,7 +17,7 @@ const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN',
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
-  const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false);
+  const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
   const actions: { label: string; sub?: string; view: View; primary?: boolean }[] = [];
@@ -41,7 +43,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const primary = actions.find((a) => a.primary); const others = actions.filter((a) => a !== primary);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
   const head = m.state === 'operational' ? { t: `Growing · cycle ${m.cycle?.cycle_no ?? ''}`, s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
-    : m.state === 'down' ? { t: 'Down', s: `${m.down_reason ?? ''} · since ${fmt(m.since)}` }
+    : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
     : m.state === 'prep_needed' ? { t: 'Needs cleaning', s: m.batch?.last_cycle ? `Cycle ${m.batch.last_cycle.cycle_no} ended ${fmt(m.batch.last_cycle.end_at)}` : 'Start the cleaning checklist' }
     : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
     : m.state === 'loaded' ? { t: 'Loaded', s: 'Ready to start cycle 1' }
@@ -63,17 +65,30 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span><span aria-hidden>→</span></button>}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
-      {(others.length > 0 || m.batch?.batch_no || (m.state !== 'operational' && can('floor.machine_status'))) && (
+      {(others.length > 0 || m.batch?.batch_no || can('floor.machine_status') || can('machine.maintenance')) && (
         <Section title="More">
           <List>
             {others.map((a) => <Row key={a.label} onClick={() => go(a.view)} title={a.label} sub={a.sub} />)}
             {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} title="Result sheet" sub="Growth, weights and heights per run" />}
-            {m.state !== 'operational' && person && can('floor.machine_status') && (m.state === 'down'
-              ? <Row onClick={() => gate(`${m.code} back up`, async () => { await act('machine.up', { machine_id: m.id }, person.id); })} tone="green" title="Machine back up" chevron={false} />
-              : askDown
-                ? <li className="flex gap-2 p-3"><input autoFocus className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" placeholder="Why is it down?" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
-                    <Button kind="danger" disabled={!downReason.trim()} onClick={() => gate(`Mark ${m.code} down`, async () => { await act('machine.down', { machine_id: m.id, reason: downReason.trim() }, person.id); setAskDown(false); })}>Mark down</Button></li>
-                : <Row onClick={() => setAskDown(true)} tone="red" title="Mark machine down" chevron={false} />)}
+            {m.state === 'down' && person && can('floor.machine_status') &&
+              <Row onClick={() => gate(`${m.code} back from maintenance`, async () => { await act('maintenance.end', { machine_id: m.id }, person.id); })} tone="green"
+                title="Back from maintenance" sub={`Ready for the prep checklist · down ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}`} chevron={false} />}
+            {m.state !== 'operational' && m.state !== 'down' && person && can('floor.machine_status') && (askDown
+              ? <li className="space-y-2 p-3">
+                  <p className="text-sm font-semibold">Why does {m.code} go into maintenance?</p>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Maintenance reason">
+                    {REASONS.map(([c, l]) => <button key={c} type="button" role="radio" aria-checked={code === c} onClick={() => setCode(c)}
+                      className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${code === c ? 'border-red-600 bg-red-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}</div>
+                  <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder={code === 'other' ? 'What is the problem? (needed)' : 'Details (optional)'} aria-label="Maintenance details" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
+                  <div className="flex gap-2"><Button kind="ghost" onClick={() => { setAskDown(false); setCode(''); setDownReason(''); }}>Cancel</Button>
+                    <Button kind="danger" disabled={!code || (code === 'other' && !downReason.trim())} onClick={() => gate(`Put ${m.code} in maintenance`, async () => {
+                      await act('maintenance.start', { maintenance_id: uuid(), machine_id: m.id, reason_code: code, reason: downReason.trim() || null, down_text: downText(code, downReason) }, person.id);
+                      setAskDown(false); setCode(''); setDownReason(''); })}>Put in maintenance</Button></div></li>
+              : <Row onClick={() => setAskDown(true)} tone="red" title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
+            {m.state === 'down' && can('machine.maintenance') && <>
+              <Row href={`/maintenance?part=${m.code}`} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
+              <Row href={`/maintenance?repair=${m.code}`} title="Send part for repair" sub="With a returnable challan" /></>}
+            {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Hours in maintenance, parts changed, repairs" />}
           </List>
         </Section>)}
 

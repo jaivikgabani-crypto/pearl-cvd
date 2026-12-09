@@ -55,7 +55,7 @@ export function interpret(d: Insights): Finding[] {
     const run = t.share('running'); const perH = t.running > 0 ? cur.net_weight / t.running : 0;   // ct grown per running machine-hour
     const lostH = t.waiting + t.cleaning + t.down; const lostCt = perH * lostH;
     const biggest = (['waiting', 'cleaning', 'down'] as const).map((k) => [k, t.share(k)] as const).sort((a, b) => b[1] - a[1])[0];
-    const words = { waiting: 'waiting to be loaded or started', cleaning: 'cleaning and preparing', down: 'down' } as const;
+    const words = { waiting: 'waiting to be loaded or started', cleaning: 'cleaning and preparing', down: 'in maintenance' } as const;
     add({ tone: run >= 80 ? 'good' : run >= 60 ? 'warn' : 'bad', title: `Machines grew ${pct(run)} of the time`,
       detail: `The biggest loss is ${words[biggest[0]]} (${pct(biggest[1])} of machine time).${perH > 0 && lostCt >= 1 ? ` At the present rate, the time not growing cost about ${ct(lostCt)} of output.` : ''}`,
       href: biggest[0] === 'down' ? '/dashboard' : '/machines' });
@@ -96,7 +96,7 @@ export function interpret(d: Insights): Finding[] {
 const KIND: Record<string, string> = {
   'reading.add': 'readings', 'cycle.start': 'cycles started', 'cycle.end': 'cycles ended', 'checklist.start': 'cleanings started', 'checklist.step': 'cleaning steps',
   'batch.load': 'batches loaded', 'batch.finish': 'batches finished', 'laser.issue': 'laser issues', 'polish.issue': 'polish issues', 'polish.receive': 'polish receipts',
-  'hold.release': 'hold releases', 'machine.down': 'machines marked down', 'machine.up': 'machines back up', 'machine.photos': 'photos', 'final.details': 'final details',
+  'hold.release': 'hold releases', 'machine.down': 'machines marked down', 'machine.up': 'machines back up', 'maintenance.start': 'machines put in maintenance', 'maintenance.end': 'machines back from maintenance', 'maintenance.part': 'machine parts / changes logged', 'repair.send': 'parts sent for repair', 'repair.back': 'repairs received back', 'stock.old_chocolate': 'old chocolates added', 'machine.photos': 'photos', 'final.details': 'final details',
   'owner.issue': 'issues to owner', 'utility.entry': 'utility readings', 'transfer.dept': 'transfers', 'laser.correct': 'laser corrections', 'laser.cancel': 'laser cancels',
   'polish.cancel': 'polish cancels', 'owner.cancel': 'issue cancels', 'cylinder.issue': 'cylinder sends', 'cylinder.receive': 'cylinders received',
 };

@@ -51,7 +51,7 @@ export default function OwnerDesk({ now }: { now: number }) {
 
       <Section title="Needs attention">
         <List>
-          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} is down`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
+          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} in maintenance`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
           {overdue.length > 0 && <Row href="/machines" tone="amber" title={`${overdue.length} running machine${overdue.length === 1 ? '' : 's'} without a reading for ${READING_OVERDUE_H} h`} sub={overdue.map((m) => m.code).join(', ')} />}
           {laserLate.length > 0 && <Row href="/laser" tone="red" title={`${laserLate.length} laser job${laserLate.length === 1 ? '' : 's'} late`} sub={laserLate.map((j) => j.job_no ?? 'new').join(', ')} />}
           {polishLate.length > 0 && <Row href="/polish" tone="red" title={`${polishLate.length} polish job${polishLate.length === 1 ? '' : 's'} late`} sub={polishLate.map((j) => j.job_no ?? 'new').join(', ')} />}

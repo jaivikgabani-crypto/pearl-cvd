@@ -46,7 +46,7 @@ export default function LabDesk({ now }: { now: number }) {
             title="Readings round" sub={due.length ? `${due.length} of ${running.length} due · starts at ${due[0].code}` : `All ${running.length} running machines are up to date`} /></List>
         </Section>)}
 
-      {down.length > 0 && <Section title={`Down (${down.length})`}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
+      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
 
       {can('floor.checklist') && clean.length > 0 && <Section title={`Cleaning to do (${clean.length})`}>
         <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${m.checklist_done.length}/8 done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}

@@ -26,13 +26,13 @@ export function parseLabel(raw: string): { code: string; no?: string; ct?: strin
 }
 
 /** A scanned challan (owner 09-12-2026): its QR "PEARLJOB|laser|<id>|LJ/0001", or its barcode / typed number "LJ/0001"
- *  (also LJ0001, LJ-0001: guns on some keyboard layouts change "/"). Laser LJ, polish PJ, transfer DT, cylinders CY. */
-export type ChallanScan = { kind?: 'laser' | 'polish' | 'transfer' | 'cylinder'; id?: string; no: string };
+ *  (also LJ0001, LJ-0001: guns on some keyboard layouts change "/"). Laser LJ, polish PJ, transfer DT, cylinders CY, machine parts for repair RP. */
+export type ChallanScan = { kind?: 'laser' | 'polish' | 'transfer' | 'cylinder' | 'repair'; id?: string; no: string };
 export function parseChallan(raw: string): ChallanScan | null {
   const t = raw.trim();
-  const q = t.match(/^PEARLJOB[^A-Za-z0-9]+(laser|polish|transfer|cylinder)[^A-Za-z0-9]+([0-9a-f-]{36})(?:[^A-Za-z0-9]+(.+))?$/i);
+  const q = t.match(/^PEARLJOB[^A-Za-z0-9]+(laser|polish|transfer|cylinder|repair)[^A-Za-z0-9]+([0-9a-f-]{36})(?:[^A-Za-z0-9]+(.+))?$/i);
   if (q) return { kind: q[1].toLowerCase() as ChallanScan['kind'], id: q[2].toLowerCase(), no: (q[3] ?? '').toUpperCase() };
-  const n = t.match(/^(LJ|PJ|DT|CY)[^A-Za-z0-9]?(\d{1,8})$/i);
+  const n = t.match(/^(LJ|PJ|DT|CY|RP)[^A-Za-z0-9]?(\d{1,8})$/i);
   return n ? { no: `${n[1].toUpperCase()}/${n[2]}` } : null;
 }
 /** where a scanned challan opens: the receive screen while the job is out, else the challan itself */
@@ -40,5 +40,6 @@ export function challanHref(kind: NonNullable<ChallanScan['kind']>, id: string, 
   if (open && kind === 'laser') return `/laser?job=${id}`;
   if (open && kind === 'polish') return `/polish?job=${id}`;
   if (open && kind === 'cylinder') return `/cylinders?receive=${id}`;
+  if (open && kind === 'repair') return `/maintenance?receive=${id}`;
   return `/challan?type=${kind}&ids=${id}`;
 }

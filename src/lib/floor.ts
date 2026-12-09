@@ -159,6 +159,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         break;
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
+      case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;
+      case 'maintenance.end': if (m.state === 'down') { m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; } break;
     }
   }
   f.molies = f.molies.filter((x) => !usedMolies.has(x.id));
@@ -253,7 +255,7 @@ export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' |
   if (last) return { text: `In lab · ${last.dept === 'polish' ? 'polished' : last.mode === 'separate' ? 'separated' : 'lasered'} · ${next} next`, tone: 'green' };
   return { text: `${next} next${b.last_cycle?.output === 'pieces' ? ' · pieces' : ''}`, tone: 'blue' };
 }
-export const STATE_LABEL: Record<MState, string> = { prep_needed: 'Prep needed', cleaning: 'Cleaning', available: 'Available', loaded: 'Loaded', operational: 'Running', down: 'Down' };
+export const STATE_LABEL: Record<MState, string> = { prep_needed: 'Prep needed', cleaning: 'Cleaning', available: 'Available', loaded: 'Loaded', operational: 'Running', down: 'Maintenance' };
 export const STATE_COLOR: Record<MState, string> = {
   prep_needed: 'bg-amber-100 text-amber-900 border-amber-300', cleaning: 'bg-sky-100 text-sky-900 border-sky-300',
   available: 'bg-emerald-100 text-emerald-900 border-emerald-300', loaded: 'bg-violet-100 text-violet-900 border-violet-300',
