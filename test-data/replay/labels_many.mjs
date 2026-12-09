@@ -6,7 +6,7 @@ await E.go(P, '/labels?choc=CH_1005,C1004,CH_1003,CH_1002,CH_99999');
 await page.getByText('Not found: CH_99999').waitFor({ timeout: 20000 });
 const n = await page.locator('.label').count();
 const t = (await page.locator('main').innerText()).replace(/\u200b/g, '').replace(/\s+/g, ' ');
-E.check('LABELS', '4 labels in the given order, short code, ct, run name, pcs, colour (not white), missing number named', n === 4 && /C1005.*C1004.*C1003.*C1002/.test(t) && t.includes('212.35 ct') && t.includes('PE16/PE25/JUL02-26 12 pcs YELLOW') && t.includes('SEP01-26 12 pcs H') && !t.includes('WHITE'), `${n} · ${t.slice(0, 200)}`);
+E.check('LABELS', '4 labels in the given order, short code, ct, run name, pcs, colour (not white), missing number named', n === 4 && /C1005.*C1004.*C1003.*C1002/.test(t) && t.includes('212.35 ct') && t.includes('PE16 PE25/JUL02-26 12 pcs YELLOW') && t.includes('SEP01-26 12 pcs H') && !t.includes('WHITE'), `${n} · ${t.slice(0, 200)}`);
 await E.shot(page, 'LABELS_many', true);
 await E.go(P, '/stock'); await page.getByRole('tab', { name: /Chocolate/ }).click().catch(() => {});
 await page.getByRole('checkbox', { name: 'Select all shown' }).check({ timeout: 20000 });
