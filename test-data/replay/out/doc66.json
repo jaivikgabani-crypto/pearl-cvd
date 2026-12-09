@@ -2,46 +2,16 @@
  "results": [
   {
    "id": "DOC66",
-   "name": "purchase: 37 MSV seeds 10/10, every ct / L / W / H as on the sheet",
-   "ok": true,
-   "extra": "37 seeds"
-  },
-  {
-   "id": "DOC66",
-   "name": "C1 batch on PE05: 37 pcs, weight = purchase total",
-   "ok": true,
-   "extra": "{\"n\":37,\"tw\":49.2}"
-  },
-  {
-   "id": "PIN",
-   "name": "DOC66 C1-C2: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
-   "ok": true,
-   "extra": ""
-  },
-  {
-   "id": "DOC66",
-   "name": "C1→C2: 5 pcs held at the laser receive (sheet \"5 PC Hold\"), 32 go on",
-   "ok": true,
-   "extra": "held 5"
+   "name": "the 5 held pieces are back in stock (available for another batch)",
+   "ok": false,
+   "extra": "available 0"
   }
  ],
  "stats": {
-  "unknownSigners": {
-   "(blank)": 10
-  },
+  "unknownSigners": {},
   "blanks": [],
   "syncErrors": [],
-  "readings": 6,
-  "notes": [
-   "unknown signer (blank) at DOC66 C1 checklist step 1 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 2 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 3 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 4 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 5 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 6 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 7 → Gopal",
-   "unknown signer (blank) at DOC66 C1 checklist step 8 → Gopal",
-   "DOC66 C1: cycle 1 uses the batch plotting photo"
-  ]
+  "readings": 0,
+  "notes": []
  }
 }
