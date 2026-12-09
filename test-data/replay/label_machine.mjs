@@ -1,0 +1,27 @@
+// Machine number on every label (block, seed, chocolate) with the run; genealogy machine badge (owner 09-12-2026)
+import * as E from './engine.mjs';
+import { execFileSync } from 'node:child_process';
+const q = (sql) => execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qAt', '-c', sql], { encoding: 'utf8' }).trim();
+const [bno, bbar] = q(`select block_no || '|' || barcode from blocks where short_code = 'B20001'`).split('|');
+const info = JSON.parse(q(`select piece_label_info(array['${bno}', 'CH_1066'])`));
+const P = await E.floorPhone('labelmachine', new Date()); const { page } = P;
+await E.as(P, 'Gopal'); await E.onlineSession(P, 'Gopal');
+await page.evaluate(([n, b]) => sessionStorage.setItem('pearl-labels', JSON.stringify([{ no: n, barcode: b, code: 'B20001', weight: 0.42, height: 1.2 }])), [bno, bbar]);
+await E.go(P, '/labels'); await page.waitForTimeout(2500);
+await page.emulateMedia({ media: 'print' }); await page.waitForTimeout(400);
+const lab = page.locator('.label').first(); let t = await lab.innerText();
+E.check('LBL', 'block label shows its machine and run', t.includes(info[bno].machine) && t.replace(/​/g, '').includes(info[bno].run), t.replace(/\n/g, ' | '));
+E.check('LBL', 'block label: nothing cut off at 50 × 30 mm', await lab.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+await lab.screenshot({ path: 'screenshots/LBL_block.png', scale: 'device' });
+await page.emulateMedia({ media: 'screen' });
+await E.go(P, '/labels?choc=C1066'); await page.waitForTimeout(3000); await page.emulateMedia({ media: 'print' }); await page.waitForTimeout(400);
+const lc = page.locator('.label').first(); t = await lc.innerText();
+E.check('LBL', 'chocolate label shows machine + run', t.includes(info.CH_1066.machine) && t.replace(/​/g, '').includes(info.CH_1066.run), t.replace(/\n/g, ' | '));
+E.check('LBL', 'chocolate label: nothing cut off', await lc.evaluate((el) => el.scrollHeight <= el.clientHeight + 1));
+await lc.screenshot({ path: 'screenshots/LBL_chocolate.png', scale: 'device' });
+await page.emulateMedia({ media: 'screen' });
+await E.go(P, '/piece?q=B20001'); await page.getByRole('region', { name: 'Genealogy' }).waitFor({ timeout: 20000 }).catch(() => {});
+const badge = page.getByRole('region', { name: 'Genealogy' }).getByLabel(/^Machine PE/).first();
+E.check('LBL', 'genealogy shows the machine as a badge', await badge.isVisible().catch(() => false));
+await page.getByRole('region', { name: 'Genealogy' }).screenshot({ path: 'screenshots/LBL_genealogy.png' }).catch(() => {});
+await P.browser.close(); process.exit(0);

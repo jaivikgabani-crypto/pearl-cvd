@@ -15,7 +15,7 @@ export async function POST(req: Request) {
   const me = who as { person?: { id: string; role: string } } | null;
   if (whoErr || me?.person?.role !== 'admin') return NextResponse.json({ error: 'Admin only' }, { status: 403 });
 
-  const body = await req.json().catch(() => null) as { label?: string; site_id?: string; kind?: string; email?: string; password?: string } | null;
+  const body = await req.json().catch(() => null) as { label?: string; site_id?: string; kind?: string; email?: string; password?: string; setup?: { area?: string; mode?: string; person_id?: string | null; roles?: string[] } } | null;
   if (!body?.label || !body.site_id || !body.email || !body.password || body.password.length < 8)
     return NextResponse.json({ error: 'Label, site, email and a password of at least 8 characters are needed' }, { status: 400 });
 
@@ -28,5 +28,8 @@ export async function POST(req: Request) {
     .insert({ auth_user_id: u.user.id, site_id: body.site_id, label: body.label, kind: body.kind ?? 'phone', created_by: me.person.id, updated_by: me.person.id })
     .select('id, label').single();
   if (dErr) { await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: dErr.message }, { status: 400 }); }
+  // what the device is for (owner 09-12-2026): set by the admin's own session, so the same rules as "Set up" apply
+  const { error: cErr } = await asCaller.rpc('device_configure', { p: { device_id: dev.id, area: body.setup?.area, mode: body.setup?.mode, person_id: body.setup?.person_id ?? null, roles: body.setup?.roles ?? [] } });
+  if (cErr) { await admin.from('devices').delete().eq('id', dev.id); await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: cErr.message }, { status: 400 }); }
   return NextResponse.json({ ok: true, device: dev });
 }

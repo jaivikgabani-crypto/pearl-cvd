@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
-  { title: string; onSubmit: (pin: string) => Promise<string | null>; onCancel: () => void; confirm?: boolean }) {
+  { title: string; onSubmit: (pin: string) => Promise<string | null>; onCancel?: () => void; confirm?: boolean }) {
   const [pin, setPin] = useState(''); const [first, setFirst] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -23,12 +23,12 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
       <div className="glass-sheet sheet-pop w-full max-w-sm rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-          <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button>
+          {onCancel && <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button>}
         </div>
         <label className="mb-2 block text-sm text-slate-600" htmlFor="pin-input">{confirm ? (first === null ? 'Choose a 4-digit PIN' : 'Enter the same PIN again') : 'Enter your 4-digit PIN'}</label>
         {/* the digits are never drawn: the box text is invisible and 4 dots show how many are typed (owner 02-12-2026) */}
         <div className="relative">
-          <input id="pin-input" ref={ref} aria-label="PIN" value={pin} disabled={busy} onChange={(e) => void change(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+          <input id="pin-input" ref={ref} aria-label="PIN" value={pin} disabled={busy} onChange={(e) => void change(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onCancel?.(); }}
             type="text" data-own-enter inputMode="numeric" pattern="[0-9]*" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={4} autoFocus
             onSelect={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }}
             className="h-16 w-full rounded-2xl border-2 border-slate-300 text-center text-4xl text-transparent caret-transparent selection:bg-transparent focus:border-sky-500 focus:outline-none" />
