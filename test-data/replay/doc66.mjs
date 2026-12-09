@@ -113,7 +113,8 @@ const steps = {
   },
 };
 const order = Object.keys(steps); const from = process.env.FROM; const k = from ? order.indexOf(from) : 0;
-for (const n of process.env.ONLY ? [process.env.ONLY] : order.slice(k < 0 ? 0 : k)) {   // ONLY=<step>: that step alone
+const until = process.env.UNTIL ? order.indexOf(process.env.UNTIL) + 1 : order.length;   // UNTIL=<step>: stop after it
+for (const n of process.env.ONLY ? [process.env.ONLY] : order.slice(k < 0 ? 0 : k, until)) {   // ONLY=<step>: that step alone
   console.log('  step', n);
   try { await steps[n](); } catch (e) { await E.shot(page, `DOC66_FAIL_${n}`.replace(/\W+/g, '_'), true); console.log('ERROR', n, e.message.split('\n').slice(0, 4).join(' | ')); break; }
 }
