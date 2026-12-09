@@ -71,6 +71,7 @@ const steps = {
     }
     await E.shot(page, 'DOC66_hold_back_to_stock', true);
     await E.settle(P, 'DOC66 hold');
+    for (let i = 0; i < 15 && Number(E.sql(`select count(*) n from sync_inbox where kind = 'hold.release' and status = 'applied'`)[0].n) < D.hold.length; i++) await page.waitForTimeout(2000);   // the releases reach the server
     const back = E.sql(`select count(*) n from seeds s join purchases p on p.id = s.purchase_id where p.notes = '${D.purchase.notes}' and s.status = 'available'`)[0].n;
     E.check('DOC66', 'the 5 held pieces are back in stock (available for another batch)', Number(back) === 5, `available ${back}`);
   },

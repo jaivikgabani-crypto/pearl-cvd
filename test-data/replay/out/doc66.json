@@ -11,6 +11,24 @@
    "name": "C1 batch on PE05: 37 pcs, weight = purchase total",
    "ok": true,
    "extra": "{\"n\":37,\"tw\":49.2}"
+  },
+  {
+   "id": "PIN",
+   "name": "DOC66 C1-C2: work dated on the sheet, signed with a PIN at the sheet time (offline session) is accepted",
+   "ok": true,
+   "extra": ""
+  },
+  {
+   "id": "DOC66",
+   "name": "C1→C2: 5 pcs held at the laser receive (sheet \"5 PC Hold\"), 32 go on",
+   "ok": true,
+   "extra": "held 5"
+  },
+  {
+   "id": "DOC66",
+   "name": "the 5 held pieces are back in stock (available for another batch)",
+   "ok": false,
+   "extra": "available 0"
   }
  ],
  "stats": {
