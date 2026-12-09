@@ -23,13 +23,13 @@
           "accessibility",
           "best-practices"
         ],
-        "chromeFlags": "--no-sandbox --headless=new",
         "disableStorageReset": true
       },
       "puppeteerScript": "./scripts/lhci-login.cjs",
       "puppeteerLaunchOptions": {
         "args": [
-          "--no-sandbox"
+          "--no-sandbox",
+          "--headless=new"
         ]
       }
     },
