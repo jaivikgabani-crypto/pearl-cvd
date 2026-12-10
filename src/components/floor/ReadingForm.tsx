@@ -57,7 +57,10 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     <div className="space-y-4">
       <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <div className="min-w-0 flex-1 text-sm">
-          <p className="truncate font-semibold text-slate-900">{m.cycle ? <>{m.cycle.run_no ?? 'Running'} · <span className="tabular-nums">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</span> hrs</> : type === 'pre_process' ? 'Before start' : 'Not running'}</p>
+          {/* owner 10-12-2026: the run name stands out, with the pieces, moly and batch that are running */}
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-900">{m.cycle ? <>
+            {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2 py-0.5 text-base font-bold text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
+            <span><span className="tabular-nums">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</span> hrs</span></> : type === 'pre_process' ? 'Before start' : 'Not running'}</p>
           <p className="truncate text-slate-500">Last reading {m.last_reading ? `${fmtHours(hoursSince(m.last_reading.taken_at))} ago` : '—'}</p>
         </div>
         {askTime || when
@@ -67,6 +70,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
           : <button onClick={() => setAskTime(true)} className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300" aria-label="Now · change time">Time: now</button>}
       </div>
       {askTime && m.cycle && when && sheetTime(when)! < new Date(m.cycle.start_at) && <p className="text-sm font-medium text-red-600" role="alert">That time is before this cycle started.</p>}
+      {m.cycle && m.batch && <RunDetails m={m} />}
 
       {/* same layout as the Running Sheet: Temp · Power · RP, then Chamber Set | Act., Plenum Set | Act. */}
       <div className="grid grid-cols-3 gap-2">{MAIN.slice(0, 3).map((f) => tile(f, true))}</div>
@@ -104,4 +108,22 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {pinEl}
     </div>
   );
+}
+
+/** what is running (owner 10-12-2026): batch, cycle, pieces, weight, moly, recipe and start, so the operator sees it while reading */
+function RunDetails({ m }: { m: Machine }) {
+  const b = m.batch!; const c = m.cycle!;
+  const n = (v: number | null | undefined, d = 2) => (v == null ? null : String(Number(Number(v).toFixed(d))));
+  const items: [string, string | null][] = [
+    ['Batch', b.batch_no], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
+    ['Pieces', b.total_pieces ? `${b.total_pieces} pcs` : null], ['Weight in', Number(c.weight_entering || b.total_weight) > 0 ? `${n(c.weight_entering || b.total_weight)} ct` : null],
+    ['Seed size', b.seed_size ? `${n(b.seed_size)} mm${b.holder_size ? ` · holder ${n(b.holder_size)} mm` : ''}` : null],
+    ['Moly', b.moly_stacking_text || 'not recorded'], ['Recipe', b.recipe],
+    ['Started', new Date(c.start_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })]];
+  return (
+    <section aria-label="Running batch" className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
+      <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-4">
+        {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-400' : 'text-slate-900'}`}>{v}</dd></div>)}
+      </dl>
+    </section>);
 }

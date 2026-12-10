@@ -1,0 +1,14 @@
+// Reading screen: the run name stands out, with batch, pieces, weight, moly, recipe and start (owner 10-12-2026)
+import * as E from './engine.mjs';
+const code = process.env.RUN_MACHINE || 'PE01';
+const P = await E.floorPhone('readingrun', new Date()); const { page } = P;
+await E.as(P, 'Jaivik'); await E.onlineSession(P, 'Jaivik');
+await E.go(P, `/machine?code=${code}&do=reading`);
+const run = page.getByLabel(/^Run /).first();
+const txt = await run.waitFor({ timeout: 20000 }).then(() => run.getAttribute('aria-label'), () => '');
+E.check('READING', 'run name is highlighted at the top', !!txt, txt);
+const box = page.getByRole('region', { name: 'Running batch' });
+const t = await box.innerText().catch(() => '');
+E.check('READING', 'batch, pieces, moly and start are shown', ['Batch', 'Pieces', 'Moly', 'Started'].every((k) => t.includes(k)), t.replace(/\s+/g, ' ').slice(0, 160));
+await page.screenshot({ path: 'screenshots/READING_run_details.png' });
+await P.browser.close(); process.exit(0);
