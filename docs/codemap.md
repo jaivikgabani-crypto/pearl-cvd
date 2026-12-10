@@ -15,6 +15,7 @@
 - Code comments carry dated owner decisions ("owner 02-12-2026"); don't undo them in a fix.
 - `npm run lint` has ~13 warnings in `test-data/` and `scripts/`; 0 errors is the bar.
 - Legacy e2e scripts in `scripts/e2e_*.mjs` create TEST rows via service role; the Playwright suite in `e2e/` uses only a pre-made staging test device.
+- Sentry: org `pearl-exim-1c`, project `pearl-cvd`; client SDK lazy-loaded in `src/instrumentation-client.ts`, render errors in `src/app/global-error.tsx`, shared options `src/lib/sentry.ts`.
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
 - map: package.json => ALL

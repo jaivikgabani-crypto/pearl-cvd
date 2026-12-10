@@ -7,7 +7,9 @@ process.env.PEARL_BUILD ||= process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.n
 const BUILD = process.env.PEARL_BUILD;
 
 const nextConfig: NextConfig = {
-  env: { NEXT_PUBLIC_BUILD: BUILD, NEXT_PUBLIC_ON_VERCEL: process.env.VERCEL ? '1' : '' },
+  env: { NEXT_PUBLIC_BUILD: BUILD, NEXT_PUBLIC_ON_VERCEL: process.env.VERCEL ? '1' : '',
+    // Sentry environment for browser events too (VERCEL_ENV is server-only): production / preview / development
+    NEXT_PUBLIC_SENTRY_ENV: process.env.NEXT_PUBLIC_SENTRY_ENV || process.env.VERCEL_ENV || 'development' },
 };
 
 // Sentry: source maps upload only when SENTRY_AUTH_TOKEN/ORG/PROJECT are set (CI/Vercel); otherwise the build is unchanged.
