@@ -8,7 +8,7 @@ import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
 import { BatchName, Button, Page, Tabs } from '@/components/ui';
-import { diameter, extras, grooveNo, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
+import { diameter, extras, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -52,65 +52,80 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
   const origin = tab === 'seed' ? [r.lot && `Lot ${r.lot}`, r.party, r.bought && `bought ${day(r.bought)}`]
     : tab === 'block' ? [r.from_seed && `From seed ${r.from_seed}`, r.grown ? `grown ${r.grown}×` : null, r.batch]
     : [r.batch && `Batch ${r.batch}`, r.first_weight != null && Number(r.first_weight) !== Number(r.weight) && `was ${num(r.first_weight)} ct`];
-  const per = tab === 'chocolate' && r.pieces && r.weight ? Number(r.weight) / r.pieces : null;
+  const named = !!(r.machine || r.run);   // the batch name is the title (owner 10-12-2026), the number goes under it
   return (
     <span className="block min-w-0">
       <span className="flex items-start gap-2">
         <span className="min-w-0 flex-1">
-          <b className="block text-lg leading-tight text-slate-900">{shortCode(tab, r.barcode, r.no)}</b>
-          <span className="block truncate text-xs text-slate-500">{r.no}</span>
+          {named ? <>
+            <BatchName machine={r.machine} run={r.run} big />
+            <b className="mt-1 block truncate text-base text-slate-900">{shortCode(tab, r.barcode, r.no)}</b></>
+          : <><b className="block text-lg leading-tight text-slate-900">{shortCode(tab, r.barcode, r.no)}</b>
+</>}
         </span>
         <span className="shrink-0 rounded-xl bg-indigo-50 px-2.5 py-1 text-right ring-1 ring-inset ring-indigo-100">
           <span className="text-2xl font-extrabold leading-none tabular-nums text-indigo-950">{num(r.weight)}</span><span className="ml-0.5 text-xs font-semibold text-indigo-700">ct</span>
-          {per != null && <span className="block text-[11px] font-medium leading-tight text-indigo-700">{num(per)} ct / pc</span>}
         </span>
       </span>
       <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-        <BatchName machine={r.machine} run={r.run} />
         {r.where ? <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${WHERE_TONE[r.where.k]}`} aria-label={`Where: ${whereText(r.where)}`}>
             <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${WHERE_DOT[r.where.k]}`} />{whereText(r.where)}{r.where.at && <span className="font-normal opacity-70">since {day(r.where.at)}</span>}</span>
           : r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
       </span>
-      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-        <Dims l={r.length} w={r.width} h={r.height} title={tab === 'chocolate' ? 'Chocolate size' : 'Size'} />
-        {chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{c}</span>)}
+      {tab === 'chocolate' ? <>
+        {/* a chocolate's height and its number of pieces matter most (owner 10-12-2026): two big tiles; length × width beside */}
+        <span className="mt-2 grid grid-cols-2 gap-1.5">
+          <span className="rounded-xl bg-emerald-50 px-2.5 py-1.5 ring-1 ring-inset ring-emerald-200" aria-label={`Height ${num(r.height)} mm`}>
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-emerald-800">Height</span>
+            <span className="text-2xl font-extrabold leading-tight tabular-nums text-emerald-950">{num(r.height)}</span><span className="ml-0.5 text-xs font-semibold text-emerald-800">mm</span></span>
+          <span className="rounded-xl bg-amber-50 px-2.5 py-1.5 ring-1 ring-inset ring-amber-200" aria-label={`${r.pieces ?? r.inside?.n ?? 'unknown'} pieces`}>
+            <span className="block text-[11px] font-bold uppercase tracking-wide text-amber-800">Pieces</span>
+            <span className="text-2xl font-extrabold leading-tight tabular-nums text-amber-950">{r.pieces ?? r.inside?.n ?? '—'}</span><span className="ml-0.5 text-xs font-semibold text-amber-800">pcs</span></span>
+        </span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700"><span className="font-bold text-slate-500">L × W </span><b className="tabular-nums text-slate-900">{num(r.length)} × {num(r.width)}</b> mm</span>
+          {r.inside && r.inside.n > 0 && <span className="rounded-md bg-slate-50 px-1.5 py-0.5 text-slate-600 ring-1 ring-inset ring-slate-200">avg piece when loaded <b className="tabular-nums text-slate-800">{num(r.inside.l)} × {num(r.inside.w)} × {num(r.inside.h)} mm</b></span>}
+        </span></>
+      : tab === 'block' || tab === 'seed' ? <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+        {/* a seed or block: carat and height matter; size band, colour, stress, seed and history are on the piece page (owner 10-12-2026) */}
+        <span className="rounded-xl bg-emerald-50 px-2.5 py-1 ring-1 ring-inset ring-emerald-200" aria-label={`Height ${num(r.height)} mm`}>
+          <span className="mr-1.5 text-[11px] font-bold uppercase tracking-wide text-emerald-800">Height</span>
+          <span className="text-xl font-extrabold tabular-nums text-emerald-950">{num(r.height)}</span><span className="ml-0.5 font-semibold text-emerald-800">mm</span></span>
+        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700"><span className="font-bold text-slate-500">L × W </span><b className="tabular-nums text-slate-900">{num(r.length)} × {num(r.width)}</b> mm</span>
       </span>
-      {tab === 'chocolate' && (r.pieces != null || r.inside) && <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-amber-50 px-2 py-1.5 text-xs text-amber-950 ring-1 ring-inset ring-amber-100">
-        <span><b className="text-sm tabular-nums">{r.pieces ?? r.inside?.n}</b> pcs inside</span>
-        {r.inside && r.inside.n > 0 && <>
-          <span className="text-amber-800">avg piece</span>
-          <span className="font-semibold tabular-nums">{num(r.inside.l)} × {num(r.inside.w)} × {num(r.inside.h)} mm</span>
-          {r.inside.ct != null && <span className="font-semibold tabular-nums">{num(r.inside.ct)} ct</span>}
-          <span className="text-amber-800">(when loaded)</span></>}
+      : <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+        <Dims l={r.length} w={r.width} h={r.height} />
+        {chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{c}</span>)}
       </span>}
-      {(origin.some(Boolean) || r.last) && <span className="mt-1 line-clamp-2 block text-xs text-slate-500">
+      {tab === 'seed' && (origin.some(Boolean) || r.last) && <span className="mt-1 line-clamp-2 block text-xs text-slate-500">
         {[...origin.filter(Boolean), r.last && `Last: ${evLabel(r.last.type)} ${day(r.last.at)}`].filter(Boolean).join(' · ')}</span>}
     </span>);
 }
-/** one moly: Flat / Groove, diameter and thickness big, groove no., ring and button, its running number and the full code */
+/** one moly, read from its number (owner 10-12-2026): kind / diameter / full thickness / ring / groove depth(groove diameter) / no.
+ *  "G/64/4/G/0.5(G50)/0003" = groove moly, Ø 64 mm, 4 mm thick, groove 0.5 mm deep with a Ø 50 mm grooved part, no. 3 */
 function MolyRow({ r }: { r: Row }) {
-  const m = { id: r.id, moly_no: r.no, kind: null, diameter: null, thickness: null, button: null, code: r.type ?? null } as Moly;
-  const flat = isFlat(m); const g = grooveNo(m); const sn = serial(m);
+  const m = { id: r.id, moly_no: r.no, code: r.type ?? null } as unknown as Moly;   // sizes are read from the moly number
+  const flat = isFlat(m); const sn = serial(m);
+  const gm = r.no.split('/')[4]?.match(/([\d.]+)\s*\(\s*G\s*([\d.]+)\s*\)/i);
+  const tile = (label: string, v: string | number | null, tone: string) => v == null ? null : (
+    <span className={`rounded-xl px-2 py-1 ring-1 ring-inset ${tone}`}><span className="block truncate text-[10px] font-bold uppercase tracking-wide opacity-80">{label}</span>
+      <span className="text-lg font-extrabold tabular-nums">{v}</span><span className="ml-0.5 text-xs font-semibold opacity-80">mm</span></span>);
   return (
     <span className="block min-w-0">
-      <span className="flex items-start gap-2">
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${flat ? 'bg-sky-100 text-sky-900' : 'bg-violet-100 text-violet-900'}`}>{kindName(m)}</span>
-            {sn && <b className="text-lg text-slate-900">#{sn}</b>}
-          </span>
-          <span className="mt-0.5 block truncate text-xs text-slate-500">{r.no}</span>
-        </span>
-        <span className="shrink-0 rounded-xl bg-slate-900 px-2.5 py-1 text-right text-white">
-          <span className="text-xl font-extrabold tabular-nums">Ø {num(diameter(m))}</span><span className="ml-0.5 text-xs text-slate-300">mm</span>
-        </span>
+      <span className="flex items-center gap-2">
+        <span className={`rounded-lg px-2.5 py-1 text-sm font-black ${flat ? 'bg-sky-700 text-white' : 'bg-violet-700 text-white'}`}>{kindName(m)}</span>
+        {sn && <b className="text-lg text-slate-900">No. {sn}</b>}
+        <span className={`ml-auto rounded-md px-1.5 py-0.5 text-xs font-medium ${r.status === 'available' ? 'bg-emerald-50 text-emerald-800' : r.status === 'scrapped' ? 'bg-red-50 text-red-800' : 'bg-violet-50 text-violet-800'}`}>{r.status.replace(/_/g, ' ')}</span>
       </span>
-      <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="rounded-md bg-slate-100 px-1.5 py-0.5"><span className="text-slate-500">Thickness </span><b className="tabular-nums">{num(thickness(m))} mm</b></span>
-        {!flat && <span className="rounded-md bg-violet-50 px-1.5 py-0.5 text-violet-900"><span className="opacity-70">Groove </span><b>{g ?? '—'}</b></span>}
-        {extras(m).map((x) => <span key={x} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{x}</span>)}
-        <span className={`rounded-md px-1.5 py-0.5 font-medium ${r.status === 'available' ? 'bg-emerald-50 text-emerald-800' : r.status === 'scrapped' ? 'bg-red-50 text-red-800' : 'bg-violet-50 text-violet-800'}`}>{r.status.replace(/_/g, ' ')}</span>
+      <span className="mt-2 grid grid-cols-4 gap-1 text-slate-900">
+        {tile('Diameter', num(diameter(m)), 'bg-slate-50 ring-slate-200')}
+        {tile('Thickness', num(thickness(m)), 'bg-emerald-50 ring-emerald-200 text-emerald-950')}
+        {!flat && gm && tile('Groove Ø', num(Number(gm[2])), 'bg-violet-50 ring-violet-200 text-violet-950')}
+        {!flat && gm && tile('Depth', num(Number(gm[1])), 'bg-violet-50 ring-violet-200 text-violet-950')}
       </span>
+      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+        {extras(m).filter((x) => !x.startsWith('button') || !gm).map((x) => <span key={x} className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">{x}</span>)}
+        <span className="truncate">{r.no}</span></span>
     </span>);
 }
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];

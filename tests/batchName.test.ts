@@ -1,12 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { batchName, nameMatch } from '../src/lib/batchName';
+import { batchName, nameMatch, runLabel } from '../src/lib/batchName';
 
-describe('batch name: machine · run (owner 10-12-2026)', () => {
-  it('joins machine and run, drops a machine prefix inside the run', () => {
-    expect(batchName('PE09', 'MAY-01-26')).toBe('PE09 · MAY-01-26');
-    expect(batchName('PE20', 'PE20 / R123')).toBe('PE20 · R123');
+describe('batch name: machine / run (owner 10-12-2026)', () => {
+  it('reads the run as month + day', () => {
+    expect(runLabel('MAY-01-26')).toEqual({ name: 'May 01', year: '26' });
+    expect(runLabel('AUG01-26')).toEqual({ name: 'Aug 01', year: '26' });
+    expect(runLabel('PE22/MAY03-26')).toEqual({ name: 'May 03', year: '26' });
+    expect(runLabel('SEPT 3')).toEqual({ name: 'Sep 03', year: null });
+    expect(runLabel('PE20 / R123', 'PE20')).toEqual({ name: 'R123', year: null });
+    expect(runLabel(null)).toBeNull();
+  });
+  it('joins machine and run', () => {
+    expect(batchName('PE09', 'MAY-01-26')).toBe('PE09 / May 01 ’26');
     expect(batchName('PE09', null)).toBe('PE09');
-    expect(batchName(null, 'DEC01-26')).toBe('DEC01-26');
+    expect(batchName(null, 'DEC01-26')).toBe('Dec 01 ’26');
     expect(batchName(null, null)).toBe('');
   });
   it('finds a batch the way people say it', () => {
@@ -16,5 +23,6 @@ describe('batch name: machine · run (owner 10-12-2026)', () => {
     expect(nameMatch('PE09 may 0126', n)).toBe(true);
     expect(nameMatch('P11 May', n)).toBe(false);
     expect(nameMatch('P09 sep', n)).toBe(false);
+    expect(nameMatch('P09 september', batchName('PE09', 'SEP-03-26'))).toBe(true);
   });
 });

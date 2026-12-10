@@ -136,11 +136,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
-            <b>{r.code}</b> {r.piece_no} <BatchName machine={at(r).machine} run={at(r).run} /><span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
+            <BatchName machine={at(r).machine} run={at(r).run} size="md" /> <b>{r.code}</b> {r.piece_no}<span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
-          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><b>{p.code}</b> {p.piece_no} · {p.weight} ct <BatchName machine={at(p).machine} run={at(p).run} /></span>
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><BatchName machine={at(p).machine} run={at(p).run} size="md" /> <b>{p.code}</b> {p.piece_no} · {p.weight} ct</span>
             <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
         <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct</p>
