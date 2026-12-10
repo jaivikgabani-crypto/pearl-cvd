@@ -1,0 +1,7 @@
+{
+  "git": {
+    "deploymentEnabled": {
+      "test/real-batch-replay": false
+    }
+  }
+}
