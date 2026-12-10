@@ -63,6 +63,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
+        {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}
         {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>
 
@@ -111,4 +112,37 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
       {pinEl}
     </div>
   );
+}
+
+/** which recipe is running, its changes in this cycle, and change it while running (owner 10-12-2026); signed with the PIN */
+function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const b = m.batch!; const [open, setOpen] = useState(false); const [pick, setPick] = useState<string>(''); const [note, setNote] = useState('');
+  const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const changes = b.recipe_changes ?? [];
+  const canChange = !!person && can('floor.start_cycle') && floor.recipes.length > 0;
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-slate-500">Recipe</span>
+        <span aria-label={`Recipe ${b.recipe ?? 'not set'}`} className={`rounded-lg px-2.5 py-1 text-base font-bold leading-none ${b.recipe ? 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200' : 'bg-slate-100 text-slate-500'}`}>{b.recipe ?? 'not set'}</span>
+        {changes.length > 0 && <span className="text-xs text-slate-500">since {t(changes[changes.length - 1].at)}</span>}
+        {canChange && !open && <button type="button" onClick={() => { setOpen(true); setPick(b.recipe_id ?? ''); }} className="ml-auto h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold">Change recipe</button>}
+      </div>
+      {changes.length > 0 && <ol aria-label="Recipe changes this cycle" className="mt-2 space-y-0.5 text-xs text-slate-600">
+        {changes.map((c, i) => <li key={i}>{t(c.at)} · {c.from ?? 'not set'} → <b>{c.to}</b>{c.by ? ` · ${c.by}` : ''}{c.note ? ` · ${c.note}` : ''}</li>)}</ol>}
+      {open && <div className="mt-3 space-y-2">
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="New recipe">
+          {floor.recipes.map((r) => <button key={r.id} type="button" role="radio" aria-checked={pick === r.id} onClick={() => setPick(r.id)}
+            className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${pick === r.id ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{r.name}</button>)}</div>
+        <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (optional)" aria-label="Reason for recipe change" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="flex gap-2">
+          <Button kind="ghost" onClick={() => { setOpen(false); setNote(''); }}>Cancel</Button>
+          <Button disabled={!pick || pick === b.recipe_id} onClick={() => gate(`Change recipe on ${m.code}`, async () => {
+            const name = floor.recipes.find((r) => r.id === pick)?.name ?? '';
+            await act('recipe.change', { change_id: uuid(), machine_id: m.id, recipe_id: pick, recipe_name: name, note: note.trim() || null }, person!.id);
+            setOpen(false); setNote(''); })}>Change to {floor.recipes.find((r) => r.id === pick)?.name ?? '…'}</Button>
+        </div></div>}
+      {pinEl}
+    </div>);
 }
