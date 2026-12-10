@@ -46,3 +46,12 @@ public/zxing_reader.wasm
 # real-batch replay: company scans stay local
 test-data/*.pdf
 test-data/replay/.photo.jpg
+
+# loop run artifacts (regenerated each run; CI uploads them)
+/.loop/lighthouse/*
+!/.loop/lighthouse/.gitkeep
+/.loop/advisors.json
+/playwright-report/
+/test-results/
+/.lighthouseci/
+e2e/.auth/

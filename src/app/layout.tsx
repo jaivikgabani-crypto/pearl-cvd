@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import AppShell from '@/components/AppShell';
+import SpeedInsights from '@/components/SpeedInsights';
 import SwRegister from '@/components/SwRegister';
 import { SessionProvider } from '@/lib/session';
 
@@ -21,6 +22,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <AppShell>{children}</AppShell>
         </SessionProvider>
         <SwRegister />
+        <SpeedInsights />
       </body>
     </html>
   );
