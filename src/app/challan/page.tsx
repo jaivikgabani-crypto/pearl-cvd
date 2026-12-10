@@ -14,6 +14,9 @@ import { Button, Empty, Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
+import PhotoInput from '@/components/PhotoInput';
+import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
+import { announce } from '@/lib/saved';
 
 type Piece = { job?: string; piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
 type Job = { id: string; job_no: string | null; challan_no: string | null; issued_at: string; status: string; process: string; outside: boolean;
@@ -51,6 +54,58 @@ function JobCodes({ kind, id, no, small }: { kind: Kind; id: string; no: string;
       <div className="min-w-0"><svg ref={bar} className="h-9 max-w-full" aria-label={`Barcode ${no}`} /><p className="font-mono text-sm">{no}</p>
         {!small && <p className="text-xs text-slate-500">{kind === 'transfer' ? 'Scan in the app to open this transfer' : 'Scan in the app to receive'}</p>}</div>
     </div>);
+}
+/** photos on a challan (owner 10-12-2026): add from camera or gallery, printed with the challan; × takes a wrong one off.
+ *  Photos are fetched as files (not links) so they also print on phones, where the challan becomes a PDF. */
+function ChallanPhotos({ kind, jobIds, addTo }: { kind: Kind; jobIds: string[]; addTo: string }) {
+  const [list, setList] = useState<{ id: string; url: string }[] | null>(null);
+  const [add, setAdd] = useState<PhotoRef[]>([]); const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const key = jobIds.join(',');
+  const load = async () => {
+    const { data, error } = await supabase().rpc('challan_photos', { p_type: kind, p_ids: jobIds });
+    if (error) { setList([]); return; }
+    const rows = (data ?? []) as { id: string; path: string }[];
+    const got = await Promise.all(rows.map(async (r) => {
+      const { data: blob } = await supabase().storage.from('photos').download(r.path);
+      return blob ? { id: r.id, url: URL.createObjectURL(blob) } : null;
+    }));
+    setList(got.filter((x): x is { id: string; url: string } => !!x));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when the jobs change
+  useEffect(() => { void load(); }, [kind, key]);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await uploadPendingPhotos().catch(() => 0);
+      if (!(await photosUploaded(add.map((x) => x.id)))) return setErr('The photo could not be uploaded. Check the internet and try again.');
+      const { error } = await supabase().rpc('challan_add_photos', { p_type: kind, p_id: addTo, p_photos: add });
+      if (error) return setErr(error.message.replace(/_/g, ' '));
+      setAdd([]); announce({ level: 'small', title: 'Photo added to the challan' }); await load();
+    } finally { setBusy(false); }
+  };
+  const remove = async (id: string) => {
+    if (!window.confirm('Take this photo off the challan?')) return;
+    const { error } = await supabase().rpc('challan_remove_photo', { p_photo: id });
+    if (error) setErr(error.message.replace(/_/g, ' ')); else setList((l) => (l ?? []).filter((x) => x.id !== id));
+  };
+  const has = (list?.length ?? 0) > 0;
+  return (
+    <section aria-label="Challan photos" className={has ? '' : 'no-print'}>
+      {has && <><p className="mb-1 text-sm text-slate-500">Photos</p>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 print:grid-cols-3">{list!.map((p) => (
+          <figure key={p.id} className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50 print:break-inside-avoid">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local file of the photo, prints on every device */}
+            <img src={p.url} alt="Challan photo" className="h-44 w-full object-contain print:h-48" />
+            <button type="button" onClick={() => void remove(p.id)} aria-label="Remove photo" className="no-print absolute right-1 top-1 h-8 w-8 rounded-full bg-black/60 text-white">×</button>
+          </figure>))}</div></>}
+      <div className="no-print mt-2 rounded-xl border border-dashed border-slate-300 p-3">
+        <PhotoInput label="Add photos to this challan (camera or gallery)" kind="challan" value={add} onChange={setAdd} />
+        {add.length > 0 && <button disabled={busy} onClick={() => void save()} className="mt-2 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">
+          {busy ? 'Saving…' : `Add ${add.length} photo${add.length > 1 ? 's' : ''} to the challan`}</button>}
+        {err && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-800">{err}</p>}
+        {list === null && <p className="mt-1 text-xs text-slate-500">Loading photos…</p>}
+      </div>
+    </section>);
 }
 const dims = (p: Piece) => (p.length || p.width || p.height ? `${f2(p.length)}×${f2(p.width)}×${f2(p.height)}` : '—');
 
@@ -140,6 +195,7 @@ function ChallanInner() {
                 </table>
               </div>}
               {j.notes && <p className="text-sm"><span className="text-slate-500">Remarks:</span> {j.notes}</p>}
+              <ChallanPhotos kind={d.type} jobIds={src.map((x) => x.id)} addTo={src[0].id} />
               <div className="grid grid-cols-2 gap-8 pt-10 text-sm">
                 <div className="border-t border-slate-400 pt-1">Issued by (signature)</div><div className="border-t border-slate-400 pt-1 text-right">Received by (signature)</div>
               </div>
