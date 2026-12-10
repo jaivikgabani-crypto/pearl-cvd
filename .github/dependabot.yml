@@ -10,6 +10,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # TypeScript 7 (native compiler) breaks the Next 15 build and typescript-eslint; revisit when both support it
+      - dependency-name: "typescript"
+        versions: [">=7"]
+      # keep Node types on the runtime's major (Vercel: Node 22)
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
