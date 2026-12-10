@@ -82,7 +82,7 @@ function LaserInner() {
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for laser ({waiting.length})</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for laser ({waiting.length})</h2>
           <List>{waiting.map(chocRow)}</List>
         </section>)}
       {tab === 'pending' && !op && older.length > 0 && (

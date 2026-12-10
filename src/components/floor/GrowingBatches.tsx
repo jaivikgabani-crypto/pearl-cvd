@@ -69,9 +69,9 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
         <input className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search growing batches" />
       </label></div>
       {!sorted.length && <p className="text-slate-500">{t ? `Nothing found for “${q}”.` : 'No batch on any machine.'}</p>}
-      {running.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Growing now ({running.length})</h2>
+      {running.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-600">Growing now ({running.length})</h2>
         <ul className={grid}>{running.map(card)}</ul></section>}
-      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Between cycles ({waiting.length})</h2>
+      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-600">Between cycles ({waiting.length})</h2>
         <ul className={grid}>{waiting.map(card)}</ul></section>}
     </div>
   );
