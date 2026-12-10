@@ -13,6 +13,15 @@ E.check('DEV', 'every More row has an icon', n > 3 && withIcon === n, `${withIco
 await page.screenshot({ path: 'screenshots/MORE_icons.png', fullPage: true });
 await E.go(P, '/admin?tab=devices'); await page.getByText('Add device (phone / PC)').waitFor({ timeout: 20000 });
 E.check('DEV', 'no email box on Add device', await page.locator('input[type="email"]').count() === 0);
+// a missing field is said under the button (owner 10-12-2026 "Create device not working")
+await page.getByPlaceholder('Label, e.g. "Masma floor phone 1"').fill('Test tablet');
+await page.getByRole('button', { name: 'Create device' }).click();
+E.check('DEV', 'missing "used for" is said under the button', await page.getByRole('alert').filter({ hasText: 'Choose what the device is used for.' }).isVisible().catch(() => false));
+await page.getByRole('combobox', { name: 'Used for' }).first().selectOption('laser');
+await page.getByLabel('Device user name or mobile').fill(NAME); await page.getByPlaceholder('Password (8+ characters)').fill('short');
+await page.getByRole('button', { name: 'Create device' }).click();
+E.check('DEV', 'short password is said under the button', await page.getByRole('alert').filter({ hasText: 'at least 8 characters' }).isVisible().catch(() => false));
+await page.screenshot({ path: 'screenshots/DEVICES_inline_error.png' });
 await page.getByPlaceholder('Label, e.g. "Masma floor phone 1"').fill('Test tablet');
 await page.getByRole('combobox', { name: 'Used for' }).first().selectOption('laser');
 await page.getByLabel('Device user name or mobile').fill(NAME);
