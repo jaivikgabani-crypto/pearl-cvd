@@ -11,7 +11,7 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 export default function PolishDesk({ now }: { now: number }) {
   const { floor } = useFloor(); const { board, loaded } = usePolish(); const { can, person } = useSession();
   const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
-  if (!floor || !loaded) return <p className="text-slate-500">Loading polish… (first time needs internet)</p>;
+  if (!floor || !loaded) return <p className="text-slate-600">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
   const open = [...(board?.open ?? [])].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS);

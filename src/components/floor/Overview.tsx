@@ -125,7 +125,7 @@ function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
     <div className="mt-3 border-t border-slate-100 pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm text-slate-500">Recipe</span>
-        <span aria-label={`Recipe ${b.recipe ?? 'not set'}`} className={`rounded-lg px-2.5 py-1 text-base font-bold leading-none ${b.recipe ? 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200' : 'bg-slate-100 text-slate-500'}`}>{b.recipe ?? 'not set'}</span>
+        <span aria-label={`Recipe ${b.recipe ?? 'not set'}`} className={`rounded-lg px-2.5 py-1 text-base font-bold leading-none ${b.recipe ? 'bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-200' : 'bg-slate-100 text-slate-600'}`}>{b.recipe ?? 'not set'}</span>
         {changes.length > 0 && <span className="text-xs text-slate-500">since {t(changes[changes.length - 1].at)}</span>}
         {canChange && !open && <button type="button" onClick={() => { setOpen(true); setPick(b.recipe_id ?? ''); }} className="ml-auto h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold">Change recipe</button>}
       </div>
