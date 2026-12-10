@@ -11,4 +11,10 @@ const box = page.getByRole('region', { name: 'Running batch' });
 const t = await box.innerText().catch(() => '');
 E.check('READING', 'batch, pieces, moly (kind and size) and start are shown', ['Batch', 'Pieces', 'Moly', 'Started'].every((k) => t.includes(k)) && (!process.env.RUN_MOLY || /Top: Flat Ø \d/.test(t) && /Bottom: Groove Ø \d/.test(t)), t.replace(/\s+/g, ' ').slice(0, 160));
 await page.screenshot({ path: 'screenshots/READING_run_details.png' });
+// the machine page: run name and cycle no. highlighted on a running machine
+await E.go(P, `/machine?code=${code}`);
+const mr = page.getByLabel(/^Run /).first(); const mc = page.getByLabel(/^Cycle \d+/).first();
+const ok = await mr.waitFor({ timeout: 20000 }).then(() => true, () => false) && await mc.isVisible().catch(() => false);
+E.check('MACHINE', 'running machine shows run name and cycle no. highlighted', ok, `${await mr.getAttribute('aria-label').catch(() => '')} · ${await mc.getAttribute('aria-label').catch(() => '')}`);
+await page.screenshot({ path: 'screenshots/MACHINE_run_cycle.png' });
 await P.browser.close(); process.exit(0);

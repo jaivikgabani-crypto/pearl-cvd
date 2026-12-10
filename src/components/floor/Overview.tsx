@@ -42,7 +42,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
 
   const primary = actions.find((a) => a.primary); const others = actions.filter((a) => a !== primary);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
-  const head = m.state === 'operational' ? { t: `Growing · cycle ${m.cycle?.cycle_no ?? ''}`, s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
+  const head = m.state === 'operational' ? { t: 'Growing', s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
     : m.state === 'prep_needed' ? { t: 'Needs cleaning', s: m.batch?.last_cycle ? `Cycle ${m.batch.last_cycle.cycle_no} ended ${fmt(m.batch.last_cycle.end_at)}` : 'Start the cleaning checklist' }
     : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
@@ -53,9 +53,14 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     <div className="space-y-5">
       <Card>
         <div className="flex items-start gap-3">
-          <div className="min-w-0 flex-1"><p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
+          <div className="min-w-0 flex-1">
+            {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
+            {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
+              {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-lg font-bold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
+              <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-900 px-2.5 py-1 text-lg font-bold leading-none text-white">Cycle {m.cycle.cycle_no}</span></p>}
+            <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
             {m.batch && <p className="mt-2 text-sm"><span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
-              <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
+              <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
         {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
