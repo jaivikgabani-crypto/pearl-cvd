@@ -74,7 +74,7 @@ function PieceInner() {
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
       const { data: signed } = await supabase().storage.from('photos').createSignedUrls(paths, 3600);
-      setUrls(Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path!, s.signedUrl])));
+      setUrls(Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path!, s.signedUrl!])));
     }
   }, [q]);
   useEffect(() => { if (online) void load(); }, [load, online, person?.id]);   // again after a person switch (a refused lookup can now succeed)
