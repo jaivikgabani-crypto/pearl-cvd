@@ -5,6 +5,7 @@ import type { OutboxItem } from '@/lib/db';
 import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
 import { pendingPhotoCount } from '@/lib/photos';
 import { useSession } from '@/lib/session';
+import { STUCK_KEY } from '@/components/SwRegister';
 
 const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', 'checklist.step': 'Checklist step', 'batch.load': 'Batch loaded', 'cycle.start': 'Cycle started',
   'reading.add': 'Reading', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'box.create': 'New box', 'box.put': 'Put in box', 'box.take': 'Out of box', 'box.edit': 'Box rules', 'machine.photos': 'Machine photos',
@@ -15,6 +16,8 @@ export default function SyncPage() {
   const { syncNow, online } = useSession();
   const [pending, setPending] = useState<OutboxItem[]>([]); const [conf, setConf] = useState<OutboxItem[]>([]);
   const [photos, setPhotos] = useState(0); const [last, setLast] = useState<Date | null>(null); const [busy, setBusy] = useState(false);
+  const [stuck, setStuck] = useState<Record<string, unknown>[]>([]);
+  useEffect(() => { try { setStuck(JSON.parse(localStorage.getItem(STUCK_KEY) || '[]')); } catch { /* */ } }, []);
   useEffect(() => {
     const load = async () => { setPending(await pendingItems()); setConf(await conflictItems()); setPhotos(await pendingPhotoCount()); setLast((await counts()).lastSync); };
     void load(); return subscribe(() => { void load(); });
@@ -41,6 +44,15 @@ export default function SyncPage() {
         <h2 className="mb-2 font-bold">Waiting to sync</h2>
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{pending.map((p) => (
           <li key={p.client_id} className="flex justify-between p-3"><span>{KIND[p.kind] ?? p.kind}</span><span className="text-slate-500">{t(p.device_time)}</span></li>))}</ul>
+      </section>}
+      {/* a tapped screen did not open: what the phone answered (owner 10-12-2026, iPhone stuck). Screenshot this for support. */}
+      {stuck.length > 0 && <section aria-label="Phone check">
+        <h2 className="mb-2 font-bold">Phone check</h2>
+        <p className="mb-2 text-sm text-slate-600">A screen you tapped did not open. Send a screenshot of this to support.</p>
+        <ul className="space-y-2">{stuck.map((r, i) => (
+          <li key={i} className="rounded-2xl bg-white p-3 font-mono text-xs leading-relaxed text-slate-700 shadow-sm break-words">
+            {Object.entries(r).map(([k, v]) => <div key={k}><b>{k}</b> {String(v)}</div>)}</li>))}</ul>
+        <button onClick={() => { try { localStorage.removeItem(STUCK_KEY); } catch { /* */ } setStuck([]); }} className="mt-2 min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm">Clear</button>
       </section>}
     </Page>
   );

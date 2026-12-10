@@ -14,6 +14,27 @@ function reloadOnce() {
 }
 const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT'); };
 
+// How long each part of the phone takes to answer when a tapped screen did not open (shown on Sync as "Phone check").
+export const STUCK_KEY = 'pearl_stuck';
+const within = <T,>(p: Promise<T>, ms = 1500) => {
+  const t0 = performance.now();
+  return Promise.race([p.then(() => `${Math.round(performance.now() - t0)} ms`, (e: unknown) => `error ${String((e as Error)?.message ?? e).slice(0, 60)}`),
+    new Promise<string>((ok) => setTimeout(() => ok(`no answer in ${ms / 1000} s`), ms))]);
+};
+async function probe(to: string) {
+  const sw = navigator.serviceWorker;
+  const [server, saved, storage] = await Promise.all([
+    within(fetch('/api/version', { cache: 'no-store' })),
+    within<unknown>(typeof caches === 'undefined' ? Promise.resolve() : caches.match('/')),
+    within(import('@/lib/db').then(({ kvGet }) => kvGet('boot'))),
+  ]);
+  const rec = { at: new Date().toISOString(), from: window.location.pathname, to: new URL(to).pathname, build: MINE.slice(0, 7), online: navigator.onLine,
+    standalone: window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
+    helper: sw ? (sw.controller ? sw.controller.state : 'not in control') : 'none', server, saved, storage, ua: navigator.userAgent.slice(0, 120) };
+  try { const all = JSON.parse(localStorage.getItem(STUCK_KEY) || '[]') as unknown[]; localStorage.setItem(STUCK_KEY, JSON.stringify([rec, ...all].slice(0, 5))); } catch { /* */ }
+  void import('@sentry/nextjs').then((S) => S.captureMessage('stuck screen change', { level: 'warning', extra: rec })).catch(() => {});
+}
+
 export default function SwRegister() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') return;
@@ -38,7 +59,18 @@ export default function SwRegister() {
       // (the service worker gives the saved copy after 2.5 s), instead of a tap that seems to do nothing (owner 10-12-2026).
       const from = window.location.href; clearTimeout(slow);
       if (a.href.split('#')[0] === from.split('#')[0]) return;
-      slow = setTimeout(() => { if (window.location.href === from && !typing()) window.location.assign(a.href); }, 3000);
+      slow = setTimeout(() => {
+        if (window.location.href !== from || typing()) return;
+        // what is stuck, for the Sync screen + Sentry (owner 10-12-2026: iPhone still stuck after the 3 s fallback); at most 1.5 s, then load
+        void probe(a.href).finally(() => { if (window.location.href === from) window.location.assign(a.href); });
+        // still on the old screen 6.5 s later: the page load itself hangs. On iPhone this is the offline helper (service worker) stuck
+        // after the app was in the background. Switch it off and reload; the app works online without it and registers it again next start.
+        slow = setTimeout(() => {
+          if (window.location.href !== from) return;
+          void navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))
+            .catch(() => {}).finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(a.href); });
+        }, 6500);
+      }, 3000);
     };
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
