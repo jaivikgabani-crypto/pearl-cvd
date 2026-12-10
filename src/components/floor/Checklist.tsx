@@ -28,7 +28,7 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
             <li key={s.step_no}>
               <button disabled={ok} onClick={() => { setStep(s.step_no); setRemark(''); setVal(''); }}
                       className={`flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left shadow-sm ring-1 ${ok ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-slate-900/5'} ${step === s.step_no ? 'ring-2 ring-sky-500' : ''}`}>
-                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold ${ok ? 'bg-emerald-600 text-white' : 'bg-slate-100'}`}>{ok ? '✓' : s.step_no}</span>
+                <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg font-bold ${ok ? 'bg-emerald-700 text-white' : 'bg-slate-100'}`}>{ok ? '✓' : s.step_no}</span>
                 <span className={`font-semibold ${ok ? 'text-emerald-900' : ''}`}>{s.title}</span>
               </button>
               {step === s.step_no && (

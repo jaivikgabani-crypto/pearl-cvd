@@ -125,7 +125,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
               <span className="block text-xs text-slate-500">{p.batch_no ? `${p.batch_no} · ${p.cell_no}` : `stock ${p.type}`} · {f2(p.before)} mm</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${p.code ?? p.no}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
-                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>
+                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                 {s.v === 'growth' ? 'Growth' : s.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span>
             <button className="h-10 w-9 shrink-0 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${p.code ?? p.no}`}>✕</button>
           </li>))}</ul>}

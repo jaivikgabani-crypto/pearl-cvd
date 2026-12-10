@@ -146,7 +146,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
       <div className="flex flex-wrap gap-1.5" aria-label="Pieces">{pieces.map((x) => (
         <button key={x.cell_no} type="button" onClick={() => { setMsg(null); setAt(x.cell_no); }} aria-current={x.cell_no === p.cell_no}
           aria-label={`Piece ${x.cell_no}${ok.has(x.cell_no) ? ' done' : ''}`}
-          className={`h-10 min-w-10 rounded-lg px-2 text-sm font-semibold ${x.cell_no === p.cell_no ? 'ring-2 ring-slate-900' : ''} ${ok.has(x.cell_no) ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700'}`}>{x.cell_no}</button>))}</div>
+          className={`h-10 min-w-10 rounded-lg px-2 text-sm font-semibold ${x.cell_no === p.cell_no ? 'ring-2 ring-slate-900' : ''} ${ok.has(x.cell_no) ? 'bg-emerald-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{x.cell_no}</button>))}</div>
       <div className="flex min-h-8 flex-wrap items-center gap-2"><p className="text-sm text-slate-600">{ok.size} of {pieces.length} done</p>
         {last != null && last !== p.cell_no && <StepSaved k={last} text={`Piece ${last} saved`} />}</div>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -164,7 +164,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
           <label className="block text-sm font-medium">Note<input aria-label="Note" value={r.note} onChange={(e) => set('note', e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="optional" /></label>
         </div>
         {msg && <p className="text-sm font-medium text-red-600" role="alert">{msg}</p>}
-        <button type="button" onClick={next} className="h-12 w-full rounded-xl bg-sky-600 font-semibold text-white">{ok.has(p.cell_no) ? 'Update piece' : 'Save piece'} {p.cell_no} · next</button>
+        <button type="button" onClick={next} className="h-12 w-full rounded-xl bg-sky-700 font-semibold text-white">{ok.has(p.cell_no) ? 'Update piece' : 'Save piece'} {p.cell_no} · next</button>
       </section>
       <button disabled={!ok.size} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">
         Save final details · {ok.size} pc{ok.size === 1 ? '' : 's'} · PIN</button>

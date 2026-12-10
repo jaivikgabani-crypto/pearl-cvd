@@ -137,10 +137,10 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
                 if (!g.cells.some((x) => x.row === row && x.col === col)) return <div key={k} />;
                 const c = m.batch!.cells.find((x) => x.row === row && x.col === col && !hold[x.cell_no]) ?? m.batch!.cells.find((x) => x.row === row && x.col === col);
                 const a = adds.find((x) => x.row === row && x.col === col);
-                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-500 text-[10px] font-bold text-white">+</button>;
-                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-500 text-[10px] font-bold text-white">{c.cell_no}</button>;
+                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-700 text-[10px] font-bold text-white">+</button>;
+                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-700 text-[10px] font-bold text-white">{c.cell_no}</button>;
                 if (c && hold[c.cell_no]) return <button key={k} onClick={() => { setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); }} aria-label={`Held cell ${c.cell_no}`}
-                  className="aspect-square rounded bg-red-500 text-[10px] font-bold text-white">H{c.cell_no}</button>;
+                  className="aspect-square rounded bg-red-600 text-[10px] font-bold text-white">H{c.cell_no}</button>;
                 return <button key={k} onClick={() => setPicking({ row, col })} aria-label={`Free r${row} c${col}`} className="aspect-square rounded border border-dashed border-slate-300 bg-white" />;
               })}
             </div>
