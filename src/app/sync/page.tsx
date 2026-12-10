@@ -5,7 +5,7 @@ import type { OutboxItem } from '@/lib/db';
 import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
 import { pendingPhotoCount } from '@/lib/photos';
 import { useSession } from '@/lib/session';
-import { STUCK_KEY } from '@/components/SwRegister';
+import { MINE, STUCK_KEY } from '@/components/SwRegister';
 
 const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', 'checklist.step': 'Checklist step', 'batch.load': 'Batch loaded', 'cycle.start': 'Cycle started',
   'reading.add': 'Reading', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'box.create': 'New box', 'box.put': 'Put in box', 'box.take': 'Out of box', 'box.edit': 'Box rules', 'machine.photos': 'Machine photos',
@@ -26,6 +26,7 @@ export default function SyncPage() {
     <Page title="Sync" back="/more">
       <div className="rounded-2xl bg-white p-4 shadow-sm text-sm">
         <p>{online ? 'Online' : 'Offline'} · last sync {last ? t(last.toISOString()) : 'never'}</p>
+        <p className="text-slate-600">Version {MINE.slice(0, 7) || 'dev'}</p>
         <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
         <button disabled={busy || !online} onClick={async () => { setBusy(true); await syncNow(); setBusy(false); }}
                 className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? 'Syncing…' : 'Sync now'}</button>
