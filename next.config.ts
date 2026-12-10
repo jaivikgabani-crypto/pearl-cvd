@@ -10,6 +10,10 @@ const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD: BUILD, NEXT_PUBLIC_ON_VERCEL: process.env.VERCEL ? '1' : '',
     // Sentry environment for browser events too (VERCEL_ENV is server-only): production / preview / development
     NEXT_PUBLIC_SENTRY_ENV: process.env.NEXT_PUBLIC_SENTRY_ENV || process.env.VERCEL_ENV || 'development' },
+  // Every screen is pre-built and loads its data on the phone, so a screen's file only changes with a new version (and SwRegister reloads
+  // the app then). Keep the copies fetched ahead of time for a day, not 5 minutes: on weak floor signal, a tap after 5 minutes had to fetch
+  // the screen again and did nothing until it came (owner 10-12-2026: installed app "taps do nothing / slow").
+  experimental: { staleTimes: { static: 86_400 } },
 };
 
 // Sentry: source maps upload only when SENTRY_AUTH_TOKEN/ORG/PROJECT are set (CI/Vercel); otherwise the build is unchanged.

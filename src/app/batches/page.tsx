@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { Button, Empty, Page } from '@/components/ui';
+import { Button, Empty, Page, RunBadge } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -70,7 +70,7 @@ function BatchesInner() {
           <span className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tracking-tight ${mc ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`} aria-label={mc ? `Machine ${mc}` : 'No machine yet'}>{mc ?? 'new'}</span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2"><b className="truncate leading-tight">{c.title}</b>
-              {runOf(c) && <span aria-label={`Run ${runOf(c)}`} className="shrink-0 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{runOf(c)}</span>}
+              <RunBadge run={runOf(c)} machine={mc} />
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
             <span className="block truncate text-xs text-slate-500">{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
