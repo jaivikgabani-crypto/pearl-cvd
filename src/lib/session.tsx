@@ -15,7 +15,7 @@ export const DEVICE_OFF = 'This phone or PC is switched off by the admin. Ask th
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
 export interface Boot { device: { id: string; label: string; site_id: string; mode?: 'personal' | 'shared'; area?: 'lab' | 'laser' | 'polish' | 'admin' | 'owner' | null; person_id?: string | null; roles?: string[] }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
-export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean }
+export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean; deviceId?: string }
 
 interface Ctx {
   ready: boolean; signedIn: boolean; boot: Boot | null; person: PersonSession | null; online: boolean; bootError: string | null;
@@ -103,6 +103,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // a phone kept showing "Admin" signed in after the reset).
   useEffect(() => {
     if (person && boot && !boot.people.some((x) => x.id === person.personId)) void applyPerson(null);
+    // A sign-in belongs to the device it was made on. After the phone is set up again as a new device the old one is refused by the
+    // server (NO_VALID_PERSON_SESSION, owner 10-12-2026: two readings lost), so ask for the PIN again instead of keeping it.
+    else if (person && boot && person.deviceId !== boot.device.id) void applyPerson(null);
   }, [boot, person, applyPerson]);
 
   // Person session expiry check.
@@ -126,7 +129,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signInPerson = useCallback(async (p: BootPerson, pin: string) => {
     const sessionId = uuid();
     const make = (offline: boolean, role: Role = p.role): PersonSession =>
-      ({ id: sessionId, personId: p.id, name: p.name, role, offline, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() });
+      ({ id: sessionId, personId: p.id, name: p.name, role, offline, deviceId: boot?.device.id, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() });
     if (navigator.onLine) {
       const { data, error } = await supabase().rpc('open_person_session', { p_session_id: sessionId, p_person_id: p.id, p_pin: pin });
       if (!error) {
@@ -141,7 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await enqueue('person_session.open_offline', { session_id: sessionId, person_id: p.id }, sessionId);
     await applyPerson(make(true));
     return null;
-  }, [applyPerson]);
+  }, [applyPerson, boot?.device.id]);
 
   const setFirstPin = useCallback(async (p: BootPerson, pin: string) => {
     if (!navigator.onLine) return 'Setting a PIN needs internet. Connect and try again.';
