@@ -21,20 +21,28 @@ const within = <T,>(p: Promise<T>, ms = 1500) => {
   return Promise.race([p.then(() => `${Math.round(performance.now() - t0)} ms`, (e: unknown) => `error ${String((e as Error)?.message ?? e).slice(0, 60)}`),
     new Promise<string>((ok) => setTimeout(() => ok(`no answer in ${ms / 1000} s`), ms))]);
 };
-async function probe(to: string) {
+const hung = (r: string) => r.startsWith('no answer');
+async function probe(to: string | null, extra: Record<string, unknown> = {}) {
   const sw = navigator.serviceWorker;
   const [screen, server, saved, storage] = await Promise.all([
-    within(fetch(to, { headers: { RSC: '1' }, cache: 'no-store' })),   // the request the in-app move waits for
+    to ? within(fetch(to, { headers: { RSC: '1' }, cache: 'no-store' })) : Promise.resolve('-'),   // the request the in-app move waits for
     within(fetch('/api/version', { cache: 'no-store' })),
     within<unknown>(typeof caches === 'undefined' ? Promise.resolve() : caches.match('/')),
     within(import('@/lib/db').then(({ kvGet }) => kvGet('boot'))),
   ]);
-  const rec = { at: new Date().toISOString(), from: window.location.pathname, to: new URL(to).pathname, build: MINE.slice(0, 7), online: navigator.onLine,
+  const rec = { at: new Date().toISOString(), from: window.location.pathname, to: to ? new URL(to).pathname : '-', build: MINE.slice(0, 7), online: navigator.onLine,
     standalone: window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
-    helper: sw ? (sw.controller ? sw.controller.state : 'not in control') : 'none', screen, server, saved, storage, ua: navigator.userAgent.slice(0, 120) };
+    helper: sw ? (sw.controller ? sw.controller.state : 'not in control') : 'none', screen, server, saved, storage, ...extra, ua: navigator.userAgent.slice(0, 120) };
+  // a dead tap is recorded only when something was really stuck (not a button that simply changes nothing)
+  if (!to && ![screen, server, storage].some(hung) && parseInt(String(extra.blocked ?? '0')) < 1000) return rec;
   try { const all = JSON.parse(localStorage.getItem(STUCK_KEY) || '[]') as unknown[]; localStorage.setItem(STUCK_KEY, JSON.stringify([rec, ...all].slice(0, 5))); } catch { /* */ }
-  void import('@sentry/nextjs').then((S) => S.captureMessage('stuck screen change', { level: 'warning', extra: rec })).catch(() => {});
+  void import('@sentry/nextjs').then((S) => S.captureMessage(to ? 'stuck screen change' : 'dead tap', { level: 'warning', extra: rec })).catch(() => {});
+  return rec;
 }
+// the phone's storage (IndexedDB) answering? On phones it can stop answering after the app was in the background; every save and
+// person switch waits on it, so a tap lights up and nothing happens. A reload opens a fresh connection; saved work is in it already.
+const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }) => kvGet('boot')), ms).then((r) => !hung(r));
+const switchOffHelper = () => navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {});
 
 export default function SwRegister() {
   useEffect(() => {
@@ -75,8 +83,7 @@ export default function SwRegister() {
         // after the app was in the background. Switch it off and reload; the app works online without it and registers it again next start.
         slow = setTimeout(() => {
           if (moved()) return;
-          void navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))
-            .catch(() => {}).finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(goTo); });
+          void switchOffHelper().finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(goTo); });
         }, 6500);
       }, 3000);
     };
@@ -85,14 +92,41 @@ export default function SwRegister() {
       const m = String(('reason' in ev ? (ev.reason?.message ?? ev.reason) : ev.message) ?? '');
       if (/ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(m)) reloadOnce();
     };
-    const onVis = () => { if (document.visibilityState === 'visible') void check(); };
-    document.addEventListener('click', onClick, true);
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      void check();
+      // back from the background: storage that no longer answers freezes every tap (owner 10-12-2026) -> reload at once
+      void storageAnswers(3000).then((ok) => { if (!ok && !typing()) { void probe(null, { why: 'storage dead after resume' }); reloadOnce(); } });
+    };
+    // a tapped button that changes nothing on the screen in 4 s: find out what is stuck (Phone check + Sentry). Recover only when a
+    // check proves it: storage not answering -> reload; the site not answering through the offline helper -> switch it off and reload.
+    // A tap that simply does nothing never reloads (typed values stay).
+    let tapT: ReturnType<typeof setTimeout> | undefined;
+    const onTap = (e: MouseEvent) => {
+      const b = (e.target as Element | null)?.closest?.('button, [role="button"], input[type="submit"]') as HTMLButtonElement | null;
+      if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true' || tapT) return;
+      const from = window.location.href; const t0 = performance.now(); let changed = false;
+      const outsideHeader = (n: Node) => { const el = n instanceof Element ? n : n.parentElement; return !el?.closest('header'); };
+      const mo = new MutationObserver((ms) => { if (ms.some((m) => outsideHeader(m.target))) changed = true; });
+      mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      tapT = setTimeout(() => {
+        mo.disconnect(); tapT = undefined;
+        if (changed || window.location.href !== from) return;
+        const late = Math.round(performance.now() - t0 - 4000);   // > 0: the phone's main thread was blocked that long
+        void probe(null, { why: 'dead tap', tap: (b.innerText || b.getAttribute('aria-label') || '').slice(0, 40), blocked: `${late} ms` }).then((r) => {
+          if (typing()) return;
+          if (hung(r.storage)) reloadOnce();
+          else if (hung(r.server) && navigator.serviceWorker?.controller) void switchOffHelper().finally(() => reloadOnce());
+        });
+      }, 4000);
+    };
+    document.addEventListener('click', onClick, true); document.addEventListener('click', onTap, true);
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('focus', onVis); window.addEventListener('online', onVis);
     window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
     const t = setInterval(check, 5 * 60_000); void check();
     return () => {
-      document.removeEventListener('click', onClick, true); document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);
       window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t); clearTimeout(slow);
     };
