@@ -98,7 +98,11 @@ export default function Stock() {
     const num = (k: string) => (f[k] !== undefined && f[k] !== '' && !Number.isNaN(Number(f[k])) ? Number(f[k]) : null);
     const pf = { wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), dmin: num('dmin'), dmax: num('dmax'), hmin: num('hmin'), hmax: num('hmax'),
       color: f.color || null, moly_type: f.moly_type || null };
-    const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: q.trim(), p_status: status, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
+    // owner 10-12-2026 "after issuing C1074 I could not print it from Stock": a typed number is looked up in every status
+    // (an issued chocolate is "at laser", not "available"), and the label code C1074 means chocolate CH_1074
+    const qq = tab === 'chocolate' ? q.trim().replace(/^c(\d+)$/i, 'CH_$1') : q.trim();
+    const st = qq && status === 'available' ? 'all' : status;
+    const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: qq, p_status: st, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
     if (my !== seq.current) return; setLoading(false);
     if (error || !data) { setErr(error?.message.includes('NOT_ALLOWED') ? 'Your sign-in has ended. Tap your name at the top and enter your PIN again.' : 'Could not load the stock. Check the internet and try again.'); return; }   // keep the last list
     const d = data as { total: number; rows: Row[] }; setErr(null); setRows(d.rows ?? []); setTotal(d.total ?? 0);
