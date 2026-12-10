@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
-import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
+import { act, batchName, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -117,7 +117,7 @@ function RunDetails({ m }: { m: Machine }) {
   const b = m.batch!; const c = m.cycle!;
   const n = (v: number | null | undefined, d = 2) => (v == null ? null : String(Number(Number(v).toFixed(d))));
   const items: [string, string | null][] = [
-    ['Batch', b.batch_no], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
+    ['Batch', batchName(b)], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
     ['Pieces', b.total_pieces ? `${b.total_pieces} pcs` : null], ['Weight in', Number(c.weight_entering || b.total_weight) > 0 ? `${n(c.weight_entering || b.total_weight)} ct` : null],
     ['Seed size', b.seed_size ? `${n(b.seed_size)} mm${b.holder_size ? ` · holder ${n(b.holder_size)} mm` : ''}` : null],
     // each moly by kind and size, top (the bigger one) first, not its number; batches made before 09-12-2026 saved them top first, later ones bottom first (owner 10-12-2026): "Top: Flat Ø 80 × 4 · Bottom: Groove Ø 64 × 4 · G45"

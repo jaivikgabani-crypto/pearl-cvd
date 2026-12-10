@@ -14,7 +14,9 @@ export default function MachineTile({ m, now, href }: { m: Machine; now: number;
   const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, now) : null;
   const read = hoursSince(m.last_reading?.taken_at, now); const late = m.state === 'operational' && (read == null || read > READING_OVERDUE_H);
   const t = TILE[m.state];
-  const runNo = m.cycle?.run_no ?? m.batch?.last_cycle?.run_no ?? null;   // run name on every machine card (owner 10-12-2026)
+  // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
+  const b = m.batch; const runNo = b?.ident_run ? (b.ident_machine && b.ident_machine !== m.code ? `${b.ident_machine} ${b.ident_run}` : b.ident_run)
+    : m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
   return (
     <Link href={href} className={`relative flex min-h-24 flex-col rounded-2xl p-3 ring-1 active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${STATE_LABEL[m.state]}`}>
       {!!m.pending && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-500" title="Not synced yet" />}

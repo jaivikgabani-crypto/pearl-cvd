@@ -7,14 +7,14 @@ import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { TwoSignOff } from '@/components/SignOff';
 import { useTouch } from '@/lib/device';
-import { act, type Batch, type Pieces } from '@/lib/floor';
+import { act, type Batch, batchName, type Pieces } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 
-interface Pick { key: string; batch_id: string | null; batch_no: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
+interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -22,7 +22,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** batch pieces that can go now (not held) */
 function batchPicks(b: Batch): Pick[] {
   const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
-  return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, cell_no: c.cell_no,
+  return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchName(b) : null, cell_no: c.cell_no,
     type: c.piece_type, piece_id: c.piece_id ?? null, no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 
@@ -43,7 +43,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   const results = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q).toLowerCase();
-    const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
+    const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.name ?? '').toLowerCase().replace(/[\s/-]+/g, ' ').includes(t.replace(/[\s/-]+/g, ' ')) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
     const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && (r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
@@ -106,7 +106,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
           <div className="mb-3"><p className="mb-1.5 text-sm font-medium text-slate-600">Waiting for polish: add a whole batch</p>
             <div className="flex flex-wrap gap-2">{waiting.filter((b) => !picked.some((p) => p.batch_id === b.id)).map((b) => (
               <button key={b.id} type="button" onClick={() => add(batchPicks(b))} className="min-h-11 rounded-full border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800">
-                + {b.batch_no} · {b.cells.length} pcs</button>))}</div></div>)}
+                + {batchName(b)} · {b.cells.length} pcs</button>))}</div></div>)}
         <div className="flex gap-2">
           <input className={input} placeholder="Scan, or type seed / block no., carat or size" aria-label="Search pieces" value={q}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
@@ -115,14 +115,14 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>
-            <b>{r.code ?? r.no}</b> {r.code ? r.no : ''}<span className="block text-xs text-slate-500">{r.batch_no ? `${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
+            <b>{r.code ?? r.no}</b> {r.code ? r.no : ''}<span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex items-center gap-2 py-2">
             <span className="min-w-0 flex-1 text-sm"><b className="break-all">{p.code ?? p.no}</b>
-              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.batch_no} · ${p.cell_no}` : `stock ${p.type}`} · {f2(p.before)} mm</span></span>
+              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `stock ${p.type}`} · {f2(p.before)} mm</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${p.code ?? p.no}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
                 className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>

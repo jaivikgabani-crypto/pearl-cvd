@@ -4,9 +4,9 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Empty, MachineBadge, Page, Pill, RunBadge, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, MachineBadge, Page, Pill, RunBadge, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { act, type Batch, batchName, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
@@ -15,7 +15,7 @@ import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
 type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
-type Detail = { batch_no: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
+type Detail = { batch_no: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
 const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
@@ -65,13 +65,14 @@ function BatchInner() {
   const runNo = (run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null;
   const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? null;   // machine badge by the batch no. (owner 10-12-2026)
   const photos = d?.photos ?? [];
+  const named = bat?.ident_run ? bat : d?.ident_run ? d : null;   // machine + run name (owner 10-12-2026)
 
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
   const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={<span className="flex items-center gap-2"><MachineBadge m={mc} big /><span className="truncate">{batchNo}</span><RunBadge run={runNo} machine={mc} big /></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
+    <Page back title={named ? <span className="flex min-w-0 items-center gap-2"><BatchName b={named} here={mc} big /></span> : <span className="flex items-center gap-2"><MachineBadge m={mc} big /><span className="truncate">{batchNo}</span><RunBadge run={runNo} machine={mc} big /></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
@@ -191,10 +192,10 @@ function FinishBatch({ b }: { b: Batch }) {
   if (!ask) return <button type="button" onClick={() => setAsk(true)} className="flex min-h-11 items-center text-sm font-medium text-slate-600 underline">Mark batch finished</button>;
   return (
     <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-      <p>Mark <b>{b.batch_no ?? 'this batch'}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
+      <p>Mark <b>{batchName(b, 'this batch')}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
         {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
       <div className="mt-2 flex gap-2">
-        <Button onClick={() => gate(`Mark ${b.batch_no ?? 'batch'} finished`, async () => { await act('batch.finish', { batch_id: b.id }, person.id); setAsk(false); })}>Mark finished · PIN</Button>
+        <Button onClick={() => gate(`Mark ${batchName(b, 'batch')} finished`, async () => { await act('batch.finish', { batch_id: b.id }, person.id); setAsk(false); })}>Mark finished · PIN</Button>
         <Button kind="secondary" onClick={() => setAsk(false)}>Cancel</Button>
       </div>
       {pinEl}

@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
 import { Button, Empty, List, MachineBadge, Page, Row, RunBadge } from '@/components/ui';
-import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
+import { batchName, fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
@@ -53,7 +53,7 @@ function PolishInner() {
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for polish ({waiting.length})</h2>
           <List>{waiting.map((b) => (
-            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><MachineBadge m={b.last_cycle?.machine} /> {batchName(b, 'Batch')} · {b.cells.length} pcs <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
               sub={`After cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
         </section>)}
@@ -62,7 +62,7 @@ function PolishInner() {
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
             <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
-              title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+              title={<><MachineBadge m={b.last_cycle?.machine} /> {batchName(b, 'Batch')} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
               sub={`After cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}

@@ -65,3 +65,4 @@
 - map: src/lib/insights.ts => dashboard
 - map: src/lib/desk.ts => dashboard
 - map: e2e/ => SELF
+- Batch name (0100): batches.ident_machine_id + ident_run = first machine + run (PE01 MAY01-26); set in floor_batch_load/floor_cycle_start wrappers; UI `batchName`/`batchMatches`/`firstRunNo` (src/lib/floor.ts), `<BatchName>` (ui.tsx); laser uses cycle_batch_name().

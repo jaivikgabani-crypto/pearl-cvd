@@ -4,7 +4,8 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchWhere, depositionArea, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchName, batchWhere, depositionArea, firstRunNo, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
@@ -40,15 +41,15 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
             const where = batchWhere(b);
             return (
               <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
-                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}`} />
-                <span className="min-w-0 flex-1"><span className="block font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>
+                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchName(b)}` : ''}`} />
+                <span className="min-w-0 flex-1"><span className="flex min-w-0 items-center font-semibold">{b.batch_no || b.ident_run ? <BatchName b={b} /> : 'New batch (number on sync)'}</span>
                   <span className="block text-xs text-slate-500">Cycle {b.cycles_done + 1} · {b.total_pieces} pcs{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
                     {b.cycles_done ? ` · ${where.text}` : ''}</span></span>
               </label>);
           })}</div>
         </section>)}
       {batch && batchWhere(batch).blocked
-        ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batch.batch_no} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
+        ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchName(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
             <Link href={`/batch?id=${batch.id}`} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white font-semibold text-amber-900 ring-1 ring-amber-300">Open batch</Link></div>
         : batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
     </div>);
@@ -60,7 +61,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
   const fromPieces = cycleNo > 1 && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
   const isChoc = cycleNo > 1 && !fromPieces; const regrow = cycleNo > 1;
-  const [runNo, setRunNo] = useState(suggestRunNo(m.code, m.runs_this_month));
+  // the batch's first cycle takes the batch's own run name (owner 10-12-2026: batch = machine + run name)
+  const [runNo, setRunNo] = useState((cycleNo === 1 ? firstRunNo(batch, m.code) : null) ?? suggestRunNo(m.code, m.runs_this_month));
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
@@ -94,7 +96,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
     setErr(null);
     if (startDate.getTime() > Date.now() + 5 * 60_000) return setErr('Start time is in the future.');
     const lastEnd = batch.last_cycle?.end_at ? Date.parse(batch.last_cycle.end_at) : NaN;   // same rule as the server (0075)
-    if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batch.batch_no ?? 'this batch'} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
+    if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batchName(batch, 'this batch')} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
     if (!photos.length && !batchPhoto) return setErr('Take the plotting/layout photo first.');
     setSigning(true);
   };

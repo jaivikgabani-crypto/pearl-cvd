@@ -5,11 +5,11 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
+import { act, batchName, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import { Button, Card, List, Row, Section } from '@/components/ui';
+import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
 export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -28,7 +28,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
     const atLaser = m.batch?.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
     actions.push({ label: m.batch && !waiting ? `Start cycle ${nextCycle}` : 'Start cycle · pick a batch',
-      sub: m.batch && atLaser ? `${m.batch.batch_no} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
+      sub: m.batch && atLaser ? `${batchName(m.batch)} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
         : `${(m.batch ? 1 : 0) + waiting} batch${(m.batch ? 1 : 0) + waiting > 1 ? 'es' : ''} waiting`, view: 'start', primary: true });
   }
   if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', primary: !waiting });
@@ -59,7 +59,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
               {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-lg font-bold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-900 px-2.5 py-1 text-lg font-bold leading-none text-white">Cycle {m.cycle.cycle_no}</span></p>}
             <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
-            {m.batch && <p className="mt-2 text-sm"><span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
+            {m.batch && <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm"><span className="flex min-w-0 items-center font-semibold">{m.batch.batch_no || m.batch.ident_run ? <BatchName b={m.batch} /> : 'New batch (number on sync)'}</span>
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>

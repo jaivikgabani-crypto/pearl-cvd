@@ -6,7 +6,7 @@ import { ScanSheet } from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
 import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
-import { act, type Batch, useFloor } from '@/lib/floor';
+import { act, type Batch, batchMatches, batchName, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -65,7 +65,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     return [...choc, ...blk, ...sds];
   }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
   const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
-    return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && (b.batch_no ?? '').toLowerCase().includes(t)).slice(0, 10); }, [q, floor, forBatch]);
+    return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && batchMatches(b, t)).slice(0, 10); }, [q, floor, forBatch]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
@@ -105,7 +105,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
           <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
           <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter((b) => piecesInLab(b) && recentEnd(b)).map((b) => (
             <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
-              <span><b>{b.batch_no ?? 'Batch'}</b> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+              <span><b>{batchName(b, 'Batch')}</b>{b.ident_run && b.batch_no ? <span className="text-xs text-slate-500"> {b.batch_no}</span> : null} · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
                 <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
               <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>
         </section>)}
@@ -117,7 +117,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </div>
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
-            <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><b>{b.batch_no}</b> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+            <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><b>{batchName(b)}</b>{b.ident_run && b.batch_no ? <span className="text-xs text-slate-500"> {b.batch_no}</span> : null} · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
               <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
             <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
@@ -151,7 +151,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </div>}
         <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
-      {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{forBatch.batch_no ?? 'the batch'}</b> after cycle {forBatch.cycles_done}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
+      {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{batchName(forBatch, 'the batch')}</b> after cycle {forBatch.cycles_done}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>

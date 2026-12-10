@@ -72,6 +72,16 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 export function MachineBadge({ m, big }: { m?: string | null; big?: boolean }) {
   return m ? <span aria-label={`Machine ${m}`} className={`inline-flex shrink-0 items-center rounded-md bg-slate-900 font-black leading-none tracking-wide text-white ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{m}</span> : null;
 }
+/** The batch's name (owner 10-12-2026): [machine it is on now, if another] [first machine] RUN, batch no. small; else the batch no. */
+export function BatchName({ b, here, big, noSub }: { b?: { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null } | null; here?: string | null; big?: boolean; noSub?: boolean }) {
+  if (!b?.ident_run) return <b className="truncate">{b?.batch_no ?? 'New batch'}</b>;
+  return (
+    <span className="inline-flex min-w-0 items-center gap-1" aria-label={`Batch ${here && here !== b.ident_machine ? `${here} ` : ''}${b.ident_machine ?? ''} ${b.ident_run}`}>
+      {here && b.ident_machine && here !== b.ident_machine && <><MachineBadge m={here} big={big} /><span aria-hidden className="text-slate-400">·</span></>}
+      <MachineBadge m={b.ident_machine} big={big} /><b className={`truncate ${big ? 'text-lg' : ''}`}>{b.ident_run}</b>
+      {!noSub && b.batch_no && <span className="shrink-0 text-xs font-normal text-slate-500">{b.batch_no}</span>}
+    </span>);
+}
 export function RunBadge({ run, machine, big }: { run?: string | null; machine?: string | null; big?: boolean }) {
   // the machine has its own badge, so a run like "PE20 / R123" drops the machine part
   const r = run && machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run;
