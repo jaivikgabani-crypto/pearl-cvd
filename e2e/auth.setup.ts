@@ -10,7 +10,7 @@ setup('sign in staging test device', async ({ page }) => {
   fs.mkdirSync('e2e/.auth', { recursive: true });
   await page.goto('/');
   await page.waitForURL('**/setup');
-  await page.getByLabel(/Device (email|user name)/).fill(env.email);
+  await page.getByLabel('Device user name or mobile number').fill(env.email);
   await page.getByLabel('Password').fill(env.password);
   await page.getByRole('button', { name: 'Sign in device' }).click();
   await expect(page.getByText('Who are you?')).toBeVisible({ timeout: 30_000 });

@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
+import { Button, Card, Empty, MachineBadge, Page, Pill, RunBadge, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
@@ -63,6 +63,7 @@ function BatchInner() {
   const wasText = former.length ? `was ${former.map((f) => `${f.no} (cycle${f.from_cycle === f.to_cycle ? ` ${f.to_cycle}` : `s ${f.from_cycle}–${f.to_cycle}`})`).join(', ')}` : null;
   const run = m?.state === 'operational' && m.cycle;
   const runNo = (run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null;
+  const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? null;   // machine badge by the batch no. (owner 10-12-2026)
   const photos = d?.photos ?? [];
 
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
@@ -70,7 +71,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={<span className="flex items-center gap-2"><span className="truncate">{batchNo}</span>{runNo && <span aria-label={`Run ${runNo}`} className="shrink-0 rounded-lg bg-indigo-50 px-2 py-1 text-sm font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{runNo}</span>}</span>} sub={[stage?.label ?? d?.status, wasText, m?.code ?? (wait?.last_cycle?.machine ? `last on ${wait.last_cycle.machine}` : null)].filter(Boolean).join(' · ')}>
+    <Page back title={<span className="flex items-center gap-2"><MachineBadge m={mc} big /><span className="truncate">{batchNo}</span><RunBadge run={runNo} machine={mc} big /></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

@@ -62,10 +62,17 @@ function LaserInner() {
   const waiting = open.filter(isCurrent).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
   const older = open.filter((c) => !isCurrent(c)).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
+  // machine and run name with the batch no. (owner 10-12-2026: "machine number with the run name should be displayed"), like the Batches list
+  const tags = (machine?: string | null, run?: string | null, batch?: string | null, key?: string) => (
+    <span key={key} className="ml-1.5 inline-flex items-center gap-1 align-middle">
+      {machine && <span aria-label={`Machine ${machine}`} className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[11px] font-black leading-none text-white">{machine}</span>}
+      {run && <span aria-label={`Run ${run}`} className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{run}</span>}
+      {batch && <span className="text-xs font-medium text-slate-500">{batch}</span>}
+    </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-      title={`${c[9] ?? c[1]} · ${c[8] ?? 'batch'}`}
-      sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[11] ? `${c[11]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      title={<>{c[9] ?? c[1]}{tags(c[11], c[14], c[8])}</>}
+      sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
@@ -89,9 +96,10 @@ function LaserInner() {
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
-          return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
+          return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
             title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]}`}
-            sub={`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
+            sub={<>{`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
+              {[...new Map(left.filter((i) => i.machine || i.run || i.batch_no).map((i) => [`${i.machine}|${i.run}|${i.batch_no}`, i])).values()].map((i) => tags(i.machine, i.run, i.batch_no, i.id))}</>}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,

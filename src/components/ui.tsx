@@ -56,7 +56,7 @@ export function Row({ href, onClick, lead, title, sub, right, tone, chevron = tr
     <>
       {tone && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
       {lead}
-      <span className="min-w-0 flex-1"><span className={`block font-semibold ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-500 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
+      <span className="min-w-0 flex-1"><span className={`block font-semibold ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-600 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
       {(href || onClick) && chevron && <span className="shrink-0 text-slate-300" aria-hidden>›</span>}
     </>);
@@ -68,7 +68,17 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${TONE[tone]}`}>{children}</span>;
 }
 
-type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
+/** machine number and run name as badges, same look on every batch / chocolate / seed / block (owner 10-12-2026) */
+export function MachineBadge({ m, big }: { m?: string | null; big?: boolean }) {
+  return m ? <span aria-label={`Machine ${m}`} className={`inline-flex shrink-0 items-center rounded-md bg-slate-900 font-black leading-none tracking-wide text-white ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{m}</span> : null;
+}
+export function RunBadge({ run, machine, big }: { run?: string | null; machine?: string | null; big?: boolean }) {
+  // the machine has its own badge, so a run like "PE20 / R123" drops the machine part
+  const r = run && machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run;
+  return r ? <span aria-label={`Run ${r}`} className={`inline-flex shrink-0 items-center rounded-md bg-indigo-50 font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200 ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{r}</span> : null;
+}
+
+type BtnProps ={ children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
 export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
   const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
     danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];
@@ -97,9 +107,9 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
   return (
     <div className="surface p-4">
-      <div className="text-sm text-slate-500">{label}</div>
+      <div className="text-sm text-slate-600">{label}</div>
       <div className={`mt-0.5 text-3xl font-bold tabular-nums ${tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : tone === 'green' ? 'text-emerald-700' : ''}`}>{value}</div>
-      {sub && <div className="text-xs text-slate-500">{sub}</div>}
+      {sub && <div className="text-xs text-slate-600">{sub}</div>}
     </div>
   );
 }

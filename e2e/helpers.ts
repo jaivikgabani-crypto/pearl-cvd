@@ -35,9 +35,9 @@ export async function expectAccessible(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 5_000 }).catch(() => {});
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  // name the offending elements so a fix needs no extra digging (selector + axe's reason, e.g. "contrast 2.9:1, expected 4.5:1")
-  expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}\n${v.nodes.slice(0, 5)
-    .map((n) => `    ${n.target.join(' ')} · ${(n.any[0]?.message ?? '').split('.')[0]}`).join('\n')}`)).toEqual([]);
+  // each failing element: its selector, text and axe's reason (e.g. colours and ratio), so a CI log is enough to fix it
+  for (const v of bad) for (const n of v.nodes) console.log(`[axe] ${v.id} ${n.target.join(' ')} | ${n.html.slice(0, 160)} | ${n.failureSummary?.replace(/\s+/g, ' ').slice(0, 240)}`);
+  expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([]);
 }
 
 /** True once the element is visible (isVisible() does not wait, so it raced the page load and skipped specs). */
