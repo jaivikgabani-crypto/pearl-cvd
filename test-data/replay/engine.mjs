@@ -155,8 +155,8 @@ export async function startCycle(P, code, { when, runNo, microscope, remark, hei
     await page.getByRole('button', { name: /^Start heights per cell/ }).click();
     for (const [no, h] of Object.entries(heights)) { const v = val(h, `${where} start cell ${no}`); if (v) await page.getByRole('textbox', { name: new RegExp(`^Cell ${no}\\b`) }).fill(v); }
   }
-  await page.getByText(/^More details \(run no/).click();
-  if (runNo) await page.getByRole('textbox', { name: /^Run no/ }).fill(runNo);
+  if (runNo) await page.getByRole('textbox', { name: 'Run name' }).fill(runNo);   // at the top of the form (owner 10-12-2026)
+  await page.getByText(/^More details \(/).click();
   if (microscope) await page.getByLabel('Microscope checked by').selectOption({ label: signer(microscope, `${where} microscope`) });
   if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark);
   const summary = await page.getByLabel('Pieces summary').textContent();

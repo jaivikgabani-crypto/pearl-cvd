@@ -102,6 +102,11 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
     <div className="space-y-4">
       <h2 className="text-lg font-bold">Start cycle {cycleNo} · {fromPieces ? 'separate pieces' : isChoc ? `chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''}` : 'batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        {/* run name at the top, highlighted and filled in (owner 10-12-2026: "the batch always has the run name ... with the machine number");
+            it was hidden under More details */}
+        <label className="block rounded-xl bg-indigo-50 p-3 text-sm font-semibold text-indigo-900 ring-1 ring-inset ring-indigo-200">Run name
+          <input className={`${input} bg-white text-lg font-bold`} value={runNo} onChange={(e) => setRunNo(e.target.value)} aria-label="Run name" />
+          <span className="mt-1 block text-xs font-normal text-indigo-800">Machine / month + run no. this month - year. Change it if the count is wrong.</span></label>
         <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
@@ -113,9 +118,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
           <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
         <PhotoInput label={batchPhoto ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto} />
         <details>
-          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (run no {runNo || '—'}, microscope, remark)</summary>
+          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (microscope, remark)</summary>
           <div className="mt-2 space-y-3">
-            <label className="block text-sm font-medium">Run no<input className={input} value={runNo} onChange={(e) => setRunNo(e.target.value)} /></label>
             <label className="block text-sm font-medium">Microscope checked by
               <select className={input} value={micro} onChange={(e) => setMicro(e.target.value)} aria-label="Microscope checked by">
                 <option value="">—</option>{(boot?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
