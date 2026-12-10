@@ -4,7 +4,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { batchName } from '@/lib/batchName';
 import { slideLens } from '@/lib/motion';
+export { batchName, nameMatch } from '@/lib/batchName';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 const TONE: Record<Tone, string> = {
@@ -68,17 +70,14 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${TONE[tone]}`}>{children}</span>;
 }
 
-/** machine number and run name as badges, same look on every batch / chocolate / seed / block (owner 10-12-2026) */
-export function MachineBadge({ m, big }: { m?: string | null; big?: boolean }) {
-  return m ? <span aria-label={`Machine ${m}`} className={`inline-flex shrink-0 items-center rounded-md bg-slate-900 font-black leading-none tracking-wide text-white ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{m}</span> : null;
-}
-export function RunBadge({ run, machine, big }: { run?: string | null; machine?: string | null; big?: boolean }) {
-  // the machine has its own badge, so a run like "PE20 / R123" drops the machine part
-  const r = run && machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run;
-  return r ? <span aria-label={`Run ${r}`} className={`inline-flex shrink-0 items-center rounded-md bg-indigo-50 font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200 ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{r}</span> : null;
+export function BatchName({ machine, run, big }: { machine?: string | null; run?: string | null; big?: boolean }) {
+  const name = batchName(machine, run); if (!name) return null;
+  const r = name.slice(machine ? machine.length + 3 : 0);
+  return <span aria-label={`Batch ${name}`} className={`inline-flex min-w-0 max-w-full shrink-0 items-center gap-1 rounded-md bg-slate-900 align-middle leading-none text-white ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>
+    {machine && <b className="font-black tracking-wide">{machine}</b>}{machine && r && <span aria-hidden className="text-slate-400">·</span>}{r && <span className="truncate font-semibold text-indigo-100">{r}</span>}</span>;
 }
 
-type BtnProps ={ children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
+type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
 export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
   const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
     danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];

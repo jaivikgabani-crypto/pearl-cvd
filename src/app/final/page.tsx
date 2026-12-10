@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Card, Empty, List, MachineBadge, Page, Pill, Row, RunBadge, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, List, Page, Pill, Row, Section } from '@/components/ui';
 import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -72,7 +72,7 @@ function FinalInner() {
           return (
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div><span className="flex items-center gap-2"><MachineBadge m={b.machine} big /><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="text-lg font-bold text-sky-800 underline">{b.batch_no}</Link><RunBadge run={b.run} machine={b.machine} /></span>
+                <div><span className="flex items-center gap-2"><BatchName machine={b.machine} run={b.run} big /><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="text-lg font-bold text-sky-800 underline">{b.batch_no}</Link></span>
                   <p className="text-xs text-slate-500">Cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>

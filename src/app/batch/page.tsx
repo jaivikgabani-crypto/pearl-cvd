@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Empty, MachineBadge, Page, Pill, RunBadge, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
@@ -71,7 +71,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={<span className="flex items-center gap-2"><MachineBadge m={mc} big /><span className="truncate">{batchNo}</span><RunBadge run={runNo} machine={mc} big /></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
+    <Page back title={<span className="flex items-center gap-2"><BatchName machine={mc} run={runNo} big /><span className="truncate">{batchNo}</span></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

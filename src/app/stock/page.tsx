@@ -7,7 +7,7 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import { Button, MachineBadge, Page, RunBadge, Tabs } from '@/components/ui';
+import { BatchName, Button, Page, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -43,7 +43,7 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
         <span className="shrink-0 text-lg font-bold tabular-nums">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>
       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-        <MachineBadge m={r.machine} /><RunBadge run={r.run} machine={r.machine} />
+        <BatchName machine={r.machine} run={r.run} />
         {r.where ? <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${WHERE_TONE[r.where.k]}`} aria-label={`Where: ${whereText(r.where)}`}>
             <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${WHERE_DOT[r.where.k]}`} />{whereText(r.where)}{r.where.at && <span className="font-normal opacity-70">since {day(r.where.at)}</span>}</span>
           : r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}

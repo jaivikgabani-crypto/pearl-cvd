@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
-import { Button, Empty, List, MachineBadge, Page, Row, RunBadge } from '@/components/ui';
+import { BatchName, Button, Empty, List, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
@@ -70,7 +70,7 @@ function PolishInner() {
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for polish ({waiting.length})</h2>
           <List>{waiting.map((b) => (
-            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs</>}
               sub={`After cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
         </section>)}
@@ -79,7 +79,7 @@ function PolishInner() {
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
             <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
-              title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+              title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'}</>}
               sub={`After cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}
@@ -90,7 +90,7 @@ function PolishInner() {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
             const at = jobMR(j.batch_id);
             return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-              title={<><MachineBadge m={at.machine} /> {j.job_no ?? 'New job (no. on sync)'} · {j.batch_no ?? 'stock'} · {j.pieces.length} pc{j.pieces.length === 1 ? '' : 's'} <RunBadge run={at.run} machine={at.machine} /></>}
+              title={<><BatchName machine={at.machine} run={at.run} /> {j.job_no ?? 'New job (no. on sync)'} · {j.batch_no ?? 'stock'} · {j.pieces.length} pc{j.pieces.length === 1 ? '' : 's'}</>}
               sub={`${j.sides_text} · ${j.to ?? '—'}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
@@ -101,7 +101,7 @@ function PolishInner() {
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
             const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
-            return <Row key={j.id} chevron={false} tone="green" title={<><MachineBadge m={at.machine} /> {j.job_no ?? 'Job'} · {j.batch_no ?? 'stock'} <RunBadge run={at.run} machine={at.machine} /></>}
+            return <Row key={j.id} chevron={false} tone="green" title={<><BatchName machine={at.machine} run={at.run} /> {j.job_no ?? 'Job'} · {j.batch_no ?? 'stock'}</>}
               sub={`${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
           })}</List>
         </section>)}

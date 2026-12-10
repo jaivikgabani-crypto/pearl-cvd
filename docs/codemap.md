@@ -18,7 +18,7 @@
 - Sentry: org `pearl-exim-1c`, project `pearl-cvd`; client SDK lazy-loaded in `src/instrumentation-client.ts`, render errors in `src/app/global-error.tsx`, shared options `src/lib/sentry.ts`.
 - Vercel Hobby has a daily deploy limit: `vercel.json` skips previews for `loop/*` and `dependabot/*` (CI tests them); batch pushes. GitHub security alert APIs are not reachable from Claude sessions: use `npm audit`.
 - e2e reading specs need a Running staging machine: `node scripts/staging-seed.mjs` (idempotent, staging only) starts a cycle on `E2E_MACHINE`. A Running machine opens straight on the reading form.
-- badges: machine no. + run name use `MachineBadge` / `RunBadge` from `src/components/ui.tsx` (batch, batches, growing, polish, final, stock seed/block/chocolate via `piece_label_info` RPC, piece page).
+- batch name: machine · run is ONE badge, `BatchName` (`src/components/ui.tsx`), helpers `batchName()` / `nameMatch()` in `src/lib/batchName.ts` ("P09 may" finds PE09 · MAY-…); used on every batch / chocolate / seed / block screen and on labels.
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
 - map: package.json => ALL

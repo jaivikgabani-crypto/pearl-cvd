@@ -9,7 +9,7 @@ import Transfer from '@/components/laser/Transfer';
 import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { refreshLaser, useLaser } from '@/lib/laser';
-import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
+import { BatchName, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 
@@ -65,8 +65,7 @@ function LaserInner() {
   // machine and run name with the batch no. (owner 10-12-2026: "machine number with the run name should be displayed"), like the Batches list
   const tags = (machine?: string | null, run?: string | null, batch?: string | null, key?: string) => (
     <span key={key} className="ml-1.5 inline-flex items-center gap-1 align-middle">
-      {machine && <span aria-label={`Machine ${machine}`} className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[11px] font-black leading-none text-white">{machine}</span>}
-      {run && <span aria-label={`Run ${run}`} className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{run}</span>}
+      <BatchName machine={machine} run={run} />
       {batch && <span className="text-xs font-medium text-slate-500">{batch}</span>}
     </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
