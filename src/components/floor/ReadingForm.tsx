@@ -119,8 +119,8 @@ function RunDetails({ m }: { m: Machine }) {
     ['Batch', b.batch_no], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
     ['Pieces', b.total_pieces ? `${b.total_pieces} pcs` : null], ['Weight in', Number(c.weight_entering || b.total_weight) > 0 ? `${n(c.weight_entering || b.total_weight)} ct` : null],
     ['Seed size', b.seed_size ? `${n(b.seed_size)} mm${b.holder_size ? ` · holder ${n(b.holder_size)} mm` : ''}` : null],
-    // each moly by kind and size, top first, not its number (owner 10-12-2026): "Top: Flat Ø 80 × 4 · Bottom: Groove Ø 64 × 4 · G45"
-    ['Moly', b.molies?.length ? b.molies.map((x, i, all) => `${i === 0 ? 'Top' : i === all.length - 1 ? 'Bottom' : 'Middle'}: ${kindName({ id: '', ...x })} Ø ${sizeOf({ id: '', ...x })}`).join(' · ')
+    // each moly by kind and size, top (the bigger one) first, not its number; batches made before 09-12-2026 saved them top first, later ones bottom first (owner 10-12-2026): "Top: Flat Ø 80 × 4 · Bottom: Groove Ø 64 × 4 · G45"
+    ['Moly', b.molies?.length ? [...b.molies].sort((p, q) => Number(q.diameter ?? 0) - Number(p.diameter ?? 0)).map((x, i, all) => `${i === 0 ? 'Top' : i === all.length - 1 ? 'Bottom' : 'Middle'}: ${kindName({ id: '', ...x })} Ø ${sizeOf({ id: '', ...x })}`).join(' · ')
       : b.moly_stacking_text || 'not recorded'], ['Recipe', b.recipe],
     ['Started', new Date(c.start_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })]];
   return (
