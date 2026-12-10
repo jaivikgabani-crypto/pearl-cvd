@@ -1,0 +1,58 @@
+name: CI
+# PRs: typecheck, lint, affected tests (unit + e2e), Lighthouse CI. main: full unit + e2e suite.
+# The app is built with STAGING Supabase keys and tested on localhost (never production).
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+  E2E_DEVICE_EMAIL: ${{ secrets.E2E_DEVICE_EMAIL }}
+  E2E_DEVICE_PASSWORD: ${{ secrets.E2E_DEVICE_PASSWORD }}
+  E2E_PERSON: ${{ secrets.E2E_PERSON }}
+  E2E_PIN: ${{ secrets.E2E_PIN }}
+  E2E_MACHINE: ${{ vars.E2E_MACHINE || 'PE01' }}
+  NEXT_TELEMETRY_DISABLED: 1
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Affected tests (PR)
+        if: github.event_name == 'pull_request'
+        run: npm run test:affected
+        env:
+          BASE: origin/${{ github.base_ref }}
+      - name: Full suite (main)
+        if: github.event_name == 'push'
+        run: npm test && npm run test:e2e
+      - name: Lighthouse CI (PR)
+        if: github.event_name == 'pull_request'
+        run: npm run lhci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            .loop/lighthouse/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14

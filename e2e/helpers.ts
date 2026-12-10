@@ -1,0 +1,55 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page, test } from '@playwright/test';
+
+export const env = {
+  email: process.env.E2E_DEVICE_EMAIL ?? '',
+  password: process.env.E2E_DEVICE_PASSWORD ?? '',
+  person: process.env.E2E_PERSON ?? '',
+  pin: process.env.E2E_PIN ?? '',
+  machine: process.env.E2E_MACHINE ?? 'PE01',
+};
+export const configured = !!(env.email && env.password && env.person && env.pin);
+
+/** Call at file level: skip the file when the staging test device is not configured (local runs without secrets, forks). */
+export const requireStaging = () => test.skip(!configured, 'staging test device not configured (E2E_DEVICE_EMAIL / E2E_DEVICE_PASSWORD / E2E_PERSON / E2E_PIN)');
+
+/** Type the 4-digit PIN in the PinPad (device keyboard, no on-screen keypad). */
+export async function typePin(page: Page, pin = env.pin) {
+  const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last();
+  await box.waitFor();
+  await box.fill(pin);
+}
+
+/** From the person picker: pick the test person and enter their PIN. */
+export async function pickPerson(page: Page) {
+  await page.goto('/');
+  await expect(page.getByText('Who are you?')).toBeVisible();
+  await page.getByRole('button', { name: new RegExp(env.person) }).first().click();
+  await typePin(page);
+  await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
+}
+
+/** axe check on the current page: fail on serious/critical issues only. */
+export async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([]);
+}
+
+/** Open the hourly reading form on the test machine (must be Running), bump Temp by 1 so the reading counts as changed. */
+export async function openReading(page: Page) {
+  await pickPerson(page);
+  await page.goto(`/machine?code=${env.machine}&do=reading`);
+  const temp = page.getByRole('textbox', { name: 'Temp' });
+  const running = await temp.isVisible({ timeout: 15_000 }).catch(() => false);
+  test.skip(!running, `${env.machine} is not Running on staging; start a cycle on it to test readings`);
+  const now = Number((await temp.inputValue()) || '900');
+  await temp.fill(String((Number.isFinite(now) ? now : 900) + 1));
+}
+
+/** Save (no "& next"), then sign with PIN. */
+export async function saveReading(page: Page, pin = env.pin) {
+  const only = page.getByRole('button', { name: 'Save only' });
+  await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
+  await typePin(page, pin);
+}
