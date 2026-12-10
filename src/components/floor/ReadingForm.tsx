@@ -123,7 +123,7 @@ function RunDetails({ m }: { m: Machine }) {
   return (
     <section aria-label="Running batch" className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
       <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-4">
-        {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-400' : 'text-slate-900'}`}>{v}</dd></div>)}
+        {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : k === 'Started' ? 'col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-400' : 'text-slate-900'}`}>{v}</dd></div>)}
       </dl>
     </section>);
 }
