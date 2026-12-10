@@ -219,7 +219,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
             <li key={c.cell_no} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"><span>Piece {c.cell_no}</span>
               <span className="flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for piece ${c.cell_no}`}>{SIDES.map((x) => (
                 <button key={x.v} type="button" aria-pressed={eff(c.cell_no) === x.v} onClick={() => setPside((m) => { const n2 = { ...m }; if (x.v === side) delete n2[c.cell_no]; else n2[c.cell_no] = x.v; return n2; })}
-                  className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>
+                  className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                   {x.v === 'growth' ? 'Growth' : x.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span></li>))}</ul>}
           <select className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to (polish)">
             <option value="">Given to (polish)…</option>

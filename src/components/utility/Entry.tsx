@@ -93,7 +93,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-600 font-semibold text-white">Save anyway</button>
+            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">Save anyway</button>
             <button onClick={() => { setConfirm(null); if (padOrder[0]) setTimeout(() => refs.current[padOrder[0]]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
