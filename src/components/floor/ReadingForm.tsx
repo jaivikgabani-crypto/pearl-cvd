@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
+import { BatchName } from '@/components/ui';
 import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
@@ -61,7 +62,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="min-w-0 flex-1 text-sm">
           {/* owner 10-12-2026: the run name stands out, with the pieces, moly and batch that are running */}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-900">{m.cycle ? <>
-            {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2 py-0.5 text-base font-bold text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
+            <BatchName machine={m.code} run={m.cycle.run_no} big />
             <span><span className="tabular-nums">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</span> hrs</span></> : type === 'pre_process' ? 'Before start' : 'Not running'}</p>
           <p className="truncate text-slate-500">Last reading {m.last_reading ? `${fmtHours(hoursSince(m.last_reading.taken_at))} ago` : '—'}</p>
         </div>

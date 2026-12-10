@@ -9,7 +9,7 @@ import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import { Button, Card, List, Row, Section } from '@/components/ui';
+import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
 export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
@@ -56,7 +56,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           <div className="min-w-0 flex-1">
             {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
             {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
-              {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2.5 py-1 text-lg font-bold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
+              <span className="text-lg"><BatchName machine={m.code} run={m.cycle.run_no} big /></span>
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-900 px-2.5 py-1 text-lg font-bold leading-none text-white">Cycle {m.cycle.cycle_no}</span></p>}
             <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
             {m.batch && <p className="mt-2 text-sm"><span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>

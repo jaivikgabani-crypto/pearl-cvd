@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { Button, Empty, Page, RunBadge } from '@/components/ui';
+import { BatchName, Button, Empty, nameMatch, Page } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -51,7 +51,7 @@ function BatchesInner() {
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase();
-  const cards = t ? all.filter((c) => `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`.toLowerCase().includes(t)) : all;
+  const cards = t ? all.filter((c) => nameMatch(t, `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.machine ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`)) : all;   // "P09 may" finds PE09 · MAY-… (owner 10-12-2026)
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;
@@ -67,10 +67,10 @@ function BatchesInner() {
     return (
       <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
         <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-          <span className={`flex h-9 w-11 shrink-0 items-center justify-center rounded-lg text-[11px] font-black tracking-tight ${mc ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`} aria-label={mc ? `Machine ${mc}` : 'No machine yet'}>{mc ?? 'new'}</span>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-2"><b className="truncate leading-tight">{c.title}</b>
-              <RunBadge run={runOf(c)} machine={mc} />
+            {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
+            <span className="flex items-center gap-2">{mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} big /> : <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs font-bold text-slate-600">new</span>}
+              <span className="truncate text-sm font-semibold leading-tight text-slate-700">{c.title}</span>
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
             <span className="block truncate text-xs text-slate-500">{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
@@ -99,7 +99,7 @@ function BatchesInner() {
               {l > 0 && <span className="rounded-full bg-red-600 px-1.5 text-[10px] font-bold tabular-nums leading-4 text-white">{l}</span>}
             </button>; })}
         </nav>}
-        <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search batch, run, machine, CH no."
+        <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
           className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
       </div>
       <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">

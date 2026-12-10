@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { RunBadge, type Tone } from '@/components/ui';
+import { BatchName, type Tone } from '@/components/ui';
 import { fmtHours, hoursSince, type Machine, type MState, STATE_LABEL } from '@/lib/floor';
 
 export const READING_OVERDUE_H = 4;
@@ -20,7 +20,7 @@ export default function MachineTile({ m, now, href }: { m: Machine; now: number;
       {!!m.pending && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-500" title="Not synced yet" />}
       <span className="text-lg font-bold leading-tight">{m.code}</span>
       <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-700"><span className={`h-2 w-2 rounded-full ${DOT[t.tone]}`} />{STATE_LABEL[m.state]}{m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}</span>
-      {runNo && <span className="mt-1 flex min-w-0 [&>span]:max-w-full [&>span]:truncate [&>span]:block"><RunBadge run={runNo} machine={m.code} /></span>}
+      {runNo && <span className="mt-1 flex min-w-0 [&>span]:max-w-full [&>span]:truncate [&>span]:block"><BatchName run={runNo} size="md" /></span>}
       <span className="mt-auto truncate pt-1 text-xs text-slate-600">
         {m.state === 'operational' ? <><b className="text-slate-900">Cycle {m.cycle?.cycle_no}</b> · {fmtHours(run)}</> : m.state === 'down' ? m.down_reason : m.batch ? (m.batch.batch_no ?? 'new batch') : ''}</span>
       {late && <span className="mt-1 rounded-md bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">Reading {read == null ? 'missing' : `${Math.floor(read)} h`}</span>}

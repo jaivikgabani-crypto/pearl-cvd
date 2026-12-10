@@ -9,7 +9,7 @@ import Transfer from '@/components/laser/Transfer';
 import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { refreshLaser, useLaser } from '@/lib/laser';
-import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
+import { BatchName, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 
@@ -65,13 +65,12 @@ function LaserInner() {
   // machine and run name with the batch no. (owner 10-12-2026: "machine number with the run name should be displayed"), like the Batches list
   const tags = (machine?: string | null, run?: string | null, batch?: string | null, key?: string) => (
     <span key={key} className="ml-1.5 inline-flex items-center gap-1 align-middle">
-      {machine && <span aria-label={`Machine ${machine}`} className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[11px] font-black leading-none text-white">{machine}</span>}
-      {run && <span aria-label={`Run ${run}`} className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200">{run}</span>}
+      <BatchName machine={machine} run={run} />
       {batch && <span className="text-xs font-medium text-slate-500">{batch}</span>}
     </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-      title={<>{c[9] ?? c[1]}{tags(c[11], c[14], c[8])}</>}
+      title={<>{(c[11] || c[14]) && <><BatchName machine={c[11]} run={c[14]} size="md" />{' '}</>}{c[9] ?? c[1]}{c[8] && <span className="ml-1.5 align-middle text-xs font-medium text-slate-500">{c[8]}</span>}</>}
       sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
@@ -82,7 +81,7 @@ function LaserInner() {
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for laser ({waiting.length})</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for laser ({waiting.length})</h2>
           <List>{waiting.map(chocRow)}</List>
         </section>)}
       {tab === 'pending' && !op && older.length > 0 && (

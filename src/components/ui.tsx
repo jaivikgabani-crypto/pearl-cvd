@@ -4,7 +4,9 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
+import { batchName, runLabel } from '@/lib/batchName';
 import { slideLens } from '@/lib/motion';
+export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
 const TONE: Record<Tone, string> = {
@@ -68,17 +70,23 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${TONE[tone]}`}>{children}</span>;
 }
 
-/** machine number and run name as badges, same look on every batch / chocolate / seed / block (owner 10-12-2026) */
-export function MachineBadge({ m, big }: { m?: string | null; big?: boolean }) {
-  return m ? <span aria-label={`Machine ${m}`} className={`inline-flex shrink-0 items-center rounded-md bg-slate-900 font-black leading-none tracking-wide text-white ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{m}</span> : null;
-}
-export function RunBadge({ run, machine, big }: { run?: string | null; machine?: string | null; big?: boolean }) {
-  // the machine has its own badge, so a run like "PE20 / R123" drops the machine part
-  const r = run && machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run;
-  return r ? <span aria-label={`Run ${r}`} className={`inline-flex shrink-0 items-center rounded-md bg-indigo-50 font-semibold leading-none text-indigo-800 ring-1 ring-inset ring-indigo-200 ${big ? 'px-2 py-1 text-sm' : 'px-1.5 py-0.5 text-[11px]'}`}>{r}</span> : null;
+/** The batch name as a two-part tag: machine (solid indigo) | run "May 01 ’26" (light). Used as the title of a batch, chocolate,
+ *  block or seed wherever one is listed (owner 10-12-2026: "we recognise any piece by its machine number / run name").
+ *  size: sm in a line of chips, md beside text, lg as a card title. Without a machine (a machine's own card) only the run shows. */
+export function BatchName({ machine, run, big, size }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+  const l = runLabel(run, machine); if (!machine && !l) return null;
+  const z = size ?? (big ? 'lg' : 'sm');
+  const pad = z === 'lg' ? 'px-2.5 py-1.5 text-base' : z === 'md' ? 'px-2 py-1 text-sm' : 'px-1.5 py-[3px] text-xs';
+  return (
+    <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined}
+      className="inline-flex min-w-0 max-w-full shrink-0 items-stretch overflow-hidden whitespace-nowrap rounded-lg align-middle leading-none shadow-sm ring-1 ring-inset ring-indigo-300">
+      {machine && <span className={`flex items-center bg-indigo-700 font-black tracking-wide text-white ${pad}`}>{machine}</span>}
+      {l && <span className={`flex min-w-0 items-center gap-1 bg-indigo-50 font-bold text-indigo-950 ${pad}`}>
+        <span className="truncate">{l.name}</span>{l.year && <span className="text-[0.8em] font-semibold text-indigo-700">’{l.year}</span>}</span>}
+    </span>);
 }
 
-type BtnProps ={ children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
+type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
 export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
   const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
     danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];

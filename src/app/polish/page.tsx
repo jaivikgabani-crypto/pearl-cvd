@@ -7,10 +7,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
-import { Button, Empty, List, MachineBadge, Page, Row, RunBadge } from '@/components/ui';
+import { BatchName, Button, Empty, List, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
@@ -24,9 +25,25 @@ function PolishInner() {
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  // machine and run of each polish job's batch (owner 10-12-2026): its cycle before polish, read from cycles (old batches are not on the floor)
+  type MR = { machine: string | null; run: string | null };
+  const [mr, setMr] = useState<Record<string, MR>>({});
+  const jobBatches = [...new Set([...(board?.open ?? []), ...(board?.recent ?? [])].map((j) => j.batch_id).filter(Boolean) as string[])].sort().join(',');
+  useEffect(() => {
+    const ids = jobBatches ? jobBatches.split(',') : []; if (!ids.length || !online) return;
+    void supabase().from('cycles').select('batch_id, cycle_no, run_no, kodllin_job_no, machine:machines(code)').in('batch_id', ids).is('deleted_at', null)
+      .then(({ data }) => {
+        if (!data) return; const out: Record<string, MR & { no: number }> = {};
+        for (const c of data) { const k = c.batch_id as string; if (out[k] && out[k].no > c.cycle_no) continue;
+          out[k] = { no: c.cycle_no, machine: (c.machine as unknown as { code: string } | null)?.code ?? null, run: (c.run_no ?? c.kodllin_job_no) as string | null }; }
+        setMr(out);
+      });
+  }, [jobBatches, online]);
   if (!floor || !loaded) return <p className="p-6 text-slate-600">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
+  const jobMR = (id: string | null): MR => { if (!id) return { machine: null, run: null }; if (mr[id]) return mr[id];
+    const lc = (floor.batches ?? []).find((b) => b.id === id)?.last_cycle; return { machine: lc?.machine ?? null, run: lc?.run_no ?? null }; };
   const open = board?.open ?? []; const recent = board?.recent ?? [];
   const leave = () => { setIssue(false); setJobId(null); if (sp.toString()) router.replace('/polish'); };
 
@@ -51,28 +68,29 @@ function PolishInner() {
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Waiting for polish ({waiting.length})</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for polish ({waiting.length})</h2>
           <List>{waiting.map((b) => (
-            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} size="md" /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs</>}
               sub={`After cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
         </section>)}
       {sep.length > 0 && (
         <section aria-label="Separate first">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Separate at the laser first ({sep.length})</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
             <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
-              title={<><MachineBadge m={b.last_cycle?.machine} /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} <RunBadge run={b.last_cycle?.run_no} machine={b.last_cycle?.machine} /></>}
+              title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} size="md" /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'}</>}
               sub={`After cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}
       <section aria-label="At polish">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">At polish ({open.length})</h2>
+        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">At polish ({open.length})</h2>
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
           <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
+            const at = jobMR(j.batch_id);
             return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-              title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'}`}
+              title={<><BatchName machine={at.machine} run={at.run} size="md" /> {j.job_no ?? 'New job (no. on sync)'} · {j.batch_no ?? 'stock'} · {j.pieces.length} pc{j.pieces.length === 1 ? '' : 's'}</>}
               sub={`${j.sides_text} · ${j.to ?? '—'}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
@@ -80,10 +98,10 @@ function PolishInner() {
       <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Back from polish · last 7 days</h2>
+          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
-            const held = j.pieces.filter((x) => x.held).length;
-            return <Row key={j.id} chevron={false} tone="green" title={`${j.job_no ?? 'Job'} · ${j.batch_no ?? 'stock'}`}
+            const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
+            return <Row key={j.id} chevron={false} tone="green" title={<><BatchName machine={at.machine} run={at.run} size="md" /> {j.job_no ?? 'Job'} · {j.batch_no ?? 'stock'}</>}
               sub={`${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
           })}</List>
         </section>)}
