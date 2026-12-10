@@ -2,7 +2,7 @@
 // THEME_SCRIPT runs in <head> before the first paint so a dark phone never flashes white.
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export const THEME_KEY = 'pearl-theme';
-const BAR = { light: '#f3f5f8', dark: '#0b1017' };
+const BAR = { light: '#f3f5f8', dark: '#000000' };
 
 export const THEME_SCRIPT = `(function(){try{var c=localStorage.getItem('${THEME_KEY}')||'system';var d=c==='dark'||(c==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);
 document.documentElement.setAttribute('data-theme',d?'dark':'light');var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',d?'${BAR.dark}':'${BAR.light}');}catch(e){}})();`;
