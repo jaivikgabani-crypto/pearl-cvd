@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 export const env = {
   email: process.env.E2E_DEVICE_EMAIL ?? '',
@@ -31,6 +31,8 @@ export async function pickPerson(page: Page) {
 
 /** axe check on the current page: fail on serious/critical issues only. */
 export async function expectAccessible(page: Page) {
+  // let fade-ins finish: mid-animation text is semi-transparent and axe reports false contrast failures
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'), null, { timeout: 5_000 }).catch(() => {});
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   // name the offending elements so a fix needs no extra digging (selector + axe's reason, e.g. "contrast 2.9:1, expected 4.5:1")
@@ -38,12 +40,15 @@ export async function expectAccessible(page: Page) {
     .map((n) => `    ${n.target.join(' ')} · ${(n.any[0]?.message ?? '').split('.')[0]}`).join('\n')}`)).toEqual([]);
 }
 
+/** True once the element is visible (isVisible() does not wait, so it raced the page load and skipped specs). */
+export const shows = (l: Locator, timeout = 15_000) => l.waitFor({ state: 'visible', timeout }).then(() => true, () => false);
+
 /** Open the hourly reading form on the test machine (must be Running), bump Temp by 1 so the reading counts as changed. */
 export async function openReading(page: Page) {
   await pickPerson(page);
   await page.goto(`/machine?code=${env.machine}&do=reading`);
   const temp = page.getByRole('textbox', { name: 'Temp' });
-  const running = await temp.isVisible({ timeout: 15_000 }).catch(() => false);
+  const running = await shows(temp);
   test.skip(!running, `${env.machine} is not Running on staging; start a cycle on it to test readings`);
   const now = Number((await temp.inputValue()) || '900');
   await temp.fill(String((Number.isFinite(now) ? now : 900) + 1));
