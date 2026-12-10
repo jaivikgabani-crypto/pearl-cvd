@@ -129,10 +129,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </header>
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
-        <div className="mx-auto max-w-sm p-6 text-center">
+        <main className="mx-auto max-w-sm p-6 text-center">
           <p className="text-slate-600">Nobody can sign in or save work on this device until it is switched on. Work already saved stays.</p>
           <button onClick={() => void signOutDevice()} className="mt-4 h-12 w-full rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Sign in as another device</button>
-        </div>
+        </main>
       ) : !person ? <PersonPicker /> : (
         <>
           <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">{children}</div>
