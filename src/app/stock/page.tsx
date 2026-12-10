@@ -2,12 +2,12 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { evLabel } from '@/lib/events';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import { Button, MachineBadge, Page, RunBadge, Tabs } from '@/components/ui';
+import { BatchName, Button, Page, Tabs } from '@/components/ui';
+import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -17,41 +17,50 @@ interface Row { id: string; no: string; barcode?: string | null; status: string;
   last?: { type: string; at: string } | null; where?: Where | null; machine?: string | null; run?: string | null }
 /** where a piece is right now and with whom (owner 10-12-2026): open laser / polish job, owner issue, or the batch and machine */
 interface Where { k: 'laser' | 'polish' | 'issued' | 'batch'; job?: string | null; who?: string | null; at?: string | null }
-const WHERE_TONE: Record<Where['k'], string> = { laser: 'bg-sky-50 text-sky-900 ring-sky-200', polish: 'bg-teal-50 text-teal-900 ring-teal-200',
-  issued: 'bg-amber-50 text-amber-900 ring-amber-200', batch: 'bg-violet-50 text-violet-900 ring-violet-200' };
-const WHERE_DOT: Record<Where['k'], string> = { laser: 'bg-sky-500', polish: 'bg-teal-500', issued: 'bg-amber-500', batch: 'bg-violet-500' };
 function whereText(w: Where): string {
   const head = w.k === 'laser' ? 'At laser' : w.k === 'polish' ? 'At polish' : w.k === 'issued' ? 'Issued' : w.who ? `In ${w.who}` : 'In batch';
   const rest = w.k === 'batch' ? [w.job, !w.who && 'waiting'] : [w.who && (w.k === 'issued' ? `to ${w.who}` : w.who), w.job];
   return [head, ...rest].filter(Boolean).join(' · ');
 }
-const day = (iso?: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
 const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String(Number(Number(v).toFixed(d))));
-const STATUS_TONE: Record<string, string> = { available: 'bg-emerald-50 text-emerald-800', in_batch: 'bg-violet-50 text-violet-800', in_machine: 'bg-violet-50 text-violet-800', at_laser: 'bg-sky-50 text-sky-800',
-  at_polish: 'bg-sky-50 text-sky-800', finished: 'bg-amber-50 text-amber-800', scrapped: 'bg-red-50 text-red-800' };
 
-/** one piece: code + number, weight on the right; size, band, colour, stress, grade as chips; where it came from and the last thing that happened */
+/** One stock line, kept simple (owner 10-12-2026: "simple, easily understandable, good looking"): batch name (machine · run),
+ *  code and carat on the first line; height, pieces and size as plain text on the second; where it is only when not in stock. */
 function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
-  const chips = [r.band, r.color, r.stress, r.grade && `Grade ${r.grade}`].filter(Boolean) as string[];
-  const origin = tab === 'seed' ? [r.lot && `Lot ${r.lot}`, r.party, r.bought && `bought ${day(r.bought)}`]
-    : tab === 'block' ? [r.from_seed && `From seed ${r.from_seed}`, r.grown ? `grown ${r.grown}×` : null, r.batch]
-    : [r.batch && `Batch ${r.batch}`, r.pieces != null && `${r.pieces} pcs`, r.first_weight != null && Number(r.first_weight) !== Number(r.weight) && `was ${num(r.first_weight)} ct`];
+  const code = shortCode(tab, r.barcode, r.no);
+  const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
   return (
     <span className="block min-w-0">
-      <span className="flex items-baseline gap-2">
-        <span className="min-w-0 flex-1 truncate"><b className="mr-2 text-slate-900">{shortCode(tab, r.barcode, r.no)}</b><span className="text-sm text-slate-600">{r.no}</span></span>
-        <span className="shrink-0 text-lg font-bold tabular-nums">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
+      <span className="flex items-center gap-2">
+        {r.machine || r.run ? <><BatchName machine={r.machine} run={r.run} asTitle /><span className="min-w-0 flex-1 truncate text-sm text-slate-500">{code}</span></>
+          : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
+        <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>
-      <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-        <MachineBadge m={r.machine} /><RunBadge run={r.run} machine={r.machine} />
-        {r.where ? <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${WHERE_TONE[r.where.k]}`} aria-label={`Where: ${whereText(r.where)}`}>
-            <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${WHERE_DOT[r.where.k]}`} />{whereText(r.where)}{r.where.at && <span className="font-normal opacity-70">since {day(r.where.at)}</span>}</span>
-          : r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
-        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium tabular-nums text-slate-800" title="Length × width × height">{num(r.length)} × {num(r.width)} × {num(r.height)} mm</span>
-        {chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700">{c}</span>)}
+      <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
+        <span>H <b className="tabular-nums text-slate-900">{num(r.height)}</b> mm</span>
+        {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}
+        <span className="tabular-nums">{num(r.length)} × {num(r.width)} mm</span>
+        {away && <span className="text-xs font-medium text-sky-800">{away}</span>}
       </span>
-      {(origin.some(Boolean) || r.last) && <span className="mt-1 line-clamp-2 block text-xs text-slate-500">
-        {[...origin.filter(Boolean), r.last && `Last: ${evLabel(r.last.type)} ${day(r.last.at)}`].filter(Boolean).join(' · ')}</span>}
+    </span>);
+}
+/** one moly, read from its number (owner 10-12-2026): kind / diameter / full thickness / ring / groove depth(groove diameter) / no.
+ *  "G/64/4/G/0.5(G50)/0003" = groove moly, Ø 64 mm, 4 mm thick, groove 0.5 mm deep with a Ø 50 mm grooved part, no. 3 */
+function MolyRow({ r }: { r: Row }) {
+  const m = { id: r.id, moly_no: r.no, code: r.type ?? null } as unknown as Moly;   // sizes are read from the moly number
+  const flat = isFlat(m); const sn = serial(m);
+  const gm = r.no.split('/')[4]?.match(/([\d.]+)\s*\(\s*G\s*([\d.]+)\s*\)/i);
+  return (
+    <span className="block min-w-0">
+      <span className="flex items-center gap-2">
+        <b className="min-w-0 flex-1 truncate text-slate-900">{kindName(m)}{sn ? ` · No. ${sn}` : ''}</b>
+        {r.status !== 'available' && <span className="text-xs font-medium text-slate-500">{r.status.replace(/_/g, ' ')}</span>}
+        <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">Ø {num(diameter(m))}<span className="ml-0.5 text-xs font-medium text-slate-500">mm</span></span>
+      </span>
+      <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
+        <span>Thickness <b className="tabular-nums text-slate-900">{num(thickness(m))}</b> mm</span>
+        {!flat && gm && <span>Groove Ø <b className="tabular-nums text-slate-900">{num(Number(gm[2]))}</b> · depth <b className="tabular-nums text-slate-900">{num(Number(gm[1]))}</b> mm</span>}
+      </span>
     </span>);
 }
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];
@@ -214,7 +223,7 @@ export default function Stock() {
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
-              {tab === 'moly' ? <span className="min-w-0 flex-1 py-1"><span className="block truncate font-semibold">{r.no}</span><span className="text-xs text-slate-500">{r.type} · {r.status.replace(/_/g, ' ')}</span></span>
+              {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
                 : <Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}

@@ -1,5 +1,6 @@
 'use client';
 import { usePinGate } from '@/components/SignOff';
+import { BatchName } from '@/components/ui';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -117,15 +118,16 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     <div className="space-y-4">
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
-      <section className="grid grid-cols-2 gap-3 rounded-xl bg-indigo-50 p-3 ring-1 ring-inset ring-indigo-200" aria-label="Batch name">
-        <p className="col-span-2 text-sm font-semibold text-indigo-900">Batch name: machine + run name{identCode && identRun.trim() ? <span className="ml-1 font-black">· {identCode} {identRun.trim().toUpperCase()}</span> : null}</p>
-        <label className="block text-sm font-medium text-indigo-900">Machine
-          <select className={`${input} mt-1 text-lg font-bold`} value={identMid} disabled={!!m} aria-label="Machine for batch name"
+      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Batch name">
+        <div className="col-span-2 flex min-w-0 items-center justify-between gap-2"><span className="text-sm font-medium">Batch name<span className="text-red-600"> *</span></span>
+          {identCode && identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
+        <label className="block text-sm font-medium">Machine
+          <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Machine for batch name"
             onChange={(e) => { setIdentMid(e.target.value); setIdentRun(runFor(e.target.value)); }}>
             <option value="">Pick…</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}</select></label>
-        <label className="block text-sm font-medium text-indigo-900">Run name
-          <input className={`${input} mt-1 text-lg font-bold uppercase`} value={identRun} onChange={(e) => setIdentRun(e.target.value)} placeholder="MAY01-26" aria-label="Run name" /></label>
-        <p className="col-span-2 text-xs text-indigo-800">Month + run no. on that machine this month - year. Everyone finds the batch by this name.</p>
+        <label className="block text-sm font-medium">Run name
+          <input className={`${input} mt-1 uppercase`} value={identRun} onChange={(e) => setIdentRun(e.target.value)} placeholder="MAY01-26" aria-label="Run name" /></label>
+        <p className="col-span-2 text-xs text-slate-500">Month + run no. on that machine this month - year. Everyone finds the batch by this name.</p>
       </section>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe

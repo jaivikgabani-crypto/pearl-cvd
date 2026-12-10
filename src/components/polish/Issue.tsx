@@ -7,7 +7,7 @@ import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { TwoSignOff } from '@/components/SignOff';
 import { useTouch } from '@/lib/device';
-import { act, type Batch, batchName, type Pieces } from '@/lib/floor';
+import { act, type Batch, batchTitle, type Pieces } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
@@ -22,7 +22,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** batch pieces that can go now (not held) */
 function batchPicks(b: Batch): Pick[] {
   const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
-  return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchName(b) : null, cell_no: c.cell_no,
+  return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchTitle(b) : null, cell_no: c.cell_no,
     type: c.piece_type, piece_id: c.piece_id ?? null, no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 
@@ -106,7 +106,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
           <div className="mb-3"><p className="mb-1.5 text-sm font-medium text-slate-600">Waiting for polish: add a whole batch</p>
             <div className="flex flex-wrap gap-2">{waiting.filter((b) => !picked.some((p) => p.batch_id === b.id)).map((b) => (
               <button key={b.id} type="button" onClick={() => add(batchPicks(b))} className="min-h-11 rounded-full border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800">
-                + {batchName(b)} · {b.cells.length} pcs</button>))}</div></div>)}
+                + {batchTitle(b)} · {b.cells.length} pcs</button>))}</div></div>)}
         <div className="flex gap-2">
           <input className={input} placeholder="Scan, or type seed / block no., carat or size" aria-label="Search pieces" value={q}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
@@ -125,7 +125,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
               <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `stock ${p.type}`} · {f2(p.before)} mm</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${p.code ?? p.no}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
-                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>
+                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                 {s.v === 'growth' ? 'Growth' : s.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span>
             <button className="h-10 w-9 shrink-0 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${p.code ?? p.no}`}>✕</button>
           </li>))}</ul>}

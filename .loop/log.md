@@ -4,3 +4,9 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-09 17:27 | setup | loop system installed on setup/auto-loop | pending PR
 - 2026-12-09 17:40 | nightly-fix (dry-run) | real Sentry: not configured (exit 2, clean stop); synthetic issue PEARL-CVD-1 → frames → codemap → ReadingForm.tsx:39 → spec hourly-reading; no edits, state unchanged | none
 - 2026-12-10 staging-seed: PE01 Running on staging; reading specs now run (7 pass/1 skip); contrast + e2e race fixes on PR #10; seed script PR #13
+- 2026-12-10 deps: Next 16, TS 6, @types/node 22, eslint 10, vitest 5, minor/patch, actions merged (#15-#18, #24, #25); perf #23 waits on prod migration 0100
+- 2026-12-10 security: npm audit 4 moderate (@lhci/cli) -> 0; advisors: 19 anon-callable definer functions all guarded (NOT_ALLOWED / site filter); no Vercel previews for loop/dependabot branches
+- 2026-12-10 a11y: white-on-colour contrast fixed in 9 files (final grid, scanner, start-cycle grid, amber buttons)
+- 2026-12-10 a11y: Lighthouse a11y 0.98 -> 1.0 (sync button name includes its text; picker + device-off screens get a main landmark); Sentry since 12-09: 2 tap-diagnostic warnings only, no code bugs
+- 2026-12-10 prod logs: floor_snapshot p50 4.9 s (dashboard 5.9 s), 16 statement timeouts/day; cause batch_now_heights piece_events lookup without a piece_id-first index; 0101 index: 4,544 -> 177 ms on a prod copy, same output
+- 2026-12-10 perf: 0102 floor_batch_json/batch_route/batch_now_heights sql->plpgsql (plans kept; 119 batches 710 -> 251 ms, same output for all 437); owner_insights/utility_snapshot/whoami fast in DB (30-80 ms): their 0.7-1 s is cold connections (PostgREST db_pool_max_idletime 30 s)

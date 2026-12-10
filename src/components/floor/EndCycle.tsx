@@ -4,7 +4,7 @@ import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, batchName, type Floor, type Machine } from '@/lib/floor';
+import { act, batchTitle, type Floor, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -54,7 +54,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   };
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">End cycle {m.cycle.cycle_no} · {batchName(m.batch, 'new batch')}</h2>
+      <h2 className="text-lg font-bold">End cycle {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">End reason
           <select className={input} value={reasonId} onChange={(e) => setReasonId(e.target.value)} aria-label="End reason">
@@ -115,7 +115,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       <section className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-900 p-4 text-white" aria-label="Live results">
         {[['Run hours', metrics.runHours], ['Net height', `${metrics.netHeight} mm`], ['Growth', `${metrics.avgGrowthRate} µm/h`],
           ['MKB', `${metrics.mkbPct} %`], ['Max/Min', `${metrics.maxGrowthRate}/${metrics.minGrowthRate}`], ['Net weight', ch.weight ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
-          <div key={String(k)}><div className="text-[11px] uppercase text-slate-400">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
+          <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">End cycle · sign with PIN</button>

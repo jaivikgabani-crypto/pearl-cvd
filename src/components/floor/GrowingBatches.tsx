@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useState } from 'react';
-import { BatchName, Pill, RunBadge } from '@/components/ui';
-import { batchMatches, batchName, type Cell, fmtHours, hoursSince, type Machine } from '@/lib/floor';
+import { BatchName, Pill } from '@/components/ui';
+import { type Cell, fmtHours, hoursSince, type Machine } from '@/lib/floor';
+import { batchTag } from '@/lib/batchName';
 import { usePlotUrls } from '@/lib/plots';
 
 /** Average height (mm) of the pieces now in the machine: this cycle's start heights, else the heights at loading. */
@@ -36,7 +37,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
   const [q, setQ] = useState('');
   const t = q.trim().toLowerCase();
   const all = machines.filter((m) => m.batch);
-  const sorted = all.filter((m) => !t || batchMatches(m.batch, t) || [m.code, m.cycle?.run_no].some((x) => (x ?? '').toLowerCase().includes(t)))
+  const sorted = all.filter((m) => !t || [m.code, m.batch!.batch_no, m.cycle?.run_no].some((x) => (x ?? '').toLowerCase().includes(t)))
     .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const plots = usePlotUrls(all.map((m) => m.cycle?.id));
   const running = sorted.filter((m) => m.state === 'operational' && m.cycle); const waiting = sorted.filter((m) => !(m.state === 'operational' && m.cycle));
@@ -45,7 +46,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
     const h = avgHeight(m); const src = m.cycle ? plots[m.cycle.id] : undefined;
     return (
       <li key={m.id}>
-        <Link href={`/batch?id=${m.batch!.id}`} aria-label={`Batch ${batchName(m.batch, m.code)}`}
+        <Link href={`/batch?id=${m.batch!.id}`} aria-label={`Batch ${m.batch!.batch_no ?? m.code}`}
           className="block overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 active:scale-[0.99]">
           <div className="relative flex aspect-[4/3] items-center justify-center bg-slate-100">
             <CardPhoto src={src} m={m} />
@@ -53,7 +54,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
             <span className="absolute right-2 top-2"><Pill tone={run ? 'green' : m.state === 'loaded' ? 'violet' : 'neutral'}>{run ? `Cycle ${m.cycle!.cycle_no}` : m.state === 'loaded' ? 'Loaded' : 'Between cycles'}</Pill></span>
           </div>
           <div className="space-y-0.5 p-3">
-            <p className="flex min-w-0 items-center gap-1.5">{m.batch!.ident_run ? <BatchName b={m.batch} noSub /> : <><span className="truncate font-semibold">{m.batch!.batch_no ?? 'New batch'}</span><RunBadge run={m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} machine={m.code} /></>}</p>
+            <p className="flex min-w-0 items-baseline gap-2"><BatchName machine={m.code} run={batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} asTitle /><span className="truncate text-xs text-slate-500">{m.batch!.batch_no ?? 'New batch'}</span></p>
             <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || m.batch!.cells.length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
             <p className={`truncate text-xs ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
               {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${read == null ? 'no reading' : `read ${fmtHours(read)} ago`}` : `${m.batch!.cycles_done} cycle${m.batch!.cycles_done === 1 ? '' : 's'} done`}</p>
@@ -69,9 +70,9 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
         <input className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search growing batches" />
       </label></div>
       {!sorted.length && <p className="text-slate-500">{t ? `Nothing found for “${q}”.` : 'No batch on any machine.'}</p>}
-      {running.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Growing now ({running.length})</h2>
+      {running.length > 0 && <section><h2 className="mb-2 px-1 text-[15px] font-semibold text-slate-700">Growing now ({running.length})</h2>
         <ul className={grid}>{running.map(card)}</ul></section>}
-      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-500">Between cycles ({waiting.length})</h2>
+      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-[15px] font-semibold text-slate-700">Between cycles ({waiting.length})</h2>
         <ul className={grid}>{waiting.map(card)}</ul></section>}
     </div>
   );

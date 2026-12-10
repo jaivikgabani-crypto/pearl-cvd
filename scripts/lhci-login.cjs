@@ -9,7 +9,7 @@ module.exports = async (browser, context) => {
   const page = await browser.newPage();
   const state = () => page.evaluate(() => (location.pathname === '/setup' && document.querySelector('input[autocomplete="username"]') ? 'setup'
     : document.body.innerText.includes('Who are you?') ? 'picker'
-    : document.querySelector('[aria-label="Sync status"]') ? 'in' : 'loading'));
+    : document.querySelector('[aria-label^="Sync status"]') ? 'in' : 'loading'));
   const until = async (ok, ms = 30000) => { const end = Date.now() + ms; let s; while (!ok(s = await state())) { if (Date.now() > end) throw new Error(`lhci-login stuck at ${s}`); await new Promise((r) => setTimeout(r, 300)); } return s; };
   await page.goto(`${origin}/`, { waitUntil: 'networkidle0' });
   let s = await until((x) => x !== 'loading');

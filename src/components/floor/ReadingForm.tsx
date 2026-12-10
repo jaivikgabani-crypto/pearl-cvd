@@ -3,7 +3,9 @@ import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
-import { act, batchName, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
+import { BatchName } from '@/components/ui';
+import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
+import { batchTag } from '@/lib/batchName';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -61,7 +63,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="min-w-0 flex-1 text-sm">
           {/* owner 10-12-2026: the run name stands out, with the pieces, moly and batch that are running */}
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold text-slate-900">{m.cycle ? <>
-            {m.cycle.run_no && <span aria-label={`Run ${m.cycle.run_no}`} className="rounded-lg bg-indigo-50 px-2 py-0.5 text-base font-bold text-indigo-800 ring-1 ring-inset ring-indigo-200">{m.cycle.run_no}</span>}
+            <span className="flex min-w-0 text-base"><BatchName machine={m.code} run={batchTag(m.batch, m.code)?.run ?? m.cycle.run_no} asTitle /></span>
             <span><span className="tabular-nums">{hhmm(((when && sheetTime(when)) || new Date()).getTime() / 3_600_000 - new Date(m.cycle.start_at).getTime() / 3_600_000)}</span> hrs</span></> : type === 'pre_process' ? 'Before start' : 'Not running'}</p>
           <p className="truncate text-slate-500">Last reading {m.last_reading ? `${fmtHours(hoursSince(m.last_reading.taken_at))} ago` : '—'}</p>
         </div>
@@ -92,7 +94,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-600 font-semibold text-white">Save anyway</button>
+            <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">Save anyway</button>
             <button onClick={() => { setConfirmSame(null); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
@@ -117,7 +119,7 @@ function RunDetails({ m }: { m: Machine }) {
   const b = m.batch!; const c = m.cycle!;
   const n = (v: number | null | undefined, d = 2) => (v == null ? null : String(Number(Number(v).toFixed(d))));
   const items: [string, string | null][] = [
-    ['Batch', batchName(b)], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
+    ['Batch', b.batch_no], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
     ['Pieces', b.total_pieces ? `${b.total_pieces} pcs` : null], ['Weight in', Number(c.weight_entering || b.total_weight) > 0 ? `${n(c.weight_entering || b.total_weight)} ct` : null],
     ['Seed size', b.seed_size ? `${n(b.seed_size)} mm${b.holder_size ? ` · holder ${n(b.holder_size)} mm` : ''}` : null],
     // each moly by kind and size, top (the bigger one) first, not its number; batches made before 09-12-2026 saved them top first, later ones bottom first (owner 10-12-2026): "Top: Flat Ø 80 × 4 · Bottom: Groove Ø 64 × 4 · G45"

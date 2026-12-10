@@ -21,9 +21,11 @@ try {
   const ident = q(`select batch_ident('${bid}')`);
   E.check('BATCHNAME', 'a batch made on PE01 is named PE01 + run this month', new RegExp(`^PE01 ${MON}\\d{2}-${YY}$`).test(ident), ident);
   const run = ident.split(' ')[1];
+  // the redesign shows the run as "Dec 01 ’26" in the batch badge (aria-label "Batch PE01 / Dec 01 ’26")
+  const label = `Batch PE01 / ${run.slice(0, 1)}${run.slice(1, 3).toLowerCase()} ${run.slice(3, 5)} ’${YY}`;
   await E.openMachine(P, 'PE01');
-  const shown = await page.getByText(run).first().isVisible({ timeout: 15000 }).catch(() => false);
-  E.check('BATCHNAME', 'the machine page shows the batch name', shown, run);
+  const shown = await page.getByLabel(label).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+  E.check('BATCHNAME', 'the machine page shows the batch name', shown, label);
   await page.screenshot({ path: 'screenshots/BATCHNAME_machine.png' });
   await page.getByRole('button', { name: /^Start cycle/ }).first().click({ timeout: 20000 });
   const pre = await page.getByRole('textbox', { name: 'Run name' }).inputValue({ timeout: 15000 }).catch(() => '');
@@ -34,11 +36,11 @@ try {
   await E.go(P, '/batches');
   await page.getByRole('searchbox', { name: 'Search batches' }).fill(`pe01 ${run.slice(0, 5)}`);
   const growing = page.getByRole('button', { name: /^Growing/ }).first(); if (await growing.isVisible().catch(() => false)) await growing.click();
-  const found = await page.getByText(`PE01 ${run}`).first().isVisible({ timeout: 10000 }).catch(() => false);
-  E.check('BATCHNAME', 'Batches search "pe01 <run>" finds it by its name', found, `PE01 ${run}`);
+  const found = await page.getByLabel(label).first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  E.check('BATCHNAME', 'Batches search "pe01 <run>" finds it by its name', found, label);
   await page.screenshot({ path: 'screenshots/BATCHNAME_batches.png' });
   await E.go(P, `/result?q=${encodeURIComponent(`PE01/${run}`)}`);
-  const res = await page.getByText(`PE01 ${run}`, { exact: true }).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const res = await page.getByText(`PE01 ${run}`, { exact: true }).or(page.getByLabel(label)).first().waitFor({ timeout: 15000 }).then(() => true, () => false);
   if (!res) await page.screenshot({ path: 'screenshots/BATCHNAME_result_fail.png' });
   E.check('BATCHNAME', 'result sheet opens by the name PE01/<run>', res, '');
   // Make a batch (Batches): pick the machine → the run name is filled in

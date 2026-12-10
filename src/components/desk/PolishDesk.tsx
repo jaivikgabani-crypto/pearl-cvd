@@ -1,7 +1,7 @@
 'use client';
 // Polish desk (owner 08-12-2026): the polish person's home — what waits for polish (issue) and what is at polish (receive).
 import { Button, Empty, List, Row, Section, Stat } from '@/components/ui';
-import { batchName, fmtHours, hoursSince, useFloor } from '@/lib/floor';
+import { batchTitle, fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
@@ -31,7 +31,7 @@ export default function PolishDesk({ now }: { now: number }) {
       {!op && <Section title={`Waiting for polish (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting for polish.</Empty> : (
           <List>{waiting.map((b) => (
-            <Row key={b.id} href={can('polish.work') ? `/polish?batch=${b.id}` : undefined} tone="amber" title={`${batchName(b, 'Batch')} · ${b.cells.length} pcs`}
+            <Row key={b.id} href={can('polish.work') ? `/polish?batch=${b.id}` : undefined} tone="amber" title={`${batchTitle(b, 'Batch')} · ${b.cells.length} pcs`}
               sub={`After cycle ${b.cycles_done}${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>)}
       </Section>}

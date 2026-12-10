@@ -24,6 +24,20 @@ const I = {
   admin: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
   scan: 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10',
 };
+const MAP = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" preserveAspectRatio="none">'
+  + '<defs><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#000"/></linearGradient>'
+  + '<linearGradient id="g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0f0"/><stop offset="1" stop-color="#000"/></linearGradient>'
+  + '<filter id="b"><feGaussianBlur stdDeviation="7"/></filter></defs>'
+  + '<rect width="200" height="100" fill="url(#r)"/><rect width="200" height="100" fill="url(#g)" style="mix-blend-mode:screen"/>'
+  + '<rect x="14" y="14" width="172" height="72" rx="36" fill="rgb(128,128,0)" filter="url(#b)"/></svg>');
+/** the lens filter used by .lg-refract (globals.css); only Chromium runs it inside backdrop-filter */
+const RefractFilter = () => (
+  <svg aria-hidden width="0" height="0" className="pointer-events-none absolute" style={{ position: 'absolute' }}>
+    <filter id="lg-refract" x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+      <feImage href={MAP} x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map" />
+      <feDisplacementMap in="SourceGraphic" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" />
+    </filter>
+  </svg>);
 const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
 
@@ -77,6 +91,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [path]);   // a new screen always starts with the bar
   // pages with their own sticky bar (Batches stages) sit right under the top bar, or at the very top while it is hidden
   useEffect(() => { document.documentElement.toggleAttribute('data-bar-hidden', barHidden); }, [barHidden]);
+  // real refraction on Android (Chromium runs SVG filters in backdrop-filter; iPhone Safari and Firefox do not)
+  useEffect(() => {
+    const ua = navigator.userAgent; const chromium = /Chrome\/\d+/.test(ua) && !/Edg\/|OPR\/|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
+    const reduced = matchMedia('(prefers-reduced-transparency: reduce)').matches;
+    document.documentElement.toggleAttribute('data-refract', chromium && !reduced);
+  }, []);
   // phones: load the barcode reader in the background so the first scan is instant
   useEffect(() => {
     if (!/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
@@ -119,38 +139,39 @@ export default function AppShell({ children }: { children: ReactNode }) {
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" aria-label="Pearl CVD · home" className="mr-auto flex min-w-0 items-center gap-2 leading-tight">
           <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-10 w-auto shrink-0" />
-          <span className="hidden min-w-0 sm:block"><span className="block truncate font-bold">Pearl CVD</span>
+          <span className="hidden min-w-0 sm:block"><span className="block truncate font-semibold">Pearl CVD</span>
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-sky press flex h-12 items-center gap-1.5 rounded-full pl-3.5 pr-4 font-semibold text-white"><Icon d={I.scan} className="h-6 w-6" /><span className="text-sm">Scan</span></Link>}
-        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-liquid press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white">
+        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-sky-800"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
+        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
-        <div className="mx-auto max-w-sm p-6 text-center">
+        <main className="mx-auto max-w-sm p-6 text-center">
           <p className="text-slate-600">Nobody can sign in or save work on this device until it is switched on. Work already saved stays.</p>
           <button onClick={() => void signOutDevice()} className="mt-4 h-12 w-full rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Sign in as another device</button>
-        </div>
+        </main>
       ) : !person ? <PersonPicker /> : (
         <>
           <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">{children}</div>
           <SavedAck />
+          <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
           <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">
             {/* soft fade behind the floating bar: the list scrolling under it does not show through the gaps (owner 09-12-2026, Stock list) */}
             <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1.25rem)] bg-gradient-to-t from-[#f3f5f8] from-60% to-transparent" />
-            <div ref={pill} className="lg pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
+            <div ref={pill} className="lg lg-refract pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
               {/* the bubble slides to the open place (liquid motion) */}
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
                 <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
-                  className={`relative z-10 flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
+                  className={`relative z-10 flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] transition-transform duration-300 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="whitespace-nowrap">{n.label}</span></Link>))}
             </div>
             {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
-              className={`lg pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
+              className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
               <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}

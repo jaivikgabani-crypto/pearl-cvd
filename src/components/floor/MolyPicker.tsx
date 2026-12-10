@@ -48,7 +48,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
     <div className="rounded-xl ring-1 ring-slate-200" role="group" aria-label={label}>
       <div className="flex items-center gap-3 p-3">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label} <span className="font-normal normal-case tracking-normal">· {hint}</span></p>
+          <p className="text-xs font-medium text-slate-600">{label} <span className="font-normal normal-case tracking-normal">· {hint}</span></p>
           {value ? <><p className="font-semibold leading-snug">{molyName(value)}</p><p className="break-all font-mono text-[11px] text-slate-400">{value.moly_no}</p></>
             : <p className="text-sm text-slate-500">Not chosen</p>}
         </div>
@@ -71,7 +71,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
           : !base.length ? <p className="text-sm text-slate-500">No free {flatOnly ? 'flat ' : ''}moly.</p>
           : ask !== 'n' ? (
             <div role="group" aria-label={NAME[ask]}>
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{NAME[ask]}</p>
+              <p className="mb-1.5 text-xs font-medium text-slate-600">{NAME[ask]}</p>
               <div className="grid grid-cols-3 gap-2">
                 {opts.map(([v, n]) => <button key={v} type="button" onClick={() => setChosen((c) => ({ ...c, [ask]: v }))}
                   className="press flex min-h-14 flex-col items-center justify-center rounded-xl bg-white px-2 text-center ring-1 ring-inset ring-slate-300">
@@ -80,7 +80,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
             </div>)
           : (
             <div role="group" aria-label="Number">
-              <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">Number · tap to use</p>
+              <p className="mb-1.5 text-xs font-medium text-slate-600">Number · tap to use</p>
               <div className="flex flex-wrap gap-2">
                 {list.map((m) => (
                   <button key={m.id} type="button" onClick={() => pick(m)} aria-label={molyName(m)} title={m.moly_no}

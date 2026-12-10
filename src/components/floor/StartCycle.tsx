@@ -4,7 +4,8 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchName, batchWhere, depositionArea, firstRunNo, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { batchTag } from '@/lib/batchName';
 import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
@@ -41,15 +42,16 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
             const where = batchWhere(b);
             return (
               <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
-                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchName(b)}` : ''}`} />
-                <span className="min-w-0 flex-1"><span className="flex min-w-0 items-center font-semibold">{b.batch_no || b.ident_run ? <BatchName b={b} /> : 'New batch (number on sync)'}</span>
+                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '', m.code)}` : ''}`} />
+                <span className="min-w-0 flex-1"><span className="flex min-w-0 items-baseline gap-2">{batchTag(b, m.code) ? <><BatchName machine={m.code} run={batchTag(b, m.code)!.run} asTitle /><span className="shrink-0 text-xs text-slate-500">{b.batch_no}</span></>
+                  : <span className="font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>}</span>
                   <span className="block text-xs text-slate-500">Cycle {b.cycles_done + 1} · {b.total_pieces} pcs{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
                     {b.cycles_done ? ` · ${where.text}` : ''}</span></span>
               </label>);
           })}</div>
         </section>)}
       {batch && batchWhere(batch).blocked
-        ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchName(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
+        ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchTitle(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
             <Link href={`/batch?id=${batch.id}`} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white font-semibold text-amber-900 ring-1 ring-amber-300">Open batch</Link></div>
         : batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
     </div>);
@@ -96,7 +98,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
     setErr(null);
     if (startDate.getTime() > Date.now() + 5 * 60_000) return setErr('Start time is in the future.');
     const lastEnd = batch.last_cycle?.end_at ? Date.parse(batch.last_cycle.end_at) : NaN;   // same rule as the server (0075)
-    if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batchName(batch, 'this batch')} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
+    if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batchTitle(batch, 'this batch')} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
     if (!photos.length && !batchPhoto) return setErr('Take the plotting/layout photo first.');
     setSigning(true);
   };
@@ -106,9 +108,9 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* run name at the top, highlighted and filled in (owner 10-12-2026: "the batch always has the run name ... with the machine number");
             it was hidden under More details */}
-        <label className="block rounded-xl bg-indigo-50 p-3 text-sm font-semibold text-indigo-900 ring-1 ring-inset ring-indigo-200">Run name
-          <input className={`${input} bg-white text-lg font-bold`} value={runNo} onChange={(e) => setRunNo(e.target.value)} aria-label="Run name" />
-          <span className="mt-1 block text-xs font-normal text-indigo-800">Machine / month + run no. this month - year. Change it if the count is wrong.</span></label>
+        <label className="block rounded-xl bg-indigo-500/10 p-3 text-sm font-medium text-slate-800"><span className="flex min-w-0 items-center justify-between gap-2">Run name{runNo.trim() ? <BatchName machine={m.code} run={runNo.trim()} /> : null}</span>
+       <input className={`${input} font-medium`} value={runNo} onChange={(e) => setRunNo(e.target.value)} aria-label="Run name" />
+       <span className="mt-1 block text-xs font-normal text-slate-600">Machine / month + run no. this month - year. Change it if the count is wrong.</span></label>
         <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
@@ -143,10 +145,10 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
                 if (!g.cells.some((x) => x.row === row && x.col === col)) return <div key={k} />;
                 const c = m.batch!.cells.find((x) => x.row === row && x.col === col && !hold[x.cell_no]) ?? m.batch!.cells.find((x) => x.row === row && x.col === col);
                 const a = adds.find((x) => x.row === row && x.col === col);
-                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-500 text-[10px] font-bold text-white">+</button>;
-                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-500 text-[10px] font-bold text-white">{c.cell_no}</button>;
+                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-700 text-[10px] font-bold text-white">+</button>;
+                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-700 text-[10px] font-bold text-white">{c.cell_no}</button>;
                 if (c && hold[c.cell_no]) return <button key={k} onClick={() => { setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); }} aria-label={`Held cell ${c.cell_no}`}
-                  className="aspect-square rounded bg-red-500 text-[10px] font-bold text-white">H{c.cell_no}</button>;
+                  className="aspect-square rounded bg-red-600 text-[10px] font-bold text-white">H{c.cell_no}</button>;
                 return <button key={k} onClick={() => setPicking({ row, col })} aria-label={`Free r${row} c${col}`} className="aspect-square rounded border border-dashed border-slate-300 bg-white" />;
               })}
             </div>

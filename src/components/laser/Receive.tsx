@@ -219,7 +219,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
             <li key={c.cell_no} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"><span>Piece {c.cell_no}</span>
               <span className="flex overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for piece ${c.cell_no}`}>{SIDES.map((x) => (
                 <button key={x.v} type="button" aria-pressed={eff(c.cell_no) === x.v} onClick={() => setPside((m) => { const n2 = { ...m }; if (x.v === side) delete n2[c.cell_no]; else n2[c.cell_no] = x.v; return n2; })}
-                  className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-500 text-white') : 'bg-white text-slate-600'}`}>
+                  className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                   {x.v === 'growth' ? 'Growth' : x.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span></li>))}</ul>}
           <select className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to (polish)">
             <option value="">Given to (polish)…</option>
@@ -335,7 +335,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
           <span className="text-slate-500">{inW} ct</span></div>
         {strip}
         <section className={`rounded-2xl p-4 shadow-sm ${r.scrap ? 'bg-red-50' : 'bg-white'}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {rows.length}</p>
+          <p className="text-xs font-medium text-slate-600">Piece {step + 1} of {rows.length}</p>
           <div className="flex items-start justify-between gap-2">
             <div><h2 className="text-xl font-bold">{title(r)}</h2><p className="mb-3 text-sm text-slate-500">{what(r)}</p></div>
             {r.kind === 'cell'
@@ -456,7 +456,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
           <span className="text-slate-500">{inp.piece_no} · {inW} ct</span></div>
         {strip}
         <section className={`rounded-2xl bg-white p-4 shadow-sm ${mode === 'seed_removal' && step === 1 ? 'border-2 border-emerald-200' : ''}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {pieces.length}</p>
+          <p className="text-xs font-medium text-slate-600">Piece {step + 1} of {pieces.length}</p>
           <h2 className="text-xl font-bold">{name(step)}</h2>
           <p className={`mb-3 text-sm ${mode === 'seed_removal' && step === 1 ? 'text-emerald-700' : 'text-slate-500'}`}>{sub(step)}</p>
           {mode === 'slice' && step > 0 && (

@@ -1,7 +1,8 @@
 // Flow board (owner 05-12-2026): every batch sits in one stage of the company's loop, with how long it has waited there
 // and the one next step. Layout → Ready → Growing → Ended → Laser → Polish → Next cycle (back to Ready), and Final after the last cycle.
 // Every step stays optional (many exceptions): the next step is a suggestion; the batch page keeps all choices.
-import { type Batch, batchName, type Floor, type Machine } from './floor';
+import type { Batch, Floor, Machine } from './floor';
+import { batchTag } from './batchName';
 
 export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'lasered' | 'polish' | 'polished' | 'final';
 export const STAGES: { k: Stage; label: string; hint: string; lateH: number }[] = [
@@ -44,7 +45,7 @@ export function flowCards(floor: Floor): Card[] {
   const out: Card[] = [];
   for (const m of floor.machines) {
     if (!m.batch) continue;
-    const b = m.batch; const no = batchName(b);
+    const b = m.batch; const no = b.batch_no ?? 'New batch';
     if (m.state === 'operational' && m.cycle) {
       out.push({ id: `m-${m.id}`, stage: 'growing', batch: b, machine: m, title: no, running: true, done: [],
         sub: `${m.code} · cycle ${m.cycle.cycle_no} · ${pcs(b.total_pieces)}${b.recipe ? ` · ${b.recipe}` : ''}`, since: m.cycle.start_at,
@@ -59,7 +60,7 @@ export function flowCards(floor: Floor): Card[] {
   const onMachine = new Set(out.map((c) => c.batch.id));
   for (const b of floor.batches ?? []) {
     if (onMachine.has(b.id)) continue;
-    const s = stageOf(b); const no = batchName(b, 'New batch (no. on sync)'); const lc = b.last_cycle;
+    const s = stageOf(b); const no = b.batch_no ?? 'New batch (no. on sync)'; const lc = b.last_cycle;
     const choc = lc?.output !== 'pieces' ? lc?.chocolate : null;
     const base = { id: `b-${b.id}`, stage: s, batch: b, machine: null, title: no, done: doneSteps(b) };
     if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)} · ${Number(b.total_weight ?? 0).toFixed(2)} ct${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
@@ -94,6 +95,9 @@ export function flowCards(floor: Floor): Card[] {
 }
 
 /** the run name that identifies a batch (owner 09-12-2026): the running cycle's, else the last cycle's */
-export const runOf = (c: Card) => (c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null;
+/** machine a batch card shows: where it is / last ran, else the machine it was made for (owner 10-12-2026: batch = machine + run) */
+export const machineOf = (c: Card) => c.machine?.code ?? c.batch.last_cycle?.machine ?? c.batch.ident_machine ?? null;
+/** run shown with it: the batch's own name (first machine + run) when saved, else the cycle's run */
+export const runOf = (c: Card) => batchTag(c.batch, machineOf(c))?.run ?? ((c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null);
 
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);

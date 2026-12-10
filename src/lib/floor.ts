@@ -1,4 +1,5 @@
 'use client';
+import { batchName, batchTag, nameMatch } from './batchName';
 import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
@@ -201,9 +202,15 @@ export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;   // entries the server accepted after this may be missing from the snapshot
   const wantPieces = force || Date.now() - piecesAt > PIECES_MS;
-  const [{ data: snap, error: e1 }, pr] = await Promise.all([supabase().rpc('floor_snapshot'), wantPieces ? supabase().rpc('floor_pieces') : Promise.resolve(null)]);
-  if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); }
-  if (pr && !pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
+  // the machines/batches snapshot shows as soon as it arrives; it does not wait for the big stock list (owner 10-12-2026: phones slow)
+  const snapDone = supabase().rpc('floor_snapshot').then(async ({ data: snap, error: e1 }) => {
+    if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); await notifyFloor(); }
+    return e1;
+  });
+  const piecesDone = wantPieces ? supabase().rpc('floor_pieces').then(async (pr) => {
+    if (!pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
+  }) : Promise.resolve();
+  const [e1] = await Promise.all([snapDone, piecesDone]);
   await notifyFloor();   // lists re-read before the refresh counts as done
   return !e1;
 });
@@ -272,15 +279,14 @@ export const hoursSince = (iso: string | null | undefined, now = Date.now()) => 
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
-/** The batch's name (owner 10-12-2026): its first machine + run, e.g. "PE01 MAY01-26"; the batch no. when it has none. */
-export const batchName = (b: Named | null | undefined, fallback = 'New batch') =>
-  b?.ident_run ? `${b.ident_machine ? `${b.ident_machine} ` : ''}${b.ident_run}` : b?.batch_no ?? fallback;
-const norm = (x: string) => x.toLowerCase().replace(/[\s/·_-]+/g, ' ').trim();
-/** Search a batch by its name ("pe01 may01", "PE01/MAY01-26"), batch no. or an earlier no. */
-export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (string | null | undefined)[]) => {
-  const t = norm(q); if (!t) return true;
-  return norm([batchName(b, ''), b?.batch_no, ...(b?.former_nos ?? []).map((f) => f.no), ...extra].filter(Boolean).join(' | ')).includes(t);
+/** A batch's name as text (owner 10-12-2026): its first machine + run ("PE01 / May 01 ’26"), the machine it is on now in front when
+ *  another; the batch no. when it has no name. */
+export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
+  const t = batchTag(b, here); return t ? batchName(t.machine, t.run) : b?.batch_no ?? fallback;
 };
+/** Search a batch by its name ("pe01 may01", "P01 may 0126"), batch no. or an earlier no. */
+export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (string | null | undefined)[]) =>
+  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, ...(b?.former_nos ?? []).map((f) => f.no), ...extra);
 /** Run name for a batch's first cycle on machine `code`: the batch's own run, with its first machine in front when it starts elsewhere ("PE14/NOV01-26" on PE17). */
 export const firstRunNo = (b: Named | null | undefined, code: string) =>
   b?.ident_run ? `${b.ident_machine ?? code}/${b.ident_run}` : null;

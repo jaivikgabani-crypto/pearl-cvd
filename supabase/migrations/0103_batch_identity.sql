@@ -1,4 +1,4 @@
--- 0100 (owner 10-12-2026, "the batch chocolate is identified by the machine number and the run name only"): every batch carries
+-- 0103 (owner 10-12-2026, "the batch chocolate is identified by the machine number and the run name only"): every batch carries
 -- its name for life = the machine it first ran on + that run's name, e.g. PE01 MAY01-26. The current machine is shown in front
 -- by the app when it runs elsewhere (PE07 · PE01 MAY01-26), as on the floor today ("PE14/Nov01-26" running on PE17).
 alter table batches add column if not exists ident_machine_id uuid references machines(id), add column if not exists ident_run text;
@@ -77,14 +77,16 @@ begin
   return r;
 end $function$;
 
--- the batch's name on every batch shown in the app
+-- the batch's name on every batch shown in the app (floor_batch_json as in 0102, plpgsql; only the two name fields added)
 CREATE OR REPLACE FUNCTION public.floor_batch_json(p_batch uuid)
  RETURNS jsonb
- LANGUAGE sql
+ LANGUAGE plpgsql
  STABLE SECURITY DEFINER
  SET search_path TO 'public'
 AS $function$
-  select jsonb_build_object('id', b.id, 'batch_no', b.batch_no, 'ident_machine', (select code from machines where id = b.ident_machine_id), 'ident_run', b.ident_run, 'former_nos', coalesce(b.former_nos, '[]'::jsonb), 'seed_size', b.seed_size, 'holder_size', b.holder_size,
+begin
+  return (
+select jsonb_build_object('id', b.id, 'batch_no', b.batch_no, 'ident_machine', (select code from machines where id = b.ident_machine_id), 'ident_run', b.ident_run, 'former_nos', coalesce(b.former_nos, '[]'::jsonb), 'seed_size', b.seed_size, 'holder_size', b.holder_size,
      'recipe', (select name from recipes where id = b.recipe_id),
      'recipe_id', b.recipe_id,
      'recipe_changes', (select jsonb_agg(jsonb_build_object('at', rc.at, 'from', (select name from recipes where id = rc.from_recipe_id), 'to', (select name from recipes where id = rc.to_recipe_id),
@@ -113,6 +115,8 @@ AS $function$
                                           join batch_cells bc on bc.id = ch.cell_id where ch.cycle_id = lc.id))
                     from cycles lc where lc.batch_id = b.id and lc.status = 'completed' order by lc.cycle_no desc limit 1))
   from batches b where b.id = p_batch
+  );
+end
 $function$;
 
 -- the suggested run no. also counts batches already named for that machine this month (not started yet)
@@ -205,11 +209,11 @@ begin
 end $function$;
 
 -- name shown with a cycle's chocolate (Laser): the batch's name, its first machine in front when this cycle ran elsewhere
--- ("PE01 MAY01-26" next to machine PE07); a batch without a name keeps the cycle's run name / Kodllin job no.
+-- ("PE01/MAY01-26" next to machine PE07, shown PE07 · PE01 May 01); a batch without a name keeps the cycle's run name / Kodllin job no.
 create or replace function public.cycle_batch_name(p_cycle uuid) returns text language sql stable set search_path to 'public' as $$
   select case when b.ident_run is null then coalesce(c.run_no, c.kodllin_job_no)
               when b.ident_machine_id = c.machine_id then b.ident_run
-              else (select code from machines where id = b.ident_machine_id) || ' ' || b.ident_run end
+              else (select code from machines where id = b.ident_machine_id) || '/' || b.ident_run end
     from cycles c left join batches b on b.id = c.batch_id where c.id = p_cycle
 $$;
 

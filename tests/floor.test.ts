@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutboxItem } from '../src/lib/db';
-import { availablePieces, batchMatches, batchName, depositionArea, firstRunNo, type Floor, gridCells, type Machine, project, stackingText, suggestRunNo } from '../src/lib/floor';
+import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, type Floor, gridCells, type Machine, project, stackingText, suggestRunNo } from '../src/lib/floor';
 
 const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: '1st Floor', area_sort: 0, state: 'prep_needed',
   since: '2026-12-01T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null,
@@ -169,12 +169,13 @@ describe('auto layout by height', () => {
 describe('batch name (machine + run, owner 10-12-2026)', () => {
   const b = { batch_no: 'P1078', ident_machine: 'PE01', ident_run: 'MAY01-26', former_nos: [{ no: 'P1001', from_cycle: 1, to_cycle: 1 }] };
   it('names a batch by its first machine and run, else its number', () => {
-    expect(batchName(b)).toBe('PE01 MAY01-26');
-    expect(batchName({ batch_no: 'P9' })).toBe('P9');
-    expect(batchName(null)).toBe('New batch');
+    expect(batchTitle(b)).toBe('PE01 / May 01 ’26');
+    expect(batchTitle(b, '', 'PE07')).toBe('PE07 / PE01 May 01 ’26');
+    expect(batchTitle({ batch_no: 'P9' })).toBe('P9');
+    expect(batchTitle(null)).toBe('New batch');
   });
   it('finds it by name typed any way, batch no. or an earlier no.', () => {
-    for (const q of ['pe01 may01', 'PE01/MAY01-26', 'may01-26', 'P1078', 'p1001']) expect(batchMatches(b, q)).toBe(true);
+    for (const q of ['pe01 may01', 'P01 may 0126', 'may 01', 'P1078', 'p1001']) expect(batchMatches(b, q)).toBe(true);
     expect(batchMatches(b, 'pe07 may01')).toBe(false);
   });
   it('first run name: own machine, or the first machine in front when it starts elsewhere', () => {

@@ -16,8 +16,10 @@
 - `npm run lint` has ~13 warnings in `test-data/` and `scripts/`; 0 errors is the bar.
 - Legacy e2e scripts in `scripts/e2e_*.mjs` create TEST rows via service role; the Playwright suite in `e2e/` uses only a pre-made staging test device.
 - Sentry: org `pearl-exim-1c`, project `pearl-cvd`; client SDK lazy-loaded in `src/instrumentation-client.ts`, render errors in `src/app/global-error.tsx`, shared options `src/lib/sentry.ts`.
+- Vercel Hobby has a daily deploy limit: `vercel.json` skips previews for `loop/*` and `dependabot/*` (CI tests them); batch pushes. GitHub security alert APIs are not reachable from Claude sessions: use `npm audit`.
 - e2e reading specs need a Running staging machine: `node scripts/staging-seed.mjs` (idempotent, staging only) starts a cycle on `E2E_MACHINE`. A Running machine opens straight on the reading form.
-- badges: machine no. + run name use `MachineBadge` / `RunBadge` from `src/components/ui.tsx` (batch, batches, growing, polish, final, stock seed/block/chocolate via `piece_label_info` RPC, piece page).
+- batch name: machine / run is ONE two-part badge and the card title, `BatchName` (`src/components/ui.tsx`); `runLabel()` turns MAY-01-26 into "May 01 ’26", `batchName()` / `nameMatch()` in `src/lib/batchName.ts` ("P09 september" finds PE09 / Sep …). Machine cards show the run only. Moly sizes are read from the moly number (`src/lib/moly.ts`).
+- design (owner 10-12-2026 "calm, simple"): `@theme` in `src/app/globals.css` makes bold = 600; pills are tints without rings; headings sentence case; glass only on floating bars; Android gets real refraction (`.lg-refract` + `RefractFilter` in `AppShell.tsx`, html[data-refract]), iPhone keeps blur.
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
 - map: package.json => ALL
@@ -65,4 +67,5 @@
 - map: src/lib/insights.ts => dashboard
 - map: src/lib/desk.ts => dashboard
 - map: e2e/ => SELF
-- Batch name (0100): batches.ident_machine_id + ident_run = first machine + run (PE01 MAY01-26); set in floor_batch_load/floor_cycle_start wrappers; UI `batchName`/`batchMatches`/`firstRunNo` (src/lib/floor.ts), `<BatchName>` (ui.tsx); laser uses cycle_batch_name().
+- Batch name (0103): batches.ident_machine_id + ident_run = first machine + run, set in floor_batch_load/floor_cycle_start wrappers. Shown via the redesign badge: `batchTag(b, here)` → {machine, run "PE01/MAY01-26"} for `<BatchName>` (src/lib/batchName.ts; runLabel keeps a leading other machine as `from`); text/search `batchTitle`/`batchMatches` (src/lib/floor.ts); laser run = cycle_batch_name().
+- Prod logs: Supabase Management API `GET /v1/projects/{ref}/analytics/endpoints/logs?sql=` (ClickHouse SQL, one table `logs`: source, event_message, timestamp, log_attributes['response.status_code'|'request.path'|'response.origin_time'|'parsed.error_severity'|'parsed.sql_state_code']); rate-limited, space queries ~15 s
