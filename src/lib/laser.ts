@@ -9,10 +9,10 @@ import { supabase } from './supabase';
 export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null }
 export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
-  seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; cells: LaserCell[] | null }
+  seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null }
 export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
   challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null }
-export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean];
+export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[] }
