@@ -11,6 +11,7 @@ import { Button, Empty, List, MachineBadge, Page, Row, RunBadge } from '@/compon
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
@@ -24,9 +25,25 @@ function PolishInner() {
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  // machine and run of each polish job's batch (owner 10-12-2026): its cycle before polish, read from cycles (old batches are not on the floor)
+  type MR = { machine: string | null; run: string | null };
+  const [mr, setMr] = useState<Record<string, MR>>({});
+  const jobBatches = [...new Set([...(board?.open ?? []), ...(board?.recent ?? [])].map((j) => j.batch_id).filter(Boolean) as string[])].sort().join(',');
+  useEffect(() => {
+    const ids = jobBatches ? jobBatches.split(',') : []; if (!ids.length || !online) return;
+    void supabase().from('cycles').select('batch_id, cycle_no, run_no, kodllin_job_no, machine:machines(code)').in('batch_id', ids).is('deleted_at', null)
+      .then(({ data }) => {
+        if (!data) return; const out: Record<string, MR & { no: number }> = {};
+        for (const c of data) { const k = c.batch_id as string; if (out[k] && out[k].no > c.cycle_no) continue;
+          out[k] = { no: c.cycle_no, machine: (c.machine as unknown as { code: string } | null)?.code ?? null, run: (c.run_no ?? c.kodllin_job_no) as string | null }; }
+        setMr(out);
+      });
+  }, [jobBatches, online]);
   if (!floor || !loaded) return <p className="p-6 text-slate-600">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
+  const jobMR = (id: string | null): MR => { if (!id) return { machine: null, run: null }; if (mr[id]) return mr[id];
+    const lc = (floor.batches ?? []).find((b) => b.id === id)?.last_cycle; return { machine: lc?.machine ?? null, run: lc?.run_no ?? null }; };
   const open = board?.open ?? []; const recent = board?.recent ?? [];
   const leave = () => { setIssue(false); setJobId(null); if (sp.toString()) router.replace('/polish'); };
 
@@ -71,8 +88,9 @@ function PolishInner() {
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
           <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
+            const at = jobMR(j.batch_id);
             return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-              title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'}`}
+              title={<><MachineBadge m={at.machine} /> {j.job_no ?? 'New job (no. on sync)'} · {j.batch_no ?? 'stock'} · {j.pieces.length} pc{j.pieces.length === 1 ? '' : 's'} <RunBadge run={at.run} machine={at.machine} /></>}
               sub={`${j.sides_text} · ${j.to ?? '—'}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
@@ -82,8 +100,8 @@ function PolishInner() {
         <section aria-label="Back from polish">
           <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
-            const held = j.pieces.filter((x) => x.held).length;
-            return <Row key={j.id} chevron={false} tone="green" title={`${j.job_no ?? 'Job'} · ${j.batch_no ?? 'stock'}`}
+            const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
+            return <Row key={j.id} chevron={false} tone="green" title={<><MachineBadge m={at.machine} /> {j.job_no ?? 'Job'} · {j.batch_no ?? 'stock'} <RunBadge run={at.run} machine={at.machine} /></>}
               sub={`${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
           })}</List>
         </section>)}
