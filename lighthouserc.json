@@ -7,7 +7,7 @@
         "http://localhost:3000/machine?code=PE01&do=reading",
         "http://localhost:3000/dashboard"
       ],
-      "numberOfRuns": 1,
+      "numberOfRuns": 3,
       "settings": {
         "formFactor": "mobile",
         "screenEmulation": {
