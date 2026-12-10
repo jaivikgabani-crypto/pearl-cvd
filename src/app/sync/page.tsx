@@ -46,10 +46,10 @@ export default function SyncPage() {
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{pending.map((p) => (
           <li key={p.client_id} className="flex justify-between p-3"><span>{KIND[p.kind] ?? p.kind}</span><span className="text-slate-500">{t(p.device_time)}</span></li>))}</ul>
       </section>}
-      {/* a tapped screen did not open: what the phone answered (owner 10-12-2026, iPhone stuck). Screenshot this for support. */}
+      {/* a tap did not work (screen or button): what the phone answered (owner 10-12-2026, phones freeze). Screenshot this for support. */}
       {stuck.length > 0 && <section aria-label="Phone check">
         <h2 className="mb-2 font-bold">Phone check</h2>
-        <p className="mb-2 text-sm text-slate-600">A screen you tapped did not open. Send a screenshot of this to support.</p>
+        <p className="mb-2 text-sm text-slate-600">A tap did not work (screen or button). Send a screenshot of this to support.</p>
         <ul className="space-y-2">{stuck.map((r, i) => (
           <li key={i} className="rounded-2xl bg-white p-3 font-mono text-xs leading-relaxed text-slate-700 shadow-sm break-words">
             {Object.entries(r).map(([k, v]) => <div key={k}><b>{k}</b> {String(v)}</div>)}</li>))}</ul>
