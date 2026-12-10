@@ -10,7 +10,8 @@ import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
-// Set values rarely change: they are prefilled and skipped by "Next" (tap the tile to change one). H2 and the rest are under "More".
+// Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
+// replaces "skipped by Next" of 02-12-2026). H2 and the rest are under "More".
 type F = { key: string; label: string; unit?: string; set?: boolean };
 const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', label: 'Power', unit: 'W' }, { key: 'ref_power', label: 'RP' },
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
@@ -46,7 +47,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (thenNext && next) goNext(next.code); else done();
     }, () => setConfirmSame(null));
   };
-  const order = fields.filter((f) => !f.set).map((f) => f.key);
+  const order = fields.map((f) => f.key);
   const withNext = !!next && type === 'hourly';
 
   const focusNext = (key: string) => { const i = order.indexOf(key); const nk = i >= 0 ? order[i + 1] : undefined; if (nk) refs.current[nk]?.focus(); else refs.current[key]?.blur(); };
