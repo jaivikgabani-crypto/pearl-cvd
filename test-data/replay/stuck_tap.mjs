@@ -1,4 +1,5 @@
 // A tapped screen that never opens (owner 10-12-2026, iPhone installed app): screen fetches never answer and the first page load hangs
+// Run with NO_SW=1: with the service worker on, screens open from its saved copies before the 3 s watch (see sw_screens.mjs).
 // too (stuck offline helper). After 3 s the app loads the page, after 8 s it switches the helper off and loads again; Sync shows "Phone check".
 import * as E from './engine.mjs';
 const P = await E.floorPhone('stucktap', new Date()); const { page } = P;

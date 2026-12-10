@@ -40,6 +40,8 @@ export default function SwRegister() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') return;
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+    // a new version: drop the saved screen files of the old one (the service worker answers screen changes from them, see sw.js)
+    try { if (MINE && localStorage.getItem('pearl_build') !== MINE) { void caches?.delete('pearl-rsc-v1'); localStorage.setItem('pearl_build', MINE); } } catch { /* */ }
     let stale = false;
     const check = async () => {
       if (!MINE || !navigator.onLine) return;
