@@ -6,6 +6,13 @@ import { sentryOptions } from '@/lib/sentry';
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN;
 if (dsn && typeof window !== 'undefined') {
   const load = () => void import('@sentry/nextjs').then((Sentry) =>
-    Sentry.init({ ...sentryOptions(dsn), transport: Sentry.makeBrowserOfflineTransport(Sentry.makeFetchTransport) }));
+    Sentry.init({
+      ...sentryOptions(dsn),
+      transport: Sentry.makeBrowserOfflineTransport(Sentry.makeFetchTransport),
+      // Session Replay only for sessions that hit an error; all text and inputs masked (PINs, weights)
+      integrations: [Sentry.replayIntegration({ maskAllText: true, maskAllInputs: true, blockAllMedia: true })],
+      replaysSessionSampleRate: 0,
+      replaysOnErrorSampleRate: 1,
+    }));
   if ('requestIdleCallback' in window) window.requestIdleCallback(load, { timeout: 4000 }); else setTimeout(load, 2000);
 }
