@@ -70,8 +70,8 @@ function LaserInner() {
     </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-      title={<>{(c[11] || c[14]) && <><BatchName machine={c[11]} run={c[14]} size="md" />{' '}</>}{c[9] ?? c[1]}{c[8] && <span className="ml-1.5 align-middle text-xs font-medium text-slate-500">{c[8]}</span>}</>}
-      sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
+      sub={`${c[11] || c[14] ? `${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (

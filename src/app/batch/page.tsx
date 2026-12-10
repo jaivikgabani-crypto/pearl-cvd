@@ -71,7 +71,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={<span className="flex items-center gap-2"><BatchName machine={mc} run={runNo} big /><span className="truncate">{batchNo}</span></span>} sub={[stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
+    <Page back title={mc || runNo ? <BatchName machine={mc} run={runNo} asTitle /> : batchNo} sub={[mc || runNo ? batchNo : null, stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

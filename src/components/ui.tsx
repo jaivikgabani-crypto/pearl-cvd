@@ -74,8 +74,14 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 /** The batch name "PE09 · May 01 ’26": the name the company knows a batch, chocolate, block or seed by (owner 10-12-2026).
  *  A quiet tag (light indigo tint, dark text) so it is easy to find without shouting. size: sm in a line, md beside text, lg as a title.
  *  Without a machine (a machine's own card) only the run shows. */
-export function BatchName({ machine, run, big, size }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg'; asTitle?: boolean }) {
   const l = runLabel(run, machine); if (!machine && !l) return null;
+  // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
+  // title's own size, the batch or chocolate number goes on the line under it
+  if (asTitle) return (
+    <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
+      {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
+    </span>);
   const z = size ?? (big ? 'lg' : 'sm');
   const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
   return (
