@@ -32,7 +32,40 @@ await q.getByLabel('Device user name or mobile number').fill(NAME.toUpperCase().
 await q.getByLabel('Password').fill(PASS); await q.getByRole('button', { name: 'Sign in device' }).click();
 const ok = await q.waitForURL((u) => !u.pathname.startsWith('/setup'), { timeout: 20000 }).then(() => true, () => false);
 E.check('DEV', 'fresh phone signs in with the user name (any case, spaces)', ok, q.url());
+// switch off / on / remove (owner 10-12-2026)
+await page.reload(); await page.getByText('Add device (phone / PC)').waitFor({ timeout: 20000 });
+page.on('dialog', (d) => void d.accept());
+const row = () => page.locator('li', { has: page.getByLabel(`Signs in with ${NAME}`) });
+await row().waitFor({ timeout: 20000 });
+await row().getByRole('button', { name: 'Switch off' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
+E.check('DEV', 'switched-off device moves to the Switched off list', await page.getByText(/^Switched off \(\d+\)/).last().waitFor({ timeout: 15000 }).then(() => true, () => false));
+E.check('DEV', 'DB: device inactive', E.sql(`select active from devices where label = 'Test tablet' and deleted_at is null`)[0]?.active === false);
+await q.reload(); await q.waitForTimeout(6000);
+const qText = await q.locator('body').innerText();
+E.check('DEV', 'the switched-off phone can no longer work (back to sign-in or blocked)', q.url().includes('/setup') || (/switched off by the admin/.test(qText) && !/Who are you/.test(qText)), `${q.url().replace(/.*:3000/, '')} · ${qText.slice(0, 120).replace(/\s+/g, ' ')}`);
+await q.screenshot({ path: 'screenshots/DEVICES_off_phone.png' });
+await page.getByText(/^Switched off \(\d+\)/).last().click();
+await row().getByRole('button', { name: 'Switch on' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
+await page.waitForTimeout(1500);
+E.check('DEV', 'switch on again', E.sql(`select active from devices where label = 'Test tablet' and deleted_at is null`)[0]?.active === true);
+await row().getByRole('button', { name: 'Remove' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
+await page.waitForTimeout(1500);
+E.check('DEV', 'removed device leaves the list', await row().count() === 0 && E.sql(`select count(*)::int n from devices where label = 'Test tablet' and deleted_at is null`)[0].n === 0);
+// its user name is free again
+await page.getByPlaceholder('Label, e.g. "Masma floor phone 1"').fill('Test tablet 2');
+await page.getByRole('combobox', { name: 'Used for' }).first().selectOption('laser');
+await page.getByLabel('Device user name or mobile').fill(NAME); await page.getByPlaceholder('Password (8+ characters)').fill(PASS);
+await page.getByRole('button', { name: 'Create device' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
+E.check('DEV', 'a removed device frees its user name', await page.getByLabel(`Signs in with ${NAME}`).waitFor({ timeout: 20000 }).then(() => true, () => false));
 await b.close();
+// people: remove a switched-off person
+const PN = `Test Leaver ${Date.now() % 10000}`;
+E.exec(`insert into people (name, role, home_site_id, active) select '${PN}', 'viewer', id, false from sites order by code limit 1`);
+await E.go(P, '/admin'); await page.getByText(/^Switched off \(\d+\)/).first().click();
+const prow = page.getByRole('list', { name: 'Switched off people' }).locator('li', { hasText: PN });
+await prow.getByRole('button', { name: 'Remove' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
+await page.waitForTimeout(1500);
+E.check('DEV', 'switched-off person can be removed (history kept)', E.sql(`select deleted_at is not null gone from people where name = '${PN}'`)[0]?.gone === true && await prow.count() === 0);
 // clean up (local test DB)
-E.exec(`update devices set deleted_at = now(), active = false where label = 'Test tablet' and deleted_at is null`);
+E.exec(`update devices set deleted_at = now(), active = false where label like 'Test tablet%' and deleted_at is null`);
 await P.browser.close(); process.exit(0);

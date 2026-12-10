@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { slideLens } from '@/lib/motion';
 import { focusNextField } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
-import { useSession } from '@/lib/session';
+import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
@@ -28,7 +28,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { ready, signedIn, boot, person, bootError, can, signOutPerson } = useSession();
+  const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice } = useSession();
   const path = usePathname(); const router = useRouter();
   // the tapped place lights up at once, before its screen has loaded (owner 09-12-2026: "Batches does not respond"); cleared when the page changes
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
@@ -127,8 +127,13 @@ export default function AppShell({ children }: { children: ReactNode }) {
         {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-liquid press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
-      {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800">{bootError}</p>}
-      {!person ? <PersonPicker /> : (
+      {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
+      {bootError === DEVICE_OFF ? (
+        <div className="mx-auto max-w-sm p-6 text-center">
+          <p className="text-slate-600">Nobody can sign in or save work on this device until it is switched on. Work already saved stays.</p>
+          <button onClick={() => void signOutDevice()} className="mt-4 h-12 w-full rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Sign in as another device</button>
+        </div>
+      ) : !person ? <PersonPicker /> : (
         <>
           <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">{children}</div>
           <SavedAck />
