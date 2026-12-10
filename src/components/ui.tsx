@@ -22,7 +22,7 @@ export function Page({ title, sub, back, action, children, wide = false }:
         {back && (typeof back === 'string'
           ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
           : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
-        <div className="min-w-0 flex-1"><h1 className="truncate text-[1.65rem] font-bold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-500">{sub}</p>}</div>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-[1.65rem] font-bold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>
         {action}
       </div>
       <div className="space-y-6">{children}</div>
@@ -34,7 +34,7 @@ export function Page({ title, sub, back, action, children, wide = false }:
 export function Section({ title, action, children }: { title?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      {(title || action) && <div className="mb-2 flex items-baseline justify-between gap-2 px-1"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">{title}</h2>{action}</div>}
+      {(title || action) && <div className="mb-2 flex items-baseline justify-between gap-2 px-1"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</h2>{action}</div>}
       {children}
     </section>
   );
@@ -105,5 +105,5 @@ export function Stat({ label, value, sub, tone }: { label: ReactNode; value: Rea
 }
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl border-2 border-dashed border-white/80 bg-white/35 p-6 text-center text-slate-500">{children}</div>;
+  return <div className="rounded-2xl border-2 border-dashed border-white/80 bg-white/35 p-6 text-center text-slate-600">{children}</div>;
 }

@@ -16,10 +16,10 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
     <div className="space-y-3">
       <div className="px-1">
         <div className="flex items-baseline justify-between"><h2 className="text-lg font-bold">Machine cleaning</h2>
-          <span className="text-sm font-semibold tabular-nums text-slate-500">{m.checklist_done.length} of {floor.checklist_steps.length} done</span></div>
+          <span className="text-sm font-semibold tabular-nums text-slate-600">{m.checklist_done.length} of {floor.checklist_steps.length} done</span></div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200" aria-hidden>
           <div className="h-full rounded-full bg-emerald-500" style={{ width: `${(100 * m.checklist_done.length) / Math.max(1, floor.checklist_steps.length)}%` }} /></div>
-        <p className="mt-2 text-sm text-slate-500">Tap a step when it is done, then sign with your PIN.</p>
+        <p className="mt-2 text-sm text-slate-600">Tap a step when it is done, then sign with your PIN.</p>
       </div>
       <ol className="space-y-2">
         {floor.checklist_steps.map((s) => {

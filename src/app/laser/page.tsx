@@ -40,7 +40,7 @@ function LaserInner() {
   }, [forBatch, fresh, waitTries]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  if (!laser) return <p className="p-6 text-slate-500">Loading laser… (first time needs internet)</p>;
+  if (!laser) return <p className="p-6 text-slate-600">Loading laser… (first time needs internet)</p>;
   const job = laser.pending.find((j) => j.id === jobId);
   const close = () => { setTab('pending'); setPre(null); setJobId(null); if (fromLink || forBatch || piecesOf || deep) router.replace('/laser'); };
   if (job) return <Receive job={job} laser={laser} done={close} />;
@@ -85,7 +85,7 @@ function LaserInner() {
             <span className="block">Scan the QR label, or search by no., carat or size.</span></p>
           {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
-      {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">At the laser ({laser.pending.length})</h2>}
+      {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">At the laser ({laser.pending.length})</h2>}
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');

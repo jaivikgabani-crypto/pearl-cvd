@@ -13,7 +13,7 @@ export default function UtilitiesPage() {
   const [open, setOpen] = useState<null | { form: UForm; unitId: string | null }>(null); const [hist, setHist] = useState<UForm | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  if (!util) return <p className="p-6 text-slate-500">Loading utilities… (first time needs internet)</p>;
+  if (!util) return <p className="p-6 text-slate-600">Loading utilities… (first time needs internet)</p>;
   if (open) {
     const form = util.forms.find((f) => f.id === open.form.id) ?? open.form;
     return <Entry key={`${form.id}:${open.unitId}`} form={form} unitId={open.unitId} onDone={(next) => setOpen(next ? { form, unitId: next } : null)} />;

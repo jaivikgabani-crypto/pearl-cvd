@@ -12,7 +12,7 @@ export default function LaserDesk({ now }: { now: number }) {
   const { laser, issuedIds } = useLaser(); const { can, person } = useSession();
   // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
   const op = person?.role === 'laser';
-  if (!laser) return <p className="text-slate-500">Loading laser… (first time needs internet)</p>;
+  if (!laser) return <p className="text-slate-600">Loading laser… (first time needs internet)</p>;
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   const jobs = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));

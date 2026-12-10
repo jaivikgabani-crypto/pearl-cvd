@@ -24,7 +24,7 @@ function PolishInner() {
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  if (!floor || !loaded) return <p className="p-6 text-slate-500">Loading polish… (first time needs internet)</p>;
+  if (!floor || !loaded) return <p className="p-6 text-slate-600">Loading polish… (first time needs internet)</p>;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
   const open = board?.open ?? []; const recent = board?.recent ?? [];
