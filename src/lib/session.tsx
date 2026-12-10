@@ -11,6 +11,7 @@ import { refreshUtility } from './utility';
 import { checkPinOffline } from './pin';
 import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
+export const DEVICE_OFF = 'This phone or PC is switched off by the admin. Ask the admin to switch it on again.';
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
 export interface Boot { device: { id: string; label: string; site_id: string; mode?: 'personal' | 'shared'; area?: 'lab' | 'laser' | 'polish' | 'admin' | 'owner' | null; person_id?: string | null; roles?: string[] }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
@@ -52,11 +53,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const refreshBoot = useCallback(async () => {
     const { data, error } = await supabase().rpc('device_bootstrap', { p_app_version: APP_VERSION });
     if (error) {
-      if (error.message?.includes('NOT_A_DEVICE')) setBootError('This account is not registered as a device. Ask the admin.');
+      // the server no longer knows this device: switched off or removed by the admin (owner 10-12-2026) — nobody may sign in on it
+      if (error.message?.includes('NOT_A_DEVICE')) { setBootError(DEVICE_OFF); await applyPerson(null); }
       return; // offline: keep the cached copy
     }
     setBootError(null); setBoot(data as Boot); await kvSet('boot', data);
-  }, []);
+  }, [applyPerson]);
 
   const syncNow = useCallback(async () => {
     if (syncing.current || !navigator.onLine) return;
