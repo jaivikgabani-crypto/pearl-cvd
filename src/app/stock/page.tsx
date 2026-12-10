@@ -14,7 +14,17 @@ import { supabase } from '@/lib/supabase';
 type Tab = 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
 interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number;
   lot?: string | null; grade?: string | null; party?: string | null; bought?: string | null; since?: string | null; from_seed?: string | null; grown?: number; first_weight?: number | null;
-  last?: { type: string; at: string } | null }
+  last?: { type: string; at: string } | null; where?: Where | null }
+/** where a piece is right now and with whom (owner 10-12-2026): open laser / polish job, owner issue, or the batch and machine */
+interface Where { k: 'laser' | 'polish' | 'issued' | 'batch'; job?: string | null; who?: string | null; at?: string | null }
+const WHERE_TONE: Record<Where['k'], string> = { laser: 'bg-sky-50 text-sky-900 ring-sky-200', polish: 'bg-teal-50 text-teal-900 ring-teal-200',
+  issued: 'bg-amber-50 text-amber-900 ring-amber-200', batch: 'bg-violet-50 text-violet-900 ring-violet-200' };
+const WHERE_DOT: Record<Where['k'], string> = { laser: 'bg-sky-500', polish: 'bg-teal-500', issued: 'bg-amber-500', batch: 'bg-violet-500' };
+function whereText(w: Where): string {
+  const head = w.k === 'laser' ? 'At laser' : w.k === 'polish' ? 'At polish' : w.k === 'issued' ? 'Issued' : w.who ? `In ${w.who}` : 'In batch';
+  const rest = w.k === 'batch' ? [w.job, !w.who && 'waiting'] : [w.who && (w.k === 'issued' ? `to ${w.who}` : w.who), w.job];
+  return [head, ...rest].filter(Boolean).join(' · ');
+}
 const day = (iso?: string | null) => (iso ? new Date(iso.length === 10 ? `${iso}T00:00:00` : iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
 const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String(Number(Number(v).toFixed(d))));
 const STATUS_TONE: Record<string, string> = { available: 'bg-emerald-50 text-emerald-800', in_batch: 'bg-violet-50 text-violet-800', in_machine: 'bg-violet-50 text-violet-800', at_laser: 'bg-sky-50 text-sky-800',
@@ -33,9 +43,11 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
         <span className="shrink-0 text-lg font-bold tabular-nums">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>
       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        {r.where ? <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${WHERE_TONE[r.where.k]}`} aria-label={`Where: ${whereText(r.where)}`}>
+            <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${WHERE_DOT[r.where.k]}`} />{whereText(r.where)}{r.where.at && <span className="font-normal opacity-70">since {day(r.where.at)}</span>}</span>
+          : r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
         <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-medium tabular-nums text-slate-800" title="Length × width × height">{num(r.length)} × {num(r.width)} × {num(r.height)} mm</span>
         {chips.map((c) => <span key={c} className="rounded-md bg-slate-100 px-1.5 py-0.5 text-slate-700">{c}</span>)}
-        {r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
       </span>
       {(origin.some(Boolean) || r.last) && <span className="mt-1 line-clamp-2 block text-xs text-slate-500">
         {[...origin.filter(Boolean), r.last && `Last: ${evLabel(r.last.type)} ${day(r.last.at)}`].filter(Boolean).join(' · ')}</span>}
