@@ -9,6 +9,6 @@ const txt = await run.waitFor({ timeout: 20000 }).then(() => run.getAttribute('a
 E.check('READING', 'run name is highlighted at the top', !!txt, txt);
 const box = page.getByRole('region', { name: 'Running batch' });
 const t = await box.innerText().catch(() => '');
-E.check('READING', 'batch, pieces, moly and start are shown', ['Batch', 'Pieces', 'Moly', 'Started'].every((k) => t.includes(k)), t.replace(/\s+/g, ' ').slice(0, 160));
+E.check('READING', 'batch, pieces, moly (kind and size) and start are shown', ['Batch', 'Pieces', 'Moly', 'Started'].every((k) => t.includes(k)) && (!process.env.RUN_MOLY || /Top: Flat Ø \d/.test(t) && /Bottom: Groove Ø \d/.test(t)), t.replace(/\s+/g, ' ').slice(0, 160));
 await page.screenshot({ path: 'screenshots/READING_run_details.png' });
 await P.browser.close(); process.exit(0);

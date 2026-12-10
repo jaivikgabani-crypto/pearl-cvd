@@ -7,6 +7,7 @@ import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } 
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { kindName, sizeOf } from '@/lib/moly';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values rarely change: they are prefilled and skipped by "Next" (tap the tile to change one). H2 and the rest are under "More".
@@ -118,7 +119,9 @@ function RunDetails({ m }: { m: Machine }) {
     ['Batch', b.batch_no], ['Cycle', `${c.cycle_no}${c.input_type === 'chocolate' ? ' · chocolate' : ''}`],
     ['Pieces', b.total_pieces ? `${b.total_pieces} pcs` : null], ['Weight in', Number(c.weight_entering || b.total_weight) > 0 ? `${n(c.weight_entering || b.total_weight)} ct` : null],
     ['Seed size', b.seed_size ? `${n(b.seed_size)} mm${b.holder_size ? ` · holder ${n(b.holder_size)} mm` : ''}` : null],
-    ['Moly', b.moly_stacking_text || 'not recorded'], ['Recipe', b.recipe],
+    // each moly by kind and size, top first, not its number (owner 10-12-2026): "Top: Flat Ø 80 × 4 · Bottom: Groove Ø 64 × 4 · G45"
+    ['Moly', b.molies?.length ? b.molies.map((x, i, all) => `${i === 0 ? 'Top' : i === all.length - 1 ? 'Bottom' : 'Middle'}: ${kindName({ id: '', ...x })} Ø ${sizeOf({ id: '', ...x })}`).join(' · ')
+      : b.moly_stacking_text || 'not recorded'], ['Recipe', b.recipe],
     ['Started', new Date(c.start_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })]];
   return (
     <section aria-label="Running batch" className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
