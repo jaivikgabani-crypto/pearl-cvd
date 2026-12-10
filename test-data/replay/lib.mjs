@@ -40,7 +40,7 @@ export async function phone({ label = 'Replay phone', desktop = false, at } = {}
   const email = `replay-${label.replace(/\W/g, '').toLowerCase()}-${Date.now()}@test.pearl.local`; const password = `R${Date.now()}x!`;
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error;
   exec(`insert into devices(auth_user_id, site_id, label) select '${u.user.id}', id, '${label}' from sites where code = 'MASMA'`);
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {});
   const vp = desktop ? { viewport: { width: 1440, height: 900 } } : { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } };
   const ctx = await browser.newContext({ ...vp, timezoneId: 'Asia/Kolkata', locale: 'en-IN', ...(process.env.NO_SW ? { serviceWorkers: 'block' } : {}) });
   const page = await ctx.newPage();
