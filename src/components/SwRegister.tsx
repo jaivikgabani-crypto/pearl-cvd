@@ -28,11 +28,17 @@ export default function SwRegister() {
       } catch { /* offline: keep working on this copy */ }
     };
     // old copy and a tap on a link: open the page fresh instead of the in-app move that would hang
+    let slow: ReturnType<typeof setTimeout> | undefined;
     const onClick = (e: MouseEvent) => {
-      if (!stale || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || a.target || a.origin !== window.location.origin) return;
-      e.preventDefault(); e.stopPropagation(); window.location.assign(a.href);
+      if (stale) { e.preventDefault(); e.stopPropagation(); window.location.assign(a.href); return; }
+      // weak signal: the in-app move waits for the screen from the server. If it has not opened in 3 s, open it as a page
+      // (the service worker gives the saved copy after 2.5 s), instead of a tap that seems to do nothing (owner 10-12-2026).
+      const from = window.location.href; clearTimeout(slow);
+      if (a.href.split('#')[0] === from.split('#')[0]) return;
+      slow = setTimeout(() => { if (window.location.href === from && !typing()) window.location.assign(a.href); }, 3000);
     };
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
@@ -48,7 +54,7 @@ export default function SwRegister() {
     return () => {
       document.removeEventListener('click', onClick, true); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);
-      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t);
+      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t); clearTimeout(slow);
     };
   }, []);
   return null;
