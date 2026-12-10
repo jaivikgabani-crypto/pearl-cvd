@@ -42,8 +42,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
     case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };
     case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
-    case 'polish.issue': if (p.notes === 'Straight from the laser') return { level: 'big', title: 'Received from laser · sent to polish', sub: `${pcs(Number(p.count ?? 0))} · ${String(p.summary ?? '')} · to ${String((p.view as { to?: string } | undefined)?.to ?? '')} · seeds become new blocks` };
-    case 'polish.issue': return { level: 'big', title: 'Sent to polish', sub: p.summary ? `${pcs(Number(p.count ?? 0))} · ${String(p.summary)}` : `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };
+    case 'polish.issue': // straight from the laser, else a normal issue to polish (next line)
+      if (p.notes === 'Straight from the laser') return { level: 'big', title: 'Received from laser · sent to polish', sub: `${pcs(Number(p.count ?? 0))} · ${String(p.summary ?? '')} · to ${String((p.view as { to?: string } | undefined)?.to ?? '')} · seeds become new blocks` };
+    return { level: 'big', title: 'Sent to polish', sub: p.summary ? `${pcs(Number(p.count ?? 0))} · ${String(p.summary)}` : `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };
     case 'polish.cancel': return { level: 'big', title: 'Polish job cancelled', sub: `${String(p.job_no ?? '')} · pieces back`.replace(/^ · /, '') };
     case 'polish.receive': return { level: 'big', title: 'Received from polish', sub: `${rows.filter((r) => !r.hold).length} heights saved${rows.some((r) => r.hold) ? ' · some on hold' : ''}` };
     case 'laser.receive_separate': return { level: 'big', title: 'Received · separate pieces', sub: `${pcs(rows.filter((r) => !r.hold).length)} · ${p.total_weight} ct · seeds become new blocks` };
