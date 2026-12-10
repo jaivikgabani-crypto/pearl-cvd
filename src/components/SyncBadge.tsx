@@ -23,7 +23,7 @@ export default function SyncBadge() {
   const color = c.conflict ? 'bg-red-600' : !online ? 'bg-slate-600' : stale ? 'bg-amber-700' : c.pending ? 'bg-sky-700' : 'bg-emerald-700';
   const label = c.conflict ? `${c.conflict} need review` : !online ? `Offline · ${c.pending} waiting` : c.pending ? `${c.pending} to sync` : 'Synced';
   return (
-    <button onClick={() => { void syncNow(); router.push('/sync'); }} className={`${color} press flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(15,23,42,0.5)]`} aria-label="Sync status" title={`Last sync ${ago(c.lastSync)}`}>
+    <button onClick={() => { void syncNow(); router.push('/sync'); }} className={`${color} press flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_6px_14px_-8px_rgba(15,23,42,0.5)]`} aria-label={`Sync status: ${label}`} title={`Last sync ${ago(c.lastSync)}`}>
       {label}
     </button>
   );

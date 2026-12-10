@@ -7,3 +7,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-10 deps: Next 16, TS 6, @types/node 22, eslint 10, vitest 5, minor/patch, actions merged (#15-#18, #24, #25); perf #23 waits on prod migration 0100
 - 2026-12-10 security: npm audit 4 moderate (@lhci/cli) -> 0; advisors: 19 anon-callable definer functions all guarded (NOT_ALLOWED / site filter); no Vercel previews for loop/dependabot branches
 - 2026-12-10 a11y: white-on-colour contrast fixed in 9 files (final grid, scanner, start-cycle grid, amber buttons)
+- 2026-12-10 a11y: Lighthouse a11y 0.98 -> 1.0 (sync button name includes its text; picker + device-off screens get a main landmark); Sentry since 12-09: 2 tap-diagnostic warnings only, no code bugs
