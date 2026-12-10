@@ -33,6 +33,8 @@ export async function pickPerson(page: Page) {
 export async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+  // each failing element: its selector, text and axe's reason (e.g. colours and ratio), so a CI log is enough to fix it
+  for (const v of bad) for (const n of v.nodes) console.log(`[axe] ${v.id} ${n.target.join(' ')} | ${n.html.slice(0, 160)} | ${n.failureSummary?.replace(/\s+/g, ' ').slice(0, 240)}`);
   expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([]);
 }
 
