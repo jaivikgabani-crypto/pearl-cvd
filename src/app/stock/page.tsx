@@ -7,14 +7,14 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import { Button, Page, Tabs } from '@/components/ui';
+import { Button, MachineBadge, Page, RunBadge, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Tab = 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
 interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number;
   lot?: string | null; grade?: string | null; party?: string | null; bought?: string | null; since?: string | null; from_seed?: string | null; grown?: number; first_weight?: number | null;
-  last?: { type: string; at: string } | null; where?: Where | null }
+  last?: { type: string; at: string } | null; where?: Where | null; machine?: string | null; run?: string | null }
 /** where a piece is right now and with whom (owner 10-12-2026): open laser / polish job, owner issue, or the batch and machine */
 interface Where { k: 'laser' | 'polish' | 'issued' | 'batch'; job?: string | null; who?: string | null; at?: string | null }
 const WHERE_TONE: Record<Where['k'], string> = { laser: 'bg-sky-50 text-sky-900 ring-sky-200', polish: 'bg-teal-50 text-teal-900 ring-teal-200',
@@ -43,6 +43,7 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
         <span className="shrink-0 text-lg font-bold tabular-nums">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>
       <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+        <MachineBadge m={r.machine} /><RunBadge run={r.run} machine={r.machine} />
         {r.where ? <span className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold ring-1 ring-inset ${WHERE_TONE[r.where.k]}`} aria-label={`Where: ${whereText(r.where)}`}>
             <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${WHERE_DOT[r.where.k]}`} />{whereText(r.where)}{r.where.at && <span className="font-normal opacity-70">since {day(r.where.at)}</span>}</span>
           : r.status !== 'available' && <span className={`rounded-md px-1.5 py-0.5 font-medium ${STATUS_TONE[r.status] ?? 'bg-slate-100 text-slate-700'}`}>{r.status.replace(/_/g, ' ')}</span>}
@@ -118,7 +119,15 @@ export default function Stock() {
     if (my !== seq.current) return; setLoading(false);
     if (error || !data) { setErr(error?.message.includes('NOT_ALLOWED') ? 'Your sign-in has ended. Tap your name at the top and enter your PIN again.' : 'Could not load the stock. Check the internet and try again.'); return; }   // keep the last list
     const d = data as { total: number; rows: Row[] }; setErr(null); setRows(d.rows ?? []); setTotal(d.total ?? 0);
-    memo.set(JSON.stringify([tab, q.trim(), status, band, f, page]), { rows: d.rows ?? [], total: d.total ?? 0 });
+    const key = JSON.stringify([tab, q.trim(), status, band, f, page]);
+    memo.set(key, { rows: d.rows ?? [], total: d.total ?? 0 });
+    // machine number and run name (the cycle it last grew in) as badges on every seed / block / chocolate (owner 10-12-2026)
+    const nos = (d.rows ?? []).map((r) => r.no); if (tab === 'moly' || !nos.length) return;
+    const { data: info } = await supabase().rpc('piece_label_info', { p_keys: nos });
+    if (my !== seq.current || !info) return;
+    const by = info as Record<string, { machine: string | null; run: string | null }>;
+    const withM = (d.rows ?? []).map((r) => (by[r.no] ? { ...r, machine: by[r.no].machine, run: by[r.no].run } : r));
+    setRows(withM); memo.set(key, { rows: withM, total: d.total ?? 0 });
   }, [tab, q, status, band, f, page, online, retry]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // a list seen before shows at once (no blank wait), the fresh answer replaces it
     const m = tab === 'purchases' ? null : memo.get(JSON.stringify([tab, q.trim(), status, band, f, page]));
