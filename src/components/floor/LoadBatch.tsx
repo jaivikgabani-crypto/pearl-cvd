@@ -190,13 +190,13 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom */}
             <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Lower side">(L) LOWER</p>
             <svg viewBox={`0 0 ${n * S} ${n * S}`} className="mx-auto w-full max-w-[420px] touch-manipulation" role="grid" aria-label="Batch grid">
-              <circle cx={(n * S) / 2} cy={(n * S) / 2} r={(n * S) / 2} fill="#f1f5f9" stroke="#94a3b8" />
+              <circle cx={(n * S) / 2} cy={(n * S) / 2} r={(n * S) / 2} style={{ fill: 'var(--color-slate-100)', stroke: 'var(--color-slate-400)' }} />
               {grid.cells.map(({ row, col }) => {
                 const c = at(row, col); const sel = picking?.row === row && picking?.col === col;
                 return (
                   <g key={`${row}-${col}`} onClick={() => (c ? remove(c) : setPicking({ row, col }))} role="gridcell" aria-label={c ? `Cell ${c.cell_no} ${c.piece_no}` : `Empty r${row} c${col}`} className="cursor-pointer">
                     <rect x={(col - 1) * S + 2} y={(row - 1) * S + 2} width={S - 4} height={S - 4} rx={6}
-                          fill={c ? (c.piece_type === 'seed' ? shade(c.start_height) : '#8b5cf6') : sel ? '#fde68a' : '#ffffff'} stroke="#64748b" strokeWidth={1} />
+                          style={{ fill: c ? (c.piece_type === 'seed' ? shade(c.start_height) : '#8b5cf6') : sel ? '#fde68a' : 'var(--color-white)', stroke: 'var(--color-slate-500)' }} strokeWidth={1} />
                     {c && <><text x={(col - 0.5) * S} y={(row - 0.5) * S - 1} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">{c.cell_no}</text>
                       <text x={(col - 0.5) * S} y={(row - 0.5) * S + 11} textAnchor="middle" fontSize={9} fill="#fff">{c.start_height ?? ''}</text></>}
                   </g>);

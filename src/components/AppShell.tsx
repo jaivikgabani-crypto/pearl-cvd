@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
+import { applyTheme, watchSystemTheme } from '@/lib/theme';
 import { focusNextField } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { DEVICE_OFF, useSession } from '@/lib/session';
@@ -91,6 +92,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }, [path]);   // a new screen always starts with the bar
   // pages with their own sticky bar (Batches stages) sit right under the top bar, or at the very top while it is hidden
   useEffect(() => { document.documentElement.toggleAttribute('data-bar-hidden', barHidden); }, [barHidden]);
+  // light / dark: keep the chosen look, follow the phone when the choice is System
+  useEffect(() => { applyTheme(); return watchSystemTheme(); }, []);
   // real refraction on Android (Chromium runs SVG filters in backdrop-filter; iPhone Safari and Firefox do not)
   useEffect(() => {
     const ua = navigator.userAgent; const chromium = /Chrome\/\d+/.test(ua) && !/Edg\/|OPR\/|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
@@ -161,7 +164,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
           <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">
             {/* soft fade behind the floating bar: the list scrolling under it does not show through the gaps (owner 09-12-2026, Stock list) */}
-            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1.25rem)] bg-gradient-to-t from-[#f3f5f8] from-60% to-transparent" />
+            <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-[calc(100%+1.25rem)] bg-gradient-to-t from-[var(--app-bg)] from-60% to-transparent" />
             <div ref={pill} className="lg lg-refract pointer-events-auto relative flex min-w-0 flex-1 items-stretch rounded-full p-1">
               {/* the bubble slides to the open place (liquid motion) */}
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
