@@ -37,7 +37,7 @@ export default function LabDesk({ now }: { now: number }) {
   const nothing = !due.length && !clean.length && !toStart.length && !down.length && !lateLaser.length && !utilDue.length;
   return (
     <>
-      {!floor && <p className="text-slate-500">Loading… (first time needs internet)</p>}
+      {!floor && <p className="text-slate-600">Loading… (first time needs internet)</p>}
       {floor && nothing && <Empty>All caught up. Nothing waiting right now.</Empty>}
 
       {can('floor.reading') && running.length > 0 && (

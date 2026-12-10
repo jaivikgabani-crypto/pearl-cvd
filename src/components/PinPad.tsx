@@ -23,7 +23,7 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
       <div className="glass-sheet sheet-pop w-full max-w-sm rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-1 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-          {onCancel && <button onClick={onCancel} className="min-h-12 px-3 text-slate-500">Cancel</button>}
+          {onCancel && <button onClick={onCancel} className="min-h-12 px-3 text-slate-600">Cancel</button>}
         </div>
         <label className="mb-2 block text-sm text-slate-600" htmlFor="pin-input">{confirm ? (first === null ? 'Choose a 4-digit PIN' : 'Enter the same PIN again') : 'Enter your 4-digit PIN'}</label>
         {/* the digits are never drawn: the box text is invisible and 4 dots show how many are typed (owner 02-12-2026) */}
