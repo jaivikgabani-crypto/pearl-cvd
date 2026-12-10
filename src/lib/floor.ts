@@ -199,9 +199,15 @@ export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;   // entries the server accepted after this may be missing from the snapshot
   const wantPieces = force || Date.now() - piecesAt > PIECES_MS;
-  const [{ data: snap, error: e1 }, pr] = await Promise.all([supabase().rpc('floor_snapshot'), wantPieces ? supabase().rpc('floor_pieces') : Promise.resolve(null)]);
-  if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); }
-  if (pr && !pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
+  // the machines/batches snapshot shows as soon as it arrives; it does not wait for the big stock list (owner 10-12-2026: phones slow)
+  const snapDone = supabase().rpc('floor_snapshot').then(async ({ data: snap, error: e1 }) => {
+    if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); await notifyFloor(); }
+    return e1;
+  });
+  const piecesDone = wantPieces ? supabase().rpc('floor_pieces').then(async (pr) => {
+    if (!pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
+  }) : Promise.resolve();
+  const [e1] = await Promise.all([snapDone, piecesDone]);
   await notifyFloor();   // lists re-read before the refresh counts as done
   return !e1;
 });
