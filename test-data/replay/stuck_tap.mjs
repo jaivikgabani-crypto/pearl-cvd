@@ -6,12 +6,14 @@ await E.onlineSession(P, 'Jaivik');
 await page.route(/_rsc=/, () => {});                       // the in-app move never gets its screen
 let hung = 0; await page.route('**/machines', (r) => { if (r.request().resourceType() === 'document' && !hung++) return; return r.continue(); });   // first page load hangs
 await page.goto(`${E.APP}/`); await page.getByRole('link', { name: 'Machines' }).first().waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
-const t = Date.now(); await page.getByRole('link', { name: 'Machines' }).first().click();
+// tapping again and again (owner video 10-12-2026) must not restart the watch: Batches, Today, then Machines last
+const t = Date.now();
+for (const n of ['Batches', 'Today', 'Machines']) { await page.getByRole('link', { name: n }).first().click(); await page.waitForTimeout(900); }
 const ms = await page.waitForURL(/\/machines/, { timeout: 30000 }).then(() => page.getByRole('heading', { name: 'Machines' }).first().waitFor({ timeout: 30000 })).then(() => Date.now() - t, () => -1);
 E.check('STUCK', 'a tapped screen that hangs opens anyway (within 15 s)', ms > 0 && ms < 15000, `${ms} ms, first load hung: ${hung > 0}`);
 await page.unroute(/_rsc=/); await page.goto(`${E.APP}/sync`);
 const box = page.getByRole('region', { name: 'Phone check' });
 const txt = await box.innerText({ timeout: 20000 }).catch(() => '');
-E.check('STUCK', 'Sync shows a Phone check with what was stuck', /to \/machines/.test(txt) && /server/.test(txt) && /storage/.test(txt), txt.replace(/\s+/g, ' ').slice(0, 220));
+E.check('STUCK', 'Sync shows a Phone check with what was stuck', /to \/machines/.test(txt) && /screen/.test(txt) && /server/.test(txt) && /storage/.test(txt) && /Version /.test(await page.locator('body').innerText()), txt.replace(/\s+/g, ' ').slice(0, 220));
 await page.screenshot({ path: 'screenshots/SYNC_phone_check.png', fullPage: true });
 await P.browser.close(); process.exit(0);

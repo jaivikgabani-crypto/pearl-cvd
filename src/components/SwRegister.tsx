@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 // exist, so taps light up and nothing opens (owner 09-12-2026). Here: when the app comes back to the front (and every
 // few minutes) it asks the server which version is live; if it is newer, it reloads. Saved work is safe: the outbox is
 // in IndexedDB. It never reloads while someone is typing, and at most once a minute (no reload loop on weak signal).
-const MINE = process.env.NEXT_PUBLIC_BUILD ?? '';
+export const MINE = process.env.NEXT_PUBLIC_BUILD ?? '';
 const KEY = 'pearl_reload_at';
 
 function reloadOnce() {
@@ -23,14 +23,15 @@ const within = <T,>(p: Promise<T>, ms = 1500) => {
 };
 async function probe(to: string) {
   const sw = navigator.serviceWorker;
-  const [server, saved, storage] = await Promise.all([
+  const [screen, server, saved, storage] = await Promise.all([
+    within(fetch(to, { headers: { RSC: '1' }, cache: 'no-store' })),   // the request the in-app move waits for
     within(fetch('/api/version', { cache: 'no-store' })),
     within<unknown>(typeof caches === 'undefined' ? Promise.resolve() : caches.match('/')),
     within(import('@/lib/db').then(({ kvGet }) => kvGet('boot'))),
   ]);
   const rec = { at: new Date().toISOString(), from: window.location.pathname, to: new URL(to).pathname, build: MINE.slice(0, 7), online: navigator.onLine,
     standalone: window.matchMedia?.('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true,
-    helper: sw ? (sw.controller ? sw.controller.state : 'not in control') : 'none', server, saved, storage, ua: navigator.userAgent.slice(0, 120) };
+    helper: sw ? (sw.controller ? sw.controller.state : 'not in control') : 'none', screen, server, saved, storage, ua: navigator.userAgent.slice(0, 120) };
   try { const all = JSON.parse(localStorage.getItem(STUCK_KEY) || '[]') as unknown[]; localStorage.setItem(STUCK_KEY, JSON.stringify([rec, ...all].slice(0, 5))); } catch { /* */ }
   void import('@sentry/nextjs').then((S) => S.captureMessage('stuck screen change', { level: 'warning', extra: rec })).catch(() => {});
 }
@@ -49,7 +50,7 @@ export default function SwRegister() {
       } catch { /* offline: keep working on this copy */ }
     };
     // old copy and a tap on a link: open the page fresh instead of the in-app move that would hang
-    let slow: ReturnType<typeof setTimeout> | undefined;
+    let slow: ReturnType<typeof setTimeout> | undefined; let watchFrom: string | null = null; let goTo = '';
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
@@ -57,18 +58,23 @@ export default function SwRegister() {
       if (stale) { e.preventDefault(); e.stopPropagation(); window.location.assign(a.href); return; }
       // weak signal: the in-app move waits for the screen from the server. If it has not opened in 3 s, open it as a page
       // (the service worker gives the saved copy after 2.5 s), instead of a tap that seems to do nothing (owner 10-12-2026).
-      const from = window.location.href; clearTimeout(slow);
-      if (a.href.split('#')[0] === from.split('#')[0]) return;
+      if (a.href.split('#')[0] === window.location.href.split('#')[0]) return;
+      // the first stuck tap starts the watch; more taps only change where it goes (owner 10-12-2026 video: tapping again and again
+      // kept restarting it, so it never fired)
+      if (watchFrom && window.location.href !== watchFrom) { clearTimeout(slow); watchFrom = null; }   // the last move worked: watch this one afresh
+      goTo = a.href; if (watchFrom) return;
+      const from = watchFrom = window.location.href;
+      const moved = () => { if (window.location.href !== from) { watchFrom = null; return true; } return false; };
       slow = setTimeout(() => {
-        if (window.location.href !== from || typing()) return;
+        if (moved() || typing()) { watchFrom = null; return; }
         // what is stuck, for the Sync screen + Sentry (owner 10-12-2026: iPhone still stuck after the 3 s fallback); at most 1.5 s, then load
-        void probe(a.href).finally(() => { if (window.location.href === from) window.location.assign(a.href); });
+        void probe(goTo).finally(() => { if (!moved()) window.location.assign(goTo); });
         // still on the old screen 6.5 s later: the page load itself hangs. On iPhone this is the offline helper (service worker) stuck
         // after the app was in the background. Switch it off and reload; the app works online without it and registers it again next start.
         slow = setTimeout(() => {
-          if (window.location.href !== from) return;
+          if (moved()) return;
           void navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))
-            .catch(() => {}).finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(a.href); });
+            .catch(() => {}).finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(goTo); });
         }, 6500);
       }, 3000);
     };
