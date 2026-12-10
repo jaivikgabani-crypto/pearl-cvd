@@ -135,7 +135,7 @@ AS $function$
                            join checklist_runs r on r.id = rs.run_id where r.id = s.checklist_run_id),
         'checklist_complete', (select r.status = 'completed' from checklist_runs r where r.id = s.checklist_run_id),
         'batch', floor_batch_json(s.batch_id),
-        'cycle', (select jsonb_build_object('id', c.id, 'cycle_no', c.cycle_no, 'run_no', c.run_no, 'start_at', c.start_at, 'input_type', c.input_type,
+        'cycle', (select jsonb_build_object('id', c.id, 'cycle_no', c.cycle_no, 'run_no', coalesce(c.run_no, c.kodllin_job_no), 'start_at', c.start_at, 'input_type', c.input_type,
                      'start_heights', (select jsonb_object_agg(bc.cell_no::text, ch.start_height) from cycle_cell_heights ch
                                         join batch_cells bc on bc.id = ch.cell_id where ch.cycle_id = c.id),
                      'weight_entering', case when c.input_type = 'batch' then (select sum(start_weight) from batch_cells where batch_id = c.batch_id)
