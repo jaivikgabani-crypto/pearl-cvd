@@ -1,7 +1,7 @@
 'use client';
 import { loginProblem, isMobile } from '@/lib/login';
 import { announce } from '@/lib/saved';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
 import { Page, Tabs } from '@/components/ui';
 import { useSession, type Role } from '@/lib/session';
@@ -444,10 +444,27 @@ function DeviceRow({ d, login, people, siteName, done, setMsg, act }: { d: Devic
     </li>);
 }
 
+// server codes → plain words for the Add device form
+function plainDeviceError(m: string) {
+  const map: [RegExp, string][] = [
+    [/Not signed in/i, 'Your PIN sign-in is not on the server yet. Make sure the internet is on, tap your name at the top, sign in again with your PIN, then try again.'],
+    [/Admin only/i, 'Only an admin can add devices. Sign in with an admin PIN (online) and try again.'],
+    [/SERVICE_ROLE_KEY/i, 'The server is missing its setup key, so devices cannot be added. Tell the developer.'],
+    [/PICK_THE_PERSON/, 'Choose whose device it is.'], [/TICK_WHO_CAN_SIGN_IN/, 'Tick who can sign in on it.'],
+    [/AREA_REQUIRED/, 'Choose what the device is used for.'],
+    [/PERSONAL_DEVICE_IS_FOR/, 'A personal device is only for the owner, an admin or the plant head.'],
+    [/OWNER_DEVICE_NEEDS_THE_OWNER/, 'An Owner device must belong to the owner.'], [/ADMIN_DEVICE_NEEDS_AN_ADMIN/, 'An Admin device must belong to an admin.'],
+    [/ADMIN_NEVER_ON_SHARED_DEVICE|SHARED_DEVICE_IS_FOR/, 'A shared device is only for Lab, Laser or Polish people.'],
+    [/password/i, 'The password is not accepted. Use at least 8 characters.'],
+  ];
+  return map.find(([r]) => r.test(m))?.[1] ?? m;
+}
+
 function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Site[]; devices: Device[]; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
   const [setup, setSetup] = useState<Setup>({ area: '', mode: 'shared', person_id: '', roles: [] });
   const [label, setLabel] = useState(''); const [site, setSite] = useState(''); const [kind, setKind] = useState('phone');
   const [email, setEmail] = useState(''); const [password, setPassword] = useState(''); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null); const errRef = useRef<HTMLParagraphElement>(null);
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
   // each device's sign-in id (user name / mobile), read on the server
   const [logins, setLogins] = useState<Record<string, string | null> | null>(null);
@@ -468,13 +485,32 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
   };
   return (
     <>
-      <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
-        e.preventDefault(); if (!setup.area) return setMsg('Choose what the device is used for.');
-        const bad = loginProblem(email); if (bad) return setMsg(bad); setBusy(true);
-        const r = await fetch('/api/admin/devices', { method: 'POST', headers: await headers(),
-          body: JSON.stringify({ label, site_id: site, kind, login: email, password, setup }) });
-        const j = await r.json(); setBusy(false);
-        if (!r.ok) setMsg(j.error); else { setLabel(''); setEmail(''); setPassword(''); setSetup({ area: '', mode: 'shared', person_id: '', roles: [] }); await done(`Device "${j.device.label}" created. On that phone open the app and sign in with ${email.trim()} and the password.`); }
+      {/* owner 10-12-2026 "Create device not working": every problem is said right under the button, in plain words,
+          and the button never stays stuck on "Creating…" (no internet, slow or failed server reply) */}
+      <form noValidate className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
+        e.preventDefault(); setErr(null);
+        const fail = (m: string) => { setErr(m); requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })); };
+        if (!label.trim()) return fail('Type a label for the device, e.g. "Lab phone 1".');
+        if (!site) return fail('Choose the site.');
+        if (!setup.area) return fail('Choose what the device is used for.');
+        if (setup.mode === 'personal' && !setup.person_id) return fail('Choose whose device it is.');
+        if (setup.mode === 'shared' && !setup.roles.length) return fail('Tick who can sign in on it.');
+        if (!email.trim()) return fail('Type a user name or mobile number for the device.');
+        const bad = loginProblem(email); if (bad) return fail(bad);
+        if (password.length < 8) return fail('The password needs at least 8 characters.');
+        if (!navigator.onLine) return fail('No internet. Connect and try again.');
+        setBusy(true);
+        try {
+          const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30_000);
+          const r = await fetch('/api/admin/devices', { method: 'POST', headers: await headers(), signal: ctl.signal,
+            body: JSON.stringify({ label: label.trim(), site_id: site, kind, login: email, password, setup }) }).finally(() => clearTimeout(t));
+          const j = await r.json().catch(() => ({ error: `The server did not answer properly (${r.status}). Try again.` }));
+          if (!r.ok) return fail(plainDeviceError(j.error ?? `Could not create the device (${r.status}).`));
+          setLabel(''); setEmail(''); setPassword(''); setSetup({ area: '', mode: 'shared', person_id: '', roles: [] });
+          await done(`Device "${j.device.label}" created. On that phone open the app and sign in with ${email.trim()} and the password.`);
+        } catch (x) {
+          fail((x as Error)?.name === 'AbortError' ? 'The server took too long. Check the internet and try again.' : 'Could not reach the server. Check the internet and try again.');
+        } finally { setBusy(false); }
       }}>
         <h2 className="font-bold">Add device (phone / PC)</h2>
         <input className={input} placeholder='Label, e.g. "Masma floor phone 1"' required value={label} onChange={(e) => setLabel(e.target.value)} />
@@ -488,7 +524,8 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
             placeholder="e.g. laser-phone-1 or 98250 12345" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <span className="block text-xs font-normal text-slate-500">No email needed. Typed once on that phone with the password; after that each person uses their PIN.</span></label>
         <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button disabled={busy || !site} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
+        <button disabled={busy} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
+        {err && <p ref={errRef} role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">{err}</p>}
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
         {devices.filter((d) => d.active).map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} act={act} />)}
