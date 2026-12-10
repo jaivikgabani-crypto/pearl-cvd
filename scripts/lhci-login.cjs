@@ -8,7 +8,7 @@ module.exports = async (browser, context) => {
   const page = await browser.newPage();
   await page.goto(`${origin}/setup`, { waitUntil: 'networkidle0' });
   if (await page.$('input[aria-label="PIN"], [aria-label="Sync status"]') === null) {
-    await page.locator('aria/Device email').fill(email);
+    await page.locator('input[autocomplete="username"]').fill(email);
     await page.locator('aria/Password').fill(password);
     await page.locator('aria/Sign in device[role="button"]').click();
   }

@@ -33,7 +33,9 @@ export async function pickPerson(page: Page) {
 export async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
   const bad = violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}`)).toEqual([]);
+  // name the offending elements so a fix needs no extra digging (selector + axe's reason, e.g. "contrast 2.9:1, expected 4.5:1")
+  expect(bad.map((v) => `${v.impact}: ${v.id} (${v.nodes.length}) ${v.help}\n${v.nodes.slice(0, 5)
+    .map((n) => `    ${n.target.join(' ')} · ${(n.any[0]?.message ?? '').split('.')[0]}`).join('\n')}`)).toEqual([]);
 }
 
 /** Open the hourly reading form on the test machine (must be Running), bump Temp by 1 so the reading counts as changed. */
