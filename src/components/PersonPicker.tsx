@@ -13,17 +13,17 @@ export default function PersonPicker() {
   // personal device (owner 09-12-2026): that one person, PIN only
   const own = boot.device.mode === 'personal' ? boot.people.find((p) => p.id === boot.device.person_id) : undefined;
   if (boot.device.mode === 'personal') return (
-    <div className="mx-auto max-w-xl p-4">
+    <main className="mx-auto max-w-xl p-4">
       <h1 className="mb-1 text-2xl font-bold text-slate-900">{own ? own.name : 'Personal device'}</h1>
       <p className="mb-4 text-slate-600">{own ? `${boot.device.label} · enter your PIN.` : 'This device is not set up for anyone. An admin sets it up under Admin → Devices.'}</p>
       {own && (own.has_pin
         ? <PinPad title={own.name} onSubmit={(pin) => signInPerson(own, pin)} />
         : <PinPad title={`${own.name}: new PIN`} confirm
             onSubmit={async (pin) => { const e = await setFirstPin(own, pin); if (e) return e; return signInPerson({ ...own, has_pin: true }, pin); }} />)}
-    </div>);
+    </main>);
   const people = boot.people.filter((p) => p.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div className="mx-auto max-w-xl p-4">
+    <main className="mx-auto max-w-xl p-4">
       <h1 className="mb-1 text-2xl font-bold text-slate-900">Who are you?</h1>
       <p className="mb-4 text-slate-600">Tap your name, then enter your PIN.</p>
       {boot.people.length > 8 && (
@@ -42,6 +42,6 @@ export default function PersonPicker() {
         ? <PinPad title={picked.name} onCancel={() => setPicked(null)} onSubmit={(pin) => signInPerson(picked, pin)} />
         : <PinPad title={`${picked.name}: new PIN`} confirm onCancel={() => setPicked(null)}
             onSubmit={async (pin) => { const e = await setFirstPin(picked, pin); if (e) return e; return signInPerson({ ...picked, has_pin: true }, pin); }} />)}
-    </div>
+    </main>
   );
 }
