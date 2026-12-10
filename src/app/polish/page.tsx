@@ -68,7 +68,7 @@ function PolishInner() {
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for polish ({waiting.length})</h2>
+          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for polish ({waiting.length})</h2>
           <List>{waiting.map((b) => (
             <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} size="md" /> {b.batch_no ?? 'Batch'} · {b.cells.length} pcs</>}
               sub={`After cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
@@ -76,7 +76,7 @@ function PolishInner() {
         </section>)}
       {sep.length > 0 && (
         <section aria-label="Separate first">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Separate at the laser first ({sep.length})</h2>
+          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
             <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
               title={<><BatchName machine={b.last_cycle?.machine} run={b.last_cycle?.run_no} size="md" /> {b.batch_no ?? 'Batch'} · {b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'}</>}
@@ -84,7 +84,7 @@ function PolishInner() {
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}
       <section aria-label="At polish">
-        <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">At polish ({open.length})</h2>
+        <h2 className="mb-2 text-[15px] font-semibold text-slate-700">At polish ({open.length})</h2>
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
           <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
@@ -98,7 +98,7 @@ function PolishInner() {
       <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Back from polish · last 7 days</h2>
+          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
             const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
             return <Row key={j.id} chevron={false} tone="green" title={<><BatchName machine={at.machine} run={at.run} size="md" /> {j.job_no ?? 'Job'} · {j.batch_no ?? 'stock'}</>}

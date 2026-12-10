@@ -94,7 +94,7 @@ export default function KodllinRecord({ type, id }: { type: 'seed' | 'block' | '
           const list = isObjList(d);
           return (
             <section key={i}>
-              <h3 className="mb-1.5 text-sm font-bold uppercase tracking-wide text-slate-600">{TITLE[r.entity] ?? r.entity.replace(/^k:/, '')}{list ? ` (${(d as unknown[]).length})` : ''}</h3>
+              <h3 className="mb-1.5 text-[15px] font-semibold text-slate-700">{TITLE[r.entity] ?? r.entity.replace(/^k:/, '')}{list ? ` (${(d as unknown[]).length})` : ''}</h3>
               {list ? <Group title="Show all" items={d as object[]} depth={1} /> : <Fields obj={d} />}
             </section>);
         })}

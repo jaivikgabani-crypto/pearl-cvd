@@ -335,7 +335,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
           <span className="text-slate-500">{inW} ct</span></div>
         {strip}
         <section className={`rounded-2xl p-4 shadow-sm ${r.scrap ? 'bg-red-50' : 'bg-white'}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {rows.length}</p>
+          <p className="text-xs font-medium text-slate-600">Piece {step + 1} of {rows.length}</p>
           <div className="flex items-start justify-between gap-2">
             <div><h2 className="text-xl font-bold">{title(r)}</h2><p className="mb-3 text-sm text-slate-500">{what(r)}</p></div>
             {r.kind === 'cell'
@@ -456,7 +456,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
           <span className="text-slate-500">{inp.piece_no} · {inW} ct</span></div>
         {strip}
         <section className={`rounded-2xl bg-white p-4 shadow-sm ${mode === 'seed_removal' && step === 1 ? 'border-2 border-emerald-200' : ''}`}>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Piece {step + 1} of {pieces.length}</p>
+          <p className="text-xs font-medium text-slate-600">Piece {step + 1} of {pieces.length}</p>
           <h2 className="text-xl font-bold">{name(step)}</h2>
           <p className={`mb-3 text-sm ${mode === 'seed_removal' && step === 1 ? 'text-emerald-700' : 'text-slate-500'}`}>{sub(step)}</p>
           {mode === 'slice' && step > 0 && (

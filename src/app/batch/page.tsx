@@ -84,7 +84,7 @@ function BatchInner() {
           {weight > 0 && <Mini label="Weight" value={weight.toFixed(2)} sub="ct loaded" />}
           <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
         </div>
-        {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Colour</span>
+        {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
       </Card>
@@ -128,7 +128,7 @@ function BatchInner() {
   );
 }
 const Mini = ({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) => (
-  <div className="min-w-0"><div className="truncate text-[11px] font-semibold uppercase tracking-wide text-slate-500">{label}</div>
+  <div className="min-w-0"><div className="truncate text-[11px] font-medium text-slate-600">{label}</div>
     <div className="text-xl font-bold tabular-nums text-slate-900">{value}</div><div className="truncate text-[11px] text-slate-500">{sub}</div></div>);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -166,7 +166,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
         {waitH != null && card && !card.running && <span className={`ml-auto text-xs tabular-nums ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>waiting {waitText(waitH)}</span>}
       </div>
       {wait && wait.cycles_done > 0 && (
-        <div><p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">After cycle {wait.cycles_done}</p>
+        <div><p className="mb-1 text-xs font-medium text-slate-600">After cycle {wait.cycles_done}</p>
           <ol className="space-y-1 text-sm">
             <li className="flex justify-between gap-2"><span>✓ Cycle {wait.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : `chocolate ${choc?.chocolate_no ?? lc?.chocolate?.chocolate_no ?? (pieces ? '' : '(no. on sync)')}`.trim()}</span><span className="shrink-0 text-slate-500">{when(lc?.end_at ?? null)}</span></li>
             {(r?.steps ?? []).map((x, k) => (

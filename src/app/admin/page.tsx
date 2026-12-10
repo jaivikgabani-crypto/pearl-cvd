@@ -187,7 +187,7 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
           <button onClick={() => setOpen(false)} className="min-h-12 px-3 text-slate-500">Close</button></div>
         <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>
         {[...new Set(perms.map((x) => x.grp))].map((g) => (
-          <div key={g} className="mb-3"><div className="mb-1 text-xs font-bold uppercase text-slate-500">{g}</div>
+          <div key={g} className="mb-3"><div className="mb-1 text-xs font-semibold text-slate-600">{g}</div>
             {perms.filter((x) => x.grp === g).map((x) => {
               const hasOver = x.code in over; const on = hasOver ? over[x.code] : roleSet.has(x.code);
               return (

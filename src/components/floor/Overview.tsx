@@ -57,7 +57,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
             {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
               <span className="text-lg"><BatchName machine={m.code} run={m.cycle.run_no} big /></span>
-              <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-900 px-2.5 py-1 text-lg font-bold leading-none text-white">Cycle {m.cycle.cycle_no}</span></p>}
+              <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span></p>}
             <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
             {m.batch && <p className="mt-2 text-sm"><span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>

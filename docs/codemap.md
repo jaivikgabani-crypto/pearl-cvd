@@ -19,6 +19,7 @@
 - Vercel Hobby has a daily deploy limit: `vercel.json` skips previews for `loop/*` and `dependabot/*` (CI tests them); batch pushes. GitHub security alert APIs are not reachable from Claude sessions: use `npm audit`.
 - e2e reading specs need a Running staging machine: `node scripts/staging-seed.mjs` (idempotent, staging only) starts a cycle on `E2E_MACHINE`. A Running machine opens straight on the reading form.
 - batch name: machine / run is ONE two-part badge and the card title, `BatchName` (`src/components/ui.tsx`); `runLabel()` turns MAY-01-26 into "May 01 ’26", `batchName()` / `nameMatch()` in `src/lib/batchName.ts` ("P09 september" finds PE09 / Sep …). Machine cards show the run only. Moly sizes are read from the moly number (`src/lib/moly.ts`).
+- design (owner 10-12-2026 "calm, simple"): `@theme` in `src/app/globals.css` makes bold = 600; pills are tints without rings; headings sentence case; glass only on floating bars; Android gets real refraction (`.lg-refract` + `RefractFilter` in `AppShell.tsx`, html[data-refract]), iPhone keeps blur.
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
 - map: package.json => ALL
