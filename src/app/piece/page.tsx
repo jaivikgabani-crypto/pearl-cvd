@@ -9,7 +9,7 @@ import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { Pill } from '@/components/ui';
+import { MachineBadge as Badge, Pill, RunBadge } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
 import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
@@ -20,16 +20,16 @@ const dims = (p: any) => `${p.weight ?? p.current_weight ?? '—'} ct · ${p.len
 const link = (no: string) => `/piece?q=${encodeURIComponent(no)}`;
 
 /** one line of the family tree: number (link) · where it grew · lot · weight */
-/** machine number as a badge everywhere on the piece page (owner 09-12-2026) */
+/** machine number as a badge everywhere on the piece page (owner 09-12-2026); same badge as everywhere else (owner 10-12-2026) */
 function MachineBadge({ m }: { m?: string | null }) {
-  return m ? <span className="mx-1 inline-flex items-center rounded-md bg-slate-900 px-1.5 py-0.5 align-middle text-xs font-bold tracking-wide text-white" aria-label={`Machine ${m}`}>{m}</span> : null;
+  return m ? <span className="mx-1 align-middle"><Badge m={m} /></span> : null;
 }
 function LineageRow({ s, here }: { s: any; here?: boolean }) {
   const where = [s.batch_no, s.lot].filter(Boolean).join(' · ');   // machine: its own badge (owner 09-12-2026)
   const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed') : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
   return (<span className="flex min-h-11 items-center justify-between gap-2">
     <span><Pill tone={s.type === 'seed' ? 'blue' : 'violet'}>{s.type}</Pill>{' '}
-      {s.machine && <span className="mr-1 inline-flex items-center rounded-md bg-slate-900 px-1.5 py-0.5 text-xs font-bold tracking-wide text-white" aria-label={`Machine ${s.machine}`}>{s.machine}</span>}
+      {s.machine && <span className="mr-1"><Badge m={s.machine} /></span>}
       {here ? <b>{s.code ?? s.no}</b> : <Link href={link(s.code ?? s.no)} className="font-semibold text-sky-700 underline">{s.code ?? s.no}</Link>}
       <span className="block text-xs text-slate-600">{[how, where].filter(Boolean).join(' · ')}</span></span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
@@ -107,7 +107,7 @@ function PieceInner() {
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
           ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}>{p.origin.block_no}</Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
           : p.origin.text}</div>}
-        {grown?.machine && <div>Grown on: <MachineBadge m={grown.machine} />{grown.run ? <b>{grown.run}</b> : null}</div>}
+        {grown?.machine && <div>Grown on: <MachineBadge m={grown.machine} /><RunBadge run={grown.run} machine={grown.machine} /></div>}
         {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {data.type === 'chocolate' && <BoxLine no={no} />}
         {p.batch && <div>Batch: <MachineBadge m={p.batch.machine} /><b>{p.batch.batch_no}</b> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}

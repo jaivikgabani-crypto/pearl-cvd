@@ -13,7 +13,9 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
 export interface Batch { id: string; batch_no: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
+  /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
+  /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
   last_cycle: null | { cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;
     /** how the cycle came out (owner 04-12-2026): joined into one chocolate, or separate pieces (short cycle) */
@@ -161,6 +163,9 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
       case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;
       case 'maintenance.end': if (m.state === 'down') { m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; } break;
+      case 'recipe.change': if (m.batch) { const to = f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null;
+        if (m.batch.recipe_id !== p.recipe_id) m.batch.recipe_changes = [...(m.batch.recipe_changes ?? []), { at: it.device_time, from: m.batch.recipe, to, by: null, note: p.note ?? null }];
+        m.batch.recipe = to; m.batch.recipe_id = p.recipe_id; } break;
     }
   }
   f.molies = f.molies.filter((x) => !usedMolies.has(x.id));
