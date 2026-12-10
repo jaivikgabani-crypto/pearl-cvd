@@ -420,12 +420,14 @@ const configure = async (deviceId: string, v: Setup) => {
   return error?.message ?? null;
 };
 
-function DeviceRow({ d, login, people, siteName, done, setMsg, act }: { d: Device; login: string | null | undefined; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void; act: (d: Device, a: 'off' | 'on' | 'remove') => Promise<void> }) {
+function DeviceRow({ d, login, people, siteName, done, setMsg, act, mine, busy, err }: { d: Device; login: string | null | undefined; people: Person[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void; act: (d: Device, a: 'off' | 'on' | 'remove') => Promise<void>;
+  mine: boolean; busy: string | null; err: string | null }) {
   const [edit, setEdit] = useState(false); const [v, setV] = useState<Setup>({ area: d.area ?? '', mode: d.mode, person_id: d.person_id ?? '', roles: d.roles ?? [] });
   return (
     <li className="p-3">
       <div className="flex items-start justify-between gap-2">
-        <div><div className="font-semibold">{d.label}{!d.active && <span className="ml-2 text-xs text-red-700">switched off</span>}</div>
+        <div><div className="font-semibold">{d.label}{!d.active && <span className="ml-2 text-xs text-red-700">switched off</span>}
+          {mine && <span className="ml-2 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-200">This device</span>}</div>
           {login !== undefined && <div className="mt-0.5 text-sm" aria-label={`Signs in with ${login ?? 'nothing'}`}><span className="text-slate-500">{login && isMobile(login) ? 'Mobile' : 'Signs in as'} </span>
             <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[13px] font-semibold text-slate-800">{login ?? '—'}</span></div>}
           <div className={`text-sm ${d.area ? 'text-slate-700' : 'font-semibold text-amber-800'}`}>{setupText(d, people)}</div>
@@ -433,12 +435,16 @@ function DeviceRow({ d, login, people, siteName, done, setMsg, act }: { d: Devic
         {d.active && <button className="h-10 shrink-0 rounded-xl border border-slate-300 px-3 text-sm font-semibold" onClick={() => setEdit((x) => !x)} aria-expanded={edit}>{edit ? 'Close' : 'Set up'}</button>}
       </div>
       {/* switch off / on, remove (owner 10-12-2026): history stays; a removed device's user name is free again */}
-      <div className="mt-2 flex flex-wrap gap-2">
+      {/* owner 10-12-2026 "remove does not remove": the device you are using cannot be switched off or removed from itself,
+          so those buttons are not offered there; any refusal is said right here under the buttons, in red */}
+      {mine ? <p className="mt-2 text-xs text-slate-500">You are using this device now. To switch it off or remove it, do it from another phone or PC.</p>
+        : <div className="mt-2 flex flex-wrap gap-2">
         {d.active
-          ? <button className="h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-800" onClick={() => void act(d, 'off')}>Switch off</button>
-          : <button className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-800" onClick={() => void act(d, 'on')}>Switch on</button>}
-        <button className="h-10 rounded-xl px-3 text-sm font-semibold text-red-700 underline" onClick={() => void act(d, 'remove')}>Remove</button>
-      </div>
+          ? <button disabled={!!busy} className="h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-800 disabled:opacity-50" onClick={() => void act(d, 'off')}>{busy === 'off' ? 'Switching off…' : 'Switch off'}</button>
+          : <button disabled={!!busy} className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-800 disabled:opacity-50" onClick={() => void act(d, 'on')}>{busy === 'on' ? 'Switching on…' : 'Switch on'}</button>}
+        <button disabled={!!busy} className="h-10 rounded-xl px-3 text-sm font-semibold text-red-700 underline disabled:opacity-50" onClick={() => void act(d, 'remove')}>{busy === 'remove' ? 'Removing…' : 'Remove'}</button>
+      </div>}
+      {err && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm font-semibold text-red-800">{err}</p>}
       {edit && <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const err = await configure(d.id, v); if (err) setMsg(err); else { setEdit(false); await done(`${d.label}: ${v.area} · ${v.mode}`); } }}>
         <DeviceSetupFields v={v} set={setV} people={people} /><button className={btn}>Save</button></form>}
     </li>);
@@ -474,14 +480,26 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
     return { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps };
   };
   useEffect(() => { void (async () => { try { const r = await fetch('/api/admin/device-logins', { headers: await headers() }); if (r.ok) setLogins((await r.json()).logins); } catch { /* offline */ } })(); }, [devices]);
+  const { boot } = useSession(); const mine = boot?.device.id ?? null;
+  const [actBusy, setActBusy] = useState<{ id: string; a: string } | null>(null); const [rowErr, setRowErr] = useState<Record<string, string>>({});
+  const plainActError = (status: number, e?: string) => status === 401 || /not signed in/i.test(e ?? '')
+    ? 'Your sign-in on this screen has ended. Tap your name at the top, enter your PIN (with internet on), then try again.'
+    : status === 403 ? 'Only an admin can do this. Sign in with an admin name and PIN (with internet on), then try again.'
+    : e || 'Could not change the device. Try again.';
   const act = async (d: Device, a: 'off' | 'on' | 'remove') => {
     const ask = a === 'off' ? `Switch off "${d.label}"? It is signed out and nobody can use it until you switch it on again. Its history stays.`
       : a === 'remove' ? `Remove "${d.label}" for good? It is signed out and leaves this list. Its history stays, and its user name can be used for a new device. This cannot be undone.` : null;
     if (ask && !window.confirm(ask)) return;
-    const r = await fetch('/api/admin/devices', { method: 'PATCH', headers: await headers(), body: JSON.stringify({ device_id: d.id, action: a }) }).catch(() => null);
-    const j = r ? await r.json().catch(() => ({})) : { error: 'No internet. Try again when online.' };
-    if (!r?.ok) setMsg(j.error ?? 'Could not change the device.');
-    else await done(a === 'off' ? `${d.label} is switched off.` : a === 'on' ? `${d.label} is switched on again.` : `${d.label} is removed.`);
+    setActBusy({ id: d.id, a }); setRowErr((x) => { const n = { ...x }; delete n[d.id]; return n; });
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 30000);
+    try {
+      const r = await fetch('/api/admin/devices', { method: 'PATCH', headers: await headers(), body: JSON.stringify({ device_id: d.id, action: a }), signal: ctl.signal });
+      const j = await r.json().catch(() => ({})) as { error?: string };
+      if (!r.ok) { setRowErr((x) => ({ ...x, [d.id]: plainActError(r.status, j.error) })); return; }
+      await done(a === 'off' ? `${d.label} is switched off.` : a === 'on' ? `${d.label} is switched on again.` : `${d.label} is removed.`);
+    } catch (e) {
+      setRowErr((x) => ({ ...x, [d.id]: (e as Error).name === 'AbortError' ? 'The server did not answer in 30 seconds. Check the internet and try again.' : 'No internet. Try again when online.' }));
+    } finally { clearTimeout(t); setActBusy(null); }
   };
   return (
     <>
@@ -528,13 +546,13 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
         {err && <p ref={errRef} role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">{err}</p>}
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
-        {devices.filter((d) => d.active).map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} act={act} />)}
+        {devices.filter((d) => d.active).map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} act={act} mine={d.id === mine} busy={actBusy?.id === d.id ? actBusy.a : null} err={rowErr[d.id] ?? null} />)}
       </ul>
       {devices.some((d) => !d.active) && (
         <details className="mt-4 rounded-2xl bg-white shadow-sm">
           <summary className="min-h-12 cursor-pointer p-3 font-semibold text-slate-600">Switched off ({devices.filter((d) => !d.active).length}) · cannot sign in, history kept</summary>
           <ul className="divide-y divide-slate-100 border-t border-slate-100 text-slate-500" aria-label="Switched off devices">
-            {devices.filter((d) => !d.active).map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} act={act} />)}
+            {devices.filter((d) => !d.active).map((d) => <DeviceRow key={d.id} d={d} login={logins ? logins[d.id] ?? null : undefined} people={people} siteName={siteName} done={done} setMsg={setMsg} act={act} mine={d.id === mine} busy={actBusy?.id === d.id ? actBusy.a : null} err={rowErr[d.id] ?? null} />)}
           </ul>
         </details>)}
       <DeviceGuide />

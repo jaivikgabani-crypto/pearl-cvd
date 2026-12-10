@@ -1,4 +1,5 @@
 // Devices sign in with a user name or mobile (owner 09-12-2026: no email needed); the admin sees each device's id;
+import fs from 'node:fs';
 // More rows have icons. Local only: the test device is removed at the end.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -35,7 +36,7 @@ await page.getByText('Tap anywhere to close').click().catch(() => {}); await pag
 await shown.scrollIntoViewIfNeeded().catch(() => {}); await page.screenshot({ path: 'screenshots/DEVICES_login.png' });
 await page.getByText('How each device looks to people').locator('xpath=ancestor::details').screenshot({ path: 'screenshots/DEVICES_guide.png' });
 // a fresh phone signs in with just the name
-const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const q = await ctx.newPage();
+const b = await chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {}); const ctx = await b.newContext({ viewport: { width: 390, height: 844 } }); const q = await ctx.newPage();
 await q.goto(`${E.APP}/setup`);
 await q.getByLabel('Device user name or mobile number').fill(NAME.toUpperCase().replace(/-/g, ' '));
 await q.getByLabel('Password').fill(PASS); await q.getByRole('button', { name: 'Sign in device' }).click();
@@ -57,8 +58,16 @@ await page.getByText(/^Switched off \(\d+\)/).last().click();
 await row().getByRole('button', { name: 'Switch on' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
 await page.waitForTimeout(1500);
 E.check('DEV', 'switch on again', E.sql(`select active from devices where label = 'Test tablet' and deleted_at is null`)[0]?.active === true);
+// owner 10-12-2026 "remove does not remove": a refusal is said in red under that device; your own device has no Remove
+const me = page.locator('li', { hasText: 'This device' }).first();
+E.check('DEV', 'the device in use says "This device" and offers no Remove', await me.count() > 0 && await me.getByRole('button', { name: 'Remove' }).count() === 0);
+await page.route('**/api/admin/devices', (r) => r.request().method() === 'PATCH' ? r.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"Not signed in"}' }) : r.continue(), { times: 1 });
+await row().getByRole('button', { name: 'Remove' }).click();
+const alert = row().getByRole('alert');
+E.check('DEV', 'a refused remove is said under the device', await alert.waitFor({ timeout: 10000 }).then(() => alert.innerText(), () => '').then((t) => /sign-in on this screen has ended/.test(t)));
+await row().screenshot({ path: 'screenshots/DEVICES_remove_refused.png' });
 await row().getByRole('button', { name: 'Remove' }).click(); await page.getByText('Tap anywhere to close').click().catch(() => {});
-await page.waitForTimeout(1500);
+await row().first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
 E.check('DEV', 'removed device leaves the list', await row().count() === 0 && E.sql(`select count(*)::int n from devices where label = 'Test tablet' and deleted_at is null`)[0].n === 0);
 // its user name is free again
 await page.getByPlaceholder('Label, e.g. "Masma floor phone 1"').fill('Test tablet 2');
