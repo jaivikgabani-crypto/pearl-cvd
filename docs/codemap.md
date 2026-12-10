@@ -66,3 +66,4 @@
 - map: src/lib/insights.ts => dashboard
 - map: src/lib/desk.ts => dashboard
 - map: e2e/ => SELF
+- Prod logs: Supabase Management API `GET /v1/projects/{ref}/analytics/endpoints/logs?sql=` (ClickHouse SQL, one table `logs`: source, event_message, timestamp, log_attributes['response.status_code'|'request.path'|'response.origin_time'|'parsed.error_severity'|'parsed.sql_state_code']); rate-limited, space queries ~15 s
