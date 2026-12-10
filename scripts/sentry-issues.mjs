@@ -1,7 +1,12 @@
 // Unresolved Sentry issues seen since a timestamp, sorted by users affected; compact JSON for the nightly loop.
 // Usage: node scripts/sentry-issues.mjs [sinceISO] [limit]   (default since = .loop/state.json lastSentryCheck, limit 3)
 // Env: SENTRY_AUTH_TOKEN (read-only scopes: event:read, project:read), SENTRY_ORG, SENTRY_PROJECT, SENTRY_HOST (default sentry.io)
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+// Behind an HTTPS proxy (cloud sessions inject the token there), Node's fetch needs NODE_USE_ENV_PROXY=1; re-run with it.
+if (process.env.HTTPS_PROXY && !process.env.NODE_USE_ENV_PROXY) {
+  process.exit(spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1);
+}
 const { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: org, SENTRY_PROJECT: project, SENTRY_HOST: host = 'sentry.io' } = process.env;
 if (!token || !org || !project) { console.error('set SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT'); process.exit(2); }
 const since = process.argv[2] ?? JSON.parse(fs.readFileSync('.loop/state.json', 'utf8')).lastSentryCheck;
