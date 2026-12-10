@@ -9,8 +9,8 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
 import { BatchName, Button, Empty, nameMatch, Page } from '@/components/ui';
-import { hoursSince, useFloor } from '@/lib/floor';
-import { type Card, flowCards, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
+import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
+import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 
 const OLD_H = 30 * 24; const SHOW = 5;
@@ -44,13 +44,13 @@ function BatchesInner() {
     <main className="mx-auto w-full max-w-2xl px-4 pb-6 pt-4">
       <div className="mb-3 flex items-center gap-3">
         <button onClick={stop} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
-        <p className="text-sm text-slate-500">Batch number is given now; the machine code is added when it first starts.</p>
+        <p className="text-sm text-slate-500">Pick the machine and run name: the batch is known by them (e.g. PE01 · May 01 ’26).</p>
       </div>
       <LoadBatch floor={floor} pieces={pieces} done={stop} />
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase();
-  const cards = t ? all.filter((c) => nameMatch(t, `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.machine ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`)) : all;   // "P09 may" finds PE09 · MAY-… (owner 10-12-2026)
+  const cards = t ? all.filter((c) => nameMatch(t, `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.machine ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${batchTitle(c.batch, '', machineOf(c))} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`)) : all;   // "P09 may" finds PE09 · MAY-… (owner 10-12-2026)
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;
@@ -61,7 +61,7 @@ function BatchesInner() {
   // Only a late wait is red; the full step text is on the button's name and on the batch page, with every other choice.
   const card = (c: Card) => {
     const h = hoursSince(c.since, now); const isLate = late(c) && !old(c);
-    const mc = c.machine?.code ?? c.batch.last_cycle?.machine ?? null;
+    const mc = machineOf(c);
     const sub = mc ? c.sub.replace(new RegExp(`^${mc} · |\\s+on ${mc}(?= ·|$)`), '') : c.sub;
     return (
       <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>

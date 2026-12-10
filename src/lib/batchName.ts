@@ -4,9 +4,17 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 /** The run as people say it: "MAY-01-26" / "AUG01-26" / "PE22/MAY03-26" → { name: "May 01", year: "26" }.
  *  A run that is not month + number (a Kodllin job no.) is kept as it is. */
-export function runLabel(run?: string | null, machine?: string | null): { name: string; year: string | null } | null {
+export function runLabel(run?: string | null, machine?: string | null): { name: string; year: string | null; from?: string } | null {
   if (!run) return null;
-  const r = machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run;   // "PE20 / R123" → "R123"
+  // machine codes in front of the run: this machine's is dropped ("PE20 / R123" on PE20 → "R123"); another one is the machine the batch
+  // started on and stays part of its name (owner 10-12-2026: "PE14/Nov01-26" running on PE17 is PE17 · PE14 Nov 01)
+  let r = machine ? run.replace(new RegExp(`^${machine}\\s*[/·-]\\s*`, 'i'), '') : run; let from: string | undefined; let m: RegExpMatchArray | null;
+  while ((m = r.match(/^\s*([A-Za-z]{1,3}\d{1,3})\s*[/·]\s*/))) {
+    const c = m[1].toUpperCase(); if (!from && c !== machine?.toUpperCase()) from = c; r = r.slice(m[0].length);
+  }
+  const out = runLabelOf(r); return out && from ? { ...out, from } : out;
+}
+function runLabelOf(r: string): { name: string; year: string | null } | null {
   const m = r.match(/([A-Za-z]{3,9})[\s._/-]*(\d{1,2})(?:[\s._/-]*(\d{4}|\d{2}))?/);
   const mi = m ? MONTHS.findIndex((x) => m[1].toLowerCase().startsWith(x.toLowerCase())) : -1;
   if (!m || mi < 0) return { name: r.trim(), year: null };
@@ -14,7 +22,14 @@ export function runLabel(run?: string | null, machine?: string | null): { name: 
 }
 export function batchName(machine?: string | null, run?: string | null): string {
   const l = runLabel(run, machine);
-  return [machine, l && `${l.name}${l.year ? ` ’${l.year}` : ''}`].filter(Boolean).join(' / ');
+  return [machine, l && `${l.from ? `${l.from} ` : ''}${l.name}${l.year ? ` ’${l.year}` : ''}`].filter(Boolean).join(' / ');
+}
+/** Machine + run to show for a batch (owner 10-12-2026): its own name for life = the machine it first ran on + that run, with the machine
+ *  it is on now in front when that is another one (PE07 · PE01 May 01). `here` = machine it is on / came from now. Null: no name saved. */
+export function batchTag(b: { ident_machine?: string | null; ident_run?: string | null } | null | undefined, here?: string | null): { machine: string | null; run: string } | null {
+  if (!b?.ident_run) return null;
+  const first = b.ident_machine ?? null; const now = here ?? first;
+  return { machine: now, run: first && now && first !== now ? `${first}/${b.ident_run}` : b.ident_run };
 }
 /** Does a typed search find this batch name? Every word must match; "P09" also finds PE09; "0126" finds "01 ’26"; "september" finds Sep. */
 export function nameMatch(q: string, ...texts: (string | null | undefined)[]): boolean {

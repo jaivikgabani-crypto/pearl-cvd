@@ -1,11 +1,12 @@
 'use client';
 import { usePinGate } from '@/components/SignOff';
+import { BatchName } from '@/components/ui';
 import { useMemo, useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
-import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, type Floor, gridCells, type Machine, type PieceRow, type Pieces, suggestRunNo } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
@@ -34,6 +35,11 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [hMin, setHMin] = useState(''); const [hMax, setHMax] = useState(''); const [kind, setKind] = useState<'all' | 'seed' | 'block'>('all');
   const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
+  // the batch's name (owner 10-12-2026): machine + run name, e.g. PE01 MAY01-26, given when it is made
+  const runFor = (id: string) => { const mm = floor.machines.find((x) => x.id === id); return mm ? suggestRunNo(mm.code, mm.runs_this_month).replace(/^[^/]*\//, '') : ''; };
+  const [identMid, setIdentMid] = useState(m?.id ?? '');
+  const [identRun, setIdentRun] = useState(m ? runFor(m.id) : '');
+  const identCode = floor.machines.find((x) => x.id === identMid)?.code ?? '';
 
   const ss = Number(seedSize), hs = Number(holderSize);
   const sizeOk = ss >= 1 && hs <= 200 && ss < hs;
@@ -91,6 +97,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const save = async () => {
     setErr(null);
     if (!person) return;
+    if (!identMid || !identRun.trim()) return setErr('Pick the machine and the run name: the batch is known by them (e.g. PE01 MAY01-26).');
     if (!sizeOk) return setErr('Seed size must be smaller than holder size (1–200).');
     if (!cells.length) return setErr('Put at least one piece in the grid.');
     // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
@@ -99,7 +106,8 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     const bid = uuid();
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep.total && cells.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
-      notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells, photos }, person!.id);
+      notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null, cells, photos,
+      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() }, person!.id);
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
     done(); });
@@ -110,6 +118,17 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     <div className="space-y-4">
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
+      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Batch name">
+        <div className="col-span-2 flex min-w-0 items-center justify-between gap-2"><span className="text-sm font-medium">Batch name<span className="text-red-600"> *</span></span>
+          {identCode && identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
+        <label className="block text-sm font-medium">Machine
+          <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Machine for batch name"
+            onChange={(e) => { setIdentMid(e.target.value); setIdentRun(runFor(e.target.value)); }}>
+            <option value="">Pick…</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}</select></label>
+        <label className="block text-sm font-medium">Run name
+          <input className={`${input} mt-1 uppercase`} value={identRun} onChange={(e) => setIdentRun(e.target.value)} placeholder="MAY01-26" aria-label="Run name" /></label>
+        <p className="col-span-2 text-xs text-slate-500">Month + run no. on that machine this month - year. Everyone finds the batch by this name.</p>
+      </section>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>

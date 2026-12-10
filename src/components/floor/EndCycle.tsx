@@ -4,7 +4,7 @@ import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, type Floor, type Machine } from '@/lib/floor';
+import { act, batchTitle, type Floor, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -54,7 +54,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   };
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-bold">End cycle {m.cycle.cycle_no} · {m.batch.batch_no ?? 'new batch'}</h2>
+      <h2 className="text-lg font-bold">End cycle {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">End reason
           <select className={input} value={reasonId} onChange={(e) => setReasonId(e.target.value)} aria-label="End reason">

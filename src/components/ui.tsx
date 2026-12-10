@@ -80,7 +80,7 @@ export function BatchName({ machine, run, big, size, asTitle }: { machine?: stri
   // title's own size, the batch or chocolate number goes on the line under it
   if (asTitle) return (
     <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
-      {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
+      {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.from && <span className="mr-1">{l.from}</span>}{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
     </span>);
   const z = size ?? (big ? 'lg' : 'sm');
   const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
@@ -89,7 +89,7 @@ export function BatchName({ machine, run, big, size, asTitle }: { machine?: stri
       className={`inline-flex min-w-0 max-w-full shrink-0 items-baseline whitespace-nowrap bg-indigo-500/10 align-middle leading-tight text-indigo-950 ${cls}`}>
       {machine && <span className="font-semibold">{machine}</span>}
       {machine && l && <span aria-hidden className="text-indigo-600">·</span>}
-      {l && <span className="min-w-0 truncate font-medium">{l.name}{l.year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{l.year}</span>}</span>}
+      {l && <span className="min-w-0 truncate font-medium">{l.from && <span className="mr-1 font-semibold">{l.from}</span>}{l.name}{l.year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{l.year}</span>}</span>}
     </span>);
 }
 

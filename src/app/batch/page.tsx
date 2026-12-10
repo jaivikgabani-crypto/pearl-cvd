@@ -7,6 +7,7 @@ import PhotoView from '@/components/PhotoView';
 import { BatchName, Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoUrl } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
@@ -15,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
 type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
-type Detail = { batch_no: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
+type Detail = { batch_no: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
 const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
@@ -62,8 +63,10 @@ function BatchInner() {
   const former = d?.former_nos ?? bat?.former_nos ?? [];
   const wasText = former.length ? `was ${former.map((f) => `${f.no} (cycle${f.from_cycle === f.to_cycle ? ` ${f.to_cycle}` : `s ${f.from_cycle}–${f.to_cycle}`})`).join(', ')}` : null;
   const run = m?.state === 'operational' && m.cycle;
-  const runNo = (run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null;
-  const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? null;   // machine badge by the batch no. (owner 10-12-2026)
+  // the batch's own name (owner 10-12-2026: first machine + run, the machine it is on now in front) when saved, else the cycle's run
+  const named = bat?.ident_run ? bat : d?.ident_run ? d : null;
+  const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? named?.ident_machine ?? null;
+  const runNo = batchTag(named, mc)?.run ?? ((run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null);
   const photos = d?.photos ?? [];
 
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;

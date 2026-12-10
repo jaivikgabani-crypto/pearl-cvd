@@ -5,7 +5,8 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
+import { act, batchTitle, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
+import { batchTag } from '@/lib/batchName';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -28,7 +29,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
     const atLaser = m.batch?.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
     actions.push({ label: m.batch && !waiting ? `Start cycle ${nextCycle}` : 'Start cycle · pick a batch',
-      sub: m.batch && atLaser ? `${m.batch.batch_no} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
+      sub: m.batch && atLaser ? `${batchTitle(m.batch)} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
         : `${(m.batch ? 1 : 0) + waiting} batch${(m.batch ? 1 : 0) + waiting > 1 ? 'es' : ''} waiting`, view: 'start', primary: true });
   }
   if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', primary: !waiting });
@@ -56,10 +57,10 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           <div className="min-w-0 flex-1">
             {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
             {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
-              <span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={m.cycle.run_no} asTitle /></span>
+              <span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={batchTag(m.batch, m.code)?.run ?? m.cycle.run_no} asTitle /></span>
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span></p>}
             <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
-            {m.batch && <p className="mt-2 text-sm"><span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
+            {m.batch && <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">{m.state !== 'operational' && batchTag(m.batch, m.code) && <BatchName machine={m.code} run={batchTag(m.batch, m.code)!.run} />}<span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>

@@ -1,4 +1,5 @@
 'use client';
+import { batchName, batchTag, nameMatch } from './batchName';
 import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
@@ -12,7 +13,8 @@ export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'oper
 export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string; barcode?: string | null;
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
-export interface Batch { id: string; batch_no: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
+export interface Batch { id: string; batch_no: string | null;
+  /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
@@ -51,7 +53,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
     recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null });
+    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- payload shapes differ per action kind
@@ -275,6 +278,18 @@ export const STATE_COLOR: Record<MState, string> = {
 export const hoursSince = (iso: string | null | undefined, now = Date.now()) => (iso ? (now - new Date(iso).getTime()) / 3_600_000 : null);
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
+/** A batch's name as text (owner 10-12-2026): its first machine + run ("PE01 / May 01 ’26"), the machine it is on now in front when
+ *  another; the batch no. when it has no name. */
+export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
+  const t = batchTag(b, here); return t ? batchName(t.machine, t.run) : b?.batch_no ?? fallback;
+};
+/** Search a batch by its name ("pe01 may01", "P01 may 0126"), batch no. or an earlier no. */
+export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (string | null | undefined)[]) =>
+  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, ...(b?.former_nos ?? []).map((f) => f.no), ...extra);
+/** Run name for a batch's first cycle on machine `code`: the batch's own run, with its first machine in front when it starts elsewhere ("PE14/NOV01-26" on PE17). */
+export const firstRunNo = (b: Named | null | undefined, code: string) =>
+  b?.ident_run ? `${b.ident_machine ?? code}/${b.ident_run}` : null;
 /** Standard run number, e.g. PE01/SEP01-26 (the nth run of that machine this month). */
 export function suggestRunNo(code: string, runsThisMonth: number, d = new Date()) {
   const ist = new Date(d.getTime() + 5.5 * 3_600_000);

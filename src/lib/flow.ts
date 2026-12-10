@@ -2,6 +2,7 @@
 // and the one next step. Layout → Ready → Growing → Ended → Laser → Polish → Next cycle (back to Ready), and Final after the last cycle.
 // Every step stays optional (many exceptions): the next step is a suggestion; the batch page keeps all choices.
 import type { Batch, Floor, Machine } from './floor';
+import { batchTag } from './batchName';
 
 export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'lasered' | 'polish' | 'polished' | 'final';
 export const STAGES: { k: Stage; label: string; hint: string; lateH: number }[] = [
@@ -94,6 +95,9 @@ export function flowCards(floor: Floor): Card[] {
 }
 
 /** the run name that identifies a batch (owner 09-12-2026): the running cycle's, else the last cycle's */
-export const runOf = (c: Card) => (c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null;
+/** machine a batch card shows: where it is / last ran, else the machine it was made for (owner 10-12-2026: batch = machine + run) */
+export const machineOf = (c: Card) => c.machine?.code ?? c.batch.last_cycle?.machine ?? c.batch.ident_machine ?? null;
+/** run shown with it: the batch's own name (first machine + run) when saved, else the cycle's run */
+export const runOf = (c: Card) => batchTag(c.batch, machineOf(c))?.run ?? ((c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null);
 
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
