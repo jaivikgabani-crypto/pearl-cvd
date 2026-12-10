@@ -17,7 +17,7 @@ E.check('DEV', 'no email box on Add device', await page.locator('input[type="ema
 // a missing field is said under the button (owner 10-12-2026 "Create device not working")
 await page.getByPlaceholder('Label, e.g. "Masma floor phone 1"').fill('Test tablet');
 await page.getByRole('button', { name: 'Create device' }).click();
-E.check('DEV', 'missing "used for" is said under the button', await page.getByRole('alert').filter({ hasText: 'Choose what the device is used for.' }).isVisible().catch(() => false));
+E.check('DEV', 'missing "used for" is said under the button', await page.getByRole('alert').filter({ hasText: 'Choose what the device is used for.' }).waitFor({ timeout: 5000 }).then(() => true, () => false));
 await page.getByRole('combobox', { name: 'Used for' }).first().selectOption('laser');
 await page.getByLabel('Device user name or mobile').fill(NAME); await page.getByPlaceholder('Password (8+ characters)').fill('short');
 await page.getByRole('button', { name: 'Create device' }).click();

@@ -1,0 +1,17 @@
+// A tapped screen that never opens (owner 10-12-2026, iPhone installed app): screen fetches never answer and the first page load hangs
+// too (stuck offline helper). After 3 s the app loads the page, after 8 s it switches the helper off and loads again; Sync shows "Phone check".
+import * as E from './engine.mjs';
+const P = await E.floorPhone('stucktap', new Date()); const { page } = P;
+await E.onlineSession(P, 'Jaivik');
+await page.route(/_rsc=/, () => {});                       // the in-app move never gets its screen
+let hung = 0; await page.route('**/machines', (r) => { if (r.request().resourceType() === 'document' && !hung++) return; return r.continue(); });   // first page load hangs
+await page.goto(`${E.APP}/`); await page.getByRole('link', { name: 'Machines' }).first().waitFor({ timeout: 30000 }); await page.waitForTimeout(3000);
+const t = Date.now(); await page.getByRole('link', { name: 'Machines' }).first().click();
+const ms = await page.waitForURL(/\/machines/, { timeout: 30000 }).then(() => page.getByRole('heading', { name: 'Machines' }).first().waitFor({ timeout: 30000 })).then(() => Date.now() - t, () => -1);
+E.check('STUCK', 'a tapped screen that hangs opens anyway (within 15 s)', ms > 0 && ms < 15000, `${ms} ms, first load hung: ${hung > 0}`);
+await page.unroute(/_rsc=/); await page.goto(`${E.APP}/sync`);
+const box = page.getByRole('region', { name: 'Phone check' });
+const txt = await box.innerText({ timeout: 20000 }).catch(() => '');
+E.check('STUCK', 'Sync shows a Phone check with what was stuck', /to \/machines/.test(txt) && /server/.test(txt) && /storage/.test(txt), txt.replace(/\s+/g, ' ').slice(0, 220));
+await page.screenshot({ path: 'screenshots/SYNC_phone_check.png', fullPage: true });
+await P.browser.close(); process.exit(0);
