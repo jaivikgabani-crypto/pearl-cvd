@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Card, Empty, List, Page, Pill, Row, Section } from '@/components/ui';
+import { Button, Card, Empty, List, MachineBadge, Page, Pill, Row, RunBadge, Section } from '@/components/ui';
 import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 type FPiece = { cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; color_id: string | null; stress_id: string | null;
   grade: string | null; note: string | null; final_at: string | null; start_height: number | null; issue_no: string | null };
-type FBatch = { batch_id: string; batch_no: string | null; cycle_no: number; end_at: string; output: string; machine: string | null;
+type FBatch = { batch_id: string; batch_no: string | null; cycle_no: number; end_at: string; output: string; machine: string | null; run?: string | null;
   chocolate: null | { id: string; no: string; code: string | null; status: string; weight: number | null }; pieces: FPiece[] };
 type Opt = { id: string; name: string };
 type Board = { batches: FBatch[]; owners: Opt[]; colors: Opt[]; stresses: Opt[];
@@ -32,7 +32,14 @@ function FinalInner() {
   const view = sp.get('do'); const bid = sp.get('batch');
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('final_board');
-    if (error) setErr(error.message.replace(/_/g, ' ')); else { setErr(null); setBoard(data as Board); }
+    if (error) { setErr(error.message.replace(/_/g, ' ')); return; }
+    const b = data as Board; setErr(null); setBoard(b);
+    // run name of the final cycle, as a badge by the machine (owner 10-12-2026); the board shows without it if this fails
+    const ids = b.batches.map((x) => x.batch_id); if (!ids.length) return;
+    const { data: cy } = await supabase().from('cycles').select('batch_id, cycle_no, run_no, kodllin_job_no').in('batch_id', ids).is('deleted_at', null);
+    if (!cy?.length) return;
+    const run = new Map(cy.map((c) => [`${c.batch_id}:${c.cycle_no}`, (c.run_no ?? c.kodllin_job_no) as string | null]));
+    setBoard({ ...b, batches: b.batches.map((x) => ({ ...x, run: run.get(`${x.batch_id}:${x.cycle_no}`) ?? null })) });
   }, []);
   useEffect(() => { if (online) void load(); }, [online, load]);
   const go = (q: string) => router.push(`/final${q}`);
@@ -65,8 +72,8 @@ function FinalInner() {
           return (
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="text-lg font-bold text-sky-800 underline">{b.batch_no}</Link>
-                  <p className="text-xs text-slate-500">Cycle {b.cycle_no} final · ended {day(b.end_at)}{b.machine ? ` · ${b.machine}` : ''}</p></div>
+                <div><span className="flex items-center gap-2"><MachineBadge m={b.machine} big /><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="text-lg font-bold text-sky-800 underline">{b.batch_no}</Link><RunBadge run={b.run} machine={b.machine} /></span>
+                  <p className="text-xs text-slate-500">Cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}
