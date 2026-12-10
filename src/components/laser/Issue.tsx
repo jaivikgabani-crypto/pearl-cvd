@@ -10,9 +10,11 @@ import { act, type Batch, useFloor } from '@/lib/floor';
 import type { Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { supabase } from '@/lib/supabase';
+import { MachineBadge, RunBadge } from '@/components/ui';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 
-interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null }
+interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
 const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
@@ -32,7 +34,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
   const [picked, setPicked] = useState<Pick[]>(() => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
-    if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }];
+    if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }];
     return (forBatch?.cells ?? []).filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
       code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
       height: Number(forBatch?.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch?.batch_no ?? null }));
@@ -57,20 +59,31 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
     const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && (c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t || (c[8] ?? '').toLowerCase().includes(t) || numMatch(q, c[3], c[4], c[5], c[6])))
-      .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] }));
+      .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }));
     const blk = laserBlocks.filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
       .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined }));
     const sds = seeds.filter((x) => !taken.has(x[0]) && (x[1].toLowerCase().includes(t) || x[2] === q.trim() || x[2] === code || (shortCode('seed', x[2]) ?? '').toLowerCase() === t || numMatch(q, x[3], x[4], x[5], x[6])))
       .slice(0, 15).map(seedPick);
     return [...choc, ...blk, ...sds];
   }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // machine and run name of each piece as badges (owner 10-12-2026): chocolates carry them; blocks / seeds from the cycle they last grew in
+  const [info, setInfo] = useState<Record<string, { machine: string | null; run: string | null }>>({});
+  const ask = [...new Set([...results, ...picked].filter((x) => x.piece_type !== 'chocolate' && !(x.piece_no in info)).map((x) => x.piece_no))].sort().join(',');
+  useEffect(() => {
+    if (!ask || !navigator.onLine) return; const keys = ask.split(',');
+    void supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
+      if (!data) return; const got = data as Record<string, { machine: string | null; run: string | null }>;
+      setInfo((o) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, got[k] ?? { machine: null, run: null }])) }));
+    });
+  }, [ask]);
+  const at = (x: Pick) => (x.piece_type === 'chocolate' ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
   const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
     return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && (b.batch_no ?? '').toLowerCase().includes(t)).slice(0, 10); }, [q, floor, forBatch]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
     const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : true) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
-    if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8] };
+    if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null };
     const b = laserBlocks.find((x) => x[2] === v || x[2] === code || x[1] === v);
     if (b) return { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined };
     const sd = seeds.find((x) => x[2] === v || x[2] === code || x[1] === v || (shortCode('seed', x[2]) ?? '').toUpperCase() === up);
@@ -123,11 +136,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
-            <b>{r.code}</b> {r.piece_no}<span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
+            <b>{r.code}</b> {r.piece_no} <MachineBadge m={at(r).machine} /> <RunBadge run={at(r).run} machine={at(r).machine} /><span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
-          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><b>{p.code}</b> {p.piece_no} · {p.weight} ct</span>
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><b>{p.code}</b> {p.piece_no} · {p.weight} ct <MachineBadge m={at(p).machine} /> <RunBadge run={at(p).run} machine={at(p).machine} /></span>
             <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
         <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct</p>
