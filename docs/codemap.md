@@ -16,6 +16,7 @@
 - `npm run lint` has ~13 warnings in `test-data/` and `scripts/`; 0 errors is the bar.
 - Legacy e2e scripts in `scripts/e2e_*.mjs` create TEST rows via service role; the Playwright suite in `e2e/` uses only a pre-made staging test device.
 - Sentry: org `pearl-exim-1c`, project `pearl-cvd`; client SDK lazy-loaded in `src/instrumentation-client.ts`, render errors in `src/app/global-error.tsx`, shared options `src/lib/sentry.ts`.
+- e2e reading specs need a Running staging machine: `node scripts/staging-seed.mjs` (idempotent, staging only) starts a cycle on `E2E_MACHINE`. A Running machine opens straight on the reading form.
 - badges: machine no. + run name use `MachineBadge` / `RunBadge` from `src/components/ui.tsx` (batch, batches, growing, polish, final, stock seed/block/chocolate via `piece_label_info` RPC, piece page).
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
