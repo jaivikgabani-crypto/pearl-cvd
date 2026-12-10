@@ -106,7 +106,7 @@ export function ScanSheet({ onCode, onClose, count }: { onCode: (code: string) =
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 p-3 text-white" role="dialog" aria-label="Scan pieces">
       <div className="mb-2 flex items-center justify-between"><span className="text-lg font-bold">Scan pieces</span><span className="text-sm text-white/70">{count} in list</span></div>
       <Scanner onCode={(c) => { const r = onCode(c); setLast(r); return r; }} />
-      <p className={`mt-3 min-h-14 rounded-xl px-3 py-3 text-lg font-semibold ${!last ? 'text-white/60' : last.ok ? 'bg-emerald-600' : 'bg-amber-600'}`} role="status">{last?.text ?? 'Point at a barcode. Each piece is added as soon as it is read.'}</p>
+      <p className={`mt-3 min-h-14 rounded-xl px-3 py-3 text-lg font-semibold ${!last ? 'text-white/60' : last.ok ? 'bg-emerald-700' : 'bg-amber-700'}`} role="status">{last?.text ?? 'Point at a barcode. Each piece is added as soon as it is read.'}</p>
       <button onClick={onClose} className="mt-auto h-14 w-full rounded-2xl bg-white text-lg font-semibold text-slate-900">Done ({count})</button>
     </div>
   );

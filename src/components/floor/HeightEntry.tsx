@@ -79,7 +79,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           : askHold
             ? <div className="mt-2 flex gap-2"><input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? (crack, height…)" aria-label="Hold reason"
                 className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />
-                <button type="button" onClick={() => { onHold(cur.cell_no, reason.trim() || 'Not suited'); setReason(''); next(); }} className="h-11 rounded-xl bg-amber-600 px-3 font-semibold text-white">Hold</button></div>
+                <button type="button" onClick={() => { onHold(cur.cell_no, reason.trim() || 'Not suited'); setReason(''); next(); }} className="h-11 rounded-xl bg-amber-700 px-3 font-semibold text-white">Hold</button></div>
             : <button type="button" onClick={() => setAskHold(true)} className="mt-2 text-sm font-medium text-amber-700 underline">Hold this {label} (defect / not suited)</button>)}
       </div>
 
