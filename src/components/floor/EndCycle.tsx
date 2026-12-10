@@ -115,7 +115,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       <section className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-900 p-4 text-white" aria-label="Live results">
         {[['Run hours', metrics.runHours], ['Net height', `${metrics.netHeight} mm`], ['Growth', `${metrics.avgGrowthRate} µm/h`],
           ['MKB', `${metrics.mkbPct} %`], ['Max/Min', `${metrics.maxGrowthRate}/${metrics.minGrowthRate}`], ['Net weight', ch.weight ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
-          <div key={String(k)}><div className="text-[11px] uppercase text-slate-400">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
+          <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">End cycle · sign with PIN</button>

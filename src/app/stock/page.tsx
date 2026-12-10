@@ -32,8 +32,8 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
   return (
     <span className="block min-w-0">
       <span className="flex items-center gap-2">
-        <BatchName machine={r.machine} run={r.run} />
-        <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>
+        {r.machine || r.run ? <><BatchName machine={r.machine} run={r.run} asTitle /><span className="min-w-0 flex-1 truncate text-sm text-slate-500">{code}</span></>
+          : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
         <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>
       <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">

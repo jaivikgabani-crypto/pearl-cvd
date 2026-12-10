@@ -204,7 +204,7 @@ function Boxes() {
       </section>}
       {box.items.length === 0 ? <Empty>Box is empty.</Empty> : groups.filter(([, xs]) => xs.length).map(([h, xs]) => (
         <section key={h || 'all'} aria-label={h || 'In this box'}>
-          {h && <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">{h} ({xs.length} · {ct(xs).toFixed(2)} ct)</h2>}
+          {h && <h2 className="mb-2 text-[15px] font-semibold text-slate-700">{h} ({xs.length} · {ct(xs).toFixed(2)} ct)</h2>}
           <div className="space-y-2">{machines(xs).map(([m, ms]) => (
             <div key={m} aria-label={`Machine ${m}`}>
               <div className="flex justify-between px-1 pb-1 text-sm font-semibold text-slate-700"><span>{m}</span><span className="tabular-nums">{ms.length} · {ct(ms).toFixed(2)} ct</span></div>

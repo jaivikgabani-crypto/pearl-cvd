@@ -101,7 +101,7 @@ function PieceInner() {
         {/* the batch name (machine / run) is the title: that is how the company knows a piece (owner 10-12-2026) */}
         {(() => { const bn = grown?.machine || grown?.run ? grown : p.batch ? { machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no } : null;
           return bn && (bn.machine || bn.run) ? <>
-            <h1 className="mt-2"><BatchName machine={bn.machine} run={bn.run} big /></h1>
+            <h1 className="mt-2 flex text-3xl tracking-tight"><BatchName machine={bn.machine} run={bn.run} asTitle /></h1>
             <p className="mt-1.5 break-all"><b className="mr-2 text-2xl tracking-tight">{p.short_code}</b><span className="font-semibold text-slate-700">{no}</span></p></>
           : <><h1 className="mt-2 text-3xl font-bold tracking-tight">{p.short_code}</h1>
             <p className="break-all font-semibold">{no}</p></>; })()}

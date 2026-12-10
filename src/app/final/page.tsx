@@ -72,8 +72,8 @@ function FinalInner() {
           return (
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div><span className="flex items-center gap-2"><BatchName machine={b.machine} run={b.run} big /><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="text-lg font-bold text-sky-800 underline">{b.batch_no}</Link></span>
-                  <p className="text-xs text-slate-500">Cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
+                <div className="min-w-0">{b.machine || b.run ? <span className="flex min-w-0 text-lg"><BatchName machine={b.machine} run={b.run} asTitle /></span> : null}
+                  <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-sky-800 underline">{b.batch_no}</Link> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}

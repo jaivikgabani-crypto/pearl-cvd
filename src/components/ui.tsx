@@ -9,9 +9,10 @@ import { slideLens } from '@/lib/motion';
 export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
+// calm tones (owner 10-12-2026: "not colourful or eye-catching"): a light tint and dark text, no outline
 const TONE: Record<Tone, string> = {
-  neutral: 'bg-slate-500/10 text-slate-700 ring-slate-500/15', green: 'bg-emerald-500/15 text-emerald-800 ring-emerald-500/25', amber: 'bg-amber-400/20 text-amber-900 ring-amber-500/25',
-  red: 'bg-red-500/15 text-red-800 ring-red-500/25', blue: 'bg-sky-500/15 text-sky-800 ring-sky-500/25', violet: 'bg-violet-500/15 text-violet-800 ring-violet-500/25' };
+  neutral: 'bg-slate-500/10 text-slate-700', green: 'bg-emerald-500/10 text-emerald-800', amber: 'bg-amber-400/15 text-amber-900',
+  red: 'bg-red-500/10 text-red-800', blue: 'bg-sky-500/10 text-sky-800', violet: 'bg-violet-500/10 text-violet-800' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
 /** Page: back arrow (optional), title + one line under it, at most one action on the right. */
@@ -24,7 +25,7 @@ export function Page({ title, sub, back, action, children, wide = false }:
         {back && (typeof back === 'string'
           ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
           : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
-        <div className="min-w-0 flex-1"><h1 className="truncate text-[1.65rem] font-bold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>
+        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>
         {action}
       </div>
       <div className="space-y-6">{children}</div>
@@ -36,7 +37,7 @@ export function Page({ title, sub, back, action, children, wide = false }:
 export function Section({ title, action, children }: { title?: ReactNode; action?: ReactNode; children: ReactNode }) {
   return (
     <section>
-      {(title || action) && <div className="mb-2 flex items-baseline justify-between gap-2 px-1"><h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">{title}</h2>{action}</div>}
+      {(title || action) && <div className="mb-2 flex items-baseline justify-between gap-2 px-1"><h2 className="text-[15px] font-semibold text-slate-700">{title}</h2>{action}</div>}
       {children}
     </section>
   );
@@ -58,31 +59,37 @@ export function Row({ href, onClick, lead, title, sub, right, tone, chevron = tr
     <>
       {tone && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
       {lead}
-      <span className="min-w-0 flex-1"><span className={`block font-semibold ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-600 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
+      <span className="min-w-0 flex-1"><span className={`block font-medium text-slate-900 ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-600 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
-      {(href || onClick) && chevron && <span className="shrink-0 text-slate-300" aria-hidden>›</span>}
+      {(href || onClick) && chevron && <span className="shrink-0 text-lg leading-none text-slate-300" aria-hidden>›</span>}
     </>);
-  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75 active:bg-sky-100/70';   // visible tap feedback
+  const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75 active:bg-slate-500/10';   // visible tap feedback
   return <li>{href ? <Link href={href} className={cls} aria-label={ariaLabel}>{body}</Link> : onClick ? <button onClick={onClick} className={cls} aria-label={ariaLabel}>{body}</button> : <div className={cls}>{body}</div>}</li>;
 }
 
 export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${TONE[tone]}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[tone]}`}>{children}</span>;
 }
 
-/** The batch name as a two-part tag: machine (solid indigo) | run "May 01 ’26" (light). Used as the title of a batch, chocolate,
- *  block or seed wherever one is listed (owner 10-12-2026: "we recognise any piece by its machine number / run name").
- *  size: sm in a line of chips, md beside text, lg as a card title. Without a machine (a machine's own card) only the run shows. */
-export function BatchName({ machine, run, big, size }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+/** The batch name "PE09 · May 01 ’26": the name the company knows a batch, chocolate, block or seed by (owner 10-12-2026).
+ *  A quiet tag (light indigo tint, dark text) so it is easy to find without shouting. size: sm in a line, md beside text, lg as a title.
+ *  Without a machine (a machine's own card) only the run shows. */
+export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg'; asTitle?: boolean }) {
   const l = runLabel(run, machine); if (!machine && !l) return null;
+  // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
+  // title's own size, the batch or chocolate number goes on the line under it
+  if (asTitle) return (
+    <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
+      {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
+    </span>);
   const z = size ?? (big ? 'lg' : 'sm');
-  const pad = z === 'lg' ? 'px-2.5 py-1.5 text-base' : z === 'md' ? 'px-2 py-1 text-sm' : 'px-1.5 py-[3px] text-xs';
+  const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
   return (
     <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined}
-      className="inline-flex min-w-0 max-w-full shrink-0 items-stretch overflow-hidden whitespace-nowrap rounded-lg align-middle leading-none shadow-sm ring-1 ring-inset ring-indigo-300">
-      {machine && <span className={`flex items-center bg-indigo-700 font-black tracking-wide text-white ${pad}`}>{machine}</span>}
-      {l && <span className={`flex min-w-0 items-center gap-1 bg-indigo-50 font-bold text-indigo-950 ${pad}`}>
-        <span className="truncate">{l.name}</span>{l.year && <span className="text-[0.8em] font-semibold text-indigo-700">’{l.year}</span>}</span>}
+      className={`inline-flex min-w-0 max-w-full shrink-0 items-baseline whitespace-nowrap bg-indigo-500/10 align-middle leading-tight text-indigo-950 ${cls}`}>
+      {machine && <span className="font-semibold">{machine}</span>}
+      {machine && l && <span aria-hidden className="text-indigo-600">·</span>}
+      {l && <span className="min-w-0 truncate font-medium">{l.name}{l.year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{l.year}</span>}</span>}
     </span>);
 }
 
@@ -90,7 +97,7 @@ type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind
 export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
   const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
     danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];
-  const cls = `press inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-semibold disabled:opacity-40 disabled:active:scale-100 ${big ? 'h-14 text-lg' : 'h-12'} ${full ? 'w-full' : ''} ${k}`;
+  const cls = `press inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-medium disabled:opacity-40 disabled:active:scale-100 ${big ? 'h-14 text-lg' : 'h-12'} ${full ? 'w-full' : ''} ${k}`;
   return href ? <Link href={href} className={cls} aria-label={ariaLabel}>{children}</Link> : <button type={type} onClick={onClick} disabled={disabled} className={cls} aria-label={ariaLabel}>{children}</button>;
 }
 
@@ -106,7 +113,7 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
     <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
       <span ref={bub} aria-hidden className="tab-bubble pointer-events-none absolute inset-y-1 left-0 origin-left rounded-xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.12)]" />
       {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-semibold transition-colors duration-300 ${value === k ? 'text-slate-900' : 'text-slate-600'}`}>{l}</button>)}
+        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-medium transition-colors duration-300 ${value === k ? 'text-slate-900' : 'text-slate-600'}`}>{l}</button>)}
     </div>
   );
 }
@@ -116,7 +123,7 @@ export function Stat({ label, value, sub, tone }: { label: ReactNode; value: Rea
   return (
     <div className="surface p-4">
       <div className="text-sm text-slate-600">{label}</div>
-      <div className={`mt-0.5 text-3xl font-bold tabular-nums ${tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : tone === 'green' ? 'text-emerald-700' : ''}`}>{value}</div>
+      <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : tone === 'green' ? 'text-emerald-700' : ''}`}>{value}</div>
       {sub && <div className="text-xs text-slate-600">{sub}</div>}
     </div>
   );

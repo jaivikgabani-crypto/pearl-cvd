@@ -1,5 +1,7 @@
 'use client';
-import { List, Page, Row, Section } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { List, Page, Row, Section, Tabs } from '@/components/ui';
+import { getTheme, setTheme, type ThemeChoice } from '@/lib/theme';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 
@@ -48,6 +50,7 @@ const PLACES: { href: string; title: string; sub: string; right: string; ic: str
 export default function More() {
   const { person, boot, can, signOutPerson } = useSession();
   const onBar = DESK_PLACES[deskOf(person, boot)]; const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href));
+  const [theme, setT] = useState<ThemeChoice>('system'); useEffect(() => { setT(getTheme()); }, []);
   return (
     <Page title="More">
       {places.length > 0 && <Section title="Places"><List>{places.map((p) => <Row key={p.href} href={p.href} lead={<Ico k={p.ic} />} title={p.title} sub={p.sub} />)}</List></Section>}
@@ -65,6 +68,10 @@ export default function More() {
         <Row href="/help" lead={<Ico k="help" />} title="Help" sub="Step-by-step for each task" />
         {can('admin.manage') && !onBar.includes('/admin') && <Row href="/admin" lead={<Ico k="admin" />} title="Admin" sub="People, rights, machines, devices, forms" />}
       </List></Section>
+      {/* light or dark look on this device (owner 10-12-2026); System follows the phone */}
+      <Section title="Appearance">
+        <Tabs value={theme} onChange={(v) => { setT(v); setTheme(v); }} items={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
+      </Section>
       <Section title="Signed in"><List>
         <Row lead={<Ico k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} right={<span className="font-semibold text-slate-900">Switch</span>}
           onClick={() => void signOutPerson()} ariaLabel="Switch person" chevron={false} />

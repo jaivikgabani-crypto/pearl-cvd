@@ -70,8 +70,8 @@ function LaserInner() {
     </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-      title={<>{(c[11] || c[14]) && <><BatchName machine={c[11]} run={c[14]} size="md" />{' '}</>}{c[9] ?? c[1]}{c[8] && <span className="ml-1.5 align-middle text-xs font-medium text-slate-500">{c[8]}</span>}</>}
-      sub={`${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
+      sub={`${c[11] || c[14] ? `${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
@@ -81,7 +81,7 @@ function LaserInner() {
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
-          <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-600">Waiting for laser ({waiting.length})</h2>
+          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for laser ({waiting.length})</h2>
           <List>{waiting.map(chocRow)}</List>
         </section>)}
       {tab === 'pending' && !op && older.length > 0 && (
@@ -91,7 +91,7 @@ function LaserInner() {
             <span className="block">Scan the QR label, or search by no., carat or size.</span></p>
           {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
-      {tab === 'pending' && <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-600">At the laser ({laser.pending.length})</h2>}
+      {tab === 'pending' && <h2 className="text-[15px] font-semibold text-slate-700">At the laser ({laser.pending.length})</h2>}
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');

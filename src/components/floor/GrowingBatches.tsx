@@ -53,7 +53,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
             <span className="absolute right-2 top-2"><Pill tone={run ? 'green' : m.state === 'loaded' ? 'violet' : 'neutral'}>{run ? `Cycle ${m.cycle!.cycle_no}` : m.state === 'loaded' ? 'Loaded' : 'Between cycles'}</Pill></span>
           </div>
           <div className="space-y-0.5 p-3">
-            <p className="flex min-w-0 items-center gap-1.5"><BatchName machine={m.code} run={m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} /><span className="truncate font-semibold">{m.batch!.batch_no ?? 'New batch'}</span></p>
+            <p className="flex min-w-0 items-baseline gap-2"><BatchName machine={m.code} run={m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} asTitle /><span className="truncate text-xs text-slate-500">{m.batch!.batch_no ?? 'New batch'}</span></p>
             <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || m.batch!.cells.length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
             <p className={`truncate text-xs ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
               {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${read == null ? 'no reading' : `read ${fmtHours(read)} ago`}` : `${m.batch!.cycles_done} cycle${m.batch!.cycles_done === 1 ? '' : 's'} done`}</p>
@@ -69,9 +69,9 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
         <input className="h-12 w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search growing batches" />
       </label></div>
       {!sorted.length && <p className="text-slate-500">{t ? `Nothing found for “${q}”.` : 'No batch on any machine.'}</p>}
-      {running.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-600">Growing now ({running.length})</h2>
+      {running.length > 0 && <section><h2 className="mb-2 px-1 text-[15px] font-semibold text-slate-700">Growing now ({running.length})</h2>
         <ul className={grid}>{running.map(card)}</ul></section>}
-      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-sm font-semibold uppercase tracking-wide text-slate-600">Between cycles ({waiting.length})</h2>
+      {waiting.length > 0 && <section><h2 className="mb-2 px-1 text-[15px] font-semibold text-slate-700">Between cycles ({waiting.length})</h2>
         <ul className={grid}>{waiting.map(card)}</ul></section>}
     </div>
   );
