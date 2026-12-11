@@ -137,7 +137,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   // a final chocolate's batch is finished and not on the floor list: its cells carry the heights (were shown as 0.00 mm)
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? Object.fromEntries((inp.cells ?? []).filter((c) => c.height != null).map((c) => [String(c.cell_no), Number(c.height)]));
   const [h, setH] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
-  const [total, setTotal] = useState(''); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  // each piece is weighed (owner 11-12-2026: the weight of every piece is taken; the total is their sum, was one total weight)
+  const [wts, setWts] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   // Separate + Slice ticked together at issue (owner 07-12-2026): per piece the block that continues + the seed(s) sliced off it
   const slicing = !!job.processes?.includes('Slice');
   const [blk, setBlk] = useState<Record<number, Dim>>({}); const [cuts, setCuts] = useState<Record<number, Dim[]>>({});
@@ -151,7 +152,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   if (!base.length) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s pieces, then receive.</p>;
   const missing = base.filter((c) => !held[c.cell_no] && !(Number(h[String(c.cell_no)]) > 0));
   const going = base.filter((c) => !held[c.cell_no]);
-  const outTotal = slicing ? going.reduce((a, c) => a + pieceCt(c.cell_no), 0) : Number(total);
+  // every piece that came back is weighed, a held one too (it is back in the lab: not lost at the laser)
+  const outTotal = slicing ? going.reduce((a, c) => a + pieceCt(c.cell_no), 0) : base.reduce((a, c) => a + (Number(wts[c.cell_no]) || 0), 0);
   const go = () => {
     setErr(null);
     if (missing.length) return setErr(`Enter the height of piece ${missing.map((c) => c.cell_no).join(', ')}, or hold it.`);
@@ -163,7 +165,10 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       if (noBlock.length) return setErr(`Enter the block weight of piece ${noBlock.map((c) => c.cell_no).join(', ')}.`);
       const noSeed = going.filter((c) => seedsOf(c.cell_no).some((d) => !(Number(d.weight) > 0)));
       if (noSeed.length) return setErr(`Enter the weight of every seed sliced off piece ${noSeed.map((c) => c.cell_no).join(', ')} (or remove the empty seed).`);
-    } else if (!(Number(total) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
+    } else {
+      const noW = base.filter((c) => !(Number(wts[c.cell_no]) > 0));
+      if (noW.length) return setErr(`Enter the weight of piece ${noW.map((c) => c.cell_no).join(', ')}.`);
+    }
     if (outTotal > Number(inp.weight ?? Infinity)) return setErr(`Total weight cannot be more than issued (${inp.weight} ct).`);
     if (next === 'polish' && !to) return setErr('Choose who takes the pieces to polish.');
     setSigning(true);
@@ -201,9 +206,13 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
         <p className="text-sm font-semibold" aria-live="polite">Total {outTotal ? outTotal.toFixed(3) : '—'} ct · blocks {going.reduce((a, c) => a + (Number(blockOf(c.cell_no).weight) || 0), 0).toFixed(3)} ct · {going.reduce((a, c) => a + seedsOf(c.cell_no).length, 0)} new seeds
           {outTotal > 0 && <span className={`block text-xs font-normal ${outTotal > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), outTotal)}</span>}</p>
       </section>}
-      {!slicing && <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <Num label="Total weight of all pieces" unit="ct" value={total} onChange={setTotal} />
-        {Number(total) > 0 && <p className={`mt-1 text-xs ${Number(total) > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), Number(total))}</p>}
+      {!slicing && <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Weight of each piece">
+        <h3 className="mb-2 font-semibold">Weight of each piece</h3>
+        <div className="grid grid-cols-3 gap-2">{base.map((c) => (
+          <Num key={c.cell_no} label={`Piece ${c.cell_no}${held[c.cell_no] ? ' · held' : ''}`} ariaLabel={`Piece ${c.cell_no} weight (ct)`} unit="ct" value={wts[c.cell_no] ?? ''}
+            onChange={(v) => setWts((s) => ({ ...s, [c.cell_no]: v }))} />))}</div>
+        <p className="mt-2 text-sm font-semibold" aria-live="polite">Total {outTotal ? outTotal.toFixed(3) : '—'} ct · {base.filter((c) => Number(wts[c.cell_no]) > 0).length} of {base.length} weighed
+          {outTotal > 0 && <span className={`block text-xs font-normal ${outTotal > Number(inp.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(inp.weight), outTotal)}</span>}</p>
       </section>}
       <PhotoInput label="Photos (optional)" kind="laser" value={photos} onChange={setPhotos} />
       {batch && can('polish.work') && <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="After the laser">
@@ -237,9 +246,10 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{next === 'polish' ? `Receive & send ${going.length} pcs to polish` : `Receive ${going.length} pcs`}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: outTotal,
-          continuing_weight: slicing ? going.reduce((a, c) => a + Number(blockOf(c.cell_no).weight), 0) : null,
-          rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no] }
-            : !slicing ? { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]) }
+          continuing_weight: slicing ? going.reduce((a, c) => a + Number(blockOf(c.cell_no).weight), 0)
+            : going.length < base.length ? going.reduce((a, c) => a + (Number(wts[c.cell_no]) || 0), 0) : null,  // held pieces leave the batch
+          rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no], ...(!slicing && Number(wts[c.cell_no]) > 0 ? { weight: Number(wts[c.cell_no]) } : {}) }
+            : !slicing ? { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(wts[c.cell_no]) }
             : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(blockOf(c.cell_no).weight), length: n(blockOf(c.cell_no).length), width: n(blockOf(c.cell_no).width),
                 slices: seedsOf(c.cell_no).map((d) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height) })) })) }, person!.id);
         if (next === 'polish' && batch && going.length) await sendPolish();   // queued after the receive, so the server applies them in order

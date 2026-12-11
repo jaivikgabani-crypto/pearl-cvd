@@ -28,6 +28,8 @@ function ResultInner() {
   if (r === undefined) return <p className="p-6 text-slate-500">Loading {q}…</p>;
   if (r === null) return <p className="p-6">No batch found for <b>{q}</b>.</p>;
   const cyc: any[] = r.cycles;
+  // Kodllin's stored rate kept as is; flagged when it differs from the heights (owner 11-12-2026)
+  const differs = (c: any) => c.kodllin && c.growth_rate != null && c.rate_from_heights != null && Math.abs(Number(c.growth_rate) - Number(c.rate_from_heights)) > 0.5;
   const cols = cyc.map((_, i) => (i === 0 ? 'Main run' : `Re growth ${i}`));
   const rows: [string, (c: any) => string][] = [
     ['Start date', (c) => d(c.start_at)], ['Start time', (c) => t(c.start_at)], ['Approved by', (c) => c.started_by ?? ''],
@@ -35,7 +37,7 @@ function ResultInner() {
     ['Top moly', () => r.moly_stacking_text ?? ''], ['Moly dia', () => r.moly_dia ?? ''], ['Moly height', () => r.moly_height ?? ''],
     ['Initial wt.', (c) => n2(c.initial_wt, ' ct')], ['Avg initial Hg', (c) => n2(c.avg_initial_hg)], ['Avg final Hg', (c) => n2(c.avg_final_hg)],
     ['Avg growth Hg', (c) => n2(c.avg_growth_hg)], ['Total run hrs', (c) => (c.run_hours != null ? hhmm(Number(c.run_hours)) : '')],
-    ['Growth rate', (c) => n2(c.growth_rate)], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
+    ['Growth rate', (c) => n2(c.growth_rate) + (differs(c) ? ` (Kodllin; heights give ${n2(c.rate_from_heights)})` : '')], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, c.chocolate_no].filter(Boolean).join(' · ')],
   ];
   const c = cyc[sel]; const cells: any[] = r.cells;
@@ -52,7 +54,7 @@ function ResultInner() {
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">
-            <Stat label="Growth rate" value={n2(c.growth_rate) || '—'} sub="µm/h" />
+            <Stat label="Growth rate" value={n2(c.growth_rate) || '—'} sub={differs(c) ? `µm/h · Kodllin figure, differs from heights (${n2(c.rate_from_heights)})` : 'µm/h'} />
             <Stat label="Growth" value={c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '—'} sub={c.avg_initial_hg != null ? `${n2(c.avg_initial_hg)} → ${n2(c.avg_final_hg)} mm` : 'mm'} />
             <Stat label="Run time" value={c.run_hours != null ? hhmm(Number(c.run_hours)) : '—'} sub="hours" />
             <Stat label="Weight" value={n2(c.final_wt) || '—'} sub={c.initial_wt != null ? `in ${n2(c.initial_wt)} ct` : 'ct'} />
