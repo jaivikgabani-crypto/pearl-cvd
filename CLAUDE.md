@@ -21,5 +21,5 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 ## Safety rules
 - Never use production Supabase keys; staging only (`STAGING_*` env). Ask the owner before anything needing a prod credential.
 - Never run migrations (`db:apply`) against prod.
-- Never merge, never force-push. Work only on branches named `loop/<type>-<date>` (e.g. `loop/bugfix-2026-12-09`).
+- Never merge, never force-push. Work only on branches named `loop/<type>-<date>` (e.g. `loop/bugfix-2026-12-09`). Types: `bugfix` (never `fix`), `perf`, `security`, `issue-<n>`, `deps`, `a11y`, `e2e`, `state`.
 - Never commit `.env*` or secrets. The app's own comments carry owner decisions (dated); respect them.

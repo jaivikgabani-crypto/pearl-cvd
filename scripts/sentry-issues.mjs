@@ -1,13 +1,16 @@
 // Unresolved Sentry issues seen since a timestamp, sorted by users affected; compact JSON for the nightly loop.
 // Usage: node scripts/sentry-issues.mjs [sinceISO] [limit]   (default since = .loop/state.json lastSentryCheck, limit 3)
-// Env: SENTRY_AUTH_TOKEN (read-only scopes: event:read, project:read), SENTRY_ORG, SENTRY_PROJECT, SENTRY_HOST (default sentry.io)
+// Env: SENTRY_AUTH_TOKEN (read-only scopes: event:read, project:read), SENTRY_ORG, SENTRY_PROJECT, SENTRY_HOST (default us.sentry.io)
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 // Behind an HTTPS proxy (cloud sessions inject the token there), Node's fetch needs NODE_USE_ENV_PROXY=1; re-run with it.
-if (process.env.HTTPS_PROXY && !process.env.NODE_USE_ENV_PROXY) {
+const proxy = process.env.HTTPS_PROXY || process.env.https_proxy;
+if (proxy && !process.env.NODE_USE_ENV_PROXY) {
+  const [maj, min] = process.versions.node.split('.').map(Number);
+  if (maj < 22 || (maj === 22 && min < 21)) { console.error(`behind a proxy this needs Node >=22.21 (NODE_USE_ENV_PROXY); have ${process.version}`); process.exit(2); }
   process.exit(spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1' } }).status ?? 1);
 }
-const { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: org, SENTRY_PROJECT: project, SENTRY_HOST: host = 'sentry.io' } = process.env;
+const { SENTRY_AUTH_TOKEN: token, SENTRY_ORG: org, SENTRY_PROJECT: project, SENTRY_HOST: host = 'us.sentry.io' } = process.env;
 if (!token || !org || !project) { console.error('set SENTRY_AUTH_TOKEN, SENTRY_ORG, SENTRY_PROJECT'); process.exit(2); }
 const since = process.argv[2] ?? JSON.parse(fs.readFileSync('.loop/state.json', 'utf8')).lastSentryCheck;
 const limit = Number(process.argv[3] ?? 3);
