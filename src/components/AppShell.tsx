@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
-import { applyTheme, watchSystemTheme } from '@/lib/theme';
+import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
 import { focusNextField } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { DEVICE_OFF, useSession } from '@/lib/session';
@@ -23,6 +23,8 @@ const I = {
   stock: 'M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   admin: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z',
+  sun: 'M12 4V2M12 22v-2M4.9 4.9 3.5 3.5M20.5 20.5l-1.4-1.4M4 12H2M22 12h-2M4.9 19.1l-1.4 1.4M20.5 3.5l-1.4 1.4M12 17a5 5 0 100-10 5 5 0 000 10z',
+  moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
   scan: 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10',
 };
 const MAP = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" preserveAspectRatio="none">'
@@ -93,7 +95,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // pages with their own sticky bar (Batches stages) sit right under the top bar, or at the very top while it is hidden
   useEffect(() => { document.documentElement.toggleAttribute('data-bar-hidden', barHidden); }, [barHidden]);
   // light / dark: keep the chosen look, follow the phone when the choice is System
-  useEffect(() => { applyTheme(); return watchSystemTheme(); }, []);
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    applyTheme(); const sync = () => setDark(document.documentElement.dataset.theme === 'dark'); sync();
+    const mo = new MutationObserver(sync); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    const stop = watchSystemTheme(); return () => { mo.disconnect(); stop(); };
+  }, []);
   // real refraction on Android (Chromium runs SVG filters in backdrop-filter; iPhone Safari and Firefox do not)
   useEffect(() => {
     const ua = navigator.userAgent; const chromium = /Chrome\/\d+/.test(ua) && !/Edg\/|OPR\/|SamsungBrowser/.test(ua) && !/iPhone|iPad|iPod/.test(ua);
@@ -139,7 +146,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
-      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-3 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
+      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" aria-label="Pearl CVD · home" className="mr-auto flex min-w-0 items-center gap-2 leading-tight">
           <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-10 w-auto shrink-0" />
           <span className="hidden min-w-0 sm:block"><span className="block truncate font-semibold">Pearl CVD</span>
@@ -147,6 +154,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </Link>
         <SyncBadge />
         {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-sky-800"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
+        {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
+        <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
         {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
