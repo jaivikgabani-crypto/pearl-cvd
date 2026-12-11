@@ -2,7 +2,7 @@
 // "To receive" (owner 11-12-2026): stock handed to me waits here until I confirm with my PIN that I have it,
 // or say "Not received" with a reason (the stock then goes back to the sender). Below: what others still have to confirm.
 import { useState } from 'react';
-import { Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverPiece, KIND_LABEL, useHandovers } from '@/lib/handover';
@@ -18,13 +18,15 @@ const amount = (h: Handover) => [pcs(h.count ?? h.pieces?.length ?? 0), ct(h.tot
 
 // one row per piece: what the receiver checks against what is in their hand (owner 11-12-2026)
 function PieceRow({ x }: { x: HandoverPiece }) {
-  const where = [x.machine, x.run ? `run ${x.run}` : null, x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ');
+  // machine + run name is the title of a chocolate or piece (owner 10-12-2026); its number and code go on the line under it
+  const titled = !!(x.machine || x.run);
+  const no = <>{x.no}{x.code && x.code !== x.no ? <span className="ml-1 font-mono">{x.code}</span> : null}</>;
   return (
     <li className="flex items-start justify-between gap-3 py-2">
       <div className="min-w-0">
-        <div className="font-semibold">{x.no}{x.code && x.code !== x.no ? <span className="ml-1 font-mono text-sm font-normal text-slate-500">{x.code}</span> : null}</div>
-        <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, size(x)].filter(Boolean).join(' · ')}</div>
-        {where && <div className="text-sm text-slate-600">{where}</div>}
+        <div className="font-semibold">{titled ? <BatchName machine={x.machine} run={x.run} asTitle /> : no}</div>
+        {titled && <div className="text-sm text-slate-700">{no}</div>}
+        <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, size(x), x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ')}</div>
       </div>
       <div className="shrink-0 text-right font-semibold tabular-nums">{ct(x.weight) ?? <span className="text-sm font-normal text-slate-500">not weighed</span>}</div>
     </li>);
