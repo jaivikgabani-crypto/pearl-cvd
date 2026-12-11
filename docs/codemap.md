@@ -69,3 +69,4 @@
 - map: src/lib/desk.ts => dashboard
 - map: e2e/ => SELF
 - Prod logs: Supabase Management API `GET /v1/projects/{ref}/analytics/endpoints/logs?sql=` (ClickHouse SQL, one table `logs`: source, event_message, timestamp, log_attributes['response.status_code'|'request.path'|'response.origin_time'|'parsed.error_severity'|'parsed.sql_state_code']); rate-limited, space queries ~15 s
+- Machine parts register (0105/0106): table machine_parts (slot, serial, status fitted/at_repair/spare/removed), kept current by triggers on machine_parts_log + repair_job_lines; RPCs machine_parts_list, part_history; UI PartsRegister in src/app/maintenance/page.tsx; import SQL generated from the owner's Excel (re-runnable, skips known serials).

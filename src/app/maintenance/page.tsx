@@ -2,10 +2,11 @@
 // Machine maintenance (owner 09-12-2026): which machines are in maintenance and why, hours in maintenance per machine,
 // parts replaced (old / new serial) and other changes, parts sent outside for repair with a returnable challan
 // (RP/####, scanned to receive back). Entries work offline (outbox); the board needs internet once and is kept.
+// Parts register (owner 11-12-2026, 0105): every part's serial per machine, kept up to date by part replaced and repairs.
 // ?machine=<code> one machine · ?part=<code> log a part · ?repair=<code> send for repair · ?receive=<repair id>
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
 import Issued from '@/components/Issued';
 import OneChallan from '@/components/OneChallan';
 import { usePinGate } from '@/components/SignOff';
@@ -27,6 +28,11 @@ type Repair = { id: string; repair_no: string; status: 'out' | 'back'; sent_at: 
   party: string | null; taken_by: string | null; vehicle_no: string | null; expected_back: string | null; notes: string | null; back_note: string | null; cost: number | null; lines: RLine[] };
 type Board = { days: number; machines: MRow[]; events: Ev[]; parts: Part[]; repairs: Repair[]; parties: { id: string; name: string; kind: string }[] };
 type Days = '30' | '90' | '365';
+type RegPart = { id: string; machine_id: string | null; machine: string | null; slot: string; category: string | null; description: string | null; manufacturer: string | null;
+  model: string | null; serial: string | null; made: string | null; calibrated_by: string | null; medium: string | null; rating: string | null; interface: string | null;
+  status: 'fitted' | 'at_repair' | 'spare' | 'removed'; since: string; note: string | null };
+type Hist = { at: string; what: string; machine: string | null; part: string; serial: string | null; other: string | null; note: string | null; by: string | null };
+const STATUS: Record<RegPart['status'], string> = { fitted: 'Fitted', at_repair: 'At repair', spare: 'Spare', removed: 'Removed' };
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const day = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -47,6 +53,59 @@ function useBoard(days: Days) {
   return { b, err, load, local };
 }
 
+function useParts() {
+  const [parts, setParts] = useState<RegPart[]>([]);
+  const load = useCallback(async () => {
+    const c = await kvGet<RegPart[]>('machine-parts'); if (c) setParts(c);
+    if (!navigator.onLine) return;
+    const { data, error } = await supabase().rpc('machine_parts_list');
+    if (!error && Array.isArray(data)) { setParts(data as RegPart[]); await kvSet('machine-parts', data); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  return { parts, loadParts: load };
+}
+
+/** the parts register: one machine's parts with serials, or a serial search over all machines */
+function PartsRegister({ parts, machine }: { parts: RegPart[]; machine: string | null }) {
+  const [q, setQ] = useState(''); const [openId, setOpenId] = useState(''); const [hist, setHist] = useState<Hist[] | null>(null); const [herr, setHerr] = useState('');
+  const t = q.replace(/\s+/g, '').toLowerCase(); const key = (v: string | null) => v?.replace(/\s+/g, '').toLowerCase() ?? '';
+  const live = parts.filter((p) => p.status !== 'removed');
+  const shown = t ? parts.filter((p) => [p.serial, p.slot, p.model, p.machine].some((v) => key(v).includes(t)))
+    : machine ? live.filter((p) => p.machine_id === machine) : live.filter((p) => p.status !== 'fitted');
+  const history = async () => {
+    setHerr(''); setHist(null);
+    if (!navigator.onLine) return setHerr('Needs internet.');
+    const { data, error } = await supabase().rpc('part_history', { p_q: q.trim() });
+    if (error) return setHerr('Could not load the history.');
+    setHist(data as Hist[]);
+  };
+  const byMachine = new Map<string, number>(); for (const p of live) if (p.machine && p.status === 'fitted') byMachine.set(p.machine, (byMachine.get(p.machine) ?? 0) + 1);
+  return (
+    <Section title={machine ? `Parts & serial numbers (${shown.length})` : 'Parts & serial numbers'}>
+      <div className="grid grid-cols-[1fr_auto] gap-2">
+        <input className={input} value={q} onChange={(e) => { setQ(e.target.value); setHist(null); }} aria-label="Find serial no" placeholder="Find serial no, part or model" />
+        <Button kind="secondary" onClick={() => void history()} disabled={q.trim().length < 3}>History</Button></div>
+      {herr && <p className="mt-2 text-sm text-red-600" role="alert">{herr}</p>}
+      {hist && <div className="mt-2">{hist.length === 0 ? <Empty>No history for “{q.trim()}”.</Empty> : <List>{hist.map((h, i) => (
+        <Row key={i} chevron={false} wrap tone={h.what.startsWith('Fitted') ? 'blue' : h.what.startsWith('Removed') ? 'red' : h.what.startsWith('Sent') ? 'amber' : 'green'}
+          title={<span>{h.what} · {h.serial ?? '—'}</span>}
+          sub={[h.machine, h.part, h.other ? (h.what === 'Fitted' ? `replaced ${h.other}` : h.what === 'Removed' ? `new ${h.other}` : `was ${h.other}`) : null, h.note, day(h.at), h.by].filter(Boolean).join(' · ')} />))}</List>}</div>}
+      {!t && !machine && byMachine.size > 0 && <p className="mt-2 text-sm text-slate-600">
+        {[...byMachine].map(([c, n], i) => <span key={c}>{i > 0 && ' · '}<Link className="font-semibold text-sky-700" href={`/maintenance?machine=${c}`}>{c}</Link> {n}</span>)}</p>}
+      {(t || machine || shown.length > 0) && <div className="mt-2">{shown.length === 0 ? <Empty>{t ? `No part matches “${q.trim()}”.` : 'No parts in the register for this machine yet.'}</Empty> : (
+        <ul className="surface divide-y divide-slate-100 rounded-2xl" aria-label="Parts register">{shown.map((p) => (
+          <li key={p.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left" onClick={() => setOpenId(openId === p.id ? '' : p.id)} aria-expanded={openId === p.id}>
+            <span className="min-w-0 flex-1"><b>{!machine && p.machine ? `${p.machine} · ` : ''}{p.slot}</b>
+              <span className="block truncate text-sm text-slate-500">{[p.manufacturer, p.model].filter(Boolean).join(' · ') || p.description}</span></span>
+            <span className="text-right"><span className="block font-mono font-semibold">{p.serial ?? '—'}</span>
+              {p.status !== 'fitted' && <span className={`text-xs font-semibold ${p.status === 'at_repair' ? 'text-amber-700' : p.status === 'removed' ? 'text-red-700' : 'text-slate-600'}`}>{STATUS[p.status]}</span>}</span></button>
+            {openId === p.id && <dl className="grid grid-cols-[7rem_1fr] gap-x-2 gap-y-1 px-4 pb-3 text-sm">
+              {([['Part', p.description], ['Make', p.manufacturer], ['Model', p.model], ['Date / Rev', p.made], ['Calibrated by', p.calibrated_by], ['Gas / medium', p.medium],
+                ['Rating', p.rating], ['Fittings', p.interface], ['Status', `${STATUS[p.status]} since ${day(p.since)}`], ['Note', p.note]] as const)
+                .filter(([, v]) => v).map(([k, v]) => <Fragment key={k}><dt className="text-slate-500">{k}</dt><dd className="break-words">{v}</dd></Fragment>)}</dl>}</li>))}</ul>)}</div>}
+    </Section>);
+}
+
 function MachinePick({ b, value, set, optional }: { b: Board; value: string; set: (v: string) => void; optional?: boolean }) {
   return (
     <label className="block"><span className="mb-1 block text-sm font-semibold">Machine</span>
@@ -56,10 +115,11 @@ function MachinePick({ b, value, set, optional }: { b: Board; value: string; set
 }
 
 /** a part replaced (old → new serial) or any other change on a machine */
-function PartForm({ b, machine, done }: { b: Board; machine: string; done: (p: Part | null) => void }) {
+function PartForm({ b, parts, machine, done }: { b: Board; parts: RegPart[]; machine: string; done: (p: Part | null) => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [m, setM] = useState(machine); const [kind, setKind] = useState<'replaced' | 'change'>('replaced');
   const [name, setName] = useState(''); const [oldS, setOldS] = useState(''); const [newS, setNewS] = useState(''); const [note, setNote] = useState(''); const [err, setErr] = useState('');
+  const fitted = parts.filter((p) => p.machine_id === m && p.status === 'fitted');
   const go = () => {
     setErr('');
     if (!m) return setErr('Choose the machine.');
@@ -79,6 +139,10 @@ function PartForm({ b, machine, done }: { b: Board; machine: string; done: (p: P
       <section className="surface space-y-3 rounded-2xl p-4">
         <MachinePick b={b} value={m} set={setM} />
         <Tabs value={kind} onChange={setKind} items={[['replaced', 'Part replaced'], ['change', 'Other change']]} />
+        {kind === 'replaced' && fitted.length > 0 && <label className="block"><span className="mb-1 block text-sm font-semibold">Which part (from the register)</span>
+          <select className={input} value={fitted.find((p) => p.slot === name && (p.serial ?? '') === oldS)?.id ?? ''} aria-label="Part from register"
+            onChange={(e) => { const p = fitted.find((x) => x.id === e.target.value); if (p) { setName(p.slot); setOldS(p.serial ?? ''); } }}>
+            <option value="">Choose, or type below…</option>{fitted.map((p) => <option key={p.id} value={p.id}>{p.slot} · {p.serial ?? 'no serial'}</option>)}</select></label>}
         <label className="block"><span className="mb-1 block text-sm font-semibold">{kind === 'replaced' ? 'Part' : 'What was changed'}</span>
           <input className={input} list="common-parts" value={name} onChange={(e) => setName(e.target.value)} aria-label={kind === 'replaced' ? 'Part' : 'What was changed'}
             placeholder={kind === 'replaced' ? 'e.g. Vacuum pump' : 'e.g. Recipe pressure set to 120 torr'} />
@@ -95,12 +159,13 @@ function PartForm({ b, machine, done }: { b: Board; machine: string; done: (p: P
 }
 
 /** machine parts sent outside for repair: one returnable challan */
-function RepairSend({ b, machine, done }: { b: Board; machine: string; done: (x: { id: string; what: string; repair: Repair } | null) => void }) {
+function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; machine: string; done: (x: { id: string; what: string; repair: Repair } | null) => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [m, setM] = useState(machine); const [party, setParty] = useState(b.parties.length === 1 ? b.parties[0].id : ''); const [other, setOther] = useState('');
   const [rows, setRows] = useState([{ part: '', serial: '', qty: '1', problem: '' }]);
   const [taken, setTaken] = useState(''); const [vehicle, setVehicle] = useState(''); const [back, setBack] = useState(''); const [notes, setNotes] = useState(''); const [err, setErr] = useState('');
   const lines = rows.filter((r) => r.part.trim());
+  const reg = parts.filter((p) => p.serial && p.status !== 'removed' && p.status !== 'at_repair' && (!m || p.machine_id === m));
   const set = (i: number, k: 'part' | 'serial' | 'qty' | 'problem', v: string) => setRows((x) => x.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const go = () => {
     setErr('');
@@ -135,11 +200,13 @@ function RepairSend({ b, machine, done }: { b: Board; machine: string; done: (x:
           <div key={i} className="grid grid-cols-[1fr_5rem] gap-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
             <input className={input} list="common-parts" value={r.part} onChange={(e) => set(i, 'part', e.target.value)} aria-label={`Part ${i + 1}`} placeholder="Part" />
             <input className={input} inputMode="numeric" value={r.qty} onChange={(e) => set(i, 'qty', e.target.value.replace(/\D/g, ''))} aria-label={`Quantity ${i + 1}`} />
-            <input className={input} value={r.serial} onChange={(e) => set(i, 'serial', e.target.value)} aria-label={`Serial no ${i + 1}`} placeholder="Serial no" />
+            <input className={input} list="reg-serials" value={r.serial} aria-label={`Serial no ${i + 1}`} placeholder="Serial no"
+              onChange={(e) => { const v = e.target.value; set(i, 'serial', v); const p = reg.find((x) => x.serial?.toLowerCase() === v.trim().toLowerCase()); if (p && !r.part.trim()) set(i, 'part', p.slot); }} />
             <span />
             <input className={`${input} col-span-2`} value={r.problem} onChange={(e) => set(i, 'problem', e.target.value)} aria-label={`Problem ${i + 1}`} placeholder="Problem (e.g. not holding vacuum)" />
           </div>))}
         <datalist id="common-parts">{COMMON_PARTS.map((p) => <option key={p} value={p} />)}</datalist>
+        <datalist id="reg-serials">{reg.map((p) => <option key={p.id} value={p.serial ?? ''}>{`${p.machine ?? ''} ${p.slot}`.trim()}</option>)}</datalist>
         <button type="button" onClick={() => setRows((x) => [...x, { part: '', serial: '', qty: '1', problem: '' }])} className="min-h-11 text-sm font-semibold text-sky-700">+ Another part</button>
       </section>
       <section className="surface grid gap-2 rounded-2xl p-4 sm:grid-cols-2">
@@ -186,17 +253,17 @@ function RepairBack({ r, done }: { r: Repair; done: () => void }) {
 
 function MaintenanceInner() {
   const sp = useSearchParams(); const router = useRouter(); const { can, person } = useSession();
-  const [days, setDays] = useState<Days>('30'); const { b, err, load, local } = useBoard(days);
+  const [days, setDays] = useState<Days>('30'); const { b, err, load, local } = useBoard(days); const { parts, loadParts } = useParts();
   const [mode, setMode] = useState<'list' | 'part' | 'repair'>(sp.get('part') !== null ? 'part' : sp.get('repair') !== null ? 'repair' : 'list');
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null);
   const only = sp.get('machine'); const receiveId = sp.get('receive');
-  const close = () => { setMode('list'); setSent(null); if (sp.get('part') !== null || sp.get('repair') !== null || receiveId) router.replace(only ? `/maintenance?machine=${only}` : '/maintenance'); void load(); };
+  const close = () => { setMode('list'); setSent(null); if (sp.get('part') !== null || sp.get('repair') !== null || receiveId) router.replace(only ? `/maintenance?machine=${only}` : '/maintenance'); void load(); setTimeout(() => void loadParts(), 4000); };
   const canWork = can('machine.maintenance') && !!person;
   if (sent) return <Page title="Maintenance"><Issued type="repair" title="Sent for repair" ids={[sent.id]} what={sent.what} done={close} /></Page>;
   if (!b) return <Page back title="Maintenance">{err ? <p className="text-red-600" role="alert">{err}</p> : <p className="text-slate-500">Loading…</p>}</Page>;
   const codeOf = (c: string | null) => b.machines.find((m) => m.code === c)?.id ?? '';
-  if (mode === 'part' && canWork) return <Page title="Log part / change" action={<Button kind="ghost" onClick={close}>Close</Button>}><PartForm b={b} machine={codeOf(sp.get('part') || only)} done={(p) => { if (p) local((x) => ({ ...x, parts: [p, ...x.parts] })); close(); }} /></Page>;
-  if (mode === 'repair' && canWork) return <Page title="Send for repair" action={<Button kind="ghost" onClick={close}>Close</Button>}><RepairSend b={b} machine={codeOf(sp.get('repair') || only)} done={(x) => { if (!x) return close(); local((y) => ({ ...y, repairs: [x.repair, ...y.repairs] })); setSent(x); }} /></Page>;
+  if (mode === 'part' && canWork) return <Page title="Log part / change" action={<Button kind="ghost" onClick={close}>Close</Button>}><PartForm b={b} parts={parts} machine={codeOf(sp.get('part') || only)} done={(p) => { if (p) local((x) => ({ ...x, parts: [p, ...x.parts] })); close(); }} /></Page>;
+  if (mode === 'repair' && canWork) return <Page title="Send for repair" action={<Button kind="ghost" onClick={close}>Close</Button>}><RepairSend b={b} parts={parts} machine={codeOf(sp.get('repair') || only)} done={(x) => { if (!x) return close(); local((y) => ({ ...y, repairs: [x.repair, ...y.repairs] })); setSent(x); }} /></Page>;
   const rec = receiveId ? b.repairs.find((r) => r.id === receiveId) : null;
   if (rec && rec.status === 'out' && canWork) return (
     <Page title={`Receive ${rec.repair_no}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=repair&ids=${rec.id}&back=/maintenance`}>Challan</Button><Button kind="ghost" onClick={close}>Close</Button></span>}>
@@ -239,6 +306,7 @@ function MaintenanceInner() {
             sub={`${r.lines.map((l) => `${l.part_name}${l.serial ? ` (${l.serial})` : ''}`).join(', ')}${r.machine ? ` · ${r.machine}` : ''} · sent ${day(r.sent_at)}${r.expected_back ? ` · due ${new Date(r.expected_back).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}`} />))}</List>}
       </Section>
       <OneChallan type="repair" label="One challan for several repairs" items={out.map((r) => ({ id: r.id, no: r.repair_no === 'new' ? null : r.repair_no, party: r.party ?? '—', sub: r.lines.map((l) => l.part_name).join(', ') }))} />
+      <PartsRegister parts={parts} machine={mId} />
       <Section title="Hours in maintenance" action={<span className="text-sm text-slate-500">{hrs(total)} total</span>}>
         <Tabs value={days} onChange={setDays} items={[['30', '30 days'], ['90', '90 days'], ['365', '1 year']]} />
         {hours.length === 0 ? <Empty>No maintenance in the last {days} days.</Empty> : (
