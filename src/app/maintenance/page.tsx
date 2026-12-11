@@ -2,7 +2,7 @@
 // Machine maintenance (owner 09-12-2026): which machines are in maintenance and why, hours in maintenance per machine,
 // parts replaced (old / new serial) and other changes, parts sent outside for repair with a returnable challan
 // (RP/####, scanned to receive back). Entries work offline (outbox); the board needs internet once and is kept.
-// Parts register (owner 11-12-2026, 0104): every part's serial per machine, kept up to date by part replaced and repairs.
+// Parts register (owner 11-12-2026, 0105): every part's serial per machine, kept up to date by part replaced and repairs.
 // ?machine=<code> one machine · ?part=<code> log a part · ?repair=<code> send for repair · ?receive=<repair id>
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';

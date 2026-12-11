@@ -1,4 +1,4 @@
-// Machine parts register (owner 11-12-2026, 0104/0105): serials per machine from the owner's Excel, picked when a part is
+// Machine parts register (owner 11-12-2026, 0105/0106): serials per machine from the owner's Excel, picked when a part is
 // replaced (old → removed, new → fitted), sent for repair (at repair) and back (fitted again), full serial history.
 import * as E from './engine.mjs';
 import { execFileSync } from 'node:child_process';
