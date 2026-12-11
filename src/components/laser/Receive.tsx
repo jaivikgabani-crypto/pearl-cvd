@@ -85,11 +85,14 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
   const [rows, setRows] = useState<Record<string, Dim>>(() => Object.fromEntries(inputs.map((i) => [i.id, { ...blank, length: String(i.length ?? ''), width: String(i.width ?? '') }])));
   const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const filled = inputs.filter((i) => rows[i.id]?.weight);
-  const inW = filled.reduce((s, i) => s + Number(i.weight ?? 0), 0), outW = filled.reduce((s, i) => s + Number(rows[i.id].weight), 0);
+  // a piece can be issued with no weight of its own (separate pieces weighed only together at end cycle): no loss check for it
+  const known = filled.filter((i) => i.weight != null), unknown = filled.length - known.length;
+  const inW = known.reduce((s, i) => s + Number(i.weight), 0), outW = filled.reduce((s, i) => s + Number(rows[i.id].weight), 0);
+  const knownOutW = known.reduce((s, i) => s + Number(rows[i.id].weight), 0);
   const go = () => {
     setErr(null);
     if (!filled.length) return setErr('Enter the weight of at least one piece.');
-    const grew = filled.find((i) => Number(rows[i.id].weight) > Number(i.weight ?? 0));
+    const grew = known.find((i) => Number(rows[i.id].weight) > Number(i.weight));
     if (grew) return setErr(`${grew.code ?? grew.piece_no}: weight cannot be more than issued (${grew.weight} ct).`);
     const taller = filled.find((i) => Number(i.height ?? 0) > 0 && (n(rows[i.id].height) ?? 0) > Number(i.height));
     if (taller) return setErr(`${taller.code ?? taller.piece_no}: height cannot be more than issued (${taller.height} mm). The laser cannot add height.`);
@@ -101,15 +104,16 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
         const r = rows[i.id]; const lw = (n(r.length) ?? 0) > Number(i.length ?? 0) || (n(r.width) ?? 0) > Number(i.width ?? 0);
         return (
           <section key={i.id} className="rounded-2xl bg-white p-3 shadow-sm">
-            <div className="mb-2 text-sm"><b>{i.code}</b> {i.piece_no} · issued {i.weight} ct · {i.length}×{i.width}×{i.height}</div>
+            <div className="mb-2 text-sm"><b>{i.code}</b> {i.piece_no} · issued {i.weight ?? '—'} ct · {i.length}×{i.width}×{i.height}</div>
             <div className="grid grid-cols-4 gap-2">
               {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Ct' : k[0].toUpperCase()} value={r[k]} onChange={(v) => setRows((s) => ({ ...s, [i.id]: { ...s[i.id], [k]: v } }))} />)}
             </div>
-            {r.weight && <p className={`mt-1 text-xs ${Number(r.weight) > Number(i.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(i.weight), Number(r.weight))}{lw ? ' · L/W grew, please check' : ''}</p>}
+            {r.weight && i.weight == null && <p className="mt-1 text-xs text-slate-600">No issued weight recorded for this piece{lw ? ' · L/W grew, please check' : ''}</p>}
+            {r.weight && i.weight != null && <p className={`mt-1 text-xs ${Number(r.weight) > Number(i.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(i.weight), Number(r.weight))}{lw ? ' · L/W grew, please check' : ''}</p>}
           </section>);
       })}
       <PhotoInput label="Photos (optional)" kind="laser" value={photos} onChange={setPhotos} />
-      <div className="rounded-2xl bg-slate-900 p-3 text-white">Total {outW.toFixed(3)} / {inW.toFixed(3)} ct · loss {lossText(inW, outW)}</div>
+      <div className="rounded-2xl bg-slate-900 p-3 text-white">{unknown ? <>Total {outW.toFixed(3)} ct{known.length ? <> · loss {lossText(inW, knownOutW)} on {known.length} pcs with an issued weight</> : ''}</> : <>Total {outW.toFixed(3)} / {inW.toFixed(3)} ct · loss {lossText(inW, outW)}</>}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {filled.length} pcs · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
@@ -400,6 +404,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
   const [step, setStep] = useState<number | 'choose' | 'review'>('choose');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const inW = Number(inp.weight ?? 0), outW = pieces.reduce((s, d) => s + (Number(d.weight) || 0), 0);
+  const over = inp.weight != null && outW - inW > 0.00005;   // no recorded weight (weighed together at end cycle): nothing to check against
   const isBlock = (i: number) => mode === 'slice' && i > 0 && pieces[i]?.kind === 'block';
   const name = (i: number) => (i === 0 ? `Block ${inp.piece_no}` : mode === 'seed_removal' ? `Seed ${inp.seed?.seed_no ?? ''}` : isBlock(i) ? `Sub-block ${i}` : `New seed ${i}`);
   const sub = (i: number) => (i === 0 ? 'keeps its number' : mode === 'seed_removal' ? 'same seed number · back to seeds for the next run'
@@ -414,7 +419,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
   const next = (i: number) => {
     setErr(null);
     if (!pieces[i].weight || Number(pieces[i].weight) <= 0) return setErr(`Enter the Cts of ${name(i)}.`);
-    if (outW - inW > 0.00005) return setErr(`Pieces so far weigh ${outW.toFixed(3)} ct, more than the block (${inW} ct).`);
+    if (over) return setErr(`Pieces so far weigh ${outW.toFixed(3)} ct, more than the block (${inW} ct).`);
     setStep(i < pieces.length - 1 ? i + 1 : 'review');
   };
 
@@ -490,9 +495,9 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
             <span><b>{name(i)}</b><span className="block text-xs text-slate-500">{d.length || '—'}×{d.width || '—'}×{d.height || '—'} mm · {d.photos.length ? `📷 ${d.photos.length}` : <span className="text-amber-700">no photo</span>}</span></span>
             <span className="text-lg font-bold tabular-nums">{d.weight} <span className="text-sm font-normal text-slate-500">ct</span></span></button></li>))}
       </ul>
-      <div className="rounded-2xl bg-slate-900 p-3 text-white">{pieces.length} pcs · out {outW.toFixed(3)} / in {inW} ct · loss {lossText(inW, outW)}</div>
+      <div className="rounded-2xl bg-slate-900 p-3 text-white">{pieces.length} pcs · out {outW.toFixed(3)}{inp.weight != null ? <> / in {inW} ct · loss {lossText(inW, outW)}</> : ' ct · no issued weight recorded'}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={() => { if (outW - inW > 0.00005) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
+      <button onClick={() => { if (over) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });

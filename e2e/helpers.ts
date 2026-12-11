@@ -55,8 +55,15 @@ export async function openReading(page: Page) {
 }
 
 /** Save (no "& next"), then sign with PIN. */
-export async function saveReading(page: Page, pin = env.pin) {
+/** Tap save on the reading form, up to the PIN dialog. A reading saved on this machine in the last 15 min (an earlier run) asks first: confirm it. */
+export async function tapSaveReading(page: Page) {
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
+  const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });
+  await pinBox.or(again).first().waitFor();
+  if (await again.isVisible()) await again.click();
+}
+export async function saveReading(page: Page, pin = env.pin) {
+  await tapSaveReading(page);
   await typePin(page, pin);
 }
