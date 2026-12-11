@@ -89,3 +89,10 @@ select m.site_id, m.id, v.slot, v.category, v.description, v.manufacturer, v.mod
   join machines m on m.code = v.machine and m.deleted_at is null
  where (v.serial is not null and not exists (select 1 from machine_parts p where lower(p.serial) = lower(v.serial) and p.deleted_at is null))
     or (v.serial is null and not exists (select 1 from machine_parts p where p.machine_id = m.id and lower(p.slot) = lower(v.slot) and p.deleted_at is null));
+-- Owner 11-12-2026: "ONE WITH 6000W IS A 6KW MACHINE AND ONE WITH 11000W IS 10KW MACHINE": machine power from its fitted magnetron head.
+insert into machine_models(name, manufacturer, capacity_kw) select 'Pearl Exim 10 kW', 'Pearl Exim', 10
+ where not exists (select 1 from machine_models where capacity_kw = 10);
+update machines m set capacity_kw = k.kw, model_id = coalesce((select id from machine_models where capacity_kw = k.kw order by name limit 1), m.model_id)
+  from (select machine_id, case when medium ~ '\m11000 W' then 10 when medium ~ '\m6000 W' then 6 end as kw
+          from machine_parts where slot = 'Magnetron head' and status = 'fitted' and deleted_at is null) k
+ where k.machine_id = m.id and k.kw is not null and m.capacity_kw is distinct from k.kw;
