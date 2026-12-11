@@ -42,11 +42,16 @@ describe('offline projection of a full cycle', () => {
     expect(m.batch?.cycles_done).toBe(1);
     expect(m.batch?.last_cycle?.final_heights).toEqual({ 1: 2.5, 2: 2.6, 3: 2.7 });
     expect(m.pending).toBe(items.length);
+    // entries already sent are replayed over an older snapshot but are not "waiting" on this phone
+    expect(project(floor(machine()), items.map((i) => ({ ...i, status: 'sent' as const }))).machines[0].pending ?? 0).toBe(0);
     // next cycle (chocolate) starts from the previous final heights
     const next = project(f, [item('cycle.start', { cycle_id: 'c2', machine_id: 'm1', start_at: '2026-12-01T02:00:00Z' })]);
     expect(next.machines[0].cycle?.input_type).toBe('chocolate');
     expect(next.machines[0].cycle?.start_heights).toEqual({ 1: 2.5, 2: 2.6, 3: 2.7 });
     expect(next.machines[0].cycle?.weight_entering).toBe(20);
+    // separate pieces that went through the laser: the next cycle starts from what the batch weighs now, not the last cycle's weight
+    const lab = floor(machine({ batch: { ...m.batch!, last_cycle: { ...m.batch!.last_cycle!, output: 'pieces', output_weight: 1.8, chocolate: null }, weight_now: 1.53 } }));
+    expect(project(lab, [item('cycle.start', { cycle_id: 'c3', machine_id: 'm1', start_at: '2026-12-02T02:00:00Z' })]).machines[0].cycle?.weight_entering).toBe(1.53);
   });
   it('a final chocolate clears the batch', () => {
     const m = machine({ state: 'operational', cycle: { id: 'c1', cycle_no: 1, run_no: null, start_at: '', input_type: 'batch', start_heights: {}, weight_entering: 1 },

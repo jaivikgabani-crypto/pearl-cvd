@@ -1,6 +1,6 @@
 'use client';
 // Hand-over confirmation (owner 11-12-2026): every issue / return / transfer waits until the person who takes the stock
-// confirms with their own PIN on their own phone (or says "Not received" with a reason). Server: 0107_handover_confirm.sql.
+// confirms with their own PIN on their own phone (or says "Not received" with a reason). Server: 0109_handover_confirm.sql.
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet } from './db';
 import { itemsSince, subscribe } from './outbox';

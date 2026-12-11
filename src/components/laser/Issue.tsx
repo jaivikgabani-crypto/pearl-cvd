@@ -27,6 +27,14 @@ const RECENT_MS = 30 * 86_400_000;
 const recentEnd = (b: Batch) => Date.now() - new Date(b.last_cycle?.end_at ?? 0).getTime() <= RECENT_MS;
 const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
 
+// a batch's loose blocks: never the seed's loading weight (start_weight). The floor list has no per-piece weight after a
+// separate-pieces cycle (weighed together), so each shows "—" and the total uses the cycle's weight
+function batchPicks(b: Batch): Pick[] {
+  return b.cells.filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
+    code: x.barcode ? shortCode('block', x.barcode) : null, weight: null, length: null, width: x.start_width,
+    height: Number(b.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: b.batch_no ?? null }));
+}
+
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
@@ -36,15 +44,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const [picked, setPicked] = useState<Pick[]>(() => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
     if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }];
-    return (forBatch?.cells ?? []).filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
-      code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
-      height: Number(forBatch?.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch?.batch_no ?? null }));
+    return forBatch ? batchPicks(forBatch) : [];
   });
-  useEffect(() => {   // the batch arrived after the screen opened (first load): pick its pieces then
-    if (!forBatch || picked.length) return;
-    setPicked(forBatch.cells.filter((x) => x.piece_type === 'block' && x.piece_id).map((x) => ({ piece_type: 'block' as const, piece_id: x.piece_id!, piece_no: x.piece_no,
-      code: x.barcode ? shortCode('block', x.barcode) : null, weight: x.start_weight, length: null, width: x.start_width,
-      height: Number(forBatch.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: forBatch.batch_no ?? null })));
+  useEffect(() => {   // the batch arrived after the screen opened, or "Pick all" was tapped here: add its pieces (the chosen process stays)
+    if (!forBatch) return;
+    setPicked((p) => [...p, ...batchPicks(forBatch).filter((x) => !p.some((y) => y.piece_id === x.piece_id))]);
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [issued, setIssued] = useState<{ id: string; what: string } | null>(null);
   const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
@@ -98,7 +102,10 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no} · ${r.weight ?? '—'} ct` };
   };
   if (!person) return null;
-  const total = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
+  const sum = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
+  // all picked pieces are one batch's, weighed only together at end cycle: that weight is the total
+  const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
+  const total = Number(together ?? sum);
   const go = () => {
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
@@ -141,10 +148,10 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
-          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span>{at(p).machine || at(p).run ? <><BatchName machine={at(p).machine} run={at(p).run} asTitle /> <span className="text-slate-500">{p.code}</span></> : <><b>{p.code}</b> {p.piece_no}</>} · {p.weight} ct</span>
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span>{at(p).machine || at(p).run ? <><BatchName machine={at(p).machine} run={at(p).run} asTitle /> <span className="text-slate-500">{p.code}</span></> : <><b>{p.code}</b> {p.piece_no}</>} · {p.weight ?? '—'} ct</span>
             <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
-        <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct</p>
+        <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
       </section>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* in-house laser is the usual way; an outside party is rare (owner 09-12-2026), so it is a small link */}
