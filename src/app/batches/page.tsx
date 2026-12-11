@@ -94,7 +94,7 @@ function BatchesInner() {
               className={`press flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-2.5 pr-3 text-[13px] font-medium ${on ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
               <span aria-hidden className={`h-2 w-2 rounded-full ${BG[GROUP[st.k]]}`} />{st.label}
               <b className={`tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
-              {l > 0 && <span className="rounded-full bg-red-500/15 px-1.5 text-[11px] font-semibold tabular-nums leading-4 text-red-700">{l}</span>}
+              {l > 0 && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums leading-4 ${on ? 'bg-red-500 text-white' : 'bg-red-500/15 text-red-700'}`}>{l}</span>}
             </button>; })}
         </nav>}
         <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
