@@ -4,8 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import HeightEntry from '@/components/floor/HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
-import { usePinGate } from '@/components/SignOff';
+import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import { act, type Batch } from '@/lib/floor';
+import { useHandovers } from '@/lib/handover';
 import type { PhotoRef } from '@/lib/photos';
 import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
 import { useSession } from '@/lib/session';
@@ -17,6 +18,10 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
   // tapped while the job was still being confirmed: wait for it, then carry on to the PIN by itself (no second tap)
   const [queued, setQueued] = useState(false); const goRef = useRef<() => void>(() => {});
+  // two people on the return too (owner 11-12-2026): who brings it back (polish) is named, the lab person who takes it enters the PIN
+  const [signing, setSigning] = useState(false);
+  // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can come back before that
+  const { waiting } = useHandovers(); const w = waiting(job.id);
   useEffect(() => { if (queued && !job.pending) { setQueued(false); goRef.current(); } }, [queued, job.pending]);
   if (!person) return null;
   const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
@@ -31,14 +36,15 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     // polish only takes material off (owner 07-12-2026)
     const up = job.pieces.filter((x) => !held[x.cell_no] && Number(x.before ?? 0) > 0 && Number(after[String(x.cell_no)]) > Number(x.before));
     if (up.length) return setErr(`Piece ${up.map((x) => x.cell_no).join(', ')}: height after polish is more than before. Polish cannot add height: measure again.`);
-    gate(`Receive ${job.job_no ?? 'job'} from polish`, async () => {
-      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos,
+    setSigning(true);
+  };
+  const save = async (ret: { id: string } | null) => {
+      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos, returned_by: ret?.id ?? null,
         rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
         // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
         job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
           ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined);
       done();
-    });
   };
   goRef.current = go;
   return (
@@ -53,7 +59,8 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       </section>
       <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} disabled={queued} className="btn-liquid press h-14 w-full rounded-2xl text-lg font-semibold text-white disabled:opacity-70">{queued ? 'Confirming the job with the server…' : `Receive ${job.pieces.length - Object.keys(held).length} pcs from polish · PIN`}</button>
+      {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the polish person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>}
+      <button onClick={go} disabled={queued || !!w} className="btn-liquid press h-14 w-full rounded-2xl text-lg font-semibold text-white disabled:opacity-70">{queued ? 'Confirming the job with the server…' : `Receive ${job.pieces.length - Object.keys(held).length} pcs from polish · PIN`}</button>
       {can('polish.supervise') && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (
@@ -67,6 +74,8 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
               </div>
             </div>)}
         </section>)}
+      {signing && <TwoSignOff first={{ title: 'Returned by (polish)', suggest: job.to }} second={{ title: 'Received by (lab)' }}
+        onCancel={() => setSigning(false)} onSigned={async (ret) => { setSigning(false); await save(ret); }} />}
       {pinEl}
     </div>);
 }

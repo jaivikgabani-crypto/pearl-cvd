@@ -288,7 +288,13 @@ export async function laserIssue(P, { pieces, processes, to, remarks, where, bat
   await page.getByRole('button', { name: new RegExp(`^Issue ${pieces.length} pcs`) }).click();
   await signAs(page, P.who); await card(page, /Issued to laser/);
 }
+/** hand-over confirmation (owner 11-12-2026): the paper sheets have no such step, so the replay has the receiver confirm
+ *  every open hand-over before anything comes back (the confirm itself is tested on two phones in handover.mjs) */
+export function confirmHandovers() {
+  sql(`with c as (update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending' returning 1) select count(*) n from c`);
+}
 async function openJob(P, to, piece) {   // piece: a piece number in the job (picks it when several jobs are open with the same person)
+  confirmHandovers();
   const { page } = P; await go(P, '/laser');
   const row = piece ? page.getByRole('button').filter({ has: page.getByText(new RegExp(`^${esc(to)} · \\d+ pcs? · (.*, )?${esc(piece)}(,|$)`)) }).first()
     : page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
@@ -421,6 +427,7 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   // the polish board is read from the server as the person (NOT_ALLOWED without a server-side session). Load it once online (the app
   // keeps a copy on the phone), then sign the receive with a session at the sheet time (an online session starts at server time,
   // so a receive dated on the sheet would be refused: NO_VALID_PERSON_SESSION)
+  confirmHandovers();
   await onlineSession(P, 'Gopal'); await page.goto(`${APP}/polish`); await page.getByText(/[1-9]\d* jobs? at polish/).waitFor({ timeout: 20000 });
   // the receive is signed under this ONLINE session (opened at server time), dated on the sheet — accepted since migration 0067,
   // but only up to 90 days back: older sheets are signed with an offline session at the sheet time (the board copy stays on the phone)
@@ -430,7 +437,7 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   await page.getByRole('link', { name: 'Receive from polish' }).click({ timeout: 20000 });
   await page.getByText(/Entering piece/).waitFor({ timeout: 20000 });
   for (const v of heights) { const box = page.getByLabel(/^Height after polish piece \d+$/); await box.fill(val(v, `${where} polish height`)); await box.press('Enter'); await page.waitForTimeout(100); }
-  await page.getByRole('button', { name: /Receive \d+ pcs from polish · PIN/ }).click(); await signAs(page, P.who);
+  await page.getByRole('button', { name: /Receive \d+ pcs from polish · PIN/ }).click(); await returnedBy(page, to, P.who);
   const c = page.getByRole('alertdialog', { name: /Received from polish/ }); if (await c.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
     const later = c.getByRole('button', { name: 'Later' }); if (await later.isVisible().catch(() => false)) await later.click(); else await c.click({ position: { x: 5, y: 5 } }).catch(() => {}); }
   const bad = await settle(P, `${where} polish receive`);

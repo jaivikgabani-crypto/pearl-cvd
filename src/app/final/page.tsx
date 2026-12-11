@@ -173,7 +173,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
 }
 
 function IssueForm({ board, batchId, done }: { board: Board; batchId: string | null; done: (issueId: string) => void }) {
-  const { person } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const groups = board.batches.map((b) => ({ b, ps: b.pieces.filter(ready) })).filter((g) => g.ps.length);
   const [pick, setPick] = useState<Set<string>>(() => new Set(groups.filter((g) => !batchId || g.b.batch_id === batchId).flatMap((g) => g.ps.map((p) => p.piece_id))));
   const [owner, setOwner] = useState<string>(board.owners.length === 1 ? board.owners[0].id : ''); const [newOwner, setNewOwner] = useState(board.owners.length === 0);
@@ -188,9 +188,11 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
     setMsg(null);
     if (!ownerName) return setMsg('Choose the owner, or add a new owner.');
     if (!chosen.length) return setMsg('Pick at least one piece.');
+    // the person who takes the pieces confirms on their own phone with their PIN (owner 11-12-2026)
+    if (!recv) return setMsg('Choose who takes the pieces.');
     const id = uuid();
     gate(`Issue ${chosen.length} pcs to ${ownerName}`, async () => {
-      await act('owner.issue', { issue_id: id, party_id: newOwner ? null : owner, owner_name: newOwner ? ownerName : null, received_by: recv.trim() || null, notes: notes.trim() || null,
+      await act('owner.issue', { issue_id: id, party_id: newOwner ? null : owner, owner_name: newOwner ? ownerName : null, to_person: recv, received_by: boot?.people.find((x) => x.id === recv)?.name ?? null, notes: notes.trim() || null,
         pieces: chosen.map((p) => ({ piece_type: p.piece_type, piece_id: p.piece_id })), weight: ct, owner: ownerName }, person.id);
       done(id);
     });
@@ -225,7 +227,8 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
             </div>);
         })}</div>
       </section>
-      <label className="block text-sm font-medium">Received by (name)<input value={recv} onChange={(e) => setRecv(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="who takes the pieces" /></label>
+      <label className="block text-sm font-medium">Received by (confirms with their PIN on their phone)<select value={recv} onChange={(e) => setRecv(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3">
+        <option value="">Who takes the pieces…</option>{(boot?.people ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === person.personId ? ' (me)' : ''}</option>)}</select></label>
       <label className="block text-sm font-medium">Note (optional)<input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" /></label>
       {msg && <p className="text-sm font-medium text-red-600" role="alert">{msg}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {chosen.length} pcs{ownerName ? ` to ${ownerName}` : ''} · PIN</button>

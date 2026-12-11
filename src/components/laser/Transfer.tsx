@@ -12,7 +12,7 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 
 interface P { piece_type: 'seed' | 'block' | 'chocolate'; piece_id: string; piece_no: string; code: string | null; weight: number | null }
 export default function Transfer({ laser, done }: { laser: Laser; done: () => void }) {
-  const { person } = useSession(); const { pieces } = useFloor(); const { gate, pinEl } = usePinGate();
+  const { person, boot } = useSession(); const { pieces } = useFloor(); const [to, setTo] = useState(''); const { gate, pinEl } = usePinGate();
   const [q, setQ] = useState(''); const [picked, setPicked] = useState<P[]>([]); const [loc, setLoc] = useState(''); const [notes, setNotes] = useState(''); const [scan, setScan] = useState(false); const touch = useTouch();
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null);   // challan offer after the transfer (owner 09-12-2026)
   const results = useMemo<P[]>(() => {
@@ -51,8 +51,11 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
         <button className="px-2 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}</ul>
       <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={loc} onChange={(e) => setLoc(e.target.value)} aria-label="To department">
         <option value="">Move to…</option>{laser.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>
+      {/* the person who takes the pieces confirms on their own phone with their PIN (owner 11-12-2026) */}
+      <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Hand over to">
+        <option value="">Hand over to (person)…</option>{(boot?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.id === person.personId ? ' (me)' : ''}</option>)}</select>
       <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <button disabled={!picked.length || !loc} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { const id = uuid(); await act('transfer.dept', { transfer_id: id, to_location_id: loc, notes: notes.trim() || null, pieces: picked }, person.id); setSent({ id, what: `${picked.length} pcs to ${laser.locations.find((l) => l.id === loc)?.name ?? 'the department'}` }); })}
+      <button disabled={!picked.length || !loc || !to} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { const id = uuid(); await act('transfer.dept', { transfer_id: id, to_location_id: loc, to_person: to, notes: notes.trim() || null, pieces: picked }, person.id); setSent({ id, what: `${picked.length} pcs to ${laser.locations.find((l) => l.id === loc)?.name ?? 'the department'}${to === person.personId ? '' : ` · ${boot?.people.find((p) => p.id === to)?.name ?? ''} to confirm`}` }); })}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">Transfer {picked.length} pcs</button>
       {pinEl}
     </div>

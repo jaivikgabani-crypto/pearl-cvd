@@ -8,6 +8,7 @@ import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
 import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
+import { useHandovers } from '@/lib/handover';
 import { refreshLaser, useLaser } from '@/lib/laser';
 import { BatchName, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
@@ -19,7 +20,7 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 function LaserInner() {
-  const { laser, issuedIds } = useLaser(); const { can, person } = useSession();
+  const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'laser';   // laser operator: no waiting list, no dept transfer (owner 09-12-2026)
   // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
@@ -98,7 +99,8 @@ function LaserInner() {
           return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
             title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]}`}
             sub={<>{`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
-              {[...new Map(left.filter((i) => i.machine || i.run || i.batch_no).map((i) => [`${i.machine}|${i.run}|${i.batch_no}`, i])).values()].map((i) => tags(i.machine, i.run, i.batch_no, i.id))}</>}
+              {[...new Map(left.filter((i) => i.machine || i.run || i.batch_no).map((i) => [`${i.machine}|${i.run}|${i.batch_no}`, i])).values()].map((i) => tags(i.machine, i.run, i.batch_no, i.id))}
+              {handWait(j.id) && <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for {handWait(j.id)!.to ?? 'receiver'} to confirm</span>}</>}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,

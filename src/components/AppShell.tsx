@@ -10,6 +10,7 @@ import { focusNextField } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
+import ReceiveBanner from './ReceiveBanner';
 import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
 import { PROC_KEY } from './ProcessSwitch';
@@ -168,7 +169,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </main>
       ) : !person ? <PersonPicker /> : (
         <>
-          <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">{children}</div>
+          <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0"><ReceiveBanner />{children}</div>
           <SavedAck />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
