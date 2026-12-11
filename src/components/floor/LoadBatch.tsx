@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const LAST_MOLIES = 'pearl-last-molies';
-type FullCell = Cell & { piece_id: string };
+type FullCell = Cell & { piece_id: string; start_length?: number | null };
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
@@ -63,7 +63,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
   const topMoly = topFirst[0];   // the top moly touches the pieces (owner 04-12-2026)
   const molyD = Number(topMoly?.diameter ?? 0) || hs;
-  const dep = depositionArea(cells.map((c) => ({ length: lenOf.get(c.piece_id), width: c.start_width })), molyD);
+  const dep = depositionArea(cells.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), molyD);
   const at = (r: number, c: number) => cells.find((x) => x.row === r && x.col === c);
 
   // cell numbers follow the holder: first row left to right 1, 2, 3…, then the next row (owner 07-12-2026)
@@ -71,9 +71,14 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const add = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
     setCells((cs) => byRows([...cs, { cell_no: cs.length + 1, row: picking.row, col: picking.col, piece_type: type, piece_id: p[0], piece_no: p[1],
-      start_weight: p[3], start_width: p[5], start_height: p[6] }]));
+      start_weight: p[3], start_length: p[4], start_width: p[5], start_height: p[6] }]));
     setPicking(null);
   };
+  // each piece is measured when the batch is made (owner 11-12-2026): L / W / H / ct, filled from stock, can be changed
+  const setDim = (no: number, k: 'start_length' | 'start_width' | 'start_height' | 'start_weight', v: string) =>
+    setCells((cs) => cs.map((x) => (x.cell_no === no ? { ...x, [k]: v === '' ? null : (Number(v) as number) } : x)));
+  const [dimText, setDimText] = useState<Record<string, string>>({});
+  const dimVal = (c: FullCell, k: 'start_length' | 'start_width' | 'start_height' | 'start_weight') => dimText[`${c.piece_id}:${k}`] ?? (c[k] != null ? String(c[k]) : '');
   const remove = (cell: FullCell) => setCells((cs) => byRows(cs.filter((x) => x !== cell)));
   // available pieces in the height range, lowest first
   const inRange = useMemo(() => {
@@ -86,12 +91,12 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   }, [pieces, hMin, hMax, kind, usedIds]);
   const ticked = Object.values(tick);
   const arrange = (extra: { type: 'seed' | 'block'; row: PieceRow }[]) => {
-    const all = [...cells.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
-      ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_width: row[5], start_height: row[6], height: row[6] }))];
+    const all = [...cells.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_length: c.start_length, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
+      ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_length: row[4], start_width: row[5], start_height: row[6], height: row[6] }))];
     const out = autoArrange(all, ss, hs);
     if (!out) return setErr(`Too many pieces for this holder (${all.length} pieces, ${grid.cells.length} cells).`);
     setErr(null); setCells(byRows(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
-      start_weight: c.start_weight, start_width: c.start_width, start_height: c.start_height })))); setTick({});
+      start_weight: c.start_weight, start_length: (c as { start_length?: number | null }).start_length ?? lenOf.get(c.piece_id) ?? null, start_width: c.start_width, start_height: c.start_height })))); setTick({});
   };
   const placedH = cells.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
   const shade = (h: number | null) => { if (h == null || maxH <= minH) return '#0ea5e9'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${62 - t * 30}%)`; };
@@ -105,6 +110,8 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
     if (!stack.trim()) return setErr('Moly stacking is needed: pick the top and bottom moly or type the stacking.');
     if (!photos.length) return setErr('Take the plotting photo.');
+    const noSize = cells.filter((c) => !((c.start_length ?? 0) > 0 && (c.start_width ?? 0) > 0 && (c.start_height ?? 0) > 0 && (c.start_weight ?? 0) > 0));
+    if (noSize.length) return setErr(`Enter length, width, height and ct of piece ${noSize.map((c) => c.cell_no).join(', ')}.`);
     const bid = uuid();
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: hs,
       deposition_area_pct: dep.total && cells.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
@@ -228,9 +235,13 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           </div>
         ) : <p className="text-sm text-red-600">Enter a seed size smaller than the holder size.</p>}
         {cells.length > 0 && (
-          <ol className="mt-3 max-h-56 divide-y divide-slate-100 overflow-y-auto text-sm">
-            {cells.map((c) => <li key={c.cell_no} className="flex justify-between py-1.5"><span><b>{c.cell_no}.</b> {c.piece_no}</span>
-              <span className="text-slate-500">{c.start_weight ?? '—'} ct · {c.start_width ?? '—'} w · {c.start_height ?? '—'} h</span></li>)}
+          <ol className="mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Size of each piece">
+            {cells.map((c) => <li key={c.cell_no} className="py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> {c.piece_no}</span>
+              <div className="mt-1 grid grid-cols-4 gap-1.5">
+                {([['start_length', 'L'], ['start_width', 'W'], ['start_height', 'H'], ['start_weight', 'Ct']] as const).map(([k, l]) => (
+                  <Num key={k} label={l} ariaLabel={`Piece ${c.cell_no} ${l === 'Ct' ? 'weight (ct)' : l === 'L' ? 'length' : l === 'W' ? 'width' : 'height'}`} value={dimVal(c, k)}
+                    onChange={(v: string) => { setDimText((s) => ({ ...s, [`${c.piece_id}:${k}`]: v })); setDim(c.cell_no, k, v); }} />))}
+              </div></li>)}
           </ol>)}
       </section>
 

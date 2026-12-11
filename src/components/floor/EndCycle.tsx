@@ -48,7 +48,10 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
     if (endDate.getTime() > Date.now() + 5 * 60_000) return setErr('End time is in the future.');
     if (!result) return setErr('Choose how it came out: chocolate or separate pieces.');
     if (result === 'chocolate' && !ch.weight) return setErr('Enter the chocolate weight.');
-    if (result === 'pieces' && filled < cells.length) return setErr(`Enter the height of every piece (${filled} of ${cells.length} done).`);
+    // growth rate = (final − start) ÷ hours: every piece's final height is needed, for a chocolate too (owner 11-12-2026)
+    if (filled < cells.length) return setErr(`Enter the final height of every ${result === 'pieces' ? 'piece' : 'cell'} (${filled} of ${cells.length} done).`);
+    // weight grown = weight out − weight in: separate pieces are weighed together (owner 11-12-2026: required, was "if weighed")
+    if (result === 'pieces' && !(Number(piecesW) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
     if (!photos.length) return setErr('Take the result photo first.');
     setSigning(true);
   };
@@ -84,7 +87,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
       {result === 'pieces' && (
         <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
           <div className="col-span-2 text-sm font-medium">Separate pieces · each seed becomes a new block (B…)</div>
-          <Num label="Total weight (if weighed)" unit="ct" value={piecesW} onChange={setPiecesW} />
+          <Num label="Total weight of all pieces" unit="ct" value={piecesW} onChange={setPiecesW} />
           <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
             Final cycle (pieces are finished: final details, then issue to owner)</label>
           <div className="col-span-2"><PhotoInput label="Result photo" kind="result" value={photos} onChange={setPhotos} required /></div>
