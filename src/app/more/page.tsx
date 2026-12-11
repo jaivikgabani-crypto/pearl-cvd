@@ -24,6 +24,7 @@ const IC: Record<string, string> = {
   sync: 'M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4',
   help: 'M12 21a9 9 0 100-18 9 9 0 000 18zM9.5 9a2.5 2.5 0 015 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01',
   admin: 'M12 15a3 3 0 100-6 3 3 0 000 6zM19 12a7 7 0 00-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 00-2-1.2L14 3h-4l-.5 2.6a7 7 0 00-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 002 1.2L10 21h4l.5-2.6a7 7 0 002-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z',
+  receive: 'M12 3v12M7 10l5 5 5-5M4 21h16',
   person: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',
 };
 const TINT: Record<string, string> = {
@@ -31,7 +32,7 @@ const TINT: Record<string, string> = {
   stock: 'bg-amber-50 text-amber-700', dashboard: 'bg-indigo-50 text-indigo-700', utilities: 'bg-cyan-50 text-cyan-700', cylinders: 'bg-cyan-50 text-cyan-700',
   boxes: 'bg-amber-50 text-amber-700', maintenance: 'bg-orange-50 text-orange-700', scan: 'bg-sky-50 text-sky-700', final: 'bg-indigo-50 text-indigo-700',
   transfers: 'bg-slate-100 text-slate-700', hold: 'bg-rose-50 text-rose-700', sync: 'bg-emerald-50 text-emerald-700', help: 'bg-slate-100 text-slate-700',
-  admin: 'bg-slate-900 text-white', person: 'bg-slate-100 text-slate-700',
+  admin: 'bg-slate-900 text-white', receive: 'bg-amber-50 text-amber-700', person: 'bg-slate-100 text-slate-700',
 };
 const Ico = ({ k }: { k: string }) => (
   <span aria-hidden className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${TINT[k]}`}>
@@ -55,6 +56,7 @@ export default function More() {
     <Page title="More">
       {places.length > 0 && <Section title="Places"><List>{places.map((p) => <Row key={p.href} href={p.href} lead={<Ico k={p.ic} />} title={p.title} sub={p.sub} />)}</List></Section>}
       <Section><List>
+        <Row href="/receive" lead={<Ico k="receive" />} title="To receive" sub="Confirm with your PIN the stock handed to you" />
         {can('reports.view') && <Row href="/dashboard" lead={<Ico k="dashboard" />} title="Dashboard" sub="Output, machines, downtime, stock" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" lead={<Ico k="utilities" />} title="Utilities" sub="Chiller, H2 generator, gas, water" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/cylinders" lead={<Ico k="cylinders" />} title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}

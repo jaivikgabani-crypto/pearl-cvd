@@ -42,6 +42,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
     case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };
     case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
+    case 'handover.confirm': return { level: 'big', title: 'Received', sub: `${String(p.ref_no ?? '')} · now with you`.replace(/^ · /, '') };
+    case 'handover.reject': return { level: 'big', title: 'Marked not received', sub: 'The stock goes back to the sender' };
     case 'polish.issue': // straight from the laser, else a normal issue to polish (next line)
       if (p.notes === 'Straight from the laser') return { level: 'big', title: 'Received from laser · sent to polish', sub: `${pcs(Number(p.count ?? 0))} · ${String(p.summary ?? '')} · to ${String((p.view as { to?: string } | undefined)?.to ?? '')} · seeds become new blocks` };
     return { level: 'big', title: 'Sent to polish', sub: p.summary ? `${pcs(Number(p.count ?? 0))} · ${String(p.summary)}` : `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };

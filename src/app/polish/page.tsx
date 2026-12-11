@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
+import { useHandovers } from '@/lib/handover';
 import { BatchName, Button, Empty, List, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
@@ -19,7 +20,7 @@ const ago = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago`
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {
-  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online, person } = useSession();
+  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online, person } = useSession(); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'polish';   // polish operator: no waiting list (owner 09-12-2026)
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));
@@ -92,7 +93,7 @@ function PolishInner() {
             const at = jobMR(j.batch_id);
             return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
               title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : (j.job_no ?? 'New job (no. on sync)')}
-              sub={`${at.machine || at.run ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}`}
+              sub={`${at.machine || at.run ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
       </section>

@@ -6,6 +6,7 @@ import PhotoInput from '@/components/PhotoInput';
 import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import HeightEntry from '@/components/floor/HeightEntry';
 import { act, useFloor } from '@/lib/floor';
+import { useHandovers } from '@/lib/handover';
 import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
@@ -30,7 +31,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const cutting = job.operation === 'facing' && !!job.processes?.some((x) => x === 'Slice' || x === 'Seed Remove');
   const cutBlocks = cutting ? pending.filter((i) => i.piece_type === 'block') : [];
   const { gate, pinEl } = usePinGate();
-  const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive');
+  // not yet confirmed by the laser person on their phone (owner 11-12-2026): nothing can come back before that
+  const { waiting } = useHandovers(); const w = waiting(job.id);
+  const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive') && !w;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
@@ -39,7 +42,8 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           <p className="text-sm text-slate-500">{job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
-      {!canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
+      {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
+        : !canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
       {sepIssued && <p className="text-sm text-slate-600">Issued for: <b>{job.processes!.join(' · ')}</b></p>}
       {canRecv && job.operation === 'facing' && !sel && chocs.length > 0 && (
         <section className="space-y-2" aria-label="Separated chocolates">
