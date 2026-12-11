@@ -42,14 +42,39 @@ async function probe(to: string | null, extra: Record<string, unknown> = {}) {
 // the phone's storage (IndexedDB) answering? On phones it can stop answering after the app was in the background; every save and
 // person switch waits on it, so a tap lights up and nothing happens. A reload opens a fresh connection; saved work is in it already.
 const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }) => kvGet('boot')), ms).then((r) => !hung(r));
+// The screens the service worker keeps (the same pages as SHELL in public/sw.js). Each request goes through the service worker,
+// which saves the answer in RSC_CACHE. Three at a time, each given up after 15 s; one that failed is fetched on its first real tap.
+const RSC_CACHE = 'pearl-rsc-v1';
+export const SCREENS = ['/', '/machines', '/batch', '/batches', '/more', '/result', '/setup', '/admin', '/machine', '/sync', '/laser', '/utilities',
+  '/help', '/scan', '/stock', '/piece', '/labels', '/purchase', '/hold', '/final', '/issue', '/polish', '/dashboard', '/maintenance', '/cylinders',
+  '/challan', '/oldstock', '/boxes', '/transfers'];
+async function warmScreens() {
+  if (!navigator.serviceWorker?.controller || !navigator.onLine) return;   // no helper in control yet: nothing would save them
+  const todo = SCREENS.filter((p) => p !== window.location.pathname);
+  const next = async (): Promise<void> => {
+    const p = todo.shift(); if (!p) return;
+    try { await fetch(p, { headers: { RSC: '1' }, cache: 'no-store', signal: AbortSignal.timeout?.(15_000) }); } catch { /* weak signal */ }
+    return next();
+  };
+  await Promise.all([next(), next(), next()]);
+}
 const switchOffHelper = () => navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {});
 
 export default function SwRegister() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'production') return;
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
-    // a new version: drop the saved screen files of the old one (the service worker answers screen changes from them, see sw.js)
-    try { if (MINE && localStorage.getItem('pearl_build') !== MINE) { void caches?.delete('pearl-rsc-v1'); localStorage.setItem('pearl_build', MINE); } } catch { /* */ }
+    // a new version: drop the saved screen files of the old one (the service worker answers screen changes from them, see sw.js),
+    // then fetch this version's files ahead. Without that, the first tap on each screen after every deploy waited on the network
+    // again, the very wait the saved files are there to avoid (Sentry PEARL-CVD-2 "stuck screen change", /stock, 4 min after a deploy).
+    let warmT: ReturnType<typeof setTimeout> | undefined;
+    try {
+      if (MINE && localStorage.getItem('pearl_build') !== MINE) {
+        const cleared = typeof caches === 'undefined' ? Promise.resolve(false) : caches.delete(RSC_CACHE).catch(() => false);
+        localStorage.setItem('pearl_build', MINE);
+        warmT = setTimeout(() => { void cleared.then(warmScreens); }, 4000);   // after the opening screen has fetched its own data
+      }
+    } catch { /* */ }
     let stale = false;
     const check = async () => {
       if (!MINE || !navigator.onLine) return;
@@ -128,7 +153,7 @@ export default function SwRegister() {
     return () => {
       document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);
-      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t); clearTimeout(slow);
+      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t); clearTimeout(slow); clearTimeout(warmT);
     };
   }, []);
   return null;
