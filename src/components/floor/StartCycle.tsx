@@ -92,7 +92,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   // deposition area of this run (owner 04-12-2026): held pieces leave, added pieces count; batch pieces count as square (no length stored)
   const dep = depositionArea([...active.map((c) => ({ width: c.start_width })), ...adds.map((a) => ({ length: a.p[4], width: a.p[5] }))], Number(m.batch.holder_size));
-  const sw = fromPieces ? Number(m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
+  const sw = fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
 
   const go = () => {
     setErr(null);
