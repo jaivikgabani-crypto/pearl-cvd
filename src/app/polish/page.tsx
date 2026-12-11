@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
-const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
+const ago = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`);   // under an hour said "1 h ago"
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {

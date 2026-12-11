@@ -106,7 +106,7 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
           <section key={i.id} className="rounded-2xl bg-white p-3 shadow-sm">
             <div className="mb-2 text-sm"><b>{i.code}</b> {i.piece_no} · issued {i.weight ?? '—'} ct · {i.length}×{i.width}×{i.height}</div>
             <div className="grid grid-cols-4 gap-2">
-              {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Ct' : k[0].toUpperCase()} value={r[k]} onChange={(v) => setRows((s) => ({ ...s, [i.id]: { ...s[i.id], [k]: v } }))} />)}
+              {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Ct' : k[0].toUpperCase()} ariaLabel={`${i.code ?? i.piece_no} ${k === 'weight' ? 'weight (ct)' : `${k} (mm)`}`} value={r[k]} onChange={(v) => setRows((s) => ({ ...s, [i.id]: { ...s[i.id], [k]: v } }))} />)}
             </div>
             {r.weight && i.weight == null && <p className="mt-1 text-xs text-slate-600">No issued weight recorded for this piece{lw ? ' · L/W grew, please check' : ''}</p>}
             {r.weight && i.weight != null && <p className={`mt-1 text-xs ${Number(r.weight) > Number(i.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(i.weight), Number(r.weight))}{lw ? ' · L/W grew, please check' : ''}</p>}

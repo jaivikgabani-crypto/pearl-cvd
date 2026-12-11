@@ -50,7 +50,9 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const molyIds = [...topFirst].reverse().map((x) => x.id);   // saved bottom → top (the last one is the top moly)
   const freeFor = (own: string | null) => floor.molies.filter((x) => x.id === own || !molyIds.includes(x.id));
   const stack = stackEdited ?? stackText(topFirst);
-  const warn = stackWarning(top, bottom);
+  // only one moly picked (no bottom): allowed, but said plainly (owner 11-12-2026: warn, don't block)
+  const swapWarn = stackWarning(top, bottom);
+  const warn = swapWarn ?? (top && !bottom && stackEdited == null ? 'Only a single moly is selected (no bottom moly).' : null);
   const last = useMemo(() => { try { const v = JSON.parse(localStorage.getItem(LAST_MOLIES) ?? 'null') as { top?: string; bottom?: string } | null;
     const t = v?.top ? floor.molies.find((x) => x.id === v.top) : null, b = v?.bottom ? floor.molies.find((x) => x.id === v.bottom) : null; return t || b ? { t: t ?? null, b: b ?? null } : null; } catch { return null; } }, [floor.molies]);
   const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { (k === 'top' ? setTopId : k === 'mid' ? setMidId : setBottomId)(x?.id ?? null); setStackEdited(null);
@@ -156,7 +158,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(bottomId)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
         </div>
         {warn && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">{warn}
-          <button type="button" onClick={() => { setTopId(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button></p>}
+          {swapWarn && <button type="button" onClick={() => { setTopId(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button>}</p>}
         <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)<span className="text-red-600"> *</span>
           <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
           <span className="mt-1 block text-xs font-normal text-slate-500">Written top first, as on the paper.</span>

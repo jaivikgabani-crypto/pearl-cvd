@@ -83,7 +83,11 @@ export default function Purchase() {
       if (!photos.length && good.some((r) => !r.photos?.length)) { setBusy(false); return setErr('Take a photo of the purchased pieces, or a photo on every row.'); }
       p.photos = photos;
       p[kind === 'block' ? 'blocks' : 'seeds'] = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
-    } else if (kind === 'moly') { p.moly_type_id = molyType; p.qty = Number(qty); }
+    } else if (kind === 'moly') {
+      if (!molyType) return setErr('Choose the moly type.');   // was sent empty: the server answered with a raw uuid error
+      if (!(Number(qty) >= 1)) return setErr('Enter how many molies (1 or more).');
+      p.moly_type_id = molyType; p.qty = Number(qty);
+    }
     else p.lines = lines.filter((l) => l.item).map((l) => ({ item: l.item, qty: Number(l.qty), unit: l.unit, rate: l.rate ? Number(l.rate) : null }));
     gate('Save purchase', async () => {
       setBusy(true);
