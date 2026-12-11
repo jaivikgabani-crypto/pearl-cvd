@@ -7,13 +7,18 @@ const now = new Date();
 const blocks = E.sql(`select block_no from blocks where status = 'available' and deleted_at is null and location_id is not null
   order by block_no limit 2`).map((r) => r.block_no);
 if (blocks.length < 2) { console.log('need 2 available blocks'); process.exit(1); }
-const [b1, b2] = blocks;
+const b2 = blocks[1];
+// the laser issue uses a chocolate with a machine and a run name: the receiver checks those too (owner 11-12-2026)
+const choc = one(`select ch.chocolate_no no, coalesce(ch.short_code, ch.chocolate_no) code, handover_piece('chocolate', ch.id) info from chocolates ch
+  where ch.status = 'available' and ch.deleted_at is null and handover_piece('chocolate', ch.id)->>'run' is not null order by ch.created_at desc limit 1`);
+if (!choc.no) { console.log('need an available chocolate with a run name'); process.exit(1); }
+const b1 = choc.no;
 
 const A = await E.floorPhone('ho-lab', now); await E.as(A, 'Gopal');
 const L = await E.floorPhone('ho-laser', now); await E.as(L, 'Lalit');
 
 // 1. lab issues a block to Lalit → a pending hand-over for Lalit
-await E.laserIssue(A, { pieces: [b1], processes: ['Same Ht Facing'], to: 'Lalit', where: 'HO issue' });
+await E.laserIssue(A, { pieces: [choc.code], processes: ['Same Ht Facing'], to: 'Lalit', where: 'HO issue' });
 await E.settle(A, 'HO issue');
 const job = one(`select j.id, j.job_no from laser_jobs j join laser_job_inputs i on i.job_id = j.id where i.piece_no = '${b1}' order by j.created_at desc limit 1`);
 const h = () => one(`select status, reason from handovers where id = '${job.id}'`);
@@ -32,16 +37,18 @@ await E.go(L, '/'); const banner = L.page.getByRole('link', { name: /1 to receiv
 await banner.waitFor({ timeout: 40000 }); E.check('HO', 'Lalit sees "1 to receive" on his phone', true);
 await E.shot(L.page, 'HO_laser_banner');
 await banner.click(); await L.page.getByText(`Laser issue · ${job.job_no}`).waitFor({ timeout: 15000 });
-E.check('HO', 'To receive lists the job with the block number', (await L.page.locator('main').innerText()).includes(b1));
+{ const t = await L.page.locator('main').innerText(); const w = Number(one(`select issue_weight w from laser_job_inputs where job_id = '${job.id}'`).w).toFixed(2);
+  E.check('HO', 'To receive shows the chocolate number, carats, machine, run and a total', t.includes(b1) && t.includes(`${w} ct`) && t.includes(choc.info.machine)
+    && t.includes(`run ${choc.info.run}`) && /Total\s+1 pc · /.test(t), t.slice(0, 400)); }
 await E.shot(L.page, 'HO_laser_to_receive');
-await L.page.getByRole('button', { name: 'I have received it' }).click(); await E.signAs(L.page, 'Lalit');
+await L.page.getByRole('button', { name: /^I have received 1 pc · \d+\.\d{2} ct$/ }).click(); await E.signAs(L.page, 'Lalit');
 await E.settle(L, 'HO confirm');
 E.check('HO', 'Lalit confirmed with his PIN → hand-over confirmed', h().status === 'confirmed', JSON.stringify(h()));
 await L.page.getByText('Nothing waiting for you.').waitFor({ timeout: 15000 });
 
 // 4. lab: receive opens now
 await A.page.waitForTimeout(11000); await E.go(A, '/laser');
-await A.page.getByRole('button').filter({ hasText: new RegExp(`Lalit · 1 pc · .*${b1}`) }).first().click({ timeout: 30000 });
+await A.page.getByRole('button').filter({ hasText: new RegExp(`Lalit · 1 pc · .*(${b1}|${choc.code})`) }).first().click({ timeout: 30000 });
 await A.page.waitForTimeout(1500);
 E.check('HO', 'after the confirm the lab can receive the job back', !(await A.page.getByText(/Receive opens after that/).isVisible().catch(() => false)));
 await E.shot(A.page, 'HO_lab_receive_open');

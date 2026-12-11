@@ -9,7 +9,11 @@ import { supabase } from './supabase';
 import { useSession } from './session';
 
 export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner';
-export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; mine: boolean; what: string | null; pieces: string[] | null }
+/** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
+export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
+  machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null }
+export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; mine: boolean; what: string | null;
+  pieces: HandoverPiece[] | null; count: number; total_ct: number | null }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
 
 export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue' };

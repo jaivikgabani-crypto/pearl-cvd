@@ -43,7 +43,8 @@ begin
 
   -- T4 his list shows it; he confirms with his PIN; then the receive works
   perform set_config('app.sync_person_id', las::text, true); mh := my_handovers(); perform set_config('app.sync_person_id', '', true);
-  if exists (select 1 from jsonb_array_elements(mh->'pending') x where x->>'id' = j1::text and (x->>'mine')::boolean and x->'pieces' ? 'TEST/H/B1') then passed := passed + 1;
+  if exists (select 1 from jsonb_array_elements(mh->'pending') x where x->>'id' = j1::text and (x->>'mine')::boolean
+               and x->'pieces'->0->>'no' = 'TEST/H/B1' and (x->'pieces'->0->>'weight')::numeric > 0 and x->'pieces'->0 ? 'length' and (x->>'total_ct')::numeric > 0) then passed := passed + 1;
   else failed := failed || ('T4a ' || mh::text); end if;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'handover.confirm', 'person_session_id', s_las, 'device_time', now() - interval '140 minutes',
          'payload', jsonb_build_object('id', j1))))->0;

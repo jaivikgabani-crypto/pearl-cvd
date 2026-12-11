@@ -228,28 +228,66 @@ end $$;
 revoke all on function sync_apply(text, jsonb, timestamptz) from public, anon, authenticated;
 
 -- the receiver's list + everything still waiting on this site (issuers see "waiting for Raj")
+-- what the receiver checks before confirming (owner 11-12-2026): number, code, carats, size, machine + run of the batch it grew in
+create or replace function handover_piece(p_type text, p_id uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare cyc uuid; bat uuid; r jsonb;
+begin
+  if p_type = 'chocolate' then select origin_cycle_id, batch_id into cyc, bat from chocolates where id = p_id;
+  elsif p_type = 'block' then
+    select ch.origin_cycle_id, ch.batch_id into cyc, bat from blocks bl join chocolates ch on ch.id = bl.chocolate_id where bl.id = p_id;
+    if bat is null then select bc.batch_id into bat from batch_cells bc join batches b on b.id = bc.batch_id where bc.block_id = p_id order by b.loaded_at desc nulls last limit 1; end if;
+  elsif p_type = 'seed' then
+    select from_batch_id into bat from seeds where id = p_id;
+    if bat is null then select bc.batch_id into bat from batch_cells bc join batches b on b.id = bc.batch_id where bc.seed_id = p_id order by b.loaded_at desc nulls last limit 1; end if;
+  end if;
+  if cyc is null and bat is not null then select id into cyc from cycles where batch_id = bat order by cycle_no desc limit 1; end if;
+  select jsonb_build_object(
+      'machine', coalesce((select m.code from cycles c join machines m on m.id = c.machine_id where c.id = cyc),
+                          (select m.code from batches b join machines m on m.id = coalesce(b.ident_machine_id, b.machine_id) where b.id = bat)),
+      'run', coalesce(case when cyc is not null then cycle_batch_name(cyc) end, (select ident_run from batches where id = bat)),
+      'batch_no', (select batch_no from batches where id = bat)) || x
+    into r
+    from (select jsonb_build_object('code', short_code, 'weight', coalesce(current_weight, weight), 'length', length, 'width', width, 'height', height, 'inside', total_pieces) x
+            from chocolates where p_type = 'chocolate' and id = p_id
+          union all select jsonb_build_object('code', short_code, 'weight', weight, 'length', length, 'width', width, 'height', height) from blocks where p_type = 'block' and id = p_id
+          union all select jsonb_build_object('code', short_code, 'weight', weight, 'length', length, 'width', width, 'height', height) from seeds where p_type = 'seed' and id = p_id) t;
+  return coalesce(r, '{}'::jsonb);
+end $$;
+revoke all on function handover_piece(text, uuid) from public, anon;
+
 drop function if exists my_handovers();
+drop function if exists my_handovers(uuid);
 create or replace function my_handovers(p_person uuid default null) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 declare me uuid := coalesce(p_person, current_person_id());
 begin
   return jsonb_build_object('me', me,
-    'pending', coalesce((select jsonb_agg(jsonb_build_object('id', h.id, 'kind', h.kind, 'ref_no', h.ref_no, 'sent_at', h.sent_at,
+    'pending', coalesce((select jsonb_agg(x.j || jsonb_build_object('count', jsonb_array_length(coalesce(x.j->'pieces', '[]'::jsonb)),
+          'total_ct', (select round(sum((e->>'weight')::numeric), 3) from jsonb_array_elements(coalesce(x.j->'pieces', '[]'::jsonb)) e))
+        order by (x.j->>'mine')::boolean desc, x.j->>'sent_at')
+      from (select jsonb_build_object('id', h.id, 'kind', h.kind, 'ref_no', h.ref_no, 'sent_at', h.sent_at,
         'from', (select name from people where id = h.from_person), 'to', (select name from people where id = h.to_person), 'to_id', h.to_person,
         'mine', h.to_person = me,
         'what', case h.kind
-          when 'laser' then (select concat_ws(' · ', coalesce(array_to_string(j.processes, ', '), j.operation), (select batch_no from batches where id = j.batch_id))
-                             from laser_jobs j where j.id = h.id)
+          when 'laser' then (select coalesce(array_to_string(j.processes, ', '), j.operation) from laser_jobs j where j.id = h.id)
           when 'polish' then polish_sides_text(h.id)
           when 'transfer' then 'To ' || (select l.name from dept_transfers t join stock_locations l on l.id = t.to_location_id where t.id = h.id)
-          when 'owner' then (select 'For ' || pa.name || coalesce(' · ' || round(oi.total_weight, 2) || ' ct', '') from owner_issues oi join parties pa on pa.id = oi.party_id where oi.id = h.id) end,
+          when 'owner' then (select 'For ' || pa.name from owner_issues oi join parties pa on pa.id = oi.party_id where oi.id = h.id) end,
         'pieces', case h.kind
-          when 'laser' then (select jsonb_agg(i.piece_no order by i.piece_no) from laser_job_inputs i where i.job_id = h.id and i.status <> 'cancelled')
-          when 'polish' then (select jsonb_agg(pp.piece_no order by pp.cell_no nulls last, pp.piece_no) from polish_job_pieces pp where pp.job_id = h.id)
-          when 'transfer' then (select jsonb_agg(l.piece_no order by l.piece_no) from dept_transfer_lines l where l.transfer_id = h.id)
-          when 'owner' then (select jsonb_agg(op.piece_no order by op.piece_no) from owner_issue_pieces op where op.issue_id = h.id) end)
-      order by h.to_person = me desc, h.sent_at)
-      from handovers h where h.status = 'pending' and h.deleted_at is null and h.site_id in (select visible_site_ids())), '[]'::jsonb),
+          when 'laser' then (select jsonb_agg(handover_piece(i.piece_type, i.piece_id) || jsonb_strip_nulls(jsonb_build_object('no', i.piece_no, 'type', i.piece_type,
+                               'weight', i.issue_weight, 'length', i.issue_length, 'width', i.issue_width, 'height', i.issue_height)) order by i.piece_no)
+                             from laser_job_inputs i where i.job_id = h.id and i.status <> 'cancelled')
+          when 'polish' then (select jsonb_agg(handover_piece(pp.piece_type, pp.piece_id) || jsonb_strip_nulls(jsonb_build_object('no', pp.piece_no, 'type', pp.piece_type,
+                               'cell_no', pp.cell_no, 'height', pp.height_before)) order by pp.cell_no nulls last, pp.piece_no)
+                             from polish_job_pieces pp where pp.job_id = h.id)
+          when 'transfer' then (select jsonb_agg(handover_piece(l.piece_type, l.piece_id) || jsonb_strip_nulls(jsonb_build_object('no', l.piece_no, 'type', l.piece_type,
+                               'weight', l.weight)) order by l.piece_no)
+                             from dept_transfer_lines l where l.transfer_id = h.id)
+          when 'owner' then (select jsonb_agg(handover_piece(op.piece_type, op.piece_id) || jsonb_strip_nulls(jsonb_build_object('no', op.piece_no, 'type', op.piece_type,
+                               'code', op.code, 'weight', op.weight, 'length', op.length, 'width', op.width, 'height', op.height, 'batch_no', op.batch_no)) order by op.piece_no)
+                             from owner_issue_pieces op where op.issue_id = h.id) end) j
+      from handovers h where h.status = 'pending' and h.deleted_at is null and h.site_id in (select visible_site_ids())) x), '[]'::jsonb),
     'people', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'role', p.role) order by p.name) from people p
         where p.active and p.deleted_at is null and (p.home_site_id = (current_device()).site_id or p.role = 'admin'
           or exists (select 1 from person_sites ps where ps.person_id = p.id and ps.site_id = (current_device()).site_id))), '[]'::jsonb));
