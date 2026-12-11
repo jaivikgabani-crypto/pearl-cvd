@@ -39,7 +39,7 @@ export default function Labels() {
       .in('chocolate_no', chocs).then(({ data, error }) => {
         if (error) { if (want.length) setMsg('Could not load the chocolates. Check the internet and open this page again.'); return; }
         const by = new Map((data ?? []).map((c) => [c.chocolate_no as string, c]));
-        const fill = (no: string, base?: LabelItem): LabelItem[] => { const c = by.get(no); if (!c) return base ? [base] : []; const w = c.weight ?? c.current_weight;
+        const fill = (no: string, base?: LabelItem): LabelItem[] => { const c = by.get(no); if (!c) return base ? [base] : []; const w = c.current_weight ?? c.weight;   // the weight now (after laser / facing), as the box and laser lists show it
           return [{ ...base, no, barcode: c.barcode, code: c.short_code, weight: w, pcs: c.total_pieces, color: (c.color as unknown as { code: string } | null)?.code ?? null,
             run: (c.cycle as unknown as { run_no: string | null } | null)?.run_no ?? null, line2: w != null ? `${Number(w)} ct` : '', length: c.length, width: c.width, height: c.height }]; };
         if (want.length) { put(want.flatMap((no) => fill(no))); const miss = want.filter((no) => !by.has(no)); setMsg(miss.length ? `Not found: ${miss.join(', ')}` : ''); }
