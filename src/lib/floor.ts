@@ -17,6 +17,7 @@ export interface Batch { id: string; batch_no: string | null;
   /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
+  /** what the batch weighs now (server batch_weight_now): loaded weight, else the last cycle's weight less laser losses since */ weight_now?: number | null;
   /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
   last_cycle: null | { cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;
@@ -141,7 +142,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const fromPieces = cycNo > 1 && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
           weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0)
-            : fromPieces ? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
+            : fromPieces ? m.batch?.weight_now ?? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
         m.state = 'operational'; m.since = p.start_at; m.runs_this_month += 1;
         if (m.batch) m.batch.status = 'growing';
         break;
@@ -155,6 +156,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
             output_weight: pieces ? p.pieces_weight ?? null : p.chocolate?.weight ?? null,
             chocolate: pieces ? null : { chocolate_no: null, weight: p.chocolate?.weight, length: p.chocolate?.length, width: p.chocolate?.width, height: p.chocolate?.height },
             final_heights: Object.fromEntries((p.heights ?? []).map((h: { cell_no: number; final: number }) => [String(h.cell_no), h.final])) };
+          m.batch.weight_now = m.batch.last_cycle.output_weight ?? null;
         }
         m.cycle = null; m.state = 'prep_needed'; m.since = p.end_at; m.checklist_run_id = null; m.checklist_done = []; m.checklist_complete = false;
         if (m.batch && m.batch.last_cycle) m.batch.last_cycle.machine = m.code;

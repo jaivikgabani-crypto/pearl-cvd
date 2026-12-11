@@ -61,7 +61,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span></p>}
             <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
             {m.batch && <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">{m.state !== 'operational' && batchTag(m.batch, m.code) && <BatchName machine={m.code} run={batchTag(m.batch, m.code)!.run} />}<span className="font-semibold">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>
-              <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
+              <span className="text-slate-500"> · {m.batch.total_pieces} pcs · {Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight).toFixed(2)} ct{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
         {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}

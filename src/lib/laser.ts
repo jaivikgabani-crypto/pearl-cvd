@@ -6,7 +6,7 @@ import { kvGet, kvSet, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
 
-export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null }
+export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null; /** final height of the cycle that made the chocolate */ height?: number | null }
 export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
   seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null }

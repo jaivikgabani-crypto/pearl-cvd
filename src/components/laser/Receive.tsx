@@ -134,7 +134,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const workers = [...(boot?.people ?? [])].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
-  const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
+  // a final chocolate's batch is finished and not on the floor list: its cells carry the heights (were shown as 0.00 mm)
+  const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? Object.fromEntries((inp.cells ?? []).filter((c) => c.height != null).map((c) => [String(c.cell_no), Number(c.height)]));
   const [h, setH] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
   const [total, setTotal] = useState(''); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   // Separate + Slice ticked together at issue (owner 07-12-2026): per piece the block that continues + the seed(s) sliced off it

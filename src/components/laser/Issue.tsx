@@ -104,7 +104,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   if (!person) return null;
   const sum = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
   // all picked pieces are one batch's, weighed only together at end cycle: that weight is the total
-  const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.last_cycle?.output_weight ?? null : null;
+  const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
   const total = Number(together ?? sum);
   const go = () => {
     setErr(null);
