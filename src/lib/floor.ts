@@ -102,7 +102,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
     }
     const m = byId.get(p.machine_id) ?? f.machines.find((x) => x.checklist_run_id === p.run_id || x.cycle?.id === p.cycle_id);
     if (!m) continue;
-    m.pending = (m.pending ?? 0) + 1;
+    if (it.status !== 'sent') m.pending = (m.pending ?? 0) + 1;   // a sent entry is replayed only until the next snapshot: it is not "waiting"
     switch (it.kind) {
       case 'checklist.start': m.state = 'cleaning'; m.checklist_run_id = p.run_id; m.checklist_done = []; m.checklist_complete = false; m.since = it.device_time; break;
       case 'checklist.step':
@@ -239,7 +239,8 @@ export function useFloor() {
     const un1 = subscribe(() => {
       void recompute();
       clearTimeout(t2);
-      t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 1500);   // a sent save already forces a fresh copy (session sync)
+      // 2.5 s: past the 2 s margin in refreshFloor, so the just-sent entry is read from the server, not replayed (it showed no batch no.)
+      t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 2500);   // a sent save already forces a fresh copy (session sync)
     });
     listeners.add(recompute);
     const stop = poll(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);

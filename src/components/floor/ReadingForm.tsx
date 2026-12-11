@@ -31,7 +31,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     return Object.fromEntries([...MAIN, H2, ...PRE].map((f) => [f.key, last[f.key] != null ? String(last[f.key]) : ''])); }, [m.last_reading]);
   const [v, setV] = useState<Record<string, string>>(start);
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [remark, setRemark] = useState('');
-  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean }>(null); const [saving, setSaving] = useState(false);
+  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean; soonMin?: number }>(null); const [saving, setSaving] = useState(false);
   const next = useMemo(() => floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
     .sort((a, b) => (hoursSince(b.last_reading?.taken_at) ?? 1e9) - (hoursSince(a.last_reading?.taken_at) ?? 1e9))[0], [floor.machines, m.id]);
   if (!person) return null;
@@ -41,6 +41,9 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (!changedKeys.length && !force && type === 'hourly') { setConfirmSame({ thenNext }); return; }
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
+    // a second hourly reading minutes after the last one is usually a double tap or the wrong machine: ask first
+    const gapMin = m.last_reading && m.last_reading.record_type === 'hourly' ? Math.abs(at.getTime() - new Date(m.last_reading.taken_at).getTime()) / 60_000 : Infinity;
+    if (type === 'hourly' && !force && gapMin < 15) { setConfirmSame({ thenNext, soonMin: Math.round(gapMin) }); return; }
     gate(`Save reading ${m.code}`, async () => {
     setSaving(true);
     const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: remark.trim() || null, photos };
@@ -92,7 +95,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
 
       {confirmSame ? (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
-          <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
+          <p className="mb-3 font-semibold text-amber-900">{confirmSame.soonMin != null ? `${m.code} already has a reading from ${confirmSame.soonMin ? `${confirmSame.soonMin} min` : 'less than a minute'} ago. Save another one?` : 'Nothing changed since the last reading. Save the same values anyway?'}</p>
           <div className="flex gap-2">
             <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">Save anyway</button>
             <button onClick={() => { setConfirmSame(null); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
