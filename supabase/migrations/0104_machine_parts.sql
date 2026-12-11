@@ -107,38 +107,39 @@ end $$;
 revoke all on function machine_parts_list() from public;
 grant execute on function machine_parts_list() to authenticated;
 
--- everything that happened to a serial: register, part changes, repairs
+-- everything that happened to a serial: register, part changes, repairs (spaces ignored: "34 2678 1307" = "3426781307")
+create or replace function part_serial_key(t text) returns text language sql immutable as $$ select lower(replace(t, ' ', '')) $$;
 create or replace function part_history(p_q text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare q text := lower(trim(p_q)); v_sites uuid[] := array(select visible_site_ids());
+declare q text := part_serial_key(trim(p_q)); v_sites uuid[] := array(select visible_site_ids());
 begin
   if not (can('machines.view') or can('machine.maintenance') or can('reports.view')) then raise exception 'NOT_ALLOWED: maintenance'; end if;
   if length(coalesce(q, '')) < 3 then return '[]'::jsonb; end if;
   return coalesce((select jsonb_agg(e order by e->>'at' desc) from (
-    select jsonb_build_object('at', l.at, 'what', case when lower(l.new_serial) like '%' || q || '%' then 'Fitted' else 'Removed' end,
-           'machine', m.code, 'part', l.part_name, 'serial', case when lower(l.new_serial) like '%' || q || '%' then l.new_serial else l.old_serial end,
-           'other', case when lower(l.new_serial) like '%' || q || '%' then l.old_serial else l.new_serial end,
+    select jsonb_build_object('at', l.at, 'what', case when part_serial_key(l.new_serial) like '%' || q || '%' then 'Fitted' else 'Removed' end,
+           'machine', m.code, 'part', l.part_name, 'serial', case when part_serial_key(l.new_serial) like '%' || q || '%' then l.new_serial else l.old_serial end,
+           'other', case when part_serial_key(l.new_serial) like '%' || q || '%' then l.old_serial else l.new_serial end,
            'note', l.note, 'by', (select name from people where id = l.person_id)) e
       from machine_parts_log l left join machines m on m.id = l.machine_id
      where l.site_id = any(v_sites) and l.deleted_at is null and l.kind = 'replaced'
-       and (lower(l.old_serial) like '%' || q || '%' or lower(l.new_serial) like '%' || q || '%')
+       and (part_serial_key(l.old_serial) like '%' || q || '%' or part_serial_key(l.new_serial) like '%' || q || '%')
     union all
     select jsonb_build_object('at', r.sent_at, 'what', 'Sent for repair', 'machine', (select code from machines where id = r.machine_id), 'part', rl.part_name,
            'serial', rl.serial, 'other', null, 'note', concat_ws(' · ', r.repair_no, coalesce((select name from parties where id = r.party_id), r.party_name), rl.problem),
            'by', (select name from people where id = r.sent_by))
       from repair_job_lines rl join repair_jobs r on r.id = rl.repair_id
-     where r.site_id = any(v_sites) and r.deleted_at is null and (lower(rl.serial) like '%' || q || '%' or lower(rl.back_serial) like '%' || q || '%')
+     where r.site_id = any(v_sites) and r.deleted_at is null and (part_serial_key(rl.serial) like '%' || q || '%' or part_serial_key(rl.back_serial) like '%' || q || '%')
     union all
     select jsonb_build_object('at', r.back_at, 'what', case when rl.back_ok then 'Back from repair' else 'Back from repair (not OK)' end,
            'machine', (select code from machines where id = r.machine_id), 'part', rl.part_name, 'serial', coalesce(rl.back_serial, rl.serial),
            'other', case when lower(rl.back_serial) <> lower(rl.serial) then rl.serial end, 'note', r.repair_no, 'by', (select name from people where id = r.back_by))
       from repair_job_lines rl join repair_jobs r on r.id = rl.repair_id
-     where r.site_id = any(v_sites) and r.deleted_at is null and r.status = 'back' and (lower(rl.serial) like '%' || q || '%' or lower(rl.back_serial) like '%' || q || '%')
+     where r.site_id = any(v_sites) and r.deleted_at is null and r.status = 'back' and (part_serial_key(rl.serial) like '%' || q || '%' or part_serial_key(rl.back_serial) like '%' || q || '%')
     union all
     select jsonb_build_object('at', p.created_at, 'what', 'In register' || case when p.source like 'Excel%' then ' (' || p.source || ')' else '' end,
            'machine', (select code from machines where id = p.machine_id), 'part', p.slot, 'serial', p.serial, 'other', null,
            'note', concat_ws(' · ', p.manufacturer, p.model), 'by', null)
-      from machine_parts p where p.site_id = any(v_sites) and p.deleted_at is null and lower(p.serial) like '%' || q || '%'
+      from machine_parts p where p.site_id = any(v_sites) and p.deleted_at is null and part_serial_key(p.serial) like '%' || q || '%'
   ) z), '[]'::jsonb);
 end $$;
 revoke all on function part_history(text) from public;

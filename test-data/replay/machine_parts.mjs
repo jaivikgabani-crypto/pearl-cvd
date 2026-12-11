@@ -25,6 +25,9 @@ await E.go(P, '/maintenance');
 await page.getByLabel('Find serial no').fill('441665');
 b = await body();
 E.check('REG', 'serial search finds PE09 N2 MFC', /PE09 · N2 MFC/.test(b) && b.includes('441665'), '');
+await page.getByLabel('Find serial no').fill('3426781307');
+b = await body();
+E.check('REG', 'serial with spaces found without typing spaces (PE30 N2 MFC 1)', /PE30 · N2 MFC 1/.test(b) && b.includes('34 2678 1307'), '');
 
 // 3. part replaced, picked from the register
 await E.go(P, '/maintenance?part=PE01');
@@ -55,8 +58,8 @@ E.check('REP', 'back from repair → fitted on PE03 again', reg('439494') === 'P
 // 5. history of a serial
 await E.go(P, '/maintenance');
 await page.getByLabel('Find serial no').fill('439494'); await page.getByRole('button', { name: 'History' }).click();
-await page.getByText(/Back from repair · 439494/).waitFor({ timeout: 20000 });
+await page.getByText(/Back from repair · 439494/).first().waitFor({ timeout: 20000 });
 b = await body();
-E.check('HIST', 'history: in register, sent for repair, back', b.includes('In register (Excel v10)') && /Sent for repair · 439494/.test(b) && b.includes('Alicat service'), b.slice(0, 500));
+E.check('HIST', 'history: in register, sent for repair, back', b.includes('In register (Excel v30)') && /Sent for repair · 439494/.test(b) && b.includes('Alicat service'), b.slice(0, 500));
 await E.shot(page, 'PARTS_history', true);
 await P.browser.close(); process.exit(0);

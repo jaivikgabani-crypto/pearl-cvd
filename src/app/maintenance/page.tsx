@@ -68,9 +68,9 @@ function useParts() {
 /** the parts register: one machine's parts with serials, or a serial search over all machines */
 function PartsRegister({ parts, machine }: { parts: RegPart[]; machine: string | null }) {
   const [q, setQ] = useState(''); const [openId, setOpenId] = useState(''); const [hist, setHist] = useState<Hist[] | null>(null); const [herr, setHerr] = useState('');
-  const t = q.trim().toLowerCase();
+  const t = q.replace(/\s+/g, '').toLowerCase(); const key = (v: string | null) => v?.replace(/\s+/g, '').toLowerCase() ?? '';
   const live = parts.filter((p) => p.status !== 'removed');
-  const shown = t ? parts.filter((p) => [p.serial, p.slot, p.model, p.machine].some((v) => v?.toLowerCase().includes(t)))
+  const shown = t ? parts.filter((p) => [p.serial, p.slot, p.model, p.machine].some((v) => key(v).includes(t)))
     : machine ? live.filter((p) => p.machine_id === machine) : live.filter((p) => p.status !== 'fitted');
   const history = async () => {
     setHerr(''); setHist(null);
