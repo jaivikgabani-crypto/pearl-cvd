@@ -95,7 +95,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.state === 'down' && can('machine.maintenance') && <>
               <Row href={`/maintenance?part=${m.code}`} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
               <Row href={`/maintenance?repair=${m.code}`} title="Send part for repair" sub="With a returnable challan" /></>}
-            {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Hours in maintenance, parts changed, repairs" />}
+            {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />}
           </List>
         </Section>)}
 
