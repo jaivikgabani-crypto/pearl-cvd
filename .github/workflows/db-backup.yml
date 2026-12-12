@@ -27,6 +27,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || vars.PHOTOS_S3_BUCKET != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: write   # only for the keep-awake step below
     steps:
       - name: Install PostgreSQL 17 tools
         run: |
@@ -49,6 +52,13 @@ jobs:
           key="db-backups/$(date -u +%Y-%m-%d)-pearl.dump"
           aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors
           echo "Saved $key"   # the bucket name holds the AWS account number: keep it out of public logs
+      # GitHub pauses nightly jobs in a public repository after 60 days without code changes (owner 12-12-2026: keep it awake).
+      # Re-enabling the workflow every night, even after a failed backup, keeps the schedule running.
+      - name: Keep the nightly backup awake
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/db-backup.yml/enable"
 
   copy-photos:
     if: github.event_name == 'workflow_dispatch' && inputs.copy_photos
