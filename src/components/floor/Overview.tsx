@@ -68,7 +68,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>
 
-      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl bg-slate-900 px-5 py-3 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
+      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
         <span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span><span aria-hidden>→</span></button>}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
@@ -83,9 +83,9 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.state !== 'operational' && m.state !== 'down' && person && can('floor.machine_status') && (askDown
               ? <li className="space-y-2 p-3">
                   <p className="text-sm font-semibold">Why does {m.code} go into maintenance?</p>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Maintenance reason">
-                    {REASONS.map(([c, l]) => <button key={c} type="button" role="radio" aria-checked={code === c} onClick={() => setCode(c)}
-                      className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${code === c ? 'border-red-600 bg-red-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}</div>
+                  {/* a drop-down, not buttons (owner 12-12-2026) */}
+                  <select className="h-12 w-full rounded-xl border border-slate-300 px-3" aria-label="Maintenance reason" value={code} onChange={(e) => setCode(e.target.value)}>
+                    <option value="">Choose the reason…</option>{REASONS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select>
                   <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder={code === 'other' ? 'What is the problem? (needed)' : 'Details (optional)'} aria-label="Maintenance details" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
                   <div className="flex gap-2"><Button kind="ghost" onClick={() => { setAskDown(false); setCode(''); setDownReason(''); }}>Cancel</Button>
                     <Button kind="danger" disabled={!code || (code === 'other' && !downReason.trim())} onClick={() => gate(`Put ${m.code} in maintenance`, async () => {
