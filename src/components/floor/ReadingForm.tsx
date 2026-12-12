@@ -32,8 +32,10 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [v, setV] = useState<Record<string, string>>(start);
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [remark, setRemark] = useState('');
   const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean; soonMin?: number }>(null); const [saving, setSaving] = useState(false);
-  const next = useMemo(() => floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
-    .sort((a, b) => (hoursSince(b.last_reading?.taken_at) ?? 1e9) - (hoursSince(a.last_reading?.taken_at) ?? 1e9))[0], [floor.machines, m.id]);
+  // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
+  const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
+    .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    return run.find((x) => x.code.localeCompare(m.code, undefined, { numeric: true }) > 0) ?? run[0]; }, [floor.machines, m.id, m.code]);
   if (!person) return null;
   const fields = more ? ALL : [...MAIN, H2];
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
