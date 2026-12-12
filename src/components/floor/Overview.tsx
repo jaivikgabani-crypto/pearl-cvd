@@ -68,7 +68,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>
 
-      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
+      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl bg-slate-900 px-5 py-3 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
         <span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span><span aria-hidden>→</span></button>}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
