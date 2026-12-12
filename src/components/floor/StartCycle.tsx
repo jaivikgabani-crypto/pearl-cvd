@@ -24,6 +24,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
     : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id)];
   // the tapped choice; until then (and if the list changes after a sync) the batch asked for, this machine's own, the one last run here, else the newest
   const [chosen, setBid] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const batch = choices.find((b) => b.id === chosen) ?? choices.find((b) => b.id === pick) ?? choices.find((b) => b.id === m.batch?.id)
     ?? choices.find((b) => b.last_cycle?.machine === m.code) ?? choices[0] ?? null;
   const bid = batch?.id ?? null;
@@ -37,12 +38,14 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
     <div className="space-y-4">
       {choices.length > 1 && (
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pick batch">
-          <h2 className="mb-2 font-semibold">Which batch goes in {m.code}?</h2>
-          <div className="space-y-2">{choices.map((b) => {
+          <div className="mb-2 flex items-center gap-2"><h2 className="flex-1 font-semibold">Which batch goes in {m.code}?</h2>
+            {/* the list folds to the chosen batch so the start form is right below it, no scrolling past every batch (owner 12-12-2026) */}
+            {!open && <button type="button" onClick={() => setOpen(true)} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-sm font-medium text-sky-800">Change · {choices.length}</button>}</div>
+          <div className="space-y-2">{(open ? choices : choices.filter((b) => b.id === bid)).map((b) => {
             const where = batchWhere(b);
             return (
               <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
-                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => setBid(b.id)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '', m.code)}` : ''}`} />
+                <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => { setBid(b.id); setOpen(false); }} onClick={() => setOpen(false)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '', m.code)}` : ''}`} />
                 <span className="min-w-0 flex-1"><span className="flex min-w-0 items-baseline gap-2">{batchTag(b, m.code) ? <><BatchName machine={m.code} run={batchTag(b, m.code)!.run} asTitle /><span className="shrink-0 text-xs text-slate-500">{b.batch_no}</span></>
                   : <span className="font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>}</span>
                   <span className="block text-xs text-slate-500">Cycle {b.cycles_done + 1} · {b.total_pieces} pcs{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
