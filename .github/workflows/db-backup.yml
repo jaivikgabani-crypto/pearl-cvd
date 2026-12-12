@@ -48,7 +48,7 @@ jobs:
         run: |
           key="db-backups/$(date -u +%Y-%m-%d)-pearl.dump"
           aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors
-          echo "Saved s3://$PHOTOS_S3_BUCKET/$key"
+          echo "Saved $key"   # the bucket name holds the AWS account number: keep it out of public logs
 
   copy-photos:
     if: github.event_name == 'workflow_dispatch' && inputs.copy_photos
