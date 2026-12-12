@@ -74,6 +74,14 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 /** The batch name "PE09 · May 01 ’26": the name the company knows a batch, chocolate, block or seed by (owner 10-12-2026).
  *  A quiet tag (light indigo tint, dark text) so it is easy to find without shouting. size: sm in a line, md beside text, lg as a title.
  *  Without a machine (a machine's own card) only the run shows. */
+/** Title for a job or list item: its batches by machine + run name (owner 12-12-2026: no one works with LJ/B/C numbers),
+ *  one or more joined by +. Without any name it shows the fallback. */
+export function BatchNames({ names, fallback }: { names: { machine?: string | null; run?: string | null }[]; fallback: ReactNode }) {
+  const uniq = [...new Map(names.filter((n) => n.machine || n.run).map((n) => [`${n.machine}|${n.run}`, n])).values()];
+  if (!uniq.length) return <>{fallback}</>;
+  return <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{uniq.map((n, k) => (
+    <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
+}
 export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg'; asTitle?: boolean }) {
   const l = runLabel(run, machine); if (!machine && !l) return null;
   // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
