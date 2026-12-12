@@ -17,3 +17,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-11 growth/weights: 0109 matched-set growth, required piece weights, held-piece weight-in, Kodllin rate flag; staging walked; e2e 7/1skip
 2026-12-11 0110 batch piece sizes required at load; staging walked; e2e 7/1skip
 2026-12-12 Save & next goes to next running machine by number (ReadingForm)
+2026-12-12 Next/Done bar above iPhone number keypad (NextKeyBar)
