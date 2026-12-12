@@ -93,7 +93,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           return (
             <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-400 ring-1 ring-slate-200'}`}>
+                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="text-[9px] font-normal">hold</span> : val && <span className="text-[9px] font-normal">{val}</span>}
             </button>);
         })}
