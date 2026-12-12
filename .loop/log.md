@@ -19,3 +19,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-12 Save & next goes to next running machine by number (ReadingForm)
 2026-12-12 Next/Done bar above iPhone number keypad (NextKeyBar)
 2026-12-12 keypad ✓ moves to next box (NextKeyBar, bar removed)
+2026-12-12 iPhone number boxes get keyboard with Next key (useNumKeys); ✓-trick removed

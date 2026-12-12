@@ -12,5 +12,5 @@ test('sign-off: PIN dialog refuses a wrong PIN and cancel saves nothing @sign-of
   await expect(page.getByRole('alert').filter({ hasText: /Wrong PIN/ })).toBeVisible();   // Next.js adds its own route-announcer alert
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Temp' })).toBeVisible();   // still on the form: nothing saved
+  await expect(page.getByLabel('Temp', { exact: true })).toBeVisible();   // still on the form: nothing saved
 });

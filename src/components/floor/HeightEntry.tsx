@@ -3,6 +3,7 @@
 // A big box for the current cell (its start height and the growth shown live), Next / Enter moves on,
 // and a small holder map shows which cells are done; tap any cell on the map to jump to it.
 import { useEffect, useRef, useState } from 'react';
+import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 
 type C = { cell_no: number; row: number; col: number };
@@ -17,7 +18,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const order = [...cells].sort((a, b) => a.cell_no - b.cell_no);
   const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
   const firstEmpty = order.findIndex((c) => !isDone(c));
-  const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty);
+  const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty); const nk = useNumKeys();
   const ref = useRef<HTMLInputElement>(null);
   // the "taken" note after each Next: stays until the next value is saved, so the operator sees it was taken and a new piece is up
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
@@ -58,7 +59,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
         </div>
         {note?.(cur.cell_no) && <p className="text-sm font-medium text-sky-800">{note(cur.cell_no)}</p>}
         <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
-          <input ref={ref} data-own-enter inputMode="decimal" enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
+          <input ref={ref} data-own-enter {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
             value={v} onChange={(e) => onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
