@@ -36,6 +36,10 @@ await E.shot(A.page, 'HO_lab_waiting');
 await E.go(L, '/'); const banner = L.page.getByRole('link', { name: /1 to receive/ });
 await banner.waitFor({ timeout: 40000 }); E.check('HO', 'Lalit sees "1 to receive" on his phone', true);
 await E.shot(L.page, 'HO_laser_banner');
+{ // laser home list: machine + run name is the title of the job, the job number under it (owner 12-12-2026)
+  const row = L.page.locator('section').filter({ hasText: /^At the laser/ }).getByRole('link').filter({ hasText: job.job_no }).first();
+  await row.waitFor({ timeout: 20000 }); const t = (await row.innerText()).trim();
+  E.check('HO', 'laser home: job titled by machine + run, job number under it', t.startsWith(choc.info.machine) && t.indexOf(job.job_no) > t.indexOf(choc.info.machine), t.replace(/\s+/g, ' ')); }
 await banner.click(); await L.page.getByText(`Laser issue · ${job.job_no}`).waitFor({ timeout: 15000 });
 { const t = await L.page.locator('main').innerText(); const w = Number(one(`select issue_weight w from laser_job_inputs where job_id = '${job.id}'`).w).toFixed(2);
   E.check('HO', 'To receive shows the chocolate number, carats, machine, run and a total', t.includes(b1) && t.includes(`${w} ct`) && /Total\s+1 pc · /.test(t), t.slice(0, 400));
