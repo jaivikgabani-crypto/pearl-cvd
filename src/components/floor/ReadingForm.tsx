@@ -105,14 +105,14 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         </div>
       ) : (
         <div className="space-y-2">
-          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-lg font-semibold text-white disabled:opacity-50">
+          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
             <span aria-hidden>{withNext ? '→' : '✓'}</span></button>
           {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
         </div>)}
 
       {m.state === 'operational' && can('floor.end_cycle') && (
-        <button onClick={goEnd} className="w-full py-3 text-center text-sm font-semibold text-red-700 underline">End this cycle →</button>)}
+        <button onClick={goEnd} className="press mt-2 flex h-12 w-full items-center justify-center rounded-xl bg-red-500/10 text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/25">End this cycle</button>)}
 
       {pinEl}
     </div>
@@ -134,7 +134,7 @@ function RunDetails({ m }: { m: Machine }) {
   return (
     <section aria-label="Running batch" className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
       <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-4">
-        {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : k === 'Started' ? 'col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-400' : 'text-slate-900'}`}>{v}</dd></div>)}
+        {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : k === 'Started' ? 'col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-500' : 'text-slate-900'}`}>{v}</dd></div>)}
       </dl>
     </section>);
 }

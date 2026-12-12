@@ -15,7 +15,7 @@ export function avgHeight(m: Machine): number | null {
 
 /** The holder layout as dots — shown when a batch has no plotting photo yet. */
 export function LayoutDots({ cells }: { cells: Cell[] }) {
-  if (!cells.length) return <span className="text-sm text-slate-400">No photo</span>;
+  if (!cells.length) return <span className="text-sm text-slate-500">No photo</span>;
   const maxR = Math.max(...cells.map((c) => c.row)), maxC = Math.max(...cells.map((c) => c.col)), minR = Math.min(...cells.map((c) => c.row)), minC = Math.min(...cells.map((c) => c.col));
   return (
     <svg viewBox={`${minC - 1} ${minR - 1} ${maxC - minC + 2} ${maxR - minR + 2}`} className="h-full w-full p-3" aria-hidden>

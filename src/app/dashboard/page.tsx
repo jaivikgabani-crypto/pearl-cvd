@@ -53,11 +53,11 @@ function DayBars({ rows }: { rows: Dash['per_day'] }) {
       {!any ? <Empty>No cycle ended in this period.</Empty> : <>
       <div className="mb-1 h-5 text-sm tabular-nums text-slate-600" aria-live="polite">
         {r ? <><b className="text-slate-900">{dayLabel(r.day)}</b> · {ct(r.net_weight)} · {r.cycles} cycle{r.cycles === 1 ? '' : 's'}{r.growth_rate ? ` · avg ${r.growth_rate} µm/h` : ''}</>
-          : <span className="text-slate-400">Tap a bar for the day</span>}
+          : <span className="text-slate-500">Tap a bar for the day</span>}
       </div>
       <div className="relative">
-        <span className="pointer-events-none absolute left-0 top-0 text-[11px] text-slate-400">{unit(top)}</span>
-        <span className="pointer-events-none absolute left-0 text-[11px] text-slate-400" style={{ top: 'calc(50% - 14px)' }}>{unit(what === 'net' ? top / 2 : Math.round(top / 2 * 10) / 10)}</span>
+        <span className="pointer-events-none absolute left-0 top-0 text-[11px] text-slate-500">{unit(top)}</span>
+        <span className="pointer-events-none absolute left-0 text-[11px] text-slate-500" style={{ top: 'calc(50% - 14px)' }}>{unit(what === 'net' ? top / 2 : Math.round(top / 2 * 10) / 10)}</span>
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-40 w-full lg:h-48" role="img" aria-label="Per day chart" onMouseLeave={() => setHi(null)}>
           <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-slate-300" strokeWidth="1" vectorEffect="non-scaling-stroke" />
           <line x1="0" x2={W} y1={H / 2} y2={H / 2} className="stroke-slate-100" strokeWidth="1" vectorEffect="non-scaling-stroke" />
@@ -72,7 +72,7 @@ function DayBars({ rows }: { rows: Dash['per_day'] }) {
         </svg>
       </div>
       <div className="mt-1 flex justify-between text-[11px] text-slate-500"><span>{dayLabel(rows[0].day)}</span><span>{dayLabel(rows[rows.length - 1].day)}</span></div>
-      {what === 'net' && <p className="mt-1 text-xs text-slate-400">Net weight is counted on the day it is entered, so some days show none.</p>}
+      {what === 'net' && <p className="mt-1 text-xs text-slate-500">Net weight is counted on the day it is entered, so some days show none.</p>}
       <details className="mt-2 text-sm">
         <summary className="cursor-pointer text-slate-500">Show as a table</summary>
         <table className="mt-2 w-full tabular-nums">
@@ -90,7 +90,7 @@ function HBars({ rows, unit }: { rows: { label: string; v: number; sub?: string 
     <ul className="space-y-2.5">{rows.map((r) => (
       <li key={r.label}>
         <div className="flex items-baseline justify-between gap-2 text-sm"><span className="truncate">{r.label}</span>
-          <span className="shrink-0 tabular-nums text-slate-600">{unit(r.v)}{r.sub ? <span className="text-slate-400"> · {r.sub}</span> : null}</span></div>
+          <span className="shrink-0 tabular-nums text-slate-600">{unit(r.v)}{r.sub ? <span className="text-slate-500"> · {r.sub}</span> : null}</span></div>
         <div className="mt-1 h-2 rounded-full bg-slate-100"><div className="h-2 rounded-full bg-sky-600" style={{ width: `${Math.max(2, (r.v / max) * 100)}%` }} /></div>
       </li>))}</ul>);
 }
@@ -163,7 +163,7 @@ export default function Dashboard() {
                     <td className="px-1.5 py-2 sm:px-2.5"><div className="flex items-center gap-2"><div className="hidden h-1.5 w-16 rounded-full bg-slate-100 sm:block"><div className="h-1.5 rounded-full bg-sky-600" style={{ width: `${Math.min(100, x.use_pct ?? 0)}%` }} /></div><span className="w-10 text-right">{Math.round(x.use_pct ?? 0)}%</span></div></td>
                   </tr>))}</tbody>
               </table>
-              <p className="px-3 pb-2 text-xs text-slate-400">Use = hours a cycle was running in the period.</p>
+              <p className="px-3 pb-2 text-xs text-slate-500">Use = hours a cycle was running in the period.</p>
             </div>)}
         </Section>
 
