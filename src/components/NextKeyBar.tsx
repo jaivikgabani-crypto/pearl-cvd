@@ -1,45 +1,35 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 
-// iPhone number pads have no Enter / Next key (owner 12-12-2026: "after entering one parameter, next is not there").
-// While a number box is focused on a touch phone, a bar sits just above the keypad: Next sends Enter to the box, so every
-// screen moves on exactly as it does with Enter (reading tiles, height steppers, weights…); Done on the last box closes the keypad.
-const isNumberBox = (el: Element | null): el is HTMLInputElement =>
-  !!el && el.tagName === 'INPUT' && (/^(decimal|numeric)$/.test(el.getAttribute('inputmode') ?? '') || (el as HTMLInputElement).type === 'number');
+// iPhone number pads have no Enter key; the ✓ on the bar above the keypad only takes the focus away (owner 12-12-2026:
+// "click the tick to enter the value and jump to the next"). So when a number box loses focus on a touch phone with no tap
+// anywhere on the page and no other box taking over, that was the ✓: Enter is sent to the box, and every screen moves on
+// exactly as it does with Enter (reading tiles, height steppers, weights…). On the last box it just closes the keypad.
+const isNumberBox = (el: EventTarget | null): el is HTMLInputElement =>
+  el instanceof HTMLInputElement && (/^(decimal|numeric)$/.test(el.getAttribute('inputmode') ?? '') || el.type === 'number');
 
 export default function NextKeyBar() {
-  const [box, setBox] = useState<HTMLInputElement | null>(null);
-  const [top, setTop] = useState<number | null>(null);
-
   useEffect(() => {
     if (!window.matchMedia('(pointer: coarse)').matches) return;
-    const onIn = (e: FocusEvent) => setBox(isNumberBox(e.target as Element) ? (e.target as HTMLInputElement) : null);
-    // focus may move straight to the next box: only clear when nothing number-like has focus a moment later
-    const onOut = () => setTimeout(() => { if (!isNumberBox(document.activeElement)) setBox(null); }, 50);
-    document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut);
-    return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); };
+    let lastTouch = 0; let moving = false;
+    const touched = () => { lastTouch = Date.now(); };
+    const onOut = (e: FocusEvent) => {
+      const t = e.target;
+      if (moving || !isNumberBox(t) || e.relatedTarget) return;            // the iOS ↑ ↓ arrows / another box: nothing to do
+      if (Date.now() - lastTouch < 600 || document.visibilityState !== 'visible') return;   // a tap on the page, or the app left
+      if (!t.isConnected) return;
+      moving = true;
+      // synchronously, while the keypad is still up, so the next box keeps it open
+      try { t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); } finally { moving = false; }
+    };
+    document.addEventListener('touchstart', touched, { capture: true, passive: true });
+    document.addEventListener('pointerdown', touched, { capture: true, passive: true });
+    document.addEventListener('focusout', onOut, true);
+    return () => {
+      document.removeEventListener('touchstart', touched, { capture: true });
+      document.removeEventListener('pointerdown', touched, { capture: true });
+      document.removeEventListener('focusout', onOut, true);
+    };
   }, []);
-
-  useEffect(() => {
-    const vv = window.visualViewport; if (!box || !vv) return;
-    const place = () => setTop(vv.offsetTop + vv.height);   // bottom edge of what is visible = top of the keypad
-    place(); vv.addEventListener('resize', place); vv.addEventListener('scroll', place);
-    return () => { vv.removeEventListener('resize', place); vv.removeEventListener('scroll', place); };
-  }, [box]);
-
-  if (!box || top == null) return null;
-  const done = box.getAttribute('enterkeyhint') === 'done';
-  const keep = (e: React.SyntheticEvent) => e.preventDefault();   // keep the keypad open while tapping the bar
-  const go = () => {
-    const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true });
-    box.dispatchEvent(ev);
-    if (done) box.blur();
-  };
-  return (
-    <div className="fixed inset-x-0 z-[60] flex justify-end gap-2 border-t border-slate-200 bg-slate-100/95 px-3 py-1.5 backdrop-blur"
-      style={{ top: top - 52 }} data-no-ack>
-      <button type="button" onPointerDown={keep} onMouseDown={keep} onClick={() => box.blur()} className="h-10 rounded-lg px-4 text-sm font-medium text-slate-600">Close</button>
-      <button type="button" onPointerDown={keep} onMouseDown={keep} onClick={go} aria-label={done ? 'Done' : 'Next field'}
-        className="h-10 min-w-24 rounded-lg bg-sky-700 px-5 text-base font-semibold text-white">{done ? 'Done' : 'Next ↓'}</button>
-    </div>);
+  return null;
 }
