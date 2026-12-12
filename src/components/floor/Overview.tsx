@@ -83,9 +83,9 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.state !== 'operational' && m.state !== 'down' && person && can('floor.machine_status') && (askDown
               ? <li className="space-y-2 p-3">
                   <p className="text-sm font-semibold">Why does {m.code} go into maintenance?</p>
-                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Maintenance reason">
-                    {REASONS.map(([c, l]) => <button key={c} type="button" role="radio" aria-checked={code === c} onClick={() => setCode(c)}
-                      className={`min-h-11 rounded-full border px-3 text-sm font-semibold ${code === c ? 'border-red-600 bg-red-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{l}</button>)}</div>
+                  {/* a drop-down, not buttons (owner 12-12-2026) */}
+                  <select className="h-12 w-full rounded-xl border border-slate-300 px-3" aria-label="Maintenance reason" value={code} onChange={(e) => setCode(e.target.value)}>
+                    <option value="">Choose the reason…</option>{REASONS.map(([c, l]) => <option key={c} value={c}>{l}</option>)}</select>
                   <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder={code === 'other' ? 'What is the problem? (needed)' : 'Details (optional)'} aria-label="Maintenance details" value={downReason} onChange={(e) => setDownReason(e.target.value)} />
                   <div className="flex gap-2"><Button kind="ghost" onClick={() => { setAskDown(false); setCode(''); setDownReason(''); }}>Cancel</Button>
                     <Button kind="danger" disabled={!code || (code === 'other' && !downReason.trim())} onClick={() => gate(`Put ${m.code} in maintenance`, async () => {

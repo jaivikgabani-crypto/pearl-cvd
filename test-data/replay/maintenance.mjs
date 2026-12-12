@@ -13,7 +13,7 @@ const waitDb = async (sqlText, ok, tries = 30) => { for (let i = 0; i < tries; i
 // 1. put the machine in maintenance: Vacuum issue + details
 await E.go(P, `/machine?code=${MC}`);
 await page.getByRole('button', { name: /Put in maintenance/ }).first().click();
-await page.getByRole('radio', { name: 'Vacuum issue / leak' }).click();
+await page.getByLabel('Maintenance reason').selectOption({ label: 'Vacuum issue / leak' });
 await page.getByLabel('Maintenance details').fill('pump not reaching base pressure');
 await page.getByRole('button', { name: 'Put in maintenance', exact: true }).click(); await E.signAs(page, 'Gopal');
 await page.getByText('In maintenance', { exact: true }).first().waitFor({ timeout: 20000 });
