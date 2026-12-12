@@ -20,3 +20,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-12 Next/Done bar above iPhone number keypad (NextKeyBar)
 2026-12-12 keypad ✓ moves to next box (NextKeyBar, bar removed)
 2026-12-12 iPhone number boxes get keyboard with Next key (useNumKeys); ✓-trick removed
+2026-12-12 0112 parts register Excel v34 (+40 PE12/18/19/20, 10 removed); staging applied
