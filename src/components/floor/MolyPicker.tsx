@@ -49,7 +49,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
       <div className="flex items-center gap-3 p-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-slate-600">{label} <span className="font-normal normal-case tracking-normal">· {hint}</span></p>
-          {value ? <><p className="font-semibold leading-snug">{molyName(value)}</p><p className="break-all font-mono text-[11px] text-slate-400">{value.moly_no}</p></>
+          {value ? <><p className="font-semibold leading-snug">{molyName(value)}</p><p className="break-all font-mono text-[11px] text-slate-500">{value.moly_no}</p></>
             : <p className="text-sm text-slate-500">Not chosen</p>}
         </div>
         {value && !open && <button type="button" onClick={() => onChange(null)} aria-label={`Remove ${label.toLowerCase()}`} className="flex h-10 w-10 items-center justify-center rounded-full text-lg text-slate-500">×</button>}
@@ -66,7 +66,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
                 className={`rounded-full px-2.5 py-1 font-semibold ${p.auto ? 'bg-slate-50 text-slate-500' : 'bg-violet-100 text-violet-900'}`}>{SHOW[p.st](p.v)}</button></li>)}
           </ol>}
           {found ? (found.length ? <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl ring-1 ring-slate-200">{found.map((m) => (
-              <li key={m.id}><button type="button" onClick={() => pick(m)} className="min-h-12 w-full px-3 py-2 text-left"><span className="block font-medium">{molyName(m)}</span><span className="block font-mono text-[11px] text-slate-400">{m.moly_no}</span></button></li>))}</ul>
+              <li key={m.id}><button type="button" onClick={() => pick(m)} className="min-h-12 w-full px-3 py-2 text-left"><span className="block font-medium">{molyName(m)}</span><span className="block font-mono text-[11px] text-slate-500">{m.moly_no}</span></button></li>))}</ul>
             : <p className="text-sm text-slate-500">No free moly matches “{q}”.</p>)
           : !base.length ? <p className="text-sm text-slate-500">No free {flatOnly ? 'flat ' : ''}moly.</p>
           : ask !== 'n' ? (

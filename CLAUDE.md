@@ -14,6 +14,7 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Cache knowledge: one line in `docs/codemap.md` per thing learned (flow location, gotcha). Keep it under 150 lines.
 - Run only affected tests (`test:affected` / Playwright `--grep`); run the full suite once before opening a PR.
 - Hard caps per run: max 3 fixes, max 1 PR per category; stop after 2 failed attempts on an item and log it to `.loop/skipped.md` with the reason.
+- UI changes must read well in BOTH light and dark themes (owner 12-12-2026): use the palette classes (no hard-coded colours), and run `npx playwright test --grep @dark-mode` (text ≥ 3:1 in both themes).
 - Minimal diffs. No refactors, renames or formatting outside the fix.
 - Reports are 5 lines max. Append one line per run to `.loop/log.md`.
 - Use a cheaper model (haiku/sonnet) for subagents and routine search; escalate only for complex bugs.

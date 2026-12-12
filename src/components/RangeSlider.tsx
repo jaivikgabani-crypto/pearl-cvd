@@ -37,7 +37,7 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
         <input type="range" className={thumb} style={{ zIndex: iLo > n * 0.9 ? 1 : 2 }} min={0} max={n} step={1} value={iHi} aria-label={`${label} to slider`} aria-valuetext={`${hi.toFixed(2)} ${unit}`}
           onChange={(e) => set(lo, stops[Math.max(Number(e.target.value), iLo)])} />
       </div>
-      <div className="mt-1 flex justify-between text-xs text-slate-400"><span>{min.toFixed(2)}</span><span>{stops[Math.round(n / 2)].toFixed(2)}</span><span>{max.toFixed(2)}</span></div>
+      <div className="mt-1 flex justify-between text-xs text-slate-500"><span>{min.toFixed(2)}</span><span>{stops[Math.round(n / 2)].toFixed(2)}</span><span>{max.toFixed(2)}</span></div>
     </div>
   );
 }

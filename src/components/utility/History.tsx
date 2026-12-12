@@ -42,7 +42,7 @@ export default function History({ form, back }: { form: UForm; back: () => void 
               <th className="sticky left-0 bg-slate-100 px-2 py-2">When</th>{form.unit_label && <th className="px-2">{form.unit_label}</th>}
               {form.fields.map((f) => <th key={f.key} className="whitespace-nowrap px-2">{f.label}{f.unit ? ` ${f.unit}` : ''}</th>)}<th className="px-2">Remark</th><th className="px-2">By</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{rows.map((r) => (
-              <tr key={r.id}><td className="sticky left-0 whitespace-nowrap bg-white px-2 py-2 font-medium">{t(r.taken_at)}<span className="block text-[10px] text-slate-400">{r.shift}</span></td>
+              <tr key={r.id}><td className="sticky left-0 whitespace-nowrap bg-white px-2 py-2 font-medium">{t(r.taken_at)}<span className="block text-[10px] text-slate-500">{r.shift}</span></td>
                 {form.unit_label && <td className="whitespace-nowrap px-2">{r.unit}</td>}
                 {form.fields.map((f) => <td key={f.key} className={`whitespace-nowrap px-2 tabular-nums ${f.type === 'yesno' && r.vals[f.key] === 'YES' ? 'font-bold text-red-700' : ''}`}>{fmtVal({ ...f, unit: undefined }, r.vals[f.key])}</td>)}
                 <td className="px-2 text-slate-500">{r.remark}</td><td className="whitespace-nowrap px-2 text-slate-500">{r.by}</td></tr>))}</tbody>

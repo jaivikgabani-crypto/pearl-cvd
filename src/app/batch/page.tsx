@@ -110,10 +110,10 @@ function BatchInner() {
       {inMachine.length > 0 && (
         <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5" open={all} onToggle={(e) => setAll((e.target as HTMLDetailsElement).open)}>
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-semibold">
-            <span>Pieces ({inMachine.length})</span><span className="text-slate-400 group-open:rotate-90">›</span></summary>
+            <span>Pieces ({inMachine.length})</span><span className="text-slate-500 group-open:rotate-90">›</span></summary>
           <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
             <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-400">{p.cell_no}</span>
+              <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>
               <span className="min-w-0 flex-1"><span className="block truncate font-mono text-sm">{p.no ?? '—'}</span>
                 <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
               <span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></li>))}</ul>
