@@ -41,8 +41,9 @@ export default function PolishDesk({ now }: { now: number }) {
           <List>{open.map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0;
             return <Row key={j.id} href={can('polish.work') ? `/polish?job=${j.id}` : undefined} tone={age > LATE_HOURS ? 'red' : 'blue'}
-              title={`${j.job_no ?? 'New job'} · ${j.batch_no ?? 'stock pieces'}`}
-              sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}`}
+              // machine + run name as the title (owner 12-12-2026); job no. only at the end of the sub line
+              title={(() => { const b = (floor.batches ?? []).find((x) => x.id === j.batch_id); return b?.ident_run ? batchTitle(b) : (j.batch_no ?? 'Stock pieces'); })()}
+              sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}${j.job_no ? ` · ${j.job_no}` : ''}`}
               right={<span className={age > LATE_HOURS ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
           })}</List>)}
       </Section>

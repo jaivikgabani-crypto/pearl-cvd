@@ -2,10 +2,10 @@
 // One challan for several jobs going to the same party (owner 09-12-2026): e.g. several chocolates issued to the outside
 // laser party on different days, or several cylinder lots to the same refiller. Pick the jobs → one challan.
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { CHALLAN_BACK, type ChallanType } from '@/components/Issued';
 
-export type ChallanItem = { id: string; no: string | null; party: string; sub?: string };
+export type ChallanItem = { id: string; no: string | null; party: string; sub?: string; title?: ReactNode };   // title: machine + run name
 
 export default function OneChallan({ type, items, label = 'One challan for several jobs' }: { type: ChallanType; items: ChallanItem[]; label?: string }) {
   const [open, setOpen] = useState(false); const [picked, setPicked] = useState<string[]>([]);
@@ -31,7 +31,7 @@ export default function OneChallan({ type, items, label = 'One challan for sever
           {xs.map((i) => (
             <label key={i.id} className="flex min-h-12 items-center gap-3 rounded-xl px-2 hover:bg-slate-50">
               <input type="checkbox" className="h-5 w-5" checked={picked.includes(i.id)} onChange={() => toggle(i)} aria-label={`${i.no} for one challan`} />
-              <span className="min-w-0"><span className="block font-mono text-sm font-semibold">{i.no}</span>{i.sub && <span className="block truncate text-xs text-slate-500">{i.sub}</span>}</span>
+              <span className="min-w-0">{i.title ? <span className="block text-[15px]">{i.title}</span> : <span className="block font-mono text-sm font-semibold">{i.no}</span>}{i.sub && <span className="block truncate text-xs text-slate-500">{i.sub}</span>}</span>
             </label>))}
         </fieldset>))}
       {picked.length > 1

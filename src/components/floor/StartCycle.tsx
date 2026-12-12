@@ -1,4 +1,5 @@
 'use client';
+import RunPicker from '@/components/RunPicker';
 import { useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -67,7 +68,9 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const fromPieces = cycleNo > 1 && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
   const isChoc = cycleNo > 1 && !fromPieces; const regrow = cycleNo > 1;
   // the batch's first cycle takes the batch's own run name (owner 10-12-2026: batch = machine + run name)
-  const [runNo, setRunNo] = useState((cycleNo === 1 ? firstRunNo(batch, m.code) : null) ?? suggestRunNo(m.code, m.runs_this_month));
+  const fixedRun = cycleNo === 1 ? firstRunNo(batch, m.code) : null;
+  const [runNo, setRunNo] = useState(fixedRun ?? suggestRunNo(m.code, m.runs_this_month));
+  const runHead = runNo.includes('/') ? runNo.slice(0, runNo.lastIndexOf('/') + 1) : `${m.code}/`; const runTail = runNo.slice(runHead.length);
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
@@ -111,9 +114,11 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* run name at the top, highlighted and filled in (owner 10-12-2026: "the batch always has the run name ... with the machine number");
             it was hidden under More details */}
-        <label className="block rounded-xl bg-indigo-500/10 p-3 text-sm font-medium text-slate-800"><span className="flex min-w-0 items-center justify-between gap-2">Run name{runNo.trim() ? <BatchName machine={m.code} run={runNo.trim()} /> : null}</span>
-       <input className={`${input} font-medium`} value={runNo} onChange={(e) => setRunNo(e.target.value)} aria-label="Run name" />
-       <span className="mt-1 block text-xs font-normal text-slate-600">Machine / month + run no. this month - year. Change it if the count is wrong.</span></label>
+        {/* picked, never typed (owner 12-12-2026: no spelling mistakes); cycle 1 keeps the batch's own name, set when the batch was made */}
+        <div className="block rounded-xl bg-indigo-500/10 p-3 text-sm font-medium text-slate-800"><span className="flex min-w-0 items-center justify-between gap-2">Run name{runNo.trim() ? <BatchName machine={m.code} run={runNo.trim()} /> : null}</span>
+          {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">The batch&apos;s own name, set when it was made.</span>
+            : <><div className="mt-2"><RunPicker value={runTail} onChange={(v) => setRunNo(runHead + v)} fallback={suggestRunNo(m.code, m.runs_this_month).replace(/^.*\//, '')} /></div>
+              <span className="mt-1 block text-xs font-normal text-slate-600">Run no. is this machine&apos;s count this month. Change it only if the count is wrong.</span></>}</div>
         <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
         {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}

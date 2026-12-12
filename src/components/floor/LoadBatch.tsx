@@ -1,4 +1,5 @@
 'use client';
+import RunPicker from '@/components/RunPicker';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName } from '@/components/ui';
 import { useMemo, useRef, useState } from 'react';
@@ -130,13 +131,14 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Batch name">
         <div className="col-span-2 flex min-w-0 items-center justify-between gap-2"><span className="text-sm font-medium">Batch name<span className="text-red-600"> *</span></span>
           {identCode && identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
-        <label className="block text-sm font-medium">Machine
+        <label className="col-span-2 block text-sm font-medium">Machine
           <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Machine for batch name"
             onChange={(e) => { setIdentMid(e.target.value); setIdentRun(runFor(e.target.value)); }}>
             <option value="">Pick…</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}</select></label>
-        <label className="block text-sm font-medium">Run name
-          <input className={`${input} mt-1 uppercase`} value={identRun} onChange={(e) => setIdentRun(e.target.value)} placeholder="MAY01-26" aria-label="Run name" /></label>
-        <p className="col-span-2 text-xs text-slate-500">Month + run no. on that machine this month - year. Everyone finds the batch by this name.</p>
+        <div className="col-span-2 text-sm font-medium">Run name
+          {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={setIdentRun} fallback={runFor(identMid)} /></div>
+            : <p className="mt-1 text-xs font-normal text-slate-500">Pick the machine first.</p>}</div>
+        <p className="col-span-2 text-xs text-slate-500">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p>
       </section>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe

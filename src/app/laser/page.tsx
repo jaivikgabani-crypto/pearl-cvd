@@ -10,7 +10,7 @@ import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { refreshLaser, useLaser } from '@/lib/laser';
-import { BatchName, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
+import { BatchName, BatchNames, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 
@@ -63,12 +63,6 @@ function LaserInner() {
   const waiting = open.filter(isCurrent).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
   const older = open.filter((c) => !isCurrent(c)).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
-  // machine and run name with the batch no. (owner 10-12-2026: "machine number with the run name should be displayed"), like the Batches list
-  const tags = (machine?: string | null, run?: string | null, batch?: string | null, key?: string) => (
-    <span key={key} className="ml-1.5 inline-flex items-center gap-1 align-middle">
-      <BatchName machine={machine} run={run} />
-      {batch && <span className="text-xs font-medium text-slate-500">{batch}</span>}
-    </span>);
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
@@ -97,14 +91,15 @@ function LaserInner() {
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
           return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
-            title={`${j.job_no ?? 'New job (no. on sync)'} · ${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]}`}
-            sub={<>{`${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}
-              {[...new Map(left.filter((i) => i.machine || i.run || i.batch_no).map((i) => [`${i.machine}|${i.run}|${i.batch_no}`, i])).values()].map((i) => tags(i.machine, i.run, i.batch_no, i.id))}
+            // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
+            title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
+            sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
               {handWait(j.id) && <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for {handWait(j.id)!.to ?? 'receiver'} to confirm</span>}</>}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
-      {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => ({ id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`,
-        sub: `${j.inputs.filter((i) => i.status === 'pending').map((i) => i.code ?? i.piece_no).join(', ')}` }))} />}
+      {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => { const left = j.inputs.filter((i) => i.status === 'pending');
+        return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <BatchNames names={left} fallback={j.job_no} />,
+          sub: `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${j.job_no}` }; })} />}
       {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes</Button>}
       {tab === 'pending' && !op && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'register' && <Register />}
