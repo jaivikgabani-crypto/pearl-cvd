@@ -38,8 +38,11 @@ await banner.waitFor({ timeout: 40000 }); E.check('HO', 'Lalit sees "1 to receiv
 await E.shot(L.page, 'HO_laser_banner');
 await banner.click(); await L.page.getByText(`Laser issue · ${job.job_no}`).waitFor({ timeout: 15000 });
 { const t = await L.page.locator('main').innerText(); const w = Number(one(`select issue_weight w from laser_job_inputs where job_id = '${job.id}'`).w).toFixed(2);
-  E.check('HO', 'To receive shows the chocolate number, carats, machine, run and a total', t.includes(b1) && t.includes(`${w} ct`) && t.includes(choc.info.machine)
-    && t.includes(`run ${choc.info.run}`) && /Total\s+1 pc · /.test(t), t.slice(0, 400)); }
+  E.check('HO', 'To receive shows the chocolate number, carats, machine, run and a total', t.includes(b1) && t.includes(`${w} ct`) && /Total\s+1 pc · /.test(t), t.slice(0, 400));
+  // machine + run name is the title of the piece, the CH number under it (owner 10-12-2026)
+  const title = L.page.getByRole('list', { name: 'Pieces' }).locator('li').first().locator('div').first();
+  E.check('HO', 'piece title is its machine + run name', (await title.getAttribute('class').then(() => title.innerText())).startsWith(choc.info.machine)
+    && await L.page.getByLabel(new RegExp(`^Batch ${choc.info.machine}`)).count() > 0, await title.innerText()); }
 await E.shot(L.page, 'HO_laser_to_receive');
 await L.page.getByRole('button', { name: /^I have received 1 pc · \d+\.\d{2} ct$/ }).click(); await E.signAs(L.page, 'Lalit');
 await E.settle(L, 'HO confirm');
