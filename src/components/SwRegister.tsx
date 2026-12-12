@@ -59,41 +59,13 @@ export default function SwRegister() {
         if (build && build !== MINE) { stale = true; if (!typing()) reloadOnce(); }
       } catch { /* offline: keep working on this copy */ }
     };
-    // old copy and a tap on a link: open the page fresh instead of the in-app move that would hang
-    let slow: ReturnType<typeof setTimeout> | undefined; let watchFrom: string | null = null; let goTo = '';
+    // old copy and a tap on a link: open the page fresh instead of the in-app move that would hang.
+    // No timer that opens a tapped screen by itself later (owner 12-12-2026: removed; it reopened screens after Back).
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null;
       if (!a || a.target || a.origin !== window.location.origin) return;
       if (stale) { e.preventDefault(); e.stopPropagation(); window.location.assign(a.href); return; }
-      // weak signal: the in-app move waits for the screen from the server. If it has not opened in 3 s, open it as a page
-      // (the service worker gives the saved copy after 2.5 s), instead of a tap that seems to do nothing (owner 10-12-2026).
-      if (a.href.split('#')[0] === window.location.href.split('#')[0]) return;
-      // the first stuck tap starts the watch; more taps only change where it goes (owner 10-12-2026 video: tapping again and again
-      // kept restarting it, so it never fired)
-      if (watchFrom && window.location.href !== watchFrom) { clearTimeout(slow); watchFrom = null; }   // the last move worked: watch this one afresh
-      goTo = a.href; if (watchFrom) return;
-      const from = watchFrom = window.location.href;
-      // the screen changed at any moment since the tap: the move worked. Checked all along, not only at 3 s: opening a piece
-      // and going back within 3 s put the old address back, and the watch then opened the piece again by itself
-      // (owner 12-12-2026 video, "ghost touch"). Going back also ends the watch.
-      let left = false;
-      const stop = () => { left = true; watchFrom = null; clearTimeout(slow); clearInterval(look); window.removeEventListener('popstate', stop); };
-      const look = setInterval(() => { if (window.location.href !== from) stop(); }, 100);
-      window.addEventListener('popstate', stop);
-      const moved = () => { if (left || window.location.href !== from) { stop(); return true; } return false; };
-      slow = setTimeout(() => {
-        if (moved() || typing()) { stop(); return; }
-        clearInterval(look);
-        // what is stuck, for the Sync screen + Sentry (owner 10-12-2026: iPhone still stuck after the 3 s fallback); at most 1.5 s, then load
-        void probe(goTo).finally(() => { if (!moved()) window.location.assign(goTo); });
-        // still on the old screen 6.5 s later: the page load itself hangs. On iPhone this is the offline helper (service worker) stuck
-        // after the app was in the background. Switch it off and reload; the app works online without it and registers it again next start.
-        slow = setTimeout(() => {
-          if (moved()) return;
-          void switchOffHelper().finally(() => { try { sessionStorage.setItem(KEY, '0'); } catch { /* */ } window.location.assign(goTo); });
-        }, 6500);
-      }, 3000);
     };
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
@@ -136,7 +108,7 @@ export default function SwRegister() {
     return () => {
       document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);
-      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t); clearTimeout(slow);
+      window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t);
     };
   }, []);
   return null;
