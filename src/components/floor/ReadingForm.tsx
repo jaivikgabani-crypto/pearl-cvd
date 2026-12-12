@@ -105,14 +105,14 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         </div>
       ) : (
         <div className="space-y-2">
-          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-lg font-semibold text-white disabled:opacity-50">
+          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
             <span aria-hidden>{withNext ? '→' : '✓'}</span></button>
           {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
         </div>)}
 
       {m.state === 'operational' && can('floor.end_cycle') && (
-        <button onClick={goEnd} className="w-full py-3 text-center text-sm font-semibold text-red-700 underline">End this cycle →</button>)}
+        <button onClick={goEnd} className="press mt-2 flex h-12 w-full items-center justify-center rounded-xl bg-red-500/10 text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/25">End this cycle</button>)}
 
       {pinEl}
     </div>

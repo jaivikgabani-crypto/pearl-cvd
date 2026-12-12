@@ -99,7 +99,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         </div>
       ) : (
         <div className="space-y-2">
-          <button disabled={saving} onClick={() => void save(!!nextUnit)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-lg font-semibold text-white disabled:opacity-50">
+          <button disabled={saving} onClick={() => void save(!!nextUnit)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{nextUnit ? `Save & next: ${nextUnit.name}` : 'Save'}<span className="block text-xs font-normal text-slate-300">{changed.length ? `${changed.length} changed` : repeat && last ? 'nothing changed yet' : ''}</span></span>
             <span aria-hidden>{nextUnit ? '→' : '✓'}</span></button>
           {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
