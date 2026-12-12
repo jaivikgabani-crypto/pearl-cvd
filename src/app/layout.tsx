@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: 'Pearl CVD',
   description: 'Production app for Pearl CVD diamond growing',
   manifest: '/manifest.webmanifest',
-  // tab icon: the logo only, transparent (owner 12-12-2026); white lines when the browser is dark. Home-screen icons keep their background.
+  // tab icon: the logo only, transparent (owner 12-12-2026); white lines when the browser is dark. Bold outline only, no mesh, so it stays sharp at 16-48 px (owner 12-12-2026: favicon was blurred). Home-screen icons keep their background.
   icons: { icon: [{ url: '/favicon.ico', sizes: '16x16 32x32 48x48' }, { url: '/icon.svg', type: 'image/svg+xml' }], apple: '/apple-touch-icon.png' },
 };
 // cover: the page knows the iPhone home-bar / notch areas (env(safe-area-inset-*)), so the floating bar sits above them
