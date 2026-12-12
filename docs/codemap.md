@@ -76,4 +76,4 @@
 - weight of a batch now: `batch_weight_now()` (0108) = loaded weight → last chocolate's weight, or last cycle's weight less laser losses since; inlined in floor_batch_json/floor_snapshot (a per-row function call cost ~1 ms on prod). plpgsql: never reuse a declared variable name as a table alias ("ambiguous").
 - Growth rate: start+final averaged over the same pieces (0109, floor_cycle_end_core); separate pieces need total wt at end and each piece's wt at laser; held pieces leave weight-in (cycles.output_weight=contw).
 - Batch load: each piece's L/W/H/ct shown from stock, editable, required (LoadBatch + 0110 floor_batch_load_core writes cell + piece). Laser separate: height + ct only.
-- iPhone number pads have no Enter: src/components/NextKeyBar.tsx (in AppShell) shows Next/Done above the keypad and sends Enter to the box.
+- iPhone number pads have no Enter: src/components/NextKeyBar.tsx (in AppShell) treats the keypad ✓ (focus lost, no tap) as Enter → next box.
