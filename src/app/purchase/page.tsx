@@ -1,5 +1,6 @@
 'use client';
 import { announce } from '@/lib/saved';
+import { useNumKeys } from '@/lib/numkeys';
 import { Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
@@ -19,6 +20,7 @@ const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
+  const nk = useNumKeys();
   const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
   const [kind, setKind] = useState<'seed' | 'block' | 'moly' | 'consumable'>('seed');
   const pieceKind = kind === 'seed' || kind === 'block';
@@ -128,7 +130,7 @@ export default function Purchase() {
         <label className="text-sm font-medium">Supplier<select className={`${input} mt-1`} value={party} onChange={(e) => setParty(e.target.value)}>
           <option value="">—</option>{masters.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
         <label className="text-sm font-medium">Site<select className={`${input} mt-1`} value={site} onChange={(e) => setSite(e.target.value)}>{masters.sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
-        {pieceKind && <label className="text-sm font-medium">Price per ct<input className={`${input} mt-1`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
+        {pieceKind && <label className="text-sm font-medium">Price per ct<input className={`${input} mt-1`} {...nk} value={price} onChange={(e) => setPrice(e.target.value)} /></label>}
         <label className="col-span-2 text-sm font-medium sm:col-span-3">Notes<input className={`${input} mt-1`} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
       </section>
 
@@ -143,10 +145,10 @@ export default function Purchase() {
           {rows.map((r, i) => (
             <div key={i} className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-100 p-2 sm:grid-cols-10">
               <span className="col-span-4 text-xs font-semibold text-slate-500 sm:col-span-1 sm:self-center">#{i + 1}</span>
-              <input className={cellIn} inputMode="decimal" placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
-              <input className={cellIn} inputMode="decimal" placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
-              <input className={cellIn} inputMode="decimal" placeholder="W" aria-label={`Row ${i + 1} width`} value={r.width} onChange={(e) => setRow(i, 'width', e.target.value)} />
-              <input className={cellIn} inputMode="decimal" placeholder="H" aria-label={`Row ${i + 1} height`} value={r.height} onChange={(e) => setRow(i, 'height', e.target.value)} />
+              <input className={cellIn} {...nk} placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
+              <input className={cellIn} {...nk} placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
+              <input className={cellIn} {...nk} placeholder="W" aria-label={`Row ${i + 1} width`} value={r.width} onChange={(e) => setRow(i, 'width', e.target.value)} />
+              <input className={cellIn} {...nk} placeholder="H" aria-label={`Row ${i + 1} height`} value={r.height} onChange={(e) => setRow(i, 'height', e.target.value)} />
               <select className={`${cellIn} col-span-2 sm:col-span-1`} aria-label={`Row ${i + 1} size band`} value={r.size_band_id} onChange={(e) => setRow(i, 'size_band_id', e.target.value)}>
                 <option value="">size…</option>{masters.bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
               <select className={cellIn} aria-label={`Row ${i + 1} color`} value={r.color_id} onChange={(e) => setRow(i, 'color_id', e.target.value)}>{masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
@@ -176,9 +178,9 @@ export default function Purchase() {
       {kind === 'consumable' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
         {lines.map((l, i) => <div key={i} className="grid grid-cols-4 gap-2">
           <input className={`${cellIn} col-span-4 sm:col-span-1`} placeholder="Item" value={l.item} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, item: e.target.value } : x))} />
-          <input className={cellIn} inputMode="decimal" placeholder="Qty" value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
+          <input className={cellIn} {...nk} placeholder="Qty" value={l.qty} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} />
           <input className={cellIn} placeholder="Unit" value={l.unit} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, unit: e.target.value } : x))} />
-          <input className={cellIn} inputMode="decimal" placeholder="Rate" value={l.rate} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, rate: e.target.value } : x))} />
+          <input className={cellIn} {...nk} placeholder="Rate" value={l.rate} onChange={(e) => setLines((ls) => ls.map((x, j) => j === i ? { ...x, rate: e.target.value } : x))} />
         </div>)}
         <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setLines((ls) => [...ls, { item: '', qty: '', unit: '', rate: '' }])}>+ Add line</button>
       </section>}

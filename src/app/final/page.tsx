@@ -3,6 +3,7 @@
 // Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (weight, L × W × H, colour,
 // stress, grade, note), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
 import Link from 'next/link';
+import { useNumKeys } from '@/lib/numkeys';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
@@ -105,6 +106,7 @@ const s = (v: number | string | null | undefined) => (v == null ? '' : String(v)
 const mm = (v: number | null | undefined) => (v == null ? '' : Number(v).toFixed(2));
 
 function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; done: () => void }) {
+  const nk = useNumKeys();
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const pieces = useMemo(() => batch.pieces.filter((p) => p.status === 'finished'), [batch]);
   // the weight is only filled in from an earlier final entry: before that the stored weight is the seed's loading weight
@@ -152,10 +154,10 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500">{p.code ? `${p.code} · ` : ''}{p.piece_no}{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
         <div className="grid grid-cols-2 gap-3">
-          <label className="col-span-2 block text-sm font-medium">Weight (ct)<input key={`w${p.cell_no}`} autoFocus inputMode="decimal" aria-label="Weight (ct)" value={r.weight} onChange={(e) => set('weight', e.target.value)} className={inp} /></label>
-          <label className="block text-sm font-medium">Length (mm)<input inputMode="decimal" aria-label="Length (mm)" value={r.length} onChange={(e) => set('length', e.target.value)} className={inp} /></label>
-          <label className="block text-sm font-medium">Width (mm)<input inputMode="decimal" aria-label="Width (mm)" value={r.width} onChange={(e) => set('width', e.target.value)} className={inp} /></label>
-          <label className="col-span-2 block text-sm font-medium">Height (mm)<input inputMode="decimal" aria-label="Height (mm)" value={r.height} onChange={(e) => set('height', e.target.value)} className={inp} /></label>
+          <label className="col-span-2 block text-sm font-medium">Weight (ct)<input key={`w${p.cell_no}`} autoFocus {...nk} aria-label="Weight (ct)" value={r.weight} onChange={(e) => set('weight', e.target.value)} className={inp} /></label>
+          <label className="block text-sm font-medium">Length (mm)<input {...nk} aria-label="Length (mm)" value={r.length} onChange={(e) => set('length', e.target.value)} className={inp} /></label>
+          <label className="block text-sm font-medium">Width (mm)<input {...nk} aria-label="Width (mm)" value={r.width} onChange={(e) => set('width', e.target.value)} className={inp} /></label>
+          <label className="col-span-2 block text-sm font-medium">Height (mm)<input {...nk} aria-label="Height (mm)" value={r.height} onChange={(e) => set('height', e.target.value)} className={inp} /></label>
         </div>
         {chips(board.colors, 'color_id', 'Colour')}
         {chips(board.stresses, 'stress_id', 'Stress')}
