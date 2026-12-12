@@ -11,14 +11,14 @@ test('run sheet entry: machine board → machine → action form @run-sheet', as
   await expect(page.getByRole('heading', { level: 1, name: env.machine })).toBeVisible();
   await expectAccessible(page);
   const action = page.getByRole('button', { name: /Start cycle|Add reading|Make a new batch here|Cleaning checklist|Continue checklist/ }).first();
-  const reading = page.getByRole('textbox', { name: 'Temp' });   // a Running machine opens straight on the reading form
+  const reading = page.getByLabel('Temp', { exact: true });   // a Running machine opens straight on the reading form
   await shows(action.or(reading).first());
   if (await reading.isVisible()) return;                          // already checked by expectAccessible above
   test.skip(!(await action.isVisible()), `${env.machine} has no run-sheet action for this person`);
   const label = (await action.textContent()) ?? '';
   await action.click();
   if (/Start cycle/.test(label)) await expect(page.getByText(/Start cycle \d|Which batch goes in|No batch waiting/).first()).toBeVisible();
-  else if (/Add reading/.test(label)) await expect(page.getByRole('textbox', { name: 'Temp' })).toBeVisible();
+  else if (/Add reading/.test(label)) await expect(page.getByLabel('Temp', { exact: true })).toBeVisible();
   else if (/new batch/.test(label)) await expect(page.locator('main')).toContainText(/height|batch/i);
   else await expect(page.locator('main')).toContainText(/step|checklist/i);
   await expectAccessible(page);

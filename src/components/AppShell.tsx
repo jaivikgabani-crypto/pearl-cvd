@@ -13,7 +13,6 @@ import PersonPicker from './PersonPicker';
 import ReceiveBanner from './ReceiveBanner';
 import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
-import NextKeyBar from './NextKeyBar';
 import { PROC_KEY } from './ProcessSwitch';
 
 const I = {
@@ -64,7 +63,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     };
     // phone keyboards show "Next" on the Enter key for these boxes
     const onFocus = (e: FocusEvent) => { const t = e.target as HTMLInputElement | null;
-      if (t?.tagName === 'INPUT' && !t.hasAttribute('enterkeyhint') && !t.hasAttribute('data-own-enter') && /^(decimal|numeric)$/.test(t.getAttribute('inputmode') ?? '')) t.setAttribute('enterkeyhint', 'next'); };
+      if (t?.tagName === 'INPUT' && !t.hasAttribute('enterkeyhint') && !t.hasAttribute('data-own-enter') && (/^(decimal|numeric)$/.test(t.getAttribute('inputmode') ?? '') || t.type === 'number')) t.setAttribute('enterkeyhint', 'next'); };
     document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
   }, []);
@@ -172,7 +171,6 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <>
           <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0"><ReceiveBanner />{children}</div>
           <SavedAck />
-          <NextKeyBar />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
           <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">
