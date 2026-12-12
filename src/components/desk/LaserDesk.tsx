@@ -14,7 +14,7 @@ type Label = { machine: string | null; run: string | null };
 function JobTitle({ names, fallback }: { names: Label[]; fallback: string }) {
   if (!names.length) return <>{fallback}</>;
   return <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{names.map((n, k) => (
-    <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
+    <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-500">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
 }
 
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);

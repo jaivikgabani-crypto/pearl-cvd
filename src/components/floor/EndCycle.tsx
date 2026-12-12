@@ -120,7 +120,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
         {[['Run hours', metrics.runHours], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
-          <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
+          <div key={String(k)}><div className="text-[11px] text-slate-300">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">End cycle · sign with PIN</button>

@@ -69,7 +69,7 @@ function Group({ title, items, depth }: { title: string; items: object[]; depth:
     <details className="rounded-xl bg-slate-50 ring-1 ring-slate-200">
       <summary className="flex min-h-11 cursor-pointer items-center justify-between px-3 text-sm font-semibold">{title}<span className="font-normal text-slate-500">{items.length}</span></summary>
       <ol className="space-y-2 px-3 pb-3">{items.map((x, j) => (
-        <li key={j} className="rounded-lg bg-white p-2.5 ring-1 ring-slate-100"><p className="mb-1 text-xs font-semibold text-slate-400">#{j + 1}</p>{depth < 4 ? <Fields obj={x} depth={depth} /> : null}</li>))}</ol>
+        <li key={j} className="rounded-lg bg-white p-2.5 ring-1 ring-slate-100"><p className="mb-1 text-xs font-semibold text-slate-500">#{j + 1}</p>{depth < 4 ? <Fields obj={x} depth={depth} /> : null}</li>))}</ol>
     </details>);
 }
 

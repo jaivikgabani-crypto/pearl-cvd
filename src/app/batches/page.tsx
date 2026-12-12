@@ -116,7 +116,7 @@ function BatchesInner() {
       </div>
       {/* old batches (idle over 30 days): no long list, only a count; a search finds them (owner 09-12-2026) */}
       {stale.length > 0 && (t
-        ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-[15px] font-semibold text-slate-700">Old, not closed <span className="text-slate-400">{stale.length}</span></h2>
+        ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-[15px] font-semibold text-slate-700">Old, not closed <span className="text-slate-500">{stale.length}</span></h2>
             <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.slice(0, 30).map(card)}</ul>
             {stale.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {stale.length}. Type more of the number to narrow it.</p>}</section>
         : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}

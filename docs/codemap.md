@@ -78,3 +78,4 @@
 - Batch load: each piece's L/W/H/ct shown from stock, editable, required (LoadBatch + 0110 floor_batch_load_core writes cell + piece). Laser separate: height + ct only.
 - iPhone number pads have no Enter: useNumKeys (src/lib/numkeys.ts) gives type=number on iOS → keyboard with Next/Done; used in ValueTile, Num, HeightEntry, Receive DimRow, purchase, final. e2e find Temp by label.
 - run name: picked with `RunPicker` (month · run no. · year → "NOV02-26"), never typed; titles everywhere use `BatchNames`/`BatchName` (machine + run), LJ/B/C nos. only small in the sub line (owner 12-12-2026).
+- Dark mode contrast: rules at the end of the dark block in src/app/globals.css (light text on solid fills, faint greys, black/white with opacity); e2e/dark-mode.spec.ts checks text ≥3:1 via canvas-resolved colours.

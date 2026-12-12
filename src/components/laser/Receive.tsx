@@ -326,7 +326,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
     <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Cells">
       {rows.map((r, i) => (
         <button key={r.key} onClick={() => setStep(i)} aria-current={step === i}
-          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : r.scrap ? 'bg-red-100 text-red-800' : r.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-400'}`}>
+          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : r.scrap ? 'bg-red-100 text-red-800' : r.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-500'}`}>
           {r.kind === 'scrap' ? '✕' : r.cell_no}{r.photos.length ? ' 📷' : ''}</button>))}
       <button onClick={() => setStep('review')} className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === 'review' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'}`}>Review</button>
     </div>);
@@ -465,10 +465,10 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
     <div className="flex gap-1.5 overflow-x-auto pb-1" aria-label="Pieces">
       {pieces.map((d, i) => (
         <button key={i} onClick={() => (d.weight || i === step ? setStep(i) : undefined)} aria-current={step === i}
-          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : d.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-400'}`}>
+          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === i ? 'bg-slate-900 text-white' : d.weight ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-500'}`}>
           {d.weight ? '✓ ' : ''}{i + 1}{d.photos.length ? ' 📷' : ''}</button>))}
       <button onClick={() => (pieces.every((d) => d.weight) ? setStep('review') : undefined)}
-        className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === 'review' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400'}`}>Review</button>
+        className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${step === 'review' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-500'}`}>Review</button>
     </div>);
 
   if (typeof step === 'number') {
