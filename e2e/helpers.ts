@@ -47,7 +47,7 @@ export const shows = (l: Locator, timeout = 15_000) => l.waitFor({ state: 'visib
 export async function openReading(page: Page) {
   await pickPerson(page);
   await page.goto(`/machine?code=${env.machine}&do=reading`);
-  const temp = page.getByRole('textbox', { name: 'Temp' });
+  const temp = page.getByLabel('Temp', { exact: true });
   const running = await shows(temp);
   test.skip(!running, `${env.machine} is not Running on staging; start a cycle on it to test readings`);
   const now = Number((await temp.inputValue()) || '900');

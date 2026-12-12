@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useNumKeys } from '@/lib/numkeys';
 import { useRef, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -264,6 +265,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
 
 /** one line of ct / L / W (/ H) for a block or a sliced seed; decimal keypad, labelled for screen readers */
 function DimRow({ title, sub, d, set, name, noH, onRemove }: { title: string; sub?: string; d: Dim; set: (k: keyof Dim, v: string) => void; name: string; noH?: boolean; onRemove?: () => void }) {
+  const nk = useNumKeys();
   const f: [keyof Dim, string][] = [['weight', 'ct'], ['length', 'L mm'], ['width', 'W mm'], ...(noH ? [] : [['height', 'H mm']] as [keyof Dim, string][])];
   const label = { weight: 'ct', length: 'length', width: 'width', height: 'height' } as const;
   return (
@@ -271,7 +273,7 @@ function DimRow({ title, sub, d, set, name, noH, onRemove }: { title: string; su
       <div className="mb-1 flex items-center justify-between text-xs"><span className="font-semibold text-slate-700">{title}{sub && <span className="font-normal text-slate-500"> · {sub}</span>}</span>
         {onRemove && <button type="button" onClick={onRemove} className="min-h-9 px-2 font-medium text-red-600" aria-label={`Remove ${name}`}>Remove</button>}</div>
       <div className={`grid gap-1.5 ${noH ? 'grid-cols-3' : 'grid-cols-4'}`}>{f.map(([k, ph]) => (
-        <input key={k} inputMode="decimal" placeholder={ph} aria-label={`${name} ${label[k]}`} value={d[k]} onChange={(e) => set(k, e.target.value.replace(',', '.'))}
+        <input key={k} {...nk} placeholder={ph} aria-label={`${name} ${label[k]}`} value={d[k]} onChange={(e) => set(k, e.target.value.replace(',', '.'))}
           className="h-12 min-w-0 rounded-xl border border-slate-300 px-2 text-base" />))}</div>
     </div>);
 }
