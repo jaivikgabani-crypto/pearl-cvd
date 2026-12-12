@@ -78,8 +78,8 @@ function ResultInner() {
                 const row = minR + Math.floor(k / (maxC - minC + 1)), col = minC + (k % (maxC - minC + 1));
                 const cell = cells.find((x) => x.row === row && x.col === col); const v = cell ? fin(cell.id) : null;
                 const tone = v == null || hi <= lo ? 0.5 : (Number(v) - lo) / (hi - lo);
-                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-xs font-semibold tabular-nums"
-                  style={{ background: v == null ? '#f1f5f9' : `hsl(199, 89%, ${92 - tone * 30}%)` }}>{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
+                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-xs font-semibold tabular-nums text-slate-900"
+                  style={{ background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
               })}
             </div>
             <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>
