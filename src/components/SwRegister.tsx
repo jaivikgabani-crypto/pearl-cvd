@@ -74,9 +74,17 @@ export default function SwRegister() {
       if (watchFrom && window.location.href !== watchFrom) { clearTimeout(slow); watchFrom = null; }   // the last move worked: watch this one afresh
       goTo = a.href; if (watchFrom) return;
       const from = watchFrom = window.location.href;
-      const moved = () => { if (window.location.href !== from) { watchFrom = null; return true; } return false; };
+      // the screen changed at any moment since the tap: the move worked. Checked all along, not only at 3 s: opening a piece
+      // and going back within 3 s put the old address back, and the watch then opened the piece again by itself
+      // (owner 12-12-2026 video, "ghost touch"). Going back also ends the watch.
+      let left = false;
+      const stop = () => { left = true; watchFrom = null; clearTimeout(slow); clearInterval(look); window.removeEventListener('popstate', stop); };
+      const look = setInterval(() => { if (window.location.href !== from) stop(); }, 100);
+      window.addEventListener('popstate', stop);
+      const moved = () => { if (left || window.location.href !== from) { stop(); return true; } return false; };
       slow = setTimeout(() => {
-        if (moved() || typing()) { watchFrom = null; return; }
+        if (moved() || typing()) { stop(); return; }
+        clearInterval(look);
         // what is stuck, for the Sync screen + Sentry (owner 10-12-2026: iPhone still stuck after the 3 s fallback); at most 1.5 s, then load
         void probe(goTo).finally(() => { if (!moved()) window.location.assign(goTo); });
         // still on the old screen 6.5 s later: the page load itself hangs. On iPhone this is the offline helper (service worker) stuck

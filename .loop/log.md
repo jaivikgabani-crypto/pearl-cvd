@@ -22,3 +22,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-12 iPhone number boxes get keyboard with Next key (useNumKeys); ✓-trick removed
 2026-12-12 dark mode contrast fixes + e2e dark-mode spec (sweep 49 → 0 items <3:1)
 2026-12-12 light+dark contrast: faint greys → slate-500, live results labels; e2e checks both themes; CLAUDE.md rule
+2026-12-12 ghost navigation: stuck-screen watch reopened a screen after a quick Back; now ends on any address change/popstate; e2e @nav
