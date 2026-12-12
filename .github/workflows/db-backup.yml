@@ -1,0 +1,68 @@
+name: Database backup
+# Daily copy of the live Supabase database to the locked AWS S3 bucket (owner 12-12-2026). Copies are locked for a year
+# and kept 400 days. Run by hand with "copy_photos" ticked to copy the photos already in Supabase Storage to S3 (once).
+# Secrets: SUPABASE_DB_URL (Session pooler connection string), BACKUP_AWS_ACCESS_KEY_ID, BACKUP_AWS_SECRET_ACCESS_KEY;
+#          for copy_photos also PROD_SUPABASE_URL, PROD_SUPABASE_SERVICE_ROLE_KEY. Variable: PHOTOS_S3_BUCKET.
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 03:00 India time
+  workflow_dispatch:
+    inputs:
+      copy_photos:
+        description: Also copy the photos already in Supabase Storage to S3 (one time)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+env:
+  AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
+  AWS_DEFAULT_REGION: ap-south-1
+  PHOTOS_S3_BUCKET: ${{ vars.PHOTOS_S3_BUCKET }}
+jobs:
+  backup:
+    if: github.event_name == 'workflow_dispatch' || vars.PHOTOS_S3_BUCKET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install PostgreSQL 17 tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL secret is missing"; exit 1; }
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n pre_import -f pearl.dump
+          /usr/lib/postgresql/17/bin/pg_restore --list pearl.dump > contents.txt
+          tables=$(grep -c ' TABLE DATA ' contents.txt); size=$(stat -c %s pearl.dump)
+          echo "Backup: $size bytes, $tables tables"
+          test "$tables" -gt 50 || { echo "Too few tables in the backup"; exit 1; }
+      - name: Upload to S3 (locked)
+        run: |
+          key="db-backups/$(date -u +%Y-%m-%d)-pearl.dump"
+          aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors
+          echo "Saved s3://$PHOTOS_S3_BUCKET/$key"
+
+  copy-photos:
+    if: github.event_name == 'workflow_dispatch' && inputs.copy_photos
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Copy photos from Supabase Storage to S3
+        env:
+          SUPABASE_URL: ${{ secrets.PROD_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.PROD_SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/copy_photos_to_s3.mjs

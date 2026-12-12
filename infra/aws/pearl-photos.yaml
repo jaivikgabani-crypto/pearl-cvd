@@ -1,0 +1,143 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Pearl CVD photo storage and daily database copies (owner 12-12-2026: database stays on Supabase, photos on AWS).
+  One locked S3 bucket in Mumbai, two limited sign-in users (the app, the nightly backup) and a monthly bill alert.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email that gets the bill alerts (the owner's own email)
+    AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
+  MonthlyBudgetUSD:
+    Type: Number
+    Default: 30
+    MinValue: 1
+    Description: Monthly bill limit in US dollars for the alert emails (30 dollars is about 2,600 rupees)
+  AppAddresses:
+    Type: CommaDelimitedList
+    Default: https://pearllgd.com,https://www.pearllgd.com,https://pearl-cvd.vercel.app
+    Description: Web addresses of the app that may upload and show photos
+  LockDays:
+    Type: Number
+    Default: 365
+    MinValue: 1
+    Description: Days each photo and backup is locked against deletion
+
+Resources:
+  PhotosBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'pearl-cvd-photos-${AWS::AccountId}'
+      VersioningConfiguration: { Status: Enabled }
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention: { Mode: GOVERNANCE, Days: !Ref LockDays }
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules: [{ ObjectOwnership: BucketOwnerEnforced }]
+      CorsConfiguration:
+        CorsRules:
+          - AllowedOrigins: !Ref AppAddresses
+            AllowedMethods: [GET, PUT]
+            AllowedHeaders: [content-type, x-amz-checksum-sha256, x-amz-sdk-checksum-algorithm, if-none-match]
+            MaxAge: 3600
+      LifecycleConfiguration:
+        Rules:
+          # photos nobody opens move to cheaper tiers by themselves; opening one later costs nothing extra
+          - Id: photos-intelligent-tiering
+            Status: Enabled
+            Transitions: [{ StorageClass: INTELLIGENT_TIERING, TransitionInDays: 0 }]
+          # daily database copies: kept for 400 days, then removed (after the lock has ended)
+          - Id: db-backups-expire
+            Status: Enabled
+            Prefix: db-backups/
+            ExpirationInDays: 400
+            NoncurrentVersionExpiration: { NoncurrentDays: 30 }
+          - Id: abort-unfinished-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+
+  PhotosBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotosBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EncryptedConnectionsOnly
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource: [!GetAtt PhotosBucket.Arn, !Sub '${PhotosBucket.Arn}/*']
+            Condition: { Bool: { 'aws:SecureTransport': 'false' } }
+
+  # The app (on Vercel): may add photos and read them. It cannot delete or list anything.
+  AppUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: pearl-cvd-app
+      Policies:
+        - PolicyName: photos-add-and-view
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource:
+                  - !Sub '${PhotosBucket.Arn}/*'
+
+  # The nightly database copy and the one-time copy of old photos (GitHub): may only add files.
+  BackupUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: pearl-cvd-backup
+      Policies:
+        - PolicyName: add-only
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:PutObject]
+                Resource:
+                  - !Sub '${PhotosBucket.Arn}/*'
+
+  MonthlyBill:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: pearl-cvd-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUSD, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 80, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100, ThresholdType: PERCENTAGE }
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref AlertEmail }]
+
+Outputs:
+  BucketName:
+    Description: Copy into Vercel as PHOTOS_S3_BUCKET and into GitHub as the PHOTOS_S3_BUCKET variable
+    Value: !Ref PhotosBucket
+  Region:
+    Value: !Ref AWS::Region
+  AppUserName:
+    Description: Make an access key for this user and put it in Vercel
+    Value: !Ref AppUser
+  BackupUserName:
+    Description: Make an access key for this user and put it in GitHub
+    Value: !Ref BackupUser

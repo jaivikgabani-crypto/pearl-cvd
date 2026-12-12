@@ -1,7 +1,7 @@
 'use client';
 // Plotting (layout) photo previews per cycle (owner 02-12-2026): taken on this phone → shown from the phone, else a signed link from storage (online).
 import { useEffect, useState } from 'react';
-import { photoUrl } from './photos';
+import { photoLinks, photoUrl } from './photos';
 import { supabase } from './supabase';
 
 const cache = new Map<string, string | null>();
@@ -20,8 +20,8 @@ export function usePlotUrls(cycleIds: (string | null | undefined)[]) {
         const remote: { cycle_id: string; path: string }[] = [];
         for (const r of rows) { const local = await photoUrl(r.id); if (local) cache.set(r.cycle_id, local); else remote.push(r); }
         if (remote.length) {
-          const { data: signed } = await supabase().storage.from('photos').createSignedUrls(remote.map((r) => r.path), 3600);
-          for (const s of signed ?? []) { const r = remote.find((x) => x.path === s.path); if (r && s.signedUrl) cache.set(r.cycle_id, s.signedUrl); }
+          const signed = await photoLinks(remote.map((r) => r.path));
+          for (const r of remote) if (signed[r.path]) cache.set(r.cycle_id, signed[r.path]);
         }
         for (const i of missing) if (!cache.has(i)) cache.set(i, null);
       }

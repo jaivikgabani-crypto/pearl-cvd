@@ -1,5 +1,6 @@
 'use client';
-// Photos: compressed on the phone (longest side ≤ 1600 px, JPEG), kept in IndexedDB, uploaded to Supabase Storage when online.
+// Photos: a preview (longest side ≤ 1600 px, JPEG) and the full original (owner 12-12-2026) are kept in IndexedDB and uploaded
+// to AWS S3 through signed links from /api/photos when online. After upload the original leaves the phone; the preview stays.
 // Floor actions reference photos by id + path; sync waits until those photos are uploaded.
 import { db } from './db';
 import { uuid } from './outbox';
@@ -22,13 +23,35 @@ export async function savePhoto(file: File, siteCode: string, kind: string): Pro
   const id = uuid(); const now = new Date();
   const path = `${siteCode}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${id}.jpg`;
   const blob = await compress(file);
-  await db().photos.add({ id, blob, path, status: 'pending', created_at: Date.now(), taken_at: now.toISOString() });
+  // keep the camera file as it is when a browser can show it; otherwise (e.g. HEIC) a full-size JPEG
+  const original = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file : await compress(file, Number.MAX_SAFE_INTEGER, 0.92);
+  await db().photos.add({ id, blob, original, path, status: 'pending', created_at: Date.now(), taken_at: now.toISOString() });
   return { id, path, kind, taken_at: now.toISOString() };
 }
 
 export async function photoUrl(id: string): Promise<string | null> {
   const p = await db().photos.get(id); return p ? URL.createObjectURL(p.blob) : null;
 }
+
+async function photoApi<T>(body: unknown): Promise<T | null> {
+  const token = (await supabase().auth.getSession()).data.session?.access_token;
+  if (!token) return null;
+  const res = await fetch('/api/photos', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  return res.ok ? ((await res.json()) as T) : null;
+}
+
+/** Signed view links (1 hour) by photo path. 'preview' for lists and thumbnails, 'original' to open the full photo. */
+export async function photoLinks(paths: string[], variant: 'preview' | 'original' = 'preview'): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (let i = 0; i < paths.length; i += 200) {
+    const r = await photoApi<{ urls: Record<string, string> }>({ op: 'get', paths: paths.slice(i, i + 200), variant });
+    Object.assign(out, r?.urls ?? {});
+  }
+  return out;
+}
+
+const sha256 = async (b: Blob) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))));
+const imageType = (b: Blob) => (['image/png', 'image/webp'].includes(b.type) ? b.type : 'image/jpeg');
 
 let uploading: Promise<number> | null = null;
 export function uploadPendingPhotos(): Promise<number> {
@@ -37,11 +60,18 @@ export function uploadPendingPhotos(): Promise<number> {
     let n = 0;
     try {
       for (const p of await db().photos.where('status').equals('pending').toArray()) {
-        // never overwrite: each photo has its own unique path. If the server already has it (an earlier upload whose reply was lost
-        // on bad Wi-Fi), it is the same photo, so count it as uploaded instead of retrying forever.
-        const { error } = await supabase().storage.from('photos').upload(p.path, p.blob, { contentType: 'image/jpeg', upsert: false });
-        if (error && !/exist|duplicate|409/i.test(`${error.message} ${(error as { statusCode?: string }).statusCode ?? ''}`)) break;
-        await db().photos.update(p.id, { status: 'uploaded' }); n++;
+        const files = [{ variant: 'preview' as const, blob: p.blob }, { variant: 'original' as const, blob: p.original ?? p.blob }];
+        const items = await Promise.all(files.map(async (f) => ({ path: p.path, variant: f.variant, type: imageType(f.blob), size: f.blob.size, sha256: await sha256(f.blob) })));
+        const signed = await photoApi<{ links: { url: string; headers: Record<string, string> }[] }>({ op: 'put', items });
+        if (!signed) break;
+        // never overwrite: each photo has its own unique path. 412 = the store already has it (an earlier upload whose reply
+        // was lost on bad Wi-Fi): the same photo, so count it as uploaded instead of retrying forever.
+        const ok = await Promise.all(signed.links.map(async (l, i) => {
+          const r = await fetch(l.url, { method: 'PUT', headers: l.headers, body: files[i].blob }).catch(() => null);
+          return !!r && (r.ok || r.status === 412);
+        }));
+        if (!ok.every(Boolean)) break;
+        await db().photos.update(p.id, { status: 'uploaded', original: undefined }); n++;
       }
     } finally { uploading = null; }
     return n;
