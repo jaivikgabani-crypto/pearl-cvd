@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   title: 'Pearl CVD',
   description: 'Production app for Pearl CVD diamond growing',
   manifest: '/manifest.webmanifest',
-  // tab icon: the earlier logo (white mesh P on black) in a CIRCLE (owner 12-12-2026); big PNGs so phones don't stretch a 32 px image and blur it.
+  // tab icon: the earlier logo (white mesh P on black) in a CIRCLE (owner 12-12-2026), drawn from the vector per size (16 px: outline only, the mesh is noise there); big PNGs so phones don't stretch a 32 px image and blur it.
   icons: { icon: [{ url: '/favicon.ico', sizes: '16x16 32x32 48x48' }, { url: '/favicon-96.png', sizes: '96x96', type: 'image/png' }, { url: '/favicon-192.png', sizes: '192x192', type: 'image/png' }, { url: '/favicon-512.png', sizes: '512x512', type: 'image/png' }], apple: '/apple-touch-icon.png' },
 };
 // cover: the page knows the iPhone home-bar / notch areas (env(safe-area-inset-*)), so the floating bar sits above them
