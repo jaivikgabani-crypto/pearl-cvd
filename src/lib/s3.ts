@@ -5,6 +5,8 @@ import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 export const PHOTO_PATH = /^[A-Za-z0-9_-]{1,32}\/\d{4}\/\d{2}\/[0-9a-fA-F-]{36}\.jpg$/;
+// Old Kodllin photos copied to R2 (owner 13-12-2026): read only, never uploaded through the app.
+export const KODLLIN_PATH = /^MASMA\/kodllin\/(seed_img|batch)\/[A-Za-z0-9_.-]{1,120}\.(jpe?g|png|webp)$/i;
 export const MAX_BYTES = { original: 30 * 1024 * 1024, preview: 3 * 1024 * 1024 } as const;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export type Variant = 'original' | 'preview';
