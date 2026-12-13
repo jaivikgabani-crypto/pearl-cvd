@@ -2,7 +2,7 @@
 // Lab desk (owner 08-12-2026): inside the lab — readings round, cleaning, start, free machines, laser, utilities.
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
-import { Empty, List, Row, Section } from '@/components/ui';
+import { Empty, List, Loading, Row, Section } from '@/components/ui';
 import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
@@ -37,7 +37,7 @@ export default function LabDesk({ now }: { now: number }) {
   const nothing = !due.length && !clean.length && !toStart.length && !down.length && !lateLaser.length && !utilDue.length;
   return (
     <>
-      {!floor && <p className="text-slate-600">Loading… (first time needs internet)</p>}
+      {!floor && <Loading text="Loading…" hint="First time needs internet" />}
       {floor && nothing && <Empty>All caught up. Nothing waiting right now.</Empty>}
 
       {can('floor.reading') && running.length > 0 && (

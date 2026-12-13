@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Button, Empty, Page } from '@/components/ui';
+import { Button, Empty, Loading, Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
@@ -104,7 +104,7 @@ function ChallanPhotos({ kind, jobIds, addTo }: { kind: Kind; jobIds: string[]; 
         {add.length > 0 && <button disabled={busy} onClick={() => void save()} className="mt-2 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">
           {busy ? 'Saving…' : `Add ${add.length} photo${add.length > 1 ? 's' : ''} to the challan`}</button>}
         {err && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-800">{err}</p>}
-        {list === null && <p className="mt-1 text-xs text-slate-500">Loading photos…</p>}
+        {list === null && <Loading text="Loading photos…" inline />}
       </div>
     </section>);
 }

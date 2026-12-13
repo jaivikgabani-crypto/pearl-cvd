@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
-import { BatchName, Button, Card, Empty, Page, Pill, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, Loading, Page, Pill, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
@@ -57,7 +57,7 @@ function BatchInner() {
   const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
 
-  if (!floor && d === undefined) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
   const batchNo = d?.batch_no ?? bat?.batch_no ?? 'New batch';
   const former = d?.former_nos ?? bat?.former_nos ?? [];
@@ -204,4 +204,4 @@ function FinishBatch({ b }: { b: Batch }) {
     </div>);
 }
 
-export default function BatchPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchInner /></Suspense>; }
+export default function BatchPage() { return <Suspense fallback={<Loading text="Loading…" />}><BatchInner /></Suspense>; }

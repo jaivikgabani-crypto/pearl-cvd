@@ -3,6 +3,7 @@ import { announce } from '@/lib/saved';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { refreshUtility, type FieldType, type UField, type UForm, useUtility } from '@/lib/utility';
+import { Loading } from '@/components/ui';
 
 const input = 'h-11 w-full rounded-xl border border-slate-300 bg-white px-3';
 const TYPES: [FieldType, string][] = [['number', 'Number'], ['pair', 'Two numbers (200/6.8)'], ['yesno', 'Yes / No'], ['select', 'Choice'], ['text', 'Text']];
@@ -33,7 +34,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
     if (error) return setMsg(error.message.replace('ADD_AT_LEAST_ONE_FIELD', 'Add at least one field.').replace('NAME_REQUIRED', 'Give the form a name.'));
     await refreshUtility(true); setD(null); setMsg('Saved. Phones get it at their next sync.'); announce({ level: 'big', title: 'Form saved', sub: 'Phones get it at their next sync' });
   };
-  if (!util) return <p className="text-slate-500">Loading…</p>;
+  if (!util) return <Loading text="Loading…" />;
   if (!d) return (
     <div className="space-y-2">
       <button onClick={() => edit()} className="h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">+ New reading form</button>

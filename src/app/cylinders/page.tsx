@@ -8,7 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import Issued from '@/components/Issued';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Empty, List, Page, Row, Section } from '@/components/ui';
+import { Button, Empty, List, Loading, Page, Row, Section } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -122,7 +122,7 @@ function CylindersInner() {
   const close = () => { setMode('list'); setSent(null); if (sp.toString()) router.replace('/cylinders'); void load(); };
   const canWork = can('utility.entry') && !!person;
   if (sent) return <Page title="Cylinders"><Issued type="cylinder" title="Sent for refilling" ids={[sent.id]} what={sent.what} done={close} /></Page>;
-  if (!b) return <Page back title="Gas cylinders">{err ? <Empty>{err}</Empty> : <p className="text-slate-500">Loading…</p>}</Page>;
+  if (!b) return <Page back title="Gas cylinders">{err ? <Empty>{err}</Empty> : <Loading text="Loading…" />}</Page>;
   const rec = receiveId ? b.refills.find((r) => r.id === receiveId) : null;
   if (rec && rec.status === 'out' && canWork) return <Page title={`Receive ${rec.refill_no}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=cylinder&ids=${rec.id}&back=/cylinders`}>Challan</Button><Button kind="ghost" onClick={close}>Close</Button></span>}><Receive r={rec} done={(got) => { local((x) => ({ ...x, refills: x.refills.map((y) => (y.id === rec.id ? { ...y, status: 'back' as const, received_at: new Date().toISOString(), lines: y.lines.map((l) => ({ ...l, back: got[l.id] ?? l.qty })) } : y)) })); close(); }} /></Page>;
   if (mode === 'send' && canWork) return <Page title="Send for refilling" action={<Button kind="ghost" onClick={close}>Close</Button>}><Send board={b} done={(x) => { if (!x) return close(); local((y) => ({ ...y, refills: [x.refill, ...y.refills] })); setSent(x); }} /></Page>;

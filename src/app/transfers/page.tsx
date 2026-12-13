@@ -2,7 +2,7 @@
 // History of dept transfers and issues to the owner, newest first (owner 09-12-2026). Read only.
 // Old Kodllin dept transfers and process issues (laser cutting, PKT, polishing) are shown too, as they were imported.
 import { useEffect, useMemo, useState } from 'react';
-import { List, Page, Row, Section } from '@/components/ui';
+import { List, Loading, Page, Row, Section } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 
@@ -90,7 +90,7 @@ export default function Transfers() {
         </div>
       </div>
       {err && <p className="text-amber-800" role="status">Could not read the history: {err}</p>}
-      {!items && !err && <p className="text-slate-500">Loading…</p>}
+      {!items && !err && <Loading text="Loading…" inline />}
       {items && (
         <Section title={`${shown.length} ${shown.length === 1 ? 'slip' : 'slips'} · ${pcs(shown.filter((i) => !i.cancelled).reduce((s, i) => s + i.pcs, 0))}${ctx(shown.some((i) => i.ct != null) ? shown.filter((i) => !i.cancelled).reduce((s, i) => s + (i.ct ?? 0), 0) : null)}`}>
           {shown.length === 0 ? <p className="text-slate-600">{q ? 'No slip has this piece in this period.' : 'Nothing transferred or issued in this period.'}</p> : (

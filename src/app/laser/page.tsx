@@ -10,7 +10,7 @@ import OneChallan from '@/components/OneChallan';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { refreshLaser, useLaser } from '@/lib/laser';
-import { BatchName, BatchNames, Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
+import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 
@@ -41,7 +41,7 @@ function LaserInner() {
   }, [forBatch, fresh, waitTries]);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  if (!laser) return <p className="p-6 text-slate-600">Loading laser… (first time needs internet)</p>;
+  if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const job = laser.pending.find((j) => j.id === jobId);
   const close = () => { setTab('pending'); setPre(null); setJobId(null); if (fromLink || forBatch || piecesOf || deep) router.replace('/laser'); };
   if (job) return <Receive job={job} laser={laser} done={close} />;
@@ -108,4 +108,4 @@ function LaserInner() {
   );
 }
 
-export default function LaserPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading laser…</p>}><LaserInner /></Suspense>; }
+export default function LaserPage() { return <Suspense fallback={<Loading text="Loading laser…" />}><LaserInner /></Suspense>; }

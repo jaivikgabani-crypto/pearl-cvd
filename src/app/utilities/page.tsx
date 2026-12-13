@@ -4,7 +4,7 @@ import Entry from '@/components/utility/Entry';
 import History from '@/components/utility/History';
 import { fmtHours } from '@/lib/floor';
 import { useSession } from '@/lib/session';
-import { Empty, List, Page, Row, Section } from '@/components/ui';
+import { Empty, List, Loading, Page, Row, Section } from '@/components/ui';
 import { ageHours, isDue, type UForm, useUtility } from '@/lib/utility';
 
 /** Utilities (owner 02-12-2026): Kodllin's monitoring forms — chiller, H2 generator, gas, water… — one tap per form/unit, overdue ones first. */
@@ -13,7 +13,7 @@ export default function UtilitiesPage() {
   const [open, setOpen] = useState<null | { form: UForm; unitId: string | null }>(null); const [hist, setHist] = useState<UForm | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  if (!util) return <p className="p-6 text-slate-600">Loading utilities… (first time needs internet)</p>;
+  if (!util) return <Loading text="Loading utilities…" hint="First time needs internet" />;
   if (open) {
     const form = util.forms.find((f) => f.id === open.form.id) ?? open.form;
     return <Entry key={`${form.id}:${open.unitId}`} form={form} unitId={open.unitId} onDone={(next) => setOpen(next ? { form, unitId: next } : null)} />;

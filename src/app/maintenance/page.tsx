@@ -10,7 +10,7 @@ import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
 import Issued from '@/components/Issued';
 import OneChallan from '@/components/OneChallan';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Empty, List, Page, Row, Section, Tabs } from '@/components/ui';
+import { Button, Empty, List, Loading, Page, Row, Section, Tabs } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { COMMON_PARTS } from '@/lib/maintenance';
@@ -260,7 +260,7 @@ function MaintenanceInner() {
   const close = () => { setMode('list'); setSent(null); if (sp.get('part') !== null || sp.get('repair') !== null || receiveId) router.replace(only ? `/maintenance?machine=${only}` : '/maintenance'); void load(); setTimeout(() => void loadParts(), 4000); };
   const canWork = can('machine.maintenance') && !!person;
   if (sent) return <Page title="Maintenance"><Issued type="repair" title="Sent for repair" ids={[sent.id]} what={sent.what} done={close} /></Page>;
-  if (!b) return <Page back title="Maintenance">{err ? <p className="text-red-600" role="alert">{err}</p> : <p className="text-slate-500">Loading…</p>}</Page>;
+  if (!b) return <Page back title="Maintenance">{err ? <p className="text-red-600" role="alert">{err}</p> : <Loading text="Loading…" />}</Page>;
   const codeOf = (c: string | null) => b.machines.find((m) => m.code === c)?.id ?? '';
   if (mode === 'part' && canWork) return <Page title="Log part / change" action={<Button kind="ghost" onClick={close}>Close</Button>}><PartForm b={b} parts={parts} machine={codeOf(sp.get('part') || only)} done={(p) => { if (p) local((x) => ({ ...x, parts: [p, ...x.parts] })); close(); }} /></Page>;
   if (mode === 'repair' && canWork) return <Page title="Send for repair" action={<Button kind="ghost" onClick={close}>Close</Button>}><RepairSend b={b} parts={parts} machine={codeOf(sp.get('repair') || only)} done={(x) => { if (!x) return close(); local((y) => ({ ...y, repairs: [x.repair, ...y.repairs] })); setSent(x); }} /></Page>;

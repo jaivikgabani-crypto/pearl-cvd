@@ -3,7 +3,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Empty, Page } from '@/components/ui';
+import { Button, Empty, Loading, Page } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -95,4 +95,4 @@ function SlipInner() {
     </Page>);
 }
 
-export default function IssuePage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><SlipInner /></Suspense>; }
+export default function IssuePage() { return <Suspense fallback={<Loading text="Loading…" />}><SlipInner /></Suspense>; }

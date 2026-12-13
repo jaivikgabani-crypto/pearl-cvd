@@ -9,7 +9,7 @@ import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { BatchName, Pill } from '@/components/ui';
+import { BatchName, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
@@ -207,4 +207,4 @@ function BoxLine({ no }: { no: string }) {
   return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline">{b.box_no}{b.name ? ` · ${b.name}` : ''}</Link></div>;
 }
 
-export default function PiecePage() { return <Suspense fallback={<p className="p-6">Loading…</p>}><PieceInner /></Suspense>; }
+export default function PiecePage() { return <Suspense fallback={<Loading text="Loading…" />}><PieceInner /></Suspense>; }

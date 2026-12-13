@@ -3,7 +3,7 @@
 // machine time goes, what is stuck, laser loss, and who did what. Data: owner_insights RPC; words: src/lib/insights.ts.
 // The last answer is kept on the phone, so it opens offline too.
 import { useEffect, useState } from 'react';
-import { List, Row, Section, Tabs, type Tone as UiTone } from '@/components/ui';
+import { List, Loading, Row, Section, Tabs, type Tone as UiTone } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
 import { change, interpret, machineTime, workSummary, type Insights as Data, type Period, type Tone } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
@@ -71,7 +71,7 @@ export default function Insights({ now }: { now: number }) {
       <Section title="What the numbers say">
         <Tabs value={days} onChange={setDays} items={[['7', 'Last 7 days'], ['30', '30 days'], ['90', '90 days']]} />
         {err && <p className="text-sm text-slate-500">{err}</p>}
-        {!d && !err && <p className="text-sm text-slate-500">Loading…</p>}
+        {!d && !err && <Loading text="Loading…" inline />}
         {d && <List>{f.map((x, i) => <Row key={i} tone={UI[x.tone]} href={x.href} chevron={!!x.href} wrap title={x.title} sub={x.detail} />)}</List>}
       </Section>
 

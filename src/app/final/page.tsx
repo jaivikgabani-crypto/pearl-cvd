@@ -7,7 +7,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
-import { BatchName, Button, Card, Empty, List, Page, Pill, Row, Section } from '@/components/ui';
+import { BatchName, Button, Card, Empty, List, Loading, Page, Pill, Row, Section } from '@/components/ui';
 import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -47,7 +47,7 @@ function FinalInner() {
   const back = () => { router.push('/final'); setTimeout(() => { void load(); }, 2500); };
 
   if (!online && !board) return <Page back title="Final pieces"><Empty>Final pieces need internet.</Empty></Page>;
-  if (!board) return <Page back title="Final pieces">{err ? <p role="alert" className="text-sm text-red-700">{err}</p> : <p className="text-slate-500">Loading…</p>}</Page>;
+  if (!board) return <Page back title="Final pieces">{err ? <p role="alert" className="text-sm text-red-700">{err}</p> : <Loading text="Loading…" />}</Page>;
   const batch = board.batches.find((b) => b.batch_id === bid) ?? null;
 
   if (view === 'details' && batch) return (
@@ -238,4 +238,4 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
     </div>);
 }
 
-export default function FinalPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><FinalInner /></Suspense>; }
+export default function FinalPage() { return <Suspense fallback={<Loading text="Loading…" />}><FinalInner /></Suspense>; }
