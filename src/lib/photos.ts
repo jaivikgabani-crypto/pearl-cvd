@@ -15,7 +15,9 @@ export async function compress(file: File, maxPx = 1600, quality = 0.8): Promise
     const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
     const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
     canvas.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
-    return await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('compress failed'))), 'image/jpeg', quality));
+    const out = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('compress failed'))), 'image/jpeg', quality));
+    // a JPEG already within maxPx: re-encoding can make it bigger (seen 13-12-2026), so keep the smaller one
+    return scale === 1 && file.type === 'image/jpeg' && file.size <= out.size ? file : out;
   } catch { return file; }
 }
 

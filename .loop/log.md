@@ -26,3 +26,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-13 R2 photo config + Neon copy script/workflow (local test: 74 tables, rows match); waiting on owner's Neon/Cloudflare/R2 accounts
 2026-12-13 Neon trial copy OK: 90 tables, 168,954 rows match; Data API on with Supabase login
 - 2026-12-13 cloudflare: builds wired via API (main + preview trigger, Neon var on preview), preview build OK; R2 pending owner subscription
+- 2026-12-13 photos: preview keeps a small JPEG as-is when re-encoding is bigger (src/lib/photos.ts); R2 test upload OK
