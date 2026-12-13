@@ -67,10 +67,11 @@ export function uploadPendingPhotos(): Promise<number> {
         const signed = await photoApi<{ links: { url: string; headers: Record<string, string> }[] }>({ op: 'put', items });
         if (!signed) break;
         // never overwrite: each photo has its own unique path. 412 = the store already has it (an earlier upload whose reply
-        // was lost on bad Wi-Fi): the same photo, so count it as uploaded instead of retrying forever.
+        // was lost on bad Wi-Fi): the same photo, so count it as uploaded instead of retrying forever. Cloudflare R2 answers 409
+        // instead when the bucket's 1-year lock already holds that path (seen 13-12-2026: a photo stuck on "1 photo to upload").
         const ok = await Promise.all(signed.links.map(async (l, i) => {
           const r = await fetch(l.url, { method: 'PUT', headers: l.headers, body: files[i].blob }).catch(() => null);
-          return !!r && (r.ok || r.status === 412);
+          return !!r && (r.ok || r.status === 412 || r.status === 409);
         }));
         if (!ok.every(Boolean)) break;
         await db().photos.update(p.id, { status: 'uploaded', original: undefined }); n++;
