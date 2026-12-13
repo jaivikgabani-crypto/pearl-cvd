@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import PhotoInput from '@/components/PhotoInput';
-import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
+import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 import { announce } from '@/lib/saved';
 
 type Piece = { job?: string; piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
@@ -65,8 +65,9 @@ function ChallanPhotos({ kind, jobIds, addTo }: { kind: Kind; jobIds: string[]; 
     const { data, error } = await supabase().rpc('challan_photos', { p_type: kind, p_ids: jobIds });
     if (error) { setList([]); return; }
     const rows = (data ?? []) as { id: string; path: string }[];
+    const links = await photoLinks(rows.map((r) => r.path));
     const got = await Promise.all(rows.map(async (r) => {
-      const { data: blob } = await supabase().storage.from('photos').download(r.path);
+      const blob = links[r.path] ? await fetch(links[r.path]).then((x) => (x.ok ? x.blob() : null)).catch(() => null) : null;
       return blob ? { id: r.id, url: URL.createObjectURL(blob) } : null;
     }));
     setList(got.filter((x): x is { id: string; url: string } => !!x));

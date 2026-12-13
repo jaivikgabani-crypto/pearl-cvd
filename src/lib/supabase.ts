@@ -2,6 +2,7 @@
 // Browser Supabase client. Every request carries the acting person's session id in `x-person-session`,
 // which the database uses (current_person_id) for roles, RLS and audit.
 import { createClient, processLock, type SupabaseClient } from '@supabase/supabase-js';
+import { routeDataToNeon } from './dataApi';
 
 let personSessionId: string | null = null;
 export const setPersonSessionHeader = (id: string | null) => { personSessionId = id; };
@@ -12,19 +13,20 @@ export function hasStoredSession(): boolean {
   try { const v = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { refresh_token?: string } | null; return !!v?.refresh_token; } catch { return false; }
 }
 
+const withPersonSession: typeof fetch = (input, init = {}) => {
+  const headers = new Headers(init.headers);
+  if (personSessionId) headers.set('x-person-session', personSessionId);
+  return fetch(input, { ...init, headers });
+};
+
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
   if (client) return client;
   client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     // processLock: an in-tab lock. The default browser lock (navigator.locks) can wait ~10 s in iPhone Safari before the app opens (owner 05-12-2026).
     auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, lock: processLock },
-    global: {
-      fetch: (input, init = {}) => {
-        const headers = new Headers(init.headers);
-        if (personSessionId) headers.set('x-person-session', personSessionId);
-        return fetch(input, { ...init, headers });
-      },
-    },
+    global: { fetch: withPersonSession },
   });
+  routeDataToNeon(client, withPersonSession);   // data on Neon when NEXT_PUBLIC_DATA_API_URL is set (owner 13-12-2026)
   return client;
 }

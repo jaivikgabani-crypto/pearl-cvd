@@ -32,9 +32,9 @@
   },
   {
    "id": "G24",
-   "name": "slice PE02 JUN-04-26 → 9 new seeds (SEP01-26) for PE28; PE02 continues with its 10 blocks",
+   "name": "slice PE02 JUN-04-26 → 11 new seeds (9 for PE28 SEP01-26, 2 on hold); PE02 continues with its 10 blocks",
    "ok": true,
-   "extra": "9 seeds · 9 linked to PE02 blocks"
+   "extra": "11 seeds · 11 linked to PE02 blocks · PE28 seeds 33.12 ct (sheet 33.12) · blocks 188 ct (sheet 188.0) · block 10 → 2.38 ct + 2.25 ct (sheet 2.38 + 2.25)"
   },
   {
    "id": "B6",
@@ -49,9 +49,9 @@
    "SIG-A": 21,
    "SIG-G": 8,
    "SIG-D": 2,
-   "SIG-H": 12,
-   "JS/SP": 5,
-   "SD/SP": 3,
+   "SIG-H": 8,
+   "JS/SP": 1,
+   "SD/SP": 1,
    "?": 13,
    "GP(?)": 1,
    "SIG-K": 1,
@@ -141,16 +141,10 @@
    "PE17 C1 12-06-26 03:52 AM(?) Temp: 85?(?)",
    "PE17 C1 12-06-26 03:52 AM(?) Plenum Set: 35(?)",
    "PE17 C1 12-06-26 03:52 AM(?) Plenum Act.: 35(?)",
-   "PE17 C1 16-06-26 05:18 PM Chamber Set: 102(?)",
-   "PE17 C2 28-06-26 08:38 AM Temp: 786(?)",
-   "PE17 C2 28-06-26 08:38 AM Power: 7607(?)",
-   "PE17 C2 28-06-26 05:19 PM Power: 7960(?)",
-   "PE17 C2 28-06-26 06:59 PM Power: 5950(?)",
-   "PE17 C2 09-07-26 11:07 AM Plenum Set: 50.70(?)",
-   "PE17 C2 09-07-26 03:07 PM Plenum Act.: 53.75(?)"
+   "PE17 C1 16-06-26 05:18 PM Chamber Set: 102(?)"
   ],
   "syncErrors": [],
-  "readings": 324,
+  "readings": 302,
   "notes": [
    "unknown signer (blank) at PE17 a checklist step 1 → Gopal",
    "unknown signer (blank) at PE17 a checklist step 2 → Gopal",
@@ -160,6 +154,7 @@
    "unknown signer (blank) at PE17 a checklist step 6 → Gopal",
    "unknown signer (blank) at PE17 a checklist step 7 → Gopal",
    "unknown signer (blank) at PE17 a checklist step 8 → Gopal",
+   "PE17 a: cycle 1 uses the batch plotting photo",
    "unknown signer (blank) at PE17 b checklist step 1 → Gopal",
    "unknown signer (blank) at PE17 b checklist step 2 → Gopal",
    "unknown signer (blank) at PE17 b checklist step 3 → Gopal",
@@ -168,6 +163,7 @@
    "unknown signer (blank) at PE17 b checklist step 6 → Gopal",
    "unknown signer (blank) at PE17 b checklist step 7 → Gopal",
    "unknown signer (blank) at PE17 b checklist step 8 → Gopal",
+   "PE02 C1: cycle 1 uses the batch plotting photo",
    "unknown signer SIG-A at PE02 C1 17-06-26 08:44 AM → Gopal",
    "unknown signer SIG-G at PE02 C1 17-06-26 11:50 AM → Gopal",
    "unknown signer SIG-G at PE02 C1 17-06-26 02:52 PM → Gopal",
@@ -200,8 +196,8 @@
    "unknown signer LP at PE02 C5 23-07-26 06:53 PM → Gopal",
    "unknown signer Gopal / Jadav(?) at PE02 C6 checklist step 4 → Gopal",
    "unknown signer SP/Gopal at PE02 C6 checklist step 5 → Gopal",
-   "PE02 slice: per-piece block weights / heights and per-seed weights are not on the scans — even split of the sheet totals (188.01 ct, 4.18 mm; 33.12 ct, 0.78 mm); piece 10 = no slice",
    "unknown signer DN at PE28 CY-1 checklist step 4 → Gopal",
+   "PE28 CY-1: cycle 1 uses the batch plotting photo",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 09:03 AM → Gopal",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 11:37 AM → Gopal",
    "unknown signer SIG-A at PE28 CY-1 28-09-26 01:10 PM → Gopal",
@@ -265,17 +261,7 @@
    "unknown signer SIG-L at PE17 C1 11-06-26 06:56 PM → Gopal",
    "unknown signer ? at PE17 C1 12-06-26 12:01 AM → Gopal",
    "unknown signer ? at PE17 C1 12-06-26 03:52 AM(?) → Gopal",
-   "unknown signer SIG-G at PE17 C1 12-06-26 11:56 AM → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 1 → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 2 → Gopal",
-   "unknown signer JS/SP at PE17 C2 checklist step 3 → Gopal",
-   "unknown signer SD/SP at PE17 C2 checklist step 5 → Gopal",
-   "unknown signer SD/SP at PE17 C2 checklist step 6 → Gopal",
-   "unknown signer SIG-H at PE17 C2 28-06-26 12:52 PM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 11:07 AM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 01:07 PM → Gopal",
-   "unknown signer SIG-H at PE17 C2 09-07-26 03:07 PM → Gopal",
-   "PIN box missing for Gopal: start: piece 3, 5, 6 (allowed, please check). Total weight of all pieces ct Loss 22.880 ct (14.49 %) Photos (optional) 📷 Add After the laser Back to the lab next cycle or polish later Straight to polish laser → polish → lab Enter the height of piece 2, or hold it. Receive 7 pcs · sign with PIN"
+   "unknown signer SIG-G at PE17 C1 12-06-26 11:56 AM → Gopal"
   ]
  },
  "report": {
@@ -308,25 +294,25 @@
   "pe28": {
    "CY-1": {
     "summary": "9 pcs · avg height 0.78 mm · 33.12 ct",
-    "live": "RUN HOURS 126.55 NET HEIGHT 0.58 mm GROWTH 4.6 µm/h MKB 0 % MAX/MIN 5.61/3.71 NET WEIGHT 26.9 ct"
+    "live": "RUN HOURS 126.55 NET HEIGHT 0.58 mm GROWTH 4.61 µm/h MKB 3.52 % MAX/MIN 5.62/3.72 NET WEIGHT 26.9 ct"
    },
    "CY-2": {
     "summary": "9 pcs · avg height 1.05 mm · 43.14 ct",
-    "live": "RUN HOURS 63.53 NET HEIGHT 0.23 mm GROWTH 3.59 µm/h MKB 0 % MAX/MIN 5.12/1.82 NET WEIGHT 12.02 ct"
+    "live": "RUN HOURS 63.53 NET HEIGHT 0.23 mm GROWTH 3.59 µm/h MKB 1.38 % MAX/MIN 5.12/1.82 NET WEIGHT 12.02 ct"
    },
    "CY-3": {
     "summary": "9 pcs · avg height 0.84 mm · 36.73 ct",
-    "live": "RUN HOURS 101.42 NET HEIGHT 0.42 mm GROWTH 4.15 µm/h MKB 0 % MAX/MIN 5.01/3.23 NET WEIGHT 18.485 ct"
+    "live": "RUN HOURS 101.42 NET HEIGHT 0.42 mm GROWTH 4.15 µm/h MKB 2.54 % MAX/MIN 5.01/3.23 NET WEIGHT 18.485 ct"
    },
    "CY-4": {
     "summary": "8 pcs · avg height 0.80 mm · 30.58 ct",
-    "live": "RUN HOURS 301.4 NET HEIGHT 1.4 mm GROWTH 4.64 µm/h MKB 0 % MAX/MIN 4.98/4.31 NET WEIGHT 57.39 ct"
+    "live": "RUN HOURS 301.4 NET HEIGHT 1.4 mm GROWTH 4.64 µm/h MKB 8.45 % MAX/MIN 4.98/4.31 NET WEIGHT 57.39 ct"
    }
   },
   "pe02c7": {
    "C7": {
-    "summary": "10 pcs · avg height 4.18 mm · 188.01 ct",
-    "live": "RUN HOURS 236.37 NET HEIGHT 1.97 mm GROWTH 8.35 µm/h MKB 11.29 % MAX/MIN 9.1/7.49 NET WEIGHT 244.09 ct"
+    "summary": "10 pcs · avg height 4.18 mm · 188.00 ct",
+    "live": "RUN HOURS 236.37 NET HEIGHT 1.97 mm GROWTH 8.33 µm/h MKB 11.27 % MAX/MIN 9.08/7.47 NET WEIGHT 244.09 ct"
    }
   }
  }

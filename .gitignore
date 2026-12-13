@@ -55,3 +55,8 @@ test-data/replay/.photo.jpg
 /test-results/
 /.lighthouseci/
 e2e/.auth/
+
+# Cloudflare Workers build (OpenNext) and local wrangler state
+/.open-next/
+/.wrangler/
+.dev.vars*

@@ -1,0 +1,20 @@
+// Stock search by carat or size (owner 09-12-2026): "212.35" finds that weight, "4.6" a height of 4.60–4.69, "200-250" a range.
+import * as E from './engine.mjs';
+import { execFileSync } from 'node:child_process';
+const q = (sql) => execFileSync('psql', ['postgresql://postgres:postgres@127.0.0.1:54322/postgres', '-qAt', '-c', sql], { encoding: 'utf8' }).trim();
+const P = await E.floorPhone('stocksearch', new Date()); const { page } = P;
+await E.as(P, 'Gopal'); await E.onlineSession(P, 'Gopal');
+await E.go(P, '/stock'); await page.getByRole('tab', { name: /Chocolate/ }).click();
+const count = async (text) => { await page.getByLabel('Search').fill(text); await page.waitForTimeout(1800);
+  return Number(((await page.locator('main').innerText()).match(/(\d+) found/) ?? [])[1]); };
+const exp = (w) => Number(q(`select count(*) from chocolates where status='available' and ${w}`));
+const a = await count('212.35'); const ea = exp("(coalesce(current_weight,weight) >= 212.35 and coalesce(current_weight,weight) < 212.36) or (height >= 212.35 and height < 212.36)");
+E.check('SEARCH', 'carat 212.35 finds the chocolates of that weight', a === ea && a > 0, `${a} vs ${ea}`);
+const b = await count('4.6 mm'); const eb = exp("(height >= 4.6 and height < 4.7) or (coalesce(current_weight,weight) >= 4.6 and coalesce(current_weight,weight) < 4.7)");
+E.check('SEARCH', 'size 4.6 mm finds heights 4.60–4.69', b === eb && b > 0, `${b} vs ${eb}`);
+const c = await count('20-30 ct'); const ec = exp("coalesce(current_weight,weight) between 20 and 30 or height between 20 and 30");
+E.check('SEARCH', 'range 20-30 ct', c === ec && c > 0, `${c} vs ${ec}`);
+const d = await count('C1004');
+E.check('SEARCH', 'a chocolate number still finds just that one', d === 1, d);
+await page.getByLabel('Search').fill('212.35'); await page.waitForTimeout(1500); await E.shot(page, 'STOCK_search_carat', true);
+await P.browser.close(); process.exit(0);

@@ -14,7 +14,7 @@ export interface OutboxItem {
   sent_at?: number;             // when the server accepted it (device clock)
 }
 export interface KV { key: string; value: unknown }
-export interface PhotoItem { id: string; blob: Blob; path: string; status: 'pending' | 'uploaded'; created_at: number; taken_at: string }
+export interface PhotoItem { id: string; blob: Blob; original?: Blob; path: string; status: 'pending' | 'uploaded'; created_at: number; taken_at: string }
 
 class PearlDB extends Dexie {
   outbox!: Table<OutboxItem, string>;

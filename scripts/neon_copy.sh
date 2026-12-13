@@ -10,6 +10,11 @@ set -euo pipefail
 PG=${PG_BIN:-/usr/lib/postgresql/18/bin}   # Neon project runs Postgres 18; its tools also read Supabase (17)
 psql_t() { "$PG/psql" "$1" -v ON_ERROR_STOP=1 -qAtX -c "$2"; }
 
+# Both databases must answer before anything is written (13-12-2026: a "Direct connection" Supabase string is not reachable
+# from GitHub; the "Session pooler" one is)
+psql_t "$SOURCE_DB_URL" "select 1" > /dev/null || { echo "Cannot reach Supabase: SUPABASE_DB_URL must be the Session pooler string (…pooler.supabase.com:5432)"; exit 1; }
+psql_t "$TARGET_DB_URL" "select 1" > /dev/null || { echo "Cannot reach Neon: check NEON_DATABASE_URL (Neon → Connect, pooling off)"; exit 1; }
+
 # schemas the app owns (pre_import only exists on some databases)
 SCHEMAS=(public)
 [ "$(psql_t "$SOURCE_DB_URL" "select count(*) from pg_namespace where nspname='pre_import'")" = 1 ] && SCHEMAS+=(pre_import)
@@ -66,6 +71,8 @@ echo "Writing Neon…"
 grep -vE '^GRANT .* TO postgres;$' restore.sql > restore-neon.sql
 echo "Left out $(( $(wc -l < restore.sql) - $(wc -l < restore-neon.sql) )) grant lines that name the Supabase admin role"
 "$PG/psql" "$TARGET_DB_URL" -v ON_ERROR_STOP=1 -qX --single-transaction -f restore-neon.sql > /dev/null
+# switch night: the pause on Supabase (scripts/switch_pause.sql) came along in the copy; Neon must take saves
+psql_t "$TARGET_DB_URL" "drop function if exists public._switch_pause() cascade"
 
 # Exact row counts, every table, both sides
 count_sql="select coalesce(string_agg(format('select %L t, count(*) n from %I.%I', n.nspname||'.'||c.relname, n.nspname, c.relname), ' union all '

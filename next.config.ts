@@ -3,13 +3,15 @@ import type { NextConfig } from "next";
 
 // one id per deploy: a phone still running an older copy finds out and reloads (owner 09-12-2026: "app is stuck, not responding to clicks")
 // set once here: the build runs this file in several workers, which inherit the value (a fresh Date.now() each would differ)
-process.env.PEARL_BUILD ||= process.env.VERCEL_GIT_COMMIT_SHA || `local-${Date.now()}`;
+// Vercel and Cloudflare Workers Builds each give the git commit of the build (owner 13-12-2026: hosting moves to Cloudflare)
+process.env.PEARL_BUILD ||= process.env.VERCEL_GIT_COMMIT_SHA || process.env.WORKERS_CI_COMMIT_SHA || `local-${Date.now()}`;
 const BUILD = process.env.PEARL_BUILD;
 
 const nextConfig: NextConfig = {
   env: { NEXT_PUBLIC_BUILD: BUILD, NEXT_PUBLIC_ON_VERCEL: process.env.VERCEL ? '1' : '',
     // Sentry environment for browser events too (VERCEL_ENV is server-only): production / preview / development
-    NEXT_PUBLIC_SENTRY_ENV: process.env.NEXT_PUBLIC_SENTRY_ENV || process.env.VERCEL_ENV || 'development' },
+    NEXT_PUBLIC_SENTRY_ENV: process.env.NEXT_PUBLIC_SENTRY_ENV || process.env.VERCEL_ENV
+      || (process.env.WORKERS_CI_BRANCH ? (process.env.WORKERS_CI_BRANCH === 'main' ? 'production' : 'preview') : 'development') },
   // Every screen is pre-built and loads its data on the phone, so a screen's file only changes with a new version (and SwRegister reloads
   // the app then). Keep the copies fetched ahead of time for a day, not 5 minutes: on weak floor signal, a tap after 5 minutes had to fetch
   // the screen again and did nothing until it came (owner 10-12-2026: installed app "taps do nothing / slow").

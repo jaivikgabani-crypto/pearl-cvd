@@ -16,7 +16,7 @@
    "id": "MIX25",
    "name": "batch P1005: 36 seeds, 43.59 ct, made by Gopal, plotting photo kept",
    "ok": true,
-   "extra": "{\"id\":\"929af87c-ee51-4c1f-9900-45e9ca300d2e\",\"batch_no\":\"P1005\",\"n\":36,\"tw\":43.59,\"by_\":\"Gopal\",\"ph\":1}"
+   "extra": "{\"id\":\"10d8d9a9-1f5c-462d-8ca4-51601a43daa3\",\"batch_no\":\"P1005\",\"n\":36,\"tw\":43.59,\"by_\":\"Gopal\",\"ph\":1}"
   },
   {
    "id": "MIX25",
@@ -38,16 +38,26 @@
   }
  ],
  "stats": {
-  "unknownSigners": {},
+  "unknownSigners": {
+   "(blank)": 8
+  },
   "blanks": [],
   "syncErrors": [],
   "readings": 0,
   "notes": [
+   "unknown signer (blank) at MIX25 checklist step 1 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 2 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 3 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 4 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 5 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 6 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 7 → Gopal",
+   "unknown signer (blank) at MIX25 checklist step 8 → Gopal",
    "MIX25 CY-1: cycle 1 uses the batch plotting photo"
   ]
  },
  "batch": {
-  "id": "929af87c-ee51-4c1f-9900-45e9ca300d2e",
+  "id": "10d8d9a9-1f5c-462d-8ca4-51601a43daa3",
   "batch_no": "P1005",
   "n": 36,
   "tw": 43.59,

@@ -24,3 +24,12 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-12 light+dark contrast: faint greys → slate-500, live results labels; e2e checks both themes; CLAUDE.md rule
 2026-12-12 ghost navigation: stuck-screen watch reopened a screen after a quick Back; now ends on any address change/popstate; e2e @nav
 2026-12-12 removed the 3 s auto-open timer on link taps (owner); stale-version fresh load kept
+2026-12-13 Cloudflare Workers test setup on test/real-batch-replay (OpenNext 1.20.19, worker 2.88/3 MiB gzip; screens, photos, device admin, version pass locally)
+2026-12-13 R2 photo config + Neon copy script/workflow (local test: 74 tables, rows match); waiting on owner's Neon/Cloudflare/R2 accounts
+2026-12-13 Neon trial copy OK: 90 tables, 168,954 rows match; Data API on with Supabase login
+- 2026-12-13 cloudflare: builds wired via API (main + preview trigger, Neon var on preview), preview build OK; R2 pending owner subscription
+- 2026-12-13 photos: preview keeps a small JPEG as-is when re-encoding is bigger (src/lib/photos.ts); R2 test upload OK
+- 2026-12-13 R2: db-backup.yml + copy script on main (owner OK, 787f239); run 49109428057: 158/158 old photos copied, first backup 23.9 MB/117 tables
+- 2026-12-13 Neon: owner on Launch plan; compute always-on (suspend off), 0.25–1 CU; spending alert $25/month (emails at 80%/100%).
+- 2026-12-13 Kodllin photos: 12,901 copied to R2 (14.8 GB, 0 missing); 15,109 links added on Neon practice (neon-copy run 49125213946, skip_copy). 12 links skipped (records not in app).
+- 2026-12-13 Switch prep: pause step (scripts/switch_pause.sql, neon-copy input pause_supabase) tested locally; pearllgd.com added to Cloudflare (zone 1ca94806…, pending, NS igor/simone.ns.cloudflare.com), records copied DNS-only to Vercel (A 216.198.79.1, www CNAME vercel-dns-017).

@@ -20,9 +20,9 @@ if (!E.sql(`select 1 from purchases where notes = '${NOTE}'`).length) {
   await page.locator('textarea').fill(D.buy.map((r) => [r.ct, r.l, r.w, r.h].join('\t')).join('\n'));
   await page.getByRole('button', { name: 'Add pasted rows' }).click();
   await page.getByRole('button', { name: 'Save purchase' }).click();
-  const refused = await page.getByText('Take a photo of the purchased pieces.').waitFor({ timeout: 3000 }).then(() => true, () => false);
+  const refused = await page.getByText('Take a photo of the purchased pieces, or a photo on every row.').waitFor({ timeout: 3000 }).then(() => true, () => false);
   E.check('PE08', 'purchase without a photo is refused', refused);
-  await page.locator('input[type=file]').first().setInputFiles(E.PHOTO);
+  await page.locator('input[type=file]').last().setInputFiles(E.PHOTO);
   await page.getByAltText('Photo of the purchased blocks').waitFor();
   await E.shot(page, 'PE08_purchase', true);
   await page.getByRole('button', { name: 'Save purchase' }).click(); await E.pin(page, 'Gopal');

@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { BatchName, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
-import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
+import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -51,7 +51,7 @@ function PieceInner() {
   const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({});
+  const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [full, setFull] = useState<Record<string, string>>({});
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
@@ -73,8 +73,8 @@ function PieceInner() {
     if (d?.type === 'seed' || d?.type === 'block') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
-      const { data: signed } = await supabase().storage.from('photos').createSignedUrls(paths, 3600);
-      setUrls(Object.fromEntries((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path!, s.signedUrl!])));
+      const [small, full] = await Promise.all([photoLinks(paths), photoLinks(paths, 'original')]);
+      setUrls(small); setFull(full);
     }
   }, [q]);
   useEffect(() => { if (online) void load(); }, [load, online, person?.id]);   // again after a person switch (a refused lookup can now succeed)
@@ -151,7 +151,7 @@ function PieceInner() {
       {(data.photos ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Photos</h2>
         <div className="grid grid-cols-3 gap-2">{data.photos.map((ph: any) => urls[ph.path] && (
-          <a key={ph.path} href={urls[ph.path]} target="_blank" rel="noreferrer" className="block">
+          <a key={ph.path} href={full[ph.path] ?? urls[ph.path]} target="_blank" rel="noreferrer" className="block">
             {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
             <img src={urls[ph.path]} alt={ph.kind} className="aspect-square w-full rounded-lg object-cover" /><span className="text-xs">{ph.kind}</span></a>))}</div>
       </section>}

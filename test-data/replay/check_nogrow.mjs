@@ -1,8 +1,8 @@
 // Check (local): laser receive refuses a height above the height before the laser (owner 07-12-2026)
 import * as E from './engine.mjs';
-const P = await E.floorPhone('nogrow', new Date('2026-12-01T10:00:00+05:30'));
+const P = await E.floorPhone('nogrow', new Date(process.argv[3] ?? '2026-12-01T10:00:00+05:30'));
 await E.as(P, 'Gopal'); const { page } = P;
-await E.laserIssue(P, { pieces: ['CH_1019'], processes: ['Separate'], to: 'Raj', where: 'nogrow' });
+await E.laserIssue(P, { pieces: [process.argv[2] ?? 'CH_1019'], processes: ['Separate'], to: 'Raj', where: 'nogrow' });
 await E.go(P, '/laser');
 await page.getByRole('button').filter({ hasText: /Raj · \d+ pcs? · / }).first().click();
 await page.getByText('Height after laser').first().waitFor({ timeout: 20000 });
