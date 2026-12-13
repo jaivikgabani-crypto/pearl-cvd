@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { BatchName, Pill } from '@/components/ui';
-import { type Cell, fmtHours, hoursSince, type Machine } from '@/lib/floor';
+import { type Cell, fmtHours, hoursSince, type Machine, readingAge } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { usePlotUrls } from '@/lib/plots';
 
@@ -42,7 +42,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
   const plots = usePlotUrls(all.map((m) => m.cycle?.id));
   const running = sorted.filter((m) => m.state === 'operational' && m.cycle); const waiting = sorted.filter((m) => !(m.state === 'operational' && m.cycle));
   const card = (m: Machine) => {
-    const run = m.state === 'operational' && !!m.cycle; const read = hoursSince(m.last_reading?.taken_at, now); const late = run && (read == null || read > 4);
+    const run = m.state === 'operational' && !!m.cycle; const { h: read, none } = readingAge(m, now); const late = run && (read == null || read > 4);
     const h = avgHeight(m); const src = m.cycle ? plots[m.cycle.id] : undefined;
     return (
       <li key={m.id}>
@@ -57,7 +57,7 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
             <p className="flex min-w-0 items-baseline gap-2"><BatchName machine={m.code} run={batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} asTitle /><span className="truncate text-xs text-slate-500">{m.batch!.batch_no ?? 'New batch'}</span></p>
             <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || m.batch!.cells.length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
             <p className={`truncate text-xs ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
-              {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${read == null ? 'no reading' : `read ${fmtHours(read)} ago`}` : `${m.batch!.cycles_done} cycle${m.batch!.cycles_done === 1 ? '' : 's'} done`}</p>
+              {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${none ? 'no reading yet' : `read ${fmtHours(read)} ago`}` : `${m.batch!.cycles_done} cycle${m.batch!.cycles_done === 1 ? '' : 's'} done`}</p>
           </div>
         </Link>
       </li>);

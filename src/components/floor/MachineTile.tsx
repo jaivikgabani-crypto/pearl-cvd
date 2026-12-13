@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
-import { fmtHours, hoursSince, type Machine, type MState, STATE_LABEL } from '@/lib/floor';
+import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 
 export const READING_OVERDUE_H = 4;
@@ -15,7 +15,7 @@ const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-
 
 export default function MachineTile({ m, now, href }: { m: Machine; now: number; href: string }) {
   const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, now) : null;
-  const read = hoursSince(m.last_reading?.taken_at, now); const late = m.state === 'operational' && (read == null || read > READING_OVERDUE_H);
+  const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && (read == null || read > READING_OVERDUE_H);
   const t = TILE[m.state];
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
   const b = m.batch; const runNo = batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
@@ -27,7 +27,7 @@ export default function MachineTile({ m, now, href }: { m: Machine; now: number;
       {runNo && <span className="mt-1 flex min-w-0 [&>span]:max-w-full [&>span]:truncate [&>span]:block"><BatchName run={runNo} size="md" /></span>}
       <span className="mt-auto truncate pt-1 text-xs text-slate-600">
         {m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : m.state === 'down' ? m.down_reason : m.batch ? (m.batch.batch_no ?? 'new batch') : ''}</span>
-      {late && <span className="mt-1 rounded-md bg-red-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">Reading {read == null ? 'missing' : `${Math.floor(read)} h`}</span>}
+      {late && <span className="mt-1 rounded-md bg-red-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>}
     </Link>
   );
 }

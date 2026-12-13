@@ -279,6 +279,13 @@ export const STATE_COLOR: Record<MState, string> = {
   available: 'bg-emerald-100 text-emerald-900 border-emerald-300', loaded: 'bg-violet-100 text-violet-900 border-violet-300',
   operational: 'bg-green-600 text-white border-green-700', down: 'bg-red-600 text-white border-red-700' };
 export const hoursSince = (iso: string | null | undefined, now = Date.now()) => (iso ? (now - new Date(iso).getTime()) / 3_600_000 : null);
+/** Hours without a reading in the running cycle: from the last reading, or from the cycle start when this cycle has none yet
+ *  (a reading from an earlier cycle does not count; it showed "Reading 4512 h" on a 40 h cycle, owner 12-12-2026). */
+export function readingAge(m: Pick<Machine, 'last_reading' | 'cycle' | 'since'>, now = Date.now()): { h: number | null; none: boolean } {
+  const start = m.cycle?.start_at ?? m.since; const last = m.last_reading?.taken_at;
+  const inCycle = !!last && (!start || new Date(last).getTime() >= new Date(start).getTime());
+  return { h: hoursSince(inCycle ? last : start, now), none: !inCycle };
+}
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };

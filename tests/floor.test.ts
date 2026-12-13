@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutboxItem } from '../src/lib/db';
-import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, type Floor, gridCells, type Machine, project, stackingText, suggestRunNo } from '../src/lib/floor';
+import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, type Floor, gridCells, type Machine, project, readingAge, stackingText, suggestRunNo } from '../src/lib/floor';
 
 const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: '1st Floor', area_sort: 0, state: 'prep_needed',
   since: '2026-12-01T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null,
@@ -187,5 +187,19 @@ describe('batch name (machine + run, owner 10-12-2026)', () => {
     expect(firstRunNo(b, 'PE01')).toBe('PE01/MAY01-26');
     expect(firstRunNo(b, 'PE07')).toBe('PE01/MAY01-26');
     expect(firstRunNo({ batch_no: 'P1' }, 'PE07')).toBeNull();
+  });
+});
+
+describe('readingAge: hours without a reading in the running cycle (owner 12-12-2026)', () => {
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const at = (h: number) => new Date(now - h * 3_600_000).toISOString();
+  it('counts from the last reading taken in this cycle', () => {
+    expect(readingAge({ since: at(40), cycle: { start_at: at(40) } as never, last_reading: { taken_at: at(3) } as never }, now)).toEqual({ h: 3, none: false });
+  });
+  it('ignores a reading from an earlier cycle and counts from the cycle start', () => {
+    expect(readingAge({ since: at(40), cycle: { start_at: at(40) } as never, last_reading: { taken_at: at(4512) } as never }, now)).toEqual({ h: 40, none: true });
+  });
+  it('a cycle with no reading at all counts from its start', () => {
+    expect(readingAge({ since: at(2), cycle: { start_at: at(2) } as never, last_reading: null }, now)).toEqual({ h: 2, none: true });
   });
 });
