@@ -18,7 +18,10 @@ run without "replace" refused to touch Neon. Not yet tested: the real Neon and i
 
 ## The Neon project (checked 13-12-2026 with the Neon connector)
 Project `pearl-cvd` (rapid-breeze-22176555), branch `production` (br-cold-frog-binx8c2i), Singapore, Postgres 18,
-database `neondb`, empty. Plan: Free for now. Neon Auth is switched on (for the later new login); the Data API is not yet.
+database `neondb`, empty. Plan: Free for now. Neon Auth is switched on (for the later new login).
+Data API ON since 13-12-2026 (owner OK): `https://ep-divine-credit-bifzxg03.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb/rest/v1`,
+login provider Supabase (audience `authenticated`), no blanket grants (the copy brings the exact permissions); it added
+pg_session_jwt 0.5.0 with `auth.uid()` (uuid) and the roles authenticated, anonymous (requests without login), authenticator.
 Neon's Data API accepts Supabase logins: JWKS URL `https://xtffygsdztlrtzdlfkbh.supabase.co/auth/v1/.well-known/jwks.json`
 (Supabase already publishes an ES256 key); tokens carry `role: authenticated` and `sub`, which is what Neon needs.
 Neon's own `auth.uid()` has the same meaning as Supabase's, so the security rules carry over unchanged.
@@ -32,7 +35,7 @@ Neon's own `auth.uid()` has the same meaning as Supabase's, so the security rule
 4. Stay on the Free plan while testing; move to Launch just before the switch (Billing → Change plan).
 
 ## Then, step by step (each with the owner's OK)
-1. **Data API first** (before any copy, so Neon installs its own `auth.uid()`): Claude turns it on for `neondb` on
+1. **Data API first** (done 13-12-2026; before any copy, so Neon installs its own `auth.uid()`): Claude turned it on for `neondb` on
    `production` with Supabase as the login provider (JWKS URL above), through the Neon connector.
 2. **Trial copy**: GitHub → **Actions** → **Copy database to Neon** → **Run workflow**. It only reads Supabase;
    the last line must say `MATCH: 74 tables, … rows`. The app keeps using Supabase. Then Claude changes the app
