@@ -28,3 +28,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-13 cloudflare: builds wired via API (main + preview trigger, Neon var on preview), preview build OK; R2 pending owner subscription
 - 2026-12-13 photos: preview keeps a small JPEG as-is when re-encoding is bigger (src/lib/photos.ts); R2 test upload OK
 - 2026-12-13 R2: db-backup.yml + copy script on main (owner OK, 787f239); run 49109428057: 158/158 old photos copied, first backup 23.9 MB/117 tables
+- 2026-12-13 Neon: owner on Launch plan; compute always-on (suspend off), 0.25–1 CU; spending alert $25/month (emails at 80%/100%).
