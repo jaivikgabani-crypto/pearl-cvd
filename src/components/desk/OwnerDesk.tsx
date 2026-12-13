@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { List, Row, Section, Stat } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
-import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
+import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
@@ -36,7 +36,7 @@ export default function OwnerDesk({ now }: { now: number }) {
   const ms = floor?.machines ?? [];
   const running = ms.filter((m) => m.state === 'operational'); const down = ms.filter((m) => m.state === 'down');
   const free = ms.filter((m) => m.state === 'available' && !m.batch);
-  const overdue = running.filter((m) => { const h = hoursSince(m.last_reading?.taken_at, now); return h == null || h > READING_OVERDUE_H; });
+  const overdue = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; });
   const laserLate = (laser?.pending ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > (laser?.alert_hours ?? 24));
   const polishLate = (board?.open ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > 24);
   const calm = !down.length && !overdue.length && !laserLate.length && !polishLate.length;

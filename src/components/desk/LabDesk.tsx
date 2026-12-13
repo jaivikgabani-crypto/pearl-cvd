@@ -3,7 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { Empty, List, Row, Section } from '@/components/ui';
-import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
+import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { isDue, useUtility } from '@/lib/utility';
@@ -23,8 +23,8 @@ export default function LabDesk({ now }: { now: number }) {
   const { can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const util = useUtility();
   const ms = floor?.machines ?? [];
   const running = ms.filter((m) => m.state === 'operational');
-  const due = running.filter((m) => { const h = hoursSince(m.last_reading?.taken_at, now); return h == null || h > READING_OVERDUE_H; })
-    .sort((a, b) => (hoursSince(b.last_reading?.taken_at, now) ?? 1e9) - (hoursSince(a.last_reading?.taken_at, now) ?? 1e9));
+  const due = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; })
+    .sort((a, b) => (readingAge(b, now).h ?? 1e9) - (readingAge(a, now).h ?? 1e9));
   const clean = ms.filter((m) => m.state === 'prep_needed' || m.state === 'cleaning');
   const toStart = ms.filter((m) => m.state === 'loaded' || (m.state === 'available' && m.batch));
   const toLoad = ms.filter((m) => m.state === 'available' && !m.batch);

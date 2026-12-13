@@ -79,3 +79,4 @@
 - iPhone number pads have no Enter: useNumKeys (src/lib/numkeys.ts) gives type=number on iOS → keyboard with Next/Done; used in ValueTile, Num, HeightEntry, Receive DimRow, purchase, final. e2e find Temp by label.
 - run name: picked with `RunPicker` (month · run no. · year → "NOV02-26"), never typed; titles everywhere use `BatchNames`/`BatchName` (machine + run), LJ/B/C nos. only small in the sub line (owner 12-12-2026).
 - Dark mode contrast: rules at the end of the dark block in src/app/globals.css (light text on solid fills, faint greys, black/white with opacity); e2e/dark-mode.spec.ts checks text ≥3:1 via canvas-resolved colours.
+- reading overdue: `readingAge(m)` in src/lib/floor.ts counts from the last reading OF THIS CYCLE, else from the cycle start (a reading from an earlier cycle gave "Reading 4512 h"); used by MachineTile, GrowingBatches, Owner/Lab desks.
