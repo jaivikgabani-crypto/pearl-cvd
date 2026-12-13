@@ -32,10 +32,11 @@ Neon's own `auth.uid()` has the same meaning as Supabase's, so the security rule
 4. Stay on the Free plan while testing; move to Launch just before the switch (Billing → Change plan).
 
 ## Then, step by step (each with the owner's OK)
-1. **Trial copy**: GitHub → **Actions** → **Copy database to Neon** → **Run workflow**. It only reads Supabase;
-   the last line must say `MATCH: 74 tables, … rows`. The app keeps using Supabase.
-2. **Data API**: Claude gives the clicks to turn on Neon's Data API with Supabase as the login provider, then
-   changes the app (test branch only) so its data goes to Neon, and tests every screen against the Neon copy.
+1. **Data API first** (before any copy, so Neon installs its own `auth.uid()`): Claude turns it on for `neondb` on
+   `production` with Supabase as the login provider (JWKS URL above), through the Neon connector.
+2. **Trial copy**: GitHub → **Actions** → **Copy database to Neon** → **Run workflow**. It only reads Supabase;
+   the last line must say `MATCH: 74 tables, … rows`. The app keeps using Supabase. Then Claude changes the app
+   (test branch only) so its data goes to Neon, and tests every screen against the Neon copy.
 3. **The switch** (one planned evening, together with Cloudflare and R2):
    a. Pause saving on Supabase. Phones keep working: saves wait on the phone (the outbox), as when offline.
    b. Final copy with **replace** ticked; it must say MATCH.
