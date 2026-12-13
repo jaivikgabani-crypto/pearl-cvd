@@ -1,7 +1,7 @@
 // Signed links for photo upload/view on S3. Same rule the Supabase photo store had: any signed-in, active factory device.
 import { NextResponse } from 'next/server';
 import { callerClient } from '@/lib/dataApi';
-import { IMAGE_TYPES, MAX_BYTES, PHOTO_PATH, s3Config, signGet, signPut, type Variant } from '@/lib/s3';
+import { IMAGE_TYPES, KODLLIN_PATH, MAX_BYTES, PHOTO_PATH, s3Config, signGet, signPut, type Variant } from '@/lib/s3';
 
 type Put = { path: string; variant: Variant; type: string; size: number; sha256: string };
 type Body = { op: 'put'; items: Put[] } | { op: 'get'; paths: string[]; variant?: Variant };
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
 
   const body = (await req.json().catch(() => null)) as Body | null;
   if (body?.op === 'get') {
-    const paths = Array.isArray(body.paths) ? body.paths.filter((p) => typeof p === 'string' && PHOTO_PATH.test(p)).slice(0, 200) : [];
+    const paths = Array.isArray(body.paths) ? body.paths.filter((p) => typeof p === 'string' && (PHOTO_PATH.test(p) || KODLLIN_PATH.test(p))).slice(0, 200) : [];
     const v: Variant = body.variant === 'original' ? 'original' : 'preview';
     const urls = Object.fromEntries(await Promise.all(paths.map(async (p) => [p, await signGet(p, v)] as const)));
     return NextResponse.json({ urls });
