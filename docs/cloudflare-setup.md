@@ -6,6 +6,11 @@ with the owner's OK. About 30 minutes, once. Never paste a key or password into 
 
 The app itself does not change. Phones keep their saved work (it is on the phone until it syncs).
 
+**Status 13-12-2026 (done by Claude via the Cloudflare API, owner OK):** account `290182ecfce075f3df4af1e975407160`,
+subdomain `pearllgd`, GitHub connected. Two builds: `main` (deploy, production) and every other branch (upload,
+preview; has `NEXT_PUBLIC_DATA_API_URL` = Neon). Runtime vars + `SUPABASE_SERVICE_ROLE_KEY` set. workers.dev main
+address OFF, preview addresses ON. Test build OK (2,882 KiB gzip). R2: waiting for the owner to add the R2 subscription.
+
 ## 1. Create the Cloudflare account (free)
 1. Go to dash.cloudflare.com/sign-up. Use the owner's own email. Choose the **Free** plan. No card is needed.
 2. Turn on 2-step login: profile (top right) → **Profile** → **Authentication** → **Two-Factor Authentication**.
