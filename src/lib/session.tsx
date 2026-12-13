@@ -94,7 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const off = () => setOnline(false);
     const kick = () => { void syncNow(); };
     window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('pearl-sync', kick);
-    const stopPoll = poll(() => { if (navigator.onLine) void syncNow(); }, 30_000);
+    const stopPoll = poll(() => { if (navigator.onLine) void syncNow(); }, 30_000, true);   // waiting saves keep retrying; an empty outbox never calls the server
     const { data: sub } = supabase().auth.onAuthStateChange((_e, s) => setSignedIn(!!s));
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('pearl-sync', kick); stopPoll(); sub.subscription.unsubscribe(); };
   }, [applyPerson, refreshBoot, syncNow]);
