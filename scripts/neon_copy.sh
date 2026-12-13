@@ -71,6 +71,8 @@ echo "Writing Neon…"
 grep -vE '^GRANT .* TO postgres;$' restore.sql > restore-neon.sql
 echo "Left out $(( $(wc -l < restore.sql) - $(wc -l < restore-neon.sql) )) grant lines that name the Supabase admin role"
 "$PG/psql" "$TARGET_DB_URL" -v ON_ERROR_STOP=1 -qX --single-transaction -f restore-neon.sql > /dev/null
+# switch night: the pause on Supabase (scripts/switch_pause.sql) came along in the copy; Neon must take saves
+psql_t "$TARGET_DB_URL" "drop function if exists public._switch_pause() cascade"
 
 # Exact row counts, every table, both sides
 count_sql="select coalesce(string_agg(format('select %L t, count(*) n from %I.%I', n.nspname||'.'||c.relname, n.nspname, c.relname), ' union all '

@@ -14,6 +14,14 @@ on:
         description: Only add the Kodllin photo links (no copy)
         type: boolean
         default: false
+      pause_supabase:
+        description: Switch night - pause saving on Supabase before the copy (phones keep saves until they move to Neon)
+        type: boolean
+        default: false
+      resume_supabase:
+        description: Undo the pause on Supabase (only to go back)
+        type: boolean
+        default: false
       link_kodllin_photos:
         description: Add the Kodllin photos (already in R2) to their seeds, blocks, batches and machines
         type: boolean
@@ -35,8 +43,18 @@ jobs:
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - name: Pause saving on Supabase (switch night)
+        if: ${{ inputs.pause_supabase }}
+        env:
+          SOURCE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: /usr/lib/postgresql/18/bin/psql "$SOURCE_DB_URL" -v ON_ERROR_STOP=1 -qAtX -f scripts/switch_pause.sql
+      - name: Undo the pause on Supabase
+        if: ${{ inputs.resume_supabase }}
+        env:
+          SOURCE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: /usr/lib/postgresql/18/bin/psql "$SOURCE_DB_URL" -v ON_ERROR_STOP=1 -qAtX -c "drop function if exists public._switch_pause() cascade"
       - name: Copy and compare row counts
-        if: ${{ !inputs.skip_copy }}
+        if: ${{ !inputs.skip_copy && !inputs.resume_supabase }}
         working-directory: ${{ runner.temp }}
         env:
           SOURCE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
