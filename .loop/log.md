@@ -24,3 +24,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-12 light+dark contrast: faint greys → slate-500, live results labels; e2e checks both themes; CLAUDE.md rule
 2026-12-13 Cloudflare Workers test setup on test/real-batch-replay (OpenNext 1.20.19, worker 2.88/3 MiB gzip; screens, photos, device admin, version pass locally)
 2026-12-13 R2 photo config + Neon copy script/workflow (local test: 74 tables, rows match); waiting on owner's Neon/Cloudflare/R2 accounts
+2026-12-13 Neon trial copy OK: 90 tables, 168,954 rows match; Data API on with Supabase login

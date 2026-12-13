@@ -26,6 +26,11 @@ Neon's Data API accepts Supabase logins: JWKS URL `https://xtffygsdztlrtzdlfkbh.
 (Supabase already publishes an ES256 key); tokens carry `role: authenticated` and `sub`, which is what Neon needs.
 Neon's own `auth.uid()` has the same meaning as Supabase's, so the security rules carry over unchanged.
 
+## Trial copy (13-12-2026, GitHub run, owner started)
+MATCH: 90 tables (75 app + 15 pre_import), 168,954 rows, every row count equal. On Neon: 155 MB, all 75 app tables have
+security rules on (118 rules), 208 functions, 169 triggers; signed-in role can use the app, the no-login role cannot.
+GitHub secrets: SUPABASE_DB_URL must be the Session pooler string (Direct connection is IPv6, unreachable from GitHub).
+
 ## Owner steps
 1. Supabase → **Project Settings** → **JWT Keys**: check that the **Current key** is of type ECC (P-256). Tell Claude
    what it shows (it only needs the type, never a key).
