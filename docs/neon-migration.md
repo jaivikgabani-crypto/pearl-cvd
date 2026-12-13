@@ -31,6 +31,15 @@ MATCH: 90 tables (75 app + 15 pre_import), 168,954 rows, every row count equal. 
 security rules on (118 rules), 208 functions, 169 triggers; signed-in role can use the app, the no-login role cannot.
 GitHub secrets: SUPABASE_DB_URL must be the Session pooler string (Direct connection is IPv6, unreachable from GitHub).
 
+## App change (test branch, 13-12-2026)
+`src/lib/dataApi.ts`: when `NEXT_PUBLIC_DATA_API_URL` is set (Neon Data API address without /rest/v1, i.e.
+`https://ep-divine-credit-bifzxg03.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb`), every table and database function
+goes to Neon with the Supabase login token; sign-in stays on Supabase. Not set = Supabase as before (Vercel today).
+Server routes act as the signed-in admin on Neon (devices rules allow admins); the Supabase master key only manages logins.
+Local rehearsal (Supabase login + Postgres 18 copy behind a PostgREST stand-in using Supabase's public keys): device admin
+16/16, photo upload/view, PE08 batch (purchase+photos, slicing, 69-piece load, cycle with 12 readings, laser) all pass;
+all data landed in the Neon copy, none in Supabase. Still to prove on real Neon: CORS and the x-person-session header.
+
 ## Owner steps
 1. Supabase → **Project Settings** → **JWT Keys**: check that the **Current key** is of type ECC (P-256). Tell Claude
    what it shows (it only needs the type, never a key).

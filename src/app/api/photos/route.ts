@@ -1,9 +1,8 @@
 // Signed links for photo upload/view on S3. Same rule the Supabase photo store had: any signed-in, active factory device.
-import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { callerClient } from '@/lib/dataApi';
 import { IMAGE_TYPES, MAX_BYTES, PHOTO_PATH, s3Config, signGet, signPut, type Variant } from '@/lib/s3';
 
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!, ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 type Put = { path: string; variant: Variant; type: string; size: number; sha256: string };
 type Body = { op: 'put'; items: Put[] } | { op: 'get'; paths: string[]; variant?: Variant };
 
@@ -11,7 +10,7 @@ export async function POST(req: Request) {
   if (!s3Config()) return NextResponse.json({ error: 'Photo storage is not set up on the server' }, { status: 500 });
   const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
-  const asCaller = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}` } }, auth: { persistSession: false } });
+  const asCaller = callerClient(token);
   const { data: who, error } = await asCaller.rpc('whoami');
   if (error || !(who as { device?: { id?: string } } | null)?.device?.id) return NextResponse.json({ error: 'Not a factory device' }, { status: 403 });
 

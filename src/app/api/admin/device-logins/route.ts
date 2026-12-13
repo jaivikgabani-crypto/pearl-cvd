@@ -3,20 +3,21 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { loginShown } from '@/lib/login';
+import { callerClient, DATA_API_URL } from '@/lib/dataApi';
 
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!, ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 
 export async function GET(req: Request) {
   const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   const personSession = req.headers.get('x-person-session');
   if (!token || !personSession) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
-  const asCaller = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}`, 'x-person-session': personSession } }, auth: { persistSession: false } });
+  const asCaller = callerClient(token, { 'x-person-session': personSession });
   const { data: who, error: whoErr } = await asCaller.rpc('whoami');
   if (whoErr || (who as { person?: { role: string } } | null)?.person?.role !== 'admin') return NextResponse.json({ error: 'Admin only' }, { status: 403 });
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!service) return NextResponse.json({ error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
   const admin = createClient(URL_, service, { auth: { persistSession: false } });
-  const { data: devs, error } = await admin.from('devices').select('id, auth_user_id').is('deleted_at', null);
+  const { data: devs, error } = await (DATA_API_URL ? asCaller : admin).from('devices').select('id, auth_user_id').is('deleted_at', null);
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   // all sign-in accounts in a few pages (one call per 1000), not one call per device
   const email = new Map<string, string | undefined>();

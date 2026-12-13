@@ -1,6 +1,6 @@
 // Replay engine: drives the real UI on a phone, on the sheet's clock, signed by the person on the sheet.
 // Every floor action goes through the app's own offline outbox → sync, exactly as on the floor.
-import { APP, PHOTO, check, clockTo, ist, phone, pin, shot, sql, syncWait } from './lib.mjs';
+import { APP, PHOTO, check, exec, clockTo, ist, phone, pin, shot, sql, syncWait } from './lib.mjs';
 
 export const STAFF_NAMES = ['Gopal', 'SD', 'SP', 'AY', 'DK', 'Roshan', 'Jayesh', 'Raj', 'JS', 'RJ', 'Sauvendra', 'Jaivik'];
 export const stats = { unknownSigners: {}, blanks: [], syncErrors: [], readings: 0, notes: [] };
@@ -291,7 +291,8 @@ export async function laserIssue(P, { pieces, processes, to, remarks, where, bat
 /** hand-over confirmation (owner 11-12-2026): the paper sheets have no such step, so the replay has the receiver confirm
  *  every open hand-over before anything comes back (the confirm itself is tested on two phones in handover.mjs) */
 export function confirmHandovers() {
-  sql(`with c as (update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending' returning 1) select count(*) n from c`);
+  // a data-changing WITH cannot sit inside sql()'s wrapper (Postgres refuses it): run it as a plain statement
+  exec(`update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending'`);
 }
 async function openJob(P, to, piece) {   // piece: a piece number in the job (picks it when several jobs are open with the same person)
   confirmHandovers();
