@@ -3,7 +3,7 @@ import { announce } from '@/lib/saved';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { refreshUtility, type FieldType, type UField, type UForm, useUtility } from '@/lib/utility';
-import { Loading } from '@/components/ui';
+import { Busy, Loading } from '@/components/ui';
 
 const input = 'h-11 w-full rounded-xl border border-slate-300 bg-white px-3';
 const TYPES: [FieldType, string][] = [['number', 'Number'], ['pair', 'Two numbers (200/6.8)'], ['yesno', 'Yes / No'], ['select', 'Choice'], ['text', 'Text']];
@@ -78,7 +78,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
       <button onClick={() => setD({ ...d, fields: [...d.fields, blankField()] })} className="h-11 w-full rounded-xl border border-dashed border-slate-400">+ Add field</button>
       <div className="flex gap-2">
         <button onClick={() => setD(null)} className="h-12 flex-1 rounded-xl border border-slate-300 bg-white font-semibold">Cancel</button>
-        <button disabled={busy} onClick={() => void save()} className="h-12 flex-[2] rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">Save form</button>
+        <button disabled={busy} onClick={() => void save()} className="h-12 flex-[2] rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save form'}</button>
       </div>
     </div>
   );

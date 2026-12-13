@@ -1,6 +1,7 @@
 'use client';
 // PIN entry with the device's own keyboard (owner 02-12-2026): phone number keyboard on phones, the real keyboard on a PC — no on-screen keypad.
 import { useEffect, useRef, useState } from 'react';
+import { Spinner } from '@/components/ui';
 
 export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
   { title: string; onSubmit: (pin: string) => Promise<string | null>; onCancel?: () => void; confirm?: boolean }) {
@@ -36,7 +37,8 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
             {[0, 1, 2, 3].map((i) => <span key={i} className={`h-4 w-4 rounded-full ${i < pin.length ? 'bg-slate-900' : 'border-2 border-slate-300'}`} />)}
           </div>
         </div>
-        <p className="mt-2 min-h-5 text-center text-sm font-medium text-red-600" role="alert">{busy ? 'Checking…' : err}</p>
+        {busy ? <p className="mt-2 flex min-h-5 items-center justify-center gap-2 text-sm font-medium text-slate-600" role="status"><Spinner size={16} />Checking…</p>
+          : <p className="mt-2 min-h-5 text-center text-sm font-medium text-red-600" role="alert">{err}</p>}
       </div>
     </div>
   );

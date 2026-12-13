@@ -1,5 +1,5 @@
 'use client';
-import { Page } from '@/components/ui';
+import { Busy, Page } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import type { OutboxItem } from '@/lib/db';
 import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
@@ -29,7 +29,7 @@ export default function SyncPage() {
         <p className="text-slate-600">Version {MINE.slice(0, 7) || 'dev'}</p>
         <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
         <button disabled={busy || !online} onClick={async () => { setBusy(true); await syncNow(); setBusy(false); }}
-                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? 'Syncing…' : 'Sync now'}</button>
+                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : 'Sync now'}</button>
       </div>
       {conf.length > 0 && <section>
         <h2 className="mb-2 font-bold text-red-700">Needs review ({conf.length})</h2>

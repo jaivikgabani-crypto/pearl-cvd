@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
-import { BatchName } from '@/components/ui';
+import { BatchName, Busy, Spinner } from '@/components/ui';
 import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import type { PhotoRef } from '@/lib/photos';
@@ -99,7 +99,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
           <p className="mb-3 font-semibold text-amber-900">{confirmSame.soonMin != null ? `${m.code} already has a reading from ${confirmSame.soonMin ? `${confirmSame.soonMin} min` : 'less than a minute'} ago. Save another one?` : 'Nothing changed since the last reading. Save the same values anyway?'}</p>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">Save anyway</button>
+            <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
             <button onClick={() => { setConfirmSame(null); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
@@ -107,8 +107,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="space-y-2">
           <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
-            <span aria-hidden>{withNext ? '→' : '✓'}</span></button>
-          {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
+            {saving ? <Spinner size={22} current /> : <span aria-hidden>{withNext ? '→' : '✓'}</span>}</button>
+          {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">{saving ? <Busy>Saving…</Busy> : 'Save only'}</button>}
         </div>)}
 
       {m.state === 'operational' && can('floor.end_cycle') && (
