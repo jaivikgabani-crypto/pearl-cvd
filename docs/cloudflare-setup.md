@@ -39,8 +39,8 @@ These are baked into the app when it is built:
 **B. Runtime variables** (the Worker → **Settings** → **Variables and Secrets** → **Add**). Used by the server part:
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` (same values again; type Text)
 - `SUPABASE_SERVICE_ROLE_KEY` (type **Secret**): needed by Admin → Devices
-- `PHOTOS_S3_BUCKET`, `PHOTOS_S3_REGION` = `ap-south-1` (Text)
-- `PHOTOS_S3_ACCESS_KEY_ID`, `PHOTOS_S3_SECRET_ACCESS_KEY` (type **Secret**): from `docs/aws-photos-setup.md` step 3
+- Photos on Cloudflare R2 (owner 13-12-2026): `PHOTOS_S3_BUCKET`, `PHOTOS_S3_REGION` = `auto`, `PHOTOS_S3_ENDPOINT`
+  (Text) and `PHOTOS_S3_ACCESS_KEY_ID`, `PHOTOS_S3_SECRET_ACCESS_KEY` (type **Secret**): see `docs/r2-photos-setup.md` step 5
 - `SENTRY_DSN` (Text, optional; same as NEXT_PUBLIC_SENTRY_DSN)
 
 Then **Deployments** → **Retry build** on the test branch (or tell Claude to push), and tell Claude "Cloudflare is set up".

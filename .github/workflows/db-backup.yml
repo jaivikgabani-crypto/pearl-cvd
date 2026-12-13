@@ -3,6 +3,8 @@ name: Database backup
 # and kept 400 days. Run by hand with "copy_photos" ticked to copy the photos already in Supabase Storage to S3 (once).
 # Secrets: SUPABASE_DB_URL (Session pooler connection string), BACKUP_AWS_ACCESS_KEY_ID, BACKUP_AWS_SECRET_ACCESS_KEY;
 #          for copy_photos also PROD_SUPABASE_URL, PROD_SUPABASE_SERVICE_ROLE_KEY. Variable: PHOTOS_S3_BUCKET.
+# Cloudflare R2 instead of AWS (owner 13-12-2026): also the variables PHOTOS_S3_ENDPOINT (https://<account id>.r2.cloudflarestorage.com)
+# and PHOTOS_S3_REGION = auto; the two BACKUP_AWS_* secrets then hold an R2 API token's key id and secret.
 on:
   schedule:
     - cron: '30 21 * * *'   # 03:00 India time
@@ -20,8 +22,10 @@ concurrency:
 env:
   AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_AWS_ACCESS_KEY_ID }}
   AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_AWS_SECRET_ACCESS_KEY }}
-  AWS_DEFAULT_REGION: ap-south-1
+  AWS_DEFAULT_REGION: ${{ vars.PHOTOS_S3_REGION || 'ap-south-1' }}
+  PHOTOS_S3_REGION: ${{ vars.PHOTOS_S3_REGION || 'ap-south-1' }}
   PHOTOS_S3_BUCKET: ${{ vars.PHOTOS_S3_BUCKET }}
+  PHOTOS_S3_ENDPOINT: ${{ vars.PHOTOS_S3_ENDPOINT }}
 jobs:
   backup:
     if: github.event_name == 'workflow_dispatch' || vars.PHOTOS_S3_BUCKET != ''
@@ -47,10 +51,10 @@ jobs:
           tables=$(grep -c ' TABLE DATA ' contents.txt); size=$(stat -c %s pearl.dump)
           echo "Backup: $size bytes, $tables tables"
           test "$tables" -gt 50 || { echo "Too few tables in the backup"; exit 1; }
-      - name: Upload to S3 (locked)
+      - name: Upload to S3 / R2 (locked)
         run: |
           key="db-backups/$(date -u +%Y-%m-%d)-pearl.dump"
-          aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors
+          aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors ${PHOTOS_S3_ENDPOINT:+--endpoint-url "$PHOTOS_S3_ENDPOINT"}
           echo "Saved $key"   # the bucket name holds the AWS account number: keep it out of public logs
       # GitHub pauses nightly jobs in a public repository after 60 days without code changes (owner 12-12-2026: keep it awake).
       # Re-enabling the workflow every night, even after a failed backup, keeps the schedule running.

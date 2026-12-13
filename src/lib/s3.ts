@@ -1,5 +1,5 @@
 // Photo storage on AWS S3 (owner 12-12-2026: database stays on Supabase, photos go to AWS, full originals kept).
-// Server only: the access key lives in Vercel env vars, never in the browser. Phones get short-lived signed links.
+// Works with AWS S3 or Cloudflare R2 (owner 13-12-2026: R2; set PHOTOS_S3_ENDPOINT + region auto). Server only: the access key lives in the host's env vars, never in the browser. Phones get short-lived signed links.
 // Keys: original at `<site>/<yyyy>/<mm>/<uuid>.jpg` (the same path the database stores), small preview at `preview/<path>`.
 import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
