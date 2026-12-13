@@ -16,18 +16,20 @@ Copy of the test database to an empty Postgres 17 (as a new Neon database is): 7
 the copy recognises the signed-in phone, hides everything from anyone not signed in, PIN checks work; a second
 run without "replace" refused to touch Neon. Not yet tested: the real Neon and its Data API.
 
-## Owner steps (about 20 minutes)
-1. **Neon account**: neon.com → Sign up with the owner's email → choose the **Launch** plan, add the card.
-2. **Project**: **New project** → name `pearl-cvd` → Postgres version **17** → region: **AWS Asia Pacific
-   (Singapore)**, or Mumbai if listed → **Create**.
-3. **Connection string** (do not paste in chat): the project → **Connect** → turn **Connection pooling OFF** →
-   copy the string that starts `postgresql://`.
-4. **GitHub**: repository → **Settings** → **Secrets and variables** → **Actions** → **New repository secret** →
-   name `NEON_DATABASE_URL`, value = that string. Also check `SUPABASE_DB_URL` is there (from the backup setup;
-   Supabase → **Connect** → **Session pooler**, with the database password filled in).
-5. **Let Claude read Neon's help pages**: in this Claude session, the environment menu in the title bar → **Edit**
-   → Network access → **Allowed domains** → add `neon.com` → Save.
-6. Tell Claude "Neon is set up".
+## The Neon project (checked 13-12-2026 with the Neon connector)
+Project `pearl-cvd` (rapid-breeze-22176555), branch `production` (br-cold-frog-binx8c2i), Singapore, Postgres 18,
+database `neondb`, empty. Plan: Free for now. Neon Auth is switched on (for the later new login); the Data API is not yet.
+Neon's Data API accepts Supabase logins: JWKS URL `https://xtffygsdztlrtzdlfkbh.supabase.co/auth/v1/.well-known/jwks.json`
+(Supabase already publishes an ES256 key); tokens carry `role: authenticated` and `sub`, which is what Neon needs.
+Neon's own `auth.uid()` has the same meaning as Supabase's, so the security rules carry over unchanged.
+
+## Owner steps
+1. Supabase → **Project Settings** → **JWT Keys**: check that the **Current key** is of type ECC (P-256). Tell Claude
+   what it shows (it only needs the type, never a key).
+2. Neon → project `pearl-cvd` → **Connect** → turn **Connection pooling OFF** → copy the string (do not paste in chat).
+3. GitHub → repository → **Settings** → **Secrets and variables** → **Actions** → **New repository secret** →
+   `NEON_DATABASE_URL` = that string. `SUPABASE_DB_URL` must also be there (Supabase → **Connect** → **Session pooler**).
+4. Stay on the Free plan while testing; move to Launch just before the switch (Billing → Change plan).
 
 ## Then, step by step (each with the owner's OK)
 1. **Trial copy**: GitHub → **Actions** → **Copy database to Neon** → **Run workflow**. It only reads Supabase;
@@ -41,8 +43,9 @@ run without "replace" refused to touch Neon. Not yet tested: the real Neon and i
    d. Supabase's copy stays untouched for 30 days as the way back.
 4. Nightly backup switches to copying Neon (one secret changes).
 
-## Cost: please check before step 1
-Neon's prices could not be checked from here (its site is blocked for Claude until step 5). The Launch plan bills
-for the hours the database is awake. The factory works day and night, so it will rarely sleep, and an always-awake
-small database has usually cost more than the whole ₹10,000-a-year budget (roughly $15–25 a month as last known).
-Use Neon's pricing page or its bill estimate before choosing Launch; Claude rechecks the numbers after step 5.
+## Cost (Neon's published prices, 13-12-2026)
+Launch: $0.106 per CU-hour of database time, $0.35 per GB-month of data, no minimum. The phones check sync status
+while the app is open, and the factory works day and night, so the database will practically never sleep:
+0.25 CU × 730 hours ≈ 183 CU-hours ≈ **$19 a month (about ₹20,000 a year)**, plus well under $1 for data. This alone
+is about twice the ₹10,000 budget. Keep "max compute" at 0.25–0.5 CU (it is 2 CU now) and set a spending alert.
+The Free plan (100 CU-hours a month) runs out after about 17 days of always-on use, so it suits testing only.

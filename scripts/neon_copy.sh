@@ -7,7 +7,7 @@
 # row count of every table on both sides and fails if any differ.
 set -euo pipefail
 : "${SOURCE_DB_URL:?SOURCE_DB_URL missing}" "${TARGET_DB_URL:?TARGET_DB_URL missing}"
-PG=${PG_BIN:-/usr/lib/postgresql/17/bin}
+PG=${PG_BIN:-/usr/lib/postgresql/18/bin}   # Neon project runs Postgres 18; its tools also read Supabase (17)
 psql_t() { "$PG/psql" "$1" -v ON_ERROR_STOP=1 -qAtX -c "$2"; }
 
 # schemas the app owns (pre_import only exists on some databases)
@@ -41,10 +41,17 @@ create extension if not exists "uuid-ossp" with schema extensions;
 grant usage on schema extensions to anon, authenticated, service_role;
 create schema if not exists auth;
 grant usage on schema auth to anon, authenticated, service_role;
-create or replace function auth.uid() returns uuid language sql stable as $f$
-  select nullif(coalesce(current_setting('request.jwt.claim.sub', true),
-                         (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid
-$f$;
+-- Neon's Data API (pg_session_jwt) brings its own auth.uid(), same meaning: never replace it. Only a database without the
+-- Data API (a local test) gets this stand-in.
+do $$ begin
+  if to_regprocedure('auth.uid()') is null then
+    execute $f$create function auth.uid() returns uuid language sql stable as $b$
+      select nullif(coalesce(current_setting('request.jwt.claim.sub', true),
+                             (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')), '')::uuid
+    $b$
+    $f$;
+  end if;
+end $$;
 SQL
 
 args=(); for s in "${SCHEMAS[@]}"; do args+=(-n "$s"); done
