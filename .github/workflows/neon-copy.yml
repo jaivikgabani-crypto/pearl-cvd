@@ -1,0 +1,36 @@
+name: Copy database to Neon
+# Owner 13-12-2026: the database moves from Supabase to Neon (Launch plan). Started by hand only (Actions → this workflow →
+# Run workflow). Reads Supabase, writes the Neon database, then compares the row count of every table (scripts/neon_copy.sh).
+# Secrets: SUPABASE_DB_URL (Supabase Session pooler, already used by the backup), NEON_DATABASE_URL (Neon, direct connection).
+# The copy never leaves GitHub's machine: no file is saved to the run (this repository is public).
+on:
+  workflow_dispatch:
+    inputs:
+      replace:
+        description: Overwrite the copy already on Neon (Supabase is never changed)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: neon-copy
+  cancel-in-progress: false
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install PostgreSQL 17 tools
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Copy and compare row counts
+        working-directory: ${{ runner.temp }}
+        env:
+          SOURCE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          TARGET_DB_URL: ${{ secrets.NEON_DATABASE_URL }}
+          REPLACE: ${{ inputs.replace && 'yes' || '' }}
+        run: bash "$GITHUB_WORKSPACE/scripts/neon_copy.sh"
