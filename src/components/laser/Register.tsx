@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
+import { Loading } from '@/components/ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- laser_register report rows */
 const dt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit', hour12: true }) : '');
@@ -20,7 +21,7 @@ export default function Register() {
         <button onClick={() => void printDoc({ name: 'Laser register', w: 210, h: 297, margin: 10 })} className="ml-auto h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium">Print</button>
       </div>
       {err && <p className="text-red-600">{err}</p>}
-      {!rows && !err && <p className="text-slate-500">Loading…</p>}
+      {!rows && !err && <Loading text="Loading…" inline />}
       {rows && rows.length === 0 && <p className="text-slate-500">Nothing issued in this period.</p>}
       {rows && rows.length > 0 && (
         <ul className="space-y-2">{rows.map((j) => {

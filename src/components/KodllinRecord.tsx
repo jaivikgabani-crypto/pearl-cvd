@@ -3,6 +3,7 @@
 // Shown folded under the page so the screen stays simple; opens on tap and reads the stored Kodllin record.
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
+import { Loading } from '@/components/ui';
 
 type Rec = { entity: string; data: unknown };
 const TITLE: Record<string, string> = {
@@ -87,7 +88,7 @@ export default function KodllinRecord({ type, id }: { type: 'seed' | 'block' | '
       <summary className="flex min-h-14 cursor-pointer items-center justify-between px-4 font-semibold">Kodllin record (all fields)<span className="text-sm font-normal text-slate-500">from the old app</span></summary>
       <div className="space-y-4 px-4 pb-4">
         {err && <p className="text-sm text-red-600">{err}</p>}
-        {recs === null && <p className="text-sm text-slate-500">Loading…</p>}
+        {recs === null && <Loading text="Loading…" inline />}
         {recs?.length === 0 && <p className="text-sm text-slate-500">Nothing from Kodllin: this was made in the new app.</p>}
         {recs?.map((r, i) => {
           const d = open(unwrap(r.data));

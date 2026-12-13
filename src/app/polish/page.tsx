@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
 import { useHandovers } from '@/lib/handover';
-import { BatchName, Button, Empty, List, Page, Row, BatchNames } from '@/components/ui';
+import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
@@ -41,7 +41,7 @@ function PolishInner() {
         setMr(out);
       });
   }, [jobBatches, online]);
-  if (!floor || !loaded) return <p className="p-6 text-slate-600">Loading polish… (first time needs internet)</p>;
+  if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
   const jobMR = (id: string | null): MR => { if (!id) return { machine: null, run: null }; if (mr[id]) return mr[id];
@@ -53,7 +53,7 @@ function PolishInner() {
   const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
     && b.last_cycle?.output === 'pieces') : null;
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
-  if (issue && !pre && !fresh) return <p className="p-6 text-slate-500">Loading the batch…</p>;
+  if (issue && !pre && !fresh) return <Loading text="Loading the batch…" />;
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
     <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} /></Page>;
   const job = open.find((j) => j.id === jobId);
@@ -110,4 +110,4 @@ function PolishInner() {
     </Page>);
 }
 
-export default function PolishPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading polish…</p>}><PolishInner /></Suspense>; }
+export default function PolishPage() { return <Suspense fallback={<Loading text="Loading polish…" />}><PolishInner /></Suspense>; }

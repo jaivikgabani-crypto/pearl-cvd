@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { Loading } from '@/components/ui';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- machine_history rows */
 const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
@@ -17,7 +18,7 @@ export default function BatchHistory({ code }: { code: string }) {
         <span>Batch history · {code}</span><span>{open ? '▲' : '▼'}</span></button>
       {open && !online && <p className="text-sm text-slate-600">Batch history needs internet.</p>}
       {open && err && <p className="text-sm text-red-600">{err}</p>}
-      {open && online && !rows && !err && <p className="text-sm text-slate-500">Loading…</p>}
+      {open && online && !rows && !err && <Loading text="Loading…" inline />}
       {open && rows && rows.length === 0 && <p className="text-sm text-slate-500">No batches yet.</p>}
       {open && rows && rows.length > 0 && (
         <ul className="divide-y divide-slate-100">{rows.map((b) => (

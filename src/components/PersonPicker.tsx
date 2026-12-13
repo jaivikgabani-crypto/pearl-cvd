@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
+import { Loading } from '@/components/ui';
 
 const roleLabel: Record<string, string> = { admin: 'Admin', supervisor: 'Supervisor', operator: 'Operator', laser: 'Laser', polish: 'Polish', viewer: 'Viewer' };
 
@@ -9,7 +10,7 @@ export default function PersonPicker() {
   const { boot, signInPerson, setFirstPin } = useSession();
   const [picked, setPicked] = useState<BootPerson | null>(null);
   const [q, setQ] = useState('');
-  if (!boot) return <p className="p-6 text-slate-600">Loading people…</p>;
+  if (!boot) return <Loading text="Loading people…" />;
   // personal device (owner 09-12-2026): that one person, PIN only
   const own = boot.device.mode === 'personal' ? boot.people.find((p) => p.id === boot.device.person_id) : undefined;
   if (boot.device.mode === 'personal') return (

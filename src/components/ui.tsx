@@ -74,6 +74,23 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 /** The batch name "PE09 · May 01 ’26": the name the company knows a batch, chocolate, block or seed by (owner 10-12-2026).
  *  A quiet tag (light indigo tint, dark text) so it is easy to find without shouting. size: sm in a line, md beside text, lg as a title.
  *  Without a machine (a machine's own card) only the run shows. */
+/** Loading ring (owner 13-12-2026: "loading circles when something buffers, aesthetic, tells the user the app is loading").
+ *  A soft track with a turning blue arc; palette colours, so it reads in light and dark. Reduced motion: it pulses instead.
+ *  `inline` sits in a line of text (small lists); otherwise it is centred in the screen area with the message under it. */
+export function Spinner({ size = 32, className = '' }: { size?: number; className?: string }) {
+  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`shrink-0 animate-spin text-sky-600 [animation-duration:0.9s] motion-reduce:animate-pulse ${className}`}>
+    <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="5" />
+    <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray="38 200" />
+  </svg>;
+}
+export function Loading({ text = 'Loading…', hint, inline = false }: { text?: string; hint?: string; inline?: boolean }) {
+  if (inline) return <p role="status" aria-live="polite" className="flex items-center gap-2 py-1 text-sm text-slate-500"><Spinner size={18} />{text}</p>;
+  return <div role="status" aria-live="polite" className="flex min-h-48 flex-col items-center justify-center gap-3 p-6 text-center">
+    <Spinner size={40} />
+    <p className="text-sm font-medium text-slate-600">{text}</p>
+    {hint && <p className="-mt-2 text-xs text-slate-500">{hint}</p>}
+  </div>;
+}
 /** Title for a job or list item: its batches by machine + run name (owner 12-12-2026: no one works with LJ/B/C numbers),
  *  one or more joined by +. Without any name it shows the fallback. */
 export function BatchNames({ names, fallback }: { names: { machine?: string | null; run?: string | null }[]; fallback: ReactNode }) {

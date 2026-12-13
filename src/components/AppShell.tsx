@@ -14,6 +14,7 @@ import ReceiveBanner from './ReceiveBanner';
 import SavedAck from './SavedAck';
 import SyncBadge from './SyncBadge';
 import { PROC_KEY } from './ProcessSwitch';
+import { Loading } from '@/components/ui';
 
 const I = {
   today: 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -123,7 +124,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     place(); const ro = new ResizeObserver(place); ro.observe(box); return () => ro.disconnect();
   });
   if (isSetup) return <>{children}</>;
-  if (!ready || !signedIn) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!ready || !signedIn) return <Loading text="Loading…" />;
 
   // every place this person may open; the bottom bar shows the ones of their working screen (owner 08-12-2026), the rest are under More
   const all: { href: string; label: string; icon: string; on: boolean }[] = [

@@ -2,7 +2,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Page, Stat, Tabs } from '@/components/ui';
+import { Button, Card, Loading, Page, Stat, Tabs } from '@/components/ui';
 import { hhmm } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
@@ -25,7 +25,7 @@ function ResultInner() {
   }, [q, online]);
   if (!online) return <p className="p-6">The result sheet needs internet.</p>;
   if (err) return <p className="p-6 text-red-600">{err}</p>;
-  if (r === undefined) return <p className="p-6 text-slate-500">Loading {q}…</p>;
+  if (r === undefined) return <Loading text={`Loading ${q}…`} />;
   if (r === null) return <p className="p-6">No batch found for <b>{q}</b>.</p>;
   const cyc: any[] = r.cycles;
   // Kodllin's stored rate kept as is; flagged when it differs from the heights (owner 11-12-2026)
@@ -108,4 +108,4 @@ function ResultInner() {
     </Page>
   );
 }
-export default function ResultPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><ResultInner /></Suspense>; }
+export default function ResultPage() { return <Suspense fallback={<Loading text="Loading…" />}><ResultInner /></Suspense>; }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import MachineTile from '@/components/floor/MachineTile';
-import { Page, Section } from '@/components/ui';
+import { Loading, Page, Section } from '@/components/ui';
 import { type Machine, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 
@@ -13,7 +13,7 @@ export default function MachinesPage() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
-  if (!floor) return <p className="p-6 text-slate-600">Loading machines… (first time needs internet)</p>;
+  if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
   const groups = new Map<string, Machine[]>();
   for (const m of [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) groups.set(m.area ?? 'Machines', [...(groups.get(m.area ?? 'Machines') ?? []), m]);
   const running = floor.machines.filter((m) => m.state === 'operational').length;

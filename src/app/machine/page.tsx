@@ -10,7 +10,7 @@ import MachinePhotos from '@/components/floor/MachinePhotos';
 import Overview, { type View } from '@/components/floor/Overview';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
-import { Pill, type Tone } from '@/components/ui';
+import { Loading, Pill, type Tone } from '@/components/ui';
 import { type MState, STATE_LABEL, useFloor } from '@/lib/floor';
 
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'amber', cleaning: 'blue', available: 'neutral', loaded: 'violet' };
@@ -21,7 +21,7 @@ function MachineInner() {
   const { floor, pieces } = useFloor();
   const [view, setView] = useState<View>(doParam ?? 'overview');
   useEffect(() => { setView(doParam ?? 'overview'); window.scrollTo(0, 0); }, [code, doParam]);
-  if (!floor) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!floor) return <Loading text="Loading…" />;
   const m = floor.machines.find((x) => x.code === code);
   if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
@@ -44,4 +44,4 @@ function MachineInner() {
     </main>
   );
 }
-export default function MachinePage() { return <Suspense fallback={<p className="p-6">Loading…</p>}><MachineInner /></Suspense>; }
+export default function MachinePage() { return <Suspense fallback={<Loading text="Loading…" />}><MachineInner /></Suspense>; }

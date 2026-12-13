@@ -1,7 +1,7 @@
 'use client';
 import { announce } from '@/lib/saved';
 import { useNumKeys } from '@/lib/numkeys';
-import { Page } from '@/components/ui';
+import { Loading, Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
@@ -55,7 +55,7 @@ export default function Purchase() {
 
   if (!online) return <p className="p-6">Purchases need internet (numbers and barcodes are given by the server).</p>;
   if (!person || !can('stock.purchase')) return <p className="p-6">You do not have the right to enter purchases. Ask the admin.</p>;
-  if (!masters) return <p className="p-6 text-slate-500">Loading…</p>;
+  if (!masters) return <Loading text="Loading…" />;
 
   const fam = family.split('/').map(Number);
   const sbands: SizeBand[] = masters.bands.map((b) => ({ label: b.label, length: Number(b.length), width: Number(b.width), thicknessMin: b.thickness_min == null ? null : Number(b.thickness_min), thicknessMax: b.thickness_max == null ? null : Number(b.thickness_max) }));

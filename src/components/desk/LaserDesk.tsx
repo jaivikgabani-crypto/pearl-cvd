@@ -2,7 +2,7 @@
 // Laser desk (owner 08-12-2026): the laser person's home — what waits for the laser, what is at the laser (receive),
 // and the few actions they do all day. Every row is one tap to the action.
 import { useEffect, useState } from 'react';
-import { BatchName, Button, Empty, List, Row, Section, Stat } from '@/components/ui';
+import { BatchName, Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type LaserInput, useLaser } from '@/lib/laser';
@@ -35,7 +35,7 @@ export default function LaserDesk({ now }: { now: number }) {
   const namesOf = (ins: LaserInput[]) => [...new Map(ins.map(labelOf).filter((n) => n.machine || n.run).map((n) => [`${n.machine}|${n.run}`, n])).values()];
   // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
   const op = person?.role === 'laser';
-  if (!laser) return <p className="text-slate-600">Loading laser… (first time needs internet)</p>;
+  if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   const jobs = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));

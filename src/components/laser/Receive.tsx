@@ -1,5 +1,5 @@
 'use client';
-import { BatchNames } from '@/components/ui';
+import { BatchNames, Loading } from '@/components/ui';
 import Link from 'next/link';
 import { useNumKeys } from '@/lib/numkeys';
 import { useRef, useState } from 'react';
@@ -154,7 +154,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const pieceCt = (c: number) => (Number(blockOf(c).weight) || 0) + seedsOf(c).reduce((a, d) => a + (Number(d.weight) || 0), 0);
   // wait for the floor before height entry: the job's own cell list still holds the held cells, so a height typed
   // before the batch's cells arrive would land on the wrong piece (replay 07-12-2026)
-  if (!batch && !fresh) return <p className="rounded-2xl bg-white p-4 text-slate-500 shadow-sm">Loading the pieces…</p>;
+  if (!batch && !fresh) return <Loading text="Loading the pieces…" />;
   if (!base.length) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s pieces, then receive.</p>;
   const missing = base.filter((c) => !held[c.cell_no] && !(Number(h[String(c.cell_no)]) > 0));
   const going = base.filter((c) => !held[c.cell_no]);

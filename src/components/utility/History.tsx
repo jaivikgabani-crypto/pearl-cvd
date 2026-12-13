@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { fmtVal, type UForm } from '@/lib/utility';
+import { Loading } from '@/components/ui';
 
 interface Row { id: string; taken_at: string; shift: string | null; unit: string | null; vals: Record<string, unknown>; remark: string | null; by: string | null }
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -33,7 +34,7 @@ export default function History({ form, back }: { form: UForm; back: () => void 
       </div>
       {!online && <p className="text-slate-600">History needs internet.</p>}
       {err && <p className="text-red-600">{err}</p>}
-      {online && !rows && !err && <p className="text-slate-500">Loading…</p>}
+      {online && !rows && !err && <Loading text="Loading…" inline />}
       {rows && rows.length === 0 && <p className="text-slate-500">No readings in this period.</p>}
       {rows && rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">

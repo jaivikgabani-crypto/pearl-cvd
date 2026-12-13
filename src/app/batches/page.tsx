@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { BatchName, Button, Empty, nameMatch, Page } from '@/components/ui';
+import { BatchName, Button, Empty, Loading, nameMatch, Page } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -37,7 +37,7 @@ function BatchesInner() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);
-  if (!floor) return <p className="p-6 text-slate-600">Loading batches… (first time needs internet)</p>;
+  if (!floor) return <Loading text="Loading batches…" hint="First time needs internet" />;
   const stop = () => { setMaking(false); router.replace('/batches'); window.scrollTo(0, 0); };
 
   if (making) return (
@@ -125,4 +125,4 @@ function BatchesInner() {
       <div className="flex flex-wrap gap-x-5 px-1 text-sm"><Link href="/final" className="flex min-h-11 items-center font-medium text-slate-600 underline">Final · issue to owner</Link>{can('admin.manage') && <Link href="/hold" className="flex min-h-11 items-center font-medium text-slate-600 underline">Hold pieces box</Link>}</div>
     </Page>);
 }
-export default function BatchesPage() { return <Suspense fallback={<p className="p-6 text-slate-500">Loading…</p>}><BatchesInner /></Suspense>; }
+export default function BatchesPage() { return <Suspense fallback={<Loading text="Loading…" />}><BatchesInner /></Suspense>; }
