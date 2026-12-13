@@ -1,0 +1,14 @@
+// Cloudflare Workers hosting (owner 13-12-2026: "go ahead test on cloudflare"; Vercel Hobby forbids business use).
+// Built by `npm run cf:build` (OpenNext adapter). Secrets and env vars are added by the owner in the Cloudflare dashboard,
+// never here: this file is public. See docs/cloudflare-setup.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pearl-cvd",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  // the dashboard's variables stay when a new version is deployed from Git
+  "keep_vars": true,
+  "observability": { "enabled": true }
+}

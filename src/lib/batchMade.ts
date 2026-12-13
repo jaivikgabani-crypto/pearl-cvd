@@ -3,7 +3,7 @@
 // else read from the server when online.
 import { useEffect, useState } from 'react';
 import { kvGet, kvSet } from './db';
-import { type PhotoRef, photoUrl } from './photos';
+import { type PhotoRef, photoLinks, photoUrl } from './photos';
 import { supabase } from './supabase';
 
 export interface BatchMade { made_by: string | null; photo: { id: string; path: string } | null; url: string | null }
@@ -24,7 +24,7 @@ export function useBatchMade(batchId: string | null | undefined) {
       let url: string | null = null;
       if (r?.photo) {
         url = await photoUrl(r.photo.id);
-        if (!url && navigator.onLine) url = (await supabase().storage.from('photos').createSignedUrl(r.photo.path, 3600)).data?.signedUrl ?? null;
+        if (!url && navigator.onLine) url = (await photoLinks([r.photo.path]))[r.photo.path] ?? null;
       }
       if (!stop) { setV(r ? { ...r, url } : null); setLoaded(true); }
     })().catch(() => { if (!stop) setLoaded(true); });

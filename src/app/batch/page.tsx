@@ -9,7 +9,7 @@ import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
-import { photoUrl } from '@/lib/photos';
+import { photoLinks, photoUrl } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -40,8 +40,8 @@ function BatchInner() {
       const ph = det?.photos ?? []; const out: Record<string, string> = {}; const remote: Photo[] = [];
       for (const p of ph) { const local = await photoUrl(p.id); if (local) out[p.id] = local; else remote.push(p); }
       if (remote.length) {
-        const { data: signed } = await supabase().storage.from('photos').createSignedUrls(remote.map((p) => p.path), 3600);
-        for (const s of signed ?? []) { const p = remote.find((x) => x.path === s.path); if (p && s.signedUrl) out[p.id] = s.signedUrl; }
+        const signed = await photoLinks(remote.map((p) => p.path));
+        for (const p of remote) if (signed[p.path]) out[p.id] = signed[p.path];
       }
       if (!stop) { setUrls(out); setSigned(true); }
     });

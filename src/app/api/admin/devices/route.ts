@@ -3,15 +3,16 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { LOGIN_DOMAIN, loginEmail, loginProblem } from '@/lib/login';
+import { callerClient, DATA_API_URL } from '@/lib/dataApi';
 
-const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!, ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 
 export async function POST(req: Request) {
   const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   const personSession = req.headers.get('x-person-session');
   if (!token || !personSession) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
 
-  const asCaller = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}`, 'x-person-session': personSession } }, auth: { persistSession: false } });
+  const asCaller = callerClient(token, { 'x-person-session': personSession });
   const { data: who, error: whoErr } = await asCaller.rpc('whoami');
   const me = who as { person?: { id: string; role: string } } | null;
   if (whoErr || me?.person?.role !== 'admin') return NextResponse.json({ error: 'Admin only' }, { status: 403 });
@@ -26,15 +27,17 @@ export async function POST(req: Request) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!service) return NextResponse.json({ error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
   const admin = createClient(URL_, service, { auth: { persistSession: false } });
+  // the devices row: on Neon as the admin's own session (its rules let admins add and change devices); sign-in accounts stay on Supabase
+  const db = DATA_API_URL ? asCaller : admin;
   const { data: u, error: uErr } = await admin.auth.admin.createUser({ email: loginEmail(login), password: body.password, email_confirm: true });
   if (uErr || !u.user) return NextResponse.json({ error: /already/i.test(uErr?.message ?? '') ? 'This user name or mobile is already used by another device.' : uErr?.message ?? 'Could not create account' }, { status: 400 });
-  const { data: dev, error: dErr } = await admin.from('devices')
+  const { data: dev, error: dErr } = await db.from('devices')
     .insert({ auth_user_id: u.user.id, site_id: body.site_id, label: body.label, kind: body.kind ?? 'phone', created_by: me.person.id, updated_by: me.person.id })
     .select('id, label').single();
   if (dErr) { await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: dErr.message }, { status: 400 }); }
   // what the device is for (owner 09-12-2026): set by the admin's own session, so the same rules as "Set up" apply
   const { error: cErr } = await asCaller.rpc('device_configure', { p: { device_id: dev.id, area: body.setup?.area, mode: body.setup?.mode, person_id: body.setup?.person_id ?? null, roles: body.setup?.roles ?? [] } });
-  if (cErr) { await admin.from('devices').delete().eq('id', dev.id); await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: cErr.message }, { status: 400 }); }
+  if (cErr) { await (DATA_API_URL ? db.from('devices').update({ active: false, deleted_at: new Date().toISOString() }) : admin.from('devices').delete()).eq('id', dev.id); await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: cErr.message }, { status: 400 }); }
   return NextResponse.json({ ok: true, device: dev });
 }
 
@@ -45,7 +48,7 @@ export async function PATCH(req: Request) {
   const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
   const personSession = req.headers.get('x-person-session');
   if (!token || !personSession) return NextResponse.json({ error: 'Not signed in' }, { status: 401 });
-  const asCaller = createClient(URL_, ANON, { global: { headers: { Authorization: `Bearer ${token}`, 'x-person-session': personSession } }, auth: { persistSession: false } });
+  const asCaller = callerClient(token, { 'x-person-session': personSession });
   const { data: who, error: whoErr } = await asCaller.rpc('whoami');
   const me = who as { person?: { id: string; role: string } } | null;
   if (whoErr || me?.person?.role !== 'admin') return NextResponse.json({ error: 'Admin only' }, { status: 403 });
@@ -54,14 +57,16 @@ export async function PATCH(req: Request) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!service) return NextResponse.json({ error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
   const admin = createClient(URL_, service, { auth: { persistSession: false } });
-  const { data: dev } = await admin.from('devices').select('id, label, auth_user_id, active').eq('id', body.device_id).is('deleted_at', null).maybeSingle();
+  // the devices row: on Neon as the admin's own session (its rules let admins add and change devices); sign-in accounts stay on Supabase
+  const db = DATA_API_URL ? asCaller : admin;
+  const { data: dev } = await db.from('devices').select('id, label, auth_user_id, active').eq('id', body.device_id).is('deleted_at', null).maybeSingle();
   if (!dev) return NextResponse.json({ error: 'Device not found' }, { status: 404 });
-  const { data: caller } = await asCaller.auth.getUser();
+  const { data: caller } = await admin.auth.getUser(token);
   if (body.action !== 'on' && caller.user?.id && caller.user.id === dev.auth_user_id)
     return NextResponse.json({ error: 'This is the device you are using now. Do it from another device.' }, { status: 400 });
   const stamp = { updated_by: me.person.id, updated_at: new Date().toISOString() };
   const patch = body.action === 'on' ? { active: true, ...stamp } : body.action === 'off' ? { active: false, ...stamp } : { active: false, deleted_at: new Date().toISOString(), ...stamp };
-  const { error: uErr } = await admin.from('devices').update(patch).eq('id', dev.id);
+  const { error: uErr } = await db.from('devices').update(patch).eq('id', dev.id);
   if (uErr) return NextResponse.json({ error: uErr.message }, { status: 400 });
   if (dev.auth_user_id) {
     const acc = body.action === 'on' ? { ban_duration: 'none' }

@@ -27,6 +27,8 @@ await page.getByLabel('Size family').selectOption('10/10');
 await page.getByText(/^Paste from Excel/).click();
 await page.locator('textarea').fill(rows.map((r) => [r.ct, r.l, r.w, r.h].join('\t')).join('\n'));
 await page.getByRole('button', { name: 'Add pasted rows' }).click();
+await page.locator('input[type=file]').last().setInputFiles(new URL('./data/mix25_plate.jpg', import.meta.url).pathname);   // purchase photo (needed since 08-12-2026)
+await page.getByAltText('Photo of the purchased seeds').waitFor();
 await E.shot(page, 'MIX25_purchase', true);
 await page.getByRole('button', { name: 'Save purchase' }).click(); await E.pin(page, 'Gopal');
 await page.getByRole('heading', { name: /^Saved / }).waitFor({ timeout: 30000 });

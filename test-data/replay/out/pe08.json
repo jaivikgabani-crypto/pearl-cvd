@@ -16,7 +16,7 @@
    "id": "PE08",
    "name": "batch P1006: 69 pcs, 106.47 ct (= R.Sw on the main sheet), P-1, MSV, moly as written, made by SD",
    "ok": true,
-   "extra": "{\"id\":\"84f04ca7-216c-4ea5-b8ea-748846d8e7b8\",\"batch_no\":\"P1006\",\"n\":69,\"tw\":106.47,\"moly\":\"4mm Flat-90Ø 4.0/0.5(58)70Ø\",\"seed_make\":\"MSV\",\"recipe\":\"P-1\",\"by_\":\"SD\"}"
+   "extra": "{\"id\":\"e60c4036-a049-442a-b8f4-b92c79731f7f\",\"batch_no\":\"P1006\",\"n\":69,\"tw\":106.47,\"moly\":\"4mm Flat-90Ø 4.0/0.5(58)70Ø\",\"seed_make\":\"MSV\",\"recipe\":\"P-1\",\"by_\":\"SD\"}"
   },
   {
    "id": "PE08",
@@ -44,14 +44,32 @@
   }
  ],
  "stats": {
-  "unknownSigners": {},
-  "blanks": [],
+  "unknownSigners": {
+   "(blank)": 11
+  },
+  "blanks": [
+   "PE08 CY-1 07-12-26 12:21 PM Plenum Act.: 4.41(?)",
+   "PE08 CY-1 08-12-26 02:46 AM Plenum Act.: 4.07(?)"
+  ],
   "syncErrors": [],
-  "readings": 0,
-  "notes": []
+  "readings": 12,
+  "notes": [
+   "PE08 CY-1: cycle 1 uses the batch plotting photo",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 10:22 AM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 12:21 PM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 03:01 PM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 05:19 PM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 07:25 PM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 07-12-26 11:19 PM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 08-12-26 02:46 AM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 08-12-26 05:27 AM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 08-12-26 07:46 AM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 08-12-26 09:39 AM → Gopal",
+   "unknown signer (blank) at PE08 CY-1 08-12-26 12:15 PM → Gopal"
+  ]
  },
  "batch": {
-  "id": "84f04ca7-216c-4ea5-b8ea-748846d8e7b8",
+  "id": "e60c4036-a049-442a-b8f4-b92c79731f7f",
   "batch_no": "P1006",
   "n": 69,
   "tw": 106.47,

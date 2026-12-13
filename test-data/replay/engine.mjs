@@ -1,6 +1,6 @@
 // Replay engine: drives the real UI on a phone, on the sheet's clock, signed by the person on the sheet.
 // Every floor action goes through the app's own offline outbox → sync, exactly as on the floor.
-import { APP, PHOTO, check, clockTo, ist, phone, pin, shot, sql, syncWait } from './lib.mjs';
+import { APP, PHOTO, check, exec, clockTo, ist, phone, pin, shot, sql, syncWait } from './lib.mjs';
 
 export const STAFF_NAMES = ['Gopal', 'SD', 'SP', 'AY', 'DK', 'Roshan', 'Jayesh', 'Raj', 'JS', 'RJ', 'Sauvendra', 'Jaivik'];
 export const stats = { unknownSigners: {}, blanks: [], syncErrors: [], readings: 0, notes: [] };
@@ -44,7 +44,7 @@ export async function as(P, who) {
   if (P.who === who && P.now.getTime() - P.since < 11 * 3600e3) return;
   const picker = page.getByText('Who are you?'), sw = page.getByRole('button', { name: / · Switch person$/ });
   // whoever is signed in (known or not, e.g. a session left from an online sign-in): open the picker
-  if (await Promise.race([picker.waitFor({ timeout: 10000 }).then(() => 'p'), sw.waitFor({ timeout: 10000 }).then(() => 's')]).catch(() => '') === 's') await sw.click();
+  if (await Promise.race([picker.waitFor({ timeout: 10000 }).then(() => 'p'), sw.waitFor({ timeout: 10000 }).then(() => 's')]).catch(() => '') === 's' && !(await picker.isVisible().catch(() => false))) await sw.click({ timeout: 5000 }).catch(() => {});   // the picker may already be opening
   await picker.waitFor({ timeout: 20000 });
   const search = page.getByPlaceholder('Search name'); if (await search.isVisible().catch(() => false)) await search.fill(who);
   await personBtn(page, who).first().click(); await pin(page, who);
@@ -136,9 +136,11 @@ export async function loadBatch(P, code, { pieces, layout, recipe, seedMake, tre
 }
 
 /** Start the next cycle at the sheet start time */
-export async function startCycle(P, code, { when, runNo, microscope, remark, heights, hold, where }) {
+export async function startCycle(P, code, { when, runNo, microscope, remark, heights, hold, where, batchNo }) {
   const { page } = P; await openMachine(P, code);
   await action(page, /^Start cycle/).click({ timeout: 20000 });
+  // more than one batch can go in: pick the one on the sheet (the machine's own older batch is pre-picked otherwise)
+  if (batchNo) { const r = page.getByRole('radio', { name: `Batch ${batchNo}` }); if (await r.waitFor({ timeout: 3000 }).then(() => true, () => false)) await r.check(); }
   await page.locator('input[type=datetime-local]').fill(localInput(when));
   // cycle 1: the plotting photo taken when the batch was made is used (owner 07-12-2026), no new photo
   const reuse = await page.getByLabel('Batch plotting photo').waitFor({ timeout: 4000 }).then(() => true, () => false);
@@ -153,8 +155,8 @@ export async function startCycle(P, code, { when, runNo, microscope, remark, hei
     await page.getByRole('button', { name: /^Start heights per cell/ }).click();
     for (const [no, h] of Object.entries(heights)) { const v = val(h, `${where} start cell ${no}`); if (v) await page.getByRole('textbox', { name: new RegExp(`^Cell ${no}\\b`) }).fill(v); }
   }
-  await page.getByText(/^More details \(run no/).click();
-  if (runNo) await page.getByRole('textbox', { name: /^Run no/ }).fill(runNo);
+  if (runNo) await page.getByRole('textbox', { name: 'Run name' }).fill(runNo);   // at the top of the form (owner 10-12-2026)
+  await page.getByText(/^More details \(/).click();
   if (microscope) await page.getByLabel('Microscope checked by').selectOption({ label: signer(microscope, `${where} microscope`) });
   if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark);
   const summary = await page.getByLabel('Pieces summary').textContent();
@@ -189,7 +191,7 @@ export async function reading(P, code, row, { first = false, where } = {}) {
 }
 
 /** End the cycle: reason, end time, chocolate weight, final grid, photo */
-export async function endCycle(P, code, { when, reason, finals, weight, remark, leak, where }) {
+export async function endCycle(P, code, { when, reason, finals, weight, remark, leak, where, final = false }) {
   const { page } = P; await openMachine(P, code);
   await tick(P, when);
   await action(page, /^End cycle/).click({ timeout: 20000 });
@@ -201,6 +203,7 @@ export async function endCycle(P, code, { when, reason, finals, weight, remark, 
     await box.fill(val(finals[i], `${where} final cell ${i + 1}`)); await box.press('Enter'); await page.waitForTimeout(80);
   }
   await page.getByRole('textbox', { name: /^Weight/ }).fill(String(weight));
+  if (final) await page.getByLabel(/^Final (cycle|chocolate)/).check();
   if (leak) { await page.getByText(/More details \(post leak rate\)/).click().catch(() => {}); await page.getByRole('textbox', { name: /^Post leak rate/ }).fill(String(leak)).catch(() => {}); }
   if (remark) await page.getByRole('textbox', { name: /^Remark/ }).fill(remark).catch(() => {});
   await page.locator('input[type=file]').last().setInputFiles(PHOTO);
@@ -227,17 +230,20 @@ export { check, sql, shot, pin, ist };
 export { APP, PHOTO, exec, results } from './lib.mjs';
 
 /** Purchase seeds at /purchase (needs internet: numbers come from the server). Uses an online session; the purchase DATE is the sheet date. */
-export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where }) {
+export async function purchaseSeeds(P, { date, rows, notes, who = 'Gopal', where, photo = PHOTO, size = '20/20', supplier }) {
   const { page } = P;
   await onlineSession(P, who);
   await page.goto(`${APP}/purchase`);
   await page.getByRole('button', { name: 'Seeds', exact: true }).click({ timeout: 20000 });
   const [dd, mm, yy] = date.split('-'); await page.locator('input[type=date]').fill(`20${yy}-${mm}-${dd}`);
   if (notes) await page.getByRole('textbox', { name: 'Notes' }).fill(notes);
-  await page.getByLabel('Size family').selectOption('20/20');
+  if (supplier) await page.getByLabel('Supplier').selectOption({ label: supplier });
+  await page.getByLabel('Size family').selectOption(size);
   await page.getByText(/^Paste from Excel/).click();
   await page.locator('textarea').fill(rows.map((r) => [r.ct, r.l ?? '', r.w ?? '', r.h ?? ''].join('\t')).join('\n'));
   await page.getByRole('button', { name: 'Add pasted rows' }).click();
+  await page.locator('input[type=file]').last().setInputFiles(photo);   // a photo of the pieces is needed (owner 08-12-2026)
+  await page.getByAltText('Photo of the purchased seeds').waitFor();
   await shot(page, `${where}-purchase`.replace(/\W+/g, '_'), true);
   await page.getByRole('button', { name: 'Save purchase' }).click(); await pin(page, who);
   await page.getByRole('heading', { name: /^Saved / }).waitFor({ timeout: 30000 });
@@ -285,12 +291,14 @@ export async function laserIssue(P, { pieces, processes, to, remarks, where, bat
 /** hand-over confirmation (owner 11-12-2026): the paper sheets have no such step, so the replay has the receiver confirm
  *  every open hand-over before anything comes back (the confirm itself is tested on two phones in handover.mjs) */
 export function confirmHandovers() {
-  sql(`with c as (update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending' returning 1) select count(*) n from c`);
+  // a data-changing WITH cannot sit inside sql()'s wrapper (Postgres refuses it): run it as a plain statement
+  exec(`update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending'`);
 }
-async function openJob(P, to) {
+async function openJob(P, to, piece) {   // piece: a piece number in the job (picks it when several jobs are open with the same person)
   confirmHandovers();
   const { page } = P; await go(P, '/laser');
-  const row = page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
+  const row = piece ? page.getByRole('button').filter({ has: page.getByText(new RegExp(`^${esc(to)} · \\d+ pcs? · (.*, )?${esc(piece)}(,|$)`)) }).first()
+    : page.getByRole('button').filter({ hasText: new RegExp(`${esc(to)} · \\d+ pcs? · `) }).first();
   await row.waitFor({ timeout: 30000 }); await row.click();
 }
 export async function returnedBy(page, to, me) {
@@ -316,7 +324,7 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
   // (no extra wait: the app now shows the height entry only once the batch's pieces are loaded, bug 14)
   const seen = {};   // piece label → the sheet height meant for it (to re-type any entry the app did not take)
   for (const v of heights) {
-    if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click(); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
+    if (String(v).startsWith('hold:')) { await page.getByRole('button', { name: /^Hold this piece/ }).click({ timeout: 15000 }).catch(async (e) => { await shot(page, `${where}-hold-missing`.replace(/\W+/g, '_'), true); throw e; }); await page.getByLabel('Hold reason').fill(v.slice(5)); await page.getByRole('button', { name: 'Hold', exact: true }).click(); }
     else {
       const box = page.getByLabel(/^Height after laser piece \d+$/); await box.waitFor({ timeout: 10000 }); const label = await box.getAttribute('aria-label');
       if (!(label in seen)) seen[label] = v;
@@ -357,15 +365,17 @@ export async function laserReceiveSeparate(P, { to, heights, total, where, fromL
 }
 /** Slice every block of the job into 2 parts: the block keeps its number (continuing piece), the slice becomes a NEW seed */
 export async function laserSlice(P, { to, parts, where, pick }) {
-  const { page } = P; await openJob(P, to);
+  const { page } = P; await openJob(P, to, pick?.[0]);
   const cut = page.getByRole('region', { name: 'Blocks to cut' });
   for (let k = 0; k < parts.length; k++) {
     await cut.waitFor({ timeout: 20000 });
     // pick = block numbers in the order of parts (else the first block in the list)
     if (pick) await cut.getByRole('button').filter({ hasText: new RegExp(`\\b${esc(pick[k])}\\b`) }).first().click({ timeout: 10000 });
     else await cut.getByRole('button').first().click();
-    await page.getByRole('button', { name: '2 parts' }).click(); await page.getByRole('button', { name: 'Enter 2 pieces →' }).click();
-    for (const d of parts[k]) {
+    const n = parts[k].length;   // 2 or more parts; a part with kind: 'block' is a sub-block (owner 08-12-2026), else a new seed
+    await page.getByRole('group', { name: 'Number of parts' }).getByRole('button', { name: `${n} parts`, exact: true }).click(); await page.getByRole('button', { name: `Enter ${n} pieces →` }).click();
+    for (const [j, d] of parts[k].entries()) {
+      if (j > 0 && d.kind === 'block') await page.getByRole('group', { name: `Piece ${j + 1} becomes` }).getByRole('button', { name: 'Sub-block' }).click();
       await page.getByLabel(/^Cts/).fill(String(d.ct));
       for (const [key, lab] of [['l', /^Length mm/], ['w', /^Width mm/], ['h', /^Height mm/]]) { const v = val(d[key], `${where} slice ${k + 1}`); if (v) await page.getByLabel(lab).fill(v); }
       await page.getByRole('button', { name: /^Next: |^Review →/ }).click(); await page.waitForTimeout(150);
@@ -374,7 +384,7 @@ export async function laserSlice(P, { to, parts, where, pick }) {
     await page.getByRole('button', { name: 'Save · sign with PIN' }).click();
     await returnedBy(page, to, P.who);
     await card(page, /new seed number|Saved|Received/);
-    if (k < parts.length - 1) await openJob(P, to);   // the job closes after its last block
+    if (k < parts.length - 1) await openJob(P, to, pick?.[k + 1]);   // the job closes after its last block
   }
 }
 
@@ -407,7 +417,8 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   if (sendAt) await tick(P, sendAt);
   await go(P, `/polish?batch=${batchId}`);
   await page.getByRole('group', { name: 'Side for the whole job' }).waitFor({ timeout: 20000 });
-  await page.getByLabel('Given to').selectOption({ label: to });
+  { const sel = page.getByLabel('Given to', { exact: true }); await sel.waitFor();   // polish people show as "Name · polish"
+    const lab = (await sel.locator('option').allTextContents()).find((t) => t === to || t.startsWith(`${to} ·`)); await sel.selectOption({ label: lab ?? to }); }
   await shot(page, `${where}-polish-issue`.replace(/\W+/g, '_'));
   await page.getByRole('button', { name: /Send \d+ pcs to polish · PIN/ }).click(); await signAs(page, P.who);
   await card(page, /Sent to polish/);
@@ -419,20 +430,24 @@ export async function polish(P, { batchId, to = 'RJ', heights, where, sendAt, ba
   // so a receive dated on the sheet would be refused: NO_VALID_PERSON_SESSION)
   confirmHandovers();
   await onlineSession(P, 'Gopal'); await page.goto(`${APP}/polish`); await page.getByText(/[1-9]\d* jobs? at polish/).waitFor({ timeout: 20000 });
-  // the receive is signed under this ONLINE session (opened at server time), dated on the sheet — accepted since migration 0067
+  // the receive is signed under this ONLINE session (opened at server time), dated on the sheet — accepted since migration 0067,
+  // but only up to 90 days back: older sheets are signed with an offline session at the sheet time (the board copy stays on the phone)
+  const old = Date.now() - P.now.getTime() > 85 * 86_400_000;
+  if (old) { await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal'); }
   await go(P, `/batch?id=${batchId}`);
   await page.getByRole('link', { name: 'Receive from polish' }).click({ timeout: 20000 });
   await page.getByText(/Entering piece/).waitFor({ timeout: 20000 });
   for (const v of heights) { const box = page.getByLabel(/^Height after polish piece \d+$/); await box.fill(val(v, `${where} polish height`)); await box.press('Enter'); await page.waitForTimeout(100); }
   await page.getByRole('button', { name: /Receive \d+ pcs from polish · PIN/ }).click(); await returnedBy(page, to, P.who);
-  const c = page.getByRole('alertdialog', { name: /Received from polish/ }); if (await c.waitFor({ timeout: 8000 }).then(() => true, () => false)) await c.click({ position: { x: 5, y: 5 } }).catch(() => {});
+  const c = page.getByRole('alertdialog', { name: /Received from polish/ }); if (await c.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+    const later = c.getByRole('button', { name: 'Later' }); if (await later.isVisible().catch(() => false)) await later.click(); else await c.click({ position: { x: 5, y: 5 } }).catch(() => {}); }
   const bad = await settle(P, `${where} polish receive`);
-  check('PIN', `${where}: work dated on the sheet, signed with a PIN opened online (server time later) is accepted`, bad.length === 0, bad.map((b) => b.error).join(', '));
-  await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal');
+  check('PIN', `${where}: work dated on the sheet, signed with a PIN ${old ? 'at the sheet time (offline session)' : 'opened online (server time later)'} is accepted`, bad.length === 0, bad.map((b) => b.error).join(', '));
+  if (!old) await offlineAgain(P); await page.goto(`${APP}/`); await as(P, 'Gopal');
 }
 
 /** one whole cycle as on the sheet */
-export async function runCycle(P, code, c, { lot, load, heights, hold, where = `${code} ${c.cycle}`, closer, offlineTail = 0 } = {}) {
+export async function runCycle(P, code, c, { lot, load, heights, hold, where = `${code} ${c.cycle}`, closer, offlineTail = 0, batchNo } = {}) {
   const t0 = at(...c.start);
   const prep = new Date(t0.getTime() - 2 * 3600e3);
   const ck = typeof c.checklist === 'object' ? c.checklist : null;
@@ -445,7 +460,7 @@ export async function runCycle(P, code, c, { lot, load, heights, hold, where = `
   await checklist(P, code, ck, { leak: c.pre_leak, where });
   if (load) { await as(P, signer(ck?.layout_made ?? null)); await loadBatch(P, code, { ...load, where }); }
   await tick(P, t0); await as(P, signer(ck?.final ?? c.microscope ?? null, `${where} start`));
-  summary = await startCycle(P, code, { when: t0, runNo: lot, microscope: c.microscope, heights, hold, where, remark: (c.remarks ?? []).find((r) => /H2|H-2/.test(r)) ? undefined : undefined });
+  summary = await startCycle(P, code, { when: t0, batchNo, runNo: lot, microscope: c.microscope, heights, hold, where, remark: (c.remarks ?? []).find((r) => /H2|H-2/.test(r)) ? undefined : undefined });
   }
   const rows = c.readings ?? [];
   for (let i = Math.max(done, 0); i < rows.length; i++) {
@@ -456,7 +471,7 @@ export async function runCycle(P, code, c, { lot, load, heights, hold, where = `
   }
   const close = at(...c.close);
   await tick(P, close); await as(P, signer(closer ?? c.closed_by ?? rows.at(-1)?.[10] ?? null, `${where} close`));
-  const live = await endCycle(P, code, { when: close, reason: REASON[c.reason] ?? 'Check Lot Condition', finals: c.final_grid, weight: c.fw, where });
+  const live = await endCycle(P, code, { when: close, reason: REASON[c.reason] ?? 'Check Lot Condition', finals: c.final_grid, weight: c.fw, where, final: !!c.final, remark: c.remark });
   if (offlineTail) {
     const waiting = await P.page.getByLabel('Sync status').textContent().catch(() => '');
     await shot(P.page, `B6-${where}-waiting`.replace(/\W+/g, '_'));
