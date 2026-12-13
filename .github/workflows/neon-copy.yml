@@ -10,6 +10,14 @@ on:
         description: Overwrite the copy already on Neon (Supabase is never changed)
         type: boolean
         default: false
+      skip_copy:
+        description: Only add the Kodllin photo links (no copy)
+        type: boolean
+        default: false
+      link_kodllin_photos:
+        description: Add the Kodllin photos (already in R2) to their seeds, blocks, batches and machines
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -28,9 +36,18 @@ jobs:
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
       - name: Copy and compare row counts
+        if: ${{ !inputs.skip_copy }}
         working-directory: ${{ runner.temp }}
         env:
           SOURCE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           TARGET_DB_URL: ${{ secrets.NEON_DATABASE_URL }}
           REPLACE: ${{ inputs.replace && 'yes' || '' }}
         run: bash "$GITHUB_WORKSPACE/scripts/neon_copy.sh"
+      # Owner 13-12-2026: Kodllin photos copied to R2 by scripts/kodllin_photos.mjs; this adds their photo rows (re-runnable).
+      - name: Link Kodllin photos
+        if: ${{ inputs.link_kodllin_photos }}
+        env:
+          TARGET_DB_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          node scripts/kodllin_photos.mjs sql scripts/kodllin/photo_map.json.gz scripts/kodllin/photo_done.jsonl.gz > "$RUNNER_TEMP/link.sql"
+          /usr/lib/postgresql/18/bin/psql "$TARGET_DB_URL" -v ON_ERROR_STOP=1 -q -f "$RUNNER_TEMP/link.sql"
