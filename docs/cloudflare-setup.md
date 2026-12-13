@@ -9,7 +9,11 @@ The app itself does not change. Phones keep their saved work (it is on the phone
 **Status 13-12-2026 (done by Claude via the Cloudflare API, owner OK):** account `290182ecfce075f3df4af1e975407160`,
 subdomain `pearllgd`, GitHub connected. Two builds: `main` (deploy, production) and every other branch (upload,
 preview; has `NEXT_PUBLIC_DATA_API_URL` = Neon). Runtime vars + `SUPABASE_SERVICE_ROLE_KEY` set. workers.dev main
-address OFF, preview addresses ON. Test build OK (2,882 KiB gzip). R2: waiting for the owner to add the R2 subscription.
+address OFF, preview addresses ON. Test build OK (2,882 KiB gzip); fixed test address
+`https://test-real-batch-replay-pearl-cvd.pearllgd.workers.dev`. R2 (owner subscribed): bucket `pearl-photos` (APAC),
+lock `keep-1-year`, CORS as in `docs/r2-photos-setup.md`, app token `pearl-cvd-app (R2 photos)` (bucket-only),
+`PHOTOS_S3_*` stored as Worker secrets (`wrangler versions secret bulk`: the Worker's latest version is not deployed,
+so plain secret edits are refused until the first production deploy). Backup token: not made yet.
 
 ## 1. Create the Cloudflare account (free)
 1. Go to dash.cloudflare.com/sign-up. Use the owner's own email. Choose the **Free** plan. No card is needed.
