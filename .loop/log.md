@@ -41,3 +41,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 live (Neon): 09-12 placeholder cycles moved to sheet batches PE03→P1092, PE06→P1081, PE25→P1083 (CH_1063/CH_1065 at_laser→in_machine, no laser job); PE22 started P1008; P1061 ident NOV01-26; PE13 placeholder cycle removed, down (MT/0002).
 2026-12-14 live (Neon, TEST data until switchover): PE18 cycle ended → cleaning; test batches SHEET-PExx-n loaded+started on PE02/10/11/14/24/26 from floor sheet 14-12.
 2026-12-14 live (Neon, TEST): PE03/06/09/16/17/22/25 pcs, ct, start heights set to sheet; PE22 cells 18-42 released; PE09 start 149 h (cycle 1 end moved back).
+2026-12-14 live (Neon, TEST): full sheet-vs-app check; fixed PE19 ct, PE28 start height, Main Run recipe on running batches without one. Only PE04 differs (cleaning, sheet blank).
