@@ -2,7 +2,7 @@
 // Browser Supabase client. Every request carries the acting person's session id in `x-person-session`,
 // which the database uses (current_person_id) for roles, RLS and audit.
 import { createClient, processLock, type SupabaseClient } from '@supabase/supabase-js';
-import { routeDataToNeon } from './dataApi';
+import { DATA_API_URL, routeDataToNeon } from './dataApi';
 
 let personSessionId: string | null = null;
 export const setPersonSessionHeader = (id: string | null) => { personSessionId = id; };
@@ -22,7 +22,9 @@ const withPersonSession: typeof fetch = (input, init = {}) => {
 let client: SupabaseClient | null = null;
 export function supabase(): SupabaseClient {
   if (client) return client;
-  client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+  // on Cloudflare (data on Neon) sign-in goes through our own address: some internet providers block *.supabase.co (owner 14-12-2026)
+  const url = DATA_API_URL && typeof window !== 'undefined' ? `${window.location.origin}/api/sb` : process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  client = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     // processLock: an in-tab lock. The default browser lock (navigator.locks) can wait ~10 s in iPhone Safari before the app opens (owner 05-12-2026).
     auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, lock: processLock },
     global: { fetch: withPersonSession },
