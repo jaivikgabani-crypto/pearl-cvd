@@ -89,3 +89,4 @@
 - Photos open in-app via `src/components/PhotoView.tsx` (portal, ✕ close, Esc, `full` = sharper copy); never link photos out with target=_blank. In dark, bg-black/* is remapped: only /60, /85 have fixes.
 - Lists keep tab/search/filters/page for Back via `useKept` (`src/lib/keep.ts`, sessionStorage); AppShell `useScrollKeep` returns to the tapped row on Back (popstate only).
 - Keyboard: `watchKeyboard`/`showAboveKeyboard` (src/lib/focus.ts, started in AppShell) keep the focused box above the phone keyboard (visualViewport); html[data-typing] hides the bottom bar on phones.
+- Shared phones: away > SHARED_AWAY_MS (5 min, app closed/background; last use in localStorage pearl-last-seen) → person signed out, "Who are you?" + PIN again (`src/lib/session.tsx`). Personal phones keep 12 h.

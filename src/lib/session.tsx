@@ -38,6 +38,16 @@ const errMsg: Record<string, string> = {
   WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first', NOT_ALLOWED_ON_DEVICE: 'Not allowed on this device',
 };
 
+/** Shared floor phones (owner 14-12-2026): when the app was closed or in the background for a while, the next person must pick their
+ *  name and enter their PIN, so every task is saved under the right name. Personal phones keep their sign-in (12 h). */
+export const SHARED_AWAY_MS = 5 * 60_000;
+const SEEN_KEY = 'pearl-last-seen';
+const isShared = (b: Boot | null | undefined) => !!b && b.device.mode !== 'personal';
+const lastSeen = () => { try { return Number(localStorage.getItem(SEEN_KEY) || 0); } catch { return 0; } };
+const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch { /* storage blocked */ } };
+/** true when a shared phone has been away from the app long enough to ask who is using it */
+export function awayTooLong(shared: boolean, seen: number, now = Date.now()) { return shared && seen > 0 && now - seen > SHARED_AWAY_MS; }
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
@@ -92,7 +102,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const [cachedBoot, cachedPerson] = await Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]);
       setSignedIn(stored);
       if (cachedBoot) setBoot(cachedBoot);
-      if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date()) await applyPerson(cachedPerson);
+      const away = awayTooLong(isShared(cachedBoot), lastSeen());
+      if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date() && !away) await applyPerson(cachedPerson);
+      else if (cachedPerson && away) { await kvSet('person_session', null); if (navigator.onLine) void supabase().rpc('close_person_session', { p_session_id: cachedPerson.id }); }
+      markSeen();
       setOnline(navigator.onLine);
       setReady(true);
       const { data } = await supabase().auth.getSession();   // renews the token in the background if needed
@@ -116,6 +129,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // server (NO_VALID_PERSON_SESSION, owner 10-12-2026: two readings lost), so ask for the PIN again instead of keeping it.
     else if (person && boot && person.deviceId !== boot.device.id) void applyPerson(null);
   }, [boot, person, applyPerson]);
+
+  // Shared phone: remember when the app was last used; coming back after SHARED_AWAY_MS asks "Who are you?" again.
+  useEffect(() => {
+    let t = 0;
+    const touch = () => { const n = Date.now(); if (n - t > 15_000) { t = n; markSeen(); } };
+    const vis = () => {
+      if (document.hidden) { markSeen(); return; }
+      if (person && awayTooLong(isShared(boot), lastSeen())) {
+        if (navigator.onLine) void supabase().rpc('close_person_session', { p_session_id: person.id });
+        void applyPerson(null);
+      }
+      markSeen();
+    };
+    window.addEventListener('pointerdown', touch, { capture: true, passive: true }); window.addEventListener('keydown', touch, { capture: true });
+    document.addEventListener('visibilitychange', vis); window.addEventListener('pagehide', markSeen);
+    return () => { window.removeEventListener('pointerdown', touch, { capture: true }); window.removeEventListener('keydown', touch, { capture: true });
+      document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', markSeen); };
+  }, [person, boot, applyPerson]);
 
   // Person session expiry check.
   useEffect(() => {
