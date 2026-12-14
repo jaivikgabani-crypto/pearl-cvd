@@ -7,6 +7,11 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - `npm test` (vitest unit) · `npm run test:e2e` (Playwright, staging) · `npm run test:affected` (only specs for changed files; `BASE=<ref>` to diff against)
 - `npm run lhci` (Lighthouse CI → `.loop/lighthouse/`) · `bash scripts/supabase-advisors.sh` (staging → `.loop/advisors.json`)
 
+## Ship process (owner 14-12-2026, full rules in `docs/workflow.md`)
+- Database first: add `supabase/migrations/NNNN_name.sql` (next free number), then GitHub Actions → "Apply migrations to Neon" (dry run, then run); if you apply by hand, also `insert into public._migrations(name) values ('NNNN_name.sql')`. Ship code only after.
+- Go live with `bash scripts/ship.sh` (preflight, push, waits max 8 min, prints the error); it stops at the first error: fix the cause, never retry in loops or push again while a build runs.
+- Push branches only when a test address is needed: every push uses Cloudflare's single build slot (docs/logs/tests/migrations-only pushes don't build).
+
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
 - Free tools detect problems, AI only fixes. Run tests/lint/typecheck/Lighthouse/advisors first and work from their output; never browse code to "look for bugs".
