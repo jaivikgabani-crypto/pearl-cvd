@@ -41,7 +41,7 @@ function MachineInner() {
       {view === 'load' && <LoadBatch m={m} floor={floor} pieces={pieces} done={back} />}
       {view === 'start' && <StartCycle m={m} done={back} pick={params.get('batch')} />}
       {(view === 'reading' || view === 'preprocess') && <ReadingForm key={`${m.id}-${view}`} m={m} floor={floor} type={view === 'preprocess' ? 'pre_process' : 'hourly'} done={back}
-        goEnd={() => setView('end')} goNext={(next) => router.replace(`/machine?code=${next}&do=reading`)} goDefect={() => setView('defect')} />}
+        goEnd={() => setView('end')} goNext={(next) => router.replace(`/machine?code=${next}&do=reading`)} />}
       {view === 'defect' && <DefectReport m={m} done={back} />}
       {view === 'end' && <EndCycle m={m} floor={floor} done={back} />}
       {view === 'photos' && <MachinePhotos m={m} done={back} />}

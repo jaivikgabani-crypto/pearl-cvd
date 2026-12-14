@@ -14,34 +14,57 @@ import { EVENTS, ISSUES } from '@/lib/runInsight';
 import { useSession } from '@/lib/session';
 import PlanPicker, { type Plan } from './PlanPicker';
 
+export type Defect = { defects: Record<string, number>; cells: number[]; events: string[]; photos: PhotoRef[]; note: string };
+export const NO_DEFECT: Defect = { defects: {}, cells: [], events: [], photos: [], note: '' };
+export const defectEmpty = (d: Defect) => !Object.values(d.defects).some((n) => n > 0) && !d.events.length && !d.note.trim();
+/** the defect.report payload; plan comes from the page's plan, or the reading's plan when it is reported with a reading */
+export const defectPayload = (m: Machine, d: Defect, plan: Plan) => ({ report_id: uuid(), machine_id: m.id,
+  defects: Object.fromEntries(Object.entries(d.defects).filter(([, n]) => n > 0)), cells: d.cells, events: d.events, note: d.note.trim() || null,
+  plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos: d.photos });
+
 export default function DefectReport({ m, done }: { m: Machine; done: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
-  const [defects, setDefects] = useState<Record<string, number>>({}); const [events, setEvents] = useState<string[]>([]);
-  const [cells, setCells] = useState<number[]>([]); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [note, setNote] = useState('');
+  const [d, setD] = useState<Defect>(NO_DEFECT);
   const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' }); const [saving, setSaving] = useState(false); const [err, setErr] = useState('');
   if (!person) return null;
-  const layout = m.batch?.cells ?? [];
-  const picked = Object.keys(defects).filter((k) => defects[k] > 0);
-  const serious = ISSUES.some((i) => i.serious && (defects[i.key] ?? 0) > 0);
-  const toggle = (k: string) => setDefects((d) => { const x = { ...d }; if (x[k]) delete x[k]; else x[k] = Math.max(1, cells.length); return x; });
-  const step = (k: string, n: number) => setDefects((d) => ({ ...d, [k]: Math.max(1, (d[k] ?? 1) + n) }));
-  const rows = [...new Set(layout.map((c) => c.row))].sort((a, b) => a - b), cols = [...new Set(layout.map((c) => c.col))].sort((a, b) => a - b);
-  const empty = !picked.length && !events.length && !note.trim();
   const save = () => {
-    if (empty) { setErr('Tap what you saw, or write what you observed.'); return; }
+    if (defectEmpty(d)) { setErr('Tap what you saw, or write what you observed.'); return; }
     if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setErr('After how many hours should it be shut?'); return; }
     setErr('');
     gate(`Report defect ${m.code}`, async () => {
       setSaving(true);
-      await act('defect.report', { report_id: uuid(), machine_id: m.id, defects: Object.fromEntries(picked.map((k) => [k, defects[k]])), cells, events,
-        note: note.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' ? Number(plan.hours) : null, photos }, person.id);
+      await act('defect.report', defectPayload(m, d, plan), person.id);
       done();
     });
   };
-
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">Report what you see on {m.code}. The owner and supervisor see it on the machine&apos;s run page.</p>
+      <DefectFields m={m} value={d} onChange={setD} />
+      <PlanPicker value={plan} onChange={setPlan} />
+      {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
+      <button disabled={saving} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{saving ? <Busy>Saving…</Busy> : 'Report · sign with PIN'}</button>
+      {pinEl}
+    </div>);
+}
+
+/** what, which pieces, machine events, photo and note; used on the defect page and opened inside the reading form (owner 14-12-2026) */
+export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect; onChange: (d: Defect) => void }) {
+  const { defects, cells, events, photos, note } = value;
+  const set = (x: Partial<Defect>) => onChange({ ...value, ...x });
+  const setDefects = (f: (d: Record<string, number>) => Record<string, number>) => set({ defects: f(defects) });
+  const setCells = (f: (c: number[]) => number[]) => set({ cells: f(cells) });
+  const setEvents = (f: (e: string[]) => string[]) => set({ events: f(events) });
+  const setPhotos = (p: PhotoRef[]) => set({ photos: p });
+  const setNote = (n: string) => set({ note: n });
+  const layout = m.batch?.cells ?? [];
+  const serious = ISSUES.some((i) => i.serious && (defects[i.key] ?? 0) > 0);
+  const toggle = (k: string) => setDefects((d) => { const x = { ...d }; if (x[k]) delete x[k]; else x[k] = Math.max(1, cells.length); return x; });
+  const step = (k: string, n: number) => setDefects((d) => ({ ...d, [k]: Math.max(1, (d[k] ?? 1) + n) }));
+  const rows = [...new Set(layout.map((c) => c.row))].sort((a, b) => a - b), cols = [...new Set(layout.map((c) => c.col))].sort((a, b) => a - b);
+
+  return (
+    <>
       <section aria-label="What do you see" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <h3 className="font-semibold">What do you see?</h3>
         <ul className="grid grid-cols-2 gap-2">
@@ -81,10 +104,5 @@ export default function DefectReport({ m, done }: { m: Machine; done: () => void
           aria-label="Observation" value={note} onChange={(e) => setNote(e.target.value)} />
       </section>
 
-      <PlanPicker value={plan} onChange={setPlan} />
-
-      {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button disabled={saving} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{saving ? <Busy>Saving…</Busy> : 'Report · sign with PIN'}</button>
-      {pinEl}
-    </div>);
+    </>);
 }
