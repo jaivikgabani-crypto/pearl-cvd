@@ -57,6 +57,10 @@ export async function openReading(page: Page) {
 /** Save (no "& next"), then sign with PIN. */
 /** Tap save on the reading form, up to the PIN dialog. A reading saved on this machine in the last 15 min (an earlier run) asks first: confirm it. */
 export async function tapSaveReading(page: Page) {
+  // a reading needs 3 photos inside the machine (owner 14-12-2026): attach 3 small test images
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  const file = page.locator('section[aria-label="Observation"] input[type="file"]');
+  if (await file.count()) await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
   const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });

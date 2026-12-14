@@ -17,7 +17,7 @@ import { type Defect, DefectFields, defectEmpty, defectPayload, NO_DEFECT } from
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
 // replaces "skipped by Next" of 02-12-2026). H2 and the rest are under "More".
-type Note = 'same' | 'soon' | 'photos' | 'obs';
+type Note = 'same' | 'soon' | 'photos' | 'obs' | 'odd';
 type F = { key: string; label: string; unit?: string; set?: boolean };
 const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', label: 'Power', unit: 'W' }, { key: 'ref_power', label: 'RP' },
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
@@ -37,7 +37,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' });
   // owner 14-12-2026: a defect found while taking the reading opens here (not a new page) and is saved with the reading, under one PIN
   const [defectOpen, setDefectOpen] = useState(false); const [defect, setDefect] = useState<Defect>(NO_DEFECT);
-  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [check, setCheck] = useState<null | { thenNext: boolean; notes: Note[]; soonMin?: number }>(null);
+  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [check, setCheck] = useState<null | { thenNext: boolean; notes: Note[]; soonMin?: number; odd?: string[] }>(null);
+  const [need, setNeed] = useState<{ keys: string[]; photos: boolean }>({ keys: [], photos: false });
   const obsRef = useRef<HTMLTextAreaElement | null>(null); const [hoursErr, setHoursErr] = useState(false); const [saving, setSaving] = useState(false);
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
@@ -51,6 +52,12 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
     if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setHoursErr(true); return; }
+    // owner 14-12-2026: every value and 3 photos are needed for an hourly reading; nothing is saved with a blank
+    if (type === 'hourly') {
+      const empty = [...MAIN, H2].filter((f) => v[f.key] === '' || Number.isNaN(Number(v[f.key]))).map((f) => f.key);
+      setNeed({ keys: empty, photos: photos.length < 3 });
+      if (empty.length || photos.length < 3) { if (empty.length) refs.current[empty[0]]?.focus(); else obsRef.current?.closest('section')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    }
     // owner 14-12-2026: everything worth a second look is asked once, together, before the PIN: nothing changed, a reading
     // minutes ago (a double tap or the wrong machine), fewer than 3 photos (a good reading has 3), no observation written
     if (!force && type === 'hourly') {
@@ -59,8 +66,11 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       if (!changedKeys.length && !obs.trim() && !plan.plan && !withDefect) notes.push('same');
       if (gapMin < 15) notes.push('soon');
       if (photos.length < 3) notes.push('photos');
+      // a value far from the last one is usually a typing slip (e.g. 12 for 1012): ask to check it
+      const odd = [...MAIN, H2].filter((f) => { const a = Number(v[f.key]), b = Number(start[f.key]); return start[f.key] !== '' && b !== 0 && Math.abs(a - b) / Math.abs(b) > 0.3; });
+      if (odd.length) notes.push('odd');
       if (!obs.trim()) notes.push('obs');
-      if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined }); return; }
+      if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined, odd: odd.map((f) => `${f.label} ${v[f.key]} (last ${start[f.key]})`) }); return; }
     }
     gate(`Save reading ${m.code}`, async () => {
     setSaving(true);
@@ -76,7 +86,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   };
   // the check card's fix buttons: close it and go to the box that needs it
   const fixNote = (k: Note) => { setCheck(null); setTimeout(() => {
-    if (k === 'same') refs.current[MAIN[0].key]?.focus();
+    if (k === 'same' || k === 'odd') refs.current[MAIN[0].key]?.focus();
     else if (k === 'photos') obsRef.current?.closest('section')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     else obsRef.current?.focus(); }, 0); };
   const order = fields.map((f) => f.key);
@@ -85,7 +95,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const focusNext = (key: string) => { const i = order.indexOf(key); const nk = i >= 0 ? order[i + 1] : undefined; if (nk) refs.current[nk]?.focus(); else refs.current[key]?.blur(); };
   const tile = (f: F, small = false) => (
     <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={v[f.key]} last={start[f.key]} muted={f.set} small={small}
-      lastField={order[order.length - 1] === f.key} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => focusNext(f.key)} />);
+      lastField={order[order.length - 1] === f.key} missing={need.keys.includes(f.key) && (v[f.key] === '' || Number.isNaN(Number(v[f.key])))} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => focusNext(f.key)} />);
 
   return (
     <div className="space-y-4">
@@ -117,7 +127,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <textarea ref={obsRef} className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What did you see? Plasma, colour, the pieces, anything you noticed"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
-        <PhotoInput label={`Photos inside the machine · ${photos.length} of 3`} kind="reading" value={photos} onChange={setPhotos} compact many />
+        <PhotoInput label={`Photos inside the machine · ${photos.length} of 3${type === 'hourly' ? ' needed' : ''}`} kind="reading" value={photos} onChange={setPhotos} compact many />
+        {need.photos && photos.length < 3 && <p className="text-sm font-medium text-red-700" role="alert">Take {3 - photos.length} more photo{3 - photos.length > 1 ? 's' : ''}: a reading needs 3 photos inside the machine.</p>}
       </section>
       <PlanPicker value={plan} onChange={(p) => { setPlan(p); setHoursErr(false); }} />
       {hoursErr && <p className="text-sm font-medium text-red-700" role="alert">After how many hours should it be shut?</p>}
@@ -138,6 +149,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
             const [text, label] = k === 'same' ? ['Nothing changed since the last reading.', 'Change values']
               : k === 'soon' ? [`${m.code} already has a reading from ${check.soonMin ? `${check.soonMin} min` : 'less than a minute'} ago.`, null]
               : k === 'photos' ? [`${photos.length} of 3 photos. A good reading has 3 photos inside the machine.`, 'Add photos']
+              : k === 'odd' ? [`Check: ${check.odd?.join(', ')}. Very different from the last reading.`, 'Change values']
               : ['No observation written. Write what you saw: plasma, colour, the pieces.', 'Write it'];
             return <li key={k} className="flex items-center gap-2 rounded-xl bg-white p-2.5">
               <span className="min-w-0 flex-1 text-sm text-slate-800">{text}</span>
@@ -149,6 +161,10 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         </div>
       ) : (
         <div className="space-y-2">
+          {(() => { const left = [...MAIN, H2].filter((f) => need.keys.includes(f.key) && (v[f.key] === '' || Number.isNaN(Number(v[f.key])))).map((f) => f.label);
+            const ph = need.photos && photos.length < 3;
+            return left.length || ph ? <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800" role="alert">
+              To save, fill in: {[...left, ...(ph ? [`${3 - photos.length} more photo${3 - photos.length > 1 ? 's' : ''}`] : [])].join(', ')}</p> : null; })()}
           <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
             {saving ? <Spinner size={22} current /> : <span aria-hidden>{withNext ? '→' : '✓'}</span>}</button>
