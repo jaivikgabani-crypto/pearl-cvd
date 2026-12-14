@@ -11,7 +11,7 @@ import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 
-const FIELDS: [key: string, label: string, unit?: string][] = [
+export const FIELDS: [key: string, label: string, unit?: string][] = [
   ['temp', 'Temp', '°C'], ['power', 'Power', 'W'], ['ref_power', 'RP'], ['chamber_set', 'Chamber set'], ['chamber', 'Chamber'],
   ['plenum_set', 'Plenum set'], ['plenum', 'Plenum'], ['h2', 'H2', 'sccm'], ['ch4', 'CH4'], ['o2', 'O2'], ['n2', 'N2'], ['ar', 'Ar'],
   ['m_torr', 'Pressure', 'mTorr'], ['moly_temp', 'Moly temp', '°C'], ['moly_h', 'Moly H', 'mm'], ['total_pcs', 'Pcs'], ['size', 'Size', 'mm']];
@@ -21,7 +21,7 @@ const hrs = (a?: string | null, b?: string | null) => (a ? Math.max(0, ((b ? new
 const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 /** A small line of one parameter over the run (no axes: min / max / last are written beside it). */
-function Spark({ values }: { values: number[] }) {
+export function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <span className="text-xs text-slate-500">—</span>;
   const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1, w = 120, h = 28;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - lo) / span) * (h - 4)).toFixed(1)}`).join(' ');

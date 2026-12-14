@@ -36,3 +36,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 kodllin import: chunks capped at ~1 MB and split in half on 413 (nightly 13-12 stopped at 413 on raw machine records)
 2026-12-14 kodllin top-up to Neon prepared on branch (GitHub Action kodllin-topup.yml, db_apply DATABASE_URL route, topup.sh refuses without DATABASE_URL); not merged, waiting for owner
 - 2026-12-14 backup: daily DB backup now dumps Neon (live data) + Supabase auth (logins) separately; pg 18 tools
+2026-12-14 owner machine page redesign (OwnerMachine) on loop/feature-owner-machine-2026-12-14; lint/tsc clean, screenshots light+dark

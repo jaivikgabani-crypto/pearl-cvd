@@ -7,7 +7,8 @@ import Checklist from '@/components/floor/Checklist';
 import EndCycle from '@/components/floor/EndCycle';
 import LoadBatch from '@/components/floor/LoadBatch';
 import MachinePhotos from '@/components/floor/MachinePhotos';
-import Overview, { type View } from '@/components/floor/Overview';
+import { type View } from '@/components/floor/Overview';
+import { MachineHome } from '@/components/floor/OwnerMachine';
 import RunningData from '@/components/floor/RunningData';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
@@ -34,7 +35,7 @@ function MachineInner() {
         <h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
         <Pill tone={TONE[m.state]}>{STATE_LABEL[m.state]}</Pill>
       </div>
-      {view === 'overview' && <Overview m={m} floor={floor} go={setView} />}
+      {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}
       {view === 'load' && <LoadBatch m={m} floor={floor} pieces={pieces} done={back} />}
       {view === 'start' && <StartCycle m={m} done={back} pick={params.get('batch')} />}
