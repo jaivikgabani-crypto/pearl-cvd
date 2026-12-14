@@ -445,9 +445,47 @@ function DeviceRow({ d, login, people, siteName, done, setMsg, act, mine, busy, 
         <button disabled={!!busy} className="h-10 rounded-xl px-3 text-sm font-semibold text-red-700 underline disabled:opacity-50" onClick={() => void act(d, 'remove')}>{busy === 'remove' ? 'Removing…' : 'Remove'}</button>
       </div>}
       {err && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm font-semibold text-red-800">{err}</p>}
+      {d.active && <DevicePassword d={d} />}
       {edit && <form className="mt-2 space-y-2" onSubmit={async (e) => { e.preventDefault(); const err = await configure(d.id, v); if (err) setMsg(err); else { setEdit(false); await done(`${d.label}: ${v.area} · ${v.mode}`); } }}>
         <DeviceSetupFields v={v} set={setV} people={people} /><button className={btn}>Save</button></form>}
     </li>);
+}
+
+// New password for a device (owner 14-12-2026, owner only). Old passwords cannot be shown (stored scrambled), so the owner
+// sets a new one; it stays on screen until closed, to pass on. The phone already signed in stays signed in.
+function DevicePassword({ d }: { d: Device }) {
+  const { boot, person } = useSession();
+  const owner = !!person && !!boot?.people.find((x) => x.id === person.personId)?.owner;
+  const [open, setOpen] = useState(false); const [pw, setPw] = useState(''); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null); const [saved, setSaved] = useState<string | null>(null);
+  if (!owner) return null;
+  const suggest = () => { const a = 'abcdefghjkmnpqrstuvwxyz'; let x = ''; for (let i = 0; i < 4; i++) x += a[Math.floor(Math.random() * a.length)]; return `${x}${Math.floor(1000 + Math.random() * 9000)}`; };
+  const save = async () => {
+    if (pw.length < 8) return setErr('The password needs at least 8 characters.');
+    setBusy(true); setErr(null);
+    try {
+      const { data: { session } } = await supabase().auth.getSession();
+      const ps = (await import('@/lib/db').then((m) => m.kvGet<{ id: string }>('person_session')))?.id ?? '';
+      const r = await fetch('/api/admin/device-password', { method: 'POST', body: JSON.stringify({ device_id: d.id, password: pw }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}`, 'x-person-session': ps } });
+      const j = await r.json().catch(() => ({})) as { error?: string };
+      if (!r.ok) return setErr(r.status === 403 ? 'Only the owner can do this. Sign in with the owner name and PIN.' : j.error || 'Could not change the password. Try again.');
+      setSaved(pw); setPw(''); setOpen(false);
+    } catch { setErr('No internet. Try again when online.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-2">
+      {saved && <p role="status" className="mb-2 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900">New password for {d.label}:{' '}
+        <span className="select-all rounded-md bg-white px-1.5 py-0.5 font-mono font-semibold">{saved}</span>{' '}
+        <button className="ml-1 underline" onClick={() => setSaved(null)}>Close</button></p>}
+      {!open ? <button className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold" onClick={() => { setOpen(true); setPw(suggest()); setErr(null); }}>New password</button>
+        : <div className="flex flex-wrap items-center gap-2">
+          <input className="h-10 w-44 rounded-xl border border-slate-300 px-3 font-mono" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+            aria-label={`New password for ${d.label}`} value={pw} onChange={(e) => setPw(e.target.value)} />
+          <button disabled={busy} className="h-10 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+          <button className="h-10 px-2 text-sm underline" onClick={() => setOpen(false)}>Cancel</button></div>}
+      {err && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm font-semibold text-red-800">{err}</p>}
+    </div>);
 }
 
 // server codes → plain words for the Add device form
