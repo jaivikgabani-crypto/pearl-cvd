@@ -6,6 +6,7 @@
 // what changed, who took the readings and their photos, and how this run compares with earlier runs. The floor actions stay
 // at the bottom for an admin who also works on the floor. Read only, through the same rules as Running data.
 import { useEffect, useMemo, useState } from 'react';
+import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { BatchName, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
@@ -28,11 +29,11 @@ const LEVEL = { good: { t: 'Growing normally', c: 'bg-emerald-500/10 text-emeral
 export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: View) => void; onFloor: () => void }) {
   const { can } = useSession();
   // the floor steps an admin may also do here; everything else is on the floor screen
-  const actions: { label: string; sub?: string; view: View }[] = [];
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading' });
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
-  if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
-  if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos' });
+  const actions: { label: string; sub?: string; view: View; ic?: string }[] = [];
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end', ic: 'end' });
+  if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   const [cyc, setCyc] = useState<any | null | undefined>(undefined);       // the running cycle, else the last one
   const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
   const [rd, setRd] = useState<Reading[] | null>(null); const [reps, setReps] = useState<Reading[]>([]); const [hist, setHist] = useState<Reading[]>([]); const [who, setWho] = useState<Record<string, string>>({});
@@ -244,10 +245,10 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
       </Section>}
 
       {<Section title="Work on this machine">
-        <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} title={x.label} sub={x.sub} />)}
-          {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} title="Result sheet" sub="Growth, weights and heights per run" />}
-          <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
-          <Row onClick={onFloor} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
+        <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
+          {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
+          <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
+          <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
       </Section>}
       {!!m.pending && <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
     </div>);

@@ -98,3 +98,4 @@
 - Reading save (14-12-2026): ReadingForm asks once before PIN (same/soon/<3 photos/no observation, 'Save anyway'); card = readingAck in lib/saved.ts (defects, plan, obs, photos; keep → OK); floor sees defects/plans in RunningData
 - Parts/repairs (14-12-2026): only for a machine in maintenance: maintenance/page.tsx notDown() + SQL 0115 (maintenance_part, repair_send)
 - Sign out (14-12-2026): top-bar initials open SignOutSheet (AppShell.tsx) → signOutPerson → PersonPicker 'Who are you?'; More → Sign out
+- Machine action icons (14-12-2026): components/ActIcon.tsx, used in floor/Overview.tsx and OwnerMachine.tsx
