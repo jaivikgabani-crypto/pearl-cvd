@@ -14,7 +14,7 @@ import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { Spark } from './RunningData';
-import { ch4Pct, fmtN, ISSUES, logging, machineEvents, num, PARAMS, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
+import { ch4Pct, fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, PARAMS, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { type View } from './Overview';
 import { deskOf } from '@/lib/desk';
 
@@ -30,11 +30,12 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
   // the floor steps an admin may also do here; everything else is on the floor screen
   const actions: { label: string; sub?: string; view: View }[] = [];
   if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading' });
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
   if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos' });
   const [cyc, setCyc] = useState<any | null | undefined>(undefined);       // the running cycle, else the last one
   const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [rd, setRd] = useState<Reading[] | null>(null); const [hist, setHist] = useState<Reading[]>([]); const [who, setWho] = useState<Record<string, string>>({});
+  const [rd, setRd] = useState<Reading[] | null>(null); const [reps, setReps] = useState<Reading[]>([]); const [hist, setHist] = useState<Reading[]>([]); const [who, setWho] = useState<Record<string, string>>({});
   const [ph, setPh] = useState<any[]>([]); const [urls, setUrls] = useState<Record<string, string>>({}); const [full, setFull] = useState<Record<string, string>>({});
   const [batch, setBatch] = useState<any | null>(null); const [recipe, setRecipe] = useState<string | null>(null);
   const [cells, setCells] = useState<{ n: number; inMachine: number; startH: number | null } | null>(null);
@@ -56,8 +57,9 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
     void (async () => {
       const sb = supabase();
       const past = runs.filter((c) => c.id !== cyc.id && c.status !== 'running').slice(0, 10).map((c) => c.id);
-      const [{ data: r }, { data: b }, { data: cp }, { data: mp }, { data: hr }, { data: ch }, { data: bc }] = await Promise.all([
+      const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: hr }, { data: ch }, { data: bc }] = await Promise.all([
         sb.from('readings').select('*').eq('cycle_id', cyc.id).is('deleted_at', null).order('taken_at'),
+        sb.from('defect_reports').select('id, at, defects, cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at'),
         sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', cyc.batch_id).maybeSingle(),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'cycle').eq('entity_id', cyc.id).is('deleted_at', null),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
@@ -65,15 +67,16 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', cyc.id),
         sb.from('batch_cells').select('start_height, released_at').eq('batch_id', cyc.batch_id).is('deleted_at', null)]);
       const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
-      const people = [...new Set(readings.map((x) => x.created_by).filter(Boolean))] as string[];
+      const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells })) as Reading[];
+      const people = [...new Set([...readings, ...reports].map((x) => x.created_by).filter(Boolean))] as string[];
       const [{ data: rp }, { data: pp }, { data: rc }] = await Promise.all([
-        ids.length ? sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'reading').in('entity_id', ids.slice(-60)).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+        ids.length || reports.length ? sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-60), ...reports.map((x) => x.id)]).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
         people.length ? sb.from('people').select('id, name').in('id', people) : Promise.resolve({ data: [] as any[] }),
         b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
       const all = bc ?? [];
       setCells({ n: all.length, inMachine: all.filter((x: any) => !x.released_at).length,
         startH: avg((ch ?? []).map((x: any) => num(x.start_height))) ?? avg(all.map((x: any) => num(x.start_height))) });
-      setRd(readings); setHist((hr ?? []) as Reading[]); setBatch(b ?? null); setRecipe(rc?.name ?? null);
+      setRd(readings); setReps(reports); setHist((hr ?? []) as Reading[]); setBatch(b ?? null); setRecipe(rc?.name ?? null);
       setWho(Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])));
       setPh([...(cp ?? []), ...(rp ?? []), ...(mp ?? [])]);
     })();
@@ -93,15 +96,16 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
     if (!rd || !cyc || !now) return null;
     const endMs = running ? now : cyc.end_at ? new Date(cyc.end_at).getTime() : now;
     const hours = cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours);
-    const rows = paramRows(rd, hist); const health = pieceHealth(rd); const log = logging(rd, cyc.start_at, endMs);
+    const rows = paramRows(rd, hist); const both = [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at)); const health = pieceHealth(both); const log = logging(rd, cyc.start_at, endMs);
     const last = rd.at(-1) ?? null; const lastGapH = last ? (endMs - new Date(last.taken_at).getTime()) / 3_600_000 : null;
     const pr = projection({ hours, startIso: cyc.start_at, startHeight: cells?.startH ?? num(cyc.avg_batch_height),
       pastHours: done.map((c) => num(c.run_hours)).filter((x): x is number => x !== null && x > 0),
       pastRates: done.map((c) => num(c.avg_growth_rate)).filter((x): x is number => x !== null && x > 0) });
-    const events = machineEvents(rd);
-    return { hours, rows, health, log, last, lastGapH, pr, events, v: verdict({ running, lastGapH, rows, health, rp: rpPct(last), events }) };
-  }, [rd, hist, cyc, cells, done, running, now]);
-  const readingPh = (id?: string) => ph.filter((p) => p.entity_type === 'reading' && p.entity_id === id);
+    const events = machineEvents(both);
+    const planned = [...both].reverse().find((x) => x.plan) ?? null;
+    return { hours, rows, health, log, last, lastGapH, pr, events, both, planned, v: verdict({ running, lastGapH, rows, health, rp: rpPct(last), events }) };
+  }, [rd, reps, hist, cyc, cells, done, running, now]);
+  const readingPh = (id?: string) => ph.filter((p) => (p.entity_type === 'reading' || p.entity_type === 'defect_report') && p.entity_id === id);
   const runPh = ph.filter((p) => p.entity_type === 'cycle'); const machPh = ph.filter((p) => p.entity_type === 'machine');
   const PK = PARAMS.map((p) => p.key);
   const lab = (k: string) => PARAMS.find((p) => p.key === k)?.label ?? k;
@@ -127,6 +131,8 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         {running && a && L && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 space-y-0.5 text-sm">{a.v.reasons.slice(0, 5).map((x) => <li key={x}>{x}</li>)}</ul></div>}
+        {running && a?.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
+          <span className="block text-xs">written {when(a.planned.taken_at)}{a.planned.created_by && who[a.planned.created_by] ? ` by ${who[a.planned.created_by]}` : ''}</span></p>}
         {a && a.hours !== null && <div className="mt-3">
           <div className="flex items-baseline justify-between text-sm"><span className="font-semibold tabular-nums">{running ? 'Hour' : 'Ran'} {Math.round(a.hours)}{a.pr.typical ? ` of about ${Math.round(a.pr.typical)}` : ' h'}</span>
             {running && a.pr.endAt && <span className="text-slate-600">usual end ~{day(a.pr.endAt)}</span>}</div>
@@ -185,17 +191,24 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
       </Section>}
 
       {/* 6. what happened in the run: changes, remarks, gaps, who */}
-      {rd && rd.length > 0 && <Section title="What happened">
+      {a && a.both.length > 0 && <Section title="What happened">
         <List>
-          {rd.map((r, i) => ({ r, ch: diff(r, i > 0 ? rd[i - 1] : null), gap: i > 0 ? (new Date(r.taken_at).getTime() - new Date(rd[i - 1].taken_at).getTime()) / 3_600_000 : 0, p: i > 0 ? rd[i - 1] : null }))
-            .reverse().slice(0, 8).map(({ r, ch, gap, p }) => {
+          {(() => { let prev: Reading | null = null; let prevAt: string | null = null;
+            return a.both.map((r) => { const isRep = !!r.report; const p = isRep ? null : prev; const gap = prevAt ? (new Date(r.taken_at).getTime() - new Date(prevAt).getTime()) / 3_600_000 : 0;
+              if (!isRep) prev = r; prevAt = r.taken_at; return { r, isRep, ch: isRep ? [] : diff(r, p), gap, p }; }); })()
+            .reverse().slice(0, 10).map(({ r, isRep, ch, gap, p }) => {
               const n = readingPh(r.id).length; const iss = remarkIssues(r.remark);
-              return <Row key={r.id} onClick={() => go('running')} wrap title={<span className="tabular-nums">{when(r.taken_at)}{gap > 6 ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
-                sub={<>{ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change'}
-                  {r.remark ? <span className={`block ${iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : ''}`}>“{r.remark}”</span> : null}</>}
+              const tone = iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : '';
+              return <Row key={r.id} onClick={() => go('running')} wrap
+                title={<span className="tabular-nums">{isRep && <span className="mr-2 rounded bg-red-500/10 px-1.5 py-0.5 text-xs font-semibold text-red-800">Defect report</span>}{when(r.taken_at)}{gap > 6 && !isRep ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
+                sub={<>{!isRep && (ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change')}
+                  {r.remark ? <span className={`block ${tone}`}>“{r.remark}”</span> : null}
+                  {isRep && Array.isArray(r.cells) && (r.cells as number[]).length > 0 ? <span className="block">Pieces: {(r.cells as number[]).join(', ')}</span> : null}
+                  {r.observation ? <span className="block">Observed: “{String(r.observation)}”</span> : null}
+                  {r.plan ? <span className="block font-semibold text-sky-800">Plan: {planText(r.plan as string, r.plan_hours, r.taken_at)}</span> : null}</>}
                 right={<span className="text-right text-xs text-slate-600">{(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
             })}
-          <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd.length} readings in this run`} />
+          <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd?.length ?? 0} readings${reps.length ? ` · ${reps.length} defect report${reps.length > 1 ? 's' : ''}` : ''} in this run`} />
         </List>
       </Section>}
 

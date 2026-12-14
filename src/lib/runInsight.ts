@@ -161,7 +161,7 @@ export function verdict(o: { running: boolean; lastGapH: number | null; rows: Pa
     if (h.serious) problem.push(`${h.label}: ${n} (last written ${fmtAgo(h.at)})`);
     else if (h.growing) watch.push(`${h.label} rising: ${h.first} → ${h.last} pcs`);
   }
-  const recent = (o.events ?? []).filter((e) => Date.now() - new Date(e.at).getTime() < 24 * 3_600_000);
+  const recent = (o.events ?? []).filter((e, i, all) => Date.now() - new Date(e.at).getTime() < 24 * 3_600_000 && all.findIndex((x) => x.key === e.key) === i);
   for (const e of recent.slice(0, 2)) watch.push(`${e.label} written ${fmtAgo(e.at)}`);
   if (o.running && (o.lastGapH === null || o.lastGapH > 6)) watch.push(o.lastGapH === null ? 'No reading in this run yet' : `No reading for ${Math.round(o.lastGapH)} h`);
   if (o.rp !== null && o.rp > 2) watch.push(`Reflected power is ${o.rp.toFixed(1)}% of power`);
@@ -173,3 +173,27 @@ export function verdict(o: { running: boolean; lastGapH: number | null; rows: Pa
 }
 export const fmtN = (v: number) => (Math.abs(v) >= 100 ? Math.round(v).toString() : Number(v.toFixed(2)).toString());
 const fmtAgo = (iso: string) => { const h = (Date.now() - new Date(iso).getTime()) / 3_600_000; return h < 1 ? 'just now' : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
+
+// the floor's plan, written with a reading or a defect report (owner 14-12-2026: "shut after X hours or continue running etc.")
+export const PLANS = [
+  { key: 'continue', label: 'Continue running' },
+  { key: 'shut_after', label: 'Shut after … h' },
+  { key: 'shut_now', label: 'Shut now' },
+  { key: 'change_param', label: 'Change a parameter' },
+  { key: 'call_supervisor', label: 'Call supervisor' },
+] as const;
+/** "Shut after 12 h (around 15 Dec, 2:00 am)" from a plan written at `atIso` */
+export function planText(plan?: string | null, hours?: unknown, atIso?: string | null) {
+  if (!plan) return null;
+  const h = num(hours);
+  if (plan === 'shut_after') {
+    const by = h !== null && atIso ? new Date(new Date(atIso).getTime() + h * 3_600_000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : null;
+    return `Shut after ${h ?? '?'} h${by ? ` (around ${by})` : ''}`;
+  }
+  return PLANS.find((p) => p.key === plan)?.label ?? plan;
+}
+/** a defect report read like a reading's remark, so the run page counts both the same way */
+export function reportAsReading(d: { id: string; at: string; defects?: Record<string, number> | null; events?: string[] | null; note?: string | null; person_id?: string | null; plan?: string | null; plan_hours?: unknown }): Reading {
+  return { id: d.id, taken_at: d.at, created_by: d.person_id ?? null, remark: checkRemark({ ok: false, issues: d.defects ?? {}, events: d.events ?? [], note: d.note ?? '' }),
+    plan: d.plan ?? null, plan_hours: d.plan_hours ?? null, report: true };
+}

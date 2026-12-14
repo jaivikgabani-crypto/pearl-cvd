@@ -12,7 +12,7 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
-export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running';
+export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running' | 'defect';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
@@ -39,6 +39,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', primary: true });
     if (can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
   }
+  // owner 14-12-2026: a defect is reported on its own page when one is found
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
   if (can('machines.view')) actions.push({ label: 'Running data', sub: 'Readings, changes, photos, run details', view: 'running' });

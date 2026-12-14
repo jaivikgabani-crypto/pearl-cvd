@@ -58,3 +58,15 @@ describe('Pieces check remark', () => {
     expect(checkRemark({ ok: false, issues: {}, events: [], note: '' })).toBeNull();
   });
 });
+
+describe('plans and defect reports', () => {
+  it('reads a plan and a defect report like the floor wrote them', async () => {
+    const { planText, reportAsReading } = await import('../src/lib/runInsight');
+    expect(planText('shut_after', 12, '2026-12-14T08:00:00Z')).toMatch(/^Shut after 12 h \(around 15 Dec, 1:30 am\)$/i);
+    expect(planText('continue')).toBe('Continue running');
+    expect(planText(null)).toBeNull();
+    const r = reportAsReading({ id: 'd1', at: '2026-12-14T08:00:00Z', defects: { dots: 3, crack: 1 }, events: ['arc'], note: 'corner pcs', person_id: 'p1', plan: 'shut_now' });
+    expect(r.remark).toBe('3 pcs dots · 1 pcs crack · arcing · corner pcs');
+    expect(pieceHealth([r]).map((h) => [h.key, h.last, h.serious])).toEqual([['dots', 3, false], ['crack', 1, true]]);
+  });
+});

@@ -9,8 +9,8 @@ import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
-import { checkRemark } from '@/lib/runInsight';
-import PiecesCheck, { type Check, emptyCheck } from './PiecesCheck';
+import PhotoInput from '@/components/PhotoInput';
+import PlanPicker, { type Plan } from './PlanPicker';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
@@ -23,15 +23,15 @@ const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', 
 const H2: F = { key: 'h2', label: 'H2', unit: 'sccm' };
 const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'moly_temp', label: 'Moly temp', unit: '°C' },
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
-export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
-  { m: Machine; floor: Floor; type: 'hourly' | 'pre_process'; done: () => void; goEnd: () => void; goNext: (code: string) => void }) {
+export default function ReadingForm({ m, floor, type, done, goEnd, goNext, goDefect }:
+  { m: Machine; floor: Floor; type: 'hourly' | 'pre_process'; done: () => void; goEnd: () => void; goNext: (code: string) => void; goDefect?: () => void }) {
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const MORE = type === 'pre_process' ? PRE : [];
   const ALL = [...MAIN, H2, ...MORE];
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
     return Object.fromEntries([...MAIN, H2, ...PRE].map((f) => [f.key, last[f.key] != null ? String(last[f.key]) : ''])); }, [m.last_reading]);
   const [v, setV] = useState<Record<string, string>>(start);
-  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [check, setCheck] = useState<Check>(emptyCheck);
+  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' });
   const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean; soonMin?: number }>(null); const [saving, setSaving] = useState(false);
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
@@ -41,7 +41,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const fields = more ? ALL : [...MAIN, H2];
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
-    if (!changedKeys.length && !force && type === 'hourly' && !checkRemark(check)) { setConfirmSame({ thenNext }); return; }
+    if (!changedKeys.length && !force && type === 'hourly' && !obs.trim() && !plan.plan) { setConfirmSame({ thenNext }); return; }
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
     // a second hourly reading minutes after the last one is usually a double tap or the wrong machine: ask first
@@ -49,7 +49,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (type === 'hourly' && !force && gapMin < 15) { setConfirmSame({ thenNext, soonMin: Math.round(gapMin) }); return; }
     gate(`Save reading ${m.code}`, async () => {
     setSaving(true);
-    const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: checkRemark(check), photos };
+    const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     await act('reading.add', payload, person.id);
     if (thenNext && next) goNext(next.code); else done();
@@ -88,8 +88,16 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {more && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{MORE.map((f) => tile(f))}</div>}
       {MORE.length > 0 && <button onClick={() => setMore((x) => !x)} className="text-sm font-medium text-slate-500 underline">{more ? 'Show fewer' : `More values (${MORE.length})`}</button>}
 
-      {/* owner 14-12-2026: what the pieces and the machine look like, in a fixed form the owner's run page reads */}
-      <PiecesCheck value={check} onChange={setCheck} lastRemark={m.cycle && m.last_reading ? String(m.last_reading.remark ?? '') || null : null} photos={photos} setPhotos={setPhotos} />
+      {/* owner 14-12-2026: with every reading the operator can write what he observes and the plan (continue, shut after X h …);
+          a defect is reported on its own page, only when one is found */}
+      <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
+        <textarea className="min-h-16 w-full rounded-xl border border-slate-300 p-3" placeholder="Your observation (optional): plasma, colour, anything you noticed"
+          aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
+        <PhotoInput label="Photo inside the machine (optional)" kind="reading" value={photos} onChange={setPhotos} compact />
+      </section>
+      <PlanPicker value={plan} onChange={setPlan} />
+      {goDefect && m.state === 'operational' && <button type="button" onClick={goDefect}
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/30">⚠ Found a defect? Report it</button>}
 
       {confirmSame ? (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
