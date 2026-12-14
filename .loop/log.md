@@ -41,3 +41,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 reading form Pieces check (dots/inclusion/cloud/crack/poly/moved/over heat/dull + plasma/arc/trip/chiller/gas) + run page events; branch loop/feature-run-insight-2026-12-14
 2026-12-14 defect report page + reading observation/plan (migration 0113 local only, not on Neon); branch loop/feature-run-insight-2026-12-14
 - 2026-12-14 reading form: several photos per reading (PhotoInput many)
+- 2026-12-14 reading photos fix on main (ee3be86); Cloudflare Workers Builds fails instantly (also 2 empty retries 9793775, 921df9c) — owner to check build log
