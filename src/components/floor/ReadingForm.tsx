@@ -42,10 +42,11 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [need, setNeed] = useState<{ keys: string[]; photos: boolean }>({ keys: [], photos: false });
   const obsRef = useRef<HTMLTextAreaElement | null>(null); const [hoursErr, setHoursErr] = useState(false); const [saving, setSaving] = useState(false);
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
-  const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
+  const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && !x.cycle?.shutdown_at && x.id !== m.id)
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
     return run.find((x) => x.code.localeCompare(m.code, undefined, { numeric: true }) > 0) ?? run[0]; }, [floor.machines, m.id, m.code]);
   if (!person) return null;
+  if (m.cycle?.shutdown_at) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">{m.code} is shut down. No more readings in this run: open the chamber and enter the result.</p>;
   const fields = more ? ALL : [...MAIN, H2];
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
@@ -175,7 +176,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         </div>)}
 
       {m.state === 'operational' && can('floor.end_cycle') && (
-        <button onClick={goEnd} className="press mt-2 flex h-12 w-full items-center justify-center rounded-xl bg-red-500/10 text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/25">End this cycle</button>)}
+        <button onClick={goEnd} className="press mt-2 flex h-12 w-full items-center justify-center rounded-xl bg-red-500/10 text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/25">Shut down this cycle</button>)}
 
       {pinEl}
     </div>

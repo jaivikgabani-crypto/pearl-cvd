@@ -28,7 +28,7 @@ export default function MachinesPage() {
       {[...groups.entries()].map(([g, ms]) => (
         <Section key={g} title={g}>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && toReading ? () => setPick(m) : undefined} />)}
+            {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
           </div>
         </Section>))}
       {pick && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>

@@ -30,9 +30,11 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
   const { can } = useSession();
   // the floor steps an admin may also do here; everything else is on the floor screen
   const actions: { label: string; sub?: string; view: View; ic?: string }[] = [];
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
-  if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end', ic: 'end' });
+  const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
+  if (shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result' });
+  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
+  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   const [cyc, setCyc] = useState<any | null | undefined>(undefined);       // the running cycle, else the last one
   const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -135,7 +137,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           <div className="min-w-0 flex-1">
             {run && <p className="mb-1 flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run} asTitle /></span>
               {cyc && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {cyc.cycle_no}</span>}</p>}
-            <div className="text-sm text-slate-600">{running && m.cycle ? <div className="flex flex-wrap gap-1">Growing since <StartTime m={m} /></div> : running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
+            <div className="text-sm text-slate-600">{running && m.cycle?.shutdown_at ? <span className="font-semibold text-amber-800">Shut down {when(m.cycle.shutdown_at)} · waiting for result</span> : running && m.cycle ? <div className="flex flex-wrap gap-1">Growing since <StartTime m={m} /></div> : running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
               : cyc ? `${STATE_LABEL[m.state]} · last run ended ${when(cyc.end_at)}` : STATE_LABEL[m.state]}</div>
           </div>
           {runPh[0] && <PhotoView src={urls[runPh[0].storage_path]} full={full[runPh[0].storage_path]} alt={`${runPh[0].kind} photo ${m.code}`} className="h-16 w-16" />}

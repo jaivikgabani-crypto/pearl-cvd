@@ -33,7 +33,9 @@ export interface RouteStep { dept: 'laser' | 'polish'; what: string; job_no?: st
 export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[];
   polish_job: null | { id: string; sides: number; issued_at: string; to: string | null; cells: { cell_no: number; piece_no: string | null; before: number | null }[] } }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
-  start_heights: Record<string, number | null> | null; weight_entering: number | null }
+  start_heights: Record<string, number | null> | null; weight_entering: number | null;
+  // owner 14-12-2026: End cycle in two steps; set at Shut down, the result comes after the chamber is opened
+  shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
@@ -171,6 +173,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       case 'recipe.change': if (m.batch) { const to = f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null;
         if (m.batch.recipe_id !== p.recipe_id) m.batch.recipe_changes = [...(m.batch.recipe_changes ?? []), { at: it.device_time, from: m.batch.recipe, to, by: null, note: p.note ?? null }];
         m.batch.recipe = to; m.batch.recipe_id = p.recipe_id; } break;
+      case 'cycle.shutdown': if (m.cycle && !m.cycle.shutdown_at) { m.cycle.shutdown_at = String(p.shutdown_at ?? it.device_time); m.cycle.shutdown_reason_id = p.reason_id ?? null; m.cycle.shutdown_note = p.note ?? null; } break;
       case 'cycle.start_time': if (m.cycle && p.start_at) { if (m.since === m.cycle.start_at) m.since = String(p.start_at); m.cycle.start_at = String(p.start_at); } break;
     }
   }

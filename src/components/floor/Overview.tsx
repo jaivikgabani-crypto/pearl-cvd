@@ -36,12 +36,15 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', ic: 'load', primary: !waiting });
   if (m.state === 'loaded' && can('floor.start_cycle')) actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', ic: 'start', primary: true });
   if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess', ic: 'pre' });
-  if (m.state === 'operational') {
+  // owner 14-12-2026: End cycle in two steps: Shut down (time, reason, photo), then the result once the chamber is open
+  const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
+  if (shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result', primary: true });
+  if (m.state === 'operational' && !shut) {
     if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading', primary: true });
-    if (can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end', ic: 'end' });
+    if (can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
   }
   // owner 14-12-2026: a defect is reported on its own page when one is found
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos', ic: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
   if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running', ic: 'run' });
@@ -51,7 +54,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
   const others = actions.filter((a) => a !== primary && a !== runView);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
-  const head = m.state === 'operational' ? { t: 'Growing', s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
+  const head = shut ? { t: 'Shut down · waiting for result', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · open the chamber, take the lot out, then enter the result` }
+    : m.state === 'operational' ? { t: 'Growing', s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
     : m.state === 'prep_needed' ? { t: 'Needs cleaning', s: m.batch?.last_cycle ? `Cycle ${m.batch.last_cycle.cycle_no} ended ${fmt(m.batch.last_cycle.end_at)}` : 'Start the cleaning checklist' }
     : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
