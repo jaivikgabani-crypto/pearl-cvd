@@ -42,3 +42,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 Live b5abaf1 (incl. 6f75335 Running data, owner OK).
 - 2026-12-14 Pipeline audit: build ~1.5 min but queue up to 10–17 min (1 build slot, previews from every branch). Done: watch-path excludes on both Cloudflare triggers; Neon _migrations += 0114–0116 (objects verified); branch loop/pipeline-2026-12-14 (aa92901): fail-fast db_apply (--dry-run/--check), Action 'Apply migrations to Neon', scripts/ship.sh, photo link reuse + Cache-Control, docs/workflow.md. Not live yet.
 - 2026-12-14 LIVE 53a01ba via scripts/ship.sh (owner OK): pipeline tools + photo caching + Sentry-lite (2,492 KB = 81%). Push→live 3 min. Neon _migrations += 0117, 0118 (applied by another session, objects verified).
+- 2026-12-14 CLAUDE.md (main edbed61, owner OK): ship process section (database first, ship.sh, no retry loops, fewer branch pushes).
