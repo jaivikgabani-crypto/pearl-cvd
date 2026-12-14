@@ -44,3 +44,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 live (Neon, TEST): full sheet-vs-app check; fixed PE19 ct, PE28 start height, Main Run recipe on running batches without one. Only PE04 differs (cleaning, sheet blank).
 2026-12-14 live (Neon, TEST): laser/polish sheet 14-12 — cancelled LJ/0015,16,18,20,21,23,24 + PJ/0004,05; laser LJ/0025-30 to Nihar; P1082/P1084/P1015/P1087 separated at laser then PJ/0007-10 to Satyaban; handovers confirmed. Missing: PE20 MAY0?-26 (no batch).
 2026-12-14 live (Neon, TEST): LJ/0028 PE02 AUG01-26 cancelled (returned); laser LJ/0033 PE03 JAN01-26, LJ/0034 PE26 DEC01-26 (from laser box); P1035 ident PE12→PE13 (sheet PE13/PE12/NOV01-26).
+- 2026-12-14 live(Neon): per-machine recheck vs floor sheet; run names PE09/16/17 → NOV01-26, PE22 → PE26/PE08/PE30/SEP01-26; start-up readings on PE02/10/16/25
