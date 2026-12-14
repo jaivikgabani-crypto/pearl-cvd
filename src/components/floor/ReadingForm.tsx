@@ -136,5 +136,8 @@ function RunDetails({ m }: { m: Machine }) {
       <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 text-sm sm:grid-cols-4">
         {items.filter(([, v]) => v).map(([k, v]) => <div key={k} className={k === 'Moly' ? 'col-span-3 sm:col-span-2' : k === 'Started' ? 'col-span-2' : ''}><dt className="text-[11px] leading-tight text-slate-500">{k}</dt><dd className={`font-semibold ${v === 'not recorded' ? 'font-normal text-slate-500' : 'text-slate-900'}`}>{v}</dd></div>)}
       </dl>
+      {/* owner 14-12-2026: a growing machine opens on this form, so the running data is linked right here */}
+      <a href={`/machine?code=${encodeURIComponent(m.code)}&do=running`} className="mt-2 flex min-h-11 items-center justify-between rounded-xl bg-slate-50 px-3 text-sm font-semibold text-slate-800">
+        <span>Running data <span className="font-normal text-slate-500">· readings, changes, photos</span></span><span aria-hidden>→</span></a>
     </section>);
 }
