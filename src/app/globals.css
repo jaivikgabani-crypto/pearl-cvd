@@ -265,3 +265,6 @@ html[data-theme="dark"] img[src^="/logo"] { filter: invert(1) hue-rotate(180deg)
 
 /* a button that is saving keeps its full colour while its ring turns: it is working, not switched off (owner 13-12-2026) */
 button:disabled:has(.animate-spin) { opacity: 1; cursor: progress; }
+
+/* while typing on a phone the bottom bar steps aside, so it never covers the box above the keyboard (owner 14-12-2026) */
+@media (max-width: 1023px) { html[data-typing] nav[aria-label="Main"] { display: none; } }
