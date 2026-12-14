@@ -9,7 +9,7 @@ import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
-import { BatchName, Loading, Pill } from '@/components/ui';
+import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
@@ -166,7 +166,7 @@ function PieceInner() {
           setPhBusy(false);
           if (error) return setMsg(error.message.replace(/_/g, ' '));
           setNewPh([]); announce({ level: 'small', title: 'Photo saved' }); void load();
-        }}>{phBusy ? 'Saving…' : `Save ${newPh.length} photo${newPh.length > 1 ? 's' : ''}`}</button>}
+        }}>{phBusy ? <Busy>Saving…</Busy> : `Save ${newPh.length} photo${newPh.length > 1 ? 's' : ''}`}</button>}
       </section>}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">

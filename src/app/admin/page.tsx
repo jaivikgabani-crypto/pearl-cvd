@@ -3,7 +3,7 @@ import { loginProblem, isMobile } from '@/lib/login';
 import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
-import { Page, Tabs } from '@/components/ui';
+import { Busy, Page, Tabs } from '@/components/ui';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -542,7 +542,7 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
             placeholder="e.g. laser-phone-1 or 98250 12345" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <span className="block text-xs font-normal text-slate-500">No email needed. Typed once on that phone with the password; after that each person uses their PIN.</span></label>
         <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button disabled={busy} className={btn}>{busy ? 'Creating…' : 'Create device'}</button>
+        <button disabled={busy} className={btn}>{busy ? <Busy>Creating…</Busy> : 'Create device'}</button>
         {err && <p ref={errRef} role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">{err}</p>}
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">

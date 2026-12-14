@@ -77,11 +77,15 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
 /** Loading ring (owner 13-12-2026: "loading circles when something buffers, aesthetic, tells the user the app is loading").
  *  A soft track with a turning blue arc; palette colours, so it reads in light and dark. Reduced motion: it pulses instead.
  *  `inline` sits in a line of text (small lists); otherwise it is centred in the screen area with the message under it. */
-export function Spinner({ size = 32, className = '' }: { size?: number; className?: string }) {
-  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`shrink-0 animate-spin text-sky-600 [animation-duration:0.9s] motion-reduce:animate-pulse ${className}`}>
+export function Spinner({ size = 32, className = '', current = false }: { size?: number; className?: string; current?: boolean }) {
+  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`shrink-0 animate-spin ${current ? '' : 'text-sky-600'} [animation-duration:0.9s] motion-reduce:animate-pulse ${className}`}>
     <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="5" />
     <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray="38 200" />
   </svg>;
+}
+/** Button label while it saves: the small ring in the button's own colour, then the text (owner 13-12-2026). */
+export function Busy({ children }: { children: ReactNode }) {
+  return <span className="inline-flex items-center justify-center gap-2"><Spinner size={18} current />{children}</span>;
 }
 export function Loading({ text = 'Loading…', hint, inline = false }: { text?: string; hint?: string; inline?: boolean }) {
   if (inline) return <p role="status" aria-live="polite" className="flex items-center gap-2 py-1 text-sm text-slate-500"><Spinner size={18} />{text}</p>;

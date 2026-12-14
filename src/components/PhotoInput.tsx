@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type PhotoRef, photoUrl, savePhoto } from '@/lib/photos';
 import { useSession } from '@/lib/session';
+import { Spinner } from '@/components/ui';
 
 // compact: a small button for a table row (label is only read out, not shown)
 export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false }:
@@ -24,7 +25,7 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
                 className="flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-lg">{busy ? '…' : '📷'}</button>)
         : <button type="button" onClick={() => ref.current?.click()} disabled={busy}
                 className="flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-xs text-slate-600">
-          <span className="text-2xl">📷</span>{busy ? 'Saving…' : 'Add'}
+          <span className="text-2xl">📷</span>{busy ? <Spinner size={22} current /> : 'Add'}
         </button>}
       </div>
       <input ref={ref} type="file" accept="image/*" capture="environment" multiple={!compact} hidden onChange={async (e) => {

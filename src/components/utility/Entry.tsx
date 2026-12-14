@@ -8,6 +8,7 @@ import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { ageHours, isDue, type UField, type UForm } from '@/lib/utility';
+import { Busy, Spinner } from '@/components/ui';
 
 /** One utility reading: big tiles + number pad (like machine readings), chips for yes/no and choices; warns when nothing changed. */
 export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: string | null; onDone: (nextUnitId?: string) => void }) {
@@ -93,7 +94,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">Save anyway</button>
+            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
             <button onClick={() => { setConfirm(null); if (padOrder[0]) setTimeout(() => refs.current[padOrder[0]]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
@@ -101,8 +102,8 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         <div className="space-y-2">
           <button disabled={saving} onClick={() => void save(!!nextUnit)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
             <span>{nextUnit ? `Save & next: ${nextUnit.name}` : 'Save'}<span className="block text-xs font-normal text-slate-300">{changed.length ? `${changed.length} changed` : repeat && last ? 'nothing changed yet' : ''}</span></span>
-            <span aria-hidden>{nextUnit ? '→' : '✓'}</span></button>
-          {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">Save only</button>}
+            {saving ? <Spinner size={22} current /> : <span aria-hidden>{nextUnit ? '→' : '✓'}</span>}</button>
+          {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">{saving ? <Busy>Saving…</Busy> : 'Save only'}</button>}
         </div>)}
 
       {pinEl}

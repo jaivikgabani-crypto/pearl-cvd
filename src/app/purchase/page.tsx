@@ -1,7 +1,7 @@
 'use client';
 import { announce } from '@/lib/saved';
 import { useNumKeys } from '@/lib/numkeys';
-import { Loading, Page } from '@/components/ui';
+import { Busy, Loading, Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
@@ -186,7 +186,7 @@ export default function Purchase() {
       </section>}
 
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save purchase'}</button>
+      <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save purchase'}</button>
       {pinEl}
     </Page>
   );

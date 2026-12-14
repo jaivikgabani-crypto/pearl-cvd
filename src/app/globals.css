@@ -262,3 +262,6 @@ html[data-theme="dark"] img[src^="/logo"] { filter: invert(1) hue-rotate(180deg)
   html[data-theme="dark"] .glass-sheet { background: #1c1c1e; }
 }
 }
+
+/* a button that is saving keeps its full colour while its ring turns: it is working, not switched off (owner 13-12-2026) */
+button:disabled:has(.animate-spin) { opacity: 1; cursor: progress; }
