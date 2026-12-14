@@ -11,6 +11,7 @@ import { refreshUtility } from './utility';
 import { checkPinOffline } from './pin';
 import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
+export const BOOT_FAILED = 'Could not load the list of people from the server. Check the internet and tap Retry.';
 export const DEVICE_OFF = 'This phone or PC is switched off by the admin. Ask the admin to switch it on again.';
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[] }
@@ -51,10 +52,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshBoot = useCallback(async () => {
-    const { data, error } = await supabase().rpc('device_bootstrap', { p_app_version: APP_VERSION });
+    // Owner 14-12-2026: a new phone stayed on "Loading people…" when this call failed once (e.g. the database waking up).
+    // Try 3 times; if it still fails and there is no saved copy, say so (AppShell shows it, PersonPicker offers Retry).
+    let data: unknown = null, error: { message?: string } | null = null;
+    for (let i = 0; i < 3; i++) {
+      if (i) await new Promise((r) => setTimeout(r, i * 2000));
+      ({ data, error } = await supabase().rpc('device_bootstrap', { p_app_version: APP_VERSION }));
+      if (!error || error.message?.includes('NOT_A_DEVICE') || !navigator.onLine) break;
+    }
     if (error) {
       // the server no longer knows this device: switched off or removed by the admin (owner 10-12-2026) — nobody may sign in on it
       if (error.message?.includes('NOT_A_DEVICE')) { setBootError(DEVICE_OFF); await applyPerson(null); }
+      else if (navigator.onLine && !(await kvGet('boot'))) setBootError(BOOT_FAILED);
       return; // offline: keep the cached copy
     }
     setBootError(null); setBoot(data as Boot); await kvSet('boot', data);
