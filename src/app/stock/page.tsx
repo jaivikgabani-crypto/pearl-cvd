@@ -7,7 +7,7 @@ import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
 import { BatchName, Button, Page, Tabs } from '@/components/ui';
-import { useKept } from '@/lib/keep';
+import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -73,6 +73,7 @@ const PAGE = 100;
 // the last answer for each list (tab, search, filters) is shown at once when that list opens again, then refreshed
 // quietly in the background (owner 09-12-2026: "everything loads fast"); kept until the app is closed
 const memo = new Map<string, { rows: unknown[]; total: number }>();
+const memoKey = (list: string, page: number) => `${list}|${page}`;
 const rangesMemo = new Map<string, { v: Record<string, (number | null)[] | null>; at: number }>();
 const masters: { bands?: { id: string; label: string }[]; colors?: { id: string; code: string }[]; mtypes?: { id: string; code: string }[]; sum?: { v: unknown; at: number } } = {};
 const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
@@ -85,8 +86,11 @@ export default function Stock() {
   // owner 02-12-2026: pick a measure first (carat, length, …), then a from–to slider appears for just that one
   const [measures, setMeasures] = useState<string[]>([]); const [ranges, setRanges] = useState<Record<string, (number | null)[] | null>>({});
   const [colors, setColors] = useState<{ id: string; code: string }[]>([]); const [mtypes, setMtypes] = useState<{ id: string; code: string }[]>([]);
-  const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
-  const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
+  const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const listKey = JSON.stringify([tab, q.trim(), status, band, f]);
+  // owner 14-12-2026: coming Back from a piece the list must be there at once, as it was (no empty list, no reload flash)
+  const [rows, setRows] = useState<Row[]>(() => (memo.get(memoKey(listKey, kept('stock.page', 0)))?.rows ?? []) as Row[]);
+  const [total, setTotal] = useState(() => memo.get(memoKey(listKey, kept('stock.page', 0)))?.total ?? 0);
+  const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
   useEffect(() => {
@@ -109,7 +113,7 @@ export default function Stock() {
       const v = (data ?? {}) as Record<string, (number | null)[] | null>; setRanges(v); if (!error) rangesMemo.set(k, { v, at: Date.now() }); }); }, [online, tab, status]);
   // Only the newest answer is shown (an older, slower one must not overwrite it), and a failed call says so
   // instead of showing "0 found" (owner 05-12-2026: stock sometimes showed 0 / nothing).
-  const seq = useRef(0); const [err, setErr] = useState<string | null>(null); const [loading, setLoading] = useState(true); const [retry, setRetry] = useState(0);
+  const seq = useRef(0); const [err, setErr] = useState<string | null>(null); const [loading, setLoading] = useState(() => !memo.has(memoKey(listKey, page))); const [retry, setRetry] = useState(0);
   const load = useCallback(async () => {
     if (!online) return;
     const my = ++seq.current; setLoading(true);
@@ -129,19 +133,24 @@ export default function Stock() {
     const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: qq, p_status: st, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
     if (my !== seq.current) return; setLoading(false);
     if (error || !data) { setErr(error?.message.includes('NOT_ALLOWED') ? 'Your sign-in has ended. Tap your name at the top and enter your PIN again.' : 'Could not load the stock. Check the internet and try again.'); return; }   // keep the last list
-    const d = data as { total: number; rows: Row[] }; setErr(null); setRows(d.rows ?? []); setTotal(d.total ?? 0);
-    const key = JSON.stringify([tab, q.trim(), status, band, f, page]);
-    memo.set(key, { rows: d.rows ?? [], total: d.total ?? 0 });
+    const d = data as { total: number; rows: Row[] }; setErr(null);
+    const key = memoKey(listKey, page); const was = memo.get(key);
+    // keep the machine + run names already known while they are looked up again, and change nothing on screen if nothing changed
+    const prev = new Map(((was?.rows ?? []) as Row[]).map((r) => [r.no, r]));
+    const fresh = (d.rows ?? []).map((r) => { const o = prev.get(r.no); return o && (o.machine || o.run) ? { ...r, machine: o.machine, run: o.run } : r; });
+    const same = !!was && was.total === (d.total ?? 0) && JSON.stringify(was.rows) === JSON.stringify(fresh);
+    if (!same) { setRows(fresh); setTotal(d.total ?? 0); memo.set(key, { rows: fresh, total: d.total ?? 0 }); }
     // machine number and run name (the cycle it last grew in) as badges on every seed / block / chocolate (owner 10-12-2026)
     const nos = (d.rows ?? []).map((r) => r.no); if (tab === 'moly' || !nos.length) return;
     const { data: info } = await supabase().rpc('piece_label_info', { p_keys: nos });
     if (my !== seq.current || !info) return;
     const by = info as Record<string, { machine: string | null; run: string | null }>;
     const withM = (d.rows ?? []).map((r) => (by[r.no] ? { ...r, machine: by[r.no].machine, run: by[r.no].run } : r));
+    if (JSON.stringify(withM) === JSON.stringify(memo.get(key)?.rows)) return;
     setRows(withM); memo.set(key, { rows: withM, total: d.total ?? 0 });
   }, [tab, q, status, band, f, page, online, retry]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // a list seen before shows at once (no blank wait), the fresh answer replaces it
-    const m = tab === 'purchases' ? null : memo.get(JSON.stringify([tab, q.trim(), status, band, f, page]));
+    const m = tab === 'purchases' ? null : memo.get(memoKey(listKey, page));
     if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); }
   }, [tab, q, status, band, f, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
