@@ -95,3 +95,4 @@
 - Defect report page (view 'defect', action defect.report → defect_reports, migration 0113) + reading observation/plan (PlanPicker): src/components/floor/DefectReport.tsx
 - LIVE DB is Neon since 14-12-2026 (project rapid-breeze-22176555, use Neon connector); Supabase prod is frozen (zz_switch_pause). Server functions there need request.jwt.claims sub = an ACTIVE device's auth_user_id.
 - Start time edit (0114, owner 14-12-2026): action cycle.start_time { edit_id, machine_id, start_at, note } (floor.start_cycle), logged in cycle_start_edits; not future, not before last end; UI StartTime in floor/Overview.tsx (Details + owner page).
+- Reading save (14-12-2026): ReadingForm asks once before PIN (same/soon/<3 photos/no observation, 'Save anyway'); card = readingAck in lib/saved.ts (defects, plan, obs, photos; keep → OK); floor sees defects/plans in RunningData

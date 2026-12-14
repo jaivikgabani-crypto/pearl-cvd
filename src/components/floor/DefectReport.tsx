@@ -8,6 +8,7 @@ import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import { Busy } from '@/components/ui';
 import { act, type Machine } from '@/lib/floor';
+import { ackFor, announce } from '@/lib/saved';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { EVENTS, ISSUES } from '@/lib/runInsight';
@@ -33,7 +34,8 @@ export default function DefectReport({ m, done }: { m: Machine; done: () => void
     setErr('');
     gate(`Report defect ${m.code}`, async () => {
       setSaving(true);
-      await act('defect.report', defectPayload(m, d, plan), person.id);
+      const p = defectPayload(m, d, plan); await act('defect.report', p, person.id, undefined, null);
+      const ack = ackFor('defect.report', p); if (ack) announce({ ...ack, head: `Marked for ${m.code}` });
       done();
     });
   };
