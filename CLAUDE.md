@@ -10,6 +10,7 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 ## Ship process (owner 14-12-2026, full rules in `docs/workflow.md`)
 - Database first: add `supabase/migrations/NNNN_name.sql` (next free number), then GitHub Actions → "Apply migrations to Neon" (dry run, then run); if you apply by hand, also `insert into public._migrations(name) values ('NNNN_name.sql')`. Ship code only after.
 - Go live with `bash scripts/ship.sh` (preflight, push, waits max 8 min, prints the error); it stops at the first error: fix the cause, never retry in loops or push again while a build runs.
+- Neon SQL (`run_sql`, `run_sql_transaction`) and Neon read-only lookups are pre-allowed in `.claude/settings.json` (owner 14-12-2026): don't ask the owner for them. Deleting or resetting Neon projects, branches or databases still needs his OK.
 - Push branches only when a test address is needed: every push uses Cloudflare's single build slot (docs/logs/tests/migrations-only pushes don't build).
 
 ## Efficiency rules
