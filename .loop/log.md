@@ -37,6 +37,10 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 kodllin top-up to Neon prepared on branch (GitHub Action kodllin-topup.yml, db_apply DATABASE_URL route, topup.sh refuses without DATABASE_URL); not merged, waiting for owner
 - 2026-12-14 backup: daily DB backup now dumps Neon (live data) + Supabase auth (logins) separately; pg 18 tools
 2026-12-14 owner machine page redesign (OwnerMachine) on loop/feature-owner-machine-2026-12-14; lint/tsc clean, screenshots light+dark
+2026-12-14 owner run insight (CVD analysis: verdict, load, growth estimate, piece health from remarks, process vs usual, events, logging, machine record) on loop/feature-run-insight-2026-12-14
+2026-12-14 reading form Pieces check (dots/inclusion/cloud/crack/poly/moved/over heat/dull + plasma/arc/trip/chiller/gas) + run page events; branch loop/feature-run-insight-2026-12-14
+2026-12-14 defect report page + reading observation/plan (migration 0113 local only, not on Neon); branch loop/feature-run-insight-2026-12-14
+- 2026-12-14 reading form: several photos per reading (PhotoInput many)
 2026-12-14 live (Neon): floor sheet 14-12 → start times + sheet reading on PE05/07/16/17/19/20/23/27/28; PE08 cleaning; PE21 down (MT/0001).
 2026-12-14 live (Neon): 09-12 placeholder cycles moved to sheet batches PE03→P1092, PE06→P1081, PE25→P1083 (CH_1063/CH_1065 at_laser→in_machine, no laser job); PE22 started P1008; P1061 ident NOV01-26; PE13 placeholder cycle removed, down (MT/0002).
 2026-12-14 live (Neon, TEST data until switchover): PE18 cycle ended → cleaning; test batches SHEET-PExx-n loaded+started on PE02/10/11/14/24/26 from floor sheet 14-12.
@@ -47,4 +51,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 live(Neon): per-machine recheck vs floor sheet; run names PE09/16/17 → NOV01-26, PE22 → PE26/PE08/PE30/SEP01-26; start-up readings on PE02/10/16/25
 - 2026-12-14 live(Neon): laser LJ/0035 PE02 AUG01-26 (CH_1071, 35, out of Laser box (lab)) + new old-stock batch P1110 PE20 MAY-26 (CH_1088, 24 pcs, no weight) → LJ/0036, both to Nihar
 - 2026-12-14 live(Neon): sheet re-read (rows were one line off): PE02 run→PE01, PE14 run→PE13, maintenance MT/0002 PE13→PE12; all running start times = sheet hours at upload 08:01 UTC
-- 2026-12-14 feature: edit start time of running cycle (0113, staging applied+tested; live Neon not applied, needs owner OK)
+- 2026-12-14 feature: edit start time of running cycle (0114, staging + live Neon applied on owner OK, tested)

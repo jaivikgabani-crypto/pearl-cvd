@@ -50,7 +50,7 @@ export default function SavedAck() {
           {big.next.map((n, i) => <Link key={n.href} href={n.href} onClick={close}
             className={`press flex h-14 w-full items-center justify-center rounded-2xl text-lg font-semibold ${i === 0 ? 'btn-liquid text-white' : 'btn-glass text-slate-900'}`}>{n.label}</Link>)}
           <button onClick={close} className="press h-12 w-full rounded-2xl font-semibold text-slate-600">Later</button></div>)
-          : <p className="mt-3 text-xs text-slate-500">Tap anywhere to close</p>}
+          : <p className="mt-3 text-xs text-slate-600">Tap anywhere to close</p>}
       </div>
     </div>}
   </>);

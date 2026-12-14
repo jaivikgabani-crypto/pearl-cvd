@@ -1,7 +1,7 @@
 -- Owner 14-12-2026: "an option to edit start time". Correct the start time of the cycle running on a machine (wrong time typed,
 -- or the run was entered late). New action 'cycle.start_time' (needs floor.start_cycle): { edit_id, machine_id, start_at, note? }.
 -- Every edit is logged in cycle_start_edits (from, to, who, when, why). The new start may not be in the future and may not be
--- before the end of the previous cycle on this machine or of this batch (same rule as 0075). Only adds this; the rest is unchanged.
+-- before the end of the previous cycle on this machine or of this batch (same rule as 0075). Only adds this; the rest is unchanged (sync functions as in 0113).
 create table if not exists cycle_start_edits (
   id uuid primary key, site_id uuid not null references sites(id), machine_id uuid not null references machines(id),
   cycle_id uuid not null references cycles(id), from_start_at timestamptz not null, to_start_at timestamptz not null,
@@ -42,7 +42,7 @@ language sql immutable as $$
   select case p_kind
     when 'checklist.start' then 'floor.checklist' when 'checklist.step' then 'floor.checklist'
     when 'batch.load' then 'floor.load_batch' when 'cycle.start' then 'floor.start_cycle' when 'cycle.end' then 'floor.end_cycle'
-    when 'reading.add' then 'floor.reading' when 'machine.down' then 'floor.machine_status' when 'machine.up' then 'floor.machine_status'
+    when 'reading.add' then 'floor.reading' when 'defect.report' then 'floor.reading' when 'machine.down' then 'floor.machine_status' when 'machine.up' then 'floor.machine_status'
     when 'maintenance.start' then 'floor.machine_status' when 'maintenance.end' then 'floor.machine_status'
     when 'maintenance.part' then 'machine.maintenance' when 'repair.send' then 'machine.maintenance' when 'repair.back' then 'machine.maintenance'
     when 'machine.photos' then 'floor.photos' when 'recipe.change' then 'floor.start_cycle' when 'cycle.start_time' then 'floor.start_cycle'
@@ -66,6 +66,7 @@ create or replace function sync_apply_core(p_kind text, p jsonb, p_at timestamp 
 AS $function$
 declare r jsonb;
 begin
+  if p_kind = 'defect.report' then return defect_report(p, p_at); end if;
   if p_kind = 'utility.add' then return utility_add(p, p_at); end if;
   if p_kind = 'laser.receive_separate' then return laser_receive_separate(p, p_at); end if;
   if p_kind = 'polish.issue' then return polish_issue(p, p_at); end if;
@@ -91,6 +92,10 @@ begin
   if p_kind = 'owner.issue' then return owner_issue(p, p_at); end if;
   if p_kind = 'owner.cancel' then return owner_issue_cancel(p, p_at); end if;
   r := sync_apply_floor(p_kind, p, p_at);
+  if p_kind = 'reading.add' and (nullif(trim(p->>'observation'), '') is not null or nullif(p->>'plan', '') is not null) then
+    update readings set observation = nullif(trim(p->>'observation'), ''), plan = nullif(p->>'plan', ''), plan_hours = nullif(p->>'plan_hours', '')::numeric
+     where id = (p->>'reading_id')::uuid;
+  end if;
   if p_kind = 'cycle.end' and r ? 'cycle_id' and r->>'result' = 'pieces' then r := r || jsonb_build_object('new_blocks', cycle_pieces_to_blocks((r->>'cycle_id')::uuid, p_at)); end if;
   if p_kind = 'cycle.end' and coalesce((p->>'is_final')::boolean, false) and r ? 'cycle_id' then perform final_pieces_finished((r->>'cycle_id')::uuid); end if;
   if p_kind = 'laser.receive_facing' and 'Seed Remove' = any(coalesce((select processes from laser_jobs where id = (p->>'job_id')::uuid), '{}')) then

@@ -91,5 +91,7 @@
 - Keyboard: `watchKeyboard`/`showAboveKeyboard` (src/lib/focus.ts, started in AppShell) keep the focused box above the phone keyboard (visualViewport); html[data-typing] hides the bottom bar on phones.
 - Shared phones: away > SHARED_AWAY_MS (5 min, app closed/background; last use in localStorage pearl-last-seen) → person signed out, "Who are you?" + PIN again (`src/lib/session.tsx`). Personal phones keep 12 h.
 - Owner/admin machine page: src/components/floor/OwnerMachine.tsx (MachineHome picks it vs Overview by deskOf); machines board sends owner/admin to /machine, floor to &do=reading
+- Owner run insight logic (verdict, usual bands from the machine's own past readings, remark → piece health, projection, logging): src/lib/runInsight.ts; UI OwnerMachine.tsx
+- Defect report page (view 'defect', action defect.report → defect_reports, migration 0113) + reading observation/plan (PlanPicker): src/components/floor/DefectReport.tsx
 - LIVE DB is Neon since 14-12-2026 (project rapid-breeze-22176555, use Neon connector); Supabase prod is frozen (zz_switch_pause). Server functions there need request.jwt.claims sub = an ACTIVE device's auth_user_id.
-- Start time edit (0113, owner 14-12-2026): action cycle.start_time { edit_id, machine_id, start_at, note } (floor.start_cycle), logged in cycle_start_edits; not future, not before last end; UI StartTime in floor/Overview.tsx (Details + owner page).
+- Start time edit (0114, owner 14-12-2026): action cycle.start_time { edit_id, machine_id, start_at, note } (floor.start_cycle), logged in cycle_start_edits; not future, not before last end; UI StartTime in floor/Overview.tsx (Details + owner page).

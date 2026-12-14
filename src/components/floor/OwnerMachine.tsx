@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any -- rows straight from the database */
-// Owner / admin machine page (owner 14-12-2026: "redesign the owner machine page"). The floor screen leads with the next job
+// Owner / admin machine page (owner 14-12-2026: "redesign the owner machine page"; then "study how CVD diamond is grown … what analysis
+// the owner should see to have a complete picture": verdict, load, growth estimate, piece health, process vs usual, events, logging, record). The floor screen leads with the next job
 // (add reading, end cycle …); the owner wants to see how the machine is running: the run at a glance, the parameters now and
 // what changed, who took the readings and their photos, and how this run compares with earlier runs. The floor actions stay
 // at the bottom for an admin who also works on the floor. Read only, through the same rules as Running data.
@@ -8,62 +9,78 @@ import { useEffect, useMemo, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
 import { BatchName, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
-import { type Floor, fmtHours, hoursSince, type Machine, STATE_LABEL } from '@/lib/floor';
+import { type Floor, type Machine, STATE_LABEL } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
-import { FIELDS, Spark } from './RunningData';
+import { Spark } from './RunningData';
+import { ch4Pct, fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, PARAMS, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, type View } from './Overview';
 import { deskOf } from '@/lib/desk';
 
-// the parameters the owner reads first, in this order; the rest are in Running data
-const KEY = ['temp', 'moly_temp', 'power', 'm_torr', 'chamber', 'plenum', 'h2', 'ch4', 'ref_power', 'n2'];
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const ago = (iso?: string | null) => (iso ? `${fmtHours(hoursSince(iso))} ago` : '—');
-const label = (k: string) => FIELDS.find(([x]) => x === k)?.[1] ?? k;
-const unit = (k: string) => FIELDS.find(([x]) => x === k)?.[2] ?? '';
+const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' }) : '—');
+const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const LEVEL = { good: { t: 'Growing normally', c: 'bg-emerald-500/10 text-emerald-800', d: 'bg-emerald-500' },
+  watch: { t: 'Needs a look', c: 'bg-amber-400/15 text-amber-900', d: 'bg-amber-500' },
+  problem: { t: 'Problem', c: 'bg-red-500/10 text-red-800', d: 'bg-red-500' } } as const;
 
 export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: View) => void; onFloor: () => void }) {
   const { can } = useSession();
   // the floor steps an admin may also do here; everything else is on the floor screen
   const actions: { label: string; sub?: string; view: View }[] = [];
   if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading' });
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
   if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos' });
   const [cyc, setCyc] = useState<any | null | undefined>(undefined);       // the running cycle, else the last one
-  const [runs, setRuns] = useState<any[]>([]);
-  const [rd, setRd] = useState<any[] | null>(null); const [who, setWho] = useState<Record<string, string>>({});
+  const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [rd, setRd] = useState<Reading[] | null>(null); const [reps, setReps] = useState<Reading[]>([]); const [hist, setHist] = useState<Reading[]>([]); const [who, setWho] = useState<Record<string, string>>({});
   const [ph, setPh] = useState<any[]>([]); const [urls, setUrls] = useState<Record<string, string>>({}); const [full, setFull] = useState<Record<string, string>>({});
   const [batch, setBatch] = useState<any | null>(null); const [recipe, setRecipe] = useState<string | null>(null);
+  const [cells, setCells] = useState<{ n: number; inMachine: number; startH: number | null } | null>(null);
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     const sb = supabase();
-    void sb.from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, run_hours, avg_growth_rate, started_by_name, ended_by_name, output_weight, weight_entering')
-      .eq('machine_id', m.id).is('deleted_at', null).order('start_at', { ascending: false, nullsFirst: false }).limit(12)
-      .then(({ data }) => { const list = data ?? []; setRuns(list); setCyc(list.find((c) => c.status === 'running') ?? list[0] ?? null); });
+    void sb.from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, run_hours, avg_growth_rate, net_height, end_reason_id, avg_batch_height, started_by_name, weight_entering, output_weight')
+      .eq('machine_id', m.id).is('deleted_at', null).order('start_at', { ascending: false, nullsFirst: false }).limit(21)
+      .then(async ({ data }) => {
+        const list = data ?? []; setRuns(list); setNow(Date.now()); setCyc(list.find((c) => c.status === 'running') ?? list[0] ?? null);
+        const ids = [...new Set(list.map((c) => c.end_reason_id).filter(Boolean))] as string[];
+        if (ids.length) { const { data: cr } = await sb.from('closure_reasons').select('id, name').in('id', ids); setReasons(Object.fromEntries((cr ?? []).map((x: any) => [x.id, x.name]))); }
+      });
   }, [m.id]);
 
   useEffect(() => {
     if (!cyc) return;
     void (async () => {
       const sb = supabase();
-      const [{ data: r }, { data: b }, { data: cp }, { data: mp }] = await Promise.all([
+      const past = runs.filter((c) => c.id !== cyc.id && c.status !== 'running').slice(0, 10).map((c) => c.id);
+      const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: hr }, { data: ch }, { data: bc }] = await Promise.all([
         sb.from('readings').select('*').eq('cycle_id', cyc.id).is('deleted_at', null).order('taken_at'),
-        sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, recipe_id').eq('id', cyc.batch_id).maybeSingle(),
+        sb.from('defect_reports').select('id, at, defects, cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at'),
+        sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', cyc.batch_id).maybeSingle(),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'cycle').eq('entity_id', cyc.id).is('deleted_at', null),
-        sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8)]);
-      const readings = r ?? []; const ids = readings.map((x: any) => x.id);
-      const people = [...new Set(readings.map((x: any) => x.created_by).filter(Boolean))] as string[];
+        sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
+        past.length ? sb.from('readings').select('id, taken_at, temp, moly_temp, power, ref_power, chamber, plenum, m_torr, h2, ch4, n2, o2, ar').in('cycle_id', past).is('deleted_at', null).limit(3000) : Promise.resolve({ data: [] as any[] }),
+        sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', cyc.id),
+        sb.from('batch_cells').select('start_height, released_at').eq('batch_id', cyc.batch_id).is('deleted_at', null)]);
+      const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
+      const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells })) as Reading[];
+      const people = [...new Set([...readings, ...reports].map((x) => x.created_by).filter(Boolean))] as string[];
       const [{ data: rp }, { data: pp }, { data: rc }] = await Promise.all([
-        ids.length ? sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'reading').in('entity_id', ids.slice(-40)).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+        ids.length || reports.length ? sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-60), ...reports.map((x) => x.id)]).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
         people.length ? sb.from('people').select('id, name').in('id', people) : Promise.resolve({ data: [] as any[] }),
         b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
-      setRd(readings); setBatch(b ?? null); setRecipe(rc?.name ?? null);
+      const all = bc ?? [];
+      setCells({ n: all.length, inMachine: all.filter((x: any) => !x.released_at).length,
+        startH: avg((ch ?? []).map((x: any) => num(x.start_height))) ?? avg(all.map((x: any) => num(x.start_height))) });
+      setRd(readings); setReps(reports); setHist((hr ?? []) as Reading[]); setBatch(b ?? null); setRecipe(rc?.name ?? null);
       setWho(Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])));
       setPh([...(cp ?? []), ...(rp ?? []), ...(mp ?? [])]);
     })();
-  }, [cyc, m.id]);
+  }, [cyc, runs, m.id]);
 
   useEffect(() => {
     const paths = [...new Set(ph.map((p) => p.storage_path))].filter((p) => !urls[p]);
@@ -72,24 +89,35 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
     void photoLinks(paths, 'original').then((u) => setFull((x) => ({ ...x, ...u })));
   }, [ph]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const keys = useMemo(() => KEY.filter((k) => rd?.some((r) => num(r[k]) !== null)), [rd]);
-  const last = rd?.at(-1); const prev = rd && rd.length > 1 ? rd[rd.length - 2] : null;
   const running = cyc?.status === 'running';
-  const hours = running ? hoursSince(cyc?.start_at) : num(cyc?.run_hours) ?? (cyc?.start_at && cyc?.end_at ? (new Date(cyc.end_at).getTime() - new Date(cyc.start_at).getTime()) / 3_600_000 : null);
   const run = batchTag(m.batch, m.code)?.run ?? batch?.ident_run ?? cyc?.run_no ?? cyc?.kodllin_job_no ?? null;
-  const done = runs.filter((c) => c.status !== 'running' && num(c.avg_growth_rate) !== null).slice(0, 10);
-  const avgRate = done.length ? done.reduce((s, c) => s + Number(c.avg_growth_rate), 0) / done.length : null;
-  const maxRate = Math.max(1, ...done.map((c) => Number(c.avg_growth_rate)));
-  const readingPh = (id?: string) => ph.filter((p) => p.entity_type === 'reading' && p.entity_id === id);
+  const done = runs.filter((c) => c.id !== cyc?.id && c.status !== 'running').slice(0, 10);
+  const a = useMemo(() => {
+    if (!rd || !cyc || !now) return null;
+    const endMs = running ? now : cyc.end_at ? new Date(cyc.end_at).getTime() : now;
+    const hours = cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours);
+    const rows = paramRows(rd, hist); const both = [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at)); const health = pieceHealth(both); const log = logging(rd, cyc.start_at, endMs);
+    const last = rd.at(-1) ?? null; const lastGapH = last ? (endMs - new Date(last.taken_at).getTime()) / 3_600_000 : null;
+    const pr = projection({ hours, startIso: cyc.start_at, startHeight: cells?.startH ?? num(cyc.avg_batch_height),
+      pastHours: done.map((c) => num(c.run_hours)).filter((x): x is number => x !== null && x > 0),
+      pastRates: done.map((c) => num(c.avg_growth_rate)).filter((x): x is number => x !== null && x > 0) });
+    const events = machineEvents(both);
+    const planned = [...both].reverse().find((x) => x.plan) ?? null;
+    return { hours, rows, health, log, last, lastGapH, pr, events, both, planned, v: verdict({ running, lastGapH, rows, health, rp: rpPct(last), events }) };
+  }, [rd, reps, hist, cyc, cells, done, running, now]);
+  const readingPh = (id?: string) => ph.filter((p) => (p.entity_type === 'reading' || p.entity_type === 'defect_report') && p.entity_id === id);
   const runPh = ph.filter((p) => p.entity_type === 'cycle'); const machPh = ph.filter((p) => p.entity_type === 'machine');
-  const lastGap = hoursSince(last?.taken_at);
-  // readings are due every few hours: older than 6 h on a growing machine is worth the owner's eye
-  const late = running && (lastGap === null || lastGap > 6);
-  const changes = (r: any, p: any) => (p ? KEY.filter((k) => num(r[k]) !== null && num(p[k]) !== null && num(r[k]) !== num(p[k])) : []);
+  const PK = PARAMS.map((p) => p.key);
+  const lab = (k: string) => PARAMS.find((p) => p.key === k)?.label ?? k;
+  const diff = (r: Reading, p: Reading | null) => (p ? PK.filter((k) => num(r[k]) !== null && num(p[k]) !== null && num(r[k]) !== num(p[k])) : []);
+  const tally = Object.entries(done.reduce<Record<string, number>>((t, c) => { const k = reasons[c.end_reason_id] ?? 'Not written'; t[k] = (t[k] ?? 0) + 1; return t; }, {})).sort((x, y) => y[1] - x[1]);
+  const maxRate = Math.max(1, ...done.map((c) => num(c.avg_growth_rate) ?? 0));
+  const loggers = rd ? Object.entries(rd.reduce<Record<string, number>>((t, r) => { const k = (r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : 'Unknown'); t[k] = (t[k] ?? 0) + 1; return t; }, {})).sort((x, y) => y[1] - x[1]) : [];
+  const L = a ? LEVEL[a.v.level] : null;
 
   return (
     <div className="space-y-5">
-      {/* the run at a glance */}
+      {/* 1. the verdict: is the run healthy, and where is it in its life */}
       <Card>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -100,57 +128,111 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           </div>
           {runPh[0] && <PhotoView src={urls[runPh[0].storage_path]} full={full[runPh[0].storage_path]} alt={`${runPh[0].kind} photo ${m.code}`} className="h-16 w-16" />}
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-2">
-          <Fig k={running ? 'Running' : 'Ran'} v={hours !== null && hours !== undefined ? `${Number(hours).toFixed(1)} h` : '—'} />
-          <Fig k="Pieces" v={batch?.total_pieces ?? m.batch?.total_pieces ?? '—'} s={(() => { const w = num(cyc?.weight_entering) ?? num(batch?.total_weight); return w ? `${w.toFixed(2)} ct in` : undefined; })()} />
-          <Fig k="Recipe" v={recipe ?? m.batch?.recipe ?? '—'} s={batch?.seed_size ? `seed ${batch.seed_size}${batch.seed_make ? ` · ${batch.seed_make}` : ''}` : undefined} />
-          <Fig k="Moly" v={batch?.no_of_moly ?? '—'} s={batch?.moly_stacking_text ?? m.batch?.moly_stacking_text ?? undefined} />
-          <Fig k="Last reading" v={last ? ago(last.taken_at) : 'none'} s={last ? (who[last.created_by] ?? (last.kodllin_id ? 'Kodllin' : undefined)) : undefined} tone={late ? 'amber' : undefined} />
-          <Fig k="Growth, last 10 runs" v={avgRate !== null ? `${avgRate.toFixed(2)}` : '—'} s={avgRate !== null ? 'µm per hour, average' : 'no finished runs yet'} />
-        </dl>
-        {late && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm text-amber-900" role="status">No reading for {last ? fmtHours(lastGap) : 'this run yet'}.</p>}
+        {running && a && L && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
+          <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
+          <ul className="mt-1 space-y-0.5 text-sm">{a.v.reasons.slice(0, 5).map((x) => <li key={x}>{x}</li>)}</ul></div>}
+        {running && a?.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
+          <span className="block text-xs">written {when(a.planned.taken_at)}{a.planned.created_by && who[a.planned.created_by] ? ` by ${who[a.planned.created_by]}` : ''}</span></p>}
+        {a && a.hours !== null && <div className="mt-3">
+          <div className="flex items-baseline justify-between text-sm"><span className="font-semibold tabular-nums">{running ? 'Hour' : 'Ran'} {Math.round(a.hours)}{a.pr.typical ? ` of about ${Math.round(a.pr.typical)}` : ' h'}</span>
+            {running && a.pr.endAt && <span className="text-slate-600">usual end ~{day(a.pr.endAt)}</span>}</div>
+          {a.pr.pct !== null && <div className="mt-1 h-2 rounded-full bg-slate-500/15"><div className="h-2 rounded-full bg-sky-600" style={{ width: `${a.pr.pct}%` }} /></div>}
+          {a.pr.typical && <p className="mt-1 text-xs text-slate-600">Usual run length on {m.code}: middle of its last {done.filter((c) => num(c.run_hours)).length} runs.</p>}
+        </div>}
       </Card>
 
-      {/* the parameters now, what changed since the reading before, and the line over the run */}
-      {last && <Section title={running ? 'Parameters now' : 'Last parameters of the run'}
-        action={<span className="text-xs text-slate-500">{when(last.taken_at)}{who[last.created_by] ? ` · ${who[last.created_by]}` : ''}</span>}>
-        <ul className="grid grid-cols-2 gap-2">
-          {keys.map((k) => {
-            const v = num(last[k]); const p = prev ? num(prev[k]) : null; const changed = v !== null && p !== null && v !== p;
-            const vals = (rd ?? []).map((r) => num(r[k])).filter((x): x is number => x !== null);
-            return <li key={k} className={`surface p-3 ${changed ? 'ring-1 ring-inset ring-amber-300' : ''}`}>
-              <div className="flex items-baseline justify-between gap-2"><span className="text-xs text-slate-600">{label(k)}</span>
-                {changed && <span className="text-[11px] font-semibold text-amber-800" aria-label={`changed from ${p}`}>{v! > p! ? '▲' : '▼'} was {p}</span>}</div>
-              <div className="text-xl font-semibold tabular-nums">{v ?? '—'}<span className="text-xs font-normal text-slate-500"> {unit(k)}</span></div>
-              <Spark values={vals} /></li>;
-          })}
-        </ul>
-        {readingPh(last.id).length > 0 && <div className="mt-2 flex flex-wrap gap-2">{readingPh(last.id).map((x) =>
-          <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} alt={`Reading photo ${when(x.taken_at)}`} className="h-16 w-16" />)}</div>}
-        {last.remark && <p className="mt-2 text-sm text-slate-700">“{last.remark}”</p>}
+      {/* 2. what is in the machine */}
+      <Section title="The load">
+        <dl className="surface grid grid-cols-2 gap-2 p-3">
+          <Fig k="Pieces in machine" v={cells?.n ? cells.inMachine : batch?.total_pieces ?? '—'} s={cells?.n && cells.inMachine !== cells.n ? `${cells.n - cells.inMachine} taken out of ${cells.n}` : undefined} />
+          <Fig k="Carats in" v={(() => { const w = num(cyc?.weight_entering) ?? num(batch?.total_weight); return w ? `${w.toFixed(2)} ct` : '—'; })()} s={cells?.n && (num(cyc?.weight_entering) ?? num(batch?.total_weight)) ? `${((num(cyc?.weight_entering) ?? num(batch?.total_weight))! / (cells.inMachine || cells.n)).toFixed(3)} ct a piece` : undefined} />
+          <Fig k="Start height" v={(() => { const h = cells?.startH ?? num(cyc?.avg_batch_height); return h !== null ? `${h.toFixed(2)} mm` : '—'; })()} s="average of the pieces" />
+          <Fig k="Seed" v={batch?.seed_size ? `${batch.seed_size} mm` : '—'} s={batch?.seed_make ?? undefined} />
+          <Fig k="Recipe" v={recipe ?? m.batch?.recipe ?? '—'} s={cyc?.cycle_no > 1 ? `regrowth no. ${cyc.cycle_no - 1}` : 'first growth'} />
+          <Fig k="Moly" v={batch?.no_of_moly ?? '—'} s={[batch?.moly_stacking_text, batch?.holder_size ? `holder ${batch.holder_size}` : null, batch?.deposition_area_pct ? `area ${batch.deposition_area_pct}%` : null].filter(Boolean).join(' · ') || undefined} />
+        </dl>
+      </Section>
+
+      {/* 3. growth: an estimate from this machine's own past runs; the real heights come at End cycle */}
+      {a && a.pr.rate !== null && <Section title="Growth estimate">
+        <dl className="surface grid grid-cols-3 gap-2 p-3">
+          <Fig k="Grown so far" v={a.pr.grown !== null ? `${a.pr.grown.toFixed(2)} mm` : '—'} />
+          <Fig k="Height now" v={a.pr.heightNow !== null ? `${a.pr.heightNow.toFixed(2)} mm` : '—'} />
+          <Fig k="At usual end" v={a.pr.heightEnd !== null ? `${a.pr.heightEnd.toFixed(2)} mm` : '—'} />
+        </dl>
+        <p className="mt-1 px-1 text-xs text-slate-600">At {m.code}&apos;s usual {a.pr.rate.toFixed(1)} µm an hour. An estimate: the real heights are measured at End cycle.</p>
       </Section>}
 
-      {/* who took the readings and what they changed */}
-      {rd && rd.length > 0 && <Section title={`Readings this run (${rd.length})`}>
+      {/* 4. piece health, from what the operators write (dots, inclusion, crack, pieces moved, overheating) */}
+      {a && <Section title="Piece health and machine events">
+        {a.health.length ? <ul className="surface divide-y divide-slate-500/10">{a.health.map((h) => {
+          const bad = h.serious;
+          return <li key={h.key} className="flex items-center justify-between gap-2 p-3">
+            <div><p className={`font-semibold ${bad ? 'text-red-800' : ''}`}>{h.label}</p><p className="text-xs text-slate-600">first seen at hour {cyc?.start_at ? Math.max(0, Math.round((new Date(h.firstAt).getTime() - new Date(cyc.start_at).getTime()) / 3_600_000)) : '—'} · written {h.times}× · last {when(h.at)}</p></div>
+            <p className="text-right tabular-nums"><span className="text-lg font-semibold">{h.last ?? '?'}</span><span className="text-xs text-slate-600"> pcs</span>
+              {h.growing && <span className="block text-xs font-semibold text-amber-800">was {h.first}</span>}</p></li>; })}</ul>
+          : <p className="surface p-3 text-sm text-slate-700">No dots, inclusions, cloud, cracks or moved pieces written in this run.</p>}
+        {a.events.length > 0 && <ul className="surface mt-2 divide-y divide-slate-500/10">{a.events.slice(0, 6).map((e, i) =>
+          <li key={i} className="flex justify-between gap-2 p-3 text-sm"><span className="font-semibold text-amber-800">{e.label}</span><span className="text-xs text-slate-600">{when(e.at)}{e.by && who[e.by] ? ` · ${who[e.by]}` : ''}</span></li>)}</ul>}
+      </Section>}
+
+      {/* 5. the process: now, the range in this run, and this machine's usual range */}
+      {a && a.rows.length > 0 && <Section title="Process" action={a.last && <span className="text-xs text-slate-600">{when(a.last.taken_at)}</span>}>
+        <ul className="surface divide-y divide-slate-500/10">
+          {a.rows.map((r) => <li key={r.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 p-3">
+            <div className="min-w-0"><p className="text-xs text-slate-600">{r.label}</p>
+              <p className={`text-xl font-semibold tabular-nums ${r.out ? 'text-amber-800' : ''}`}>{r.now !== null ? fmtN(r.now) : '—'}<span className="text-xs font-normal text-slate-600"> {r.unit}</span>
+                {r.out && <span className="ml-1 text-xs font-semibold">{r.out === 'high' ? '▲ above usual' : '▼ below usual'}</span>}</p>
+              <p className="text-xs text-slate-600">this run {r.lo !== null && r.hi !== null ? (r.lo === r.hi ? 'steady' : `${fmtN(r.lo)}–${fmtN(r.hi)}`) : '—'}{r.changes ? ` · changed ${r.changes}×` : ''}{r.band ? ` · usual ${fmtN(r.band.lo)}–${fmtN(r.band.hi)}` : ''}</p></div>
+            <Spark values={r.series} /></li>)}
+        </ul>
+        {(ch4Pct(a.last) !== null || rpPct(a.last) !== null) && <p className="mt-1 px-1 text-xs text-slate-600">
+          {ch4Pct(a.last) !== null && `CH4 is ${ch4Pct(a.last)!.toFixed(1)}% of H2. `}{rpPct(a.last) !== null && `Reflected power is ${rpPct(a.last)!.toFixed(1)}% of power.`}</p>}
+      </Section>}
+
+      {/* 6. what happened in the run: changes, remarks, gaps, who */}
+      {a && a.both.length > 0 && <Section title="What happened">
         <List>
-          {rd.map((r, i) => ({ r, ch: changes(r, i > 0 ? rd[i - 1] : null) })).reverse().slice(0, 6).map(({ r, ch }) => {
-            const n = readingPh(r.id).length;
-            return <Row key={r.id} onClick={() => go('running')} title={<span className="tabular-nums">{when(r.taken_at)}</span>}
-              sub={ch.length ? ch.slice(0, 3).map((k) => `${label(k)} ${num(r[k])}`).join(' · ') + (ch.length > 3 ? ` · +${ch.length - 3} more` : '') : 'no change'}
-              right={<span className="text-right text-xs text-slate-600">{who[r.created_by] ?? (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
-          })}
-          <Row onClick={() => go('running')} title="All readings, photos and trends" sub="Every value, what changed, earlier runs" />
+          {(() => { let prev: Reading | null = null; let prevAt: string | null = null;
+            return a.both.map((r) => { const isRep = !!r.report; const p = isRep ? null : prev; const gap = prevAt ? (new Date(r.taken_at).getTime() - new Date(prevAt).getTime()) / 3_600_000 : 0;
+              if (!isRep) prev = r; prevAt = r.taken_at; return { r, isRep, ch: isRep ? [] : diff(r, p), gap, p }; }); })()
+            .reverse().slice(0, 10).map(({ r, isRep, ch, gap, p }) => {
+              const n = readingPh(r.id).length; const iss = remarkIssues(r.remark);
+              const tone = iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : '';
+              return <Row key={r.id} onClick={() => go('running')} wrap
+                title={<span className="tabular-nums">{isRep && <span className="mr-2 rounded bg-red-500/10 px-1.5 py-0.5 text-xs font-semibold text-red-800">Defect report</span>}{when(r.taken_at)}{gap > 6 && !isRep ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
+                sub={<>{!isRep && (ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change')}
+                  {r.remark ? <span className={`block ${tone}`}>“{r.remark}”</span> : null}
+                  {isRep && Array.isArray(r.cells) && (r.cells as number[]).length > 0 ? <span className="block">Pieces: {(r.cells as number[]).join(', ')}</span> : null}
+                  {r.observation ? <span className="block">Observed: “{String(r.observation)}”</span> : null}
+                  {r.plan ? <span className="block font-semibold text-sky-800">Plan: {planText(r.plan as string, r.plan_hours, r.taken_at)}</span> : null}</>}
+                right={<span className="text-right text-xs text-slate-600">{(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
+            })}
+          <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd?.length ?? 0} readings${reps.length ? ` · ${reps.length} defect report${reps.length > 1 ? 's' : ''}` : ''} in this run`} />
         </List>
       </Section>}
 
-      {/* this machine, run by run */}
-      {done.length > 1 && <Section title="Growth rate, run by run">
-        <ul className="surface space-y-1.5 p-3">{done.map((c) => (
-          <li key={c.id} className="grid grid-cols-[6.5rem_1fr_3rem] items-center gap-2 text-xs">
-            <span className="truncate">{c.run_no || c.kodllin_job_no || '—'} · c{c.cycle_no}</span>
-            <span className="h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${(Number(c.avg_growth_rate) / maxRate) * 100}%` }} /></span>
-            <span className="text-right tabular-nums">{Number(c.avg_growth_rate).toFixed(2)}</span></li>))}</ul>
-        <p className="mt-1 text-xs text-slate-600">µm per hour, newest first.</p>
+      {/* 7. how well the run is being watched */}
+      {a && running && <Section title="Logging">
+        <div className="surface space-y-1 p-3 text-sm">
+          <p><b className="tabular-nums">{a.log.count}</b> readings in {Math.round(a.log.hours)} h{a.log.every ? ` · one every ${a.log.every.toFixed(1)} h` : ''}</p>
+          <p className={a.log.longestGapH > 6 ? 'text-amber-800' : ''}>Longest gap {a.log.longestGapH.toFixed(1)} h{a.log.gapFrom ? ` (from ${when(a.log.gapFrom)})` : ''}</p>
+          {a.log.missing.length > 0 && <p className="text-amber-800">Never written: {a.log.missing.join(', ')}</p>}
+          {loggers.length > 0 && <p className="text-slate-600">{loggers.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>}
+        </div>
+      </Section>}
+
+      {/* 8. this machine's record: growth, length and how its runs ended */}
+      {done.length > 0 && <Section title={`${m.code}: last ${done.length} runs`}>
+        <div className="surface p-3">
+          <ul className="space-y-1.5">{done.map((c) => <li key={c.id} className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-xs">
+            <span className="truncate">{c.run_no || c.kodllin_job_no || day(c.start_at)} · c{c.cycle_no}</span>
+            <span className="min-w-0"><span className="block h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${((num(c.avg_growth_rate) ?? 0) / maxRate) * 100}%` }} /></span>
+              <span className="block truncate text-slate-600">{num(c.run_hours) ? `${Math.round(num(c.run_hours)!)} h` : '— h'} · {reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
+            <span className="text-right tabular-nums">{num(c.avg_growth_rate) !== null ? Number(c.avg_growth_rate).toFixed(1) : '—'}</span></li>)}</ul>
+          <p className="mt-2 text-xs text-slate-600">Bars: growth µm an hour, newest first.</p>
+          <p className="mt-2 text-sm"><b>How they ended:</b> {tally.map(([k, n]) => `${k} ${n}`).join(' · ')}</p>
+        </div>
       </Section>}
 
       {machPh.length > 0 && <Section title="Machine photos" action={<button type="button" onClick={() => go('running')} className="text-sm font-semibold text-sky-700">All</button>}>
@@ -159,7 +241,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
       </Section>}
 
       {<Section title="Work on this machine">
-        <List>{actions.map((a) => <Row key={a.label} onClick={() => go(a.view)} title={a.label} sub={a.sub} />)}
+        <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} title={x.label} sub={x.sub} />)}
           {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} title="Result sheet" sub="Growth, weights and heights per run" />}
           <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
           <Row onClick={onFloor} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
