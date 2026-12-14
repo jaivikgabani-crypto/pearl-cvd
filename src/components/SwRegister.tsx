@@ -42,6 +42,9 @@ async function probe(to: string | null, extra: Record<string, unknown> = {}) {
 // the phone's storage (IndexedDB) answering? On phones it can stop answering after the app was in the background; every save and
 // person switch waits on it, so a tap lights up and nothing happens. A reload opens a fresh connection; saved work is in it already.
 const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }) => kvGet('boot')), ms).then((r) => !hung(r));
+// A tap is dead when nothing changed and no screen opened. A tap that opened the print dialog is not: the dialog holds the
+// page (2–41 s) and nothing changes behind it (Sentry PEARL-CVD-3/4: every Print on labels, boxes, challan was reported).
+export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; t0: number }) => !t.changed && !t.moved && t.printedAt < t.t0;
 const switchOffHelper = () => navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {});
 
 export default function SwRegister() {
@@ -82,6 +85,7 @@ export default function SwRegister() {
     // check proves it: storage not answering -> reload; the site not answering through the offline helper -> switch it off and reload.
     // A tap that simply does nothing never reloads (typed values stay).
     let tapT: ReturnType<typeof setTimeout> | undefined;
+    let printedAt = 0; const onPrint = () => { printedAt = performance.now(); };
     const onTap = (e: MouseEvent) => {
       const b = (e.target as Element | null)?.closest?.('button, [role="button"], input[type="submit"]') as HTMLButtonElement | null;
       if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true' || tapT) return;
@@ -91,7 +95,7 @@ export default function SwRegister() {
       mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
       tapT = setTimeout(() => {
         mo.disconnect(); tapT = undefined;
-        if (changed || window.location.href !== from) return;
+        if (!tapWasDead({ changed, moved: window.location.href !== from, printedAt, t0 })) return;
         const late = Math.round(performance.now() - t0 - 4000);   // > 0: the phone's main thread was blocked that long
         void probe(null, { why: 'dead tap', tap: (b.innerText || b.getAttribute('aria-label') || '').slice(0, 40), blocked: `${late} ms` }).then((r) => {
           if (typing()) return;
@@ -100,13 +104,13 @@ export default function SwRegister() {
         });
       }, 4000);
     };
-    document.addEventListener('click', onClick, true); document.addEventListener('click', onTap, true);
+    document.addEventListener('click', onClick, true); document.addEventListener('click', onTap, true); window.addEventListener('beforeprint', onPrint);
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('focus', onVis); window.addEventListener('online', onVis);
     window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
     const t = setInterval(check, 5 * 60_000); void check();
     return () => {
-      document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); window.removeEventListener('beforeprint', onPrint); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);
       window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); clearInterval(t);
     };

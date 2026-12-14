@@ -53,3 +53,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 live(Neon): sheet re-read (rows were one line off): PE02 run→PE01, PE14 run→PE13, maintenance MT/0002 PE13→PE12; all running start times = sheet hours at upload 08:01 UTC
 - 2026-12-14 feature: edit start time of running cycle (0114, staging + live Neon applied on owner OK, tested)
 - 2026-12-14 defect report opens inside the reading form, saved with the reading (one PIN); standalone page stays for machine screen
+- 2026-12-14 nightly-fix: 3 Sentry issues; fixed PEARL-CVD-3 + Print part of -4 (print dialog flagged as dead tap); PEARL-CVD-2 not emitted by current code (resolve in Sentry); e2e not run (E2E env missing); PR loop/bugfix-2026-12-14

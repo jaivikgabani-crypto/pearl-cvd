@@ -103,3 +103,4 @@
 - Defect pieces per defect (0117): defect_reports.defect_cells {key:[cell_no]}; DefectFields taps per defect; count = taps. Owner run page = tabs (OwnerMachine.tsx).
 - Ship/migrate/verify: `scripts/ship.sh` (--check/--verify), `scripts/db_apply.mjs` (--dry-run/--check, fail-fast), Action "Apply migrations to Neon"; rules in `docs/workflow.md`.
 - Owner machine page (OwnerMachine.tsx): useRunData loads, OwnerRun draws (previewable); tabs This run · Parameters · Notes · Photos; 'changes' = power/set points/gases only.
+- Dead-tap/stuck reports (SwRegister.tsx → Sentry 'dead tap', Sync 'Phone check'): `tapWasDead` ignores taps that opened the print dialog (beforeprint); 'stuck screen change' is no longer emitted (probe(to) removed 12-12-2026).
