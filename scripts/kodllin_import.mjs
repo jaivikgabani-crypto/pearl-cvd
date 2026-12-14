@@ -41,8 +41,25 @@ function unser(s) {
   try { const v = JSON.parse(t); return Array.isArray(v) ? v : []; } catch { return []; }
 }
 const lit = (o) => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
+// At most `size` rows and about MAX_BYTES of data per request; a request the API still refuses as too large (413) is
+// split in half and retried (nightly run 13-12-2026 stopped at "413 request entity too large" on raw machine records).
+const MAX_BYTES = 1_000_000;
+async function sendRows(rows, build) {
+  try { await sql(IMPORTING + build(lit(rows))); }
+  catch (e) {
+    if (!/^413\b/.test(String(e?.message)) || rows.length < 2) throw e;
+    const half = Math.ceil(rows.length / 2);
+    await sendRows(rows.slice(0, half), build); await sendRows(rows.slice(half), build);
+  }
+}
 async function chunked(label, data, build, size = 1500) {
-  for (let i = 0; i < data.length; i += size) await sql(IMPORTING + build(lit(data.slice(i, i + size))));
+  let part = [], bytes = 0;
+  for (const row of data) {
+    const b = JSON.stringify(row).length;
+    if (part.length && (part.length >= size || bytes + b > MAX_BYTES)) { await sendRows(part, build); part = []; bytes = 0; }
+    part.push(row); bytes += b;
+  }
+  if (part.length) await sendRows(part, build);
   log(`  ${label}: ${data.length}`);
 }
 

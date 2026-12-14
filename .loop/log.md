@@ -33,3 +33,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-13 Neon: owner on Launch plan; compute always-on (suspend off), 0.25–1 CU; spending alert $25/month (emails at 80%/100%).
 - 2026-12-13 Kodllin photos: 12,901 copied to R2 (14.8 GB, 0 missing); 15,109 links added on Neon practice (neon-copy run 49125213946, skip_copy). 12 links skipped (records not in app).
 - 2026-12-13 Switch prep: pause step (scripts/switch_pause.sql, neon-copy input pause_supabase) tested locally; pearllgd.com added to Cloudflare (zone 1ca94806…, pending, NS igor/simone.ns.cloudflare.com), records copied DNS-only to Vercel (A 216.198.79.1, www CNAME vercel-dns-017).
+2026-12-14 kodllin import: chunks capped at ~1 MB and split in half on 413 (nightly 13-12 stopped at 413 on raw machine records)
