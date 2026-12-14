@@ -7,6 +7,7 @@ import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
 import { BatchName, Button, Page, Tabs } from '@/components/ui';
+import { useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -78,13 +79,14 @@ const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
   const { online, can } = useSession(); const router = useRouter();
-  const [tab, setTab] = useState<Tab>('seed'); const [q, setQ] = useState(''); const [status, setStatus] = useState('available'); const [band, setBand] = useState('');
-  const [f, setF] = useState<Record<string, string>>({}); const [showF, setShowF] = useState(false);
+  // the list, search, filters and page come back as they were after opening a piece (owner 14-12-2026)
+  const [tab, setTab] = useKept<Tab>('stock.tab', 'seed'); const [q, setQ] = useKept('stock.q', ''); const [status, setStatus] = useKept('stock.status', 'available'); const [band, setBand] = useKept('stock.band', '');
+  const [f, setF] = useKept<Record<string, string>>('stock.f', {}); const [showF, setShowF] = useState(false);
   // owner 02-12-2026: pick a measure first (carat, length, …), then a from–to slider appears for just that one
   const [measures, setMeasures] = useState<string[]>([]); const [ranges, setRanges] = useState<Record<string, (number | null)[] | null>>({});
   const [colors, setColors] = useState<{ id: string; code: string }[]>([]); const [mtypes, setMtypes] = useState<{ id: string; code: string }[]>([]);
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const [rows, setRows] = useState<Row[]>([]); const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
+  const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
   useEffect(() => {
@@ -143,7 +145,8 @@ export default function Stock() {
     if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); }
   }, [tab, q, status, band, f, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
-  useEffect(() => { setPage(0); setSel({}); }, [tab, q, status, band, f]);
+  const lastList = useRef(JSON.stringify([tab, q, status, band, f]));   // only when the list really changes: opening keeps the kept page
+  useEffect(() => { const k = JSON.stringify([tab, q, status, band, f]); if (k === lastList.current) return; lastList.current = k; setPage(0); setSel({}); }, [tab, q, status, band, f]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!online && !rows.length && !purchases.length) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);

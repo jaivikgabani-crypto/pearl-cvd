@@ -5,6 +5,7 @@ import { BatchName, Pill } from '@/components/ui';
 import { type Cell, fmtHours, hoursSince, type Machine, readingAge } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { usePlotUrls } from '@/lib/plots';
+import { useKept } from '@/lib/keep';
 
 /** Average height (mm) of the pieces now in the machine: this cycle's start heights, else the heights at loading. */
 export function avgHeight(m: Machine): number | null {
@@ -34,7 +35,7 @@ function CardPhoto({ src, m }: { src?: string; m: Machine }) {
 /** Growing batches (owner 02-12-2026): a grid of photo cards — plotting photo with the key details written under it.
  *  Tapping a card opens the batch details (not the load/start screen). From the board data, so it works offline. */
 export default function GrowingBatches({ machines, now }: { machines: Machine[]; now: number }) {
-  const [q, setQ] = useState('');
+  const [q, setQ] = useKept('growing.q', '');   // kept for Back (owner 14-12-2026)
   const t = q.trim().toLowerCase();
   const all = machines.filter((m) => m.batch);
   const sorted = all.filter((m) => !t || [m.code, m.batch!.batch_no, m.cycle?.run_no].some((x) => (x ?? '').toLowerCase().includes(t)))

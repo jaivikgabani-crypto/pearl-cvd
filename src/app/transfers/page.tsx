@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { List, Loading, Page, Row, Section } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
+import { useKept } from '@/lib/keep';
 
 type Kind = 'all' | 'transfer' | 'owner' | 'old';
 type Line = { no: string; code: string | null; weight: number | null };
@@ -21,7 +22,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-di
 
 export default function Transfers() {
   const { can } = useSession();
-  const [days, setDays] = useState(30); const [kind, setKind] = useState<Kind>('all'); const [q, setQ] = useState('');
+  const [days, setDays] = useKept('transfers.days', 30); const [kind, setKind] = useKept<Kind>('transfers.kind', 'all'); const [q, setQ] = useKept('transfers.q', '');   // kept for Back (owner 14-12-2026)
   const [items, setItems] = useState<Item[] | null>(null); const [err, setErr] = useState(''); const [open, setOpen] = useState<Set<string>>(new Set());
   const allowed = can('reports.view') || can('admin.manage');
 
