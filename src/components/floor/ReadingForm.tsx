@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { BatchName, Busy, Spinner } from '@/components/ui';
+import { announce, readingAck } from '@/lib/saved';
 import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import type { PhotoRef } from '@/lib/photos';
@@ -16,6 +17,7 @@ import { type Defect, DefectFields, defectEmpty, defectPayload, NO_DEFECT } from
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
 // replaces "skipped by Next" of 02-12-2026). H2 and the rest are under "More".
+type Note = 'same' | 'soon' | 'photos' | 'obs';
 type F = { key: string; label: string; unit?: string; set?: boolean };
 const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', label: 'Power', unit: 'W' }, { key: 'ref_power', label: 'RP' },
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
@@ -35,7 +37,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' });
   // owner 14-12-2026: a defect found while taking the reading opens here (not a new page) and is saved with the reading, under one PIN
   const [defectOpen, setDefectOpen] = useState(false); const [defect, setDefect] = useState<Defect>(NO_DEFECT);
-  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean; soonMin?: number }>(null); const [saving, setSaving] = useState(false);
+  const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [check, setCheck] = useState<null | { thenNext: boolean; notes: Note[]; soonMin?: number }>(null);
+  const obsRef = useRef<HTMLTextAreaElement | null>(null); const [hoursErr, setHoursErr] = useState(false); const [saving, setSaving] = useState(false);
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
@@ -45,21 +48,37 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
     const withDefect = defectOpen && !defectEmpty(defect);
-    if (!changedKeys.length && !force && type === 'hourly' && !obs.trim() && !plan.plan && !withDefect) { setConfirmSame({ thenNext }); return; }
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
-    // a second hourly reading minutes after the last one is usually a double tap or the wrong machine: ask first
-    const gapMin = m.last_reading && m.last_reading.record_type === 'hourly' ? Math.abs(at.getTime() - new Date(m.last_reading.taken_at).getTime()) / 60_000 : Infinity;
-    if (type === 'hourly' && !force && gapMin < 15) { setConfirmSame({ thenNext, soonMin: Math.round(gapMin) }); return; }
+    if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setHoursErr(true); return; }
+    // owner 14-12-2026: everything worth a second look is asked once, together, before the PIN: nothing changed, a reading
+    // minutes ago (a double tap or the wrong machine), fewer than 3 photos (a good reading has 3), no observation written
+    if (!force && type === 'hourly') {
+      const gapMin = m.last_reading && m.last_reading.record_type === 'hourly' ? Math.abs(at.getTime() - new Date(m.last_reading.taken_at).getTime()) / 60_000 : Infinity;
+      const notes: Note[] = [];
+      if (!changedKeys.length && !obs.trim() && !plan.plan && !withDefect) notes.push('same');
+      if (gapMin < 15) notes.push('soon');
+      if (photos.length < 3) notes.push('photos');
+      if (!obs.trim()) notes.push('obs');
+      if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined }); return; }
+    }
     gate(`Save reading ${m.code}`, async () => {
     setSaving(true);
     const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
-    await act('reading.add', payload, person.id);
-    if (withDefect) await act('defect.report', defectPayload(m, defect, plan), person.id);
+    // one card for the reading and its defect report: what was saved and everything important marked with it
+    await act('reading.add', payload, person.id, undefined, null);
+    const dp = withDefect ? defectPayload(m, defect, plan) : null;
+    if (dp) await act('defect.report', dp, person.id, undefined, null);
+    announce(readingAck({ code: m.code, reading: payload, changed: changedKeys.length, defect: dp }));
     if (thenNext && next) goNext(next.code); else done();
-    }, () => setConfirmSame(null));
+    }, () => setCheck(null));
   };
+  // the check card's fix buttons: close it and go to the box that needs it
+  const fixNote = (k: Note) => { setCheck(null); setTimeout(() => {
+    if (k === 'same') refs.current[MAIN[0].key]?.focus();
+    else if (k === 'photos') obsRef.current?.closest('section')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    else obsRef.current?.focus(); }, 0); };
   const order = fields.map((f) => f.key);
   const withNext = !!next && type === 'hourly';
 
@@ -96,11 +115,12 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {/* owner 14-12-2026: with every reading the operator can write what he observes and the plan (continue, shut after X h …);
           a defect is reported on its own page, only when one is found */}
       <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
-        <textarea className="min-h-16 w-full rounded-xl border border-slate-300 p-3" placeholder="Your observation (optional): plasma, colour, anything you noticed"
+        <textarea ref={obsRef} className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What did you see? Plasma, colour, the pieces, anything you noticed"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
-        <PhotoInput label="Photo inside the machine (optional)" kind="reading" value={photos} onChange={setPhotos} compact many />
+        <PhotoInput label={`Photos inside the machine · ${photos.length} of 3`} kind="reading" value={photos} onChange={setPhotos} compact many />
       </section>
-      <PlanPicker value={plan} onChange={setPlan} />
+      <PlanPicker value={plan} onChange={(p) => { setPlan(p); setHoursErr(false); }} />
+      {hoursErr && <p className="text-sm font-medium text-red-700" role="alert">After how many hours should it be shut?</p>}
       {m.state === 'operational' && <section aria-label="Defect" className={defectOpen ? 'space-y-3 rounded-2xl p-3 ring-1 ring-inset ring-red-500/30' : ''}>
         <button type="button" aria-expanded={defectOpen} onClick={() => setDefectOpen((x) => !x)}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/30">
@@ -111,12 +131,20 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         </>}
       </section>}
 
-      {confirmSame ? (
+      {check ? (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
-          <p className="mb-3 font-semibold text-amber-900">{confirmSame.soonMin != null ? `${m.code} already has a reading from ${confirmSame.soonMin ? `${confirmSame.soonMin} min` : 'less than a minute'} ago. Save another one?` : 'Nothing changed since the last reading. Save the same values anyway?'}</p>
+          <p className="mb-2 font-semibold text-amber-900">Before you save {m.code}</p>
+          <ul className="mb-3 space-y-2">{check.notes.map((k) => {
+            const [text, label] = k === 'same' ? ['Nothing changed since the last reading.', 'Change values']
+              : k === 'soon' ? [`${m.code} already has a reading from ${check.soonMin ? `${check.soonMin} min` : 'less than a minute'} ago.`, null]
+              : k === 'photos' ? [`${photos.length} of 3 photos. A good reading has 3 photos inside the machine.`, 'Add photos']
+              : ['No observation written. Write what you saw: plasma, colour, the pieces.', 'Write it'];
+            return <li key={k} className="flex items-center gap-2 rounded-xl bg-white p-2.5">
+              <span className="min-w-0 flex-1 text-sm text-slate-800">{text}</span>
+              {label && <button type="button" onClick={() => fixNote(k)} className="h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-amber-900 ring-1 ring-inset ring-amber-500">{label}</button>}</li>; })}</ul>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirmSame.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
-            <button onClick={() => { setConfirmSame(null); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
+            <button disabled={saving} onClick={() => void save(check.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
+            <button onClick={() => setCheck(null)} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Go back</button>
           </div>
         </div>
       ) : (

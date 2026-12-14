@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ACK_KEY, type Ack } from '@/lib/saved';
 
+const TONE = { red: 'bg-red-500/10 text-red-800', amber: 'bg-amber-400/15 text-amber-900', sky: 'bg-sky-500/10 text-sky-800', plain: 'bg-slate-500/10 text-slate-800' } as const;
+
 export default function SavedAck() {
   const [big, setBig] = useState<(Ack & { k: number; online: boolean }) | null>(null);
   const [small, setSmall] = useState<(Ack & { k: number }) | null>(null);
@@ -26,7 +28,8 @@ export default function SavedAck() {
     return () => { window.removeEventListener('pearl-saved', onSaved); };
   }, []);
   const close = () => { setBig(null); try { sessionStorage.removeItem(ACK_KEY); } catch { /* storage blocked */ } };
-  useEffect(() => { if (!big || big.next?.length) return; const t = setTimeout(close, Math.max(1200, 2600 - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
+  // a card with details stays longer; one with something important marked (a defect, a plan) stays until OK
+  useEffect(() => { if (!big || big.next?.length || big.keep) return; const t = setTimeout(close, Math.max(1200, (big.lines?.length ? 5000 : 2600) - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
   useEffect(() => { if (!small) return; const t = setTimeout(() => setSmall(null), 2000); return () => clearTimeout(t); }, [small]);
 
   return (<>
@@ -34,7 +37,7 @@ export default function SavedAck() {
       <span className="inline-flex animate-[slidein_.25s_ease-out] items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 font-semibold text-white shadow-lg">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-sm text-emerald-700">✓</span>{small.title}{small.sub && <span className="font-normal opacity-90">· {small.sub}</span>}</span>
     </div>}
-    {big && <div key={big.k} role="alertdialog" aria-live="assertive" aria-label={`${big.title} · saved`} onClick={big.next?.length ? undefined : close}
+    {big && <div key={big.k} role="alertdialog" aria-live="assertive" aria-label={`${big.title} · saved`} onClick={big.next?.length || big.keep ? undefined : close}
       className="fixed inset-0 z-[70] flex animate-[fadein_.2s_ease-out] items-center justify-center bg-slate-900/50 p-6 backdrop-blur-sm">
       <div className="glass-sheet w-full max-w-sm animate-[popin_.35s_cubic-bezier(.2,1.4,.4,1)] rounded-3xl p-7 text-center">
         <svg viewBox="0 0 52 52" className="mx-auto h-24 w-24" aria-hidden="true">
@@ -43,6 +46,9 @@ export default function SavedAck() {
         </svg>
         <p className="mt-4 text-2xl font-bold text-slate-900">{big.title}</p>
         {big.sub && <p className="mt-1 text-slate-600">{big.sub}</p>}
+        {big.lines?.length ? <div className="mt-4 text-left" aria-label={big.head ?? 'Marked'}>
+          {big.head && <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">{big.head}</p>}
+          <ul className="space-y-1.5">{big.lines.map((l, i) => <li key={i} className={`rounded-xl px-3 py-2 text-sm font-medium ${TONE[l.tone ?? 'plain']}`}>{l.text}</li>)}</ul></div> : null}
         <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
           {big.online ? 'Saved · sending to the server now' : 'Saved on this phone · it will send when internet is back'}</p>
         {big.next?.length ? (<div className="mt-5 space-y-2" role="group" aria-label="What next">
@@ -50,6 +56,7 @@ export default function SavedAck() {
           {big.next.map((n, i) => <Link key={n.href} href={n.href} onClick={close}
             className={`press flex h-14 w-full items-center justify-center rounded-2xl text-lg font-semibold ${i === 0 ? 'btn-liquid text-white' : 'btn-glass text-slate-900'}`}>{n.label}</Link>)}
           <button onClick={close} className="press h-12 w-full rounded-2xl font-semibold text-slate-600">Later</button></div>)
+          : big.keep ? <button onClick={close} className="press btn-liquid mt-5 h-14 w-full rounded-2xl text-lg font-semibold text-white">OK</button>
           : <p className="mt-3 text-xs text-slate-600">Tap anywhere to close</p>}
       </div>
     </div>}

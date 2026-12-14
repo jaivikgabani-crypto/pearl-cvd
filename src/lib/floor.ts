@@ -253,10 +253,11 @@ export function useFloor() {
 }
 
 /** Queue a floor action for the current person and try to sync right away. */
-export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(), then?: Pick<Ack, 'ask' | 'next'>) {
+export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(), then?: Pick<Ack, 'ask' | 'next'> | null) {
   const id = await enqueue(kind, payload, personSessionId, at);
   window.dispatchEvent(new Event('pearl-sync'));
-  const a = ackFor(kind, payload); if (a) announce(then?.next?.length ? { ...a, ...then } : a);   // every save is acknowledged on screen
+  // then = null: the caller shows its own card (a reading saved with its defect report shows one card for both)
+  const a = then === null ? null : ackFor(kind, payload); if (a) announce(then?.next?.length ? { ...a, ...then } : a);   // every save is acknowledged on screen
   return id;
 }
 

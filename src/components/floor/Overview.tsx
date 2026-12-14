@@ -43,9 +43,12 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
-  if (can('machines.view')) actions.push({ label: 'Running data', sub: 'Readings, changes, photos, run details', view: 'running' });
+  if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running' });
 
-  const primary = actions.find((a) => a.primary); const others = actions.filter((a) => a !== primary);
+  const primary = actions.find((a) => a.primary);
+  // owner 14-12-2026: on a running machine the operator and supervisor see the run's past readings one tap away, under the main button
+  const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
+  const others = actions.filter((a) => a !== primary && a !== runView);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
   const head = m.state === 'operational' ? { t: 'Growing', s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
@@ -74,6 +77,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
 
       {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
         <span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span><span aria-hidden>→</span></button>}
+      {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
+        <span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span><span aria-hidden>→</span></button>}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
       {(others.length > 0 || m.batch?.batch_no || can('floor.machine_status') || can('machine.maintenance')) && (

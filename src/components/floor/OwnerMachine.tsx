@@ -218,6 +218,9 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           <p><b className="tabular-nums">{a.log.count}</b> readings in {Math.round(a.log.hours)} h{a.log.every ? ` · one every ${a.log.every.toFixed(1)} h` : ''}</p>
           <p className={a.log.longestGapH > 6 ? 'text-amber-800' : ''}>Longest gap {a.log.longestGapH.toFixed(1)} h{a.log.gapFrom ? ` (from ${when(a.log.gapFrom)})` : ''}</p>
           {a.log.missing.length > 0 && <p className="text-amber-800">Never written: {a.log.missing.join(', ')}</p>}
+          {/* owner 14-12-2026: a good reading has 3 photos and an observation */}
+          {rd && rd.length > 0 && (() => { const ph3 = rd.filter((r) => readingPh(r.id).length >= 3).length, ob = rd.filter((r) => r.observation).length;
+            return <p className={ph3 < rd.length || ob < rd.length ? 'text-amber-800' : ''}>With 3 photos: {ph3} of {rd.length} · with an observation: {ob} of {rd.length}</p>; })()}
           {loggers.length > 0 && <p className="text-slate-600">{loggers.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>}
         </div>
       </Section>}

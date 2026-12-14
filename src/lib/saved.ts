@@ -2,9 +2,15 @@
 //  · 'small' — one value among many (a step signed, one height): a short toast at the bottom.
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
+import { EVENTS, ISSUES, planText } from './runInsight';
 export type Ack = { level: 'small' | 'big'; title: string; sub?: string;
   /** guided hand-off (owner 06-12-2026): the card asks what comes next and stays until answered */
-  ask?: string; next?: { label: string; href: string }[] };
+  ask?: string; next?: { label: string; href: string }[];
+  /** what was marked, restated (owner 14-12-2026: "5 pcs cracked", "plan: shut down in 2 h"); `head` names it ("Marked for PE01") */
+  head?: string; lines?: AckLine[];
+  /** stays until tapped OK (something important was marked) */
+  keep?: boolean };
+export type AckLine = { text: string; tone?: 'red' | 'amber' | 'sky' };
 export const ACK_KEY = 'pearl-ack';
 export const announce = (a: Ack) => {
   if (typeof window === 'undefined') return;
@@ -13,6 +19,30 @@ export const announce = (a: Ack) => {
   window.dispatchEvent(new CustomEvent<Ack>('pearl-saved', { detail: a }));
 };
 
+/** the defect lines of a reading or a defect report: "5 pcs dots", "1 pc crack" (red when serious), machine events, which pieces */
+export function defectLines(p: Record<string, unknown>): AckLine[] {
+  const d = (p.defects ?? {}) as Record<string, number>; const out: AckLine[] = [];
+  for (const i of ISSUES) { const k = Number(d[i.key] ?? 0); if (k > 0) out.push({ text: `${k} pc${k === 1 ? '' : 's'} ${i.word}`, tone: i.serious ? 'red' : 'amber' }); }
+  for (const e of EVENTS) if (Array.isArray(p.events) && p.events.includes(e.key)) out.push({ text: e.label, tone: 'amber' });
+  if (Array.isArray(p.cells) && p.cells.length) out.push({ text: `Pieces on the holder: ${(p.cells as number[]).join(', ')}` });
+  if (p.note) out.push({ text: `“${String(p.note)}”` });
+  return out;
+}
+const planLine = (p: Record<string, unknown>, at?: unknown): AckLine[] => {
+  const t = planText(p.plan as string | null, p.plan_hours, typeof at === 'string' ? at : new Date().toISOString());
+  return t ? [{ text: `Plan: ${t}`, tone: 'sky' }] : [];
+};
+/** the reading card (owner 14-12-2026): not just a tick; the machine, what changed, and everything important marked with it */
+export function readingAck(o: { code: string; reading: Record<string, unknown>; changed: number; defect?: Record<string, unknown> | null }): Ack {
+  const r = o.reading; const ph = n(r.photos);
+  const time = new Date(String(r.taken_at ?? Date.now())).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+  const lines: AckLine[] = [...(o.defect ? defectLines(o.defect) : []), ...planLine(r, r.taken_at)];
+  if (r.observation) lines.push({ text: `Observed: “${String(r.observation)}”` });
+  lines.push({ text: ph ? `${ph} photo${ph === 1 ? '' : 's'}` : 'No photo', tone: ph >= 3 ? undefined : 'amber' });
+  const marked = !!o.defect || !!r.plan;
+  return { level: 'big', title: `Reading saved · ${o.code}`, sub: `${time} · ${o.changed ? `${o.changed} value${o.changed === 1 ? '' : 's'} changed` : 'same values as last time'}`,
+    head: `Marked for ${o.code}`, lines, keep: marked };
+}
 const n = (v: unknown) => (Array.isArray(v) ? v.length : 0);
 const pcs = (k: number) => `${k} piece${k === 1 ? '' : 's'}`;
 /** What to show after a floor action is queued. null = nothing (a hidden helper step). */
@@ -25,6 +55,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
     case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? ' · final cycle' : ''}` };
     case 'reading.add': return { level: 'big', title: 'Reading saved' };
+    case 'defect.report': return { level: 'big', title: 'Defect reported', sub: 'The owner and supervisor see it on the run page', head: 'Marked', lines: [...defectLines(p), ...planLine(p)], keep: true };
     case 'machine.down': return { level: 'big', title: 'Machine marked down', sub: String(p.reason ?? '') };
     case 'machine.up': return { level: 'big', title: 'Machine back up' };
     case 'maintenance.start': return { level: 'big', title: 'Machine in maintenance', sub: String(p.down_text ?? '') };
