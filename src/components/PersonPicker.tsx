@@ -1,15 +1,19 @@
 'use client';
 import { useState } from 'react';
-import { type BootPerson, useSession } from '@/lib/session';
+import { BOOT_FAILED, type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
 import { Loading } from '@/components/ui';
 
 const roleLabel: Record<string, string> = { admin: 'Admin', supervisor: 'Supervisor', operator: 'Operator', laser: 'Laser', polish: 'Polish', viewer: 'Viewer' };
 
 export default function PersonPicker() {
-  const { boot, signInPerson, setFirstPin } = useSession();
+  const { boot, bootError, refreshBoot, signInPerson, setFirstPin } = useSession();
+  const [retrying, setRetrying] = useState(false);
   const [picked, setPicked] = useState<BootPerson | null>(null);
   const [q, setQ] = useState('');
+  if (!boot && bootError === BOOT_FAILED) return (
+    <div className="p-6"><button className="h-11 rounded-xl border border-slate-300 px-4 font-semibold disabled:opacity-60" disabled={retrying}
+      onClick={() => { setRetrying(true); void refreshBoot().finally(() => setRetrying(false)); }}>{retrying ? 'Trying…' : 'Retry'}</button></div>);
   if (!boot) return <Loading text="Loading people…" />;
   // personal device (owner 09-12-2026): that one person, PIN only
   const own = boot.device.mode === 'personal' ? boot.people.find((p) => p.id === boot.device.person_id) : undefined;
