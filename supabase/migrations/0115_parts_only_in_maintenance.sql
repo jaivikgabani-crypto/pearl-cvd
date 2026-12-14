@@ -10,7 +10,7 @@ begin
   if exists (select 1 from machine_parts_log where id = pid) then return jsonb_build_object('id', pid); end if;
   select * into m from machines where id = (p->>'machine_id')::uuid and site_id = any(array(select visible_site_ids()));
   if m.id is null then raise exception 'UNKNOWN_MACHINE'; end if;
-  if coalesce((select state from machine_state where machine_id = m.id), '') <> 'down' then raise exception 'NOT_IN_MAINTENANCE (put % in maintenance first)', m.code; end if;
+  if coalesce((select state::text from machine_state where machine_id = m.id), '') <> 'down' then raise exception 'NOT_IN_MAINTENANCE (put % in maintenance first)', m.code; end if;
   if nullif(trim(p->>'part_name'), '') is null then raise exception 'PART_REQUIRED (which part / what was changed)'; end if;
   if mid is null then select id into mid from machine_maintenance where machine_id = m.id and ended_at is null and deleted_at is null; end if;
   insert into machine_parts_log(id, site_id, machine_id, maintenance_id, kind, part_name, old_serial, new_serial, note, at, person_id, device_id)
@@ -28,7 +28,7 @@ begin
   if exists (select 1 from repair_jobs where id = rid) then return (select jsonb_build_object('repair_id', id, 'repair_no', repair_no) from repair_jobs where id = rid); end if;
   if site is null then raise exception 'NOT_A_DEVICE'; end if;
   if nullif(p->>'party_id', '') is null and nullif(trim(p->>'party_name'), '') is null then raise exception 'PARTY_REQUIRED (who repairs it)'; end if;
-  if mach is not null and coalesce((select state from machine_state where machine_id = mach), '') <> 'down' then
+  if mach is not null and coalesce((select state::text from machine_state where machine_id = mach), '') <> 'down' then
     raise exception 'NOT_IN_MAINTENANCE (put % in maintenance first)', (select code from machines where id = mach); end if;
   if mach is not null and mid is null then select id into mid from machine_maintenance where machine_id = mach and ended_at is null and deleted_at is null; end if;
   no := 'RP/' || lpad(next_number('repair')::text, 4, '0');
