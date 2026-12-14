@@ -38,3 +38,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 backup: daily DB backup now dumps Neon (live data) + Supabase auth (logins) separately; pg 18 tools
 2026-12-14 owner machine page redesign (OwnerMachine) on loop/feature-owner-machine-2026-12-14; lint/tsc clean, screenshots light+dark
 2026-12-14 live (Neon): floor sheet 14-12 → start times + sheet reading on PE05/07/16/17/19/20/23/27/28; PE08 cleaning; PE21 down (MT/0001).
+2026-12-14 live (Neon): 09-12 placeholder cycles moved to sheet batches PE03→P1092, PE06→P1081, PE25→P1083 (CH_1063/CH_1065 at_laser→in_machine, no laser job); PE22 started P1008; P1061 ident NOV01-26; PE13 placeholder cycle removed, down (MT/0002).
