@@ -12,6 +12,7 @@ import { BatchName, Button, Empty, Loading, nameMatch, Page } from '@/components
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
+import { useKept } from '@/lib/keep';
 
 const OLD_H = 30 * 24; const SHOW = 5;
 /** who acts in each state: the lab, the machine, or another department */
@@ -33,7 +34,7 @@ function BatchesInner() {
   const { floor, pieces, cached } = useFloor(); const { can } = useSession();
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
-  const [q, setQ] = useState(''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useState<Stage | null>(null);
+  const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);

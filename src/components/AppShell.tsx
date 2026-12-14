@@ -3,6 +3,7 @@
 // bottom tab bar on phones (thumb reach), sidebar on a PC. Five places: Today · Machines · Laser · Stock · More.
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useScrollKeep } from '@/lib/keep';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
@@ -49,6 +50,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
 export default function AppShell({ children }: { children: ReactNode }) {
   const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice } = useSession();
   const path = usePathname(); const router = useRouter();
+  useScrollKeep(path);   // Back returns to the same place in a list (owner 14-12-2026)
   // the tapped place lights up at once, before its screen has loaded (owner 09-12-2026: "Batches does not respond"); cleared when the page changes
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
   useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);

@@ -13,6 +13,7 @@ import { refreshLaser, useLaser } from '@/lib/laser';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
+import { keep, kept } from '@/lib/keep';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
@@ -26,7 +27,9 @@ function LaserInner() {
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
   // ?new=1 · ?tab=transfer|register · ?job=<id> (from the laser desk, owner 08-12-2026)
   const tabParam = sp.get('tab'); const deep = sp.get('new') !== null || !!tabParam || !!sp.get('job');
-  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' ? tabParam : 'pending');
+  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
+  // the list tab (Pending / Register / Loss report) comes back after opening a job and pressing Back (owner 14-12-2026)
+  useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss') keep('laser.tab', tab); }, [tab]);
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
   const [pre, setPre] = useState<string | null>(fromLink);
   // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
