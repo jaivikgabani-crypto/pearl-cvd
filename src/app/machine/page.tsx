@@ -8,6 +8,7 @@ import EndCycle from '@/components/floor/EndCycle';
 import LoadBatch from '@/components/floor/LoadBatch';
 import MachinePhotos from '@/components/floor/MachinePhotos';
 import Overview, { type View } from '@/components/floor/Overview';
+import RunningData from '@/components/floor/RunningData';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
 import { Loading, Pill, type Tone } from '@/components/ui';
@@ -41,6 +42,7 @@ function MachineInner() {
         goEnd={() => setView('end')} goNext={(next) => router.replace(`/machine?code=${next}&do=reading`)} />}
       {view === 'end' && <EndCycle m={m} floor={floor} done={back} />}
       {view === 'photos' && <MachinePhotos m={m} done={back} />}
+      {view === 'running' && <RunningData m={m} />}
     </main>
   );
 }
