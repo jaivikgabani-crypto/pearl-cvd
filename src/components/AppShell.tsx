@@ -49,6 +49,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice } = useSession();
+  const [askOut, setAskOut] = useState(false);
   const path = usePathname(); const router = useRouter();
   useScrollKeep(path);   // Back returns to the same place in a list (owner 14-12-2026)
   // the tapped place lights up at once, before its screen has loaded (owner 09-12-2026: "Batches does not respond"); cleared when the page changes
@@ -162,9 +163,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
         {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
         <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
-        {person && <button onClick={() => void signOutPerson()} aria-label={`${person.name} · Switch person`} title={`${person.name} · tap to switch person`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
+        {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out`} title={`${person.name} · tap to sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
           {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
+      {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
+      {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}
+        onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)} />}
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
         <main className="mx-auto max-w-sm p-6 text-center">
@@ -203,4 +207,19 @@ export default function AppShell({ children }: { children: ReactNode }) {
       )}
     </div>
   );
+}
+
+/** "Signed in as …" with a big Sign out (owner 14-12-2026); on a shared phone the next person then picks their name and enters their PIN */
+export function SignOutSheet({ name, where, shared, onOut, onClose }: { name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={onClose}>
+      <div role="dialog" aria-label="Sign out" className="glass-sheet w-full max-w-sm rounded-3xl p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]" onClick={(e) => e.stopPropagation()}>
+        <p className="text-sm text-slate-600">Signed in as</p>
+        <p className="text-2xl font-bold text-slate-900">{name}</p>
+        {where && <p className="text-sm text-slate-600">{where}</p>}
+        <p className="mt-3 text-sm text-slate-700">{shared ? 'After you sign out, the next person taps their name and enters their PIN.' : 'You will enter your PIN again to come back in.'} Work you saved stays and still sends.</p>
+        <button onClick={onOut} className="press mt-5 h-14 w-full rounded-2xl bg-red-600 text-lg font-semibold text-white">Sign out</button>
+        <button onClick={onClose} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-slate-700">Cancel</button>
+      </div>
+    </div>);
 }

@@ -75,8 +75,9 @@ export default function More() {
         <Tabs value={theme} onChange={(v) => { setT(v); setTheme(v); }} items={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
       </Section>
       <Section title="Signed in"><List>
-        <Row lead={<Ico k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} right={<span className="font-semibold text-slate-900">Switch</span>}
-          onClick={() => void signOutPerson()} ariaLabel="Switch person" chevron={false} />
+        <Row lead={<Ico k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} chevron={false} />
+        <Row title={<span className="font-semibold text-red-700">Sign out</span>} sub={boot?.device.mode === 'shared' ? 'The next person picks their name and enters their PIN' : 'Enter your PIN to come back in'}
+          onClick={() => void signOutPerson()} ariaLabel="Sign out" chevron={false} />
       </List></Section>
     </Page>
   );
