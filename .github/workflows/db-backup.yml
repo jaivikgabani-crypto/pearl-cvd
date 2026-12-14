@@ -1,7 +1,9 @@
 name: Database backup
-# Daily copy of the live Supabase database to the locked AWS S3 bucket (owner 12-12-2026). Copies are locked for a year
+# Daily copy of the live database to the locked AWS S3 bucket (owner 12-12-2026). Copies are locked for a year
 # and kept 400 days. Run by hand with "copy_photos" ticked to copy the photos already in Supabase Storage to S3 (once).
-# Secrets: SUPABASE_DB_URL (Session pooler connection string), BACKUP_AWS_ACCESS_KEY_ID, BACKUP_AWS_SECRET_ACCESS_KEY;
+# Since the move to Neon (13-12-2026) the data comes from Neon (NEON_DATABASE_URL, pooling off; Postgres 18), and the
+# logins, which still live on Supabase, are saved separately from Supabase's auth schema (SUPABASE_DB_URL).
+# Secrets: NEON_DATABASE_URL, SUPABASE_DB_URL (Session pooler connection string), BACKUP_AWS_ACCESS_KEY_ID, BACKUP_AWS_SECRET_ACCESS_KEY;
 #          for copy_photos also PROD_SUPABASE_URL, PROD_SUPABASE_SERVICE_ROLE_KEY. Variable: PHOTOS_S3_BUCKET.
 # Cloudflare R2 instead of AWS (owner 13-12-2026): also the variables PHOTOS_S3_ENDPOINT (https://<account id>.r2.cloudflarestorage.com)
 # and PHOTOS_S3_REGION = auto; the two BACKUP_AWS_* secrets then hold an R2 API token's key id and secret.
@@ -35,27 +37,37 @@ jobs:
       contents: read
       actions: write   # only for the keep-awake step below
     steps:
-      - name: Install PostgreSQL 17 tools
+      - name: Install PostgreSQL 18 tools
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
-      - name: Dump the database
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - name: Dump the database (Neon) and the logins (Supabase auth)
         env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
+          test -n "$NEON_DATABASE_URL" || { echo "NEON_DATABASE_URL secret is missing"; exit 1; }
           test -n "$SUPABASE_DB_URL" || { echo "SUPABASE_DB_URL secret is missing"; exit 1; }
-          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" -Fc --no-owner --no-privileges -n public -n auth -n pre_import -f pearl.dump
-          /usr/lib/postgresql/17/bin/pg_restore --list pearl.dump > contents.txt
+          bin=/usr/lib/postgresql/18/bin
+          $bin/pg_dump "$NEON_DATABASE_URL" -Fc --no-owner --no-privileges -n public -n pre_import -f pearl.dump
+          $bin/pg_restore --list pearl.dump > contents.txt
           tables=$(grep -c ' TABLE DATA ' contents.txt); size=$(stat -c %s pearl.dump)
-          echo "Backup: $size bytes, $tables tables"
+          echo "Backup (Neon): $size bytes, $tables tables"
           test "$tables" -gt 50 || { echo "Too few tables in the backup"; exit 1; }
+          $bin/pg_dump "$SUPABASE_DB_URL" -Fc --no-owner --no-privileges -n auth -f auth.dump
+          users=$($bin/pg_restore --list auth.dump | grep -c ' TABLE DATA auth users ' || true)
+          echo "Logins (Supabase auth): $(stat -c %s auth.dump) bytes"
+          test "$users" -ge 1 || { echo "auth.users missing from the logins backup"; exit 1; }
       - name: Upload to S3 / R2 (locked)
         run: |
-          key="db-backups/$(date -u +%Y-%m-%d)-pearl.dump"
-          aws s3 cp pearl.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors ${PHOTOS_S3_ENDPOINT:+--endpoint-url "$PHOTOS_S3_ENDPOINT"}
-          echo "Saved $key"   # the bucket name holds the AWS account number: keep it out of public logs
+          day=$(date -u +%Y-%m-%d)
+          for f in pearl auth; do
+            key="db-backups/$day-$f.dump"
+            aws s3 cp $f.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors ${PHOTOS_S3_ENDPOINT:+--endpoint-url "$PHOTOS_S3_ENDPOINT"}
+            echo "Saved $key"   # the bucket name holds the AWS account number: keep it out of public logs
+          done
       # GitHub pauses nightly jobs in a public repository after 60 days without code changes (owner 12-12-2026: keep it awake).
       # Re-enabling the workflow every night, even after a failed backup, keeps the schedule running.
       - name: Keep the nightly backup awake
