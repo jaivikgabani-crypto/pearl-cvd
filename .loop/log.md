@@ -40,3 +40,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 Live 2632d10 (owner OK): owner-only New password per device (api/admin/device-password, checks people.is_owner) + eye button on sign-in password.
 - 2026-12-14 Running data screen (machine → Running data) on branch loop/feature-running-2026-12-14 (28bd1fd), preview https://loop-feature-running-2026-12-14-pearl-cvd.pearllgd.workers.dev; awaiting owner test + OK.
 - 2026-12-14 Live b5abaf1 (incl. 6f75335 Running data, owner OK).
+- 2026-12-14 Pipeline audit: build ~1.5 min but queue up to 10–17 min (1 build slot, previews from every branch). Done: watch-path excludes on both Cloudflare triggers; Neon _migrations += 0114–0116 (objects verified); branch loop/pipeline-2026-12-14 (aa92901): fail-fast db_apply (--dry-run/--check), Action 'Apply migrations to Neon', scripts/ship.sh, photo link reuse + Cache-Control, docs/workflow.md. Not live yet.
