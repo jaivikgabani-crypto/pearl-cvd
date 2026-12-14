@@ -47,3 +47,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 live(Neon): per-machine recheck vs floor sheet; run names PE09/16/17 → NOV01-26, PE22 → PE26/PE08/PE30/SEP01-26; start-up readings on PE02/10/16/25
 - 2026-12-14 live(Neon): laser LJ/0035 PE02 AUG01-26 (CH_1071, 35, out of Laser box (lab)) + new old-stock batch P1110 PE20 MAY-26 (CH_1088, 24 pcs, no weight) → LJ/0036, both to Nihar
 - 2026-12-14 live(Neon): sheet re-read (rows were one line off): PE02 run→PE01, PE14 run→PE13, maintenance MT/0002 PE13→PE12; all running start times = sheet hours at upload 08:01 UTC
+- 2026-12-14 feature: edit start time of running cycle (0113, staging applied+tested; live Neon not applied, needs owner OK)

@@ -171,6 +171,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       case 'recipe.change': if (m.batch) { const to = f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null;
         if (m.batch.recipe_id !== p.recipe_id) m.batch.recipe_changes = [...(m.batch.recipe_changes ?? []), { at: it.device_time, from: m.batch.recipe, to, by: null, note: p.note ?? null }];
         m.batch.recipe = to; m.batch.recipe_id = p.recipe_id; } break;
+      case 'cycle.start_time': if (m.cycle && p.start_at) { if (m.since === m.cycle.start_at) m.since = String(p.start_at); m.cycle.start_at = String(p.start_at); } break;
     }
   }
   f.molies = f.molies.filter((x) => !usedMolies.has(x.id));

@@ -104,7 +104,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
       {(m.batch?.recipe || m.batch?.moly_stacking_text || m.cycle) && (
         <Section title="Details">
           <Card><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-            {m.cycle && <><dt className="text-slate-500">Started</dt><dd>{fmt(m.cycle.start_at)}</dd></>}
+            {m.cycle && <><dt className="text-slate-500">Started</dt><dd className="min-w-0"><StartTime m={m} /></dd></>}
             {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
             {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly</dt><dd>{m.batch.moly_stacking_text}</dd></>}
             {m.capacity_kw && <><dt className="text-slate-500">Capacity</dt><dd>{m.capacity_kw} kW</dd></>}
@@ -148,4 +148,30 @@ function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
         </div></div>}
       {pinEl}
     </div>);
+}
+
+/** IST wall time "YYYY-MM-DDTHH:mm" for a datetime-local box, and back to ISO */
+const istInput = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
+const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
+
+/** start time of the running cycle, with a fix for a wrong or late-entered time (owner 14-12-2026); signed with the PIN, logged */
+export function StartTime({ m }: { m: Machine }) {
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const c = m.cycle!; const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
+  const canEdit = !!person && m.state === 'operational' && can('floor.start_cycle');
+  const future = !!val && new Date(fromIst(val)).getTime() > Date.now();
+  return (<>
+    <div className="flex flex-wrap items-center gap-2">{fmt(c.start_at)}
+      {canEdit && !open && <button type="button" onClick={() => { setVal(istInput(c.start_at)); setOpen(true); }} className="text-sm font-semibold text-sky-700">Edit</button>}</div>
+    {open && <div className="mt-2 w-full space-y-2">
+      <input type="datetime-local" aria-label="New start time" className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
+      {val && <p className="text-xs text-slate-500">{future ? 'Start time cannot be in the future' : `Running ${fmtHours(hoursSince(fromIst(val)))} by now`}</p>}
+      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (optional)" aria-label="Reason for start time change" value={note} onChange={(e) => setNote(e.target.value)} />
+      <div className="flex gap-2">
+        <Button kind="ghost" onClick={() => { setOpen(false); setNote(''); }}>Cancel</Button>
+        <Button disabled={!val || future || fromIst(val) === new Date(c.start_at).toISOString()} onClick={() => gate(`Change start time on ${m.code}`, async () => {
+          await act('cycle.start_time', { edit_id: uuid(), machine_id: m.id, start_at: fromIst(val), start_text: fmt(fromIst(val)), note: note.trim() || null }, person!.id);
+          setOpen(false); setNote(''); })}>Save start time</Button>
+      </div></div>}
+    {pinEl}</>);
 }

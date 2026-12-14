@@ -92,3 +92,4 @@
 - Shared phones: away > SHARED_AWAY_MS (5 min, app closed/background; last use in localStorage pearl-last-seen) → person signed out, "Who are you?" + PIN again (`src/lib/session.tsx`). Personal phones keep 12 h.
 - Owner/admin machine page: src/components/floor/OwnerMachine.tsx (MachineHome picks it vs Overview by deskOf); machines board sends owner/admin to /machine, floor to &do=reading
 - LIVE DB is Neon since 14-12-2026 (project rapid-breeze-22176555, use Neon connector); Supabase prod is frozen (zz_switch_pause). Server functions there need request.jwt.claims sub = an ACTIVE device's auth_user_id.
+- Start time edit (0113, owner 14-12-2026): action cycle.start_time { edit_id, machine_id, start_at, note } (floor.start_cycle), logged in cycle_start_edits; not future, not before last end; UI StartTime in floor/Overview.tsx (Details + owner page).

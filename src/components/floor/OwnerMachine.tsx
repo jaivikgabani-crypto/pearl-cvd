@@ -13,7 +13,7 @@ import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { FIELDS, Spark } from './RunningData';
-import Overview, { type View } from './Overview';
+import Overview, { StartTime, type View } from './Overview';
 import { deskOf } from '@/lib/desk';
 
 // the parameters the owner reads first, in this order; the rest are in Running data
@@ -95,8 +95,8 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           <div className="min-w-0 flex-1">
             {run && <p className="mb-1 flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run} asTitle /></span>
               {cyc && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {cyc.cycle_no}</span>}</p>}
-            <p className="text-sm text-slate-600">{running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
-              : cyc ? `${STATE_LABEL[m.state]} · last run ended ${when(cyc.end_at)}` : STATE_LABEL[m.state]}</p>
+            <div className="text-sm text-slate-600">{running && m.cycle ? <div className="flex flex-wrap gap-1">Growing since <StartTime m={m} /></div> : running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
+              : cyc ? `${STATE_LABEL[m.state]} · last run ended ${when(cyc.end_at)}` : STATE_LABEL[m.state]}</div>
           </div>
           {runPh[0] && <PhotoView src={urls[runPh[0].storage_path]} full={full[runPh[0].storage_path]} alt={`${runPh[0].kind} photo ${m.code}`} className="h-16 w-16" />}
         </div>
