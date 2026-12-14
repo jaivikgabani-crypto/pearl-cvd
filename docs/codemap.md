@@ -99,3 +99,4 @@
 - Parts/repairs (14-12-2026): only for a machine in maintenance: maintenance/page.tsx notDown() + SQL 0115 (maintenance_part, repair_send)
 - Sign out (14-12-2026): top-bar initials open SignOutSheet (AppShell.tsx) → signOutPerson → PersonPicker 'Who are you?'; More → Sign out
 - Machine action icons (14-12-2026): components/ActIcon.tsx, used in floor/Overview.tsx and OwnerMachine.tsx
+- Ship/migrate/verify: `scripts/ship.sh` (--check/--verify), `scripts/db_apply.mjs` (--dry-run/--check, fail-fast), Action "Apply migrations to Neon"; rules in `docs/workflow.md`.

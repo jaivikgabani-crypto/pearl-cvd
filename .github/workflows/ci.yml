@@ -32,6 +32,8 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Migration file names (unique numbers)
+        run: node --no-warnings scripts/db_apply.mjs --check
       - run: npm run typecheck
       - run: npm run lint
       - run: npx playwright install --with-deps chromium
