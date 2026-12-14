@@ -24,7 +24,7 @@ const s = (v) => `'${String(v).replace(/'/g, "''")}'`;
 
 // h = hours running (null = "start up": started 1 h ago); x = height mm; ct = total ct; w = power W
 const RUN = [
-  { m: 'PE02', reading_only: true, x: 0.85, ct: 31.14, remark: 'Start up' },
+  { m: 'PE01', reading_only: true, x: 0.85, ct: 31.14, remark: 'Start up' },
   { m: 'PE03', h: 98, pcs: 30, run: 'PE04/AUG01-26', x: 3.67, ct: 127.78, w: 5850, remark: '12 pcs dots / carpeting · marked 6d' },
   { m: 'PE05', h: 202, pcs: 10, run: 'DEC01-26', x: 0.56, ct: 31.785, w: 8430 },
   { m: 'PE06', h: 13, pcs: 36, run: 'PE10/NOV01-26', x: 1.94, ct: 80.97, w: 7980 },
@@ -33,8 +33,8 @@ const RUN = [
   { m: 'PE09', h: 149, pcs: 33, run: 'NOV01-26', x: 2.20, ct: 98.79, w: 5800 },
   { m: 'PE10', h: null, pcs: 7, run: 'MAY02-26', x: 5.59, ct: 194.63, remark: 'Start up' },
   { m: 'PE11', h: 62, pcs: 17, run: 'DEC01-26', x: 0.71, ct: 35.81, w: 7980 },
-  { m: 'PE13', down: 'Maintenance' },
-  { m: 'PE14', h: 29, pcs: 36, run: 'DEC01-26', x: 0.62, ct: 49.25, w: 8490, remark: '1 pc move' },
+  { m: 'PE12', down: 'Maintenance' },
+  { m: 'PE13', h: 29, pcs: 36, run: 'DEC01-26', x: 0.62, ct: 49.25, w: 8490, remark: '1 pc move' },
   { m: 'PE16', h: null, pcs: 26, run: 'NOV01-26', x: 0.74, ct: 32.02, remark: 'Start up' },
   { m: 'PE17', h: 96, pcs: 36, run: 'PE14/NOV01-26', x: 3.42, ct: 134.77, w: 7220, remark: 'marked L' },
   { m: 'PE18', clean: true },
