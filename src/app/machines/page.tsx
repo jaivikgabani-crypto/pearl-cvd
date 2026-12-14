@@ -8,7 +8,9 @@ import { type Machine, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 
 export default function MachinesPage() {
-  const { floor, cached } = useFloor(); const { can } = useSession();
+  const { floor, cached } = useFloor(); const { can, person } = useSession();
+  // owner 14-12-2026: owner and admin do not log readings; a tap opens the machine's running data. Floor roles open the reading form.
+  const watcher = person?.role === 'admin';
   const [now, setNow] = useState(() => Date.now()); const router = useRouter();
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
@@ -23,7 +25,7 @@ export default function MachinesPage() {
       {[...groups.entries()].map(([g, ms]) => (
         <Section key={g} title={g}>
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={m.state === 'operational' && can('floor.reading') ? `/machine?code=${m.code}&do=reading` : `/machine?code=${m.code}`} />)}
+            {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={watcher ? `/machine?code=${m.code}&do=running` : m.state === 'operational' && can('floor.reading') ? `/machine?code=${m.code}&do=reading` : `/machine?code=${m.code}`} />)}
           </div>
         </Section>))}
     </Page>

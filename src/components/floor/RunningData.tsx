@@ -9,16 +9,8 @@ import PhotoView from '@/components/PhotoView';
 import { Empty, Loading, Section, Stat } from '@/components/ui';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
+import { analyse, FIELDS, hrs, num, TRENDS, when } from '@/lib/runAnalysis';
 import { supabase } from '@/lib/supabase';
-
-const FIELDS: [key: string, label: string, unit?: string][] = [
-  ['temp', 'Temp', '°C'], ['power', 'Power', 'W'], ['ref_power', 'RP'], ['chamber_set', 'Chamber set'], ['chamber', 'Chamber'],
-  ['plenum_set', 'Plenum set'], ['plenum', 'Plenum'], ['h2', 'H2', 'sccm'], ['ch4', 'CH4'], ['o2', 'O2'], ['n2', 'N2'], ['ar', 'Ar'],
-  ['m_torr', 'Pressure', 'mTorr'], ['moly_temp', 'Moly temp', '°C'], ['moly_h', 'Moly H', 'mm'], ['total_pcs', 'Pcs'], ['size', 'Size', 'mm']];
-const TRENDS = ['temp', 'power', 'chamber', 'plenum', 'h2', 'moly_temp'];
-const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
-const hrs = (a?: string | null, b?: string | null) => (a ? Math.max(0, ((b ? new Date(b) : new Date()).getTime() - new Date(a).getTime()) / 3_600_000) : null);
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
 
 /** A small line of one parameter over the run (no axes: min / max / last are written beside it). */
 function Spark({ values }: { values: number[] }) {
@@ -105,6 +97,13 @@ export default function RunningData({ m }: { m: Machine }) {
           <Stat label="Readings" value={d.readings.length} sub={d.readings.length ? `last ${when(d.readings.at(-1)?.taken_at)}` : undefined} />
         </div>}
       </Section>
+
+      {d && cyc && <Section title="What this run tells you">
+        <ul className="space-y-1.5 rounded-2xl bg-white p-3 shadow-sm">{analyse(d.readings, cyc, cycles).map((n, i) => (
+          <li key={i} className="flex gap-2 text-sm"><span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${n.tone === 'warn' ? 'bg-amber-500' : n.tone === 'good' ? 'bg-emerald-600' : 'bg-slate-400'}`} />
+            <span>{n.text}</span></li>))}</ul>
+        <p className="mt-1 text-xs text-slate-500">Worked out from this run&apos;s readings and this machine&apos;s earlier cycles. Amber = worth a look.</p>
+      </Section>}
 
       {d && d.readings.length > 1 && <Section title="Trends this run">
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
