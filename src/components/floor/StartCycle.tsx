@@ -3,6 +3,7 @@ import RunPicker from '@/components/RunPicker';
 import { useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
+import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
 import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
@@ -125,8 +126,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
           <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></p>
         {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
-          {/* eslint-disable-next-line @next/next/no-img-element -- local / signed photo */}
-          {made?.url && <img src={made.url} alt="Plotting photo of the batch" className="h-16 w-16 rounded-lg object-cover" />}
+          {made?.url && <PhotoView src={made.url} alt="Plotting photo of the batch" className="h-16 w-16" />}
           <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
         <PhotoInput label={batchPhoto ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto} />
         <details>

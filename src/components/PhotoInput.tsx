@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { type PhotoRef, photoUrl, savePhoto } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { Spinner } from '@/components/ui';
+import PhotoView from '@/components/PhotoView';
 
 // compact: a small button for a table row (label is only read out, not shown)
 export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false }:
@@ -16,8 +17,7 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
       <div className={`flex flex-wrap ${compact ? 'gap-1' : 'gap-2'}`}>
         {value.map((p) => (
           <div key={p.id} className={`relative overflow-hidden bg-slate-200 ${compact ? 'h-11 w-11 rounded-lg' : 'h-20 w-20 rounded-xl'}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- local blob preview */}
-            {urls[p.id] && <img src={urls[p.id]} alt={label} className="h-full w-full object-cover" />}
+            {urls[p.id] && <PhotoView src={urls[p.id]} alt={label} className="block h-full w-full rounded-none" />}
             <button type="button" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label="Remove photo"
                     className={`absolute right-0 top-0 rounded-bl-xl bg-black/60 text-white ${compact ? 'h-5 w-5 text-xs' : 'h-7 w-7'}`}>×</button>
           </div>))}

@@ -12,6 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
+import PhotoView from '@/components/PhotoView';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
@@ -151,9 +152,8 @@ function PieceInner() {
       {(data.photos ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Photos</h2>
         <div className="grid grid-cols-3 gap-2">{data.photos.map((ph: any) => urls[ph.path] && (
-          <a key={ph.path} href={full[ph.path] ?? urls[ph.path]} target="_blank" rel="noreferrer" className="block">
-            {/* eslint-disable-next-line @next/next/no-img-element -- signed storage URL */}
-            <img src={urls[ph.path]} alt={ph.kind} className="aspect-square w-full rounded-lg object-cover" /><span className="text-xs">{ph.kind}</span></a>))}</div>
+          <div key={ph.path}>
+            <PhotoView src={urls[ph.path]} full={full[ph.path]} alt={`${ph.kind} photo`} className="block aspect-square w-full" /><span className="text-xs">{ph.kind}</span></div>))}</div>
       </section>}
 
       {(data.type === 'seed' || data.type === 'block') && !!person && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">

@@ -86,3 +86,4 @@
 - Data on Neon (owner 13-12-2026): `src/lib/dataApi.ts` routes from/rpc/schema to NEXT_PUBLIC_DATA_API_URL (Neon Data API, Supabase token via accessToken); unset = Supabase. Server routes use callerClient(); Supabase service key only for auth.admin. Local stand-in: PostgREST with PGRST_JWT_SECRET = Supabase JWKS (local CLI signs ES256).
 - Kodllin photos: `scripts/kodllin_photos.mjs` (map/upload/sql), map + done list in `scripts/kodllin/`; R2 keys `MASMA/kodllin/...`; linked by neon-copy.yml step 'Link Kodllin photos' (re-runnable).
 - loading: `<Loading text hint? inline?>` / `<Spinner>` in src/components/ui.tsx (turning blue ring, pulses on reduced motion); use it for every wait, not a plain "Loading…" text (owner 13-12-2026).
+- Photos open in-app via `src/components/PhotoView.tsx` (portal, ✕ close, Esc, `full` = sharper copy); never link photos out with target=_blank. In dark, bg-black/* is remapped: only /60, /85 have fixes.
