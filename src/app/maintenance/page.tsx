@@ -111,13 +111,17 @@ function MachinePick({ b, value, set, optional }: { b: Board; value: string; set
     <label className="block"><span className="mb-1 block text-sm font-semibold">Machine</span>
       <select className={input} value={value} onChange={(e) => set(e.target.value)} aria-label="Machine">
         <option value="">{optional ? 'Not for one machine (spare / general)' : 'Choose the machine…'}</option>
-        {b.machines.map((m) => <option key={m.id} value={m.id} disabled={m.state !== 'down'}>{m.code}{m.state === 'down' ? ' · in maintenance' : ' · not in maintenance'}</option>)}</select></label>);
+        {b.machines.map((m) => <option key={m.id} value={m.id} disabled={m.state !== 'down'}>{m.code}{m.state === 'down' ? ' · in maintenance' : m.state === 'operational' ? ' · running' : ' · not in maintenance'}</option>)}</select></label>);
 }
 // owner 14-12-2026: a machine's parts are changed or sent for repair only while the machine is in maintenance, never while it works
+// a running machine is told so; an idle one is told to go into maintenance first (owner 14-12-2026)
 const notDown = (b: Board, id: string) => { const x = b.machines.find((y) => y.id === id); return x && x.state !== 'down' ? x.code : null; };
-const downMsg = (code: string, what: string) => `${code} is not in maintenance. Put it in maintenance first (machine screen → Put in maintenance), then ${what}.`;
-function NotDown({ code, what }: { code: string | null; what: string }) {
-  return code ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900" role="alert">{downMsg(code, what)}</p> : null;
+const isRunning = (b: Board, code: string) => b.machines.find((y) => y.code === code)?.state === 'operational';
+const downMsg = (b: Board, code: string, what: string) => isRunning(b, code)
+  ? `${code} is running right now. A part cannot be changed or sent for repair while the machine is running.`
+  : `${code} is not in maintenance. Put it in maintenance first (machine screen → Put in maintenance), then ${what}.`;
+function NotDown({ b, code, what }: { b: Board; code: string | null; what: string }) {
+  return code ? <p className={`rounded-xl p-3 text-sm font-medium ${isRunning(b, code) ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`} role="alert">{downMsg(b, code, what)}</p> : null;
 }
 
 /** a part replaced (old → new serial) or any other change on a machine */
@@ -129,7 +133,7 @@ function PartForm({ b, parts, machine, done }: { b: Board; parts: RegPart[]; mac
   const go = () => {
     setErr('');
     if (!m) return setErr('Choose the machine.');
-    if (notDown(b, m)) return setErr(downMsg(notDown(b, m)!, 'log the part'));
+    if (notDown(b, m)) return setErr(downMsg(b, notDown(b, m)!, 'log the part'));
     if (!name.trim()) return setErr(kind === 'replaced' ? 'Which part was replaced?' : 'What was changed?');
     if (!person) return;
     const code = b.machines.find((x) => x.id === m)?.code ?? '';
@@ -145,7 +149,7 @@ function PartForm({ b, parts, machine, done }: { b: Board; parts: RegPart[]; mac
     <div className="space-y-4">
       <section className="surface space-y-3 rounded-2xl p-4">
         <MachinePick b={b} value={m} set={setM} />
-        <NotDown code={m ? notDown(b, m) : null} what="log the part" />
+        <NotDown b={b} code={m ? notDown(b, m) : null} what="log the part" />
         <Tabs value={kind} onChange={setKind} items={[['replaced', 'Part replaced'], ['change', 'Other change']]} />
         {kind === 'replaced' && fitted.length > 0 && <label className="block"><span className="mb-1 block text-sm font-semibold">Which part (from the register)</span>
           <select className={input} value={fitted.find((p) => p.slot === name && (p.serial ?? '') === oldS)?.id ?? ''} aria-label="Part from register"
@@ -180,10 +184,10 @@ function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; m
     const partyName = party === 'other' ? other.trim() : b.parties.find((p) => p.id === party)?.name ?? '';
     if (!partyName) return setErr('Who repairs it? Choose the party or type the name.');
     if (!lines.length) return setErr('Add at least one part.');
-    if (m && notDown(b, m)) return setErr(downMsg(notDown(b, m)!, 'send its part for repair'));
+    if (m && notDown(b, m)) return setErr(downMsg(b, notDown(b, m)!, 'send its part for repair'));
     // a serial from the register that is fitted on a working machine
     for (const l of lines) { const p = parts.find((x) => x.serial && x.status === 'fitted' && x.machine_id && x.serial.toLowerCase() === l.serial.trim().toLowerCase());
-      if (p && notDown(b, p.machine_id!)) return setErr(`${l.part.trim()} (${p.serial}) is fitted on ${p.machine}. ${downMsg(notDown(b, p.machine_id!)!, 'send it for repair')}`); }
+      if (p && notDown(b, p.machine_id!)) return setErr(`${l.part.trim()} (${p.serial}) is fitted on ${p.machine}. ${downMsg(b, notDown(b, p.machine_id!)!, 'send it for repair')}`); }
     if (!person) return;
     const code = b.machines.find((x) => x.id === m)?.code ?? null;
     gate(`Send ${lines.length} part${lines.length === 1 ? '' : 's'} to ${partyName} for repair`, async () => {
@@ -200,7 +204,7 @@ function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; m
     <div className="space-y-4">
       <section className="surface space-y-3 rounded-2xl p-4">
         <MachinePick b={b} value={m} set={setM} optional />
-        <NotDown code={m ? notDown(b, m) : null} what="send its part for repair" />
+        <NotDown b={b} code={m ? notDown(b, m) : null} what="send its part for repair" />
         <label className="block"><span className="mb-1 block text-sm font-semibold">Repaired by</span>
           <select className={input} value={party} onChange={(e) => setParty(e.target.value)} aria-label="Repaired by">
             <option value="">Choose the repair party…</option>{b.parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}<option value="other">Other (type the name)</option></select></label>
