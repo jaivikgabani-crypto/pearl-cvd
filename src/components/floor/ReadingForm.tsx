@@ -93,7 +93,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext, goDef
       <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <textarea className="min-h-16 w-full rounded-xl border border-slate-300 p-3" placeholder="Your observation (optional): plasma, colour, anything you noticed"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
-        <PhotoInput label="Photo inside the machine (optional)" kind="reading" value={photos} onChange={setPhotos} compact />
+        <PhotoInput label="Photo inside the machine (optional)" kind="reading" value={photos} onChange={setPhotos} compact many />
       </section>
       <PlanPicker value={plan} onChange={setPlan} />
       {goDefect && m.state === 'operational' && <button type="button" onClick={goDefect}

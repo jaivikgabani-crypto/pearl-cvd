@@ -40,3 +40,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 owner run insight (CVD analysis: verdict, load, growth estimate, piece health from remarks, process vs usual, events, logging, machine record) on loop/feature-run-insight-2026-12-14
 2026-12-14 reading form Pieces check (dots/inclusion/cloud/crack/poly/moved/over heat/dull + plasma/arc/trip/chiller/gas) + run page events; branch loop/feature-run-insight-2026-12-14
 2026-12-14 defect report page + reading observation/plan (migration 0113 local only, not on Neon); branch loop/feature-run-insight-2026-12-14
+- 2026-12-14 reading form: several photos per reading (PhotoInput many)
