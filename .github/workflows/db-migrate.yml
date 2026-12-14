@@ -1,0 +1,29 @@
+name: Apply migrations to Neon
+# Owner 14-12-2026: one fixed, fail-fast way to change the live database (Neon). Started by hand only:
+# Actions -> this workflow -> Run workflow. First run with "dry_run" ticked (lists what would run), then without.
+# Each migration file runs with its record in one transaction; the first error stops the run (nothing of that file kept).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list the pending migrations (change nothing)
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: db-migrate
+  cancel-in-progress: false
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 20 }
+      - run: npm i --no-save --no-package-lock pg@8
+      - name: Migrations
+        env:
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: node --no-warnings scripts/db_apply.mjs ${{ inputs.dry_run && '--dry-run' || '' }}

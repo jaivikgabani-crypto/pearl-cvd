@@ -101,3 +101,4 @@
 - Machine action icons (14-12-2026): components/ActIcon.tsx, used in floor/Overview.tsx and OwnerMachine.tsx
 - End cycle is 2 steps (0118): `cycle.shutdown` sets cycles.shutdown_at/reason/note + 'shutdown' photo; floor shows "Shut down · waiting for result"; EndCycle.tsx `ShutDown` then `EndResult` (end_at = shutdown_at).
 - Defect pieces per defect (0117): defect_reports.defect_cells {key:[cell_no]}; DefectFields taps per defect; count = taps. Owner run page = tabs (OwnerMachine.tsx).
+- Ship/migrate/verify: `scripts/ship.sh` (--check/--verify), `scripts/db_apply.mjs` (--dry-run/--check, fail-fast), Action "Apply migrations to Neon"; rules in `docs/workflow.md`.

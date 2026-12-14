@@ -43,11 +43,14 @@ async function photoApi<T>(body: unknown): Promise<T | null> {
 }
 
 /** Signed view links (1 hour) by photo path. 'preview' for lists and thumbnails, 'original' to open the full photo. */
+// signed links are valid for an hour: reuse one for 50 minutes, so the same link (and the phone's cached copy) serves every screen
+const linkCache = new Map<string, { url: string; at: number }>(); const LINK_MS = 50 * 60_000;
 export async function photoLinks(paths: string[], variant: 'preview' | 'original' = 'preview'): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
-  for (let i = 0; i < paths.length; i += 200) {
-    const r = await photoApi<{ urls: Record<string, string> }>({ op: 'get', paths: paths.slice(i, i + 200), variant });
-    Object.assign(out, r?.urls ?? {});
+  const out: Record<string, string> = {}; const need: string[] = []; const now = Date.now();
+  for (const p of paths) { const c = linkCache.get(`${variant}|${p}`); if (c && now - c.at < LINK_MS) out[p] = c.url; else need.push(p); }
+  for (let i = 0; i < need.length; i += 200) {
+    const r = await photoApi<{ urls: Record<string, string> }>({ op: 'get', paths: need.slice(i, i + 200), variant });
+    for (const [p, url] of Object.entries(r?.urls ?? {})) { out[p] = url; linkCache.set(`${variant}|${p}`, { url, at: now }); }
   }
   return out;
 }

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Ship the current branch to the live app, fail-fast (owner 14-12-2026: "minutes, not 15-minute retry loops").
+#   bash scripts/ship.sh            preflight + merge into main + push + wait for the live deploy (max 8 min) + verify
+#   bash scripts/ship.sh --check    only the preflight (changes nothing)
+#   bash scripts/ship.sh --verify   only wait for / verify the deploy of origin/main
+# Order it enforces: migrations applied first (Actions -> "Apply migrations to Neon"), then code. Any failure stops at
+# once with the exact error, its exit code and the way back. It never retries a merge, push or build.
+# Cloudflare build status: CF_ACCOUNT (default below) + CF_EMAIL with the API key injected by the session proxy,
+# or CLOUDFLARE_API_TOKEN. Without either, it checks the live /api/version only.
+set -uo pipefail
+CF_ACCOUNT=${CF_ACCOUNT:-290182ecfce075f3df4af1e975407160}; WORKER_TAG=${WORKER_TAG:-49437af5321244948f0b2b9eb2dff20b}
+LIVE=${LIVE:-https://pearllgd.com}; MAX_MIN=${MAX_MIN:-8}
+die() { local code=$1; shift; echo "STOP ($code): $*" >&2; exit "$code"; }
+run() { echo "+ $*"; "$@"; local c=$?; [ $c -eq 0 ] || die $c "'$*' failed (exit $c)"; }
+cf() { if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then curl -sS -m 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1";
+       else curl -sS -m 20 -H "X-Auth-Email: $CF_EMAIL" -H "X-Auth-Key: ${CF_KEY:-proxy-injected}" "https://api.cloudflare.com/client/v4$1"; fi; }
+app_change() { git diff --name-only "$1" "$2" | grep -qvE '^(docs/|\.loop/|supabase/|tests/|e2e/|\.github/|test-data/|screenshots/|\.claude/|scripts/kodllin/|scripts/oneoff/)|\.md$'; }
+
+preflight() {
+  [ -z "$(git status --porcelain)" ] || { git status --short; die 3 "uncommitted changes: commit or stash them first"; }
+  run git fetch -q origin main
+  local br; br=$(git rev-parse --abbrev-ref HEAD)
+  git merge-base --is-ancestor origin/main HEAD || die 4 "$br is behind main: run 'git rebase origin/main' (or merge), fix conflicts, test, then ship again"
+  # new migration files in this change must already be on Neon (applied first, then code)
+  local mig; mig=$(git diff --name-only --diff-filter=A origin/main HEAD -- supabase/migrations)
+  if [ -n "$mig" ] && [ "${MIGRATED:-}" != 1 ]; then
+    echo "$mig"; die 5 "new migrations above: apply them first (Actions -> Apply migrations to Neon: dry run, then run), then ship with MIGRATED=1"
+  fi
+  run node --no-warnings scripts/db_apply.mjs --check
+  run npm run -s typecheck
+  run npm test --silent
+  echo "OK: preflight passed for $br ($(git rev-parse --short HEAD))"
+}
+
+verify() {
+  local sha=$1 start=$SECONDS build="" st="" out=""
+  if ! app_change "$sha~1" "$sha" 2>/dev/null; then echo "OK: $sha changes no app files, so Cloudflare skips the build (nothing to deploy)"; return 0; fi
+  echo "Waiting for the live deploy of ${sha:0:7} (at most $MAX_MIN min, checked every 30 s)…"
+  while [ $((SECONDS - start)) -lt $((MAX_MIN * 60)) ]; do
+    if [ -n "${CLOUDFLARE_API_TOKEN:-}${CF_EMAIL:-}" ]; then
+      read -r build st out < <(cf "/accounts/$CF_ACCOUNT/builds/workers/$WORKER_TAG/builds?per_page=20" | python3 -c "
+import json,sys
+for b in json.load(sys.stdin).get('result') or []:
+  m=b.get('build_trigger_metadata') or {}
+  if m.get('branch')=='main' and m.get('commit_hash')=='$sha': print(b['build_uuid'], b.get('status'), b.get('build_outcome')); break" 2>/dev/null)
+      case "$out" in
+        success) echo "OK: Cloudflare build $build succeeded in $(( (SECONDS - start) / 60 )) min"; break ;;
+        fail*|cancel*)
+          echo "--- last lines of the build log ---"
+          cf "/accounts/$CF_ACCOUNT/builds/builds/$build/logs" | python3 -c "
+import json,sys
+for l in (json.load(sys.stdin).get('result') or {}).get('lines',[])[-40:]: print(l[1] if isinstance(l,list) else l)"
+          die 6 "Cloudflare build $build: $out. Live app unchanged (still the previous version). Fix and ship again, or undo with: git revert ${sha:0:7} && git push origin HEAD:main" ;;
+        skipped) die 7 "build $build was skipped (a newer push replaced it): verify that one with --verify" ;;
+      esac
+    else
+      local live; live=$(curl -sS -m 10 "$LIVE/api/version" | python3 -c "import json,sys;print(json.load(sys.stdin).get('build',''))" 2>/dev/null)
+      [ "$live" = "$sha" ] && { echo "OK: $LIVE serves ${sha:0:7}"; return 0; }
+    fi
+    sleep 30
+  done
+  [ "$out" = success ] || die 8 "no finished deploy of ${sha:0:7} within $MAX_MIN min (status: ${st:-unknown}). Check https://dash.cloudflare.com -> Workers -> pearl-cvd -> Deployments; don't push again until it ends"
+  echo "Live checks: $LIVE/api/version should show build $sha · open $LIVE on a phone (sign-in, one machine, one photo)"
+}
+
+case "${1:-}" in
+  --check) preflight ;;
+  --verify) git fetch -q origin main; verify "$(git rev-parse origin/main)" ;;
+  "") preflight
+      br=$(git rev-parse --abbrev-ref HEAD)
+      if [ "$br" != main ]; then run git push -q origin "HEAD:main"; else run git push -q origin main; fi
+      verify "$(git rev-parse HEAD)" ;;
+  *) die 2 "unknown option $1 (use --check or --verify)" ;;
+esac

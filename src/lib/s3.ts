@@ -41,5 +41,6 @@ export async function signPut(path: string, v: Variant, type: string, size: numb
 
 export async function signGet(path: string, v: Variant) {
   const c = s3Config()!;
-  return getSignedUrl(c.client, new GetObjectCommand({ Bucket: c.bucket, Key: photoKey(path, v) }), { expiresIn: 3600 });
+  // a stored photo never changes (unique path, 1-year lock): let the phone keep it for a day instead of downloading it again (owner 14-12-2026)
+  return getSignedUrl(c.client, new GetObjectCommand({ Bucket: c.bucket, Key: photoKey(path, v), ResponseCacheControl: 'private, max-age=86400, immutable' }), { expiresIn: 3600 });
 }
