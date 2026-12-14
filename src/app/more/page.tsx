@@ -52,7 +52,9 @@ const PLACES: { href: string; title: string; sub: string; right: string; ic: str
 export default function More() {
   const { person, boot, can, signOutPerson, signOutDevice } = useSession();
   const unsent = useUnsent(canLogOut(person, boot));
-  const onBar = DESK_PLACES[deskOf(person, boot)]; const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href));
+  const bar = DESK_PLACES[deskOf(person, boot)];
+  // Polish shares the bar's Laser place (Laser·Polish) when this person can open both (owner 14-12-2026)
+  const onBar = bar.includes('/laser') && can('laser.view') && can('polish.work') ? [...bar, '/polish'] : bar; const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href));
   const [theme, setT] = useState<ThemeChoice>('system'); useEffect(() => { setT(getTheme()); }, []);
   return (
     <Page title="More">

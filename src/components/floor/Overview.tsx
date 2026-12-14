@@ -1,4 +1,5 @@
 'use client';
+import ActIcon from '@/components/ActIcon';
 import { usePinGate } from '@/components/SignOff';
 import BatchHistory from './BatchHistory';
 import KodllinRecord from '@/components/KodllinRecord';
@@ -21,29 +22,29 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
-  const actions: { label: string; sub?: string; view: View; primary?: boolean }[] = [];
-  if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', primary: true });
-  if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', primary: true });
+  const actions: { label: string; sub?: string; view: View; primary?: boolean; ic?: string }[] = [];
+  if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', ic: 'checklist', primary: true });
+  if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', ic: 'checklist', primary: true });
   // movable batches (owner 03-12-2026): a cleaned machine starts any waiting batch; batches are made in the Batches area
   const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id).length;
   if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
     const atLaser = m.batch?.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
     actions.push({ label: m.batch && !waiting ? `Start cycle ${nextCycle}` : 'Start cycle · pick a batch',
       sub: m.batch && atLaser ? `${batchTitle(m.batch)} chocolate is ${m.batch.last_cycle?.chocolate?.status?.replace('_', ' ')} — receive it first`
-        : `${(m.batch ? 1 : 0) + waiting} batch${(m.batch ? 1 : 0) + waiting > 1 ? 'es' : ''} waiting`, view: 'start', primary: true });
+        : `${(m.batch ? 1 : 0) + waiting} batch${(m.batch ? 1 : 0) + waiting > 1 ? 'es' : ''} waiting`, view: 'start', ic: 'start', primary: true });
   }
-  if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', primary: !waiting });
-  if (m.state === 'loaded' && can('floor.start_cycle')) actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', primary: true });
-  if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess' });
+  if (m.state === 'available' && !m.batch && can('floor.load_batch')) actions.push({ label: 'Make a new batch here', sub: 'Pick pieces by height, auto layout', view: 'load', ic: 'load', primary: !waiting });
+  if (m.state === 'loaded' && can('floor.start_cycle')) actions.push({ label: 'Start cycle 1', sub: 'Plotting photo needed', view: 'start', ic: 'start', primary: true });
+  if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess', ic: 'pre' });
   if (m.state === 'operational') {
-    if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', primary: true });
-    if (can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end' });
+    if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading', primary: true });
+    if (can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end', ic: 'end' });
   }
   // owner 14-12-2026: a defect is reported on its own page when one is found
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect' });
-  if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos' });
+  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos', ic: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
-  if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running' });
+  if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running', ic: 'run' });
 
   const primary = actions.find((a) => a.primary);
   // owner 14-12-2026: on a running machine the operator and supervisor see the run's past readings one tap away, under the main button
@@ -76,18 +77,18 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
       </Card>
 
       {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
-        <span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span><span aria-hidden>→</span></button>}
+        <span className="flex items-center gap-3">{primary.ic && <ActIcon k={primary.ic} onDark />}<span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span></span><span aria-hidden>→</span></button>}
       {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
-        <span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span><span aria-hidden>→</span></button>}
+        <span className="flex items-center gap-3"><ActIcon k="run" /><span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span></span><span aria-hidden>→</span></button>}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
       {(others.length > 0 || m.batch?.batch_no || can('floor.machine_status') || can('machine.maintenance')) && (
         <Section title="More">
           <List>
-            {others.map((a) => <Row key={a.label} onClick={() => go(a.view)} title={a.label} sub={a.sub} />)}
-            {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} title="Result sheet" sub="Growth, weights and heights per run" />}
+            {others.map((a) => <Row key={a.label} onClick={() => go(a.view)} lead={<ActIcon k={a.ic ?? 'floor'} />} title={a.label} sub={a.sub} />)}
+            {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
             {m.state === 'down' && person && can('floor.machine_status') &&
-              <Row onClick={() => gate(`${m.code} back from maintenance`, async () => { await act('maintenance.end', { machine_id: m.id }, person.id); })} tone="green"
+              <Row onClick={() => gate(`${m.code} back from maintenance`, async () => { await act('maintenance.end', { machine_id: m.id }, person.id); })} lead={<ActIcon k="back" />}
                 title="Back from maintenance" sub={`Ready for the prep checklist · down ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}`} chevron={false} />}
             {m.state !== 'operational' && m.state !== 'down' && person && can('floor.machine_status') && (askDown
               ? <li className="space-y-2 p-3">
@@ -100,11 +101,11 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                     <Button kind="danger" disabled={!code || (code === 'other' && !downReason.trim())} onClick={() => gate(`Put ${m.code} in maintenance`, async () => {
                       await act('maintenance.start', { maintenance_id: uuid(), machine_id: m.id, reason_code: code, reason: downReason.trim() || null, down_text: downText(code, downReason) }, person.id);
                       setAskDown(false); setCode(''); setDownReason(''); })}>Put in maintenance</Button></div></li>
-              : <Row onClick={() => setAskDown(true)} tone="red" title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
+              : <Row onClick={() => setAskDown(true)} lead={<ActIcon k="down" />} title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
             {m.state === 'down' && can('machine.maintenance') && <>
-              <Row href={`/maintenance?part=${m.code}`} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
-              <Row href={`/maintenance?repair=${m.code}`} title="Send part for repair" sub="With a returnable challan" /></>}
-            {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />}
+              <Row href={`/maintenance?part=${m.code}`} lead={<ActIcon k="part" />} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
+              <Row href={`/maintenance?repair=${m.code}`} lead={<ActIcon k="repair" />} title="Send part for repair" sub="With a returnable challan" /></>}
+            {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />}
           </List>
         </Section>)}
 

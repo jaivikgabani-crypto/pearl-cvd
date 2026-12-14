@@ -144,7 +144,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const going = tapped && tapped.from === path ? tapped.href : null;
   // Laser and Polish share one place in the bottom bar (owner 09-12-2026); it opens the one used last, the page has a switch
   const desk = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n);
-  const both = desk.some((n) => n.href === '/laser') && desk.some((n) => n.href === '/polish');
+  // owner 14-12-2026: anyone who can open both shares one Laser·Polish place, whatever their working screen (Polish is not left in More)
+  const both = desk.some((n) => n.href === '/laser') && all.some((n) => n.href === '/polish');
   const procHref = path.startsWith('/polish') || (!path.startsWith('/laser') && lastProc === 'polish') ? '/polish' : '/laser';
   const places = (both ? desk.filter((n) => n.href !== '/polish').map((n) => (n.href === '/laser'
       ? { href: procHref, label: 'Laser·Polish', icon: I.laser, on: path.startsWith('/laser') || path.startsWith('/polish') } : n)) : desk)
