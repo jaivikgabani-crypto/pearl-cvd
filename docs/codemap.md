@@ -84,3 +84,4 @@
 - Data on Neon (owner 13-12-2026): `src/lib/dataApi.ts` routes from/rpc/schema to NEXT_PUBLIC_DATA_API_URL (Neon Data API, Supabase token via accessToken); unset = Supabase. Server routes use callerClient(); Supabase service key only for auth.admin. Local stand-in: PostgREST with PGRST_JWT_SECRET = Supabase JWKS (local CLI signs ES256).
 - Kodllin photos: `scripts/kodllin_photos.mjs` (map/upload/sql), map + done list in `scripts/kodllin/`; R2 keys `MASMA/kodllin/...`; linked by neon-copy.yml step 'Link Kodllin photos' (re-runnable).
 - Sign-in on Cloudflare goes through `src/app/api/sb/[...path]/route.ts` (auth/v1 only): some ISPs block *.supabase.co (14-12-2026).
+- machine Running data: `src/components/floor/RunningData.tsx` (view 'running', machines.view; client reads via RLS: cycles, batches, readings, photos, people, devices).
