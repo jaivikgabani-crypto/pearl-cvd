@@ -135,8 +135,13 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
   const box = useRef<HTMLDivElement>(null); const bub = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); const b = bub.current; if (!el || !b) return;
-    const place = () => slideLens(b, el.offsetLeft, el.offsetWidth); place();
-    const ro = new ResizeObserver(place); ro.observe(box.current!); return () => ro.disconnect();
+    // a tab chosen earlier (kept for Back) may sit off the right of the scrolling row: keep it fully in view
+    const show = () => { const bx = box.current; if (!bx) return; const l = el.offsetLeft, r = l + el.offsetWidth;
+      if (l < bx.scrollLeft) bx.scrollLeft = l - 8; else if (r > bx.scrollLeft + bx.clientWidth) bx.scrollLeft = r - bx.clientWidth + 8; };
+    const place = () => { slideLens(b, el.offsetLeft, el.offsetWidth); show(); }; place();
+    // owner 14-12-2026: the counts (Seeds 953 …) arrive later and widen the tabs, so follow every tab's size, not only the row's
+    const ro = new ResizeObserver(place); ro.observe(box.current!); box.current!.querySelectorAll('[role="tab"]').forEach((t) => ro.observe(t));
+    return () => ro.disconnect();
   }, [value, items.length]);
   return (
     <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
