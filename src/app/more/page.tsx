@@ -4,6 +4,7 @@ import { List, Page, Row, Section, Tabs } from '@/components/ui';
 import { getTheme, setTheme, type ThemeChoice } from '@/lib/theme';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { useSession } from '@/lib/session';
+import { canLogOut, LogOutButton, useUnsent } from '@/components/AppShell';
 
 // one small icon per row (owner 09-12-2026 "add icons for each tab"), tinted by kind of place
 const IC: Record<string, string> = {
@@ -49,7 +50,8 @@ const PLACES: { href: string; title: string; sub: string; right: string; ic: str
 
 /** More: the places used less often, and who is signed in. */
 export default function More() {
-  const { person, boot, can, signOutPerson } = useSession();
+  const { person, boot, can, signOutPerson, signOutDevice } = useSession();
+  const unsent = useUnsent(canLogOut(person, boot));
   const onBar = DESK_PLACES[deskOf(person, boot)]; const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href));
   const [theme, setT] = useState<ThemeChoice>('system'); useEffect(() => { setT(getTheme()); }, []);
   return (
@@ -78,6 +80,7 @@ export default function More() {
         <Row lead={<Ico k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} chevron={false} />
         <Row title={<span className="font-semibold text-red-700">Sign out</span>} sub={boot?.device.mode === 'shared' ? 'The next person picks their name and enters their PIN' : 'Enter your PIN to come back in'}
           onClick={() => void signOutPerson()} ariaLabel="Sign out" chevron={false} />
+        {canLogOut(person, boot) && <li className="p-3"><LogOutButton unsent={unsent} logOut={() => void signOutDevice()} /></li>}
       </List></Section>
     </Page>
   );

@@ -9,6 +9,7 @@ import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
 import { focusNextField, watchKeyboard } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
+import { counts, subscribe } from '@/lib/outbox';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import ReceiveBanner from './ReceiveBanner';
@@ -168,7 +169,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       </header>
       {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
       {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}
-        onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)} />}
+        onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)}
+        logOut={canLogOut(person, boot) ? () => { setAskOut(false); void signOutDevice(); } : undefined} />}
       {bootError && <p className="m-4 rounded-xl bg-red-50 p-4 text-red-800" role="alert">{bootError}</p>}
       {bootError === DEVICE_OFF ? (
         <main className="mx-auto max-w-sm p-6 text-center">
@@ -210,7 +212,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
 }
 
 /** "Signed in as …" with a big Sign out (owner 14-12-2026); on a shared phone the next person then picks their name and enters their PIN */
-export function SignOutSheet({ name, where, shared, onOut, onClose }: { name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void }) {
+export function SignOutSheet({ name, where, shared, onOut, onClose, logOut }: { name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
+  const unsent = useUnsent(!!logOut);
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={onClose}>
       <div role="dialog" aria-label="Sign out" className="glass-sheet w-full max-w-sm rounded-3xl p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]" onClick={(e) => e.stopPropagation()}>
@@ -219,7 +222,24 @@ export function SignOutSheet({ name, where, shared, onOut, onClose }: { name: st
         {where && <p className="text-sm text-slate-600">{where}</p>}
         <p className="mt-3 text-sm text-slate-700">{shared ? 'After you sign out, the next person taps their name and enters their PIN.' : 'You will enter your PIN again to come back in.'} Work you saved stays and still sends.</p>
         <button onClick={onOut} className="press mt-5 h-14 w-full rounded-2xl bg-red-600 text-lg font-semibold text-white">Sign out</button>
+        {logOut && <LogOutButton unsent={unsent} logOut={logOut} />}
         <button onClick={onClose} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-slate-700">Cancel</button>
       </div>
     </div>);
+}
+
+/** owner 14-12-2026: on their own (personal) phone the owner and admin can log out fully: the phone goes back to the first sign-in screen */
+export const canLogOut = (person: { role: string } | null, boot: Parameters<typeof deskOf>[1]) =>
+  !!person && boot?.device.mode === 'personal' && (person.role === 'admin' || ['owner', 'admin'].includes(deskOf(person as Parameters<typeof deskOf>[0], boot)));
+/** entries on this phone not sent yet: logging out would leave them behind, so it waits for them */
+export function useUnsent(on: boolean) {
+  const [n, setN] = useState<number | null>(null);
+  useEffect(() => { if (!on) return; const read = () => void counts().then((c) => setN(c.pending + c.conflict)); read(); return subscribe(read); }, [on]);
+  return n;
+}
+export function LogOutButton({ unsent, logOut }: { unsent: number | null; logOut: () => void }) {
+  return <>
+    <button onClick={logOut} disabled={unsent !== 0} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-red-700 ring-1 ring-inset ring-red-500/40 disabled:opacity-50">Log out of this phone</button>
+    <p className="mt-1 text-center text-xs text-slate-600">{unsent ? `${unsent} entr${unsent === 1 ? 'y is' : 'ies are'} not sent yet. Connect to the internet and wait for them to send, then log out.`
+      : 'The phone goes back to the first sign-in screen.'}</p></>;
 }
