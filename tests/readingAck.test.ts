@@ -26,4 +26,12 @@ describe('reading saved card', () => {
     expect(defectLines({ defects: { move: 1 }, events: ['plasma'], cells: [3, 7] }).map((l) => l.text)).toEqual(['1 pc moved', 'Plasma unstable', 'Pieces on the holder: 3, 7']);
     expect(ackFor('defect.report', { defects: { dots: 2 } })?.keep).toBe(true);
   });
+  it('lists the pieces of each defect when they were tapped on the holder', () => {
+    const t = defectLines({ defects: { dots: 3 }, defect_cells: { dots: [4, 7, 12] }, cells: [4, 7, 12], events: [] }).map((l) => l.text);
+    expect(t).toContain('3 pcs dots · pieces 4, 7, 12');
+    expect(t.some((x) => x.startsWith('Pieces on the holder'))).toBe(false);
+  });
+  it('shut down says the result is still due', () => {
+    expect(ackFor('cycle.shutdown', {})!.title).toBe('Shut down');
+  });
 });

@@ -99,3 +99,5 @@
 - Parts/repairs (14-12-2026): only for a machine in maintenance: maintenance/page.tsx notDown() + SQL 0115 (maintenance_part, repair_send)
 - Sign out (14-12-2026): top-bar initials open SignOutSheet (AppShell.tsx) → signOutPerson → PersonPicker 'Who are you?'; More → Sign out
 - Machine action icons (14-12-2026): components/ActIcon.tsx, used in floor/Overview.tsx and OwnerMachine.tsx
+- End cycle is 2 steps (0118): `cycle.shutdown` sets cycles.shutdown_at/reason/note + 'shutdown' photo; floor shows "Shut down · waiting for result"; EndCycle.tsx `ShutDown` then `EndResult` (end_at = shutdown_at).
+- Defect pieces per defect (0117): defect_reports.defect_cells {key:[cell_no]}; DefectFields taps per defect; count = taps. Owner run page = tabs (OwnerMachine.tsx).

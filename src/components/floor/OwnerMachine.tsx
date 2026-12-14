@@ -30,9 +30,11 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
   const { can } = useSession();
   // the floor steps an admin may also do here; everything else is on the floor screen
   const actions: { label: string; sub?: string; view: View; ic?: string }[] = [];
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
-  if (m.state === 'operational' && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
-  if (m.state === 'operational' && can('floor.end_cycle')) actions.push({ label: 'End cycle', sub: 'Heights, chocolate, result photo', view: 'end', ic: 'end' });
+  const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
+  if (shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result' });
+  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
+  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
   if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   const [cyc, setCyc] = useState<any | null | undefined>(undefined);       // the running cycle, else the last one
   const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -60,7 +62,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
       const past = runs.filter((c) => c.id !== cyc.id && c.status !== 'running').slice(0, 10).map((c) => c.id);
       const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: hr }, { data: ch }, { data: bc }] = await Promise.all([
         sb.from('readings').select('*').eq('cycle_id', cyc.id).is('deleted_at', null).order('taken_at'),
-        sb.from('defect_reports').select('id, at, defects, cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at'),
+        sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at'),
         sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', cyc.batch_id).maybeSingle(),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'cycle').eq('entity_id', cyc.id).is('deleted_at', null),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
@@ -68,7 +70,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', cyc.id),
         sb.from('batch_cells').select('start_height, released_at').eq('batch_id', cyc.batch_id).is('deleted_at', null)]);
       const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
-      const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells })) as Reading[];
+      const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells, defect_cells: x.defect_cells })) as Reading[];
       const people = [...new Set([...readings, ...reports].map((x) => x.created_by).filter(Boolean))] as string[];
       const [{ data: rp }, { data: pp }, { data: rc }] = await Promise.all([
         ids.length || reports.length ? sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-60), ...reports.map((x) => x.id)]).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
@@ -115,16 +117,27 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
   const maxRate = Math.max(1, ...done.map((c) => num(c.avg_growth_rate) ?? 0));
   const loggers = rd ? Object.entries(rd.reduce<Record<string, number>>((t, r) => { const k = (r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : 'Unknown'); t[k] = (t[k] ?? 0) + 1; return t; }, {})).sort((x, y) => y[1] - x[1]) : [];
   const L = a ? LEVEL[a.v.level] : null;
+  // owner 14-12-2026: photos grouped (result, plotting, each reading, each defect report, the machine) with the time and who took them
+  const photoGroups: PhotoGroup[] = [
+    ...(['result', 'plotting'] as const).map((k) => ({ key: `cycle-${k}`, title: k === 'result' ? 'Result' : 'Plotting', sub: '', photos: runPh.filter((x) => x.kind === k) })),
+    { key: 'cycle-other', title: 'Run', sub: '', photos: runPh.filter((x) => x.kind !== 'result' && x.kind !== 'plotting') },
+    ...(a?.both ?? []).slice().reverse().map((r) => ({ key: r.id, title: r.report ? 'Defect report' : 'Reading', tone: r.report ? 'red' as const : undefined,
+      sub: `${when(r.taken_at)} · ${(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}`, photos: readingPh(r.id) })),
+    { key: 'machine', title: 'Machine', sub: '', photos: machPh },
+  ].filter((g) => g.photos.length);
+
+  const [tab, setTab] = useState<Tab>('summary');
+  const photoCount = ph.length;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       {/* 1. the verdict: is the run healthy, and where is it in its life */}
       <Card>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             {run && <p className="mb-1 flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run} asTitle /></span>
               {cyc && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {cyc.cycle_no}</span>}</p>}
-            <div className="text-sm text-slate-600">{running && m.cycle ? <div className="flex flex-wrap gap-1">Growing since <StartTime m={m} /></div> : running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
+            <div className="text-sm text-slate-600">{running && m.cycle?.shutdown_at ? <span className="font-semibold text-amber-800">Shut down {when(m.cycle.shutdown_at)} · waiting for result</span> : running && m.cycle ? <div className="flex flex-wrap gap-1">Growing since <StartTime m={m} /></div> : running ? `Growing since ${when(cyc?.start_at)}` : m.state === 'down' ? `In maintenance${m.down_reason ? ` · ${m.down_reason}` : ''}`
               : cyc ? `${STATE_LABEL[m.state]} · last run ended ${when(cyc.end_at)}` : STATE_LABEL[m.state]}</div>
           </div>
           {runPh[0] && <PhotoView src={urls[runPh[0].storage_path]} full={full[runPh[0].storage_path]} alt={`${runPh[0].kind} photo ${m.code}`} className="h-16 w-16" />}
@@ -142,6 +155,28 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         </div>}
       </Card>
 
+
+      {/* owner 14-12-2026: "organise it": one tab at a time instead of everything on one long page */}
+      <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 -mx-1 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
+        {TABS.map((t) => <button key={t.k} role="tab" type="button" aria-selected={tab === t.k} onClick={() => setTab(t.k)}
+          className={`min-h-11 rounded-xl px-1 text-sm font-semibold ${tab === t.k ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : 'text-slate-600'}`}>
+          {t.label}{t.k === 'readings' && rd ? <span className="block text-[11px] font-normal">{rd.length + reps.length}</span> : t.k === 'photos' ? <span className="block text-[11px] font-normal">{photoCount}</span> : null}</button>)}
+      </div>
+
+      {tab === 'summary' && <div role="tabpanel" aria-label="Summary" className="space-y-5">
+      {/* 4. piece health, from what the operators write (dots, inclusion, crack, pieces moved, overheating) */}
+      {a && <Section title="Piece health and machine events">
+        {a.health.length ? <ul className="surface divide-y divide-slate-500/10">{a.health.map((h) => {
+          const bad = h.serious;
+          return <li key={h.key} className="flex items-center justify-between gap-2 p-3">
+            <div><p className={`font-semibold ${bad ? 'text-red-800' : ''}`}>{h.label}</p><p className="text-xs text-slate-600">first seen at hour {cyc?.start_at ? Math.max(0, Math.round((new Date(h.firstAt).getTime() - new Date(cyc.start_at).getTime()) / 3_600_000)) : '—'} · written {h.times}× · last {when(h.at)}</p></div>
+            <p className="text-right tabular-nums"><span className="text-lg font-semibold">{h.last ?? '?'}</span><span className="text-xs text-slate-600"> pcs</span>
+              {h.growing && <span className="block text-xs font-semibold text-amber-800">was {h.first}</span>}</p></li>; })}</ul>
+          : <p className="surface p-3 text-sm text-slate-700">No dots, inclusions, cloud, cracks or moved pieces written in this run.</p>}
+        {a.events.length > 0 && <ul className="surface mt-2 divide-y divide-slate-500/10">{a.events.slice(0, 6).map((e, i) =>
+          <li key={i} className="flex justify-between gap-2 p-3 text-sm"><span className="font-semibold text-amber-800">{e.label}</span><span className="text-xs text-slate-600">{when(e.at)}{e.by && who[e.by] ? ` · ${who[e.by]}` : ''}</span></li>)}</ul>}
+      </Section>}
+
       {/* 2. what is in the machine */}
       <Section title="The load">
         <dl className="surface grid grid-cols-2 gap-2 p-3">
@@ -154,6 +189,55 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         </dl>
       </Section>
 
+      {<Section title="Work on this machine">
+        <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
+          {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
+          <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
+          <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
+      </Section>}
+      </div>}
+
+      {tab === 'readings' && <div role="tabpanel" aria-label="Readings" className="space-y-5">
+      {/* 7. how well the run is being watched */}
+      {a && running && <Section title="Logging">
+        <div className="surface space-y-1 p-3 text-sm">
+          <p><b className="tabular-nums">{a.log.count}</b> readings in {Math.round(a.log.hours)} h{a.log.every ? ` · one every ${a.log.every.toFixed(1)} h` : ''}</p>
+          <p className={a.log.longestGapH > 6 ? 'text-amber-800' : ''}>Longest gap {a.log.longestGapH.toFixed(1)} h{a.log.gapFrom ? ` (from ${when(a.log.gapFrom)})` : ''}</p>
+          {a.log.missing.length > 0 && <p className="text-amber-800">Never written: {a.log.missing.join(', ')}</p>}
+          {/* owner 14-12-2026: a good reading has 3 photos and an observation */}
+          {rd && rd.length > 0 && (() => { const ph3 = rd.filter((r) => readingPh(r.id).length >= 3).length, ob = rd.filter((r) => r.observation).length;
+            return <p className={ph3 < rd.length || ob < rd.length ? 'text-amber-800' : ''}>With 3 photos: {ph3} of {rd.length} · with an observation: {ob} of {rd.length}</p>; })()}
+          {loggers.length > 0 && <p className="text-slate-600">{loggers.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>}
+        </div>
+      </Section>}
+
+      {/* 6. what happened in the run: changes, remarks, gaps, who */}
+      {a && a.both.length > 0 && <Section title="Readings and reports" action={<span className="text-xs text-slate-600">newest first</span>}>
+        <List>
+          {(() => { let prev: Reading | null = null; let prevAt: string | null = null;
+            return a.both.map((r) => { const isRep = !!r.report; const p = isRep ? null : prev; const gap = prevAt ? (new Date(r.taken_at).getTime() - new Date(prevAt).getTime()) / 3_600_000 : 0;
+              if (!isRep) prev = r; prevAt = r.taken_at; return { r, isRep, ch: isRep ? [] : diff(r, p), gap, p }; }); })()
+            .reverse().map(({ r, isRep, ch, gap, p }) => {
+              const n = readingPh(r.id).length; const iss = remarkIssues(r.remark);
+              const tone = iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : '';
+              return <Row key={r.id} onClick={() => go('running')} wrap
+                title={<span className="tabular-nums">{isRep && <span className="mr-2 rounded bg-red-500/10 px-1.5 py-0.5 text-xs font-semibold text-red-800">Defect report</span>}{when(r.taken_at)}{gap > 6 && !isRep ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
+                sub={<>{!isRep && (ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change')}
+                  {r.remark ? <span className={`block ${tone}`}>“{r.remark}”</span> : null}
+                  {isRep && r.defect_cells && Object.keys(r.defect_cells as object).length ? Object.entries(r.defect_cells as Record<string, number[]>).map(([k, c]) =>
+                    <span key={k} className="block">{ISSUES.find((i) => i.key === k)?.label ?? k}: pieces {c.join(', ')}</span>)
+                    : isRep && Array.isArray(r.cells) && (r.cells as number[]).length > 0 ? <span className="block">Pieces: {(r.cells as number[]).join(', ')}</span> : null}
+                  {r.observation ? <span className="block">Observed: “{String(r.observation)}”</span> : null}
+                  {r.plan ? <span className="block font-semibold text-sky-800">Plan: {planText(r.plan as string, r.plan_hours, r.taken_at)}</span> : null}</>}
+                right={<span className="text-right text-xs text-slate-600">{(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
+            })}
+          <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd?.length ?? 0} readings${reps.length ? ` · ${reps.length} defect report${reps.length > 1 ? 's' : ''}` : ''} in this run`} />
+        </List>
+      </Section>}
+
+      </div>}
+
+      {tab === 'performance' && <div role="tabpanel" aria-label="Performance" className="space-y-5">
       {/* 3. growth: an estimate from this machine's own past runs; the real heights come at End cycle */}
       {a && a.pr.rate !== null && <Section title="Growth estimate">
         <dl className="surface grid grid-cols-3 gap-2 p-3">
@@ -162,19 +246,6 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           <Fig k="At usual end" v={a.pr.heightEnd !== null ? `${a.pr.heightEnd.toFixed(2)} mm` : '—'} />
         </dl>
         <p className="mt-1 px-1 text-xs text-slate-600">At {m.code}&apos;s usual {a.pr.rate.toFixed(1)} µm an hour. An estimate: the real heights are measured at End cycle.</p>
-      </Section>}
-
-      {/* 4. piece health, from what the operators write (dots, inclusion, crack, pieces moved, overheating) */}
-      {a && <Section title="Piece health and machine events">
-        {a.health.length ? <ul className="surface divide-y divide-slate-500/10">{a.health.map((h) => {
-          const bad = h.serious;
-          return <li key={h.key} className="flex items-center justify-between gap-2 p-3">
-            <div><p className={`font-semibold ${bad ? 'text-red-800' : ''}`}>{h.label}</p><p className="text-xs text-slate-600">first seen at hour {cyc?.start_at ? Math.max(0, Math.round((new Date(h.firstAt).getTime() - new Date(cyc.start_at).getTime()) / 3_600_000)) : '—'} · written {h.times}× · last {when(h.at)}</p></div>
-            <p className="text-right tabular-nums"><span className="text-lg font-semibold">{h.last ?? '?'}</span><span className="text-xs text-slate-600"> pcs</span>
-              {h.growing && <span className="block text-xs font-semibold text-amber-800">was {h.first}</span>}</p></li>; })}</ul>
-          : <p className="surface p-3 text-sm text-slate-700">No dots, inclusions, cloud, cracks or moved pieces written in this run.</p>}
-        {a.events.length > 0 && <ul className="surface mt-2 divide-y divide-slate-500/10">{a.events.slice(0, 6).map((e, i) =>
-          <li key={i} className="flex justify-between gap-2 p-3 text-sm"><span className="font-semibold text-amber-800">{e.label}</span><span className="text-xs text-slate-600">{when(e.at)}{e.by && who[e.by] ? ` · ${who[e.by]}` : ''}</span></li>)}</ul>}
       </Section>}
 
       {/* 5. the process: now, the range in this run, and this machine's usual range */}
@@ -191,41 +262,6 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
           {ch4Pct(a.last) !== null && `CH4 is ${ch4Pct(a.last)!.toFixed(1)}% of H2. `}{rpPct(a.last) !== null && `Reflected power is ${rpPct(a.last)!.toFixed(1)}% of power.`}</p>}
       </Section>}
 
-      {/* 6. what happened in the run: changes, remarks, gaps, who */}
-      {a && a.both.length > 0 && <Section title="What happened">
-        <List>
-          {(() => { let prev: Reading | null = null; let prevAt: string | null = null;
-            return a.both.map((r) => { const isRep = !!r.report; const p = isRep ? null : prev; const gap = prevAt ? (new Date(r.taken_at).getTime() - new Date(prevAt).getTime()) / 3_600_000 : 0;
-              if (!isRep) prev = r; prevAt = r.taken_at; return { r, isRep, ch: isRep ? [] : diff(r, p), gap, p }; }); })()
-            .reverse().slice(0, 10).map(({ r, isRep, ch, gap, p }) => {
-              const n = readingPh(r.id).length; const iss = remarkIssues(r.remark);
-              const tone = iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : '';
-              return <Row key={r.id} onClick={() => go('running')} wrap
-                title={<span className="tabular-nums">{isRep && <span className="mr-2 rounded bg-red-500/10 px-1.5 py-0.5 text-xs font-semibold text-red-800">Defect report</span>}{when(r.taken_at)}{gap > 6 && !isRep ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
-                sub={<>{!isRep && (ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change')}
-                  {r.remark ? <span className={`block ${tone}`}>“{r.remark}”</span> : null}
-                  {isRep && Array.isArray(r.cells) && (r.cells as number[]).length > 0 ? <span className="block">Pieces: {(r.cells as number[]).join(', ')}</span> : null}
-                  {r.observation ? <span className="block">Observed: “{String(r.observation)}”</span> : null}
-                  {r.plan ? <span className="block font-semibold text-sky-800">Plan: {planText(r.plan as string, r.plan_hours, r.taken_at)}</span> : null}</>}
-                right={<span className="text-right text-xs text-slate-600">{(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
-            })}
-          <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd?.length ?? 0} readings${reps.length ? ` · ${reps.length} defect report${reps.length > 1 ? 's' : ''}` : ''} in this run`} />
-        </List>
-      </Section>}
-
-      {/* 7. how well the run is being watched */}
-      {a && running && <Section title="Logging">
-        <div className="surface space-y-1 p-3 text-sm">
-          <p><b className="tabular-nums">{a.log.count}</b> readings in {Math.round(a.log.hours)} h{a.log.every ? ` · one every ${a.log.every.toFixed(1)} h` : ''}</p>
-          <p className={a.log.longestGapH > 6 ? 'text-amber-800' : ''}>Longest gap {a.log.longestGapH.toFixed(1)} h{a.log.gapFrom ? ` (from ${when(a.log.gapFrom)})` : ''}</p>
-          {a.log.missing.length > 0 && <p className="text-amber-800">Never written: {a.log.missing.join(', ')}</p>}
-          {/* owner 14-12-2026: a good reading has 3 photos and an observation */}
-          {rd && rd.length > 0 && (() => { const ph3 = rd.filter((r) => readingPh(r.id).length >= 3).length, ob = rd.filter((r) => r.observation).length;
-            return <p className={ph3 < rd.length || ob < rd.length ? 'text-amber-800' : ''}>With 3 photos: {ph3} of {rd.length} · with an observation: {ob} of {rd.length}</p>; })()}
-          {loggers.length > 0 && <p className="text-slate-600">{loggers.map(([n, c]) => `${n} ${c}`).join(' · ')}</p>}
-        </div>
-      </Section>}
-
       {/* 8. this machine's record: growth, length and how its runs ended */}
       {done.length > 0 && <Section title={`${m.code}: last ${done.length} runs`}>
         <div className="surface p-3">
@@ -239,19 +275,30 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
         </div>
       </Section>}
 
-      {machPh.length > 0 && <Section title="Machine photos" action={<button type="button" onClick={() => go('running')} className="text-sm font-semibold text-sky-700">All</button>}>
-        <div className="grid grid-cols-4 gap-2">{machPh.slice(0, 8).map((x) =>
-          <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} alt={`${x.kind} ${when(x.taken_at)}`} className="block aspect-square w-full" />)}</div>
-      </Section>}
+      </div>}
 
-      {<Section title="Work on this machine">
-        <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
-          {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
-          <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
-          <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
-      </Section>}
+      {tab === 'photos' && <div role="tabpanel" aria-label="Photos" className="space-y-5">
+        <RunPhotos groups={photoGroups} urls={urls} full={full} code={m.code} />
+      </div>}
+
       {!!m.pending && <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
     </div>);
+}
+
+type Tab = 'summary' | 'readings' | 'performance' | 'photos';
+const TABS: { k: Tab; label: string }[] = [{ k: 'summary', label: 'Summary' }, { k: 'readings', label: 'Readings' }, { k: 'performance', label: 'Performance' }, { k: 'photos', label: 'Photos' }];
+type PhotoGroup = { key: string; title: string; sub: string; tone?: 'red'; photos: any[] };
+
+function RunPhotos({ groups, urls, full, code }: { groups: PhotoGroup[]; urls: Record<string, string>; full: Record<string, string>; code: string }) {
+  if (!groups.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
+  return <>{groups.map((g) => <section key={g.key} aria-label={`${g.title} photos`} className="surface space-y-2 p-3">
+    <p className="flex flex-wrap items-baseline justify-between gap-x-2">
+      <span className={`font-semibold ${g.tone === 'red' ? 'text-red-800' : ''}`}>{g.title} <span className="text-xs font-normal text-slate-600">· {g.photos.length}</span></span>
+      <span className="text-xs text-slate-600">{g.sub || when(g.photos[0]?.taken_at)}</span></p>
+    <div className="grid grid-cols-3 gap-2">{g.photos.map((x) =>
+      <figure key={x.id}><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} alt={`${code} ${g.title} ${when(x.taken_at)}`} className="block aspect-square w-full" />
+        {!g.sub && <figcaption className="mt-0.5 text-[11px] text-slate-600 tabular-nums">{when(x.taken_at)}</figcaption>}</figure>)}</div>
+  </section>)}</>;
 }
 
 function Fig({ k, v, s, tone }: { k: string; v: React.ReactNode; s?: string; tone?: 'amber' }) {

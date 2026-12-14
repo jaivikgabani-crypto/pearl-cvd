@@ -22,9 +22,11 @@ export const announce = (a: Ack) => {
 /** the defect lines of a reading or a defect report: "5 pcs dots", "1 pc crack" (red when serious), machine events, which pieces */
 export function defectLines(p: Record<string, unknown>): AckLine[] {
   const d = (p.defects ?? {}) as Record<string, number>; const out: AckLine[] = [];
-  for (const i of ISSUES) { const k = Number(d[i.key] ?? 0); if (k > 0) out.push({ text: `${k} pc${k === 1 ? '' : 's'} ${i.word}`, tone: i.serious ? 'red' : 'amber' }); }
+  const dc = (p.defect_cells && typeof p.defect_cells === 'object' ? p.defect_cells : {}) as Record<string, number[]>;
+  for (const i of ISSUES) { const k = Number(d[i.key] ?? 0); const at = Array.isArray(dc[i.key]) && dc[i.key].length ? ` · pieces ${dc[i.key].join(', ')}` : '';
+    if (k > 0) out.push({ text: `${k} pc${k === 1 ? '' : 's'} ${i.word}${at}`, tone: i.serious ? 'red' : 'amber' }); }
   for (const e of EVENTS) if (Array.isArray(p.events) && p.events.includes(e.key)) out.push({ text: e.label, tone: 'amber' });
-  if (Array.isArray(p.cells) && p.cells.length) out.push({ text: `Pieces on the holder: ${(p.cells as number[]).join(', ')}` });
+  if (!Object.keys(dc).length && Array.isArray(p.cells) && p.cells.length) out.push({ text: `Pieces on the holder: ${(p.cells as number[]).join(', ')}` });
   if (p.note) out.push({ text: `“${String(p.note)}”` });
   return out;
 }
@@ -53,6 +55,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
+    case 'cycle.shutdown': return { level: 'big', title: 'Shut down', sub: 'Waiting for the result: open the chamber, take the lot out, then enter the heights' };
     case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? ' · final cycle' : ''}` };
     case 'reading.add': return { level: 'big', title: 'Reading saved' };
     case 'defect.report': return { level: 'big', title: 'Defect reported', sub: 'The owner and supervisor see it on the run page', head: 'Marked', lines: [...defectLines(p), ...planLine(p)], keep: true };
