@@ -91,3 +91,4 @@
 - Keyboard: `watchKeyboard`/`showAboveKeyboard` (src/lib/focus.ts, started in AppShell) keep the focused box above the phone keyboard (visualViewport); html[data-typing] hides the bottom bar on phones.
 - Shared phones: away > SHARED_AWAY_MS (5 min, app closed/background; last use in localStorage pearl-last-seen) → person signed out, "Who are you?" + PIN again (`src/lib/session.tsx`). Personal phones keep 12 h.
 - Owner/admin machine page: src/components/floor/OwnerMachine.tsx (MachineHome picks it vs Overview by deskOf); machines board sends owner/admin to /machine, floor to &do=reading
+- Owner run insight logic (verdict, usual bands from the machine's own past readings, remark → piece health, projection, logging): src/lib/runInsight.ts; UI OwnerMachine.tsx

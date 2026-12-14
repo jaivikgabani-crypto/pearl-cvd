@@ -1,0 +1,48 @@
+import { describe, expect, it } from 'vitest';
+import { logging, paramRows, pieceHealth, projection, remarkIssues, usualBand, verdict, type Reading } from '../src/lib/runInsight';
+
+const r = (h: number, v: Partial<Reading>): Reading => ({ id: `r${h}`, taken_at: new Date(Date.UTC(2026, 11, 10) + h * 3_600_000).toISOString(), ...v });
+
+describe('remarkIssues', () => {
+  it('reads the floor remarks as written', () => {
+    expect(remarkIssues('5 pcs dots & 2 pcs crack').map((i) => [i.key, i.pcs])).toEqual([['dots', 5], ['crack', 2]]);
+    expect(remarkIssues("3 pc's inclusion")).toEqual([{ key: 'inclusion', label: 'Inclusion', pcs: 3 }]);
+    expect(remarkIssues('pcs move')[0]).toMatchObject({ key: 'move', pcs: null });
+    expect(remarkIssues('15pcs orignal Dots')[0]).toMatchObject({ label: 'Dots (from seed)', pcs: 15 });
+    expect(remarkIssues('pcs ok')).toEqual([]);
+    expect(remarkIssues('size 10*10')).toEqual([]);
+  });
+});
+
+describe('pieceHealth + verdict', () => {
+  it('flags dots that keep growing and any crack', () => {
+    const run = [r(0, { remark: '2 pcs dots' }), r(4, { remark: '5 pcs dots' })];
+    expect(pieceHealth(run)[0]).toMatchObject({ key: 'dots', first: 2, last: 5, growing: true });
+    expect(verdict({ running: true, lastGapH: 1, rows: [], health: pieceHealth(run), rp: 0 }).level).toBe('watch');
+    expect(verdict({ running: true, lastGapH: 1, rows: [], health: pieceHealth([r(0, { remark: '1 pc crack' })]), rp: 0 }).level).toBe('problem');
+    expect(verdict({ running: true, lastGapH: 1, rows: [], health: [], rp: 0 }).level).toBe('good');
+    expect(verdict({ running: true, lastGapH: 9, rows: [], health: [], rp: 0 }).reasons[0]).toMatch(/No reading for 9 h/);
+  });
+});
+
+describe('paramRows', () => {
+  it('compares now with this machine\'s usual band', () => {
+    const hist = [900, 905, 910, 915, 920, 925, 930].map((t, i) => r(i, { temp: t }));
+    const run = [r(0, { temp: 910 }), r(2, { temp: 912 }), r(4, { temp: 960 })];
+    const row = paramRows(run, hist).find((x) => x.key === 'temp')!;
+    expect(row).toMatchObject({ now: 960, start: 910, lo: 910, hi: 960, changes: 1, out: 'high' });
+    expect(usualBand([1, 2, 3])).toBeNull();
+  });
+});
+
+describe('logging + projection', () => {
+  it('finds the longest gap and the fields never written', () => {
+    const run = [r(1, { power: 5000 }), r(9, { power: 5000 })];
+    const l = logging(run, r(0, {}).taken_at, new Date(r(10, {}).taken_at).getTime());
+    expect(l.longestGapH).toBe(8); expect(l.count).toBe(2); expect(l.missing).toContain('Piece temp');
+  });
+  it('projects from the machine\'s own runs', () => {
+    const p = projection({ hours: 100, startIso: r(0, {}).taken_at, pastHours: [180, 200, 220], pastRates: [6, 7, 8], startHeight: 2 });
+    expect(p.typical).toBe(200); expect(p.rate).toBe(7); expect(p.grown).toBeCloseTo(0.7); expect(p.pct).toBe(50); expect(p.heightEnd).toBeCloseTo(3.4);
+  });
+});
