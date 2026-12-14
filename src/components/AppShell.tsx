@@ -7,7 +7,7 @@ import { useScrollKeep } from '@/lib/keep';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
-import { focusNextField } from '@/lib/focus';
+import { focusNextField, watchKeyboard } from '@/lib/focus';
 import { DESK_PLACES, deskOf } from '@/lib/desk';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
@@ -56,6 +56,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
+  useEffect(() => watchKeyboard(), []);   // the box being filled stays above the phone keyboard (owner 14-12-2026)
   // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

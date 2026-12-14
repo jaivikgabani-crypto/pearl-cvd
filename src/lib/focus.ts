@@ -13,5 +13,33 @@ export function focusNextField(from: HTMLElement) {
   if (!next) { from.blur(); return; }
   next.focus();
   if (next instanceof HTMLInputElement && next.value) { try { next.select(); } catch { /* not selectable */ } }
-  next.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  showAboveKeyboard(next);
+}
+
+/** Owner 14-12-2026: the box being filled (e.g. Plenum Set) must show above the phone keyboard, never behind it.
+ *  The keyboard shrinks the *visual* viewport (iPhone keeps the page size), so place the box inside what is really visible,
+ *  below the top bar and a little above the keyboard. */
+const TOP_GAP = 84, BOTTOM_GAP = 24;
+export function showAboveKeyboard(el: Element | null) {
+  if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  const vv = window.visualViewport; const top = vv?.offsetTop ?? 0; const h = vv?.height ?? innerHeight;
+  const r = el.getBoundingClientRect();
+  const lo = top + TOP_GAP, hi = top + h - BOTTOM_GAP;
+  if (r.bottom > hi) scrollBy({ top: Math.min(r.bottom - hi, r.top - lo), behavior: 'smooth' });
+  else if (r.top < lo) scrollBy({ top: r.top - lo, behavior: 'smooth' });
+}
+const typing = (el: Element | null): el is HTMLElement => !!el && (el.matches('textarea, select, [contenteditable="true"]')
+  || (el.tagName === 'INPUT' && !SKIP.has((el as HTMLInputElement).type)));
+/** whole app: keep the focused box above the keyboard while it opens, and mark the page as typing (the bottom bar steps aside) */
+export function watchKeyboard() {
+  const vv = window.visualViewport; let t1 = 0, t2 = 0;
+  const place = () => { const a = document.activeElement; if (typing(a)) showAboveKeyboard(a); };
+  const onIn = (e: FocusEvent) => {
+    if (!typing(e.target as Element)) return;
+    document.documentElement.setAttribute('data-typing', '');
+    clearTimeout(t1); clearTimeout(t2); t1 = window.setTimeout(place, 120); t2 = window.setTimeout(place, 450);   // keyboard animation
+  };
+  const onOut = () => setTimeout(() => { if (!typing(document.activeElement)) document.documentElement.removeAttribute('data-typing'); }, 60);
+  document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut); vv?.addEventListener('resize', place);
+  return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); vv?.removeEventListener('resize', place); clearTimeout(t1); clearTimeout(t2); };
 }
