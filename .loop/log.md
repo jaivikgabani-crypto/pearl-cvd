@@ -38,3 +38,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 Live 911a57b (owner OK): device_bootstrap retried 3x; no saved copy → BOOT_FAILED message + Retry (was endless 'Loading people…'). Root cause of the 03:30Z failure not measured (Neon/pearllgd unreachable from session, Neon logs empty); asked owner which device.
 - 2026-12-14 Live 8d9f913 (owner OK): browser sign-in via pearllgd.com/api/sb (auth/v1 pass-through to Supabase) — Indian ISP blocked *.supabase.co (ERR_QUIC_PROTOCOL_ERROR on Android; iPhone signed out on failed refresh). Owner tested on test copy: opened.
 - 2026-12-14 Live 2632d10 (owner OK): owner-only New password per device (api/admin/device-password, checks people.is_owner) + eye button on sign-in password.
+- 2026-12-14 Running data screen (machine → Running data) on branch loop/feature-running-2026-12-14 (28bd1fd), preview https://loop-feature-running-2026-12-14-pearl-cvd.pearllgd.workers.dev; awaiting owner test + OK.
