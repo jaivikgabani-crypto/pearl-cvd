@@ -30,6 +30,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.start': return { level: 'big', title: 'Machine in maintenance', sub: String(p.down_text ?? '') };
     case 'maintenance.end': return { level: 'big', title: 'Back from maintenance', sub: 'Next: the prep checklist' };
     case 'recipe.change': return { level: 'big', title: 'Recipe changed', sub: String(p.recipe_name ?? '') };
+    case 'cycle.start_time': return { level: 'big', title: 'Start time changed', sub: String(p.start_text ?? '') };
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };
     case 'box.create': return { level: 'big', title: 'Box created', sub: String(p.name ?? '') };

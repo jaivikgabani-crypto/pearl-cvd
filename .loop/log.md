@@ -41,3 +41,14 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-14 reading form Pieces check (dots/inclusion/cloud/crack/poly/moved/over heat/dull + plasma/arc/trip/chiller/gas) + run page events; branch loop/feature-run-insight-2026-12-14
 2026-12-14 defect report page + reading observation/plan (migration 0113 local only, not on Neon); branch loop/feature-run-insight-2026-12-14
 - 2026-12-14 reading form: several photos per reading (PhotoInput many)
+2026-12-14 live (Neon): floor sheet 14-12 → start times + sheet reading on PE05/07/16/17/19/20/23/27/28; PE08 cleaning; PE21 down (MT/0001).
+2026-12-14 live (Neon): 09-12 placeholder cycles moved to sheet batches PE03→P1092, PE06→P1081, PE25→P1083 (CH_1063/CH_1065 at_laser→in_machine, no laser job); PE22 started P1008; P1061 ident NOV01-26; PE13 placeholder cycle removed, down (MT/0002).
+2026-12-14 live (Neon, TEST data until switchover): PE18 cycle ended → cleaning; test batches SHEET-PExx-n loaded+started on PE02/10/11/14/24/26 from floor sheet 14-12.
+2026-12-14 live (Neon, TEST): PE03/06/09/16/17/22/25 pcs, ct, start heights set to sheet; PE22 cells 18-42 released; PE09 start 149 h (cycle 1 end moved back).
+2026-12-14 live (Neon, TEST): full sheet-vs-app check; fixed PE19 ct, PE28 start height, Main Run recipe on running batches without one. Only PE04 differs (cleaning, sheet blank).
+2026-12-14 live (Neon, TEST): laser/polish sheet 14-12 — cancelled LJ/0015,16,18,20,21,23,24 + PJ/0004,05; laser LJ/0025-30 to Nihar; P1082/P1084/P1015/P1087 separated at laser then PJ/0007-10 to Satyaban; handovers confirmed. Missing: PE20 MAY0?-26 (no batch).
+2026-12-14 live (Neon, TEST): LJ/0028 PE02 AUG01-26 cancelled (returned); laser LJ/0033 PE03 JAN01-26, LJ/0034 PE26 DEC01-26 (from laser box); P1035 ident PE12→PE13 (sheet PE13/PE12/NOV01-26).
+- 2026-12-14 live(Neon): per-machine recheck vs floor sheet; run names PE09/16/17 → NOV01-26, PE22 → PE26/PE08/PE30/SEP01-26; start-up readings on PE02/10/16/25
+- 2026-12-14 live(Neon): laser LJ/0035 PE02 AUG01-26 (CH_1071, 35, out of Laser box (lab)) + new old-stock batch P1110 PE20 MAY-26 (CH_1088, 24 pcs, no weight) → LJ/0036, both to Nihar
+- 2026-12-14 live(Neon): sheet re-read (rows were one line off): PE02 run→PE01, PE14 run→PE13, maintenance MT/0002 PE13→PE12; all running start times = sheet hours at upload 08:01 UTC
+- 2026-12-14 feature: edit start time of running cycle (0114, staging + live Neon applied on owner OK, tested)
