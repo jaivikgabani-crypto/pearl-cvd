@@ -5,6 +5,10 @@ export type Desk = 'laser' | 'polish' | 'lab' | 'admin' | 'owner';
 export const DESK_LABEL: Record<Desk, string> = { laser: 'Laser', polish: 'Polish', lab: 'Lab', admin: 'Admin', owner: 'Owner' };
 
 /** device area first; otherwise: laser person → laser desk, polish person → polish desk, operator / supervisor / viewer → lab, admin → admin desk, the owner → owner desk */
+/** the owner (an admin flagged as owner): watches the floor but does not do floor work (owner 15-12-2026: "owner does not add
+ * readings, report defects or shut down the machine") */
+export const isOwner = (person: PersonSession | null, boot: Boot | null) => !!person && !!boot?.people.find((p) => p.id === person.personId)?.owner;
+
 export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
   if (!person) return 'lab';
   // the device decides (owner 09-12-2026): a laser phone opens the laser desk for whoever signs in

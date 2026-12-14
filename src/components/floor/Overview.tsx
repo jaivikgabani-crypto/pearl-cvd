@@ -11,13 +11,14 @@ import { batchTag } from '@/lib/batchName';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { isOwner } from '@/lib/desk';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
 export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running' | 'defect';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
@@ -48,6 +49,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (can('floor.photos')) actions.push({ label: 'Machine photos', view: 'photos', ic: 'photos' });
   // owner 14-12-2026: readings, changes, photos, who and run details for every floor role, owner and admin
   if (can('machines.view')) actions.push({ label: m.state === 'operational' ? 'This run · past readings' : 'Running data', sub: 'Readings, observations, plans, defects, photos', view: 'running', ic: 'run' });
+  // owner 15-12-2026: the owner does not do floor work (cleaning, loading, start, readings, defects, shut down, photos): view only
+  if (isOwner(person, boot)) actions.splice(0, actions.length, ...actions.filter((a) => a.view === 'running'));
 
   const primary = actions.find((a) => a.primary);
   // owner 14-12-2026: on a running machine the operator and supervisor see the run's past readings one tap away, under the main button

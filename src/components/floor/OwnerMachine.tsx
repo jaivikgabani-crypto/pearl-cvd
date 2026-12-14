@@ -18,7 +18,7 @@ import { useSession } from '@/lib/session';
 import { Spark } from './RunningData';
 import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, type View } from './Overview';
-import { deskOf } from '@/lib/desk';
+import { deskOf, isOwner } from '@/lib/desk';
 
 const TZ = 'Asia/Kolkata';
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -115,15 +115,16 @@ type Entry = { id: string; at: string; type: 'reading' | 'defect' | 'start' | 's
   changes: { k: string; from: number; to: number }[]; photos: Photo[]; quiet: boolean };
 
 export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: View) => void; onFloor: () => void }) {
-  const { can } = useSession(); const d = useRunData(m);
+  const { can, person, boot } = useSession(); const d = useRunData(m);
+  const owner = isOwner(person, boot);   // owner 15-12-2026: the owner watches; readings, defects, shut down and photos are floor work
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
   const actions: Act[] = [];
-  if (shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result' });
-  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
-  if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
-  if (m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
-  if (can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
+  if (!owner && shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result' });
+  if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
+  if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
+  if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
+  if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   if (d === undefined) return <p className="surface p-4 text-sm text-slate-600">Loading {m.code}&apos;s run…</p>;
   if (d === null) return <><Card><p className="font-semibold">{m.code} · {STATE_LABEL[m.state]}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
     <Work m={m} actions={actions} go={go} onFloor={onFloor} /></>;
@@ -391,7 +392,7 @@ function Work({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v:
     <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
       {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
       <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
-      <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="Cleaning, maintenance, recipe change and every floor step" /></List>
+      <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
   </Section>;
 }
 
