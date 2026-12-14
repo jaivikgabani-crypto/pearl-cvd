@@ -76,7 +76,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       }} />}
     </div>);
 }
-const fmtH = (h: number) => (h > 0 ? `${Math.floor(h)} h ${Math.round((h % 1) * 60)} min` : '—');
+const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Math.floor(t / 60)} h ${t % 60} min` : '—'; };
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const { person } = useSession();

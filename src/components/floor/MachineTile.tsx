@@ -24,7 +24,7 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
     <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex min-h-24 flex-col rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${shut ? 'Shut down, waiting for result' : STATE_LABEL[m.state]}`}>
       {!!m.pending && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-500" title="Not synced yet" />}
       <span className="text-lg font-semibold leading-tight text-slate-900">{m.code}</span>
-      <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 rounded-full ${DOT[t.tone]}`} />{shut ? 'Shut down · result due' : STATE_LABEL[m.state]}{m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}</span>
+      <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} />{shut ? 'Shut down · result due' : STATE_LABEL[m.state]}{m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}</span>
       {runNo && <span className="mt-1 flex min-w-0 [&>span]:max-w-full [&>span]:truncate [&>span]:block"><BatchName run={runNo} size="md" /></span>}
       <span className="mt-auto truncate pt-1 text-xs text-slate-600">
         {m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : m.state === 'down' ? m.down_reason : m.batch ? (m.batch.batch_no ?? 'new batch') : ''}</span>
