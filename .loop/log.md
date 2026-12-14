@@ -35,3 +35,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-13 Live eff58b6 (owner OK): idle pause (boards stop refreshing after 10 min untouched) + R2 409 counts as uploaded. Todo: check Neon compute hours/day tomorrow; 3 orphan photos in R2 (5a9055d7, e0497974, e369e571 @17:06-17:14Z) likely PUR/131226/1001 purchase photos — attach only if owner asks.
 - 2026-12-13 Owner: the 3 orphan R2 photos were test only, do NOT attach (left in R2, locked 1 yr).
 - 2026-12-14 Live 744f364 (owner OK): Kodllin photo paths allowed for viewing (GET only). Neon: 320 Kodllin plotting photos copied onto first cycle (26 batches have no cycle). Machine photos: no viewer screen yet (owner to decide).
+- 2026-12-14 Live 911a57b (owner OK): device_bootstrap retried 3x; no saved copy → BOOT_FAILED message + Retry (was endless 'Loading people…'). Root cause of the 03:30Z failure not measured (Neon/pearllgd unreachable from session, Neon logs empty); asked owner which device.
