@@ -2,9 +2,23 @@
 // Usage: SUPABASE_PROJECT_REF=xxxx node scripts/db_apply.mjs   (token: SUPABASE_ACCESS_TOKEN or injected by proxy)
 // Records applied files in public._migrations; already-applied files are skipped.
 import fs from 'node:fs'; import path from 'node:path';
-const ref = process.env.SUPABASE_PROJECT_REF; if (!ref) { console.error('Set SUPABASE_PROJECT_REF'); process.exit(1); }
+// DATABASE_URL set (owner 14-12-2026: the live data is on Neon): statements go straight to that database with `pg`
+// (the Kodllin top-up runs in GitHub Actions with NEON_DATABASE_URL). Returns the rows of the last statement, as the API does.
+const dbUrl = process.env.DATABASE_URL;
+const ref = process.env.SUPABASE_PROJECT_REF; if (!ref && !dbUrl) { console.error('Set SUPABASE_PROJECT_REF or DATABASE_URL'); process.exit(1); }
 const token = process.env.SUPABASE_ACCESS_TOKEN || 'proxy-injected';
+let pool = null;
+async function pgSql(query) {
+  if (!pool) {
+    const { default: pg } = await import('pg');
+    pool = new pg.Pool({ connectionString: dbUrl, max: 1, allowExitOnIdle: true, statement_timeout: 600_000 });
+  }
+  const c = await pool.connect();
+  try { const res = await c.query(query); const last = Array.isArray(res) ? res[res.length - 1] : res; return last?.rows ?? []; }
+  finally { await c.query('reset app.importing').catch(() => {}); c.release(); }   // each API request was its own session: keep the flag per statement
+}
 export async function sql(query) {
+  if (dbUrl) return pgSql(query);
   // retry temporary gateway/timeout errors (5xx, 429, network) with back-off; real SQL errors (4xx) fail at once
   for (let attempt = 1; ; attempt++) {
     let r, t;
