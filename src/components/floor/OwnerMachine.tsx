@@ -14,7 +14,7 @@ import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { Spark } from './RunningData';
-import { ch4Pct, fmtN, logging, num, PARAMS, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
+import { ch4Pct, fmtN, ISSUES, logging, machineEvents, num, PARAMS, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { type View } from './Overview';
 import { deskOf } from '@/lib/desk';
 
@@ -98,7 +98,8 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
     const pr = projection({ hours, startIso: cyc.start_at, startHeight: cells?.startH ?? num(cyc.avg_batch_height),
       pastHours: done.map((c) => num(c.run_hours)).filter((x): x is number => x !== null && x > 0),
       pastRates: done.map((c) => num(c.avg_growth_rate)).filter((x): x is number => x !== null && x > 0) });
-    return { hours, rows, health, log, last, lastGapH, pr, v: verdict({ running, lastGapH, rows, health, rp: rpPct(last) }) };
+    const events = machineEvents(rd);
+    return { hours, rows, health, log, last, lastGapH, pr, events, v: verdict({ running, lastGapH, rows, health, rp: rpPct(last), events }) };
   }, [rd, hist, cyc, cells, done, running, now]);
   const readingPh = (id?: string) => ph.filter((p) => p.entity_type === 'reading' && p.entity_id === id);
   const runPh = ph.filter((p) => p.entity_type === 'cycle'); const machPh = ph.filter((p) => p.entity_type === 'machine');
@@ -157,14 +158,16 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
       </Section>}
 
       {/* 4. piece health, from what the operators write (dots, inclusion, crack, pieces moved, overheating) */}
-      {a && <Section title="Piece health">
+      {a && <Section title="Piece health and machine events">
         {a.health.length ? <ul className="surface divide-y divide-slate-500/10">{a.health.map((h) => {
-          const bad = h.key === 'crack' || h.key === 'heat' || h.key === 'move';
+          const bad = h.serious;
           return <li key={h.key} className="flex items-center justify-between gap-2 p-3">
-            <div><p className={`font-semibold ${bad ? 'text-red-800' : ''}`}>{h.label}</p><p className="text-xs text-slate-600">written {h.times}× · last {when(h.at)}</p></div>
+            <div><p className={`font-semibold ${bad ? 'text-red-800' : ''}`}>{h.label}</p><p className="text-xs text-slate-600">first seen at hour {cyc?.start_at ? Math.max(0, Math.round((new Date(h.firstAt).getTime() - new Date(cyc.start_at).getTime()) / 3_600_000)) : '—'} · written {h.times}× · last {when(h.at)}</p></div>
             <p className="text-right tabular-nums"><span className="text-lg font-semibold">{h.last ?? '?'}</span><span className="text-xs text-slate-600"> pcs</span>
               {h.growing && <span className="block text-xs font-semibold text-amber-800">was {h.first}</span>}</p></li>; })}</ul>
-          : <p className="surface p-3 text-sm text-slate-700">No dots, inclusions, cracks or moved pieces written in this run.</p>}
+          : <p className="surface p-3 text-sm text-slate-700">No dots, inclusions, cloud, cracks or moved pieces written in this run.</p>}
+        {a.events.length > 0 && <ul className="surface mt-2 divide-y divide-slate-500/10">{a.events.slice(0, 6).map((e, i) =>
+          <li key={i} className="flex justify-between gap-2 p-3 text-sm"><span className="font-semibold text-amber-800">{e.label}</span><span className="text-xs text-slate-600">{when(e.at)}{e.by && who[e.by] ? ` · ${who[e.by]}` : ''}</span></li>)}</ul>}
       </Section>}
 
       {/* 5. the process: now, the range in this run, and this machine's usual range */}
@@ -189,7 +192,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
               const n = readingPh(r.id).length; const iss = remarkIssues(r.remark);
               return <Row key={r.id} onClick={() => go('running')} wrap title={<span className="tabular-nums">{when(r.taken_at)}{gap > 6 ? <span className="ml-2 text-xs font-semibold text-amber-800">{Math.round(gap)} h gap before</span> : null}</span>}
                 sub={<>{ch.length ? ch.map((k) => `${lab(k)} ${fmtN(num(p![k])!)} → ${fmtN(num(r[k])!)}`).join(' · ') : 'no change'}
-                  {r.remark ? <span className={`block ${iss.some((x) => x.key === 'crack' || x.key === 'heat' || x.key === 'move') ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : ''}`}>“{r.remark}”</span> : null}</>}
+                  {r.remark ? <span className={`block ${iss.some((x) => ISSUES.find((i) => i.key === x.key)?.serious) ? 'font-semibold text-red-800' : iss.length ? 'text-amber-800' : ''}`}>“{r.remark}”</span> : null}</>}
                 right={<span className="text-right text-xs text-slate-600">{(r.created_by && who[r.created_by]) || (r.kodllin_id ? 'Kodllin' : '—')}{n ? <span className="block">📷 {n}</span> : null}</span>} />;
             })}
           <Row onClick={() => go('running')} title="All readings, photos and trends" sub={`${rd.length} readings in this run`} />

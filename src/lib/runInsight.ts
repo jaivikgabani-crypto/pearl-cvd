@@ -64,23 +64,43 @@ export const ch4Pct = (r?: Reading | null) => { const c = num(r?.ch4), h = num(r
 /** reflected power as a % of forward power: a well-matched plasma keeps this small */
 export const rpPct = (r?: Reading | null) => { const rp = num(r?.ref_power), p = num(r?.power); return rp !== null && p ? (rp / p) * 100 : null; };
 
-// piece health from the operator's remark ("5 pcs dots & 2 pcs crack", "pcs move", "uneven heat" …)
+// piece health from the operator's remark ("5 pcs dots & 2 pcs crack", "pcs move", "uneven heat" …). `word` is what the reading
+// form's Pieces check writes ("5 pcs dots · 1 pcs crack"), so old free-text remarks and new checks read the same way.
+// serious = the owner should look now (a crack spreads, moved or overheating pieces burn); the rest are watched for growth.
 export const ISSUES = [
-  { key: 'crack', label: 'Crack', re: /crack|break|broken/ },
-  { key: 'dots', label: 'Dots', re: /\bdots?\b|grit/ },
-  { key: 'inclusion', label: 'Inclusion', re: /inclusion/ },
-  { key: 'move', label: 'Pieces moved', re: /\bmov(e|ed|ing)\b/ },
-  { key: 'heat', label: 'Overheat / uneven heat', re: /over ?heat|uneven heat|\bhot\b/ },
-  { key: 'colour', label: 'Dull / reddish', re: /dull|red+ish|brown|black/ },
-  { key: 'poly', label: 'Poly', re: /\bpoly/ },
+  { key: 'dots', label: 'Dots', word: 'dots', serious: false, re: /\bdots?\b|grit/ },
+  { key: 'inclusion', label: 'Inclusion', word: 'inclusion', serious: false, re: /inclusion/ },
+  { key: 'cloud', label: 'Cloud', word: 'cloud', serious: false, re: /cloud/ },
+  { key: 'crack', label: 'Crack', word: 'crack', serious: true, re: /crack|break|broken/ },
+  { key: 'poly', label: 'Poly / rim', word: 'poly', serious: false, re: /\bpoly|\brim\b/ },
+  { key: 'move', label: 'Pieces moved', word: 'moved', serious: true, re: /\bmov(e|ed|ing)\b/ },
+  { key: 'heat', label: 'Over heat', word: 'over heat', serious: true, re: /over ?heat|uneven heat|\bhot\b/ },
+  { key: 'colour', label: 'Dull / brown', word: 'dull', serious: false, re: /dull|red+ish|brown|black/ },
 ] as const;
+// machine and plasma events the floor sees (from the closure reasons the factory already uses: ASD, anode overvoltage, chiller, CDA …)
+export const EVENTS = [
+  { key: 'plasma', label: 'Plasma unstable', re: /plasma (unstable|flicker|shift)|flicker/ },
+  { key: 'arc', label: 'Arcing', re: /\barc(ing)?\b/ },
+  { key: 'trip', label: 'Power trip / ASD', re: /\btrip|\basd\b|shut ?down|over ?voltage|over ?current|power cut/ },
+  { key: 'chiller', label: 'Chiller / water', re: /chiller|water/ },
+  { key: 'gas', label: 'Gas / vacuum / CDA', re: /\bgas\b|vacuum|leak|\bcda\b/ },
+] as const;
+/** the machine events named in a remark */
+export const remarkEvents = (remark?: string | null) => (remark ? EVENTS.filter((e) => e.re.test(remark.toLowerCase())) : []);
+/** the remark a Pieces check writes: "pcs ok", or "5 pcs dots · 1 pcs crack · plasma unstable", then the operator's own words */
+export function checkRemark(o: { ok: boolean; issues: Partial<Record<string, number>>; events: string[]; note?: string }) {
+  const parts = o.ok ? ['pcs ok'] : ISSUES.filter((i) => (o.issues[i.key] ?? 0) > 0).map((i) => `${o.issues[i.key]} pcs ${i.word}`);
+  for (const e of EVENTS) if (o.events.includes(e.key)) parts.push(e.label.toLowerCase());
+  if (o.note?.trim()) parts.push(o.note.trim());
+  return parts.join(' · ') || null;
+}
 export type IssueKey = (typeof ISSUES)[number]['key'];
 
 /** issues named in one remark, with the piece count written before each (null = count not written) */
 export function remarkIssues(remark?: string | null): { key: IssueKey; label: string; pcs: number | null }[] {
   if (!remark) return [];
   const out: { key: IssueKey; label: string; pcs: number | null }[] = [];
-  for (const part of remark.toLowerCase().split(/[&/,;+]| and /)) {
+  for (const part of remark.toLowerCase().split(/[&/,;+·]| and /)) {
     for (const it of ISSUES) {
       if (!it.re.test(part) || out.some((o) => o.key === it.key)) continue;
       if (it.key === 'dots' && /original|orignal|\borg\b/.test(part) && !/new/.test(part)) { out.push({ key: it.key, label: 'Dots (from seed)', pcs: pcsIn(part) }); continue; }
@@ -93,13 +113,18 @@ const pcsIn = (s: string) => { const m = s.match(/(\d+)\s*(pcs|pc'?s|pc|pieces?)
 
 /** the piece-health picture of a run: the latest count per issue and whether it grew since it was first written */
 export function pieceHealth(run: Reading[]) {
-  const seen = new Map<IssueKey, { label: string; first: number | null; last: number | null; at: string; times: number }>();
+  const seen = new Map<IssueKey, { label: string; first: number | null; last: number | null; at: string; firstAt: string; times: number }>();
   for (const r of run) for (const i of remarkIssues(r.remark)) {
     const s = seen.get(i.key);
-    if (!s) seen.set(i.key, { label: i.label, first: i.pcs, last: i.pcs, at: r.taken_at, times: 1 });
+    if (!s) seen.set(i.key, { label: i.label, first: i.pcs, last: i.pcs, at: r.taken_at, firstAt: r.taken_at, times: 1 });
     else { s.last = i.pcs ?? s.last; s.at = r.taken_at; s.times++; }
   }
-  return [...seen.entries()].map(([key, s]) => ({ key, ...s, growing: s.first !== null && s.last !== null && s.last > s.first }));
+  return [...seen.entries()].map(([key, s]) => ({ key, ...s, serious: ISSUES.find((i) => i.key === key)!.serious, growing: s.first !== null && s.last !== null && s.last > s.first }));
+}
+
+/** machine events written in the run (plasma, arcing, trips, chiller, gas), newest first */
+export function machineEvents(run: Reading[]) {
+  return run.flatMap((r) => remarkEvents(r.remark).map((e) => ({ key: e.key, label: e.label, at: r.taken_at, by: r.created_by ?? null }))).reverse();
 }
 
 /** how well the run is being logged: readings per hour, the longest gap, the parameters never written */
@@ -109,7 +134,8 @@ export function logging(run: Reading[], startIso: string | null | undefined, now
   const pts = [start, ...t, nowMs]; let gap = 0, gapAt: number | null = null;
   for (let i = 1; i < pts.length; i++) if (pts[i] - pts[i - 1] > gap) { gap = pts[i] - pts[i - 1]; gapAt = pts[i - 1]; }
   const hours = Math.max(0, (nowMs - start) / 3_600_000);
-  const missing = PARAMS.filter((p) => ['temp', 'power', 'ref_power', 'chamber', 'h2', 'ch4'].includes(p.key) && !run.some((r) => num(r[p.key]) !== null)).map((p) => p.label);
+  // the values on the operator's reading form (owner 02-12-2026: the gas recipe is not shown to operators except H2, so CH4 is not asked)
+  const missing = PARAMS.filter((p) => ['temp', 'power', 'ref_power', 'chamber', 'plenum', 'h2'].includes(p.key) && !run.some((r) => num(r[p.key]) !== null)).map((p) => p.label);
   return { count: run.length, hours, every: run.length ? hours / run.length : null, longestGapH: gap / 3_600_000, gapFrom: gapAt ? new Date(gapAt).toISOString() : null, missing };
 }
 
@@ -128,13 +154,15 @@ export function projection(o: { hours: number | null; startIso?: string | null; 
 export type Verdict = { level: 'good' | 'watch' | 'problem'; reasons: string[] };
 
 /** one plain-language verdict for a running machine, with the reasons behind it (most serious first) */
-export function verdict(o: { running: boolean; lastGapH: number | null; rows: ParamRow[]; health: ReturnType<typeof pieceHealth>; rp: number | null }): Verdict {
+export function verdict(o: { running: boolean; lastGapH: number | null; rows: ParamRow[]; health: ReturnType<typeof pieceHealth>; rp: number | null; events?: ReturnType<typeof machineEvents> }): Verdict {
   const problem: string[] = [], watch: string[] = [];
   for (const h of o.health) {
     const n = h.last !== null ? `${h.last} pcs` : 'pieces';
-    if (h.key === 'crack' || h.key === 'heat' || h.key === 'move') problem.push(`${h.label}: ${n} (last written ${fmtAgo(h.at)})`);
+    if (h.serious) problem.push(`${h.label}: ${n} (last written ${fmtAgo(h.at)})`);
     else if (h.growing) watch.push(`${h.label} rising: ${h.first} → ${h.last} pcs`);
   }
+  const recent = (o.events ?? []).filter((e) => Date.now() - new Date(e.at).getTime() < 24 * 3_600_000);
+  for (const e of recent.slice(0, 2)) watch.push(`${e.label} written ${fmtAgo(e.at)}`);
   if (o.running && (o.lastGapH === null || o.lastGapH > 6)) watch.push(o.lastGapH === null ? 'No reading in this run yet' : `No reading for ${Math.round(o.lastGapH)} h`);
   if (o.rp !== null && o.rp > 2) watch.push(`Reflected power is ${o.rp.toFixed(1)}% of power`);
   for (const r of o.rows) if (r.out && r.band) (r.key === 'temp' || r.key === 'moly_temp' ? problem : watch)

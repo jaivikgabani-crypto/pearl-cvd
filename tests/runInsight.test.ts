@@ -46,3 +46,15 @@ describe('logging + projection', () => {
     expect(p.typical).toBe(200); expect(p.rate).toBe(7); expect(p.grown).toBeCloseTo(0.7); expect(p.pct).toBe(50); expect(p.heightEnd).toBeCloseTo(3.4);
   });
 });
+
+describe('Pieces check remark', () => {
+  it('writes a remark the run page reads back the same way', async () => {
+    const { checkRemark, remarkEvents } = await import('../src/lib/runInsight');
+    const text = checkRemark({ ok: false, issues: { dots: 5, crack: 1, cloud: 2 }, events: ['plasma'], note: 'top left' })!;
+    expect(text).toBe('5 pcs dots · 2 pcs cloud · 1 pcs crack · plasma unstable · top left');
+    expect(remarkIssues(text).map((i) => [i.key, i.pcs])).toEqual([['dots', 5], ['cloud', 2], ['crack', 1]]);
+    expect(remarkEvents(text).map((e) => e.key)).toEqual(['plasma']);
+    expect(checkRemark({ ok: true, issues: {}, events: [], note: '' })).toBe('pcs ok');
+    expect(checkRemark({ ok: false, issues: {}, events: [], note: '' })).toBeNull();
+  });
+});

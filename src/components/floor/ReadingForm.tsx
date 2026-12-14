@@ -1,6 +1,5 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { BatchName, Busy, Spinner } from '@/components/ui';
@@ -10,6 +9,8 @@ import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
+import { checkRemark } from '@/lib/runInsight';
+import PiecesCheck, { type Check, emptyCheck } from './PiecesCheck';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
@@ -30,7 +31,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
     return Object.fromEntries([...MAIN, H2, ...PRE].map((f) => [f.key, last[f.key] != null ? String(last[f.key]) : ''])); }, [m.last_reading]);
   const [v, setV] = useState<Record<string, string>>(start);
-  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [remark, setRemark] = useState('');
+  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [check, setCheck] = useState<Check>(emptyCheck);
   const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [confirmSame, setConfirmSame] = useState<null | { thenNext: boolean; soonMin?: number }>(null); const [saving, setSaving] = useState(false);
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && x.id !== m.id)
@@ -40,7 +41,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const fields = more ? ALL : [...MAIN, H2];
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
-    if (!changedKeys.length && !force && type === 'hourly') { setConfirmSame({ thenNext }); return; }
+    if (!changedKeys.length && !force && type === 'hourly' && !checkRemark(check)) { setConfirmSame({ thenNext }); return; }
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
     // a second hourly reading minutes after the last one is usually a double tap or the wrong machine: ask first
@@ -48,7 +49,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (type === 'hourly' && !force && gapMin < 15) { setConfirmSame({ thenNext, soonMin: Math.round(gapMin) }); return; }
     gate(`Save reading ${m.code}`, async () => {
     setSaving(true);
-    const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: remark.trim() || null, photos };
+    const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: checkRemark(check), photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     await act('reading.add', payload, person.id);
     if (thenNext && next) goNext(next.code); else done();
@@ -87,13 +88,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {more && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{MORE.map((f) => tile(f))}</div>}
       {MORE.length > 0 && <button onClick={() => setMore((x) => !x)} className="text-sm font-medium text-slate-500 underline">{more ? 'Show fewer' : `More values (${MORE.length})`}</button>}
 
-      <details className="rounded-2xl bg-white p-3 shadow-sm">
-        <summary className="min-h-10 cursor-pointer text-sm font-medium">📷 Photo inside machine{photos.length ? ` (${photos.length})` : ''} · remark</summary>
-        <div className="mt-2 space-y-2">
-          <PhotoInput label="Photos inside the machine" kind="reading" value={photos} onChange={setPhotos} />
-          <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Remark (optional)" value={remark} onChange={(e) => setRemark(e.target.value)} />
-        </div>
-      </details>
+      {/* owner 14-12-2026: what the pieces and the machine look like, in a fixed form the owner's run page reads */}
+      <PiecesCheck value={check} onChange={setCheck} lastRemark={m.cycle && m.last_reading ? String(m.last_reading.remark ?? '') || null : null} photos={photos} setPhotos={setPhotos} />
 
       {confirmSame ? (
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
