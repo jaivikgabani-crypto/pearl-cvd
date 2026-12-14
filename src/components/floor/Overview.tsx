@@ -127,11 +127,12 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
 
 /** which recipe is running, its changes in this cycle, and change it while running (owner 10-12-2026); signed with the PIN */
 function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const b = m.batch!; const [open, setOpen] = useState(false); const [pick, setPick] = useState<string>(''); const [note, setNote] = useState('');
   const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const changes = b.recipe_changes ?? [];
-  const canChange = !!person && can('floor.start_cycle') && floor.recipes.length > 0;
+  // owner 14-12-2026: changing the recipe is not the operator's or supervisor's right: admin and owner only
+  const canChange = !!person && person.role === 'admin' && floor.recipes.length > 0;
   return (
     <div className="mt-3 border-t border-slate-100 pt-3">
       <div className="flex flex-wrap items-center gap-2">
