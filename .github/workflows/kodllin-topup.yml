@@ -1,0 +1,37 @@
+name: Kodllin top-up to Neon
+# Owner 14-12-2026: the live data is on Neon since 13-12 (Supabase keeps only the login; its tables are the frozen 30-day
+# fallback), so the nightly Kodllin → Pearl CVD top-up writes to Neon from here. Every night at 01:47 IST, or by hand
+# (Actions → this workflow → Run workflow). Read-only download from Kodllin (data only, no photos), then the re-runnable
+# import into Neon (scripts/kodllin_topup.sh with DATABASE_URL). This repository is public: nothing is saved to the run,
+# and the log shows counts only.
+# Secrets: KODLLIN_TOKEN (Kodllin login token, added by the owner; it expires, then add a fresh one),
+#          NEON_DATABASE_URL (already set, also used by "Copy database to Neon").
+on:
+  schedule:
+    - cron: '17 20 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kodllin-topup
+  cancel-in-progress: false
+jobs:
+  topup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Download from Kodllin and import into Neon
+        env:
+          KODLLIN_TOKEN: ${{ secrets.KODLLIN_TOKEN }}
+          DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: |
+          if [ -z "$KODLLIN_TOKEN" ]; then echo "::error::Secret KODLLIN_TOKEN is not set (Settings → Secrets and variables → Actions)."; exit 1; fi
+          if [ -z "$DATABASE_URL" ]; then echo "::error::Secret NEON_DATABASE_URL is not set."; exit 1; fi
+          # only the Postgres driver (not the whole app); scripts/ finds it in ./node_modules
+          mkdir -p "$RUNNER_TEMP/pg" && (cd "$RUNNER_TEMP/pg" && npm init -y >/dev/null && npm install --no-audit --no-fund --ignore-scripts pg >/dev/null)
+          mkdir -p node_modules && cp -r "$RUNNER_TEMP/pg/node_modules/." node_modules/
+          TOPUP_DIR="$RUNNER_TEMP/kodllin" bash scripts/kodllin_topup.sh
