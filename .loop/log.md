@@ -61,3 +61,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-15 Packets (0119, applied by hand on Neon: the migrate workflow's npm i pg step crashes) + PKT-1 made with B22408-B22413 (owner)
 - 2026-12-15 0120 packet kept in a box (by hand on Neon); PKT-1 kept in BOX-1 Hold for laser (owner)
 - 2026-12-15 packet at laser separate + packet/block labels (0121, 0122) live 59a74eb
+- 2026-12-15 nightly-fix: 2 seen (PEARL-CVD-4, -9); fixed PEARL-CVD-4 (📷 taps reported as dead taps); PEARL-CVD-9 already fixed on main (packet purpose, live dccd2a5); e2e not run (no E2E env)

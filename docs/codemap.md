@@ -108,3 +108,4 @@
 - Packets (0119): a packet = storage_boxes purpose 'packet' (PKT-n) holding blocks (blocks.box_id); UI in src/app/boxes/page.tsx, lookup rpc packet_find (block / C1073 / batch no)
 - Separate → packet: laser Receive.tsx Separate 'Keep in a new packet' → payload.packet; server laser_separate_packet (0121) runs after laser_receive_separate; /labels?pkt=<box id> prints the packet's block labels with PKT no.
 - Packet label (boxes/page.tsx PacketLabel, owner 15-12-2026): PKT no, machine + run highlighted, total ct, avg H (not the old full table). 0122 adds block L/W + box created_at to box_board (unused for now).
+- Dead-tap detector (SwRegister.tsx tapWasDead) ignores taps that print or take the page away (📷 camera/file picker: blur/hidden); Sentry event extras (tap, blocked, server) say which button: fetch /issues/<id>/events/?full=true.
