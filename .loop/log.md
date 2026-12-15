@@ -57,3 +57,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-15 bugfix (owner ask): e2e offline-sync/hourly-reading/sign-off red on main: helper tapped Save before the 3 test photos were added; now waits for '3 of 3'; PR loop/bugfix-2026-12-15
 - 2026-12-15 live Neon: C1073 (P1091 PE04 MAY01-26) recorded as its 8 pieces B22407-B22414; B22407 issued to Paresh Laser for Slice as LJ/0037 (owner request)
 - 2026-12-15 live Neon: LJ/0037 B22407 set to the measured 24.73 ct / 4.71 mm (owner)
+- 2026-12-15 live Neon: P1091 (PE04 MAY01-26) pieces B22408-B22413 given the owner's weights/heights (rows 1-6); B22414 still unmeasured
