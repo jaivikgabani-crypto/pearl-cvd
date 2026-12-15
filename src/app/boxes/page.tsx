@@ -67,7 +67,7 @@ function Qr({ value, className }: { value: string; className: string }) {
   return <div className={`${className} [&_svg]:h-full [&_svg]:w-full`} style={{ shapeRendering: 'crispEdges' }} aria-label={`QR code ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-/** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, average height */
+/** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, pieces (very important), average height */
 function PacketLabel({ b }: { b: Box }) {
   // one batch: machine number on top, the run name under it (batch_ident starts with the machine: not repeated)
   const keys = [...new Map(b.items.filter((i) => i.run || i.machine).map((i) => [`${i.machine}|${i.run}`, i])).values()];
@@ -82,6 +82,7 @@ function PacketLabel({ b }: { b: Box }) {
         {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
         <div className="mt-[0.8mm] text-[10pt] font-black">{ct(b.items).toFixed(2)} ct</div>
+        <div className="mt-[0.6mm] text-[10pt] font-black">{b.items.length} pcs</div>
         <div className="mt-[0.6mm] text-[7pt] font-bold">Avg H {hs.length ? (hs.reduce((t, x) => t + x, 0) / hs.length).toFixed(2) : '–'} mm</div>
       </div>
     </div>);
