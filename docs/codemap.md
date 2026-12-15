@@ -85,3 +85,4 @@
 - Kodllin photos: `scripts/kodllin_photos.mjs` (map/upload/sql), map + done list in `scripts/kodllin/`; R2 keys `MASMA/kodllin/...`; linked by neon-copy.yml step 'Link Kodllin photos' (re-runnable).
 - Sign-in on Cloudflare goes through `src/app/api/sb/[...path]/route.ts` (auth/v1 only): some ISPs block *.supabase.co (14-12-2026).
 - machine Running data: `src/components/floor/RunningData.tsx` (view 'running', machines.view; client reads via RLS: cycles, batches, readings, photos, people, devices).
+- Photo links: `src/lib/sigv4.ts` (SigV4 presign, Web Crypto; equals AWS SDK output, tests/sigv4.test.ts); server errors: `src/lib/serverErrors.ts`.
