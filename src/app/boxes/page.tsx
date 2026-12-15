@@ -67,29 +67,22 @@ function Qr({ value, className }: { value: string; className: string }) {
   return <div className={`${className} [&_svg]:h-full [&_svg]:w-full`} style={{ shapeRendering: 'crispEdges' }} aria-label={`QR code ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-const two = (x: number | null) => (x == null ? '–' : x.toFixed(2));
-/** packet label (owner 15-12-2026, as the old packet label): batch, total ct, pieces, max / min size, average height, date, machine */
+/** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, average height */
 function PacketLabel({ b }: { b: Box }) {
-  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter(Boolean) as string[])];
-  const runs = uniq(b.items.map((i) => i.run)); const mcs = uniq(b.items.map((i) => i.machine));
-  const size = b.items.map((i) => Math.max(Number(i.length) || 0, Number(i.width) || 0)).filter((x) => x > 0);
+  // one batch: machine number on top, the run name under it (batch_ident starts with the machine: not repeated)
+  const keys = [...new Map(b.items.filter((i) => i.run || i.machine).map((i) => [`${i.machine}|${i.run}`, i])).values()];
+  const one = keys.length === 1 ? keys[0] : null;
+  const mc = one?.machine ?? null; const run = one?.run && mc && one.run.startsWith(`${mc} `) ? one.run.slice(mc.length + 1).replace(/^[·\s]+/, '') : one?.run ?? null;
   const hs = b.items.map((i) => Number(i.height) || 0).filter((x) => x > 0);
-  const date = b.created_at ? new Date(b.created_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '-') : '';
-  const cell = 'border-l border-black px-[0.5mm] first:border-l-0';
   return (
-    <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1mm] overflow-hidden rounded border border-slate-300 bg-white px-[1mm] text-black">
-      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[19mm] w-[19mm] shrink-0" />
+    <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
+      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
       <div className="min-w-0 flex-1 leading-none">
-        <div className="flex items-baseline justify-between gap-[0.5mm]"><span className="text-[10pt] font-black">{b.box_no}</span><span className="whitespace-nowrap text-[5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></div>
-        <div className="mt-[0.6mm] truncate text-[6.5pt] font-bold">Batch {runs.length === 1 ? runs[0] : runs.length ? `${runs.length} batches` : '–'}</div>
-        <div className="mt-[0.5mm] text-[8pt] font-black">{ct(b.items).toFixed(2)} ct</div>
-        <div className="mt-[0.6mm] grid grid-cols-4 border border-black text-center text-[4.5pt] font-bold">
-          {['Pcs', 'Max', 'Min', 'Avg H'].map((h) => <span key={h} className={`${cell} py-[0.2mm]`}>{h}</span>)}
-          {[String(b.items.length), size.length ? two(Math.max(...size)) : '–', size.length ? two(Math.min(...size)) : '–', hs.length ? two(hs.reduce((t, x) => t + x, 0) / hs.length) : '–']
-            .map((v, k) => <span key={k} className={`${cell} border-t py-[0.3mm] text-[6pt]`}>{v}</span>)}
-        </div>
-        <div className="mt-[0.6mm] flex justify-between gap-[0.5mm] whitespace-nowrap text-[5pt]"><span>{date}</span><span className="truncate font-bold">{mcs.length ? `M/c ${mcs.join(', ')}` : ''}</span></div>
-        {b.name && <div className="mt-[0.4mm] truncate text-[5pt]">{b.name}</div>}
+        <div className="flex items-baseline justify-between gap-[0.5mm]"><span className="text-[8pt] font-black">{b.box_no}</span><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></div>
+        {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+          {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
+        <div className="mt-[0.8mm] text-[10pt] font-black">{ct(b.items).toFixed(2)} ct</div>
+        <div className="mt-[0.6mm] text-[7pt] font-bold">Avg H {hs.length ? (hs.reduce((t, x) => t + x, 0) / hs.length).toFixed(2) : '–'} mm</div>
       </div>
     </div>);
 }
