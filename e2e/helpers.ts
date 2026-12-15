@@ -68,8 +68,8 @@ export async function tapSaveReading(page: Page) {
   }
   // every value is needed for an hourly reading (owner 14-12-2026): fill any blank one (the staging machine may have no earlier reading)
   for (const label of ['Temp', 'Power', 'RP', 'Chamber Set', 'Chamber Act.', 'Plenum Set', 'Plenum Act.', 'H2']) {
-    const box = page.getByRole('textbox', { name: label, exact: true });
-    if ((await box.count()) && !(await box.first().inputValue())) await box.first().fill('100');
+    const box = page.locator(`input[aria-label="${label}"]`).first();   // a number box: not role textbox
+    if ((await box.count()) && !(await box.inputValue())) await box.fill('100');
   }
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
