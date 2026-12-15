@@ -63,7 +63,8 @@ export async function tapSaveReading(page: Page) {
   if (await file.count()) {
     await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
     // photos are added async (compress + local DB); a Save tapped before that sees 0 photos and stops at "Take 3 more photos"
-    await expect(page.getByRole('button', { name: /Photos inside the machine · 3 of 3/ })).toBeVisible({ timeout: 15_000 });
+    // ^ : the add-photo button only, not each photo's own "Open …" button (15-12-2026)
+    await expect(page.getByRole('button', { name: /^Photos inside the machine · 3 of 3/ })).toBeVisible({ timeout: 15_000 });
   }
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();

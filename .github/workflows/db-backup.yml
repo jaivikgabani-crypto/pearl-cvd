@@ -62,7 +62,7 @@ jobs:
           test "$users" -ge 1 || { echo "auth.users missing from the logins backup"; exit 1; }
       - name: Upload to S3 / R2 (locked)
         run: |
-          day=$(date -u +%Y-%m-%d)
+          day=$(date -u +%Y-%m-%d-%H%M)   # time too: a second run the same day must not hit the 1-year lock on the first file (15-12-2026)
           for f in pearl auth; do
             key="db-backups/$day-$f.dump"
             aws s3 cp $f.dump "s3://$PHOTOS_S3_BUCKET/$key" --checksum-algorithm SHA256 --only-show-errors ${PHOTOS_S3_ENDPOINT:+--endpoint-url "$PHOTOS_S3_ENDPOINT"}
