@@ -60,7 +60,11 @@ export async function tapSaveReading(page: Page) {
   // a reading needs 3 photos inside the machine (owner 14-12-2026): attach 3 small test images
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
   const file = page.locator('section[aria-label="Observation"] input[type="file"]');
-  if (await file.count()) await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
+  if (await file.count()) {
+    await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
+    // photos are added async (compress + local DB); a Save tapped before that sees 0 photos and stops at "Take 3 more photos"
+    await expect(page.getByRole('button', { name: /Photos inside the machine · 3 of 3/ })).toBeVisible({ timeout: 15_000 });
+  }
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
   const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });

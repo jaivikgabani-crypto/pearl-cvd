@@ -104,3 +104,4 @@
 - Ship/migrate/verify: `scripts/ship.sh` (--check/--verify), `scripts/db_apply.mjs` (--dry-run/--check, fail-fast), Action "Apply migrations to Neon"; rules in `docs/workflow.md`.
 - Owner machine page (OwnerMachine.tsx): useRunData loads, OwnerRun draws (previewable); tabs This run · Parameters · Notes · Photos; 'changes' = power/set points/gases only.
 - Dead-tap/stuck reports (SwRegister.tsx → Sentry 'dead tap', Sync 'Phone check'): `tapWasDead` ignores taps that opened the print dialog (beforeprint); 'stuck screen change' is no longer emitted (probe(to) removed 12-12-2026).
+- e2e reading specs: photos are added async (PhotoInput → savePhoto); wait for 'Photos inside the machine · 3 of 3' before tapping Save (`tapSaveReading` in e2e/helpers.ts).
