@@ -243,6 +243,7 @@ function Boxes() {
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print packet label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
+        {box.items.length > 0 && <div className="col-span-2"><Button kind="secondary" full onClick={() => router.push(`/labels?pkt=${box.id}`)}>Print the {box.items.length} block labels</Button></div>}
       </div>
       <label className="surface flex items-center gap-3 rounded-2xl p-3"><span className="shrink-0 font-semibold">Kept in</span>
         <select className={input} value={box.in_box_id ?? ''} disabled={!edit} onChange={(e) => keepIn(e.target.value)} aria-label="Box the packet is kept in">

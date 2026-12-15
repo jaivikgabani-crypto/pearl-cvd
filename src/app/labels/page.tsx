@@ -27,6 +27,22 @@ export default function Labels() {
         setItems(list.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); return x ? { ...i, machine: i.machine ?? x.machine, run: i.run ?? x.run } : i; }));
       });
     };
+    // /labels?pkt=<packet id> prints the label of every block in that packet, each with the packet number (owner 15-12-2026)
+    const pk = new URLSearchParams(location.search).get('pkt');
+    if (pk) {
+      setMsg('Loading…');
+      void (async () => {
+        const sb = supabase();
+        const [{ data: box }, { data: bl, error }] = await Promise.all([sb.from('storage_boxes').select('box_no').eq('id', pk).maybeSingle(),
+          sb.from('blocks').select('block_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('block_no')]);
+        if (error) { setMsg('Could not load the packet. Check the internet and open this page again.'); return; }
+        if (!box) { setMsg('This packet is not on the server yet: it is made when the phone that received the pieces syncs. Open this page again in a minute.'); return; }
+        setMsg(bl?.length ? '' : `${box.box_no} has no blocks in it.`);
+        put((bl ?? []).map((b) => ({ no: b.block_no, barcode: b.barcode, code: b.short_code, weight: b.weight, line2: b.weight != null ? `${Number(b.weight)} ct` : '',
+          color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: box.box_no })));
+      })();
+      return;
+    }
     // /labels?choc=CH_1,CH_2,… prints those chocolates in one go (owner 09-12-2026: all old-stock labels at once).
     // Every chocolate label (from here, Stock or the piece page) is filled from the server: pieces, colour, run name.
     const want = (new URLSearchParams(location.search).get('choc') ?? '').split(/[\s,]+/).map((x) => x.trim().toUpperCase()).filter(Boolean)
@@ -67,7 +83,7 @@ export default function Labels() {
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null); return (
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); return (
           <div key={i} className="label flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
             <QR value={qrPayload(it)} />
             <div className="min-w-0 flex-1 leading-tight">
@@ -78,7 +94,7 @@ export default function Labels() {
               <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-none`}>{it.code ?? ''}</div>
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
-                const extra = [it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                const extra = [it.packet ?? null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
                 const name = batchName(it.machine, it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;

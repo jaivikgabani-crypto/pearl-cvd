@@ -137,6 +137,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   // owner 05-12-2026: after side DLC / separate + facing, the pieces often go straight from the laser to polish (growth side), then back to the lab
   const [next, setNext] = useState<'lab' | 'polish'>('lab'); const [side, setSide] = useState<Side>('growth');
   const [pside, setPside] = useState<Record<number, Side>>({}); const [to, setTo] = useState(''); const [other, setOther] = useState(false);
+  // owner 15-12-2026: the separated blocks are kept together in one plastic packet (PKT-n), made with the receive
+  const [pkt, setPkt] = useState(true); const [pktName, setPktName] = useState(''); const [pktId] = useState(() => uuid());
   const workers = [...(boot?.people ?? [])].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
@@ -248,16 +250,28 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
           <p className="text-sm font-semibold" aria-live="polite">{going.length} pcs to polish · {sidesText(going.map((c) => eff(c.cell_no)))}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold stay in the lab` : ''}</p>
         </div>}
       </section>}
+      {next === 'lab' && going.length > 0 && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" aria-label="Packet">
+        <label className="flex min-h-12 items-center gap-3 text-base font-semibold"><input type="checkbox" className="h-6 w-6" checked={pkt} onChange={(e) => setPkt(e.target.checked)} />
+          Keep the {going.length} blocks in a new packet</label>
+        {pkt && <>
+          <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={pktName} onChange={(e) => setPktName(e.target.value)}
+            placeholder={`Packet name (or: From ${inp.piece_no})`} aria-label="Packet name" />
+          <p className="text-xs text-slate-600">The packet gets a number (PKT-…) and one label: scanning it lists every block with its weight. Each block keeps its own barcode label. A block leaves the packet by itself when it is issued or goes back into a machine.</p>
+        </>}
+      </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{next === 'polish' ? `Receive & send ${going.length} pcs to polish` : `Receive ${going.length} pcs`}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
-        await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: outTotal,
+        const packet = next === 'lab' && pkt && going.length ? { box_id: pktId, name: pktName.trim() || `From ${inp.piece_no}` } : null;
+        await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: outTotal, packet,
           continuing_weight: slicing ? going.reduce((a, c) => a + Number(blockOf(c.cell_no).weight), 0)
             : going.length < base.length ? going.reduce((a, c) => a + (Number(wts[c.cell_no]) || 0), 0) : null,  // held pieces leave the batch
           rows: base.map((c) => (held[c.cell_no] ? { cell_no: c.cell_no, hold: true, reason: held[c.cell_no], ...(!slicing && Number(wts[c.cell_no]) > 0 ? { weight: Number(wts[c.cell_no]) } : {}) }
             : !slicing ? { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(wts[c.cell_no]) }
             : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(blockOf(c.cell_no).weight), length: n(blockOf(c.cell_no).length), width: n(blockOf(c.cell_no).width),
-                slices: seedsOf(c.cell_no).map((d) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height) })) })) }, person!.id);
+                slices: seedsOf(c.cell_no).map((d) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height) })) })) }, person!.id, undefined,
+          // the labels: one for the packet, one per block (the block numbers are known once it is synced)
+          packet ? { ask: 'Print the labels now?', next: [{ label: 'Packet label', href: `/boxes?box=${pktId}&print=label` }, { label: `Labels of the ${going.length} blocks`, href: `/labels?pkt=${pktId}` }] } : undefined);
         if (next === 'polish' && batch && going.length) await sendPolish();   // queued after the receive, so the server applies them in order
         done();
       }} />}
