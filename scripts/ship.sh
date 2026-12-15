@@ -42,8 +42,10 @@ live_check() {
 }
 
 verify() {
-  local sha=$1 start=$SECONDS build="" st="" out=""
-  if ! app_change "$sha~1" "$sha" 2>/dev/null; then echo "OK: $sha changes no app files, so Cloudflare skips the build (nothing to deploy)"; return 0; fi
+  # base = main before this push. Cloudflare decides on every file of the whole push, so compare the whole range,
+  # not only the last commit (15-12-2026: a log-only last commit hid an app change before it).
+  local sha=$1 base=${2:-} start=$SECONDS build="" st="" out="" seen=0
+  if [ -n "$base" ] && ! app_change "$base" "$sha" 2>/dev/null; then echo "OK: ${base:0:7}..${sha:0:7} changes no app files, so Cloudflare skips the build (nothing to deploy)"; return 0; fi
   echo "Waiting for the live deploy of ${sha:0:7} (at most $MAX_MIN min, checked every 20 s)…"
   while [ $((SECONDS - start)) -lt $((MAX_MIN * 60)) ]; do
     if [ -n "${CLOUDFLARE_API_TOKEN:-}${CF_EMAIL:-}" ]; then
@@ -52,6 +54,8 @@ import json,sys
 for b in json.load(sys.stdin).get('result') or []:
   m=b.get('build_trigger_metadata') or {}
   if m.get('branch')=='main' and m.get('commit_hash')=='$sha': print(b['build_uuid'], b.get('status'), b.get('build_outcome')); break" 2>/dev/null)
+      [ -n "$build" ] && seen=1
+      if [ -z "$base" ] && [ $seen = 0 ] && [ $((SECONDS - start)) -ge 90 ]; then echo "OK: Cloudflare made no build for ${sha:0:7} in 90 s: that push changed no app files (nothing to deploy)"; return 0; fi
       case "$out" in
         success) echo "OK: Cloudflare build $build succeeded in $(( (SECONDS - start) / 60 )) min"; live_check "$sha"; return 0 ;;
         fail*|cancel*)
@@ -74,10 +78,11 @@ for l in (json.load(sys.stdin).get('result') or {}).get('lines',[])[-40:]: print
 
 case "${1:-}" in
   --check) preflight ;;
-  --verify) git fetch -q origin main; verify "$(git rev-parse origin/main)" ;;
+  --verify) git fetch -q origin main; verify "$(git rev-parse origin/main)" "${BASE:-}" ;;   # BASE=<commit before the push> to decide at once
   "") preflight
+      base=$(git rev-parse origin/main)   # main before this push
       br=$(git rev-parse --abbrev-ref HEAD)
       if [ "$br" != main ]; then run git push -q origin "HEAD:main"; else run git push -q origin main; fi
-      verify "$(git rev-parse HEAD)" ;;
+      verify "$(git rev-parse HEAD)" "$base" ;;
   *) die 2 "unknown option $1 (use --check or --verify)" ;;
 esac
