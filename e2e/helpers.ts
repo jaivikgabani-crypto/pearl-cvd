@@ -74,7 +74,13 @@ export async function tapSaveReading(page: Page) {
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
   const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });
-  await pinBox.or(again).first().waitFor();
+  // on a stop, say what the screen shows (alerts, highlighted boxes) instead of a bare timeout (15-12-2026)
+  await pinBox.or(again).first().waitFor({ timeout: 20_000 }).catch(async (e) => {
+    const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
+    const empty = await page.locator('input[aria-label]').evaluateAll((els) => els.filter((x) => !(x as HTMLInputElement).value).map((x) => x.getAttribute('aria-label'))).catch(() => []);
+    const buttons = await page.getByRole('button').allInnerTexts().catch(() => []);
+    throw new Error(`No PIN after Save. Alerts: ${JSON.stringify(alerts)} | empty inputs: ${JSON.stringify(empty)} | buttons: ${JSON.stringify(buttons.map((b) => b.trim()).filter(Boolean).slice(0, 25))} | ${e}`);
+  });
   if (await again.isVisible()) await again.click();
 }
 export async function saveReading(page: Page, pin = env.pin) {
