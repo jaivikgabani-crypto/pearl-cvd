@@ -32,10 +32,19 @@ preflight() {
   echo "OK: preflight passed for $br ($(git rev-parse --short HEAD))"
 }
 
+# the live site itself: /api/version must name this commit (a few seconds after the build). Not reachable = say so, not fail.
+live_check() {
+  local live="" i; for i in 1 2 3 4 5 6; do
+    live=$(curl -sS -m 10 "$LIVE/api/version" 2>/dev/null | python3 -c "import json,sys;print(json.load(sys.stdin).get('build',''))" 2>/dev/null)
+    [ "$live" = "$1" ] && { echo "OK: $LIVE now serves ${1:0:7}"; return 0; }; [ -z "$live" ] && break; sleep 10
+  done
+  [ -z "$live" ] && echo "note: $LIVE not reachable from here; the build is live per Cloudflare" || echo "note: $LIVE still shows ${live:0:7}; it switches within a minute"
+}
+
 verify() {
   local sha=$1 start=$SECONDS build="" st="" out=""
   if ! app_change "$sha~1" "$sha" 2>/dev/null; then echo "OK: $sha changes no app files, so Cloudflare skips the build (nothing to deploy)"; return 0; fi
-  echo "Waiting for the live deploy of ${sha:0:7} (at most $MAX_MIN min, checked every 30 s)…"
+  echo "Waiting for the live deploy of ${sha:0:7} (at most $MAX_MIN min, checked every 20 s)…"
   while [ $((SECONDS - start)) -lt $((MAX_MIN * 60)) ]; do
     if [ -n "${CLOUDFLARE_API_TOKEN:-}${CF_EMAIL:-}" ]; then
       read -r build st out < <(cf "/accounts/$CF_ACCOUNT/builds/workers/$WORKER_TAG/builds?per_page=20" | python3 -c "
@@ -44,7 +53,7 @@ for b in json.load(sys.stdin).get('result') or []:
   m=b.get('build_trigger_metadata') or {}
   if m.get('branch')=='main' and m.get('commit_hash')=='$sha': print(b['build_uuid'], b.get('status'), b.get('build_outcome')); break" 2>/dev/null)
       case "$out" in
-        success) echo "OK: Cloudflare build $build succeeded in $(( (SECONDS - start) / 60 )) min"; break ;;
+        success) echo "OK: Cloudflare build $build succeeded in $(( (SECONDS - start) / 60 )) min"; live_check "$sha"; return 0 ;;
         fail*|cancel*)
           echo "--- last lines of the build log ---"
           cf "/accounts/$CF_ACCOUNT/builds/builds/$build/logs" | python3 -c "
@@ -57,7 +66,7 @@ for l in (json.load(sys.stdin).get('result') or {}).get('lines',[])[-40:]: print
       local live; live=$(curl -sS -m 10 "$LIVE/api/version" | python3 -c "import json,sys;print(json.load(sys.stdin).get('build',''))" 2>/dev/null)
       [ "$live" = "$sha" ] && { echo "OK: $LIVE serves ${sha:0:7}"; return 0; }
     fi
-    sleep 30
+    sleep 20
   done
   [ "$out" = success ] || die 8 "no finished deploy of ${sha:0:7} within $MAX_MIN min (status: ${st:-unknown}). Check https://dash.cloudflare.com -> Workers -> pearl-cvd -> Deployments; don't push again until it ends"
   echo "Live checks: $LIVE/api/version should show build $sha · open $LIVE on a phone (sign-in, one machine, one photo)"

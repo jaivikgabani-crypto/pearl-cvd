@@ -108,7 +108,8 @@ export default function SwRegister() {
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('focus', onVis); window.addEventListener('online', onVis);
     window.addEventListener('error', onErr); window.addEventListener('unhandledrejection', onErr);
-    const t = setInterval(check, 5 * 60_000); void check();
+    // owner 15-12-2026: a new version shows within a minute (was 5). Only while the app is on screen; no database call
+    const t = setInterval(() => { if (!document.hidden) void check(); }, 60_000); void check();
     return () => {
       document.removeEventListener('click', onClick, true); document.removeEventListener('click', onTap, true); window.removeEventListener('beforeprint', onPrint); clearTimeout(tapT); document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('focus', onVis); window.removeEventListener('online', onVis);

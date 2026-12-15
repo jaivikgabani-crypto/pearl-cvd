@@ -12,8 +12,10 @@ Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Su
 3. **Never retry blindly.** Every tool here stops at the first error and prints it with its exit code. Read it, fix the
    cause, then run once more. Don't push again while a build is still running.
 4. **Docs/logs/tests/migrations alone don't rebuild the app** (Cloudflare watch paths), so they ship instantly.
-5. Cloudflare builds every pushed branch (it can't limit by branch name on the free plan). Push branches only when you
-   need a test address; otherwise keep work local and ship to `main`.
+5. **Branches don't build** (owner 15-12-2026), so `main` never waits in a queue (~2 min push → live). For a test copy
+   of a branch, add or change the file `.cf-preview` in a commit (`date > .cf-preview`) and push: Cloudflare builds it at
+   `https://<branch-with-dashes>-pearl-cvd.pearllgd.workers.dev`. Phones pick up a new live version within a minute.
+6. "Is it live?": `bash scripts/ship.sh --verify`, or open https://pearllgd.com/api/version (the commit id). Don't wait on timers.
 
 ## Commands
 | Step | Command | Pass looks like |

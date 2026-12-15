@@ -11,7 +11,7 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Database first: add `supabase/migrations/NNNN_name.sql` (next free number), then GitHub Actions → "Apply migrations to Neon" (dry run, then run); if you apply by hand, also `insert into public._migrations(name) values ('NNNN_name.sql')`. Ship code only after.
 - Go live with `bash scripts/ship.sh` (preflight, push, waits max 8 min, prints the error); it stops at the first error: fix the cause, never retry in loops or push again while a build runs.
 - Neon SQL (`run_sql`, `run_sql_transaction`) and Neon read-only lookups are pre-allowed in `.claude/settings.json` (owner 14-12-2026): don't ask the owner for them. Deleting or resetting Neon projects, branches or databases still needs his OK.
-- Push branches only when a test address is needed: every push uses Cloudflare's single build slot (docs/logs/tests/migrations-only pushes don't build).
+- Branch pushes don't build (owner 15-12-2026); for a test copy include a change to `.cf-preview` (`date > .cf-preview`). Check "is it live" with `bash scripts/ship.sh --verify` or https://pearllgd.com/api/version (commit id), never with sleep/timer loops.
 
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
