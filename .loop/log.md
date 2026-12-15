@@ -55,3 +55,5 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-14 defect report opens inside the reading form, saved with the reading (one PIN); standalone page stays for machine screen
 - 2026-12-14 nightly-fix: 3 Sentry issues; fixed PEARL-CVD-3 + Print part of -4 (print dialog flagged as dead tap); PEARL-CVD-2 not emitted by current code (resolve in Sentry); e2e not run (E2E env missing); PR loop/bugfix-2026-12-14
 - 2026-12-15 bugfix (owner ask): e2e offline-sync/hourly-reading/sign-off red on main: helper tapped Save before the 3 test photos were added; now waits for '3 of 3'; PR loop/bugfix-2026-12-15
+- 2026-12-15 live Neon: C1073 (P1091 PE04 MAY01-26) recorded as its 8 pieces B22407-B22414; B22407 issued to Paresh Laser for Slice as LJ/0037 (owner request)
+- 2026-12-15 live Neon: LJ/0037 B22407 set to the measured 24.73 ct / 4.71 mm (owner)
