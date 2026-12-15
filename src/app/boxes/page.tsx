@@ -40,7 +40,8 @@ const findBlocks = async (raw: string) => {
 };
 const foundItem = (f: Found): Item => ({ id: f.id, type: 'block', no: f.no, code: f.code, weight: f.weight, pcs: 1, height: f.height, color: null, run: f.run, machine: null, ended: null });
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const ct = (items: Item[]) => items.reduce((t, i) => t + Number(i.weight ?? 0), 0);
+// rounded half-up to 0.01 ct (142.205 → 142.21, not the float's 142.20)
+const ct = (items: Item[]) => Math.round(items.reduce((t, i) => t + Number(i.weight ?? 0), 0) * 100 + 1e-6) / 100;
 const pcsOf = (items: Item[]) => items.reduce((t, i) => t + (i.pcs ?? 0), 0);
 // organised by machine number (owner 09-12-2026): PE01, PE02 … then the chocolate number
 const byMachine = (a: Item, b: Item) => (a.machine ?? '~').localeCompare(b.machine ?? '~', undefined, { numeric: true }) || a.no.localeCompare(b.no, undefined, { numeric: true });
@@ -68,15 +69,17 @@ function Qr({ value, className }: { value: string; className: string }) {
 
 /** the label stuck on the box (50 × 30 mm): scan it to see what is inside */
 function BoxLabel({ b }: { b: Box }) {
+  // a packet label carries one more line (pcs · ct): smaller QR and text so it all fits in 30 mm (owner 15-12-2026)
+  const pkt = isPkt(b);
   return (
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
-      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[26mm] w-[26mm] shrink-0" />
+      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className={`${pkt ? 'h-[23mm] w-[23mm]' : 'h-[26mm] w-[26mm]'} shrink-0`} />
       <div className="min-w-0 flex-1 leading-tight">
-        <div className="mb-[0.8mm] flex items-center gap-[0.8mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3.4mm] w-auto" /><span className="text-[6.5pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
-        <div className="text-[13pt] font-black leading-none">{b.box_no}</div>
-        {b.name && <div className="mt-[0.6mm] line-clamp-2 text-[8pt] font-bold leading-tight">{b.name}</div>}
-        {isPkt(b) && <div className="mt-[0.6mm] text-[8pt] font-bold">{b.items.length} pcs · {ct(b.items).toFixed(2)} ct</div>}
-        <div className="mt-[0.6mm] text-[7pt]">{isPkt(b) ? 'Scan to see the blocks inside' : 'Scan to see the pieces inside'}</div>
+        <div className="mb-[0.6mm] flex items-center gap-[0.8mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[6pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
+        <div className={`${pkt ? 'text-[12pt]' : 'text-[13pt]'} font-black leading-none`}>{b.box_no}</div>
+        {b.name && <div className={`mt-[0.6mm] line-clamp-2 ${pkt ? 'text-[7pt]' : 'text-[8pt]'} font-bold leading-tight`}>{b.name}</div>}
+        {pkt && <div className="mt-[0.6mm] whitespace-nowrap text-[7pt] font-bold">{b.items.length} pcs · {ct(b.items).toFixed(2)} ct</div>}
+        <div className={`mt-[0.6mm] ${pkt ? 'whitespace-nowrap text-[5.5pt]' : 'text-[7pt]'}`}>{pkt ? 'Scan: blocks inside' : 'Scan to see the pieces inside'}</div>
       </div>
     </div>);
 }
