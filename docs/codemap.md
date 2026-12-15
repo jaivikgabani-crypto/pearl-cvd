@@ -105,3 +105,4 @@
 - Owner machine page (OwnerMachine.tsx): useRunData loads, OwnerRun draws (previewable); tabs This run · Parameters · Notes · Photos; 'changes' = power/set points/gases only.
 - Dead-tap/stuck reports (SwRegister.tsx → Sentry 'dead tap', Sync 'Phone check'): `tapWasDead` ignores taps that opened the print dialog (beforeprint); 'stuck screen change' is no longer emitted (probe(to) removed 12-12-2026).
 - e2e reading specs: photos are added async (PhotoInput → savePhoto); wait for 'Photos inside the machine · 3 of 3' before tapping Save (`tapSaveReading` in e2e/helpers.ts).
+- Packets (0119): a packet = storage_boxes purpose 'packet' (PKT-n) holding blocks (blocks.box_id); UI in src/app/boxes/page.tsx, lookup rpc packet_find (block / C1073 / batch no)

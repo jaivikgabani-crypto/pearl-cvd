@@ -58,3 +58,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-15 live Neon: C1073 (P1091 PE04 MAY01-26) recorded as its 8 pieces B22407-B22414; B22407 issued to Paresh Laser for Slice as LJ/0037 (owner request)
 - 2026-12-15 live Neon: LJ/0037 B22407 set to the measured 24.73 ct / 4.71 mm (owner)
 - 2026-12-15 live Neon: P1091 (PE04 MAY01-26) pieces B22408-B22413 given the owner's weights/heights (rows 1-6); B22414 still unmeasured
+- 2026-12-15 Packets (0119, applied by hand on Neon: the migrate workflow's npm i pg step crashes) + PKT-1 made with B22408-B22413 (owner)
