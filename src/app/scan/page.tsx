@@ -14,8 +14,8 @@ export default function Scan() {
   const [msg, setMsg] = useState('');
   const open = (code: string, raw: string) => {
     // a storage box label (PEARLBOX|id|BOX-3) or a typed box number: open the box and its list (owner 09-12-2026)
-    const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^BOX[^A-Za-z0-9]?(\d{1,6})$/i);
-    if (bx || bn) { router.push(bx ? `/boxes?box=${bx[1].toLowerCase()}` : `/boxes?no=BOX-${bn![1]}`); return; }
+    const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i);
+    if (bx || bn) { router.push(bx ? `/boxes?box=${bx[1].toLowerCase()}` : `/boxes?no=${bn![1].toUpperCase()}-${bn![2]}`); return; }
     // a challan: open the job to receive it (owner 09-12-2026)
     const ch = parseChallan(raw);
     if (ch) {

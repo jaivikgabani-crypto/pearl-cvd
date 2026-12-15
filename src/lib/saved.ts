@@ -67,8 +67,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'cycle.start_time': return { level: 'big', title: 'Start time changed', sub: String(p.start_text ?? '') };
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };
-    case 'box.create': return { level: 'big', title: 'Box created', sub: String(p.name ?? '') };
-    case 'box.put': return { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
+    case 'box.create': return { level: 'big', title: p.purpose === 'packet' ? 'Packet made' : 'Box created', sub: String(p.name ?? '') };
+    case 'box.put': return p.block_ids ? { level: 'big', title: 'Put in packet', sub: `${(p.block_ids as unknown[]).length} block(s)` }
+      : { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
     case 'box.edit': return { level: 'small', title: 'Box rules saved', sub: '' };
     case 'box.take': return { level: 'small', title: 'Taken out of box', sub: '' };
     case 'stock.old_chocolate': return { level: 'big', title: 'Old chocolate added', sub: `${String(p.machine_code ?? '')} · ${String(p.weight ?? '')} ct · waiting for laser` };

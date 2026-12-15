@@ -64,7 +64,7 @@ export default function More() {
         {can('reports.view') && <Row href="/dashboard" lead={<Ico k="dashboard" />} title="Dashboard" sub="Output, machines, downtime, stock" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" lead={<Ico k="utilities" />} title="Utilities" sub="Chiller, H2 generator, gas, water" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/cylinders" lead={<Ico k="cylinders" />} title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}
-        {(can('laser.view') || can('stock.view')) && <Row href="/boxes" lead={<Ico k="boxes" />} title="Boxes" sub="Which chocolates are in which box" />}
+        {(can('laser.view') || can('stock.view')) && <Row href="/boxes" lead={<Ico k="boxes" />} title="Boxes & packets" sub="Which chocolates are in which box, blocks in which packet" />}
         {(can('machine.maintenance') || can('floor.machine_status') || can('reports.view')) && <Row href="/maintenance" lead={<Ico k="maintenance" />} title="Maintenance" sub="Machines in maintenance, hours, parts changed, repairs" />}
         {can('stock.view') && <Row href="/scan" lead={<Ico k="scan" />} title="Scan a piece" sub="Camera or barcode gun" />}
         {(can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Ico k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
