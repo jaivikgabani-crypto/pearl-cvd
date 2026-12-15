@@ -59,6 +59,14 @@ export async function openReading(page: Page) {
 export async function tapSaveReading(page: Page) {
   // a reading needs 3 photos inside the machine (owner 14-12-2026): attach 3 small test images
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+  // CI has no photo storage: answer the photo link requests and the uploads here, so the reading's photos count as
+  // uploaded and the reading syncs (owner 14-12-2026 made 3 photos required). Tests only; the app is unchanged.
+  await page.route('**/api/photos', async (route) => {
+    const body = route.request().postDataJSON() as { op?: string; items?: unknown[] } | null;
+    if (body?.op === 'put') await route.fulfill({ json: { links: (body.items ?? []).map((_, i) => ({ url: `https://photos.e2e.invalid/${Date.now()}-${i}`, headers: {} })) } });
+    else await route.fulfill({ json: { urls: {} } });
+  });
+  await page.route('https://photos.e2e.invalid/**', (route) => route.fulfill({ status: 200, body: '' }));
   const file = page.locator('section[aria-label="Observation"] input[type="file"]');
   if (await file.count()) {
     await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
