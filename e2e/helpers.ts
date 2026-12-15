@@ -66,6 +66,11 @@ export async function tapSaveReading(page: Page) {
     // ^ : the add-photo button only, not each photo's own "Open …" button (15-12-2026)
     await expect(page.getByRole('button', { name: /^Photos inside the machine · 3 of 3/ })).toBeVisible({ timeout: 15_000 });
   }
+  // every value is needed for an hourly reading (owner 14-12-2026): fill any blank one (the staging machine may have no earlier reading)
+  for (const label of ['Temp', 'Power', 'RP', 'Chamber Set', 'Chamber Act.', 'Plenum Set', 'Plenum Act.', 'H2']) {
+    const box = page.getByRole('textbox', { name: label, exact: true });
+    if ((await box.count()) && !(await box.first().inputValue())) await box.first().fill('100');
+  }
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
   const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });
