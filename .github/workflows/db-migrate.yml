@@ -22,7 +22,12 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 20 }
-      - run: npm i --no-save --no-package-lock pg@8
+      # pg only, installed outside the repo: `npm i` inside it reads the lockfile tree and crashed
+      # ("Cannot read properties of null (reading 'edgesOut')", run 49475801540, 15-12-2026)
+      - name: Install pg
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg" && cd "$RUNNER_TEMP/pg" && echo '{}' > package.json && npm i -s --no-audit --no-fund pg@8
+          mkdir -p "$GITHUB_WORKSPACE/node_modules" && cp -r "$RUNNER_TEMP/pg/node_modules/." "$GITHUB_WORKSPACE/node_modules/"
       - name: Migrations
         env:
           DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
