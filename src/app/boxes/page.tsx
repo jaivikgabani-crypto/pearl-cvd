@@ -78,7 +78,7 @@ function PacketLabel({ b }: { b: Box }) {
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
       <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
       <div className="min-w-0 flex-1 leading-none">
-        <div className="flex items-baseline justify-between gap-[0.5mm]"><span className="text-[8pt] font-black">{b.box_no}</span><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></div>
+        <div className="flex items-center justify-between gap-[0.5mm]"><span className="text-[8pt] font-black">{b.box_no}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
         {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
         <div className="mt-[0.8mm] text-[10pt] font-black">{ct(b.items).toFixed(2)} ct</div>
