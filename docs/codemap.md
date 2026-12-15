@@ -107,3 +107,4 @@
 - e2e reading specs: photos are added async (PhotoInput → savePhoto); wait for 'Photos inside the machine · 3 of 3' before tapping Save (`tapSaveReading` in e2e/helpers.ts).
 - Packets (0119): a packet = storage_boxes purpose 'packet' (PKT-n) holding blocks (blocks.box_id); UI in src/app/boxes/page.tsx, lookup rpc packet_find (block / C1073 / batch no)
 - Separate → packet: laser Receive.tsx Separate 'Keep in a new packet' → payload.packet; server laser_separate_packet (0121) runs after laser_receive_separate; /labels?pkt=<box id> prints the packet's block labels with PKT no.
+- Packet label (boxes/page.tsx PacketLabel): batch, ct, pcs, max/min size = max(L,W) mm, avg H, date, machine; box_board gives block length/width + box created_at (0122).

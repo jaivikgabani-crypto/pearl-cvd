@@ -19,10 +19,10 @@ import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 
-type Item = { id: string; type?: 'block'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null };
+type Item = { id: string; type?: 'block'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; length?: number | null; width?: number | null };
 type Purpose = 'laser' | 'final' | 'any' | 'packet';
 type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null };
-type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; items: Item[] };
+type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[] };
 // box rules (owner 09-12-2026): what may go in a box
 const PURPOSE: Record<Purpose, { label: string; rule: string }> = {
   laser: { label: 'Hold for laser', rule: 'Only chocolates waiting for their laser job: cycle ended (intermediate) and final chocolates waiting for seed removal' },
@@ -67,8 +67,36 @@ function Qr({ value, className }: { value: string; className: string }) {
   return <div className={`${className} [&_svg]:h-full [&_svg]:w-full`} style={{ shapeRendering: 'crispEdges' }} aria-label={`QR code ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+const two = (x: number | null) => (x == null ? '–' : x.toFixed(2));
+/** packet label (owner 15-12-2026, as the old packet label): batch, total ct, pieces, max / min size, average height, date, machine */
+function PacketLabel({ b }: { b: Box }) {
+  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter(Boolean) as string[])];
+  const runs = uniq(b.items.map((i) => i.run)); const mcs = uniq(b.items.map((i) => i.machine));
+  const size = b.items.map((i) => Math.max(Number(i.length) || 0, Number(i.width) || 0)).filter((x) => x > 0);
+  const hs = b.items.map((i) => Number(i.height) || 0).filter((x) => x > 0);
+  const date = b.created_at ? new Date(b.created_at).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }).replace(/\//g, '-') : '';
+  const cell = 'border-l border-black px-[0.5mm] first:border-l-0';
+  return (
+    <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1mm] overflow-hidden rounded border border-slate-300 bg-white px-[1mm] text-black">
+      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[19mm] w-[19mm] shrink-0" />
+      <div className="min-w-0 flex-1 leading-none">
+        <div className="flex items-baseline justify-between gap-[0.5mm]"><span className="text-[10pt] font-black">{b.box_no}</span><span className="whitespace-nowrap text-[5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></div>
+        <div className="mt-[0.6mm] truncate text-[6.5pt] font-bold">Batch {runs.length === 1 ? runs[0] : runs.length ? `${runs.length} batches` : '–'}</div>
+        <div className="mt-[0.5mm] text-[8pt] font-black">{ct(b.items).toFixed(2)} ct</div>
+        <div className="mt-[0.6mm] grid grid-cols-4 border border-black text-center text-[4.5pt] font-bold">
+          {['Pcs', 'Max', 'Min', 'Avg H'].map((h) => <span key={h} className={`${cell} py-[0.2mm]`}>{h}</span>)}
+          {[String(b.items.length), size.length ? two(Math.max(...size)) : '–', size.length ? two(Math.min(...size)) : '–', hs.length ? two(hs.reduce((t, x) => t + x, 0) / hs.length) : '–']
+            .map((v, k) => <span key={k} className={`${cell} border-t py-[0.3mm] text-[6pt]`}>{v}</span>)}
+        </div>
+        <div className="mt-[0.6mm] flex justify-between gap-[0.5mm] whitespace-nowrap text-[5pt]"><span>{date}</span><span className="truncate font-bold">{mcs.length ? `M/c ${mcs.join(', ')}` : ''}</span></div>
+        {b.name && <div className="mt-[0.4mm] truncate text-[5pt]">{b.name}</div>}
+      </div>
+    </div>);
+}
+
 /** the label stuck on the box (50 × 30 mm): scan it to see what is inside */
 function BoxLabel({ b }: { b: Box }) {
+  if (isPkt(b)) return <PacketLabel b={b} />;
   // a packet label carries one more line (pcs · ct): smaller QR and text so it all fits in 30 mm (owner 15-12-2026)
   const pkt = isPkt(b);
   return (
