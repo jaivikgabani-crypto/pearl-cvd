@@ -70,3 +70,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-16 lock piece L/W/H/ct: 0125 (staging only), read-only in Make a batch, Start cycle, Final details, Hold
 2026-12-16 save reliability: 0126 counters + collision-safe next_number (staging only), real online confirmation, /sync Retry, no photo head-of-line block, PIN renews an ending sign-in
 2026-12-16 online-only saves + eager photo upload + form drafts, 0127 batch layout photo (staging only); staging e2e 10/10 + zz walk light/dark
+2026-12-16 0127 applied to live Neon; online-only PR #92 shipped (5fe6ebf live)
