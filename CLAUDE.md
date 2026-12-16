@@ -12,6 +12,7 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Go live with `bash scripts/ship.sh` (preflight, push, waits max 8 min, prints the error); it stops at the first error: fix the cause, never retry in loops or push again while a build runs.
 - Neon SQL (`run_sql`, `run_sql_transaction`) and Neon read-only lookups are pre-allowed in `.claude/settings.json` (owner 14-12-2026): don't ask the owner for them. Deleting or resetting Neon projects, branches or databases still needs his OK.
 - Branch pushes don't build (owner 15-12-2026); for a test copy include a change to `.cf-preview` (`date > .cf-preview`). Check "is it live" with `bash scripts/ship.sh --verify` or https://pearllgd.com/api/version (commit id), never with sleep/timer loops.
+- A PR's "Workers Builds: pearl-cvd" check is only a branch test copy, not a gate (owner 16-12-2026): only GitHub CI `check` counts. Don't add `.cf-preview` in scheduled runs, don't wait on or re-run that check, and don't keep watching a PR after the report; a failed one is noted in one line, then ship with `scripts/ship.sh`.
 
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
