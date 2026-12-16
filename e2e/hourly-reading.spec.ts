@@ -9,5 +9,5 @@ test('hourly reading entry: change a value, sign with PIN, saved @hourly-reading
   await saveReading(page);
   await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 1, name: env.machine })).toBeVisible();
-  await expect(page.getByLabel('Sync status')).toContainText('Synced', { timeout: 30_000 });
+  await expect(page.getByLabel('Sync status')).toContainText('Online', { timeout: 30_000 });
 });

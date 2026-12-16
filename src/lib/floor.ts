@@ -6,7 +6,12 @@ import { type Ack, ackFor, announce } from './saved';
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
-import { enqueue, itemsSince, settled, subscribe, watched } from './outbox';
+import { announceNumbers, entityKeys, itemsSince, resultNumbers, subscribe, uuid } from './outbox';
+import { db } from './db';
+import { ensurePhotosUploaded } from './photos';
+import { refreshLaser } from './laser';
+import { refreshUtility } from './utility';
+import { clearDraft } from './drafts';
 import { supabase } from './supabase';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
@@ -241,8 +246,9 @@ export function useFloor() {
       mem.floor ??= f ?? undefined; mem.pieces ??= p ?? undefined; mem.asked ??= a ?? undefined; }
     const base = mem.floor ?? null, pcs = mem.pieces ?? null, asked = mem.asked ?? null;
     const items = await itemsSince(asked ?? Date.now());
-    if (base) setFloor(project(base, items));
-    setPieces(availablePieces(pcs ?? null, items));
+    // online-only (owner 16-12-2026): the screens show the server copy as it is; old entries still on the phone are replayed over it
+    if (base) setFloor(items.length ? project(base, items) : base);
+    setPieces(items.length ? availablePieces(pcs ?? null, items) : pcs ?? null);
   }, []);
   useEffect(() => {
     void recompute();
@@ -262,47 +268,73 @@ export function useFloor() {
   return { floor, pieces, cached, fresh, refresh: refreshFloor };
 }
 
-/** Saves the person must see confirmed by the server while online (owner 16-12-2026: a green tick showed, then /sync said
- *  "duplicate key"). Other saves (readings, checklist steps…) are confirmed at once and sent in the background. */
-export const CONFIRM_ONLINE = /^(batch\.load|cycle\.(start|end|shutdown)|laser\..+|polish\..+|transfer\.dept|owner\.issue|box\..+)$/;
-export const CONFIRM_MS = 8000;
-/** The server said no: the screen keeps its form (the caller's `done()` is not reached) and shows `message`. */
+/** The server said no (or could not be reached): the screen keeps its form (the caller's `done()` is not reached). */
 export class SaveRefused extends Error { constructor(message: string, readonly reason: string) { super(message); this.name = 'SaveRefused'; } }
 export const SIGN_IN_ENDED = 'Your sign-in has ended. Enter your PIN again to sign in, then save.';
+export const NO_INTERNET = 'No internet — not saved. Your form is still here; reconnect and tap Save again.';
+export const CONNECTION_LOST = 'Connection lost — not saved. Your entries are still here; tap Save again.';
+export const PHOTO_NOT_UPLOADED = "Photo couldn't upload — check Wi-Fi and tap Save again.";
+export const SAVE_TIMEOUT_MS = 20_000;
 /** plain words for a server refusal, with the server's own reason kept for support */
 export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
-  if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor; it can be sent again from the Sync page.`;
+  if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   return reason.replace(/_/g, ' ');
 }
+/** every photo attached anywhere in a save (top level, rows, slices…) */
+export function photoIdsOf(v: unknown, out: string[] = []): string[] {
+  if (Array.isArray(v)) v.forEach((x) => photoIdsOf(x, out));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
+    if (k === 'photos' && Array.isArray(x)) x.forEach((p) => { if (p && typeof (p as { id?: unknown }).id === 'string') out.push((p as { id: string }).id); });
+    else if (typeof x === 'object') photoIdsOf(x, out);
+  }
+  return out;
+}
+/** One id per form submission (owner 16-12-2026): tapping Save again after a timeout or a dropped connection sends the SAME id, and the
+ *  server (sync_push) answers it from its inbox instead of saving twice. A new id only after an answer (saved or refused: a refused id
+ *  would always be refused again) or when the form says so (`attempt`). */
+const attempts = new Map<string, string>();
+export const attemptKey = (kind: string, payload: unknown, attempt?: string) => attempt ?? `${kind}|${entityKeys(payload).sort().join(',')}`;
+const fail = (text: string, reason: string): never => { announce({ level: 'fail', title: 'Not saved', sub: text }); throw new SaveRefused(text, reason); };
+const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-saving', { detail: on }));
 
-/** Queue a floor action for the current person and try to sync right away. Critical saves made online wait for the server (at most
- *  CONFIRM_MS): applied → green "Saved ✓"; refused → red card and SaveRefused is thrown, so the form stays as it is; no answer →
- *  "Saved offline · will sync when online". Offline, everything is kept on the phone as before. */
-export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(), then?: Pick<Ack, 'ask' | 'next'> | null) {
-  // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first (owner 16-12-2026)
+/** Save straight to the server (online-only, owner 16-12-2026): nothing is queued on the phone. Checks first (internet, sign-in, photos in
+ *  the store), then sync_push with a 20 s limit. Applied → green "Saved ✓", the form's draft is cleared and the live lists reload.
+ *  Refused / no answer → red card and SaveRefused is thrown, so the form stays as it is. */
+export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(),
+                          then?: Pick<Ack, 'ask' | 'next'> | null, opts: { draft?: string | null; attempt?: string } = {}) {
+  if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
+  // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
-  if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) {
-    window.dispatchEvent(new Event('pearl-pin-needed'));
-    announce({ level: 'fail', title: 'Not saved', sub: SIGN_IN_ENDED });
-    throw new SaveRefused(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION');
-  }
-  // the PIN gate may have just renewed the sign-in: save under the current one
-  const id = await enqueue(kind, payload, ps.id !== personSessionId ? ps.id : personSessionId, at);
-  // then = null: the caller shows its own card (a reading saved with its defect report shows one card for both)
-  const a = then === null ? null : ackFor(kind, payload); const card = a && (then?.next?.length ? { ...a, ...then } : a);
-  const wait = CONFIRM_ONLINE.test(kind) && navigator.onLine;
-  if (wait) watched.add(id);
-  window.dispatchEvent(new Event('pearl-sync'));
-  if (!wait) { if (card) announce(CONFIRM_ONLINE.test(kind) ? { ...card, state: 'offline' } : card); return id; }   // every save is acknowledged on screen
-  const it = await settled(id, CONFIRM_MS).finally(() => watched.delete(id));
-  if (it?.status === 'conflict') {
-    const reason = it.error ?? 'refused';
-    announce({ level: 'fail', title: 'Not saved', sub: refusedText(reason) });
-    throw new SaveRefused(refusedText(reason), reason);
-  }
-  if (card) announce({ ...card, state: it?.status === 'sent' ? 'confirmed' : 'offline' });
-  return id;
+  if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) { window.dispatchEvent(new Event('pearl-pin-needed')); fail(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION'); }
+  const sid = ps!.id !== personSessionId ? ps!.id : personSessionId;   // the PIN gate may have just renewed the sign-in
+  saving(true);
+  try {
+    if (!(await ensurePhotosUploaded(photoIdsOf(payload)))) fail(PHOTO_NOT_UPLOADED, 'PHOTO_NOT_UPLOADED');
+    const key = attemptKey(kind, payload, opts.attempt);
+    const id = attempts.get(key) ?? uuid(); attempts.set(key, id);
+    // an offline sign-in made on this phone earlier goes first, in the same call, so the server knows the person
+    const opens = (await db().outbox.where('status').equals('pending').toArray()).filter((i) => i.kind === 'person_session.open_offline' && i.person_session_id === sid);
+    const items = [...opens.map(({ client_id, kind: k, payload: p, device_time, person_session_id }) => ({ client_id, kind: k, payload: p, device_time, person_session_id })),
+      { client_id: id, kind, payload, device_time: at.toISOString(), person_session_id: sid }];
+    let res: { client_id: string; status: string; error?: string | null; result?: unknown }[] | null = null;
+    try {
+      const { data, error } = await supabase().rpc('sync_push', { p_items: items }).abortSignal(AbortSignal.timeout(SAVE_TIMEOUT_MS));
+      if (error) throw error;
+      res = data as typeof res;
+    } catch { fail(CONNECTION_LOST, 'NETWORK'); }   // same id next time: if it did reach the server, it is not saved twice
+    for (const o of opens) { const r = res!.find((x) => x.client_id === o.client_id); if (r) await db().outbox.put({ ...o, status: r.status === 'applied' ? 'sent' : 'conflict', error: r.error ?? null, sent_at: Date.now() }); }
+    const r = res!.find((x) => x.client_id === id);
+    if (!r) fail(CONNECTION_LOST, 'NO_ANSWER');
+    attempts.delete(key);
+    if (r!.status !== 'applied') fail(refusedText(r!.error ?? r!.status), r!.error ?? r!.status);
+    if (opts.draft) clearDraft(opts.draft);
+    const a = then === null ? null : ackFor(kind, payload);
+    if (a) announce({ ...(then?.next?.length ? { ...a, ...then } : a), state: 'confirmed' });
+    const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed);
+    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);   // live data straight away
+    return id;
+  } finally { saving(false); }
 }
 
 // ───── display helpers ─────

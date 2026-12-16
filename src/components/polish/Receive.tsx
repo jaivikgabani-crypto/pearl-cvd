@@ -1,6 +1,8 @@
 'use client';
 // Receive from polish (owner 05-12-2026): the height after polish one piece at a time (with the side that was polished shown),
 // hold a damaged piece, optional photos, one PIN. Stock pieces go back to stock with the new height.
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import { useEffect, useRef, useState } from 'react';
 import HeightEntry from '@/components/floor/HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
@@ -12,10 +14,11 @@ import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
+  const DK = `polish-receive:${job.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
-  const [after, setAfter] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
-  const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
+  const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
+  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [err, setErr] = useState<string | null>(null);
   // tapped while the job was still being confirmed: wait for it, then carry on to the PIN by itself (no second tap)
   const [queued, setQueued] = useState(false); const goRef = useRef<() => void>(() => {});
   // two people on the return too (owner 11-12-2026): who brings it back (polish) is named, the lab person who takes it enters the PIN
@@ -43,12 +46,13 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
         rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
         // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
         job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
-          ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined);
+          ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined, { draft: DK });
       done();
   };
   goRef.current = go;
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
         <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
       <section className="rounded-2xl bg-white p-4 shadow-sm">

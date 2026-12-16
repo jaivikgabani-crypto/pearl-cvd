@@ -2,6 +2,8 @@
 // Add an old chocolate (owner 09-12-2026): a chocolate from an earlier cycle that was never entered (e.g. piled in the laser
 // box). It goes in as if its cycle had just ended: a batch with one numbered piece per piece, the cycle on its machine
 // on the date it ended, and the chocolate waiting for the laser. Works offline (outbox) like every entry.
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
@@ -16,9 +18,10 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function OldStock() {
+  const DK = 'oldstock';   // form draft on this phone (owner 16-12-2026)
   const { person, can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
   const lab = laser?.locations.find((l) => /growing lab/i.test(l.name))?.id ?? '';
-  const [f, setF] = useState({ machine: '', old: '', pieces: '', weight: '', height: '', ended: '', seed: '10', final: false, location: '', color: '', note: '' });
+  const [f, setF] = useDraftState(DK, 'f', { machine: '', old: '', pieces: '', weight: '', height: '', ended: '', seed: '10', final: false, location: '', color: '', note: '' });
   const [err, setErr] = useState(''); const [added, setAdded] = useState<{ id: string; text: string; code?: string }[]>([]);
   const set = (k: keyof typeof f, v: string | boolean) => setF((x) => ({ ...x, [k]: v }));
   // the C number is given by the server when the entry syncs: ask for it until it is there (owner 09-12-2026)
@@ -47,13 +50,14 @@ export default function OldStock() {
     gate(`Add old chocolate · ${code} · ${f.weight} ct`, async () => {
       const id = uuid();
       await act('stock.old_chocolate', { chocolate_id: id, machine_id: f.machine, machine_code: code, old_batch: f.old.trim() || null, pieces: Number(f.pieces), weight: Number(f.weight),
-        height: f.height ? Number(f.height) : null, ended_on: f.ended, seed_size: Number(f.seed), is_final: f.final, location_id: f.location || lab || null, color: f.color || null, note: f.note.trim() || null }, person.id);
+        height: f.height ? Number(f.height) : null, ended_on: f.ended, seed_size: Number(f.seed), is_final: f.final, location_id: f.location || lab || null, color: f.color || null, note: f.note.trim() || null }, person.id, undefined, undefined, { draft: DK });
       setAdded((a) => [{ id, text: `${code} · ${f.old.trim() || 'old batch'} · ${f.pieces} pcs · ${f.weight} ct` }, ...a]);
       setF((x) => ({ ...x, old: '', pieces: '', weight: '', height: '', note: '', final: false, color: '' }));
     });
   };
   return (
     <Page back title="Add old chocolate" sub="From an earlier cycle, not in the app yet">
+      <DraftBar draft={DK} />
       {added.length > 0 && <div role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-semibold">Added {added.length}: waiting for the laser</p>
         <ul className="mt-2 space-y-1">{added.map((a) => <li key={a.id} className="flex items-baseline gap-2">
           <b className="min-w-[4.5rem] text-lg text-emerald-950" aria-label="New chocolate number">{a.code ?? '…'}</b><span>{a.text}{!a.code && <span className="text-xs text-emerald-700"> · number when synced</span>}</span></li>)}</ul>

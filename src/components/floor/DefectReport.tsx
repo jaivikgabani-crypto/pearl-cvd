@@ -39,10 +39,11 @@ export default function DefectReport({ m, done }: { m: Machine; done: () => void
     if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setErr('After how many hours should it be shut?'); return; }
     setErr('');
     gate(`Report defect ${m.code}`, async () => {
-      setSaving(true);
+      setSaving(true); try {
       const p = defectPayload(m, d, plan); await act('defect.report', p, person.id, undefined, null);
       const ack = ackFor('defect.report', p); if (ack) announce({ ...ack, head: `Marked for ${m.code}` });
       done();
+      } finally { setSaving(false); }
     });
   };
   return (

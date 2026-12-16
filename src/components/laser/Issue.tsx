@@ -1,4 +1,6 @@
 'use client';
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import Issued from '@/components/Issued';
@@ -36,12 +38,13 @@ function batchPicks(b: Batch): Pick[] {
 }
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
+  const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
-  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useState<string[]>([]); const [q, setQ] = useState('');
+  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [q, setQ] = useState('');
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
-  const [picked, setPicked] = useState<Pick[]>(() => {
+  const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
     if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }];
     return forBatch ? batchPicks(forBatch) : [];
@@ -51,8 +54,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     setPicked((p) => [...p, ...batchPicks(forBatch).filter((x) => !p.some((y) => y.piece_id === x.piece_id))]);
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [issued, setIssued] = useState<{ id: string; what: string } | null>(null);
-  const [outside, setOutside] = useState(false); const [to, setTo] = useState(''); const [challan, setChallan] = useState('');
-  const [basis, setBasis] = useState<'per_ct' | 'per_piece'>('per_ct'); const [rate, setRate] = useState(''); const [notes, setNotes] = useState('');
+  const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
+  const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
   const laserBlocks = useMemo(() => [...(pieces?.blocks ?? []), ...(pieces?.finished ?? [])], [pieces]);
@@ -116,6 +119,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} done={done} />;
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <h2 className="font-semibold">Process</h2>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
         {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
@@ -181,7 +185,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id);
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
         setSigning(false);
         const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? '';
         setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}` });

@@ -6,6 +6,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ACK_KEY, type Ack } from '@/lib/saved';
+import { Spinner } from '@/components/ui';
 
 const TONE = { red: 'bg-red-500/10 text-red-800', amber: 'bg-amber-400/15 text-amber-900', sky: 'bg-sky-500/10 text-sky-800', plain: 'bg-slate-500/10 text-slate-800' } as const;
 
@@ -13,6 +14,11 @@ export default function SavedAck() {
   const [big, setBig] = useState<(Ack & { k: number; online: boolean }) | null>(null);
   const [small, setSmall] = useState<(Ack & { k: number }) | null>(null);
   const [fail, setFail] = useState<(Ack & { k: number }) | null>(null);
+  const [saving, setSaving] = useState(0);   // saves waiting for the server (online-only, owner 16-12-2026)
+  useEffect(() => {
+    const on = (e: Event) => setSaving((n) => Math.max(0, n + ((e as CustomEvent<boolean>).detail ? 1 : -1)));
+    window.addEventListener('pearl-saving', on); return () => window.removeEventListener('pearl-saving', on);
+  }, []);
 
   useEffect(() => {
     const onSaved = (e: Event) => {
@@ -36,6 +42,8 @@ export default function SavedAck() {
   useEffect(() => { if (!fail?.href) return; const t = setTimeout(() => setFail(null), 9000); return () => clearTimeout(t); }, [fail]);
 
   return (<>
+    {saving > 0 && !fail && !big && <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 top-3 z-[90] flex justify-center px-4">
+      <span className="inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white shadow-lg"><Spinner size={14} current />Saving…</span></div>}
     {/* refused by the server (owner 16-12-2026): never a green tick. In the background: a red toast that opens /sync.
         On a form: a red card that stays until OK; the form stays filled in so the cause can be fixed and saved again. */}
     {fail && (fail.href
@@ -47,7 +55,7 @@ export default function SavedAck() {
             <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-600 text-4xl font-bold text-white" aria-hidden="true">!</div>
             <p className="mt-4 text-2xl font-bold text-red-700">{fail.title}</p>
             {fail.sub && <p className="mt-2 rounded-xl bg-red-500/10 px-3 py-2 text-left text-sm font-medium text-red-800">{fail.sub}</p>}
-            <p className="mt-3 text-sm text-slate-600">Nothing was saved. Your entries are still on the form: fix the cause and save again. It is also listed on the Sync page.</p>
+            <p className="mt-3 text-sm text-slate-600">Nothing was saved. Your entries are still on the form: fix the cause and tap Save again.</p>
             <button onClick={() => setFail(null)} className="press btn-liquid mt-5 h-14 w-full rounded-2xl text-lg font-semibold text-white">OK</button>
           </div></div>)}
     {small && <div key={small.k} role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 lg:bottom-8">
@@ -68,7 +76,7 @@ export default function SavedAck() {
           <ul className="space-y-1.5">{big.lines.map((l, i) => <li key={i} className={`rounded-xl px-3 py-2 text-sm font-medium ${TONE[l.tone ?? 'plain']}`}>{l.text}</li>)}</ul></div> : null}
         {big.state === 'offline' ? <p className="mt-4 rounded-xl bg-amber-400/15 px-3 py-2 text-sm font-medium text-amber-900">Saved offline · will sync when online</p>
           : <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
-          {big.state === 'confirmed' ? 'Saved ✓ · the server has it' : big.online ? 'Saved · sending to the server now' : 'Saved on this phone · it will send when internet is back'}</p>}
+          {/* online-only (owner 16-12-2026): a card shows only after the server answered */}Saved ✓ · the server has it</p>}
         {big.next?.length ? (<div className="mt-5 space-y-2" role="group" aria-label="What next">
           {big.ask && <p className="text-base font-semibold text-slate-800">{big.ask}</p>}
           {big.next.map((n, i) => <Link key={n.href} href={n.href} onClick={close}

@@ -1,10 +1,12 @@
 'use client';
+import { clearDraft, useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import { announce } from '@/lib/saved';
 import { useNumKeys } from '@/lib/numkeys';
 import { Busy, Loading, Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
-import { type PhotoRef, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
+import { ensurePhotosUploaded, type PhotoRef } from '@/lib/photos';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
@@ -20,18 +22,19 @@ const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
+  const DK = 'purchase';   // form draft on this phone (owner 16-12-2026)
   const nk = useNumKeys();
   const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
-  const [kind, setKind] = useState<'seed' | 'block' | 'moly' | 'consumable'>('seed');
+  const [kind, setKind] = useDraftState<'seed' | 'block' | 'moly' | 'consumable'>(DK, 'kind', 'seed');
   const pieceKind = kind === 'seed' || kind === 'block';
-  const [date, setDate] = useState(today()); const [party, setParty] = useState(''); const [price, setPrice] = useState(''); const [notes, setNotes] = useState('');
+  const [date, setDate] = useDraftState(DK, 'date', today()); const [party, setParty] = useDraftState(DK, 'party', ''); const [price, setPrice] = useDraftState(DK, 'price', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
     molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] } | null>(null);
-  const [site, setSite] = useState(''); const [family, setFamily] = useState('10/10');
-  const [rows, setRows] = useState<SeedRow[]>([]); const [paste, setPaste] = useState('');
-  const [molyType, setMolyType] = useState(''); const [molyQ, setMolyQ] = useState(''); const [qty, setQty] = useState('1');
-  const [lines, setLines] = useState([{ item: '', qty: '', unit: '', rate: '' }]);
-  const [photos, setPhotos] = useState<PhotoRef[]>([]);   // seed / block purchase: photo of the pieces (owner 08-12-2026)
+  const [site, setSite] = useDraftState(DK, 'site', ''); const [family, setFamily] = useDraftState(DK, 'family', '10/10');
+  const [rows, setRows] = useDraftState<SeedRow[]>(DK, 'rows', []); const [paste, setPaste] = useState('');
+  const [molyType, setMolyType] = useDraftState(DK, 'molyType', ''); const [molyQ, setMolyQ] = useState(''); const [qty, setQty] = useDraftState(DK, 'qty', '1');
+  const [lines, setLines] = useDraftState(DK, 'lines', [{ item: '', qty: '', unit: '', rate: '' }]);
+  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);   // seed / block purchase: photo of the pieces (owner 08-12-2026)
   const [result, setResult] = useState<{ purchase_no: string; items: { no: string; barcode?: string; weight?: number }[] } | null>(null);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
 
@@ -95,13 +98,12 @@ export default function Purchase() {
       setBusy(true);
       const allPhotos = [...photos, ...(pieceKind ? rows.flatMap((r) => (r.weight ? r.photos ?? [] : [])) : [])];
       if (allPhotos.length) {   // the purchase is saved online: upload the photos first so the server copy is complete
-        await uploadPendingPhotos().catch(() => 0);
-        if (!(await photosUploaded(allPhotos.map((x) => x.id)))) { setBusy(false); return setErr('The photo could not be uploaded. Check the internet and save again.'); }
+        if (!(await ensurePhotosUploaded(allPhotos.map((x) => x.id)))) { setBusy(false); return setErr("Photo couldn't upload — check Wi-Fi and tap Save again."); }
       }
       const { data, error } = await supabase().rpc('create_purchase', { p });
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));
-      setResult(data as typeof result);
+      setResult(data as typeof result); clearDraft(DK);
       announce({ level: 'big', title: `Purchase ${(data as { purchase_no?: string })?.purchase_no ?? ''} saved`, sub: `${(data as { items?: unknown[] })?.items?.length ?? 0} item(s) numbered` });
     }, () => setBusy(false));
     setBusy(false);
@@ -120,6 +122,7 @@ export default function Purchase() {
 
   return (
     <Page title="Purchase" back="/stock">
+      <DraftBar draft={DK} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="What are you buying">
         {([['seed', 'Seeds'], ['block', 'Blocks'], ['moly', 'Moly'], ['consumable', 'Other items']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k}

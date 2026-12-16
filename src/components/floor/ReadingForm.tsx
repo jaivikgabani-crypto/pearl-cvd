@@ -76,7 +76,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined, odd: odd.map((f) => `${f.label} ${v[f.key]} (last ${start[f.key]})`) }); return; }
     }
     gate(`Save reading ${m.code}`, async () => {
-    setSaving(true);
+    setSaving(true); try {   // online-only: a refused / offline save throws; the button must come back
     const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     // one card for the reading and its defect report: what was saved and everything important marked with it
@@ -85,6 +85,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (dp) await act('defect.report', dp, person.id, undefined, null);
     announce(readingAck({ code: m.code, reading: payload, changed: changedKeys.length, defect: dp }));
     if (thenNext && next) goNext(next.code); else done();
+    } finally { setSaving(false); }
     }, () => setCheck(null));
   };
   // the check card's fix buttons: close it and go to the box that needs it

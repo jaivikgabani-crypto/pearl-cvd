@@ -3,7 +3,7 @@
 import { poll } from './shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { kvGet, kvSet } from './db';
-import { enqueue, flush, uuid } from './outbox';
+import { counts, enqueue, flush, uuid } from './outbox';
 import { photosUploaded, uploadPendingPhotos } from './photos';
 import { refreshFloor } from './floor';
 import { refreshLaser } from './laser';
@@ -129,7 +129,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const off = () => setOnline(false);
     const kick = () => { void syncNow(); };
     window.addEventListener('online', on); window.addEventListener('offline', off); window.addEventListener('pearl-sync', kick);
-    const stopPoll = poll(() => { if (navigator.onLine) void syncNow(); }, 30_000, true);   // waiting saves keep retrying; an empty outbox never calls the server
+    // online-only (owner 16-12-2026): saves go straight to the server; this only sends entries queued before the upgrade, while any are left
+    const stopPoll = poll(() => { if (navigator.onLine) void counts().then((c) => { if (c.pending) void syncNow(); }); }, 30_000, true);
     const { data: sub } = supabase().auth.onAuthStateChange((_e, s) => setSignedIn(!!s));
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off); window.removeEventListener('pearl-sync', kick); stopPoll(); sub.subscription.unsubscribe(); };
   }, [applyPerson, refreshBoot, syncNow]);

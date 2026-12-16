@@ -15,7 +15,9 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
-type Photo = { id: string; path: string; kind: string; cycle_no: number; taken_at: string };
+type Photo = { id: string; path: string; kind: string; cycle_no: number | null; taken_at: string };
+/** a batch photo (cycle_no null) is the layout taken at Make a batch (0127, owner 16-12-2026) */
+const caption = (p: Photo) => (p.cycle_no == null ? 'Plotting · Layout' : `${KIND[p.kind] ?? p.kind} · cycle ${p.cycle_no}`);
 type Detail = { batch_no: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
 const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
@@ -98,10 +100,10 @@ function BatchInner() {
           <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
             {photos.map((p) => (
               <figure key={p.id} className="w-44 shrink-0 snap-start">
-                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${KIND[p.kind] ?? p.kind} photo, cycle ${p.cycle_no}`} className="block aspect-[4/3] w-44 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
+                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${caption(p)} photo`} className="block aspect-[4/3] w-44 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
                   : signed ? <div className="flex aspect-[4/3] w-44 items-center justify-center rounded-2xl bg-slate-100 p-3 text-center text-xs text-slate-500">Not uploaded yet: it uploads from the phone that took it</div>
                   : <div className="aspect-[4/3] w-44 animate-pulse rounded-2xl bg-slate-200" />}
-                <figcaption className="mt-1 px-1 text-xs text-slate-500">{KIND[p.kind] ?? p.kind} · cycle {p.cycle_no}</figcaption>
+                <figcaption className="mt-1 px-1 text-xs text-slate-500">{caption(p)}</figcaption>
               </figure>))}
           </div>
         </Section>)}

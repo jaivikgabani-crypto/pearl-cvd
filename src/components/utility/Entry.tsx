@@ -41,10 +41,11 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
     if (bad) return setErr(`${bad.label}: "${v[bad.key]}" is not a number.`);
     if (repeat && last && !changed.length && !force) return setConfirm({ next: thenNext });
     gate(`Save ${form.name}${unit ? ` · ${unit.name}` : ''}`, async () => {
-    setSaving(true);
+    setSaving(true); try {
     await act('utility.add', { reading_id: uuid(), form_id: form.id, unit_id: unitId, taken_at: new Date().toISOString(), remark: remark.trim() || null, photos,
       vals: Object.fromEntries(form.fields.filter((f) => v[f.key] !== '').map((f) => [f.key, v[f.key]])) }, person.id);
     onDone(thenNext ? nextUnit?.id : undefined);
+    } finally { setSaving(false); }
     }, () => setConfirm(null));
   };
   const tile = (f: UField) => {

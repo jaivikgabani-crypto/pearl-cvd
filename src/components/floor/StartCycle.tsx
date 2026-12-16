@@ -81,6 +81,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const faced = isChoc && m.batch?.last_cycle?.chocolate?.faced ? Number(m.batch.last_cycle.chocolate.height) || null : null;
   const prev: Record<string, number | null> = faced ? Object.fromEntries((m.batch?.cells ?? []).map((c) => [String(c.cell_no), faced]))
     : m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? {};
+  const [cid] = useState(() => uuid());   // one id for this start: tapping again after a dropped connection is the same cycle
   const [heights, setHeights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
     [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
@@ -193,7 +194,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-green-700 text-lg font-semibold text-white">Start cycle · sign with PIN</button>
       {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.start', { cycle_id: uuid(), machine_id: m.id, batch_id: m.batch!.id, start_at: startDate.toISOString(), run_no: runNo.trim() || null,
+        await act('cycle.start', { cycle_id: cid, machine_id: m.id, batch_id: m.batch!.id, start_at: startDate.toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
           add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, person.id);   // start = stock height, for this phone's view; the server reads it from stock

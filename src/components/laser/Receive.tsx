@@ -1,4 +1,6 @@
 'use client';
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import { BatchNames, Loading } from '@/components/ui';
 import Link from 'next/link';
 import { useNumKeys } from '@/lib/numkeys';
@@ -87,9 +89,10 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
 }
 
 function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; done: () => void }) {
+  const DK = `laser-facing:${job.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession();
-  const [rows, setRows] = useState<Record<string, Dim>>(() => Object.fromEntries(inputs.map((i) => [i.id, { ...blank, length: String(i.length ?? ''), width: String(i.width ?? '') }])));
-  const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [rows, setRows] = useDraftState<Record<string, Dim>>(DK, 'rows', () => Object.fromEntries(inputs.map((i) => [i.id, { ...blank, length: String(i.length ?? ''), width: String(i.width ?? '') }])));
+  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const filled = inputs.filter((i) => rows[i.id]?.weight);
   // a piece can be issued with no weight of its own (separate pieces weighed only together at end cycle): no loss check for it
   const known = filled.filter((i) => i.weight != null), unknown = filled.length - known.length;
@@ -106,6 +109,7 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
   };
   return (
     <div className="space-y-3">
+      <DraftBar draft={DK} />
       {inputs.map((i) => {
         const r = rows[i.id]; const lw = (n(r.length) ?? 0) > Number(i.length ?? 0) || (n(r.width) ?? 0) > Number(i.width ?? 0);
         return (
@@ -123,7 +127,7 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {filled.length} pcs · sign with PIN</button>
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
-        await act('laser.receive_facing', { job_id: job.id, returned_by: ret?.id ?? null, photos, rows: filled.map((i) => ({ input_id: i.id, weight: Number(rows[i.id].weight), length: n(rows[i.id].length), width: n(rows[i.id].width), height: n(rows[i.id].height) })) }, person!.id);
+        await act('laser.receive_facing', { job_id: job.id, returned_by: ret?.id ?? null, photos, rows: filled.map((i) => ({ input_id: i.id, weight: Number(rows[i.id].weight), length: n(rows[i.id].length), width: n(rows[i.id].width), height: n(rows[i.id].height) })) }, person!.id, undefined, undefined, { draft: DK });
         done();
       }} />}
     </div>
@@ -133,23 +137,24 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
 /** A batch chocolate (not final) comes back separated (owner 03/05-12-2026): each piece keeps its seed / block number and goes on to polish
  * and the next cycle. Height per piece, one at a time; a cracked / unsuited piece can be held. Total weight of all pieces together. */
 function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: () => void }) {
+  const DK = `laser-separate:${inp.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot, can } = useSession(); const { floor, fresh } = useFloor();
   // owner 05-12-2026: after side DLC / separate + facing, the pieces often go straight from the laser to polish (growth side), then back to the lab
-  const [next, setNext] = useState<'lab' | 'polish'>('lab'); const [side, setSide] = useState<Side>('growth');
-  const [pside, setPside] = useState<Record<number, Side>>({}); const [to, setTo] = useState(''); const [other, setOther] = useState(false);
+  const [next, setNext] = useDraftState<'lab' | 'polish'>(DK, 'next', 'lab'); const [side, setSide] = useDraftState<Side>(DK, 'side', 'growth');
+  const [pside, setPside] = useDraftState<Record<number, Side>>(DK, 'pside', {}); const [to, setTo] = useDraftState(DK, 'to', ''); const [other, setOther] = useDraftState(DK, 'other', false);
   // owner 15-12-2026: the separated blocks are kept together in one plastic packet (PKT-n), made with the receive
-  const [pkt, setPkt] = useState(true); const [pktName, setPktName] = useState(''); const [pktId] = useState(() => uuid());
+  const [pkt, setPkt] = useDraftState(DK, 'pkt', true); const [pktName, setPktName] = useDraftState(DK, 'pktName', ''); const [pktId] = useState(() => uuid());
   const workers = [...(boot?.people ?? [])].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
   // a final chocolate's batch is finished and not on the floor list: its cells carry the heights (were shown as 0.00 mm)
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? Object.fromEntries((inp.cells ?? []).filter((c) => c.height != null).map((c) => [String(c.cell_no), Number(c.height)]));
-  const [h, setH] = useState<Record<string, string>>({}); const [held, setHeld] = useState<Record<number, string>>({});
+  const [h, setH] = useDraftState<Record<string, string>>(DK, 'h', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
   // each piece is weighed (owner 11-12-2026: the weight of every piece is taken; the total is their sum, was one total weight)
-  const [wts, setWts] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [wts, setWts] = useDraftState<Record<number, string>>(DK, 'wts', {}); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   // Separate + Slice ticked together at issue (owner 07-12-2026): per piece the block that continues + the seed(s) sliced off it
   const slicing = !!job.processes?.includes('Slice');
-  const [blk, setBlk] = useState<Record<number, Dim>>({}); const [cuts, setCuts] = useState<Record<number, Dim[]>>({});
+  const [blk, setBlk] = useDraftState<Record<number, Dim>>(DK, 'blk', {}); const [cuts, setCuts] = useDraftState<Record<number, Dim[]>>(DK, 'cuts', {});
   const blockOf = (c: number) => blk[c] ?? blank; const seedsOf = (c: number) => cuts[c] ?? [blank];
   const setBlock = (c: number, k: keyof Dim, v: string) => setBlk((m) => ({ ...m, [c]: { ...blockOf(c), [k]: v } }));
   const setSeed = (c: number, j: number, k: keyof Dim, v: string) => setCuts((m) => ({ ...m, [c]: seedsOf(c).map((d, x) => (x === j ? { ...d, [k]: v } : d)) }));
@@ -192,6 +197,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   };
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no ?? batch?.batch_no ?? '—'} · issued {inp.weight} ct · {base.length} pcs</div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <HeightEntry cells={base} start={(n) => Number(prev[String(n)] ?? 0)} values={h} label="piece" what="Height after laser" noGrow="The laser"
@@ -271,7 +277,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
             : { cell_no: c.cell_no, height: Number(h[String(c.cell_no)]), weight: Number(blockOf(c.cell_no).weight), length: n(blockOf(c.cell_no).length), width: n(blockOf(c.cell_no).width),
                 slices: seedsOf(c.cell_no).map((d) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height) })) })) }, person!.id, undefined,
           // the labels: one for the packet, one per block (the block numbers are known once it is synced)
-          packet ? { ask: 'Print the labels now?', next: [{ label: 'Packet label', href: `/boxes?box=${pktId}&print=label` }, { label: `Labels of the ${going.length} blocks`, href: `/labels?pkt=${pktId}` }] } : undefined);
+          packet ? { ask: 'Print the labels now?', next: [{ label: 'Packet label', href: `/boxes?box=${pktId}&print=label` }, { label: `Labels of the ${going.length} blocks`, href: `/labels?pkt=${pktId}` }] } : undefined, { draft: DK });
         if (next === 'polish' && batch && going.length) await sendPolish();   // queued after the receive, so the server applies them in order
         done();
       }} />}
@@ -297,10 +303,11 @@ type Row = Dim & { key: string; cell_no: number | null; kind: 'cell' | 'scrap'; 
 
 /** PKT of a final chocolate (owner 02-12-2026): one cell per screen with its own photo, then review. Paste-from-Excel / photo matching stay as a shortcut. */
 function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
+  const DK = `laser-pkt-choc:${inp.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const fileRef = useRef<HTMLInputElement>(null);
-  const [rows, setRows] = useState<Row[]>(() => (inp.cells ?? []).map((c) => ({ ...blank, key: `c${c.cell_no}`, cell_no: c.cell_no, kind: 'cell', scrap: false, photos: [] })));
-  const [step, setStep] = useState<number | 'start' | 'review'>('start');
-  const [paste, setPaste] = useState(''); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(null);
+  const [rows, setRows] = useDraftState<Row[]>(DK, 'rows', () => (inp.cells ?? []).map((c) => ({ ...blank, key: `c${c.cell_no}`, cell_no: c.cell_no, kind: 'cell', scrap: false, photos: [] })));
+  const [step, setStep] = useDraftState<number | 'start' | 'review'>(DK, 'step', 'start');
+  const [paste, setPaste] = useDraftState(DK, 'paste', ''); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(null);
   if (!inp.cells) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">This job was issued offline. Connect once to load the chocolate&apos;s grid cells, then receive.</p>;
   const cellOf = (no: number | null) => inp.cells!.find((c) => c.cell_no === no);
   const outW = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0); const inW = Number(inp.weight ?? 0);
@@ -397,6 +404,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
 
   return (
     <div className="space-y-3">
+      <DraftBar draft={DK} />
       {head}
       {strip}
       {info && <p className="text-sm text-emerald-700" role="status">{info}</p>}
@@ -415,7 +423,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
         const out = rows.filter((r) => r.weight);
         await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, photos: rows.flatMap((r) => r.photos),
           rows: out.map((r) => ({ cell_no: r.cell_no, kind: r.kind === 'scrap' || r.scrap ? 'scrap' : 'cell', weight: Number(r.weight), length: n(r.length), width: n(r.width), height: n(r.height),
-            photo_id: r.photos[0]?.id ?? null })) }, person!.id);
+            photo_id: r.photos[0]?.id ?? null })) }, person!.id, undefined, undefined, { draft: DK });
         done();
       }} />}
     </div>
@@ -428,12 +436,13 @@ const PARTS = [2, 3, 4, 5, 6];
 
 /** PKT of a block (owner 02-12-2026): choose Remove seed or how many parts, then enter the pieces ONE AT A TIME, each with its own photo, then review. */
 function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
+  const DK = `laser-pkt-block:${inp.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession();
   const lw: Piece = { ...blank, length: String(inp.length ?? ''), width: String(inp.width ?? ''), photos: [] };
   const seedLw: Piece = inp.seed ? { ...blank, length: String(inp.seed.length ?? ''), width: String(inp.seed.width ?? ''), photos: [] } : lw;
-  const [mode, setMode] = useState<'seed_removal' | 'slice' | null>(null);
-  const [pieces, setPieces] = useState<Piece[]>([]);
-  const [step, setStep] = useState<number | 'choose' | 'review'>('choose');
+  const [mode, setMode] = useDraftState<'seed_removal' | 'slice' | null>(DK, 'mode', null);
+  const [pieces, setPieces] = useDraftState<Piece[]>(DK, 'pieces', []);
+  const [step, setStep] = useDraftState<number | 'choose' | 'review'>(DK, 'step', 'choose');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const inW = Number(inp.weight ?? 0), outW = pieces.reduce((s, d) => s + (Number(d.weight) || 0), 0);
   const over = inp.weight != null && outW - inW > 0.00005;   // no recorded weight (weighed together at end cycle): nothing to check against
@@ -520,6 +529,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
 
   return (
     <div className="space-y-3">
+      <DraftBar draft={DK} />
       {strip}
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
         {pieces.map((d, i) => (
@@ -534,7 +544,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });
         await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
-          ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map((d) => ({ ...dimOf(d), kind: d.kind ?? 'seed' })) }) }, person!.id);
+          ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map((d) => ({ ...dimOf(d), kind: d.kind ?? 'seed' })) }) }, person!.id, undefined, undefined, { draft: DK });
         done();
       }} />}
     </div>

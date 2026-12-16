@@ -2,7 +2,7 @@
 // Photos: a preview (longest side ≤ 1600 px, JPEG) and the full original (owner 12-12-2026) are kept in IndexedDB and uploaded
 // to AWS S3 through signed links from /api/photos when online. After upload the original leaves the phone; the preview stays.
 // Floor actions reference photos by id + path; sync waits until those photos are uploaded.
-import { db } from './db';
+import { db, type PhotoItem } from './db';
 import { uuid } from './outbox';
 import { supabase } from './supabase';
 
@@ -28,6 +28,7 @@ export async function savePhoto(file: File, siteCode: string, kind: string): Pro
   // keep the camera file as it is when a browser can show it; otherwise (e.g. HEIC) a full-size JPEG
   const original = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file : await compress(file, Number.MAX_SAFE_INTEGER, 0.92);
   await db().photos.add({ id, blob, original, path, status: 'pending', created_at: Date.now(), taken_at: now.toISOString() });
+  void uploadPhoto(id);   // at once, in the background (owner 16-12-2026)
   return { id, path, kind, taken_at: now.toISOString() };
 }
 
@@ -58,31 +59,60 @@ export async function photoLinks(paths: string[], variant: 'preview' | 'original
 const sha256 = async (b: Blob) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))));
 const imageType = (b: Blob) => (['image/png', 'image/webp'].includes(b.type) ? b.type : 'image/jpeg');
 
-let uploading: Promise<number> | null = null;
-export function uploadPendingPhotos(): Promise<number> {
-  if (uploading) return uploading;
-  uploading = (async () => {
-    let n = 0;
-    try {
-      for (const p of await db().photos.where('status').equals('pending').toArray()) {
-        const files = [{ variant: 'preview' as const, blob: p.blob }, { variant: 'original' as const, blob: p.original ?? p.blob }];
-        const items = await Promise.all(files.map(async (f) => ({ path: p.path, variant: f.variant, type: imageType(f.blob), size: f.blob.size, sha256: await sha256(f.blob) })));
-        const signed = await photoApi<{ links: { url: string; headers: Record<string, string> }[] }>({ op: 'put', items });
-        if (!signed) break;
-        // never overwrite: each photo has its own unique path. 412 = the store already has it (an earlier upload whose reply
-        // was lost on bad Wi-Fi): the same photo, so count it as uploaded instead of retrying forever. Cloudflare R2 answers 409
-        // instead when the bucket's 1-year lock already holds that path (seen 13-12-2026: a photo stuck on "1 photo to upload").
-        const ok = await Promise.all(signed.links.map(async (l, i) => {
-          const r = await fetch(l.url, { method: 'PUT', headers: l.headers, body: files[i].blob }).catch(() => null);
-          return !!r && (r.ok || r.status === 412 || r.status === 409);
-        }));
-        if (!ok.every(Boolean)) continue;   // this photo failed: try the others (owner 16-12-2026: one stuck photo held up everything)
-        await db().photos.update(p.id, { status: 'uploaded', original: undefined }); n++;
-      }
-    } finally { uploading = null; }
-    return n;
-  })();
-  return uploading;
+// ───── upload (owner 16-12-2026: online-only saves) ─────
+// A photo starts uploading the moment it is picked, while the form is filled in; Save waits for it (ensurePhotosUploaded) and never
+// saves a record whose photo is not in the store. State per photo for the thumbnail badge: uploading → uploaded, or failed (Retry).
+export type PhotoState = 'uploading' | 'uploaded' | 'failed';
+const states = new Map<string, PhotoState>(); const inflight = new Map<string, Promise<boolean>>(); const stateListeners = new Set<() => void>();
+const setState = (id: string, s: PhotoState) => { states.set(id, s); stateListeners.forEach((f) => f()); };
+export const photoState = (id: string) => states.get(id);
+export const onPhotoState = (fn: () => void) => { stateListeners.add(fn); return () => { stateListeners.delete(fn); }; };
+
+type Uploader = (p: PhotoItem) => Promise<boolean>;
+const r2Upload: Uploader = async (p) => {
+  const files = [{ variant: 'preview' as const, blob: p.blob }, { variant: 'original' as const, blob: p.original ?? p.blob }];
+  const items = await Promise.all(files.map(async (f) => ({ path: p.path, variant: f.variant, type: imageType(f.blob), size: f.blob.size, sha256: await sha256(f.blob) })));
+  const signed = await photoApi<{ links: { url: string; headers: Record<string, string> }[] }>({ op: 'put', items }).catch(() => null);
+  if (!signed) return false;
+  // never overwrite: each photo has its own unique path. 412 = the store already has it (an earlier upload whose reply
+  // was lost on bad Wi-Fi): the same photo, so count it as uploaded instead of retrying forever. Cloudflare R2 answers 409
+  // instead when the bucket's 1-year lock already holds that path (seen 13-12-2026: a photo stuck on "1 photo to upload").
+  const ok = await Promise.all(signed.links.map(async (l, i) => {
+    const r = await fetch(l.url, { method: 'PUT', headers: l.headers, body: files[i].blob }).catch(() => null);
+    return !!r && (r.ok || r.status === 412 || r.status === 409);
+  }));
+  return ok.every(Boolean);
+};
+let uploader: Uploader = r2Upload;
+export const _setUploaderForTests = (u: Uploader | null) => { uploader = u ?? r2Upload; states.clear(); inflight.clear(); };
+
+/** Upload one photo (both sizes). Shared while running: a second call waits for the same upload. */
+export function uploadPhoto(id: string): Promise<boolean> {
+  const running = inflight.get(id); if (running) return running;
+  const job = (async () => {
+    const p = await db().photos.get(id);
+    if (!p) return true;                                     // not on this phone: the server decides
+    if (p.status === 'uploaded') { setState(id, 'uploaded'); return true; }
+    setState(id, 'uploading');
+    const ok = await uploader(p).catch(() => false);
+    if (ok) await db().photos.update(id, { status: 'uploaded', original: undefined });
+    setState(id, ok ? 'uploaded' : 'failed');
+    return ok;
+  })().finally(() => inflight.delete(id));
+  inflight.set(id, job); return job;
+}
+
+/** Before a save: wait for photos still uploading; a failed one is tried once more. false = a photo is not in the store. */
+export async function ensurePhotosUploaded(ids: string[]): Promise<boolean> {
+  const res = await Promise.all(ids.map(async (id) => (await uploadPhoto(id)) || uploadPhoto(id)));
+  return res.every(Boolean);
+}
+
+/** Photos of older entries still on this phone (before online-only): upload them one by one, a failed one does not stop the rest. */
+export async function uploadPendingPhotos(): Promise<number> {
+  let n = 0;
+  for (const p of await db().photos.where('status').equals('pending').toArray()) if (await uploadPhoto(p.id)) n++;
+  return n;
 }
 
 export async function photosUploaded(ids: string[]): Promise<boolean> {

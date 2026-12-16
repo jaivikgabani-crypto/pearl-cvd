@@ -2,6 +2,8 @@
 // Issue to polish (owner 05-12-2026), laid out like the laser: pick pieces (a batch waiting after its cycle, or scan seeds / blocks from stock),
 // choose the side for the whole job, change it per piece where it differs (e.g. 9 × growth side, 1 × both sides), who takes it, one PIN.
 // Growth side is the usual after a cycle; thin seed plates from stock default to both sides; seed side when the seed side is dull.
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import { useMemo, useState } from 'react';
 import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
@@ -28,11 +30,12 @@ function batchPicks(b: Batch): Pick[] {
 }
 
 export default function PolishIssue({ waiting, pieces, preselect, done }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void }) {
+  const DK = `polish-issue:${preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const touch = useTouch();
-  const [jobSide, setJobSide] = useState<Side>('growth');
+  const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
   const [issued, setIssued] = useState<{ ids: string[]; what: string } | null>(null);   // challan offer after issue (owner 09-12-2026)
-  const [picked, setPicked] = useState<Pick[]>(() => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
-  const [q, setQ] = useState(''); const [to, setTo] = useState(''); const [notes, setNotes] = useState('');
+  const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
+  const [q, setQ] = useState(''); const [to, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
   const eff = (p: Pick): Side => p.side ?? jobSide;
   const taken = new Set(picked.map((p) => p.key));
@@ -80,9 +83,9 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
       if (g) {
         const b = waiting.find((x) => x.id === g)!; const all = b.cells.length === list.length;
         await act('polish.issue', { ...base, batch_id: g, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
-          piece_sides: Object.fromEntries(list.filter((p) => eff(p) !== jobSide).map((p) => [String(p.cell_no), eff(p)])) }, person.id);
+          piece_sides: Object.fromEntries(list.filter((p) => eff(p) !== jobSide).map((p) => [String(p.cell_no), eff(p)])) }, person.id, undefined, undefined, { draft: DK });
       } else {
-        await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id);
+        await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id, undefined, undefined, { draft: DK });
       }
       ids.push(base.job_id);
     }
@@ -93,6 +96,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} />;
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-semibold">Side for the whole job</h2>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Side for the whole job">{SIDES.map((s) => (

@@ -250,3 +250,19 @@ describe('readingAge: hours without a reading in the running cycle (owner 12-12-
     expect(readingAge({ since: at(2), cycle: { start_at: at(2) } as never, last_reading: null }, now)).toEqual({ h: 2, none: true });
   });
 });
+
+describe('online-only saves', async () => {
+  const { attemptKey, photoIdsOf, refusedText } = await import('../src/lib/floor');
+  it('finds every attached photo', () => {
+    expect(photoIdsOf({ photos: [{ id: 'a' }], rows: [{ photos: [{ id: 'b' }] }, { slices: [{ photos: [{ id: 'c' }] }] }] })).toEqual(['a', 'b', 'c']);
+  });
+  it('the same form submission keeps its id; another machine or batch does not share it', () => {
+    expect(attemptKey('cycle.end', { machine_id: 'm1', cycle_id: 'c1', remark: 'a' })).toBe(attemptKey('cycle.end', { machine_id: 'm1', cycle_id: 'c1', remark: 'b' }));
+    expect(attemptKey('cycle.end', { machine_id: 'm1', cycle_id: 'c1' })).not.toBe(attemptKey('cycle.end', { machine_id: 'm2', cycle_id: 'c2' }));
+    expect(attemptKey('batch.load', { batch_id: 'b1' })).not.toBe(attemptKey('batch.load', { batch_id: 'b2' }));
+  });
+  it('plain words for refusals', () => {
+    expect(refusedText('NO_VALID_PERSON_SESSION')).toMatch(/sign-in has ended/);
+    expect(refusedText('SEED_NOT_AVAILABLE S1 (is in_batch)')).toBe('SEED NOT AVAILABLE S1 (is in batch)');
+  });
+});

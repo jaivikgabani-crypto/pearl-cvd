@@ -1,4 +1,6 @@
 'use client';
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import { useState } from 'react';
 import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
@@ -34,9 +36,10 @@ function ReasonSelect({ floor, value, onChange }: { floor: Floor; value: string;
 const STEPS = ['Power and pressure brought down', 'Plasma is off', 'Chamber pressure is at ambient'];
 
 function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
+  const DK = `shutdown:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession();
-  const [reasonId, setReasonId] = useState(''); const [at, setAt] = useState(toLocalInput(new Date())); const [note, setNote] = useState('');
-  const [ticks, setTicks] = useState<boolean[]>(STEPS.map(() => false)); const [photos, setPhotos] = useState<PhotoRef[]>([]);
+  const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', ''); const [at, setAt] = useDraftState(DK, 'at', toLocalInput(new Date())); const [note, setNote] = useDraftState(DK, 'note', '');
+  const [ticks, setTicks] = useDraftState<boolean[]>(DK, 'ticks', STEPS.map(() => false)); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle) return <p>No running cycle.</p>;
   const atDate = fromLocalInput(at);
@@ -51,6 +54,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
   };
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 2</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
         <p className="text-sm text-slate-600">The result (each piece&apos;s height and photos) is entered after the chamber is opened and the lot is out.</p></div>
@@ -71,7 +75,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">Shut down · sign with PIN</button>
       {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: atDate.toISOString(), reason_id: reasonId, note: note.trim() || null, photos }, person.id, new Date());
+        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: atDate.toISOString(), reason_id: reasonId, note: note.trim() || null, photos }, person.id, new Date(), undefined, { draft: DK });
         done();
       }} />}
     </div>);
@@ -79,17 +83,18 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
 const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Math.floor(t / 60)} h ${t % 60} min` : '—'; };
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
+  const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession();
   const cells = m.batch?.cells ?? [];
-  const [reasonId, setReasonId] = useState(m.cycle?.shutdown_reason_id ?? '');
-  const [end, setEnd] = useState(toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useState(''); const [leak, setLeak] = useState('');
-  const [finals, setFinals] = useState<Record<string, string>>({});
-  const [ch, setCh] = useState({ weight: '', length: '', width: '' });
-  const [color, setColor] = useState(floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
-  const [stress, setStress] = useState(floor.stress.find((s) => s.code === 'T2')?.id ?? '');
+  const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', m.cycle?.shutdown_reason_id ?? '');
+  const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leak', '');
+  const [finals, setFinals] = useDraftState<Record<string, string>>(DK, 'finals', {});
+  const [ch, setCh] = useDraftState(DK, 'ch', { weight: '', length: '', width: '' });
+  const [color, setColor] = useDraftState(DK, 'color', floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
+  const [stress, setStress] = useDraftState(DK, 'stress', floor.stress.find((s) => s.code === 'T2')?.id ?? '');
   // how it came out (owner 04-12-2026): long cycle → pieces joined into one chocolate; short cycle → separate pieces, each keeps its number
-  const [result, setResult] = useState<'chocolate' | 'pieces' | null>(null); const [piecesW, setPiecesW] = useState('');
-  const [isFinal, setIsFinal] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]);
+  const [result, setResult] = useDraftState<'chocolate' | 'pieces' | null>(DK, 'result', null); const [piecesW, setPiecesW] = useDraftState(DK, 'piecesW', '');
+  const [isFinal, setIsFinal] = useDraftState(DK, 'isFinal', false); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
@@ -120,6 +125,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   };
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       <div>{m.cycle.shutdown_at && <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 2 of 2</p>}
         <h2 className="text-lg font-bold">{m.cycle.shutdown_at ? 'Result' : 'End cycle'} {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2></div>
       {m.cycle.shutdown_at ? <section className="space-y-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
@@ -196,7 +202,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
             ? { ask: 'Send the chocolate to laser now?', next: [{ label: 'Send to laser now', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
-            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] });
+            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] }, { draft: DK });
         done();
       }} />}
     </div>

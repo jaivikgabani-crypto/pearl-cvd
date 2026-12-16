@@ -1,4 +1,6 @@
 'use client';
+import { useDraftState } from '@/lib/drafts';
+import DraftBar from '@/components/DraftBar';
 import RunPicker from '@/components/RunPicker';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
@@ -25,27 +27,29 @@ type Kind = 'all' | 'seed' | 'block';
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
+  const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
+  const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
-  const [recipe, setRecipe] = useState(floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
-  const [seedSize, setSeedSize] = useState('10'); const [holderSize, setHolderSize] = useState('80');
-  const [diag, setDiag] = useState('');
+  const [recipe, setRecipe] = useDraftState(DK, 'recipe', floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
+  const [seedSize, setSeedSize] = useDraftState(DK, 'seedSize', '10'); const [holderSize, setHolderSize] = useDraftState(DK, 'holderSize', '80');
+  const [diag, setDiag] = useDraftState(DK, 'diag', '');
   // molies (owner 09-12-2026): top = flat, bigger (pieces sit on it); bottom = smaller, usually groove; a middle one only when needed
-  const [topId, setTopId] = useState<string | null>(null); const [bottomId, setBottomId] = useState<string | null>(null);
-  const [midId, setMidId] = useState<string | null>(null); const [midOn, setMidOn] = useState(false);
+  const [topId, setTopId] = useDraftState<string | null>(DK, 'topId', null); const [bottomId, setBottomId] = useDraftState<string | null>(DK, 'bottomId', null);
+  const [midId, setMidId] = useDraftState<string | null>(DK, 'midId', null); const [midOn, setMidOn] = useDraftState(DK, 'midOn', false);
   const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>('top');
-  const [stackEdited, setStackEdited] = useState<string | null>(null); const [notes, setNotes] = useState('');
-  const [seedMake, setSeedMake] = useState(''); const [treat, setTreat] = useState('');
-  const [cells, setCells] = useState<FullCell[]>([]);
+  const [stackEdited, setStackEdited] = useDraftState<string | null>(DK, 'stackEdited', null); const [notes, setNotes] = useDraftState(DK, 'notes', '');
+  const [seedMake, setSeedMake] = useDraftState(DK, 'seedMake', ''); const [treat, setTreat] = useDraftState(DK, 'treat', '');
+  const [cells, setCells] = useDraftState<FullCell[]>(DK, 'cells', []);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [photos, setPhotos] = useState<PhotoRef[]>([]);
-  const [hMin, setHMin] = useState(''); const [hMax, setHMax] = useState(''); const [kind, setKind] = useState<Kind>('all');
-  const [sizeF, setSizeF] = useState<'seed' | 'any'>('seed'); const [q1, setQ1] = useState('');
+  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
+  const [hMin, setHMin] = useDraftState(DK, 'hMin', ''); const [hMax, setHMax] = useDraftState(DK, 'hMax', ''); const [kind, setKind] = useDraftState<Kind>(DK, 'kind', 'all');
+  const [sizeF, setSizeF] = useDraftState<'seed' | 'any'>(DK, 'sizeF', 'seed'); const [q1, setQ1] = useDraftState(DK, 'q1', '');
   const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
   // the batch's name (owner 10-12-2026): machine + run name, e.g. PE01 MAY01-26, given when it is made
   const runFor = (id: string) => { const mm = floor.machines.find((x) => x.id === id); return mm ? suggestRunNo(mm.code, mm.runs_this_month).replace(/^[^/]*\//, '') : ''; };
-  const [identMid, setIdentMid] = useState(m?.id ?? '');
-  const [identRun, setIdentRun] = useState(m ? runFor(m.id) : '');
+  const [identMid, setIdentMid] = useDraftState(DK, 'identMid', m?.id ?? '');
+  const [identRun, setIdentRun] = useDraftState(DK, 'identRun', m ? runFor(m.id) : '');
   const identCode = floor.machines.find((x) => x.id === identMid)?.code ?? '';
 
   const ss = Number(seedSize), hs = Number(holderSize);
@@ -132,12 +136,11 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
     if (!stack.trim()) return setErr('Moly stacking is needed: pick the top and bottom moly or type the stacking.');
     if (!photos.length) return setErr('Take the plotting photo.');
-    const bid = uuid();
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       cells: placed.map(({ x, y, ...c }) => (void x, void y, c)), photos,   // x / y (mm) are for the screen only
-      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() }, person!.id);
+      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
     done(); });
@@ -146,6 +149,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const cellsLeft = Math.max(0, grid.cells.length - placed.length);
   return (
     <div className="space-y-4">
+      <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Batch name">

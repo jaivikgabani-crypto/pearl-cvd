@@ -30,10 +30,11 @@ export default function SyncPage() {
       <div className="rounded-2xl bg-white p-4 shadow-sm text-sm">
         <p>{online ? 'Online' : 'Offline'} · last sync {last ? t(last.toISOString()) : 'never'}</p>
         <p className="text-slate-600">Version {MINE.slice(0, 7) || 'dev'}</p>
-        <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
+        {pending.length || conf.length || photos ? <p>{pending.length} older entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
+          : <p className="mt-1 font-medium text-emerald-800">Online-only mode active — every save goes straight to the server.</p>}
         {/* always tappable while entries wait: it checks the server itself, the phone's offline flag can be stale (plan 16-12-2026) */}
-        <button disabled={busy || (!online && pending.length === 0)} onClick={async () => { setBusy(true); setErr(await syncNow()); setBusy(false); }}
-                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Sync now' : 'Retry connection'}</button>
+        {pending.length > 0 && <button disabled={busy || !online} onClick={async () => { setBusy(true); setErr(await syncNow()); setBusy(false); }}
+                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Send the older entries now' : 'Reconnect to send them'}</button>}
         {/* a photo that would not upload holds only the entries of its own batch / machine; try it again here (owner 16-12-2026) */}
         {photos > 0 && <button disabled={busy || !online} onClick={async () => { setBusy(true); const n = await uploadPendingPhotos().catch(() => 0); setErr((await syncNow()) ?? (n ? null : 'The photo could not be uploaded yet. Check the internet and try again.')); setBusy(false); }}
           className="mt-2 h-12 w-full rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 disabled:opacity-40">Retry photo upload ({photos})</button>}

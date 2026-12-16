@@ -25,6 +25,20 @@ export type PushFn = (items: Pick<OutboxItem, 'client_id' | 'kind' | 'payload' |
   Promise<{ client_id: string; status: string; error?: string | null; result?: unknown }[]>;
 
 let flushing: Promise<FlushResult> | null = null;
+
+/** numbers the server gave out with a save: seeds that became blocks, slices that became seeds, a renamed batch */
+export function resultNumbers(result: unknown) {
+  const r = (result ?? {}) as { new_blocks?: { cell_no: number; block_no: string }[]; new_seeds?: string[]; new_batch_no?: string; old_batch_no?: string };
+  return { made: Array.isArray(r.new_blocks) ? r.new_blocks : [], seeds: Array.isArray(r.new_seeds) ? r.new_seeds : [],
+    renamed: r.new_batch_no ? [{ old: r.old_batch_no ?? '', now: r.new_batch_no }] : [] };
+}
+export function announceNumbers(made: { cell_no: number; block_no: string }[], seedsMade: string[], renamed: { old: string; now: string }[]) {
+  if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
+    sub: [...made].sort((a, b) => a.cell_no - b.cell_no).map((x) => `${x.cell_no} → ${x.block_no}`).join(' · ') });
+  if (seedsMade.length) announce({ level: 'big', title: `${seedsMade.length} new seed number${seedsMade.length === 1 ? '' : 's'}`, sub: `${seedsMade.join(' · ')} · sliced at the laser, ready for a layout` });
+  if (renamed.length) announce({ level: 'big', title: `New batch number ${renamed.map((x) => x.now).join(', ')}`,
+    sub: `${renamed.map((x) => `${x.old} → ${x.now}`).join(' · ')} · the pieces changed, earlier cycles stay with it` });
+}
 export interface FlushResult { sent: number; conflicts: number; failed: boolean; waiting?: number }
 
 /** Saves a screen is waiting on (act): their result is shown on that screen, so flush does not toast them as well. */
@@ -85,11 +99,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
             else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; if (!watched.has(b.client_id)) refused.push(r.error ?? r.status); }
           }
         });
-        if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
-          sub: made.sort((a, b) => a.cell_no - b.cell_no).map((x) => `${x.cell_no} → ${x.block_no}`).join(' · ') });
-        if (seedsMade.length) announce({ level: 'big', title: `${seedsMade.length} new seed number${seedsMade.length === 1 ? '' : 's'}`, sub: `${seedsMade.join(' · ')} · sliced at the laser, ready for a layout` });
-        if (renamed.length) announce({ level: 'big', title: `New batch number ${renamed.map((x) => x.now).join(', ')}`,
-          sub: `${renamed.map((x) => `${x.old} → ${x.now}`).join(' · ')} · the pieces changed, earlier cycles stay with it` });
+        announceNumbers(made, seedsMade, renamed);
         // never silent (owner 16-12-2026): a save refused in the background shows a red toast that opens /sync
         if (refused.length) announce({ level: 'fail', title: 'Save failed · tap to review', sub: refused[0].replace(/_/g, ' '), href: '/sync' });
         if (res.length < batch.length) return { sent, conflicts, failed: true };
