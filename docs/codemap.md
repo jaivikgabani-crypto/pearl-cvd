@@ -113,3 +113,4 @@
 - batch / piece names (0123): pieces use the label rule (last cycle: batch_last_name_json / piece_name_json); jobs and batches use batch_name_json (own name for life); floor_pieces rows [8]=machine [9]=run; jobName() in lib/batchName
 - make-a-batch grid: gridCells(seed, Ø, gap .5, rim 1) = corner-fit layout in server rows/cols (0110 check); serverGridCells = old rule for saved batches (StartCycle); fitToGrid keeps pieces on layout change; pieceFilter in lib/pieceSearch
 - chocolate page: Separated card = piece_lineage forward depth 1 (blocks.chocolate_id); 0124 links blocks named in a 'separate pieces Bx-By' event; depositionArea(.., fallbackSize) = seed² when L/W empty
+- Piece size lock (0125, owner 16-12-2026): L/W/H/ct written only by purchase/oldstock, cycle.end, laser.receive*, polish.receive. batch.load, cycle.start (+add), final.details, hold.release read them from the DB; UI shows them read-only.

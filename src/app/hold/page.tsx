@@ -58,16 +58,17 @@ export default function HoldPage() {
           </p>
           {may && (open?.id === h.cell_id ? (
             <div className="flex gap-2">
-              <input autoFocus value={val} onChange={(e) => setVal(e.target.value)} inputMode={open.to === 'stock' ? 'decimal' : 'text'}
-                aria-label={open.to === 'stock' ? 'Height now' : 'Scrap reason'} placeholder={open.to === 'stock' ? `Height now (${f2(h.height)} mm)` : 'Why scrap?'}
+              <input autoFocus value={val} onChange={(e) => setVal(e.target.value)}
+                aria-label="Scrap reason" placeholder="Why scrap?"
                 className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />
               <Button kind={open.to === 'scrap' ? 'danger' : 'primary'} disabled={open.to === 'scrap' && !val.trim()}
-                onClick={() => send(h, open.to, open.to === 'stock' ? (Number(val) > 0 ? { height: Number(val) } : {}) : { reason: val.trim() })}>{open.to === 'stock' ? 'To stock' : 'Scrap'}</Button>
+                onClick={() => send(h, open.to, { reason: val.trim() })}>Scrap</Button>
               <Button kind="ghost" onClick={() => { setOpen(null); setVal(''); }}>✕</Button>
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => { setOpen({ id: h.cell_id, to: 'stock' }); setVal(''); }}>Back to stock</Button>
+              {/* goes back with its latest recorded height (owner 16-12-2026: no typed height) */}
+              <Button onClick={() => send(h, 'stock')}>Back to stock · {f2(h.height)} mm</Button>
               {h.batch_waiting && <Button kind="secondary" onClick={() => send(h, 'batch')}>Back into {h.batch_no ?? 'batch'}</Button>}
               <Button kind="ghost" onClick={() => { setOpen({ id: h.cell_id, to: 'scrap' }); setVal(''); }}>Scrap</Button>
             </div>))}

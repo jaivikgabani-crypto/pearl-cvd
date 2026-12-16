@@ -1,7 +1,6 @@
 'use client';
 import RunPicker from '@/components/RunPicker';
 import { useState } from 'react';
-import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
@@ -185,8 +184,10 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
           <span>Start heights per cell ({active.length + adds.length}) {regrow ? (batch.route?.steps.some((x) => x.dept === 'polish' && x.back_at) ? '· after polish' : '· from last cycle') : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
         {showH && <div className="mt-2 grid grid-cols-3 gap-2">
-          {active.map((c) => <Num key={c.cell_no} label={`Cell ${c.cell_no}`} unit="mm" value={heights[String(c.cell_no)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [String(c.cell_no)]: v }))} />)}
-          {adds.map((a) => <Num key={addKey(a)} label={`New ${a.p[1]}`} unit="mm" value={heights[addKey(a)] ?? ''} onChange={(v) => setHeights((h) => ({ ...h, [addKey(a)]: v }))} />)}
+          {/* read-only (owner 16-12-2026): stock, last final height, laser facing or polish height; the server works them out the same way */}
+          {[...active.map((c) => [String(c.cell_no), `Cell ${c.cell_no}`]), ...adds.map((a) => [addKey(a), `New ${a.p[1]}`])].map(([k, l]) => (
+            <div key={k} className="rounded-xl bg-slate-100 px-2 py-1.5" aria-label={`${l} start height`}><span className="block text-xs text-slate-600">{l}</span>
+              <b className="tabular-nums text-slate-900">{Number(heights[k]) > 0 ? Number(heights[k]).toFixed(2) : '–'}</b> <span className="text-xs text-slate-600">mm</span></div>))}
         </div>}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
@@ -194,10 +195,8 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
       {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} onCancel={() => setSigning(false)} onSigned={async () => {
         await act('cycle.start', { cycle_id: uuid(), machine_id: m.id, batch_id: m.batch!.id, start_at: startDate.toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
-          start_heights: active.filter((c) => (heights[String(c.cell_no)] ?? '') !== '').map((c) => ({ cell_no: c.cell_no, start: Number(heights[String(c.cell_no)]) })),
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
-          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5],
-            start: heights[addKey(a)] ? Number(heights[addKey(a)]) : a.p[6] })) }, person.id);
+          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, person.id);   // start = stock height, for this phone's view; the server reads it from stock
         done();
       }} />}
     </div>

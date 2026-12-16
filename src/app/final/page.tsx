@@ -1,9 +1,8 @@
 'use client';
 // Final pieces (owner 05-12-2026): after the final cycle (about 6–7 mm) the chocolate is separated at the laser (remove DLC, sometimes facing).
-// Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (weight, L × W × H, colour,
-// stress, grade, note), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
+// Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (colour,
+// stress, grade, note; weight and L × W × H are read-only, from cycle end or the laser, owner 16-12-2026), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
 import Link from 'next/link';
-import { useNumKeys } from '@/lib/numkeys';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
@@ -101,17 +100,14 @@ function FinalInner() {
     </Page>);
 }
 
-type Det = { weight: string; length: string; width: string; height: string; color_id: string; stress_id: string; grade: string; note: string };
+type Det = { color_id: string; stress_id: string; grade: string; note: string };
 const s = (v: number | string | null | undefined) => (v == null ? '' : String(v));
-const mm = (v: number | null | undefined) => (v == null ? '' : Number(v).toFixed(2));
 
 function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; done: () => void }) {
-  const nk = useNumKeys();
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const pieces = useMemo(() => batch.pieces.filter((p) => p.status === 'finished'), [batch]);
-  // the weight is only filled in from an earlier final entry: before that the stored weight is the seed's loading weight
+  // grading only (owner 16-12-2026): weight and L × W × H are shown as cycle end / the laser recorded them, never typed here
   const [rows, setRows] = useState<Record<number, Det>>(() => Object.fromEntries(pieces.map((p) => [p.cell_no, {
-    weight: p.final_at ? s(p.weight) : '', length: mm(p.length), width: mm(p.width), height: mm(p.height),
     color_id: s(p.color_id), stress_id: s(p.stress_id), grade: s(p.grade), note: s(p.note) }])));
   const [ok, setOk] = useState<Set<number>>(() => new Set(pieces.filter((p) => p.final_at).map((p) => p.cell_no)));
   const [at, setAt] = useState(() => (pieces.find((p) => !p.final_at) ?? pieces[0])?.cell_no ?? 0);
@@ -119,10 +115,8 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
   if (!person || !pieces.length) return <Empty>No finished piece in this batch.</Empty>;
   const p = pieces.find((x) => x.cell_no === at) ?? pieces[0]; const r = rows[p.cell_no];
   const set = (k: keyof Det, v: string) => setRows((x) => ({ ...x, [p.cell_no]: { ...x[p.cell_no], [k]: v } }));
-  const valid = (d: Det) => Number(d.weight) > 0 && Number(d.height) > 0;
   const next = () => {
     setMsg(null);
-    if (!valid(r)) return setMsg('Enter the weight (ct) and the height (mm).');
     const okNow = new Set(ok).add(p.cell_no); setOk(okNow); setLast(p.cell_no);
     const n = pieces.find((x) => !okNow.has(x.cell_no) && x.cell_no > p.cell_no) ?? pieces.find((x) => !okNow.has(x.cell_no));
     if (n) setAt(n.cell_no);
@@ -132,8 +126,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
     gate(`Final details · ${batch.batch_no}`, async () => {
       await act('final.details', { batch_id: batch.batch_id, rows: list.map((x) => {
         const d = rows[x.cell_no];
-        return { cell_no: x.cell_no, weight: Number(d.weight), length: Number(d.length) || null, width: Number(d.width) || null, height: Number(d.height),
-          color_id: d.color_id || null, stress_id: d.stress_id || null, grade: d.grade.trim() || null, note: d.note.trim() || null };
+        return { cell_no: x.cell_no, color_id: d.color_id || null, stress_id: d.stress_id || null, grade: d.grade.trim() || null, note: d.note.trim() || null };
       }) }, person.id);
       done();
     });
@@ -153,12 +146,11 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
         {last != null && last !== p.cell_no && <StepSaved k={last} text={`Piece ${last} saved`} />}</div>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500">{p.code ? `${p.code} · ` : ''}{p.piece_no}{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
-        <div className="grid grid-cols-2 gap-3">
-          <label className="col-span-2 block text-sm font-medium">Weight (ct)<input key={`w${p.cell_no}`} autoFocus {...nk} aria-label="Weight (ct)" value={r.weight} onChange={(e) => set('weight', e.target.value)} className={inp} /></label>
-          <label className="block text-sm font-medium">Length (mm)<input {...nk} aria-label="Length (mm)" value={r.length} onChange={(e) => set('length', e.target.value)} className={inp} /></label>
-          <label className="block text-sm font-medium">Width (mm)<input {...nk} aria-label="Width (mm)" value={r.width} onChange={(e) => set('width', e.target.value)} className={inp} /></label>
-          <label className="col-span-2 block text-sm font-medium">Height (mm)<input {...nk} aria-label="Height (mm)" value={r.height} onChange={(e) => set('height', e.target.value)} className={inp} /></label>
-        </div>
+        <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3" aria-label="Weight and size (read-only)">
+          {([['Weight', p.weight, 'ct'], ['Height', p.height, 'mm'], ['Length', p.length, 'mm'], ['Width', p.width, 'mm']] as const).map(([l, v, u]) => (
+            <div key={l}><dt className="text-xs text-slate-600">{l}</dt><dd className="tabular-nums text-lg font-semibold text-slate-900">{v != null ? `${f2(v)} ${u}` : '–'}</dd></div>))}
+          <p className="col-span-2 text-xs text-slate-600">From the cycle end or the laser. Weight and size cannot be changed here.</p>
+        </dl>
         {chips(board.colors, 'color_id', 'Colour')}
         {chips(board.stresses, 'stress_id', 'Stress')}
         <div className="grid grid-cols-2 gap-3">

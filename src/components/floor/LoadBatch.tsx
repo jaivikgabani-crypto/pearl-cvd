@@ -99,11 +99,6 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     setAdded(`Added ${p[1]} · cell ${no}${next ? ' · next empty cell picked' : ' · grid full'}`);
     setPicking(next ? { row: next.row, col: next.col } : null);
   };
-  // each piece is measured when the batch is made (owner 11-12-2026): L / W / H / ct, filled from stock, can be changed
-  const setDim = (id: string, k: 'start_length' | 'start_width' | 'start_height' | 'start_weight', v: string) =>
-    setCells((cs) => cs.map((x) => (x.piece_id === id ? { ...x, [k]: v === '' ? null : (Number(v) as number) } : x)));
-  const [dimText, setDimText] = useState<Record<string, string>>({});
-  const dimVal = (c: FullCell, k: 'start_length' | 'start_width' | 'start_height' | 'start_weight') => dimText[`${c.piece_id}:${k}`] ?? (c[k] != null ? String(c[k]) : '');
   const remove = (cell: { piece_id: string }) => setCells((cs) => cs.filter((x) => x.piece_id !== cell.piece_id));
   // available pieces by height, size (default: the seed size ±1 mm) and a quick search (machine · run, code, ct), lowest first
   const filtering = hMin !== '' || hMax !== '' || q1.trim() !== '';
@@ -137,8 +132,6 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
     // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
     if (!stack.trim()) return setErr('Moly stacking is needed: pick the top and bottom moly or type the stacking.');
     if (!photos.length) return setErr('Take the plotting photo.');
-    const noSize = placed.filter((c) => !((c.start_length ?? 0) > 0 && (c.start_width ?? 0) > 0 && (c.start_height ?? 0) > 0 && (c.start_weight ?? 0) > 0));
-    if (noSize.length) return setErr(`Enter length, width, height and ct of piece ${noSize.map((c) => c.cell_no).join(', ')}.`);
     const bid = uuid();
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
@@ -271,12 +264,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
         ) : <p className="text-sm text-red-600">{sizeOk ? 'No seed of this size fits the moly.' : 'Enter a seed size smaller than the moly.'}</p>}
         {placed.length > 0 && (
           <ol className="mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Size of each piece">
-            {placed.map((c) => <li key={c.piece_id} className="py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> {c.piece_no}</span>
-              <div className="mt-1 grid grid-cols-4 gap-1.5">
-                {([['start_length', 'L'], ['start_width', 'W'], ['start_height', 'H'], ['start_weight', 'Ct']] as const).map(([k, l]) => (
-                  <Num key={k} label={l} ariaLabel={`Piece ${c.cell_no} ${l === 'Ct' ? 'weight (ct)' : l === 'L' ? 'length' : l === 'W' ? 'width' : 'height'}`} value={dimVal(c, k)}
-                    onChange={(v: string) => { setDimText((s) => ({ ...s, [`${c.piece_id}:${k}`]: v })); setDim(c.piece_id, k, v); }} />))}
-              </div></li>)}
+            {/* read-only (owner 16-12-2026): size and ct come from stock; only purchase, cycle end, laser and polish change them */}
+            {placed.map((c) => {
+              const len = c.start_length ?? lenOf.get(c.piece_id) ?? null;
+              const v = (x: number | null | undefined) => (x != null && Number(x) > 0 ? Number(x).toFixed(2) : '–');
+              const miss = ([['L', len], ['W', c.start_width], ['H', c.start_height], ['ct', c.start_weight]] as const).filter(([, x]) => !(Number(x) > 0)).map(([l]) => l);
+              return <li key={c.piece_id} className="flex flex-wrap items-baseline justify-between gap-x-2 py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> {c.piece_no}</span>
+                <span className="tabular-nums text-slate-700">{v(len)} × {v(c.start_width)} × {v(c.start_height)} mm · {v(c.start_weight)} ct
+                  {miss.length > 0 && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">missing {miss.join(', ')}</span>}</span></li>;
+            })}
           </ol>)}
       </section>
 
