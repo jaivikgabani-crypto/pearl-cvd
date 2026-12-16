@@ -6,9 +6,12 @@ import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
 
+/** renew the person's sign-in when it ends within this time */
+const RENEW_MS = 10 * 60_000;
+
 export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel, fullTitle }:
   { title: string; allowOther?: boolean; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
-  const { boot, person } = useSession();
+  const { boot, person, signInPerson } = useSession();
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
   const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
   const [who, setWho] = useState<BootPerson | null>(fixed ?? (allowOther ? null : me));
@@ -29,7 +32,10 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
   return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
-    await onSigned(who); return null;
+    // the sign-in ends soon (owner 16-12-2026: saves failed on the server with NO_VALID_PERSON_SESSION): this PIN signs in again first
+    if (who.id === person.personId && Date.parse(person.expiresAt) - Date.now() < RENEW_MS) { const e = await signInPerson(who, pin); if (e) return e; }
+    try { await onSigned(who); } catch (e) { return (e as Error)?.message || 'Not saved'; }   // refused by the server: say why, keep the form
+    return null;
   }} />;
 }
 
@@ -72,6 +78,6 @@ export function usePinGate() {
   const [pending, setPending] = useState<{ title: string; run: (p: BootPerson) => void | Promise<void>; onCancel?: () => void } | null>(null);
   const gate = (title: string, run: (p: BootPerson) => void | Promise<void>, onCancel?: () => void) => setPending({ title, run, onCancel });
   const pinEl = pending ? <SignOff key={pending.title} title={pending.title} onCancel={() => { pending.onCancel?.(); setPending(null); }}
-    onSigned={async (p) => { const job = pending; setPending(null); await job.run(p); }} /> : null;
+    onSigned={async (p) => { const job = pending; await job.run(p); setPending(null); }} /> : null;   // stays open (Checking…) until the server answers
   return { gate, pinEl };
 }

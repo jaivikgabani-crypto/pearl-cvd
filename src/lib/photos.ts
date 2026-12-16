@@ -76,7 +76,7 @@ export function uploadPendingPhotos(): Promise<number> {
           const r = await fetch(l.url, { method: 'PUT', headers: l.headers, body: files[i].blob }).catch(() => null);
           return !!r && (r.ok || r.status === 412 || r.status === 409);
         }));
-        if (!ok.every(Boolean)) break;
+        if (!ok.every(Boolean)) continue;   // this photo failed: try the others (owner 16-12-2026: one stuck photo held up everything)
         await db().photos.update(p.id, { status: 'uploaded', original: undefined }); n++;
       }
     } finally { uploading = null; }

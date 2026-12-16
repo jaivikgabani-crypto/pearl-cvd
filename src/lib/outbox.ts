@@ -27,17 +27,38 @@ export type PushFn = (items: Pick<OutboxItem, 'client_id' | 'kind' | 'payload' |
 let flushing: Promise<FlushResult> | null = null;
 export interface FlushResult { sent: number; conflicts: number; failed: boolean; waiting?: number }
 
+/** Saves a screen is waiting on (act): their result is shown on that screen, so flush does not toast them as well. */
+export const watched = new Set<string>();
+
+/** What an entry is about: entries that share one of these keep their order (owner 16-12-2026: one stuck photo must not hold up
+ *  unrelated saves; a later entry of the same batch / machine / job / piece still waits for it). */
+const ID_KEYS = ['batch_id', 'machine_id', 'job_id', 'cycle_id', 'box_id', 'run_id', 'chocolate_id', 'issue_id', 'transfer_id', 'maintenance_id', 'repair_id', 'input_id'];
+export function entityKeys(payload: unknown): string[] {
+  const p = (payload ?? {}) as Record<string, unknown>; const out: string[] = [];
+  for (const k of ID_KEYS) if (typeof p[k] === 'string' && p[k]) out.push(`${k}:${p[k]}`);
+  for (const k of ['cells', 'pieces', 'add', 'rows']) if (Array.isArray(p[k])) for (const x of p[k] as Record<string, unknown>[]) if (x && typeof x.piece_id === 'string') out.push(`piece:${x.piece_id}`);
+  for (const k of ['block_ids', 'chocolate_ids']) if (Array.isArray(p[k])) for (const x of p[k] as unknown[]) if (typeof x === 'string') out.push(`piece:${x}`);
+  return out;
+}
+
 /** Push pending items in creation order, in batches. Safe to call often; only one flush runs at a time. */
 export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) => boolean | Promise<boolean> = () => true): Promise<FlushResult> {
   if (flushing) return flushing;
   flushing = (async () => {
-    let sent = 0, conflicts = 0;
+    let sent = 0, conflicts = 0, waitingNow = 0;
     try {
       for (;;) {
-        const all = await db().outbox.where('status').equals('pending').sortBy('created_at').then((a) => a.slice(0, batchSize));
-        // keep order: stop at the first item that is not ready yet (e.g. its photo has not uploaded)
-        const batch: OutboxItem[] = [];
-        for (const it of all) { if (!(await ready(it))) break; batch.push(it); }
+        const all = await db().outbox.where('status').equals('pending').sortBy('created_at');
+        // an entry not ready yet (its photo has not uploaded) waits, and so does every later entry about the same batch / machine /
+        // job / piece; unrelated entries go on (owner 16-12-2026: no head-of-line blocking)
+        const batch: OutboxItem[] = []; const held = new Set<string>(); let waiting = 0;
+        for (const it of all) {
+          if (batch.length >= batchSize) break;
+          const keys = entityKeys(it.payload);
+          if (keys.some((k) => held.has(k)) || !(await ready(it))) { waiting++; keys.forEach((k) => held.add(k)); continue; }
+          batch.push(it);
+        }
+        waitingNow = waiting;
         if (!batch.length) break;
         let res;
         try {
@@ -47,7 +68,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
           return { sent, conflicts, failed: true };
         }
         const byId = new Map(res.map((r) => [r.client_id, r]));
-        const made: { cell_no: number; block_no: string }[] = []; const renamed: { old: string; now: string }[] = []; const seedsMade: string[] = [];
+        const made: { cell_no: number; block_no: string }[] = []; const renamed: { old: string; now: string }[] = []; const seedsMade: string[] = []; const refused: string[] = [];
         await db().transaction('rw', db().outbox, async () => {
           for (const b of batch) {
             const r = byId.get(b.client_id);
@@ -61,7 +82,7 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
               if (Array.isArray(ns)) seedsMade.push(...ns);
               if (rn?.new_batch_no) renamed.push({ old: rn.old_batch_no ?? '', now: rn.new_batch_no });
             }
-            else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; }
+            else { await db().outbox.put({ ...b, status: 'conflict', error: r.error ?? r.status }); conflicts++; if (!watched.has(b.client_id)) refused.push(r.error ?? r.status); }
           }
         });
         if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
@@ -69,11 +90,12 @@ export function flush(push: PushFn, batchSize = 50, ready: (item: OutboxItem) =>
         if (seedsMade.length) announce({ level: 'big', title: `${seedsMade.length} new seed number${seedsMade.length === 1 ? '' : 's'}`, sub: `${seedsMade.join(' · ')} · sliced at the laser, ready for a layout` });
         if (renamed.length) announce({ level: 'big', title: `New batch number ${renamed.map((x) => x.now).join(', ')}`,
           sub: `${renamed.map((x) => `${x.old} → ${x.now}`).join(' · ')} · the pieces changed, earlier cycles stay with it` });
+        // never silent (owner 16-12-2026): a save refused in the background shows a red toast that opens /sync
+        if (refused.length) announce({ level: 'fail', title: 'Save failed · tap to review', sub: refused[0].replace(/_/g, ' '), href: '/sync' });
         if (res.length < batch.length) return { sent, conflicts, failed: true };
-        if (batch.length < all.length) return { sent, conflicts, failed: false, waiting: all.length - batch.length };
       }
       if (sent) await setLastSync(new Date());
-      return { sent, conflicts, failed: false };
+      return { sent, conflicts, failed: false, ...(waitingNow ? { waiting: waitingNow } : {}) };
     } finally { flushing = null; notify(); }
   })();
   return flushing;
@@ -86,7 +108,20 @@ export async function itemsSince(since: number) {
   return [...sent, ...pend].sort((a, b) => a.created_at - b.created_at);
 }
 export async function conflictItems() { return db().outbox.where('status').equals('conflict').reverse().sortBy('created_at'); }
-export async function dismissConflict(id: string) { const it = await db().outbox.get(id); if (it) { await db().outbox.put({ ...it, status: 'sent', error: `dismissed: ${it.error}` }); notify(); } }
+/** Dismissed (owner 16-12-2026): its own status, so it is never replayed into the screens as if it had been saved. */
+export async function dismissConflict(id: string) { const it = await db().outbox.get(id); if (it) { await db().outbox.put({ ...it, status: 'dismissed', error: `dismissed: ${it.error}` }); notify(); } }
+/** Send a refused entry again as it was (e.g. after a server fix), without typing it again. */
+export async function retryConflict(id: string) { const it = await db().outbox.get(id); if (it && it.status === 'conflict') { await db().outbox.put({ ...it, status: 'pending', attempts: 0, error: null }); notify(); } }
+/** Wait until an entry is sent or refused; null after `ms` (still waiting: offline or slow). */
+export function settled(id: string, ms: number): Promise<OutboxItem | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const check = async () => { const it = await db().outbox.get(id); if (!done && it && it.status !== 'pending') { done = true; stop(); clearTimeout(t); resolve(it); } };
+    const stop = subscribe(() => { void check(); });
+    const t = setTimeout(() => { if (!done) { done = true; stop(); resolve(null); } }, ms);
+    void check();
+  });
+}
 
 export async function counts() {
   const [pending, conflict] = await Promise.all([

@@ -3,7 +3,11 @@
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
 import { EVENTS, ISSUES, planText } from './runInsight';
-export type Ack = { level: 'small' | 'big'; title: string; sub?: string;
+export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string;
+  /** 'confirmed': the server applied it; 'offline': kept on this phone, sends later (owner 16-12-2026: no tick that is not true) */
+  state?: 'confirmed' | 'offline';
+  /** fail: where to review it (the red toast opens /sync); without it the red card stays on the form until OK */
+  href?: string;
   /** guided hand-off (owner 06-12-2026): the card asks what comes next and stays until answered */
   ask?: string; next?: { label: string; href: string }[];
   /** what was marked, restated (owner 14-12-2026: "5 pcs cracked", "plan: shut down in 2 h"); `head` names it ("Marked for PE01") */

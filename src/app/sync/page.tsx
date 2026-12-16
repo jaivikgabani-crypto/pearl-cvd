@@ -2,14 +2,16 @@
 import { Busy, Page } from '@/components/ui';
 import { useEffect, useState } from 'react';
 import type { OutboxItem } from '@/lib/db';
-import { conflictItems, counts, dismissConflict, pendingItems, subscribe } from '@/lib/outbox';
-import { pendingPhotoCount } from '@/lib/photos';
+import { conflictItems, counts, dismissConflict, pendingItems, retryConflict, subscribe } from '@/lib/outbox';
+import { pendingPhotoCount, uploadPendingPhotos } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { MINE, STUCK_KEY } from '@/components/SwRegister';
 
 const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', 'checklist.step': 'Checklist step', 'batch.load': 'Batch loaded', 'cycle.start': 'Cycle started',
   'reading.add': 'Reading', 'cycle.shutdown': 'Shut down', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'box.create': 'New box', 'box.put': 'Put in box', 'box.take': 'Out of box', 'box.edit': 'Box rules', 'machine.photos': 'Machine photos',
-  'person_session.open_offline': 'Sign-in (offline)' };
+  'person_session.open_offline': 'Sign-in (offline)', 'laser.issue': 'Issued to laser', 'laser.cancel': 'Laser job cancelled', 'laser.receive_separate': 'Laser received (separated)',
+  'laser.receive_facing': 'Laser received (facing)', 'laser.receive_pkt_block': 'Laser received (block)', 'laser.receive_pkt_chocolate': 'Laser received (chocolate)', 'polish.issue': 'Issued to polish',
+  'polish.receive': 'Polish received', 'polish.cancel': 'Polish cancelled', 'transfer.dept': 'Transfer', 'owner.issue': 'Issued to owner', 'final.details': 'Final details', 'hold.release': 'From hold box' };
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export default function SyncPage() {
@@ -32,16 +34,22 @@ export default function SyncPage() {
         {/* always tappable while entries wait: it checks the server itself, the phone's offline flag can be stale (plan 16-12-2026) */}
         <button disabled={busy || (!online && pending.length === 0)} onClick={async () => { setBusy(true); setErr(await syncNow()); setBusy(false); }}
                 className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Sync now' : 'Retry connection'}</button>
+        {/* a photo that would not upload holds only the entries of its own batch / machine; try it again here (owner 16-12-2026) */}
+        {photos > 0 && <button disabled={busy || !online} onClick={async () => { setBusy(true); const n = await uploadPendingPhotos().catch(() => 0); setErr((await syncNow()) ?? (n ? null : 'The photo could not be uploaded yet. Check the internet and try again.')); setBusy(false); }}
+          className="mt-2 h-12 w-full rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 disabled:opacity-40">Retry photo upload ({photos})</button>}
         {err && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-red-800">{err}</p>}
       </div>
       {conf.length > 0 && <section>
         <h2 className="mb-2 font-bold text-red-700">Needs review ({conf.length})</h2>
-        <p className="mb-2 text-sm text-slate-600">The server refused these entries. They are kept here and on the server for the supervisor. Fix the cause (e.g. redo the step), then dismiss.</p>
+        <p className="mb-2 text-sm text-slate-600">The server refused these entries. Retry sends one again exactly as it was (e.g. after a fix on the server). If it was done again another way, dismiss it.</p>
         <ul className="space-y-2">{conf.map((c) => (
           <li key={c.client_id} className="rounded-2xl border border-red-200 bg-red-50 p-3 text-sm">
             <div className="font-semibold">{KIND[c.kind] ?? c.kind} · {t(c.device_time)}</div>
             <div className="text-red-800">{c.error}</div>
-            <button onClick={() => void dismissConflict(c.client_id)} className="mt-2 min-h-11 rounded-lg border border-red-300 bg-white px-3">Dismiss</button>
+            <div className="mt-2 flex gap-2">
+              <button disabled={busy} onClick={async () => { setBusy(true); await retryConflict(c.client_id); setErr(await syncNow()); setBusy(false); }}
+                className="min-h-11 rounded-lg bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Retry</button>
+              <button onClick={() => void dismissConflict(c.client_id)} className="min-h-11 rounded-lg border border-red-300 bg-white px-3">Dismiss</button></div>
           </li>))}</ul>
       </section>}
       {pending.length > 0 && <section>

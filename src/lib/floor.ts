@@ -6,7 +6,7 @@ import { type Ack, ackFor, announce } from './saved';
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet, type OutboxItem } from './db';
-import { enqueue, itemsSince, subscribe } from './outbox';
+import { enqueue, itemsSince, settled, subscribe, watched } from './outbox';
 import { supabase } from './supabase';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
@@ -262,12 +262,46 @@ export function useFloor() {
   return { floor, pieces, cached, fresh, refresh: refreshFloor };
 }
 
-/** Queue a floor action for the current person and try to sync right away. */
+/** Saves the person must see confirmed by the server while online (owner 16-12-2026: a green tick showed, then /sync said
+ *  "duplicate key"). Other saves (readings, checklist steps…) are confirmed at once and sent in the background. */
+export const CONFIRM_ONLINE = /^(batch\.load|cycle\.(start|end|shutdown)|laser\..+|polish\..+|transfer\.dept|owner\.issue|box\..+)$/;
+export const CONFIRM_MS = 8000;
+/** The server said no: the screen keeps its form (the caller's `done()` is not reached) and shows `message`. */
+export class SaveRefused extends Error { constructor(message: string, readonly reason: string) { super(message); this.name = 'SaveRefused'; } }
+export const SIGN_IN_ENDED = 'Your sign-in has ended. Enter your PIN again to sign in, then save.';
+/** plain words for a server refusal, with the server's own reason kept for support */
+export function refusedText(reason: string): string {
+  if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
+  if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor; it can be sent again from the Sync page.`;
+  return reason.replace(/_/g, ' ');
+}
+
+/** Queue a floor action for the current person and try to sync right away. Critical saves made online wait for the server (at most
+ *  CONFIRM_MS): applied → green "Saved ✓"; refused → red card and SaveRefused is thrown, so the form stays as it is; no answer →
+ *  "Saved offline · will sync when online". Offline, everything is kept on the phone as before. */
 export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(), then?: Pick<Ack, 'ask' | 'next'> | null) {
-  const id = await enqueue(kind, payload, personSessionId, at);
-  window.dispatchEvent(new Event('pearl-sync'));
+  // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first (owner 16-12-2026)
+  const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
+  if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) {
+    window.dispatchEvent(new Event('pearl-pin-needed'));
+    announce({ level: 'fail', title: 'Not saved', sub: SIGN_IN_ENDED });
+    throw new SaveRefused(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION');
+  }
+  // the PIN gate may have just renewed the sign-in: save under the current one
+  const id = await enqueue(kind, payload, ps.id !== personSessionId ? ps.id : personSessionId, at);
   // then = null: the caller shows its own card (a reading saved with its defect report shows one card for both)
-  const a = then === null ? null : ackFor(kind, payload); if (a) announce(then?.next?.length ? { ...a, ...then } : a);   // every save is acknowledged on screen
+  const a = then === null ? null : ackFor(kind, payload); const card = a && (then?.next?.length ? { ...a, ...then } : a);
+  const wait = CONFIRM_ONLINE.test(kind) && navigator.onLine;
+  if (wait) watched.add(id);
+  window.dispatchEvent(new Event('pearl-sync'));
+  if (!wait) { if (card) announce(CONFIRM_ONLINE.test(kind) ? { ...card, state: 'offline' } : card); return id; }   // every save is acknowledged on screen
+  const it = await settled(id, CONFIRM_MS).finally(() => watched.delete(id));
+  if (it?.status === 'conflict') {
+    const reason = it.error ?? 'refused';
+    announce({ level: 'fail', title: 'Not saved', sub: refusedText(reason) });
+    throw new SaveRefused(refusedText(reason), reason);
+  }
+  if (card) announce({ ...card, state: it?.status === 'sent' ? 'confirmed' : 'offline' });
   return id;
 }
 

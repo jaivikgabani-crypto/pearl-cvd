@@ -12,11 +12,13 @@ const TONE = { red: 'bg-red-500/10 text-red-800', amber: 'bg-amber-400/15 text-a
 export default function SavedAck() {
   const [big, setBig] = useState<(Ack & { k: number; online: boolean }) | null>(null);
   const [small, setSmall] = useState<(Ack & { k: number }) | null>(null);
+  const [fail, setFail] = useState<(Ack & { k: number }) | null>(null);
 
   useEffect(() => {
     const onSaved = (e: Event) => {
       const a = (e as CustomEvent<Ack>).detail;
-      try { navigator.vibrate?.(a.level === 'big' ? [40, 60, 40] : 30); } catch { /* not supported */ }
+      try { navigator.vibrate?.(a.level === 'fail' ? [120, 60, 120] : a.level === 'big' ? [40, 60, 40] : 30); } catch { /* not supported */ }
+      if (a.level === 'fail') { setFail({ ...a, k: Date.now() }); return; }
       if (a.level === 'big') { setSmall(null); setBig({ ...a, k: Date.now(), online: navigator.onLine }); }
       else setSmall({ ...a, k: Date.now() });
     };
@@ -31,8 +33,23 @@ export default function SavedAck() {
   // a card with details stays longer; one with something important marked (a defect, a plan) stays until OK
   useEffect(() => { if (!big || big.next?.length || big.keep) return; const t = setTimeout(close, Math.max(1200, (big.lines?.length ? 5000 : 2600) - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
   useEffect(() => { if (!small) return; const t = setTimeout(() => setSmall(null), 2000); return () => clearTimeout(t); }, [small]);
+  useEffect(() => { if (!fail?.href) return; const t = setTimeout(() => setFail(null), 9000); return () => clearTimeout(t); }, [fail]);
 
   return (<>
+    {/* refused by the server (owner 16-12-2026): never a green tick. In the background: a red toast that opens /sync.
+        On a form: a red card that stays until OK; the form stays filled in so the cause can be fixed and saved again. */}
+    {fail && (fail.href
+      ? <div key={fail.k} role="alert" className="fixed inset-x-0 bottom-24 z-[80] flex justify-center px-4 lg:bottom-8">
+          <Link href={fail.href} onClick={() => setFail(null)} className="press inline-flex max-w-full animate-[slidein_.25s_ease-out] flex-col rounded-2xl bg-red-700 px-4 py-2.5 text-white shadow-lg">
+            <span className="font-semibold">✕ {fail.title}</span>{fail.sub && <span className="truncate text-sm opacity-90">{fail.sub}</span>}</Link></div>
+      : <div key={fail.k} role="alertdialog" aria-live="assertive" aria-label={fail.title} className="fixed inset-0 z-[80] flex animate-[fadein_.2s_ease-out] items-center justify-center bg-slate-900/50 p-6 backdrop-blur-sm">
+          <div className="glass-sheet w-full max-w-sm rounded-3xl p-7 text-center">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-red-600 text-4xl font-bold text-white" aria-hidden="true">!</div>
+            <p className="mt-4 text-2xl font-bold text-red-700">{fail.title}</p>
+            {fail.sub && <p className="mt-2 rounded-xl bg-red-500/10 px-3 py-2 text-left text-sm font-medium text-red-800">{fail.sub}</p>}
+            <p className="mt-3 text-sm text-slate-600">Nothing was saved. Your entries are still on the form: fix the cause and save again. It is also listed on the Sync page.</p>
+            <button onClick={() => setFail(null)} className="press btn-liquid mt-5 h-14 w-full rounded-2xl text-lg font-semibold text-white">OK</button>
+          </div></div>)}
     {small && <div key={small.k} role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 lg:bottom-8">
       <span className="inline-flex animate-[slidein_.25s_ease-out] items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 font-semibold text-white shadow-lg">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-sm text-emerald-700">✓</span>{small.title}{small.sub && <span className="font-normal opacity-90">· {small.sub}</span>}</span>
@@ -49,8 +66,9 @@ export default function SavedAck() {
         {big.lines?.length ? <div className="mt-4 text-left" aria-label={big.head ?? 'Marked'}>
           {big.head && <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">{big.head}</p>}
           <ul className="space-y-1.5">{big.lines.map((l, i) => <li key={i} className={`rounded-xl px-3 py-2 text-sm font-medium ${TONE[l.tone ?? 'plain']}`}>{l.text}</li>)}</ul></div> : null}
-        <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
-          {big.online ? 'Saved · sending to the server now' : 'Saved on this phone · it will send when internet is back'}</p>
+        {big.state === 'offline' ? <p className="mt-4 rounded-xl bg-amber-400/15 px-3 py-2 text-sm font-medium text-amber-900">Saved offline · will sync when online</p>
+          : <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">
+          {big.state === 'confirmed' ? 'Saved ✓ · the server has it' : big.online ? 'Saved · sending to the server now' : 'Saved on this phone · it will send when internet is back'}</p>}
         {big.next?.length ? (<div className="mt-5 space-y-2" role="group" aria-label="What next">
           {big.ask && <p className="text-base font-semibold text-slate-800">{big.ask}</p>}
           {big.next.map((n, i) => <Link key={n.href} href={n.href} onClick={close}

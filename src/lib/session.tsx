@@ -61,7 +61,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [bootError, setBootError] = useState<string | null>(null);
   const [person, setPerson] = useState<PersonSession | null>(null);
   const [online, setOnline] = useState(true);
-  const syncing = useRef(false);
+  const syncing = useRef(false); const again = useRef(false);
 
   const applyPerson = useCallback(async (p: PersonSession | null) => {
     setPersonSessionHeader(p?.id ?? null); setPerson(p); await kvSet('person_session', p);
@@ -86,7 +86,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [applyPerson]);
 
   const syncNow = useCallback(async (): Promise<string | null> => {
-    if (syncing.current) return null;
+    // a save made while a sync runs must not wait for the next 30 s poll (act waits for its answer): run once more after this one
+    if (syncing.current) { again.current = true; return null; }
     // the phone's "offline" flag can be stale (redesign plan 16-12-2026): ask the server itself before giving up
     if (!navigator.onLine) { if (!(await reachable())) return NO_SERVER; setOnline(true); }
     syncing.current = true; let err: string | null = null;
@@ -101,6 +102,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (r.failed && !err) err = 'Some entries could not be sent. Try again.';
     } catch (e) { err = (e as Error)?.message || 'Sync failed'; }
     finally { syncing.current = false; }
+    if (again.current) { again.current = false; setTimeout(() => window.dispatchEvent(new Event('pearl-sync')), 0); }
     return err;
   }, []);
 

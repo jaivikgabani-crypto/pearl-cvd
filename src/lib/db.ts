@@ -7,7 +7,7 @@ export interface OutboxItem {
   payload: unknown;
   device_time: string;          // ISO, when it really happened
   person_session_id: string | null;
-  status: 'pending' | 'sent' | 'conflict';
+  status: 'pending' | 'sent' | 'conflict' | 'dismissed';
   error?: string | null;
   attempts: number;
   created_at: number;
