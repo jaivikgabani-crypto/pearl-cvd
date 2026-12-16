@@ -21,7 +21,12 @@ export function sentryEnvelope(dsn: string, err: unknown, req: Req, ctx: Ctx, re
   return { url: `https://${host}/api/${project}/envelope/?sentry_key=${key}&sentry_version=7`, body, eventId };
 }
 
+// The app has no server actions: a POST to a page comes from outside (bots via Cloudflare) and fails in Next's action
+// decoding, not in our code (Sentry PEARL-CVD-D/E, 16-12-2026). API routes (routeType 'route') still report.
+export const foreignPost = (req: Req, ctx: Ctx) => (req.method ?? 'GET').toUpperCase() === 'POST' && (ctx.routeType === 'render' || ctx.routeType === 'action');
+
 export async function reportServerError(err: unknown, req: Req, ctx: Ctx) {
+  if (foreignPost(req, ctx)) return;
   const dsn = process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN; if (!dsn) return;
   const env = sentryEnvelope(dsn, err, req, ctx, process.env.NEXT_PUBLIC_BUILD, process.env.NEXT_PUBLIC_SENTRY_ENV ?? 'production');
   if (!env) return;

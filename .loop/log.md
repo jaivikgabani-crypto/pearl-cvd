@@ -72,3 +72,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-16 online-only saves + eager photo upload + form drafts, 0127 batch layout photo (staging only); staging e2e 10/10 + zz walk light/dark
 2026-12-16 UI: /result empty state for 0-cycle layouts, Hold box only when held, hero + row photo thumbnails (no migration); staging walk light/dark, e2e 10/10
 2026-12-16 photo-first: capture crop, top photo strip, List|Photos toggle + 📷 peek, 0128 piece_thumbs (staging only)
+- 2026-12-16 nightly-fix: 3 seen (PEARL-CVD-4, -E, -D); fixed -D/-E (outside POSTs to '/' reported as server errors); -4 events predate the 📷 fix 3e92be3 (resolve in Sentry); e2e not run (no E2E env)
