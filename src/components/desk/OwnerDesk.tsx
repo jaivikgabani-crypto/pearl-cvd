@@ -3,6 +3,7 @@
 // waiting to be handed over, and what needs attention. Owner 09-12-2026: the numbers read in plain words (Insights). All rights: every place is one tap away.
 import { useEffect, useState } from 'react';
 import { List, Row, Section, Stat } from '@/components/ui';
+import { jobName } from '@/lib/batchName';
 import { kvGet, kvSet } from '@/lib/db';
 import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
@@ -55,8 +56,8 @@ export default function OwnerDesk({ now }: { now: number }) {
         <List>
           {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} in maintenance`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
           {overdue.length > 0 && <Row href="/machines" tone="amber" title={`${overdue.length} running machine${overdue.length === 1 ? '' : 's'} without a reading for ${READING_OVERDUE_H} h`} sub={overdue.map((m) => m.code).join(', ')} />}
-          {laserLate.length > 0 && <Row href="/laser" tone="red" title={`${laserLate.length} laser job${laserLate.length === 1 ? '' : 's'} late`} sub={laserLate.map((j) => j.job_no ?? 'new').join(', ')} />}
-          {polishLate.length > 0 && <Row href="/polish" tone="red" title={`${polishLate.length} polish job${polishLate.length === 1 ? '' : 's'} late`} sub={polishLate.map((j) => j.job_no ?? 'new').join(', ')} />}
+          {laserLate.length > 0 && <Row href="/laser" tone="red" title={`${laserLate.length} laser job${laserLate.length === 1 ? '' : 's'} late`} sub={laserLate.map((j) => jobName(j.inputs, j.job_no)).join(', ')} />}
+          {polishLate.length > 0 && <Row href="/polish" tone="red" title={`${polishLate.length} polish job${polishLate.length === 1 ? '' : 's'} late`} sub={polishLate.map((j) => jobName(j.names, j.job_no)).join(', ')} />}
           {!loaded && <Row href="/sync" tone="amber" title="Not synced yet" sub="Connect to load live machine status" />}
           {calm && <Row tone="green" title="All running smoothly" sub="No machine down, readings up to date, nothing late" />}
         </List>

@@ -28,23 +28,26 @@ function MachineBadge({ m, run }: { m?: string | null; run?: string | null }) {
 }
 function LineageRow({ s, here }: { s: any; here?: boolean }) {
   const where = [s.batch_no, s.lot].filter(Boolean).join(' · ');   // machine: its own badge (owner 09-12-2026)
-  const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed') : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
+  const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed')
+    : s.type === 'chocolate' ? 'chocolate' : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
+  const nm = s.name?.machine || s.name?.run ? s.name : { machine: s.machine, run: s.run ?? s.run_no };   // 0123: the batch it grew in, both ways
   return (<span className="flex min-h-11 items-center justify-between gap-2">
-    <span><Pill tone={s.type === 'seed' ? 'blue' : 'violet'}>{s.type}</Pill>{' '}
-      {(s.machine || s.run) && <span className="mr-1"><BatchName machine={s.machine} run={s.run ?? s.run_no} /></span>}
+    <span><Pill tone={s.type === 'seed' ? 'blue' : s.type === 'block' ? 'violet' : 'amber'}>{s.type}</Pill>{' '}
+      {(nm.machine || nm.run) && <span className="mr-1"><BatchName machine={nm.machine} run={nm.run} /></span>}
       {here ? <b>{s.code ?? s.no}</b> : <Link href={link(s.code ?? s.no)} className="font-semibold text-sky-700 underline">{s.code ?? s.no}</Link>}
-      <span className="block text-xs text-slate-600">{[how, where].filter(Boolean).join(' · ')}</span></span>
+      <span className="block text-xs text-slate-600">{[how, where, s.height != null && `h ${Number(s.height)} mm`].filter(Boolean).join(' · ')}</span>
+      {s.packet?.id && <Link href={`/boxes?box=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in {s.packet.no}</Link>}</span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
 }
 
 /** Where this piece came from (back to the purchased seed) and everything grown or sliced from it (owner 07-12-2026, G25) */
-function Genealogy({ lin }: { lin: { back: any[]; forward: any[] } }) {
+function Genealogy({ lin, type }: { lin: { back: any[]; forward: any[] }; type?: string }) {
   const back = [...lin.back].reverse();   // oldest first
   return (<section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Genealogy">
     <h2 className="mb-1 font-bold">Genealogy</h2>
     {back.length > 1 && <><p className="text-xs text-slate-500">Came from (oldest first)</p>
       <ol className="border-l-2 border-slate-200 pl-3 text-sm">{back.map((s, i) => <li key={s.id}><LineageRow s={s} here={i === back.length - 1} /></li>)}</ol></>}
-    {lin.forward.length > 0 && <><p className="mt-3 text-xs text-slate-500">Grown or sliced from it</p>
+    {lin.forward.length > 0 && <><p className="mt-3 text-xs text-slate-500">{type === 'chocolate' ? 'Separated into blocks' : 'Grown or sliced from it'}</p>
       <ul className="text-sm">{lin.forward.map((s) => <li key={`${s.type}${s.id}`} style={{ marginLeft: `${(s.depth - 1) * 12}px` }} className="border-l-2 border-slate-200 pl-3"><LineageRow s={s} /></li>)}</ul></>}
   </section>);
 }
@@ -72,7 +75,7 @@ function PieceInner() {
     const key = d?.piece?.chocolate_no ?? d?.piece?.block_no ?? d?.piece?.seed_no ?? d?.piece?.no;
     if (key) void supabase().rpc('piece_label_info', { p_keys: [key] }).then(({ data: m }) => setGrown(((m as any) ?? {})[key] ?? null));
     if (d?.piece?.id && d?.type !== 'chocolate') void supabase().rpc('piece_growth', { p_id: d.piece.id }).then(({ data: g }) => setGrowth((g ?? []) as any[]));
-    if (d?.type === 'seed' || d?.type === 'block') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
+    if (d?.type === 'seed' || d?.type === 'block' || d?.type === 'chocolate') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
       const [small, full] = await Promise.all([photoLinks(paths), photoLinks(paths, 'original')]);
@@ -129,7 +132,7 @@ function PieceInner() {
         <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, pcs: data.type === 'chocolate' ? p.total_pieces ?? null : null, color: p.color ?? null, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
-      {lin && (lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={lin} />}
+      {lin && (lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={lin} type={data.type} />}
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>

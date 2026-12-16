@@ -13,6 +13,7 @@ import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
+import { batchName, nameMatch } from '@/lib/batchName';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -38,13 +39,13 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
 
   const stock = useMemo(() => [
     ...(pieces?.blocks ?? []).map((r) => ({ type: 'block' as const, r })), ...(pieces?.seeds ?? []).map((r) => ({ type: 'seed' as const, r }))], [pieces]);
-  const stockPick = (type: 'seed' | 'block', r: (typeof stock)[number]['r']): Pick => ({ key: `s:${r[0]}`, batch_id: null, batch_no: null, cell_no: null, type, piece_id: r[0],
+  const stockPick = (type: 'seed' | 'block', r: (typeof stock)[number]['r']): Pick => ({ key: `s:${r[0]}`, batch_id: null, batch_no: null, name: r[8] || r[9] ? batchName(r[8], r[9]) : null, cell_no: null, type, piece_id: r[0],
     no: r[1], code: shortCode(type, r[2]), before: r[6], side: type === 'seed' && jobSide === 'growth' ? 'both' : null });   // thin seed plates: both sides
   const results = useMemo(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q).toLowerCase();
     const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.name ?? '').toLowerCase().replace(/[\s/-]+/g, ' ').includes(t.replace(/[\s/-]+/g, ' ')) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
-    const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && (r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
+    const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && ((/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchName(r[8], r[9]))) || r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
   }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +123,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex items-center gap-2 py-2">
             <span className="min-w-0 flex-1 text-sm"><b className="break-all">{p.code ?? p.no}</b>
-              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `stock ${p.type}`} · {f2(p.before)} mm</span></span>
+              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `${p.name ? `${p.name} · ` : ''}stock ${p.type}`} · {f2(p.before)} mm</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${p.code ?? p.no}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
                 className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>

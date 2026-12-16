@@ -59,21 +59,21 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const fin = useMemo(() => new Set((pieces?.finished ?? []).map((b) => b[0])), [pieces]);
   // seeds for repair (owner 09-12-2026): facing / rework only
   const seeds = useMemo(() => pieces?.seeds ?? [], [pieces]);
-  const seedPick = (s: (typeof seeds)[number]): Pick => ({ piece_type: 'seed', piece_id: s[0], piece_no: s[1], code: shortCode('seed', s[2]), weight: s[3], length: s[4], width: s[5], height: s[6], batch_no: 'seed · repair' });
+  const seedPick = (s: (typeof seeds)[number]): Pick => ({ piece_type: 'seed', piece_id: s[0], piece_no: s[1], code: shortCode('seed', s[2]), weight: s[3], length: s[4], width: s[5], height: s[6], batch_no: 'seed · repair', machine: s[8] ?? null, run: s[9] ?? null });
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
     const choc = laser.chocolates.filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && ((/[a-z]/i.test(q) && nameMatch(q, batchName(c[11], c[14]))) || c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t || (c[8] ?? '').toLowerCase().includes(t) || numMatch(q, c[3], c[4], c[5], c[6])))
       .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }));
-    const blk = laserBlocks.filter((b) => !taken.has(b[0]) && (b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
-      .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined }));
-    const sds = seeds.filter((x) => !taken.has(x[0]) && (x[1].toLowerCase().includes(t) || x[2] === q.trim() || x[2] === code || (shortCode('seed', x[2]) ?? '').toLowerCase() === t || numMatch(q, x[3], x[4], x[5], x[6])))
+    const blk = laserBlocks.filter((b) => !taken.has(b[0]) && ((/[a-z]/i.test(q) && !!(b[8] || b[9]) && nameMatch(q, batchName(b[8], b[9]))) || b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
+      .slice(0, 25).map((b) => ({ piece_type: 'block' as const, piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined, machine: b[8] ?? null, run: b[9] ?? null }));
+    const sds = seeds.filter((x) => !taken.has(x[0]) && ((/[a-z]/i.test(q) && !!(x[8] || x[9]) && nameMatch(q, batchName(x[8], x[9]))) || x[1].toLowerCase().includes(t) || x[2] === q.trim() || x[2] === code || (shortCode('seed', x[2]) ?? '').toLowerCase() === t || numMatch(q, x[3], x[4], x[5], x[6])))
       .slice(0, 15).map(seedPick);
     return [...choc, ...blk, ...sds];
   }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
   // machine and run name of each piece as badges (owner 10-12-2026): chocolates carry them; blocks / seeds from the cycle they last grew in
   const [info, setInfo] = useState<Record<string, { machine: string | null; run: string | null }>>({});
-  const ask = [...new Set([...results, ...picked].filter((x) => x.piece_type !== 'chocolate' && !(x.piece_no in info)).map((x) => x.piece_no))].sort().join(',');
+  const ask = [...new Set([...results, ...picked].filter((x) => x.piece_type !== 'chocolate' && !x.machine && !x.run && !(x.piece_no in info)).map((x) => x.piece_no))].sort().join(',');
   useEffect(() => {
     if (!ask || !navigator.onLine) return; const keys = ask.split(',');
     void supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
@@ -81,7 +81,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       setInfo((o) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, got[k] ?? { machine: null, run: null }])) }));
     });
   }, [ask]);
-  const at = (x: Pick) => (x.piece_type === 'chocolate' ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
+  const at = (x: Pick) => (x.piece_type === 'chocolate' || x.machine || x.run ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
   const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
     return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && batchMatches(b, t)).slice(0, 10); }, [q, floor, forBatch]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)

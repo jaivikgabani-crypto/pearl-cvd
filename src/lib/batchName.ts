@@ -37,3 +37,8 @@ export function nameMatch(q: string, ...texts: (string | null | undefined)[]): b
   return q.trim().toLowerCase().split(/\s+/).filter(Boolean).map((w) => (/^[a-z]{4,}$/.test(w) && MONTHS.some((x) => w.startsWith(x.toLowerCase())) ? w.slice(0, 3) : w))
     .every((w) => hay.includes(w) || flat.includes(w.replace(/-/g, '')) || (/^p\d+$/.test(w) && hay.includes(`pe${w.slice(1).padStart(2, '0')}`)));
 }
+/** Name of a job for a list (redesign phase 2): its batches' machine · run names, else the job number. */
+export function jobName(names: ({ machine?: string | null; run?: string | null } | null | undefined)[] | null | undefined, jobNo?: string | null): string {
+  const t = [...new Set((names ?? []).filter((n) => n && (n.machine || n.run)).map((n) => batchName(n!.machine, n!.run)))];
+  return t.length ? (t.length > 2 ? `${t.slice(0, 2).join(' + ')} +${t.length - 2}` : t.join(' + ')) : jobNo ?? 'new';
+}

@@ -74,7 +74,7 @@ export function flowCards(floor: Floor): Card[] {
       out.push({ ...base, sub: `After cycle ${b.cycles_done}${lc?.machine ? ` on ${lc.machine}` : ''} · ${what}`, since: lc?.end_at ?? null, action, alt });
     } else if (s === 'laser') {
       const st = lastOut(b, 'laser');
-      out.push({ ...base, sub: `${st?.job_no ?? 'Laser'} · ${st?.what ?? 'at laser'}`, since: st?.out_at ?? lc?.end_at ?? null, action: { label: 'Receive from laser →', href: '/laser' } });
+      out.push({ ...base, sub: `${st?.what ?? 'At laser'}${st?.job_no ? ` · ${st.job_no}` : ''}`, since: st?.out_at ?? lc?.end_at ?? null, action: { label: 'Receive from laser →', href: '/laser' } });
     } else if (s === 'polish') {
       const pj = b.route?.polish_job;
       out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,

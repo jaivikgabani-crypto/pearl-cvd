@@ -10,7 +10,7 @@ import PolishReceive from '@/components/polish/Receive';
 import { useHandovers } from '@/lib/handover';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
-import { batchTag } from '@/lib/batchName';
+import { batchName, batchTag, jobName } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -92,19 +92,19 @@ function PolishInner() {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
             const at = jobMR(j.batch_id);
             return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-              title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : (j.job_no ?? 'New job (no. on sync)')}
-              sub={`${at.machine || at.run ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
+              title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'New job (no. on sync)'} />}
+              sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
           })}</List>)}
       </section>
-      <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
+      <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${(() => { const at = jobMR(j.batch_id); return at.machine || at.run ? `${batchName(at.machine, at.run)} · ` : j.names?.length ? `${jobName(j.names)} · ` : ''; })()}${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
             const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
-            return <Row key={j.id} chevron={false} tone="green" title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : (j.job_no ?? 'Job')}
-              sub={`${at.machine || at.run ? `${j.job_no ?? 'Job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
+            return <Row key={j.id} chevron={false} tone="green" title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'Job'} />}
+              sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'Job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
           })}</List>
         </section>)}
     </Page>);

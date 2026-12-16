@@ -1,7 +1,7 @@
 'use client';
 import RunPicker from '@/components/RunPicker';
 import { usePinGate } from '@/components/SignOff';
-import { BatchName } from '@/components/ui';
+import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
@@ -290,6 +290,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax,
     const lo = hMin === '' ? -Infinity : Number(hMin), hi = hMax === '' ? Infinity : Number(hMax);
     const inH = (r: PieceRow) => hMin === '' && hMax === '' ? true : r[6] != null && Number(r[6]) >= lo && Number(r[6]) <= hi;
     const text = (r: PieceRow) => ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
+      || (/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchName(r[8], r[9])))   // "PE04 May 01" (redesign phase 2)
       || (sz ? sizeFits(r, sz[0], sz[1]) : numMatch(q, r[3], r[6], r[4], r[5]));
     const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (!fitSeed || !seedSize || sizeFits(r, seedSize, seedSize)) && text(r);
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
@@ -328,6 +329,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax,
               <li key={r[0]}><button onClick={() => pick(t, r)} className="min-h-14 w-full py-2 text-left">
                 <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
                 <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
+                {(r[8] || r[9]) && <span className="block text-sm"><BatchName machine={r[8]} run={r[9]} /></span>}
                 <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
             {(ql.length >= 2 || fitSeed) && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
