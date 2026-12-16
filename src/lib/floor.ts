@@ -312,7 +312,9 @@ export function suggestRunNo(code: string, runsThisMonth: number, d = new Date()
   return `${code}/${MON[ist.getUTCMonth()]}${String(runsThisMonth + 1).padStart(2, '0')}-${String(ist.getUTCFullYear()).slice(2)}`;
 }
 /** Circle grid cells (1-based row/col) that fall inside the round holder, as on the server. */
-export function gridCells(seedSize: number, holderSize: number) {
+/** The grid as the server checks it (0110 batch.load): an n × n grid of seed-size cells, a cell counts if its centre is inside the
+ *  holder circle. Old batches were laid out this way: screens that show a saved batch (StartCycle) keep using it. */
+export function serverGridCells(seedSize: number, holderSize: number) {
   const n = Math.floor(holderSize / seedSize); const out: { row: number; col: number }[] = [];
   if (!(seedSize >= 1 && holderSize <= 200 && seedSize < holderSize)) return { n: 0, cells: out };
   for (let r = 1; r <= n; r++) for (let c = 1; c <= n; c++) {
@@ -320,6 +322,43 @@ export function gridCells(seedSize: number, holderSize: number) {
     if (Math.sqrt(x * x + y * y) <= holderSize / 2) out.push({ row: r, col: c });
   }
   return { n, cells: out };
+}
+export interface GridCell { row: number; col: number; /** centre on the moly, mm from its centre (y grows to the front) */ x: number; y: number }
+/** Make-a-batch layout (owner 16-12-2026): square seeds of `seedSize` mm on a moly of `diameterMm`, `gapMm` between seeds and
+ *  `edgeMarginMm` kept free at the rim. A seed fits only if its farthest corner is inside the circle. Both grid alignments are tried
+ *  (a seed on the centre, or four seeds around it) and the one that holds more seeds wins. Rows / cols are given in the server's
+ *  grid (serverGridCells: n = floor(diameter / seed), rows and cols 1..n) so batch.load accepts every cell. */
+export function gridCells(seedSize: number, diameterMm: number, gapMm = 0.5, edgeMarginMm = 1): { n: number; cells: GridCell[]; pitch: number; radius: number } {
+  const s = seedSize, D = diameterMm;
+  if (!(s >= 1 && D <= 200 && s < D)) return { n: 0, cells: [], pitch: 0, radius: 0 };
+  const R = D / 2 - edgeMarginMm, p = s + gapMm;
+  const fits = (x: number, y: number) => Math.hypot(Math.abs(x) + s / 2, Math.abs(y) + s / 2) <= R + 1e-9;
+  const K = Math.ceil(R / p) + 1;
+  const axis = (even: boolean) => (even ? Array.from({ length: 2 * K }, (_, i) => (i - K + 0.5) * p) : Array.from({ length: 2 * K + 1 }, (_, i) => (i - K) * p));
+  const layout = (even: boolean) => { const a = axis(even); const out: { ix: number; iy: number; x: number; y: number }[] = [];
+    a.forEach((y, iy) => a.forEach((x, ix) => { if (fits(x, y)) out.push({ ix, iy, x, y }); })); return out; };
+  const odd = layout(false), even = layout(true); const best = even.length > odd.length ? even : odd;
+  const g = Math.floor(D / s);
+  if (!best.length) return { n: g, cells: [], pitch: p, radius: R };
+  const lo = Math.min(...best.map((c) => Math.min(c.ix, c.iy))), hi = Math.max(...best.map((c) => Math.max(c.ix, c.iy))); const m = hi - lo + 1;
+  // the server's rule for a cell: rows / cols 1..g and the centre of a seed-size cell inside the holder circle
+  const serverOk = (r: number, c: number) => r >= 1 && r <= g && c >= 1 && c <= g && Math.hypot((c - 0.5) * s - D / 2, (r - 0.5) * s - D / 2) <= D / 2;
+  const offsets = Array.from({ length: Math.max(0, g - m) + 1 }, (_, o) => o).sort((a, b) => Math.abs(a - (g - m) / 2) - Math.abs(b - (g - m) / 2));
+  const at = (o: number) => best.map((c) => ({ row: c.iy - lo + 1 + o, col: c.ix - lo + 1 + o, x: c.x, y: c.y }));
+  const o = offsets.find((k) => at(k).every((c) => serverOk(c.row, c.col))) ?? offsets[0];
+  const cells = at(o).filter((c) => serverOk(c.row, c.col)).sort((a, b) => a.row - b.row || a.col - b.col);
+  return { n: g, cells, pitch: p, radius: R };
+}
+/** Keep placed pieces where they were when the layout changes (seed size, moly): each goes to the same spot if the new grid has it,
+ *  else to the nearest free cell. null = no room left for that piece. */
+export function fitToGrid(placed: { x: number; y: number }[], cells: GridCell[]): (GridCell | null)[] {
+  const free = new Set(cells.map((_, i) => i)); const out: (GridCell | null)[] = placed.map(() => null);
+  placed.forEach((p, i) => { const k = cells.findIndex((c, j) => free.has(j) && Math.abs(c.x - p.x) < 0.01 && Math.abs(c.y - p.y) < 0.01);
+    if (k >= 0) { out[i] = cells[k]; free.delete(k); } });
+  placed.forEach((p, i) => { if (out[i]) return; let best = -1, d = Infinity;
+    for (const j of free) { const dj = Math.hypot(cells[j].x - p.x, cells[j].y - p.y); if (dj < d) { d = dj; best = j; } }
+    if (best >= 0) { out[i] = cells[best]; free.delete(best); } });
+  return out;
 }
 /** "80*4(F) & 64*4*0.5(G45)" from the picked molies (editable afterwards). */
 export function stackingText(ms: Floor['molies']): string {
@@ -331,15 +370,14 @@ export function stackingText(ms: Floor['molies']): string {
   }).join(' & ');
 }
 
-/** Auto layout for a batch: lowest pieces in the centre, highest at the edge. Cells are numbered from the centre outward
- *  (1..n, no gaps), which also matches how the floor fills the holder. Returns null if there are more pieces than cells. */
-export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, holderSize: number): (P & { row: number; col: number; cell_no: number })[] | null {
-  const { n, cells } = gridCells(seedSize, holderSize);
+/** Auto layout for a batch: lowest pieces in the centre, highest at the edge (physical gridCells layout). Cells are numbered from the
+ *  centre outward (1..n, no gaps). Returns null if there are more pieces than cells. */
+export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, diameterMm: number): (P & GridCell & { cell_no: number })[] | null {
+  const { n, cells } = gridCells(seedSize, diameterMm);
   if (!n || pieces.length > cells.length) return null;
-  const mid = (n + 1) / 2;
-  const order = [...cells].sort((a, b) => ((a.row - mid) ** 2 + (a.col - mid) ** 2) - ((b.row - mid) ** 2 + (b.col - mid) ** 2) || a.row - b.row || a.col - b.col);
+  const order = [...cells].sort((a, b) => (a.x ** 2 + a.y ** 2) - (b.x ** 2 + b.y ** 2) || a.row - b.row || a.col - b.col);   // true distance from the centre (mm)
   const byHeight = [...pieces].sort((a, b) => (a.height ?? 0) - (b.height ?? 0));
-  return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, cell_no: i + 1 }));
+  return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, x: order[i].x, y: order[i].y, cell_no: i + 1 }));
 }
 
 /** Running hours like the sheet: 244:32 */

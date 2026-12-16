@@ -6,7 +6,7 @@ import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, gridCells, type Machine, type PieceRow, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, type PieceRow, serverGridCells, suggestRunNo, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
@@ -140,7 +140,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         </details>
       </section>
       {regrow && (() => {
-        const g = gridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));
+        const g = serverGridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));   // a saved batch: its cells are in this grid
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>

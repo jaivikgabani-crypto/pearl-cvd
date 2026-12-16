@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutboxItem } from '../src/lib/db';
-import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, type Floor, gridCells, type Machine, project, readingAge, stackingText, suggestRunNo } from '../src/lib/floor';
+import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, fitToGrid, type Floor, gridCells, type Machine, serverGridCells, project, readingAge, stackingText, suggestRunNo } from '../src/lib/floor';
 
 const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: '1st Floor', area_sort: 0, state: 'prep_needed',
   since: '2026-12-01T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null,
@@ -135,13 +135,50 @@ describe('deposition area', () => {
 });
 
 describe('grid and labels', () => {
-  it('round holder: 80/10 → 8×8 grid, corners excluded, same rule as the server', () => {
-    const g = gridCells(10, 80);
+  it('legacy server grid (saved batches): 80/10 → 8×8, centres inside the circle', () => {
+    const g = serverGridCells(10, 80);
     expect(g.n).toBe(8);
     expect(g.cells.some((c) => c.row === 1 && c.col === 1)).toBe(false);
-    expect(g.cells.some((c) => c.row === 4 && c.col === 4)).toBe(true);
     expect(g.cells.length).toBe(52);
-    expect(gridCells(80, 10).n).toBe(0);   // seed must be smaller than holder
+    expect(serverGridCells(80, 10).n).toBe(0);   // seed must be smaller than holder
+  });
+  // every corner of every seed inside the moly circle less the edge margin (owner 16-12-2026: true physical fit)
+  const allInside = (s: number, d: number) => gridCells(s, d).cells.every((c) =>
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].every(([a, b]) => Math.hypot(c.x + (a * s) / 2, c.y + (b * s) / 2) <= d / 2 - 1 + 1e-9));
+  it('moly Ø 80 + 10 mm seeds: 32–37 pieces, all four corners inside', () => {
+    const g = gridCells(10, 80);
+    expect(g.cells.length).toBeGreaterThanOrEqual(32); expect(g.cells.length).toBeLessThanOrEqual(37);
+    expect(allInside(10, 80)).toBe(true);
+    expect(gridCells(80, 10).cells).toHaveLength(0);
+  });
+  it('smaller moly or bigger seeds hold fewer pieces', () => {
+    const n80 = gridCells(10, 80).cells.length;
+    expect(gridCells(10, 64).cells.length).toBeLessThan(n80); expect(allInside(10, 64)).toBe(true);
+    expect(gridCells(15, 80).cells.length).toBeLessThan(n80); expect(allInside(15, 80)).toBe(true);
+  });
+  it('picks the better alignment (seed on the centre or four around it)', () => {
+    // 64/10: one seed on the centre fits 21; four around the centre fits fewer
+    const g = gridCells(10, 64); expect(g.cells.some((c) => c.x === 0 && c.y === 0)).toBe(true);
+    expect(gridCells(10, 80).cells.some((c) => c.x === 0 && c.y === 0)).toBe(false);   // 80/10: four around the centre wins
+  });
+  it('every layout is accepted by the server check (rows / cols 1..n, centre in the holder) and numbered row by row', () => {
+    for (let d = 20; d <= 200; d += 3) for (let s = 2; s < d / 2; s += 1.5) {
+      const g = gridCells(s, d); const n = Math.floor(d / s);
+      for (const c of g.cells) {
+        expect(c.row >= 1 && c.row <= n && c.col >= 1 && c.col <= n).toBe(true);
+        expect(Math.hypot((c.col - 0.5) * s - d / 2, (c.row - 0.5) * s - d / 2)).toBeLessThanOrEqual(d / 2);
+      }
+      expect(new Set(g.cells.map((c) => `${c.row}-${c.col}`)).size).toBe(g.cells.length);
+      for (let i = 1; i < g.cells.length; i++) expect(g.cells[i].row > g.cells[i - 1].row || (g.cells[i].row === g.cells[i - 1].row && g.cells[i].col > g.cells[i - 1].col)).toBe(true);
+      expect(allInside(s, d)).toBe(true);
+    }
+  });
+  it('a layout change keeps pieces in place, else the nearest free cell', () => {
+    const a = gridCells(10, 80).cells, b = gridCells(10, 64).cells;
+    const kept = fitToGrid([a[0], a[5]], a); expect(kept).toEqual([a[0], a[5]]);
+    const moved = fitToGrid(a.slice(0, 3), b); expect(moved.every(Boolean)).toBe(true);
+    expect(new Set(moved.map((c) => `${c!.row}-${c!.col}`)).size).toBe(3);
+    expect(fitToGrid(a, b).filter((c) => c === null)).toHaveLength(a.length - b.length);   // no room: null
   });
   it('moly stacking text like Kodllin', () => {
     expect(stackingText(floor(machine()).molies)).toBe('80*4(F) & 64*4*0.5(G45)');
@@ -159,7 +196,7 @@ describe('auto layout by height', () => {
     const out = autoArrange(pieces, 10, 80)!;
     expect(out.map((c) => c.cell_no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(out[0].height).toBe(1.3);
-    const dist = (c: { row: number; col: number }) => Math.hypot(c.row - 4.5, c.col - 4.5);
+    const dist = (c: { x: number; y: number }) => Math.hypot(c.x, c.y);   // mm from the moly centre
     expect(dist(out[0])).toBeLessThanOrEqual(dist(out[6]));
     expect(out[6].height).toBe(1.6);
     // heights never go down as we move outward
@@ -167,7 +204,10 @@ describe('auto layout by height', () => {
     expect(new Set(out.map((c) => `${c.row}-${c.col}`)).size).toBe(7);
   });
   it('refuses more pieces than cells', () => {
-    expect(autoArrange(Array.from({ length: 53 }, () => ({ height: 1 })), 10, 80)).toBeNull();
+    const max = gridCells(10, 80).cells.length;
+    expect(autoArrange(Array.from({ length: max }, () => ({ height: 1 })), 10, 80)).toHaveLength(max);
+    expect(autoArrange(Array.from({ length: max + 1 }, () => ({ height: 1 })), 10, 80)).toBeNull();
+    expect(autoArrange(Array.from({ length: 22 }, () => ({ height: 1 })), 10, 64)).toBeNull();   // Ø 64 holds 21
   });
 });
 

@@ -23,7 +23,9 @@ const TOP_GAP = 84, BOTTOM_GAP = 24;
 export function showAboveKeyboard(el: Element | null) {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
   // a box inside a sheet or dialog: scrolling the page would only move the page behind it (plan 16-12-2026: the batch grid jumped)
-  if (el.closest('[role="dialog"], [data-modal="true"]')) return;
+  // (owner 16-12-2026: also when the focused box is in one, e.g. the piece picker's height boxes, so the page never jumps behind it)
+  const modal = '[role="dialog"], [data-modal="true"]';
+  if (el.closest(modal) || document.activeElement?.closest(modal)) return;
   const vv = window.visualViewport; const top = vv?.offsetTop ?? 0; const h = vv?.height ?? innerHeight;
   const r = el.getBoundingClientRect();
   const lo = top + TOP_GAP, hi = top + h - BOTTOM_GAP;
