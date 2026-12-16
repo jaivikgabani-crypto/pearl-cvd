@@ -184,10 +184,16 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
 
 /** Deposition area (owner 04-12-2026): the growth area of the layout = the top area (length × width) of every piece,
  *  as a % of the moly's round area (π·d²/4). More area → more carats from the same power and gas. A piece with no length counts as square. */
-export function depositionArea(pieces: { length?: number | null; width?: number | null }[], diameter: number) {
-  const area = pieces.reduce((s, p) => { const w = Number(p.width ?? 0), l = Number(p.length ?? 0) || w; return s + (w > 0 ? l * w : 0); }, 0);
+export function depositionArea(pieces: { length?: number | null; width?: number | null }[], diameter: number, fallbackSize?: number) {
+  // Make a batch (owner 16-12-2026): Σ L × W of the pieces; a piece without L or W counts as the seed size squared (`fallbackSize`)
+  const fb = Number(fallbackSize) > 0 ? Number(fallbackSize) : 0; let estimated = 0;
+  const area = pieces.reduce((s, p) => {
+    const w = Number(p.width ?? 0), l0 = Number(p.length ?? 0);
+    if (fb) { if (l0 > 0 && w > 0) return s + l0 * w; estimated++; return s + fb * fb; }
+    const l = l0 || w; return s + (w > 0 ? l * w : 0);
+  }, 0);
   const total = diameter > 0 ? (Math.PI * diameter * diameter) / 4 : 0;
-  return { area, total, pct: total ? (area / total) * 100 : 0, missing: pieces.filter((p) => !(Number(p.width) > 0)).length };
+  return { area, total, pct: total ? (area / total) * 100 : 0, missing: fb ? 0 : pieces.filter((p) => !(Number(p.width) > 0)).length, estimated };
 }
 
 /** Remove pieces already used by queued batch loads (or sent to polish) from the local "available" list. */

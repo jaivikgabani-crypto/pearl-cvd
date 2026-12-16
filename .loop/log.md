@@ -66,3 +66,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-16 redesign phase 1: offline sign-in trap, sync retry, tab titles, photo viewer, batch picker (no page jump, Type/Scan, next cell, size search), tabs pill, /scan nav, Today not-synced state
 2026-12-16 redesign phase 2: names on pickers/jobs/lineage, 0123 on staging only (live waits for owner OK)
 2026-12-16 make-a-batch: corner-fit grid on top moly, picker mini-grid + filter bar, no autofocus, scroll kept
+2026-12-16 chocolate separated card + packet links, 0124 backfill (CH_1073, staging only), holder Ø = top moly, live deposition line

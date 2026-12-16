@@ -40,6 +40,27 @@ function LineageRow({ s, here }: { s: any; here?: boolean }) {
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
 }
 
+const STATUS_TONE: Record<string, 'green' | 'red' | 'blue' | 'neutral'> = { available: 'green', finished: 'green', scrap: 'red', scrapped: 'red', in_batch: 'blue', at_laser: 'blue', at_polish: 'blue' };
+/** A chocolate's blocks (owner 16-12-2026): "Separated into N blocks", each a link with weight, height and status, and the packets
+ *  holding them as links to the packet. */
+function Separated({ rows }: { rows: any[] }) {
+  const packets = [...new Map(rows.filter((r) => r.packet?.id).map((r) => [r.packet.id, r.packet])).values()];
+  const inPkt = (id: string) => rows.filter((r) => r.packet?.id === id).length;
+  return (<section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Separated blocks">
+    <h2 className="font-bold">Separated into {rows.length} block{rows.length === 1 ? '' : 's'}</h2>
+    {packets.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="Packets">{packets.map((k: any) => (
+      <Link key={k.id} href={`/boxes?box=${k.id}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-violet-50 px-3 text-sm font-semibold text-violet-800 ring-1 ring-inset ring-violet-200">
+        {k.no}<span className="font-normal text-violet-700">· {inPkt(k.id)} block{inPkt(k.id) === 1 ? '' : 's'}</span></Link>))}</div>}
+    <ul className="mt-2 divide-y divide-slate-100 text-sm">{rows.map((r) => (
+      <li key={r.id} className="flex min-h-12 items-center justify-between gap-2 py-1.5">
+        <span className="min-w-0"><Link href={link(r.no)} className="font-semibold text-sky-700 underline">{r.code ?? r.no}</Link>
+          {r.code && r.code !== r.no && <span className="ml-1.5 text-xs text-slate-500">{r.no}</span>}
+          <span className="block text-xs text-slate-600">{r.weight != null ? `${Number(r.weight)} ct` : '— ct'} · h {r.height != null ? `${Number(r.height)} mm` : '—'}
+            {r.packet?.id && <> · <Link href={`/boxes?box=${r.packet.id}`} className="font-semibold text-sky-700 underline">{r.packet.no}</Link></>}</span></span>
+        <Pill tone={STATUS_TONE[r.status] ?? 'neutral'}>{String(r.status ?? '').replace(/_/g, ' ')}</Pill></li>))}</ul>
+  </section>);
+}
+
 /** Where this piece came from (back to the purchased seed) and everything grown or sliced from it (owner 07-12-2026, G25) */
 function Genealogy({ lin, type }: { lin: { back: any[]; forward: any[] }; type?: string }) {
   const back = [...lin.back].reverse();   // oldest first
@@ -47,7 +68,7 @@ function Genealogy({ lin, type }: { lin: { back: any[]; forward: any[] }; type?:
     <h2 className="mb-1 font-bold">Genealogy</h2>
     {back.length > 1 && <><p className="text-xs text-slate-500">Came from (oldest first)</p>
       <ol className="border-l-2 border-slate-200 pl-3 text-sm">{back.map((s, i) => <li key={s.id}><LineageRow s={s} here={i === back.length - 1} /></li>)}</ol></>}
-    {lin.forward.length > 0 && <><p className="mt-3 text-xs text-slate-500">{type === 'chocolate' ? 'Separated into blocks' : 'Grown or sliced from it'}</p>
+    {lin.forward.length > 0 && <><p className="mt-3 text-xs text-slate-500">{type === 'chocolate' ? 'Grown or sliced from its blocks' : 'Grown or sliced from it'}</p>
       <ul className="text-sm">{lin.forward.map((s) => <li key={`${s.type}${s.id}`} style={{ marginLeft: `${(s.depth - 1) * 12}px` }} className="border-l-2 border-slate-200 pl-3"><LineageRow s={s} /></li>)}</ul></>}
   </section>);
 }
@@ -132,7 +153,9 @@ function PieceInner() {
         <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, pcs: data.type === 'chocolate' ? p.total_pieces ?? null : null, color: p.color ?? null, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
-      {lin && (lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={lin} type={data.type} />}
+      {lin && data.type === 'chocolate' && lin.forward.some((x) => x.depth === 1) && <Separated rows={lin.forward.filter((x) => x.depth === 1)} />}
+      {lin && (data.type === 'chocolate' ? lin.forward.some((x) => x.depth > 1)
+        : lin.back.length > 1 || lin.forward.length > 0) && <Genealogy lin={data.type === 'chocolate' ? { back: [], forward: lin.forward.filter((x) => x.depth > 1) } : lin} type={data.type} />}
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>

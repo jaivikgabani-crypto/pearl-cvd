@@ -132,6 +132,13 @@ describe('deposition area', () => {
     expect(d.pct).toBeCloseTo(3.98, 2);
     expect(d.missing).toBe(1);
   });
+  it('make a batch: Σ L × W over π (D/2)², a piece without L or W counts as the seed size squared', () => {
+    const d = depositionArea([{ length: 10, width: 10 }, { length: 9.5, width: 10.2 }, { width: 10 }, {}], 80, 10);
+    expect(d.area).toBeCloseTo(100 + 96.9 + 100 + 100, 6);
+    expect(d.estimated).toBe(2); expect(d.missing).toBe(0);
+    expect(d.pct).toBeCloseTo((d.area / (Math.PI * 40 * 40)) * 100, 6);
+    expect(depositionArea(Array.from({ length: 32 }, () => ({ length: 10, width: 10 })), 80, 10).pct).toBeCloseTo(63.66, 2);   // 3,200 / 5,027 mm²
+  });
 });
 
 describe('grid and labels', () => {

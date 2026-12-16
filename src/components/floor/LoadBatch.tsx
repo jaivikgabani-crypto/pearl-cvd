@@ -60,7 +60,10 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const warn = swapWarn ?? (top && !bottom && stackEdited == null ? 'Only a single moly is selected (no bottom moly).' : null);
   const last = useMemo(() => { try { const v = JSON.parse(localStorage.getItem(LAST_MOLIES) ?? 'null') as { top?: string; bottom?: string } | null;
     const t = v?.top ? floor.molies.find((x) => x.id === v.top) : null, b = v?.bottom ? floor.molies.find((x) => x.id === v.bottom) : null; return t || b ? { t: t ?? null, b: b ?? null } : null; } catch { return null; } }, [floor.molies]);
+  // holder Ø = the top moly's Ø, where the pieces sit (owner 16-12-2026): picking the top moly sets it; it stays if the moly is removed
+  const holdFrom = (id: string | null) => { const d = Number(molyOf(id)?.diameter); if (d > 0) setHolderSize(String(d)); };
   const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { (k === 'top' ? setTopId : k === 'mid' ? setMidId : setBottomId)(x?.id ?? null); setStackEdited(null);
+    if (k === 'top') holdFrom(x?.id ?? null);
     if (x) setOpenSlot(k === 'top' && !bottomId ? 'bottom' : null); };
   const topMoly = topFirst[0];   // the top moly touches the pieces (owner 04-12-2026)
   const molyD = Number(topMoly?.diameter ?? 0) || hs;
@@ -80,7 +83,9 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const totalW = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
-  const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), molyD);
+  // deposition: Σ L × W of the placed pieces (seed size² when L or W is empty) over π (Ø top moly / 2)², live as pieces are added
+  const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), molyD, ss > 0 ? ss : undefined);
+  const topD = Number(topMoly?.diameter) > 0;
   const at = (r: number, c: number) => placed.find((x) => x.row === r && x.col === c);
   // after a piece is added the picker moves on to the next empty cell (row by row), so a whole layout is scanned in one go (plan 16-12-2026)
   const [added, setAdded] = useState<string | null>(null);
@@ -167,8 +172,10 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
         </label>
         <Num label="Seed size" unit="mm" value={seedSize} onChange={setSeedSize} />
-        <Num label={topMoly ? 'Holder size (no moly)' : 'Holder size'} unit="mm" value={holderSize} onChange={setHolderSize} />
-        <p className="col-span-2 -mt-1 text-xs text-slate-500">{topMoly ? `The grid uses the top moly: Ø ${D} mm.` : 'The grid uses the holder size until you pick the top moly.'} Pieces stay where they are when you change these.</p>
+        {topD ? <div className="text-sm font-medium" aria-label="Holder diameter">Holder Ø
+            <p className="mt-1 flex h-12 items-center rounded-xl bg-slate-100 px-3 text-lg font-semibold tabular-nums">{molyD} mm</p></div>
+          : <Num label="Holder Ø (until a top moly)" unit="mm" value={holderSize} onChange={setHolderSize} />}
+        <p className="col-span-2 -mt-1 text-xs text-slate-500">{topD ? `Holder Ø = the top moly (${top?.moly_no ?? ''}): the grid and deposition area use it.` : 'Pick the top moly below: its Ø becomes the holder Ø.'} Pieces stay where they are when you change these.</p>
         <details className="col-span-2">
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (optional)</summary>
           <div className="mt-2 grid grid-cols-2 gap-3">
@@ -181,7 +188,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Molies<span className="text-red-600"> *</span></span>
-          {last && !topId && !bottomId && <button type="button" onClick={() => { setTopId(last.t?.id ?? null); setBottomId(last.b?.id ?? null); setStackEdited(null); setOpenSlot(null); }}
+          {last && !topId && !bottomId && <button type="button" onClick={() => { setTopId(last.t?.id ?? null); holdFrom(last.t?.id ?? null); setBottomId(last.b?.id ?? null); setStackEdited(null); setOpenSlot(null); }}
             className="text-sm font-semibold text-violet-700 underline">Same as last batch</button>}</div>
         <div className="space-y-2">
           <MolyPicker label="Top moly" hint="flat, bigger · pieces sit on it" prefer="flat" molies={freeFor(topId)} value={top} onChange={(x) => setSlot('top', x)} open={openSlot === 'top'} setOpen={(v) => setOpenSlot(v ? 'top' : null)} />
@@ -190,7 +197,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
           <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(bottomId)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
         </div>
         {warn && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">{warn}
-          {swapWarn && <button type="button" onClick={() => { setTopId(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button>}</p>}
+          {swapWarn && <button type="button" onClick={() => { setTopId(bottomId); holdFrom(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button>}</p>}
         <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)<span className="text-red-600"> *</span>
           <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
           <span className="mt-1 block text-xs font-normal text-slate-500">Written top first, as on the paper.</span>
@@ -249,7 +256,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
             <button type="button" onClick={() => setCells((cs) => cs.filter((c) => !overflow.includes(c)))} className="min-h-10 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take out the {overflow.length} extra</button>
             <button type="button" onClick={() => { if (window.confirm(`Clear all ${cells.length} pieces from the grid?`)) setCells([]); }} className="min-h-10 rounded-full px-3 font-semibold text-amber-900 underline">Clear grid</button>
           </span></div>}
-        {placed.length > 0 && <DepositionBar dep={dep} diameter={molyD} source={topMoly ? 'top moly' : 'holder size (pick the molies)'} />}
+        {placed.length > 0 && <DepositionBar dep={dep} diameter={molyD} seed={ss} source={topD ? 'top moly' : 'holder (pick the top moly)'} />}
         {sizeOk && grid.cells.length > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
@@ -284,6 +291,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={byRows([...placed, picking]).findIndex((x) => x.row === picking.row && x.col === picking.col) + 1}
         filters={{ hMin, setHMin, hMax, setHMax, kind, setKind }} seedSize={ss > 0 ? ss : undefined} note={added}
+        cover={<DepositionLine n={placed.length} dep={dep} diameter={molyD} />}
         map={<MolyGrid D={D} seed={ss} grid={grid} placed={placed} sel={picking} label="Grid: tap an empty cell to fill it" className="mx-auto h-32 w-32 shrink-0"
           fill={(c) => ({ className: c.piece_type === 'seed' ? 'fill-sky-700' : 'fill-violet-700' })} onCell={(g, c) => { if (!c) setPicking({ row: g.row, col: g.col }); }} />} />}
     </div>
@@ -297,9 +305,9 @@ type Filters = { hMin: string; setHMin: (v: string) => void; hMax: string; setHM
  *  Owner 16-12-2026: it opens with the keyboard closed (the keyboard comes only when the search box is tapped), the live grid (`map`)
  *  stays in view at the top, a filter bar (size · height · type) lists matching pieces lowest first without typing, and the page
  *  behind keeps its scroll position. It is a dialog: typing in it never scrolls the grid page behind it. */
-export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hMin: h0 = '', hMax: h1 = '', seedSize, note, map }: { pieces: Pieces | null; used: Set<string>;
+export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover }: { pieces: Pieces | null; used: Set<string>;
   onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; /** shared with the page (Make a batch); else its own, starting at hMin / hMax */
-  filters?: Filters; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode }) {
+  filters?: Filters; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode }) {
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
   const { hMin, setHMin, hMax, setHMax, kind, setKind } = filters ?? { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
     setHMax: (v: string) => setOwn((o) => ({ ...o, hMax: v })), setKind: (v: Kind) => setOwn((o) => ({ ...o, kind: v })) };
@@ -318,9 +326,8 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
       window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); };
   }, []);
   const ql = q.trim().toLowerCase();
-  const browsing = fitSeed || hMin !== '' || hMax !== '' || kind !== 'all';
   const results = useMemo(() => {
-    if (!pieces || (ql.length < 2 && !browsing)) return [];
+    if (!pieces) return [];   // no search typed: every available piece that passes the filters, lowest first
     const code = fromShortCode(q); const sz = sizeQuery(q);
     const ok = pieceFilter({ hMin, hMax, size: fitSeed && seedSize ? seedSize : null, q: '' });
     const text = (r: PieceRow) => ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
@@ -329,7 +336,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
     const match = (r: PieceRow) => !used.has(r[0]) && ok(r) && text(r);
     const all = [...(kind !== 'seed' ? pieces.blocks.filter(match).map((r) => ['block', r] as const) : []), ...(kind !== 'block' ? pieces.seeds.filter(match).map((r) => ['seed', r] as const) : [])];
     return (ql.length < 2 ? all.sort((a, b) => Number(a[1][6] ?? Infinity) - Number(b[1][6] ?? Infinity)) : all).slice(0, 60);
-  }, [pieces, ql, q, used, hMin, hMax, kind, fitSeed, seedSize, browsing]);
+  }, [pieces, ql, q, used, hMin, hMax, kind, fitSeed, seedSize]);
   // after a pick the search box gets focus back only if the person was typing (browsing by filters keeps the keyboard closed)
   const pick = (t: 'seed' | 'block', r: PieceRow) => { const typed = !!q.trim(); onPick(t, r); setQ(''); if (mode === 'type' && typed) ref.current?.focus(); };
   const byCode = (raw: string) => {   // a scanned or typed label: exact barcode / short code / number only
@@ -347,6 +354,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
       <div className="flex w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-3 sm:rounded-3xl" style={{ height: Math.min(Math.round(box.h * 0.94), 780), background: 'var(--color-white)' }}>{/* solid: the busy grid behind never shows through */}
         <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3>
           <button onClick={onClose} className="min-h-12 px-3 font-semibold text-slate-700">{note ? 'Done' : 'Cancel'}</button></div>
+        {cover}
         <div className="mb-2 flex items-center gap-3">
           {map}
           <div className="min-w-0 flex-1 text-sm">
@@ -384,8 +392,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
                 {(r[8] || r[9]) && <span className="block text-sm"><BatchName machine={r[8]} run={r[9]} /></span>}
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
-            {(ql.length >= 2 || browsing) && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
-            {ql.length < 2 && !browsing && pieces && <li className="py-4 text-sm text-slate-500">Type a number or label, or pick a size / height / type above.</li>}
+            {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
           </ul>
         </>}
       </div>
@@ -423,7 +430,14 @@ function MolyGrid({ D, seed, grid, placed, sel, label, className, fill, onCell, 
 
 /** Deposition area bar: how much of the moly the pieces cover. */
 export const LOW_DEPOSITION = 60;   // below this the layout has too few pieces for the same power and gas (owner 04-12-2026)
-export function DepositionBar({ dep, diameter, approx, source = 'moly' }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean; source?: string }) {
+const mm2 = (v: number) => Math.round(v).toLocaleString('en-IN');
+/** one line for the piece picker: "32 pcs · 63.7 % deposition · 3,200 / 5,027 mm² on Ø 80 mm" (owner 16-12-2026) */
+export function DepositionLine({ n, dep, diameter }: { n: number; dep: ReturnType<typeof depositionArea>; diameter: number }) {
+  const low = n > 0 && dep.pct < LOW_DEPOSITION;
+  return <p className="mb-2 text-sm tabular-nums text-slate-700" aria-live="polite" aria-label="Deposition now">
+    <b>{n} pcs</b> · <b className={low ? 'text-amber-800' : 'text-emerald-800'}>{dep.pct.toFixed(1)} %</b> deposition · {mm2(dep.area)} / {mm2(dep.total)} mm² on Ø {diameter} mm</p>;
+}
+export function DepositionBar({ dep, diameter, approx, source = 'moly', seed }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean; source?: string; seed?: number }) {
   const pct = Math.min(100, dep.pct); const low = dep.pct < LOW_DEPOSITION;
   return (
     <div className="mb-3 rounded-xl bg-slate-50 p-3" aria-label="Deposition area">
@@ -434,6 +448,7 @@ export function DepositionBar({ dep, diameter, approx, source = 'moly' }: { dep:
       <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${low ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${pct}%` }} /></div>
       {low && <p className="mt-1.5 text-sm font-semibold text-amber-800" role="status">Few pieces in this layout: below {LOW_DEPOSITION} %. Add pieces of the same height to use the power and gas well.</p>}
       <p className="mt-1 text-xs text-slate-500">{Math.round(dep.area).toLocaleString('en-IN')} mm² of pieces on a Ø {diameter} mm {source} ({Math.round(dep.total).toLocaleString('en-IN')} mm²)
-        {dep.missing ? ` · ${dep.missing} piece${dep.missing > 1 ? 's' : ''} without size not counted` : ''}</p>
+        {dep.missing ? ` · ${dep.missing} piece${dep.missing > 1 ? 's' : ''} without size not counted` : ''}
+        {dep.estimated ? ` · ${dep.estimated} piece${dep.estimated > 1 ? 's' : ''} without L × W counted as ${seed} × ${seed} mm` : ''}</p>
     </div>);
 }
