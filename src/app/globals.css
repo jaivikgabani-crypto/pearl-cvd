@@ -146,7 +146,7 @@ html[data-proc-swap] main { animation: none; }   /* Laser ⇄ Polish: the page s
 .sheet-up { animation: sheetup var(--d-smooth) var(--spring-smooth) backwards; }
 .sheet-pop { animation: dialogin var(--d-bouncy) var(--spring-bouncy) backwards; }
 @media (min-width: 640px) { .sheet-up { animation-name: dialogin; } }
-.tab-bubble { will-change: transform; }   /* moved by slideLens (src/lib/motion.ts) */
+.tab-bubble { will-change: auto; }   /* the chosen tab's own pill (Tabs in ui.tsx); dark colour below */
 .under-bar { top: calc(4rem + env(safe-area-inset-top)); transition: top var(--d-snappy) var(--spring-snappy); }
 @media (max-width: 1023px) { html[data-bar-hidden] .under-bar { top: env(safe-area-inset-top); } }
 /* a sticky bar that goes away with the top bar (Batches states + search) and returns on scroll up */

@@ -63,3 +63,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-15 packet at laser separate + packet/block labels (0121, 0122) live 59a74eb
 - 2026-12-15 nightly-fix: 2 seen (PEARL-CVD-4, -9); fixed PEARL-CVD-4 (📷 taps reported as dead taps); PEARL-CVD-9 already fixed on main (packet purpose, live dccd2a5); e2e not run (no E2E env)
 - 2026-12-16 docs: Workers Builds branch check is not a gate; PR #86 shipped (3e92be3)
+- 2026-12-16 redesign phase 1: offline sign-in trap, sync retry, tab titles, photo viewer, batch picker (no page jump, Type/Scan, next cell, size search), tabs pill, /scan nav, Today not-synced state

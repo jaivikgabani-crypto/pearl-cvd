@@ -22,6 +22,8 @@ export function focusNextField(from: HTMLElement) {
 const TOP_GAP = 84, BOTTOM_GAP = 24;
 export function showAboveKeyboard(el: Element | null) {
   if (!(el instanceof HTMLElement) || !el.isConnected) return;
+  // a box inside a sheet or dialog: scrolling the page would only move the page behind it (plan 16-12-2026: the batch grid jumped)
+  if (el.closest('[role="dialog"], [data-modal="true"]')) return;
   const vv = window.visualViewport; const top = vv?.offsetTop ?? 0; const h = vv?.height ?? innerHeight;
   const r = el.getBoundingClientRect();
   const lo = top + TOP_GAP, hi = top + h - BOTTOM_GAP;

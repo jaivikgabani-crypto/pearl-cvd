@@ -16,6 +16,7 @@ export default function SyncPage() {
   const { syncNow, online } = useSession();
   const [pending, setPending] = useState<OutboxItem[]>([]); const [conf, setConf] = useState<OutboxItem[]>([]);
   const [photos, setPhotos] = useState(0); const [last, setLast] = useState<Date | null>(null); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
   const [stuck, setStuck] = useState<Record<string, unknown>[]>([]);
   useEffect(() => { try { setStuck(JSON.parse(localStorage.getItem(STUCK_KEY) || '[]')); } catch { /* */ } }, []);
   useEffect(() => {
@@ -28,8 +29,10 @@ export default function SyncPage() {
         <p>{online ? 'Online' : 'Offline'} · last sync {last ? t(last.toISOString()) : 'never'}</p>
         <p className="text-slate-600">Version {MINE.slice(0, 7) || 'dev'}</p>
         <p>{pending.length} entr{pending.length === 1 ? 'y' : 'ies'} waiting · {photos} photo{photos === 1 ? '' : 's'} to upload</p>
-        <button disabled={busy || !online} onClick={async () => { setBusy(true); await syncNow(); setBusy(false); }}
-                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : 'Sync now'}</button>
+        {/* always tappable while entries wait: it checks the server itself, the phone's offline flag can be stale (plan 16-12-2026) */}
+        <button disabled={busy || (!online && pending.length === 0)} onClick={async () => { setBusy(true); setErr(await syncNow()); setBusy(false); }}
+                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Sync now' : 'Retry connection'}</button>
+        {err && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-red-800">{err}</p>}
       </div>
       {conf.length > 0 && <section>
         <h2 className="mb-2 font-bold text-red-700">Needs review ({conf.length})</h2>

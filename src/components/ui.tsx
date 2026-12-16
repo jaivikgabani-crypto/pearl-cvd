@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { batchName, runLabel } from '@/lib/batchName';
-import { slideLens } from '@/lib/motion';
 export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
@@ -132,22 +131,20 @@ export function Button({ children, onClick, href, kind = 'primary', disabled, fu
 
 /** Segmented switch for 2–5 views of the same data; a glass bubble slides to the chosen view. */
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {
-  const box = useRef<HTMLDivElement>(null); const bub = useRef<HTMLSpanElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); const b = bub.current; if (!el || !b) return;
+    const el = box.current?.querySelector<HTMLElement>('[aria-selected="true"]'); const bx = box.current; if (!el || !bx) return;
     // a tab chosen earlier (kept for Back) may sit off the right of the scrolling row: keep it fully in view
-    const show = () => { const bx = box.current; if (!bx) return; const l = el.offsetLeft, r = l + el.offsetWidth;
-      if (l < bx.scrollLeft) bx.scrollLeft = l - 8; else if (r > bx.scrollLeft + bx.clientWidth) bx.scrollLeft = r - bx.clientWidth + 8; };
-    const place = () => { slideLens(b, el.offsetLeft, el.offsetWidth); show(); }; place();
-    // owner 14-12-2026: the counts (Seeds 953 …) arrive later and widen the tabs, so follow every tab's size, not only the row's
-    const ro = new ResizeObserver(place); ro.observe(box.current!); box.current!.querySelectorAll('[role="tab"]').forEach((t) => ro.observe(t));
-    return () => ro.disconnect();
+    const l = el.offsetLeft, r = l + el.offsetWidth;
+    if (l < bx.scrollLeft) bx.scrollLeft = l - 8; else if (r > bx.scrollLeft + bx.clientWidth) bx.scrollLeft = r - bx.clientWidth + 8;
   }, [value, items.length]);
+  // the white pill is the chosen tab's own background (plan 16-12-2026: a separate sliding pill lagged and sat beside the tab on
+  // Desk and Admin when the tab sizes changed), so it is always exactly under the chosen tab
   return (
     <div ref={box} className="relative flex gap-1 overflow-x-auto rounded-2xl bg-slate-900/[0.06] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.08)] [scrollbar-width:none]" role="tablist">
-      <span ref={bub} aria-hidden className="tab-bubble pointer-events-none absolute inset-y-1 left-0 origin-left rounded-xl bg-white shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.12)]" />
       {items.map(([k, l]) => <button key={k} role="tab" aria-selected={value === k} onClick={() => onChange(k)}
-        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-medium transition-colors duration-300 ${value === k ? 'text-slate-900' : 'text-slate-600'}`}>{l}</button>)}
+        className={`relative z-10 h-10 min-w-max flex-1 rounded-xl px-3 text-sm font-medium transition-[color,background-color,box-shadow] duration-200 ${value === k
+          ? 'tab-bubble bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.12),0_4px_12px_-4px_rgba(15,23,42,0.12)]' : 'text-slate-600'}`}>{l}</button>)}
     </div>
   );
 }

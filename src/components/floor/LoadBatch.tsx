@@ -2,7 +2,10 @@
 import RunPicker from '@/components/RunPicker';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName } from '@/components/ui';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import Scanner from '@/components/Scanner';
+import { numMatch } from '@/lib/numMatch';
+import { nextEmptyCell, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
@@ -69,11 +72,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
 
   // cell numbers follow the holder: first row left to right 1, 2, 3…, then the next row (owner 07-12-2026)
   const byRows = <T extends { row: number; col: number }>(cs: T[]) => [...cs].sort((a, b) => a.row - b.row || a.col - b.col).map((x, i) => ({ ...x, cell_no: i + 1 }));
+  // after a piece is added the picker moves on to the next empty cell (row by row), so a whole layout is scanned in one go (plan 16-12-2026)
+  const [added, setAdded] = useState<string | null>(null);
   const add = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
-    setCells((cs) => byRows([...cs, { cell_no: cs.length + 1, row: picking.row, col: picking.col, piece_type: type, piece_id: p[0], piece_no: p[1],
+    const here = picking; const next = nextEmptyCell(grid.cells, here, (r, c) => !!at(r, c));
+    setCells((cs) => byRows([...cs, { cell_no: cs.length + 1, row: here.row, col: here.col, piece_type: type, piece_id: p[0], piece_no: p[1],
       start_weight: p[3], start_length: p[4], start_width: p[5], start_height: p[6] }]));
-    setPicking(null);
+    setAdded(`Added ${p[1]} · cell ${cells.length + 1}${next ? ` · next: cell ${cells.length + 2}` : ' · grid full'}`);
+    setPicking(next ? { row: next.row, col: next.col } : null);
   };
   // each piece is measured when the batch is made (owner 11-12-2026): L / W / H / ct, filled from stock, can be changed
   const setDim = (no: number, k: 'start_length' | 'start_width' | 'start_height' | 'start_weight', v: string) =>
@@ -224,7 +231,7 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
               {grid.cells.map(({ row, col }) => {
                 const c = at(row, col); const sel = picking?.row === row && picking?.col === col;
                 return (
-                  <g key={`${row}-${col}`} onClick={() => (c ? remove(c) : setPicking({ row, col }))} role="gridcell" aria-label={c ? `Cell ${c.cell_no} ${c.piece_no}` : `Empty r${row} c${col}`} className="cursor-pointer">
+                  <g key={`${row}-${col}`} onClick={() => (c ? remove(c) : (setAdded(null), setPicking({ row, col })))} role="gridcell" aria-label={c ? `Cell ${c.cell_no} ${c.piece_no}` : `Empty r${row} c${col}`} className="cursor-pointer">
                     <rect x={(col - 1) * S + 2} y={(row - 1) * S + 2} width={S - 4} height={S - 4} rx={6}
                           style={{ fill: c ? (c.piece_type === 'seed' ? shade(c.start_height) : '#8b5cf6') : sel ? '#fde68a' : 'var(--color-white)', stroke: 'var(--color-slate-500)' }} strokeWidth={1} />
                     {c && <><text x={(col - 0.5) * S} y={(row - 0.5) * S - 1} textAnchor="middle" fontSize={12} fontWeight={700} fill="#fff">{c.cell_no}</text>
@@ -255,40 +262,77 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({cells.length} pcs)</button>
 
-      {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => setPicking(null)} cellNo={cells.length + 1} hMin={hMin} hMax={hMax} />}
+      {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }} cellNo={cells.length + 1} hMin={hMin} hMax={hMax}
+        seedSize={ss > 0 ? ss : undefined} note={added} />}
     </div>
   );
 }
 
-export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin: string; hMax: string }) {
+const PICK_MODE = 'pearl-picker-mode';
+/** Pick the piece for a cell. Redesign plan 16-12-2026: Type / search or Scan QR (the choice is remembered), it can stay open for the
+ *  next cell (`note` says what was added), and it finds pieces by number, label, carat / size ("2.5", "10x10") or the batch's seed size.
+ *  It is a dialog: typing in it never scrolls the grid page behind it. */
+export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin, hMax, seedSize, note }: { pieces: Pieces | null; used: Set<string>; onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin: string; hMax: string; seedSize?: number; note?: string | null }) {
   const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null);
+  const [mode, setModeRaw] = useState<'type' | 'scan'>(() => { try { return localStorage.getItem(PICK_MODE) === 'scan' ? 'scan' : 'type'; } catch { return 'type'; } });
+  const setMode = (v: 'type' | 'scan') => { setModeRaw(v); try { localStorage.setItem(PICK_MODE, v); } catch { /* storage blocked */ } };
+  const [fitSeed, setFitSeed] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [vh, setVh] = useState<number | null>(null);
+  useEffect(() => {   // the page behind stays still, and the sheet stays above the phone keyboard
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    const vv = window.visualViewport; const fit = () => setVh(vv ? vv.height : null); fit(); vv?.addEventListener('resize', fit);
+    return () => { document.body.style.overflow = prev; vv?.removeEventListener('resize', fit); };
+  }, []);
   const ql = q.trim().toLowerCase();
   const results = useMemo(() => {
-    if (!pieces || ql.length < 2) return [];
-    const code = fromShortCode(q);
+    if (!pieces || (ql.length < 2 && !fitSeed)) return [];
+    const code = fromShortCode(q); const sz = sizeQuery(q);
     const lo = hMin === '' ? -Infinity : Number(hMin), hi = hMax === '' ? Infinity : Number(hMax);
     const inH = (r: PieceRow) => hMin === '' && hMax === '' ? true : r[6] != null && Number(r[6]) >= lo && Number(r[6]) <= hi;
-    const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code);
+    const text = (r: PieceRow) => ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
+      || (sz ? sizeFits(r, sz[0], sz[1]) : numMatch(q, r[3], r[6], r[4], r[5]));
+    const match = (r: PieceRow) => !used.has(r[0]) && inH(r) && (!fitSeed || !seedSize || sizeFits(r, seedSize, seedSize)) && text(r);
     return [...pieces.blocks.filter(match).slice(0, 25).map((r) => ['block', r] as const), ...pieces.seeds.filter(match).slice(0, 25).map((r) => ['seed', r] as const)].slice(0, 40);
-  }, [pieces, ql, q, used, hMin, hMax]);
+  }, [pieces, ql, q, used, hMin, hMax, fitSeed, seedSize]);
+  const pick = (t: 'seed' | 'block', r: PieceRow) => { onPick(t, r); setQ(''); if (mode === 'type') ref.current?.focus(); };
+  const byCode = (raw: string) => {   // a scanned or typed label: exact barcode / short code / number only
+    const qq = normalizeScan(raw); const code = fromShortCode(qq);
+    const hit = (rows: PieceRow[]) => rows.find((r) => !used.has(r[0]) && (r[2] === qq || r[2] === code || r[1] === qq));
+    const b = hit(pieces?.blocks ?? []); if (b) return ['block', b] as const;
+    const sd = hit(pieces?.seeds ?? []); return sd ? (['seed', sd] as const) : null;
+  };
+  const tab = (on: boolean) => `min-h-11 flex-1 rounded-lg text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'text-slate-700'}`;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
-      <div className="flex max-h-[85dvh] w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl">
-        <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3><button onClick={onClose} className="min-h-12 px-3 text-slate-600">Cancel</button></div>
-        <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Scan or search" aria-label="Search pieces" value={q} onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq); const code = fromShortCode(qq);
-            const hit = results.find(([, r]) => r[2] === qq || r[2] === code || r[1] === qq) ?? (results.length === 1 ? results[0] : undefined);
-            if (hit) onPick(hit[0], hit[1]); }} />
-        {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
-        <ul className="mt-2 flex-1 divide-y divide-slate-100 overflow-y-auto">
-          {results.map(([t, r]) => (
-            <li key={r[0]}><button onClick={() => onPick(t, r)} className="min-h-14 w-full py-2 text-left">
-              <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
-              <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
-              <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
-              {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
-          {ql.length >= 2 && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
-        </ul>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" role="dialog" aria-modal="true" aria-label={`Cell ${cellNo}: which piece?`}>
+      <div className="flex max-h-[85dvh] w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl" style={vh ? { maxHeight: Math.round(vh * 0.9) } : undefined}>
+        <div className="mb-2 flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3>
+          <button onClick={onClose} className="min-h-12 px-3 font-semibold text-slate-700">{note ? 'Done' : 'Cancel'}</button></div>
+        {note && <p role="status" className="mb-2 rounded-lg bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-900">{note}</p>}
+        <div className="mb-2 flex gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="How to pick">
+          <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')} className={tab(mode === 'type')}>Type / Search</button>
+          <button type="button" aria-pressed={mode === 'scan'} onClick={() => setMode('scan')} className={tab(mode === 'scan')}>Scan QR</button>
+        </div>
+        {mode === 'scan' ? <>
+          <Scanner onNoCamera={() => setMode('type')} onCode={(c) => { const h = byCode(c); setScanMsg(h ? null : `${c}: not an available piece`); if (h) pick(h[0], h[1]); return { ok: !!h }; }} />
+          {scanMsg && <p role="alert" className="mt-2 text-sm font-medium text-amber-800">{scanMsg}</p>}
+        </> : <>
+          <input ref={ref} autoFocus className="h-12 w-full rounded-xl border border-slate-300 px-3 text-lg" placeholder="Number, label, 2.5 ct or 10x10" aria-label="Search pieces" value={q} onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq);
+              const hit = byCode(qq) ?? (results.length === 1 ? results[0] : undefined);
+              if (hit) pick(hit[0], hit[1]); }} />
+          {!!seedSize && <button type="button" aria-pressed={fitSeed} onClick={() => setFitSeed((v) => !v)}
+            className={`mt-2 min-h-10 self-start rounded-full border px-3 text-sm font-medium ${fitSeed ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-700'}`}>Match seed size {seedSize} × {seedSize}</button>}
+          {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
+          <ul className="mt-2 flex-1 divide-y divide-slate-100 overflow-y-auto">
+            {results.map(([t, r]) => (
+              <li key={r[0]}><button onClick={() => pick(t, r)} className="min-h-14 w-full py-2 text-left">
+                <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-600' : 'bg-violet-600'}`}>{t}</span>
+                <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
+                <span className="block text-xs text-slate-500">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
+                {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
+            {(ql.length >= 2 || fitSeed) && !results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
+          </ul>
+        </>}
       </div>
     </div>
   );

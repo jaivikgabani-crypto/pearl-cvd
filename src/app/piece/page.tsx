@@ -1,4 +1,5 @@
 'use client';
+import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
 import { usePinGate } from '@/components/SignOff';
@@ -95,7 +96,8 @@ function PieceInner() {
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
   const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';
   return (
-    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4"
+      data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
       <div>
         <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
           <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>

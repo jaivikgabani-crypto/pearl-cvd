@@ -39,14 +39,16 @@ export default function OwnerDesk({ now }: { now: number }) {
   const overdue = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; });
   const laserLate = (laser?.pending ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > (laser?.alert_hours ?? 24));
   const polishLate = (board?.open ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > 24);
-  const calm = !down.length && !overdue.length && !laserLate.length && !polishLate.length;
+  // before the first sync there is nothing to count: show — everywhere and say so, never a green "all fine" (plan 16-12-2026)
+  const loaded = !!floor && ms.length > 0;
+  const calm = loaded && !down.length && !overdue.length && !laserLate.length && !polishLate.length;
   return (
     <>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Running" value={`${running.length}/${ms.length}`} sub="machines" tone="green" />
-        <Stat label="Down" value={down.length} tone={down.length ? 'red' : undefined} sub={`${free.length} free`} />
-        <Stat label="At laser" value={laser?.pending.length ?? '—'} tone={laserLate.length ? 'red' : undefined} sub={laserLate.length ? `${laserLate.length} late` : 'none late'} />
-        <Stat label="At polish" value={board?.open.length ?? '—'} tone={polishLate.length ? 'red' : undefined} sub={polishLate.length ? `${polishLate.length} late` : 'none late'} />
+        <Stat label="Running" value={loaded ? `${running.length}/${ms.length}` : '—'} sub="machines" tone={loaded ? 'green' : undefined} />
+        <Stat label="Down" value={loaded ? down.length : '—'} tone={down.length ? 'red' : undefined} sub={loaded ? `${free.length} free` : 'not synced yet'} />
+        <Stat label="At laser" value={laser ? laser.pending.length : '—'} tone={laserLate.length ? 'red' : undefined} sub={!laser ? 'not synced yet' : laserLate.length ? `${laserLate.length} late` : 'none late'} />
+        <Stat label="At polish" value={board ? board.open.length : '—'} tone={polishLate.length ? 'red' : undefined} sub={!board ? 'not synced yet' : polishLate.length ? `${polishLate.length} late` : 'none late'} />
       </div>
 
       <Section title="Needs attention">
@@ -55,6 +57,7 @@ export default function OwnerDesk({ now }: { now: number }) {
           {overdue.length > 0 && <Row href="/machines" tone="amber" title={`${overdue.length} running machine${overdue.length === 1 ? '' : 's'} without a reading for ${READING_OVERDUE_H} h`} sub={overdue.map((m) => m.code).join(', ')} />}
           {laserLate.length > 0 && <Row href="/laser" tone="red" title={`${laserLate.length} laser job${laserLate.length === 1 ? '' : 's'} late`} sub={laserLate.map((j) => j.job_no ?? 'new').join(', ')} />}
           {polishLate.length > 0 && <Row href="/polish" tone="red" title={`${polishLate.length} polish job${polishLate.length === 1 ? '' : 's'} late`} sub={polishLate.map((j) => j.job_no ?? 'new').join(', ')} />}
+          {!loaded && <Row href="/sync" tone="amber" title="Not synced yet" sub="Connect to load live machine status" />}
           {calm && <Row tone="green" title="All running smoothly" sub="No machine down, readings up to date, nothing late" />}
         </List>
       </Section>

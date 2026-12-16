@@ -26,7 +26,8 @@ interface Ctx {
   setFirstPin(p: BootPerson, pin: string): Promise<string | null>;
   signOutPerson(): Promise<void>;
   refreshBoot(): Promise<void>;
-  syncNow(): Promise<void>;
+  /** Send waiting entries now. Returns the error to show, or null. */
+  syncNow(): Promise<string | null>;
   /** Does the signed-in person have this right? (from the server's role defaults + admin overrides; works offline) */
   can(code: string): boolean;
 }
@@ -34,6 +35,11 @@ const SessionCtx = createContext<Ctx | null>(null);
 export const useSession = () => { const c = useContext(SessionCtx); if (!c) throw new Error('no session'); return c; };
 
 const APP_VERSION = '0.1.0';
+export const NO_SERVER = 'No internet: the server could not be reached. Check the Wi-Fi or mobile data and tap again.';
+/** does the server answer? (navigator.onLine can say offline on a working connection, and the other way round) */
+async function reachable() {
+  try { return (await fetch('/api/version', { cache: 'no-store', signal: AbortSignal.timeout(5000) })).ok; } catch { return false; }
+}
 const errMsg: Record<string, string> = {
   WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first', NOT_ALLOWED_ON_DEVICE: 'Not allowed on this device',
 };
@@ -79,18 +85,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setBootError(null); setBoot(data as Boot); await kvSet('boot', data);
   }, [applyPerson]);
 
-  const syncNow = useCallback(async () => {
-    if (syncing.current || !navigator.onLine) return;
-    syncing.current = true;
+  const syncNow = useCallback(async (): Promise<string | null> => {
+    if (syncing.current) return null;
+    // the phone's "offline" flag can be stale (redesign plan 16-12-2026): ask the server itself before giving up
+    if (!navigator.onLine) { if (!(await reachable())) return NO_SERVER; setOnline(true); }
+    syncing.current = true; let err: string | null = null;
     try {
-      await uploadPendingPhotos();
+      await uploadPendingPhotos().catch(() => {});
       const r = await flush(async (items) => {
         const { data, error } = await supabase().rpc('sync_push', { p_items: items });
-        if (error) throw error;
+        if (error) { err = error.message || 'The server refused the entries'; throw error; }
         return data as { client_id: string; status: string; error?: string | null; result?: unknown }[];
       }, 50, (it) => photosUploaded(((it.payload as { photos?: { id: string }[] })?.photos ?? []).map((p) => p.id)));
       if (r.sent || r.conflicts) await Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);
-    } finally { syncing.current = false; }
+      if (r.failed && !err) err = 'Some entries could not be sent. Try again.';
+    } catch (e) { err = (e as Error)?.message || 'Sync failed'; }
+    finally { syncing.current = false; }
+    return err;
   }, []);
 
   // Start-up: restore cached device data + person session (works offline).
@@ -170,15 +181,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const sessionId = uuid();
     const make = (offline: boolean, role: Role = p.role): PersonSession =>
       ({ id: sessionId, personId: p.id, name: p.name, role, offline, deviceId: boot?.device.id, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() });
+    let failed: string | null = null;
     if (navigator.onLine) {
-      const { data, error } = await supabase().rpc('open_person_session', { p_session_id: sessionId, p_person_id: p.id, p_pin: pin });
-      if (!error) {
-        const r = data as { ok: boolean; error?: string; role?: Role; tries_left?: number };
-        if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.tries_left} tries left)` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
-        await applyPerson(make(false, r.role)); return null;
+      // the database may be waking up (Neon sleeps after 5 min): try 3 times, 1.5 s apart, before thinking offline (plan 16-12-2026)
+      for (let i = 0; i < 3; i++) {
+        if (i) await new Promise((res) => setTimeout(res, 1500));
+        const { data, error } = await supabase().rpc('open_person_session', { p_session_id: sessionId, p_person_id: p.id, p_pin: pin });
+        if (!error) {
+          const r = data as { ok: boolean; error?: string; role?: Role; tries_left?: number };
+          if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.tries_left} tries left)` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
+          await applyPerson(make(false, r.role)); return null;
+        }
+        failed = error.message || 'no answer'; if (!navigator.onLine) break;
       }
-      // network/server problem → fall through to the offline check
     }
+    // Offline sign-in only on a phone that has worked before (it has the floor saved). A new phone or browser would otherwise be stuck
+    // on "Sign-in (offline)" with every screen saying "First time needs internet" (plan 16-12-2026).
+    if (!(await kvGet('floor'))) return failed ? `Could not reach the server (${failed}). Check the internet and tap Sign in again.` : 'The first sign-in on this phone needs internet.';
     const r = await checkPinOffline(p.id, pin, p.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : errMsg[r.error];
     await enqueue('person_session.open_offline', { session_id: sessionId, person_id: p.id }, sessionId);

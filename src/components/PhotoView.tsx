@@ -1,34 +1,116 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-/** A small photo preview; tap opens it full screen inside the app, with a ✕ to close (owner 14-12-2026: "a cross to close it,
- *  everywhere; photos open inside the app, not in another link"). Tapping outside the photo or Esc also closes it.
- *  `full` is a sharper copy shown when opened (falls back to `src`). */
-export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onError }: { src: string | null | undefined; full?: string | null; alt: string; className?: string; onError?: () => void }) {
-  const [big, setBig] = useState(false);
-  useEffect(() => {
-    if (!big) return;
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setBig(false); };
-    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', key);
-    return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
-  }, [big]);
+
+export interface GalleryPhoto { src: string; full?: string | null; alt: string }
+/** A small photo preview; tap opens it inside the app, with a ✕ to close (owner 14-12-2026: "a cross to close it, everywhere;
+ *  photos open inside the app, not in another link"). Tapping outside the photo or Esc also closes it. `full` is a sharper copy.
+ *  Redesign plan 16-12-2026: a centred viewer (not full-bleed) with pinch / mouse-wheel zoom, drag to pan when zoomed, and the other
+ *  photos of the same group one swipe, ‹ › button or arrow key away. The group is `gallery` when given, else the photos inside the
+ *  nearest [data-photo-group], else the photos next to this one (its grid or row). */
+export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onError, gallery, startIndex }:
+  { src: string | null | undefined; full?: string | null; alt: string; className?: string; onError?: () => void; gallery?: GalleryPhoto[]; startIndex?: number }) {
+  const [open, setOpen] = useState<{ list: GalleryPhoto[]; i: number } | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   if (!src) return null;
-  const close = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); setBig(false); };
+  const show = (e: React.MouseEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    if (gallery?.length) { setOpen({ list: gallery, i: Math.min(startIndex ?? Math.max(0, gallery.findIndex((g) => g.src === src)), gallery.length - 1) }); return; }
+    const list = groupOf(btn.current); const i = list.findIndex((g) => g.el === btn.current);
+    setOpen(i >= 0 ? { list, i } : { list: [{ src, full, alt }], i: 0 });
+  };
   return (
     <>
-      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBig(true); }} aria-label={`Open ${alt}`} className={`${className} shrink-0 overflow-hidden rounded-lg bg-slate-200`}>
+      <button ref={btn} type="button" onClick={show} aria-label={`Open ${alt}`} data-photo-src={src} data-photo-full={full ?? ''} data-photo-alt={alt}
+              className={`${className} shrink-0 overflow-hidden rounded-lg bg-slate-200`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
         <img src={src} alt={alt} className="h-full w-full object-cover" onError={onError} />
       </button>
-      {big && createPortal(<div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-3 pt-16" onClick={close} role="dialog" aria-modal="true" aria-label={alt}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-        <img src={full || src} alt={alt} className="max-h-full max-w-full rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
-        <button type="button" onClick={close} aria-label="Close photo" autoFocus
-                className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex h-12 w-12 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-black/60 text-white shadow-lg">
+      {open && createPortal(<Viewer list={open.list} start={open.i} close={() => setOpen(null)} />, document.body)}
+    </>
+  );
+}
+
+/** the photos shown together with this one, in page order */
+function groupOf(el: HTMLElement | null): (GalleryPhoto & { el: Element })[] {
+  if (!el) return [];
+  const read = (root: Element) => [...root.querySelectorAll('button[data-photo-src]')].map((b) => ({ el: b,
+    src: b.getAttribute('data-photo-src') || '', full: b.getAttribute('data-photo-full') || null, alt: b.getAttribute('data-photo-alt') || '' }));
+  const g = el.closest('[data-photo-group]'); if (g) return read(g);
+  let p: Element | null = el.parentElement;
+  for (let up = 0; p && up < 3; up++, p = p.parentElement) { const r = read(p); if (r.length > 1) return r; }
+  return read(el.parentElement ?? el);
+}
+
+const MAX = 4;
+function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; close: () => void }) {
+  const [i, setI] = useState(start);
+  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
+  const box = useRef<HTMLDivElement>(null);
+  const pts = useRef(new Map<number, { x: number; y: number }>());
+  const gest = useRef<{ d0: number; s0: number; x0: number; y0: number; px: number; py: number; moved: boolean; sx: number; sy: number } | null>(null);
+  const n = list.length; const cur = list[i];
+  const go = useCallback((d: number) => { if (n > 1) { setI((k) => (k + d + n) % n); setZ({ s: 1, x: 0, y: 0 }); } }, [n]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
+  }, [close, go]);
+  // zoom to scale s2 keeping the point (cx, cy) (relative to the box centre) under the finger / cursor
+  const zoomAt = (s2: number, cx: number, cy: number, from = z) => {
+    const s = Math.min(MAX, Math.max(1, s2)); if (s === 1) return { s: 1, x: 0, y: 0 };
+    const k = s / from.s; return { s, x: cx - (cx - from.x) * k, y: cy - (cy - from.y) * k };
+  };
+  const rel = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left - r.width / 2, y: y - r.top - r.height / 2 }; };
+  const down = (e: React.PointerEvent) => {
+    (e.target as Element).setPointerCapture?.(e.pointerId); pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const p = [...pts.current.values()];
+    const mid = p.length === 2 ? rel((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2) : rel(e.clientX, e.clientY);
+    gest.current = { d0: p.length === 2 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0, s0: z.s, x0: z.x, y0: z.y, px: mid.x, py: mid.y,
+      moved: p.length === 2 || !!gest.current?.moved, sx: e.clientX, sy: e.clientY };
+  };
+  const move = (e: React.PointerEvent) => {
+    if (!pts.current.has(e.pointerId) || !gest.current) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const g = gest.current; const p = [...pts.current.values()];
+    if (p.length === 2 && g.d0) { g.moved = true; setZ(zoomAt(g.s0 * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / g.d0, g.px, g.py, { s: g.s0, x: g.x0, y: g.y0 })); return; }
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy; if (Math.abs(dx) + Math.abs(dy) > 6) g.moved = true;
+    if (z.s > 1) setZ({ s: z.s, x: g.x0 + dx, y: g.y0 + dy });
+  };
+  const up = (e: React.PointerEvent) => {
+    const g = gest.current; pts.current.delete(e.pointerId);
+    if (pts.current.size) { const [q] = [...pts.current.values()]; gest.current = g && { ...g, d0: 0, s0: z.s, x0: z.x, y0: z.y, sx: q.x, sy: q.y }; return; }
+    gest.current = null; if (!g) return;
+    const dx = e.clientX - g.sx;
+    if (g.moved && z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - g.sy)) go(dx < 0 ? 1 : -1);   // swipe
+    else if (!g.moved && e.pointerType === 'mouse') { const c = rel(e.clientX, e.clientY); setZ(z.s > 1 ? { s: 1, x: 0, y: 0 } : zoomAt(2, c.x, c.y)); }   // click: 2× here
+  };
+  const wheel = (e: React.WheelEvent) => { const c = rel(e.clientX, e.clientY); setZ(zoomAt(z.s * Math.exp(-e.deltaY * 0.0015), c.x, c.y)); };
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+  const roundBtn = 'flex h-11 w-11 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-black/60 text-white shadow-lg';
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-3" onClick={close} role="dialog" aria-modal="true" aria-label={cur.alt}>
+      <div className="relative w-[94vw] max-w-2xl overflow-hidden rounded-2xl bg-black shadow-2xl sm:w-[92vw]" onClick={stop}>
+        <div ref={box} className="flex h-[70dvh] touch-none select-none items-center justify-center overflow-hidden sm:h-[75dvh]"
+             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
+             style={{ cursor: z.s > 1 ? 'grab' : 'zoom-in' }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
+          <img key={cur.src} src={cur.full || cur.src} alt={cur.alt} draggable={false} className="max-h-full max-w-full object-contain"
+               style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear' }} />
+        </div>
+        <div className="flex items-center gap-2 bg-black/90 px-3 py-2 text-sm text-white">
+          <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
+          {n > 1 && <span className="tabular-nums text-[rgba(255,255,255,0.75)]" aria-live="polite">{i + 1} / {n}</span>}
+          {z.s > 1 && <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="min-h-9 rounded-lg border border-[rgba(255,255,255,0.5)] px-2.5">1×</button>}
+        </div>
+        {n > 1 && <>
+          <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-[35dvh] -translate-y-1/2 text-2xl sm:top-[37dvh]`}>‹</button>
+          <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-[35dvh] -translate-y-1/2 text-2xl sm:top-[37dvh]`}>›</button>
+        </>}
+        <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} absolute right-2 top-2`}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
-      </div>, document.body)}
-    </>
+      </div>
+    </div>
   );
 }

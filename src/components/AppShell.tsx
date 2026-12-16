@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useScrollKeep } from '@/lib/keep';
+import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
@@ -53,6 +54,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [askOut, setAskOut] = useState(false);
   const path = usePathname(); const router = useRouter();
   useScrollKeep(path);   // Back returns to the same place in a list (owner 14-12-2026)
+  usePageTitle(path);
   // the tapped place lights up at once, before its screen has loaded (owner 09-12-2026: "Batches does not respond"); cleared when the page changes
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
   useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);
@@ -151,7 +153,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ? { href: procHref, label: 'Laser·Polish', icon: I.laser, on: path.startsWith('/laser') || path.startsWith('/polish') } : n)) : desk)
     .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
-  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' };
+  // Scan has its own button, it is not a More page (plan 16-12-2026: /scan lit up More)
+  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
