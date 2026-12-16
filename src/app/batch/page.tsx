@@ -3,24 +3,23 @@ import KodllinRecord from '@/components/KodllinRecord';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
-import PhotoView from '@/components/PhotoView';
-import { HeroThumb } from '@/components/Thumb';
-import { BatchName, Button, Card, Empty, Loading, Page, Pill, Section } from '@/components/ui';
+import { PhotoStrip } from '@/components/Thumb';
+import { BatchName, Button, Card, Empty, Loading, Page, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { photoLinks, photoUrl } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
+import { photoCaption } from '@/lib/thumbs';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
 type Photo = { id: string; path: string; kind: string; cycle_no: number | null; taken_at: string };
 /** a batch photo (cycle_no null) is the layout taken at Make a batch (0127, owner 16-12-2026) */
-const caption = (p: Photo) => (p.cycle_no == null ? 'Plotting · Layout' : `${KIND[p.kind] ?? p.kind} · cycle ${p.cycle_no}`);
+const caption = (p: Photo) => photoCaption({ kind: p.kind, cycle_no: p.cycle_no, entity_type: p.cycle_no == null ? 'batch' : 'cycle' });
 type Detail = { batch_no: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[]; status: string; machine: string | null; seed_size: number | null; seed_make: string | null; recipe: string | null; pieces: Piece[]; photos: Photo[] };
-const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result' };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
 /** Batch details (owner 02-12-2026): total pieces, height, colour and the photos of the batch. Opened from Growing batches. */
@@ -33,7 +32,7 @@ function BatchInner() {
   const { can } = useSession(); const { made } = useBatchMade(id || null);
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [all, setAll] = useState(false);
-  const [signed, setSigned] = useState(false); const [bad, setBad] = useState<Set<string>>(new Set());
+  const [signed, setSigned] = useState(false);
 
   useEffect(() => {
     if (!online || !id) return;
@@ -60,9 +59,9 @@ function BatchInner() {
   const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
   const held = pieces.length - inMachine.length;
-  // header photo (owner 16-12-2026): newest first; undefined while the server copy loads
-  const gallery = useMemo(() => (d === undefined && online ? undefined : (d?.photos ?? []).filter((p) => urls[p.id] && !bad.has(p.id))
-    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], alt: `${caption(p)} photo` }))), [d, online, urls, bad]);
+  // top photo strip (owner 16-12-2026, photo-first): newest first, whole photos; undefined while the server copy loads
+  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? undefined : (d?.photos ?? []).filter((p) => urls[p.id])
+    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls]);
 
   if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
@@ -74,7 +73,6 @@ function BatchInner() {
   const named = bat?.ident_run ? bat : d?.ident_run ? d : null;
   const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? named?.ident_machine ?? null;
   const runNo = batchTag(named, mc)?.run ?? ((run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null);
-  const photos = d?.photos ?? [];
 
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
   const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
@@ -82,9 +80,10 @@ function BatchInner() {
 
   return (
     <Page back title={mc || runNo ? <BatchName machine={mc} run={runNo} asTitle /> : batchNo} sub={[mc || runNo ? batchNo : null, wasText].filter(Boolean).join(' · ')}
-      thumb={<HeroThumb photos={d !== undefined && !signed && d?.photos?.length ? undefined : gallery} kind="batch" label={batchNo} />}
       meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, weight > 0 && `${weight.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
+      {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
+      <PhotoStrip photos={strip} label={batchNo} />
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
@@ -101,20 +100,6 @@ function BatchInner() {
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
       </Card>
-
-      {/* 3. photos only when there are some */}
-      {photos.length > 0 && (
-        <Section title={`Photos (${photos.length})`}>
-          <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
-            {photos.map((p) => (
-              <figure key={p.id} className="w-44 shrink-0 snap-start">
-                {urls[p.id] && !bad.has(p.id) ? <PhotoView src={urls[p.id]} alt={`${caption(p)} photo`} className="block aspect-[4/3] w-44 rounded-2xl" onError={() => setBad((b) => new Set(b).add(p.id))} />
-                  : signed ? <div className="flex aspect-[4/3] w-44 items-center justify-center rounded-2xl bg-slate-100 p-3 text-center text-xs text-slate-500">Not uploaded yet: it uploads from the phone that took it</div>
-                  : <div className="aspect-[4/3] w-44 animate-pulse rounded-2xl bg-slate-200" />}
-                <figcaption className="mt-1 px-1 text-xs text-slate-500">{caption(p)}</figcaption>
-              </figure>))}
-          </div>
-        </Section>)}
 
       {/* 4. pieces folded: open when needed */}
       {inMachine.length > 0 && (

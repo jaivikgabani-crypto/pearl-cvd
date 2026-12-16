@@ -8,8 +8,8 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { RowThumb } from '@/components/Thumb';
-import { BatchName, Button, Empty, Loading, nameMatch, Page } from '@/components/ui';
+import { PhotoCard, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -37,6 +37,7 @@ function BatchesInner() {
   const [making, setMaking] = useState(params.get('make') === '1');
   const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   const [now, setNow] = useState(() => Date.now());
+  const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);
   if (!floor) return <Loading text="Loading batches…" hint="First time needs internet" />;
@@ -68,16 +69,30 @@ function BatchesInner() {
     return (
       <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
         <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-          <RowThumb kind="batch" id={c.batch.id} />
           <span className="min-w-0 flex-1">
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
             <span className="block truncate text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
+        <PhotoPeek kind="batch" id={c.batch.id} label={c.title} />
         {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
       </li>);
   };
+  // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
+  const photoCard = (c: Card) => {
+    const mc = machineOf(c); const b = c.batch;
+    const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
+    const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
+    const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
+    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title}
+      title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
+      line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
+      pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
+  };
+  const rows = (list: Card[]) => view === 'photos'
+    ? <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-4">{list.map(photoCard)}</ul>
+    : <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{list.map(card)}</ul>;
   // one state at a time (owner 09-12-2026): the state map shows every state with its count; the list shows the one tapped.
   // It opens on the first state (in flow order) with a late batch, else the first lab step that has batches, else Growing.
   const live = STAGES.filter((st) => by(st.k).length);
@@ -100,19 +115,19 @@ function BatchesInner() {
               {l > 0 && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums leading-4 ${on ? 'bg-red-500 text-white' : 'bg-red-500/15 text-red-700'}`}>{l}</span>}
             </button>; })}
         </nav>}
-        <input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
-          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" />
+        <div className="flex items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
+          className="min-h-11 w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" /><ViewToggle value={view} onChange={setView} /></div>
       </div>
-      <div className="flex flex-col gap-5 lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3">
+      <div className={`flex flex-col gap-5 ${view === 'photos' ? '' : 'lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3'}`}>
         {shown.map((st) => { const list = by(st.k); const more = list.length > SHOW + 2 && !open.has(st.k) && !t;
           return (
-            <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={`lg:w-72 lg:shrink-0 ${list.length ? '' : 'hidden'}`}>
+            <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={`${view === 'photos' ? '' : 'lg:w-72 lg:shrink-0'} ${list.length ? '' : 'hidden'}`}>
               <h2 className="mb-2 flex items-center gap-2 px-1">
                 <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${BG[GROUP[st.k]]}`} />
                 <span className="text-[15px] font-semibold text-slate-800">{st.label}</span><span className="tabular-nums text-slate-500">{list.length}</span>
                 <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{st.hint}</span>
                 {list.filter(late).length > 0 && <span className="shrink-0 rounded-full bg-red-500/15 px-2 text-[11px] font-semibold leading-5 text-red-700">{list.filter(late).length} late</span>}</h2>
-              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{(more ? list.slice(0, SHOW) : list).map(card)}</ul>
+              {rows(more ? list.slice(0, SHOW) : list)}
               {more && <button onClick={() => setOpen((x) => new Set(x).add(st.k))} className="mt-1 flex min-h-11 w-full items-center justify-center text-sm font-semibold text-slate-600">Show all {list.length}</button>}
             </section>);
         })}
@@ -120,7 +135,7 @@ function BatchesInner() {
       {/* old batches (idle over 30 days): no long list, only a count; a search finds them (owner 09-12-2026) */}
       {stale.length > 0 && (t
         ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-[15px] font-semibold text-slate-700">Old, not closed <span className="text-slate-500">{stale.length}</span></h2>
-            <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5 lg:max-w-xl">{stale.slice(0, 30).map(card)}</ul>
+            {rows(stale.slice(0, 30))}
             {stale.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {stale.length}. Type more of the number to narrow it.</p>}</section>
         : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}

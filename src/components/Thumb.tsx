@@ -1,44 +1,71 @@
 'use client';
-// Image-first rows and headers (owner 16-12-2026): a 44 px photo on the left of each list row and an 88 px photo at the top-left of a
-// detail header (tap = PhotoView with zoom + swipe through the others, "+N" when there are more). No photo yet (older items): a tinted
-// type letter, never an empty grey box. S seed · B block · C chocolate · L layout (batch). Palette classes only (dark theme remaps them).
-import PhotoView, { type GalleryPhoto } from '@/components/PhotoView';
-import { type ThumbKind, useGallery, useThumb } from '@/lib/thumbs';
+// Photo-first (owner 16-12-2026). Photos are shown whole, never cropped again: each sits on a dark matte frame (bg-black/85 stays dark
+// in both themes) with object-contain, whatever its shape (portrait, square, 4:3). Tap = PhotoView (pinch / wheel zoom, swipe).
+//  · PhotoStrip: the top strip of a detail page; nothing at all when the item has no photo
+//  · PhotoPeek: a small 📷 button on a text row that has a photo (lists stay text-first)
+//  · PhotoCard + ViewToggle / useListView: the [ List | Photos ] grid of /batches and /stock, remembered on this phone
+import Link from 'next/link';
+import { type ReactNode, useEffect, useState } from 'react';
+import PhotoView from '@/components/PhotoView';
+import { type ThumbKind, useThumb } from '@/lib/thumbs';
 
-const BADGE: Record<ThumbKind, [string, string, string]> = {
-  seed: ['S', 'bg-sky-500/15 text-sky-800', 'Seed'], block: ['B', 'bg-violet-500/15 text-violet-800', 'Block'],
-  chocolate: ['C', 'bg-amber-400/20 text-amber-900', 'Chocolate'], batch: ['L', 'bg-emerald-500/15 text-emerald-800', 'Layout'],
-};
+export interface StripPhoto { src: string; full?: string | null; caption: string }
 
-export function TypeBadge({ kind, big = false }: { kind: ThumbKind; big?: boolean }) {
-  const [l, cls, name] = BADGE[kind];
-  return <span role="img" aria-label={`${name} · no photo yet`}
-    className={`flex shrink-0 items-center justify-center font-bold ${cls} ${big ? 'h-22 w-22 rounded-2xl text-3xl' : 'h-11 w-11 rounded-xl text-base'}`}>{l}</span>;
-}
-
-/** 44 × 44 row photo (lazy). Decorative: the row's own text names the item, and the row itself is the link. */
-export function RowThumb({ kind, id }: { kind: ThumbKind; id: string | null | undefined }) {
-  const url = useThumb(kind, id);
-  if (url === undefined) return <span aria-hidden className="h-11 w-11 shrink-0 animate-pulse rounded-xl bg-slate-200" />;
-  if (!url) return <TypeBadge kind={kind} />;
-  // eslint-disable-next-line @next/next/no-img-element -- signed photo link
-  return <img src={url} alt="" aria-hidden loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-xl bg-slate-200 object-cover" />;
-}
-
-/** 88 × 88 header photo: the newest; tap opens the viewer on all of them. `photos` undefined = still loading. */
-export function HeroThumb({ photos, kind, label }: { photos: GalleryPhoto[] | undefined; kind: ThumbKind; label: string }) {
-  if (photos === undefined) return <span aria-hidden className="h-22 w-22 shrink-0 animate-pulse rounded-2xl bg-slate-200" />;
-  if (!photos.length) return <TypeBadge kind={kind} big />;
+export function PhotoStrip({ photos, label }: { photos: StripPhoto[] | undefined; label: string }) {
+  if (photos === undefined) return <div aria-hidden className="h-44 w-64 max-w-full animate-pulse rounded-xl bg-slate-200" />;
+  if (!photos.length) return null;
+  const one = photos.length === 1;
+  const gallery = photos.map((p) => ({ src: p.src, full: p.full ?? null, alt: `${label} · ${p.caption}` }));
   return (
-    <span className="relative shrink-0">
-      <PhotoView src={photos[0].src} full={photos[0].full} alt={photos[0].alt || `${label} photo`} gallery={photos} startIndex={0} className="block h-22 w-22 rounded-2xl" />
-      {photos.length > 1 && <span aria-label={`${photos.length - 1} more photo${photos.length > 2 ? 's' : ''}`}
-        className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-slate-900 px-1.5 text-xs font-semibold leading-5 text-white">+{photos.length - 1}</span>}
-    </span>);
+    <section aria-label={`Photos of ${label}`} className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
+      {photos.map((p, i) => (
+        <figure key={`${p.src}-${i}`} className={`shrink-0 snap-start ${one ? 'w-full max-w-md' : 'w-64 max-w-[78vw]'}`}>
+          <div className="flex h-44 items-center justify-center rounded-xl bg-black/85 p-1">
+            <PhotoView src={p.src} full={p.full} alt={gallery[i].alt} gallery={gallery} startIndex={i} fit="contain" className="block h-full w-full rounded-lg" />
+          </div>
+          <figcaption className="mt-1 truncate px-1 text-xs font-medium text-slate-600">{p.caption}</figcaption>
+        </figure>))}
+    </section>);
 }
 
-/** HeroThumb that finds the item's photos itself (a page with early returns can still use it) */
-export function EntityHero({ kind, id, label }: { kind: ThumbKind; id: string | null | undefined; label: string }) {
-  const g = useGallery(kind, id);
-  return <HeroThumb photos={g} kind={kind} label={label} />;
+/** 📷 on a list row that has a photo: opens it in place, the list stays where it is. Nothing (same width kept) when there is none. */
+export function PhotoPeek({ kind, id, label }: { kind: ThumbKind; id: string | null | undefined; label: string }) {
+  const url = useThumb(kind, id);
+  if (!url) return <span aria-hidden className="w-11 shrink-0" />;
+  return <PhotoView src={url} alt={`${label} photo`} gallery={[{ src: url, alt: `${label} photo` }]}
+    className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-500/10 text-lg" trigger={<span aria-hidden>📷</span>} />;
+}
+
+/** one card of the Photos grid: a 4:3 framed photo, then the three cues that identify it (name, size, status). No photo: text only. */
+export function PhotoCard({ kind, id, href, title, line, pill, label }: { kind: ThumbKind; id: string; href: string; title: ReactNode; line: ReactNode; pill?: ReactNode; label: string }) {
+  const url = useThumb(kind, id);
+  return (
+    <li className="surface flex min-w-0 flex-col gap-1.5 p-2">
+      {url ? <div className="aspect-[4/3] w-full rounded-lg bg-black/85 p-0.5">
+          <PhotoView src={url} alt={`${label} photo`} gallery={[{ src: url, alt: `${label} photo` }]} fit="contain" lazy className="block h-full w-full rounded-md" /></div>
+        : url === undefined ? <div aria-hidden className="aspect-[4/3] w-full animate-pulse rounded-lg bg-slate-200" /> : null}
+      <Link href={href} className="block min-w-0 px-0.5">
+        <span className="flex min-w-0 text-[15px]">{title}</span>
+        <span className="mt-0.5 block truncate text-sm tabular-nums text-slate-700">{line}</span>
+        {pill && <span className="mt-1 flex flex-wrap gap-1">{pill}</span>}
+      </Link>
+    </li>);
+}
+
+export type ListView = 'list' | 'photos';
+const VK = 'pearl-view:';
+/** List or Photos, remembered on this phone (localStorage) per screen */
+export function useListView(key: string): [ListView, (v: ListView) => void] {
+  const [v, setV] = useState<ListView>(() => { try { return localStorage.getItem(VK + key) === 'photos' ? 'photos' : 'list'; } catch { return 'list'; } });
+  useEffect(() => { try { localStorage.setItem(VK + key, v); } catch { /* storage blocked */ } }, [key, v]);
+  return [v, setV];
+}
+
+export function ViewToggle({ value, onChange }: { value: ListView; onChange: (v: ListView) => void }) {
+  return (
+    <div role="group" aria-label="View" className="inline-flex shrink-0 rounded-xl bg-slate-500/10 p-1">
+      {(['list', 'photos'] as const).map((k) => (
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
+          className={`h-9 rounded-lg px-3 text-sm font-semibold ${value === k ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-700'}`}>{k === 'list' ? 'List' : 'Photos'}</button>))}
+    </div>);
 }

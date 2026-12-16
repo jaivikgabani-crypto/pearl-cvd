@@ -4,12 +4,19 @@ import { onPhotoState, type PhotoRef, type PhotoState, photoState, photoUrl, sav
 import { useSession } from '@/lib/session';
 import { Spinner } from '@/components/ui';
 import PhotoView from '@/components/PhotoView';
+import PhotoCrop from '@/components/PhotoCrop';
 
 // compact: a small button for a table row (label is only read out, not shown); many: compact but keeps adding (owner 14-12-2026: several photos per reading)
 export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false, many = false }:
   { label: string; kind: string; value: PhotoRef[]; onChange: (v: PhotoRef[]) => void; required?: boolean; compact?: boolean; many?: boolean }) {
   const { boot } = useSession(); const ref = useRef<HTMLInputElement>(null);
   const [urls, setUrls] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
+  const [crop, setCrop] = useState<File | null>(null);   // one photo picked: crop it first (owner 16-12-2026); several = bulk, no crop
+  const add = async (files: File[]) => {
+    setBusy(true); const refs: PhotoRef[] = [];
+    try { for (const f of files) refs.push(await savePhoto(f, boot?.site.code ?? 'SITE', kind)); }
+    finally { if (refs.length) onChange([...value, ...refs]); setBusy(false); }
+  };
   useEffect(() => { value.forEach((p) => { if (!urls[p.id]) void photoUrl(p.id).then((u) => u && setUrls((x) => ({ ...x, [p.id]: u }))); }); }, [value, urls]);
   // upload state per photo (owner 16-12-2026): it uploads as soon as it is picked; a restored draft's photos start again here
   const [st, setSt] = useState<Record<string, PhotoState | undefined>>({});
@@ -45,11 +52,10 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
         </button>}
       </div>
       <input ref={ref} type="file" accept="image/*" capture="environment" multiple={!compact || many} hidden onChange={async (e) => {
-        const files = Array.from(e.target.files ?? []); if (!files.length) return; setBusy(true);
-        const refs: PhotoRef[] = [];
-        for (const f of files) refs.push(await savePhoto(f, boot?.site.code ?? 'SITE', kind));
-        onChange([...value, ...refs]); setBusy(false); e.target.value = '';
+        const files = Array.from(e.target.files ?? []); e.target.value = ''; if (!files.length) return;
+        if (files.length === 1) setCrop(files[0]); else await add(files);
       }} />
+      {crop && <PhotoCrop file={crop} onCancel={() => setCrop(null)} onDone={(f) => { setCrop(null); void add([f]); }} />}
     </div>
   );
 }

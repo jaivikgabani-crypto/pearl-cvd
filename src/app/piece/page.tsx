@@ -13,9 +13,8 @@ import { supabase } from '@/lib/supabase';
 import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
-import PhotoView from '@/components/PhotoView';
-import { HeroThumb } from '@/components/Thumb';
-import { useGallery } from '@/lib/thumbs';
+import { PhotoStrip } from '@/components/Thumb';
+import { photoCaption, useGallery } from '@/lib/thumbs';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
@@ -93,7 +92,7 @@ function PieceInner() {
     if (d?.piece?.id && (d?.type === 'seed' || d?.type === 'block')) {
       const { data: pp } = await supabase().rpc('piece_purchase_photos', { p_type: d.type, p_id: d.piece.id });
       const have = new Set((d.photos ?? []).map((x: any) => x.path));
-      d = { ...d, photos: [...((pp as any[]) ?? []).filter((x) => !have.has(x.path)), ...(d.photos ?? [])] };
+      d = { ...d, photos: [...((pp as any[]) ?? []).filter((x) => !have.has(x.path)).map((x) => ({ ...x, purchase: true })), ...(d.photos ?? [])] };
     }
     setData(d);
     // the machine it grew on, the same way the label finds it (chocolates have no batch line of their own)
@@ -126,12 +125,8 @@ function PieceInner() {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4"
       data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
-      <div className="surface flex items-start gap-3 p-2.5" data-hero>
-        {(() => { const own = [...(data.photos ?? [])].filter((ph: any) => urls[ph.path]).sort((a: any, b: any) => String(b.taken_at ?? '').localeCompare(String(a.taken_at ?? '')))
-            .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, alt: `${ph.kind} photo` }));
-          const loading = (data.photos ?? []).length > 0 && !Object.keys(urls).length;
-          return <HeroThumb photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} kind={data.type === 'seed' ? 'seed' : data.type === 'block' ? 'block' : 'chocolate'} label={p.short_code ?? 'Piece'} />; })()}
-        <div className="min-w-0 flex-1">
+      <div className="surface px-3.5 py-2.5" data-hero>
+        <div className="min-w-0">
         <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
           <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>
         {/* the batch name (machine / run) is the title: that is how the company knows a piece (owner 10-12-2026) */}
@@ -144,6 +139,11 @@ function PieceInner() {
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
         </div>
       </div>
+      {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
+      {(() => { const own = [...(data.photos ?? [])].filter((ph: any) => urls[ph.path]).sort((x: any, y: any) => String(y.taken_at ?? '').localeCompare(String(x.taken_at ?? '')))
+          .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
+        const loading = (data.photos ?? []).length > 0 && !Object.keys(urls).length;
+        return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={p.short_code ?? no} />; })()}
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
@@ -187,12 +187,6 @@ function PieceInner() {
           </li>))}</ul>
       </section>}
 
-      {(data.photos ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="mb-2 font-bold">Photos</h2>
-        <div className="grid grid-cols-3 gap-2">{data.photos.map((ph: any) => urls[ph.path] && (
-          <div key={ph.path}>
-            <PhotoView src={urls[ph.path]} full={full[ph.path]} alt={`${ph.kind} photo`} className="block aspect-square w-full" /><span className="text-xs">{ph.kind}</span></div>))}</div>
-      </section>}
 
       {(data.type === 'seed' || data.type === 'block') && !!person && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <PhotoInput label={`Add a photo of this ${data.type}`} kind="piece" value={newPh} onChange={setNewPh} />

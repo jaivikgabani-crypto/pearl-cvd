@@ -2,7 +2,7 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
-import { HeroThumb } from '@/components/Thumb';
+import { PhotoStrip } from '@/components/Thumb';
 import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
@@ -131,9 +131,9 @@ function NewLayout({ r }: { r: any }) {
   const name = r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run}`.trim() : r.batch_no;
   return (
     <Page back title={name} sub={[r.ident_run ? r.batch_no : null, r.machine].filter(Boolean).join(' · ') || undefined}
-      thumb={<HeroThumb photos={id === undefined ? undefined : photos} kind="batch" label={name} />}
       meta={<div className="mt-1"><Pill tone="violet">New · not started</Pill></div>}>
-      <Card className="space-y-3" >
+      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={name} />
+      <Card className="space-y-3">
         <div role="status"><p className="text-lg font-semibold text-slate-900">Newly made layout — no cycle results yet</p>
           <p className="text-sm text-slate-600">The result sheet fills in once cycle 1 starts and ends on a machine.</p></div>
         <div className="flex justify-around gap-2 border-t border-slate-100 pt-3 text-center" aria-label="Batch summary">
@@ -143,8 +143,6 @@ function NewLayout({ r }: { r: any }) {
         </div>
         {colours.length > 0 && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone="blue">{c} · {n}</Pill>)}</div>}
-        {photos && photos.length > 0 && <div className="flex items-center gap-2 border-t border-slate-100 pt-3" data-photo-group>
-          <PhotoView src={photos[0].src} full={photos[0].full} alt="Plotting · Layout photo" gallery={photos} className="h-16 w-16" /><span className="text-xs text-slate-600">Plotting · Layout photo</span></div>}
         {id && <Button full href={`/batch?id=${id}`}>Open batch {name}</Button>}
       </Card>
     </Page>);

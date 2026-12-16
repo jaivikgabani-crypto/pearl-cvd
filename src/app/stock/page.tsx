@@ -6,8 +6,8 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import { RowThumb } from '@/components/Thumb';
-import { BatchName, Button, Page, Tabs } from '@/components/ui';
+import { PhotoCard, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { BatchName, Button, Page, Pill, Tabs } from '@/components/ui';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
@@ -91,6 +91,7 @@ export default function Stock() {
   // owner 14-12-2026: coming Back from a piece the list must be there at once, as it was (no empty list, no reload flash)
   const [rows, setRows] = useState<Row[]>(() => (memo.get(memoKey(listKey, kept('stock.page', 0)))?.rows ?? []) as Row[]);
   const [total, setTotal] = useState(() => memo.get(memoKey(listKey, kept('stock.page', 0)))?.total ?? 0);
+  const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
@@ -228,19 +229,30 @@ export default function Stock() {
             {tab !== 'moly' && rows.length > 0 && <input type="checkbox" className="h-6 w-6" aria-label="Select all shown" checked={rows.every((r) => sel[r.id])}
               onChange={(e) => setSel((s) => { const n = { ...s }; for (const r of rows) { if (e.target.checked) n[r.id] = r; else delete n[r.id]; } return n; })} />}
             {loading && !rows.length ? 'Loading…' : `${total} found`}{selList.length ? ` · ${selList.length} selected` : ''}</span>
+          {tab !== 'moly' && <ViewToggle value={view} onChange={setView} />}
           {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
-        <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+        {tab !== 'moly' && view === 'photos' ? <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-4">
+          {/* Photos view (owner 16-12-2026): the photo and three cues — batch name, weight · height, status / colour */}
+          {rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
+            const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
+            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
+              title={r.machine || r.run ? <BatchName machine={r.machine} run={r.run} asTitle /> : <b className="truncate text-slate-900">{code}</b>}
+              line={<>{r.machine || r.run ? <span className="mr-1 text-slate-600">{code} ·</span> : null}<b className="text-slate-900">{num(r.weight)}</b> ct · {num(r.height)} mm</>}
+              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{r.color && <Pill tone="neutral">{r.color}</Pill>}</>} />; })}
+          {!rows.length && !loading && !err && <li className="col-span-2 p-3 text-slate-500">Nothing found.</li>}
+        </ul> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pr-1"><RowThumb kind={tab as 'seed' | 'block' | 'chocolate'} id={r.id} /><span className="min-w-0 flex-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></span></Link>}
+                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link>
+                  <PhotoPeek kind={tab as 'seed' | 'block' | 'chocolate'} id={r.id} label={shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) ?? r.no} /></>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
-        </ul>
+        </ul>}
         {total > PAGE && <div className="mt-3 flex justify-between">
           <button disabled={page === 0} onClick={() => setPage((p) => p - 1)} className="h-11 rounded-xl border border-slate-300 bg-white px-4 disabled:opacity-40">← Prev</button>
           <span className="self-center text-sm">Page {page + 1} / {Math.ceil(total / PAGE)}</span>

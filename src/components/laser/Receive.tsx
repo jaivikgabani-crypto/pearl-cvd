@@ -1,8 +1,7 @@
 'use client';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
-import { EntityHero } from '@/components/Thumb';
-import { BatchNames, Loading, Pill } from '@/components/ui';
+import { BatchNames, Loading } from '@/components/ui';
 import Link from 'next/link';
 import { useNumKeys } from '@/lib/numkeys';
 import { useRef, useState } from 'react';
@@ -43,13 +42,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
         <button onClick={() => (sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
-        <div className="surface flex min-w-0 flex-1 items-center gap-3 p-2.5" data-hero>
-          {/* the piece's newest photo (owner 16-12-2026, image-first): the chocolate's result / layout photo, or the block's own */}
-          <EntityHero kind={(sel ?? pending[0] ?? job.inputs[0])?.piece_type === 'block' ? 'block' : 'chocolate'} id={(sel ?? pending[0] ?? job.inputs[0])?.piece_id} label={job.job_no ?? 'Laser job'} />
-          <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-bold tracking-tight"><BatchNames names={job.inputs} fallback={`Receive ${job.job_no ?? '(new job)'}`} /></h1>
-            <p className="text-sm text-slate-600">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{job.job_no ? ` · ${job.job_no}` : ''}</p>
-            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"><Pill tone="blue">At laser</Pill><span className="text-xs tabular-nums text-slate-600">{pending.length} pending{job.input_weight ? ` · ${Number(job.input_weight).toFixed(2)} ct` : ''}</span>
-              <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="ml-auto text-sm font-semibold text-sky-700 underline">Challan</Link></div></div></div>
+        <div><h1 className="text-2xl font-bold tracking-tight"><BatchNames names={job.inputs} fallback={`Receive ${job.job_no ?? '(new job)'}`} /></h1>
+          <p className="text-sm text-slate-500">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
+        <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
         : !canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
