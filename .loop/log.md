@@ -72,3 +72,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-16 online-only saves + eager photo upload + form drafts, 0127 batch layout photo (staging only); staging e2e 10/10 + zz walk light/dark
 2026-12-16 UI: /result empty state for 0-cycle layouts, Hold box only when held, hero + row photo thumbnails (no migration); staging walk light/dark, e2e 10/10
 2026-12-16 photo-first: capture crop, top photo strip, List|Photos toggle + 📷 peek, 0128 piece_thumbs (staging only)
+2026-12-16 weekly-security: Neon prod a/c/d clean, b=3 internal deny-all tables; 0 Dependabot/CodeQL; 0129 search_path on 10 invoker plpgsql fns (needs Neon migration, owner applies); 15 SQL fns left (inlining); advisors.sh argv too long; CF worker get shows no vars; PR #95
