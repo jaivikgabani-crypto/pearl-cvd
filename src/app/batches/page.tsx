@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
+import { RowThumb } from '@/components/Thumb';
 import { BatchName, Button, Empty, Loading, nameMatch, Page } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
@@ -67,6 +68,7 @@ function BatchesInner() {
     return (
       <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
         <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
+          <RowThumb kind="batch" id={c.batch.id} />
           <span className="min-w-0 flex-1">
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}

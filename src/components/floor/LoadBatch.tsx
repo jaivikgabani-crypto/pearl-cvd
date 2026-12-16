@@ -1,6 +1,7 @@
 'use client';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
+import { RowThumb } from '@/components/Thumb';
 import RunPicker from '@/components/RunPicker';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
@@ -386,12 +387,13 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
           {!pieces && <p className="mt-3 text-sm text-amber-700">Piece list not downloaded yet. Connect to internet once.</p>}
           <ul className="mt-1 min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto overscroll-contain" aria-label="Matching pieces">
             {results.map(([t, r]) => (
-              <li key={r[0]}><button onClick={() => pick(t, r)} className="min-h-14 w-full py-2 text-left">
+              <li key={r[0]}><button onClick={() => pick(t, r)} className="flex min-h-14 w-full items-center gap-3 py-2 text-left">
+                <RowThumb kind={t} id={r[0]} /><span className="min-w-0 flex-1">
                 <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-700' : 'bg-violet-700'}`}>{t}</span>
                 <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
                 {(r[8] || r[9]) && <span className="block text-sm"><BatchName machine={r[8]} run={r[9]} /></span>}
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
-                {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</button></li>))}
+                {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</span></button></li>))}
             {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
           </ul>
         </>}

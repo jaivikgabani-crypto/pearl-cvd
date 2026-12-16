@@ -8,7 +8,8 @@ import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
 import { useHandovers } from '@/lib/handover';
-import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row } from '@/components/ui';
+import { EntityHero } from '@/components/Thumb';
+import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Pill, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchName, batchTag, jobName } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
@@ -57,7 +58,10 @@ function PolishInner() {
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
     <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} /></Page>;
   const job = open.find((j) => j.id === jobId);
-  if (job) return <Page title={<BatchNames names={[jobMR(job.batch_id)]} fallback={`Receive ${job.job_no ?? 'from polish'}`} />} sub={`Receive from polish${job.job_no ? ` · ${job.job_no}` : ''}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
+  if (job) return <Page title={<BatchNames names={[jobMR(job.batch_id)]} fallback={`Receive ${job.job_no ?? 'from polish'}`} />} sub={`Receive from polish${job.job_no ? ` · ${job.job_no}` : ''}`}
+    thumb={<EntityHero kind={job.batch_id ? 'batch' : job.pieces[0]?.type ?? 'block'} id={job.batch_id ?? job.pieces[0]?.piece_id} label={job.batch_no ?? job.job_no ?? 'Polish job'} />}
+    meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"><Pill tone="violet">At polish</Pill><span className="text-xs tabular-nums text-slate-600">{job.pieces.length} pcs · {job.sides_text}</span></div>}
+    action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
     <PolishReceive job={job} batch={(floor.batches ?? []).find((b) => b.id === job.batch_id) ?? null} done={leave} /></Page>;
 
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS).length;

@@ -14,6 +14,8 @@ import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
+import { HeroThumb } from '@/components/Thumb';
+import { useGallery } from '@/lib/thumbs';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
@@ -82,6 +84,8 @@ function PieceInner() {
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const [newPh, setNewPh] = useState<PhotoRef[]>([]); const [phBusy, setPhBusy] = useState(false);
+  // a chocolate has no photos of its own: its cycle's result / its batch's layout photo heads the page (owner 16-12-2026)
+  const chocGallery = useGallery('chocolate', data?.type === 'chocolate' && !(data?.photos ?? []).length ? data?.piece?.id : null);
   const load = useCallback(async () => {
     const { data: d0, error } = await supabase().rpc('piece_history', { p_query: q }); let d = d0;
     if (error) { setMsg(error.message); setData(null); return; }
@@ -122,17 +126,23 @@ function PieceInner() {
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4"
       data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
-      <div>
+      <div className="surface flex items-start gap-3 p-2.5" data-hero>
+        {(() => { const own = [...(data.photos ?? [])].filter((ph: any) => urls[ph.path]).sort((a: any, b: any) => String(b.taken_at ?? '').localeCompare(String(a.taken_at ?? '')))
+            .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, alt: `${ph.kind} photo` }));
+          const loading = (data.photos ?? []).length > 0 && !Object.keys(urls).length;
+          return <HeroThumb photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} kind={data.type === 'seed' ? 'seed' : data.type === 'block' ? 'block' : 'chocolate'} label={p.short_code ?? 'Piece'} />; })()}
+        <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
           <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>
         {/* the batch name (machine / run) is the title: that is how the company knows a piece (owner 10-12-2026) */}
         {(() => { const bn = grown?.machine || grown?.run ? grown : p.batch ? { machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no } : null;
           return bn && (bn.machine || bn.run) ? <>
-            <h1 className="mt-2 flex text-3xl tracking-tight"><BatchName machine={bn.machine} run={bn.run} asTitle /></h1>
-            <p className="mt-1.5 break-all"><b className="mr-2 text-2xl tracking-tight">{p.short_code}</b><span className="font-semibold text-slate-700">{no}</span></p></>
-          : <><h1 className="mt-2 text-3xl font-bold tracking-tight">{p.short_code}</h1>
+            <h1 className="mt-1.5 flex text-2xl tracking-tight"><BatchName machine={bn.machine} run={bn.run} asTitle /></h1>
+            <p className="mt-1 break-all"><b className="mr-2 text-xl tracking-tight">{p.short_code}</b><span className="font-semibold text-slate-700">{no}</span></p></>
+          : <><h1 className="mt-1.5 text-2xl font-bold tracking-tight">{p.short_code}</h1>
             <p className="break-all font-semibold">{no}</p></>; })()}
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
+        </div>
       </div>
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">

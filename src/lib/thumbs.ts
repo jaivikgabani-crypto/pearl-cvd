@@ -1,0 +1,136 @@
+'use client';
+// Photo thumbnails for lists and detail headers (owner 16-12-2026, image-first): the latest photo of a piece or batch.
+// No new SQL: reads the photos table directly (index photos(entity_type, entity_id)) and signs previews with photoLinks().
+// Rows ask one at a time (useThumb); the asks of one render are collected for 30 ms and answered with one query + one signing call.
+//  · seed / block: its own photos
+//  · chocolate: the photos of the cycle that made it (result), else of its batch
+//  · batch: the batch photo (layout at Make a batch) and the photos of its cycles (plotting / result)
+import { useEffect, useState } from 'react';
+import { photoLinks } from './photos';
+import { supabase } from './supabase';
+
+export type ThumbKind = 'seed' | 'block' | 'chocolate' | 'batch';
+export interface PhotoRow { id: string; entity_type: string; entity_id: string; storage_path: string; kind: string; taken_at: string }
+
+const CHUNK = 100;
+const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
+const newestFirst = (a: PhotoRow, b: PhotoRow) => String(b.taken_at).localeCompare(String(a.taken_at));
+
+const rowsCache = new Map<string, PhotoRow[]>();          // `${kind}:${id}` → its photos, newest first
+const urlCache = new Map<string, string | null>();        // `${kind}:${id}` → signed preview of the newest, or null (no photo)
+const listeners = new Map<string, Set<() => void>>();
+let queue = new Set<string>(); let timer: ReturnType<typeof setTimeout> | null = null;
+
+/** the photos of many items at once (pure: queries only what is not known yet) */
+export async function resolvePhotos(items: { kind: ThumbKind; id: string }[]): Promise<Map<string, PhotoRow[]>> {
+  const sb = supabase(); const out = new Map<string, PhotoRow[]>();
+  const need = items.filter((x) => x.id && !rowsCache.has(`${x.kind}:${x.id}`));
+  if (need.length) {
+    // chocolates → the cycle that made them and their batch
+    const chocIds = [...new Set(need.filter((x) => x.kind === 'chocolate').map((x) => x.id))];
+    const choc = new Map<string, { batch_id: string | null; origin_cycle_id: string | null }>();
+    for (const ids of chunks(chocIds)) {
+      const { data } = await sb.from('chocolates').select('id, batch_id, origin_cycle_id').in('id', ids);
+      for (const r of (data ?? []) as { id: string; batch_id: string | null; origin_cycle_id: string | null }[]) choc.set(r.id, r);
+    }
+    // batches → their cycles
+    const batchIds = [...new Set([...need.filter((x) => x.kind === 'batch').map((x) => x.id), ...[...choc.values()].map((c) => c.batch_id).filter((x): x is string => !!x)])];
+    const cyclesOf = new Map<string, string[]>();
+    for (const ids of chunks(batchIds)) {
+      const { data } = await sb.from('cycles').select('id, batch_id').in('batch_id', ids).is('deleted_at', null);
+      for (const r of (data ?? []) as { id: string; batch_id: string }[]) cyclesOf.set(r.batch_id, [...(cyclesOf.get(r.batch_id) ?? []), r.id]);
+    }
+    // every entity whose photos count
+    const ents = new Set<string>();
+    for (const x of need) {
+      ents.add(x.id);
+      if (x.kind === 'batch') for (const c of cyclesOf.get(x.id) ?? []) ents.add(c);
+      if (x.kind === 'chocolate') { const c = choc.get(x.id); if (c?.origin_cycle_id) ents.add(c.origin_cycle_id); if (c?.batch_id) { ents.add(c.batch_id); for (const y of cyclesOf.get(c.batch_id) ?? []) ents.add(y); } }
+    }
+    const byEnt = new Map<string, PhotoRow[]>();
+    for (const ids of chunks([...ents])) {
+      const { data, error } = await sb.from('photos').select('id, entity_type, entity_id, storage_path, kind, taken_at')
+        .in('entity_type', ['seed', 'block', 'batch', 'cycle']).in('entity_id', ids).is('deleted_at', null);
+      if (error) throw error;
+      for (const r of (data ?? []) as PhotoRow[]) byEnt.set(r.entity_id, [...(byEnt.get(r.entity_id) ?? []), r]);
+    }
+    const of = (...ids: (string | null | undefined)[]) => {   // one list, a layout copied into cycle 1 shown once
+      const seen = new Set<string>(); const rows: PhotoRow[] = [];
+      for (const r of ids.flatMap((i) => (i ? byEnt.get(i) ?? [] : [])).sort(newestFirst)) if (!seen.has(r.storage_path)) { seen.add(r.storage_path); rows.push(r); }
+      return rows;
+    };
+    for (const x of need) {
+      let rows: PhotoRow[];
+      if (x.kind === 'batch') rows = of(x.id, ...(cyclesOf.get(x.id) ?? []));
+      else if (x.kind === 'chocolate') {
+        const c = choc.get(x.id);
+        rows = of(c?.origin_cycle_id);
+        if (!rows.length && c?.batch_id) rows = of(c.batch_id, ...(cyclesOf.get(c.batch_id) ?? []));
+      } else rows = of(x.id);
+      rowsCache.set(`${x.kind}:${x.id}`, rows);
+    }
+  }
+  for (const x of items) out.set(`${x.kind}:${x.id}`, rowsCache.get(`${x.kind}:${x.id}`) ?? []);
+  return out;
+}
+
+async function flush() {
+  const keys = [...queue]; queue = new Set(); timer = null;
+  const items = keys.map((k) => { const i = k.indexOf(':'); return { kind: k.slice(0, i) as ThumbKind, id: k.slice(i + 1) }; });
+  try {
+    const rows = await resolvePhotos(items);
+    const first = new Map(keys.map((k) => [k, rows.get(k)?.[0]?.storage_path ?? null]));
+    const signed = await photoLinks([...new Set([...first.values()].filter((p): p is string => !!p))]);
+    for (const k of keys) { const p = first.get(k); urlCache.set(k, p ? signed[p] ?? null : null); }
+  } catch {
+    for (const k of keys) urlCache.set(k, null);   // a failed lookup shows the type badge; asked again on the next visit
+    setTimeout(() => { for (const k of keys) urlCache.delete(k); }, 60_000);
+  }
+  for (const k of keys) listeners.get(k)?.forEach((f) => f());
+}
+
+/** the signed preview of an item's newest photo: undefined while asking, null when it has none (or offline) */
+export function useThumb(kind: ThumbKind, id: string | null | undefined): string | null | undefined {
+  const key = id ? `${kind}:${id}` : '';
+  const [, bump] = useState(0);
+  useEffect(() => {
+    if (!key) return;
+    const f = () => bump((n) => n + 1);
+    if (!listeners.has(key)) listeners.set(key, new Set());
+    listeners.get(key)!.add(f);
+    if (!urlCache.has(key) && navigator.onLine) { queue.add(key); timer ??= setTimeout(() => void flush(), 30); }
+    return () => { listeners.get(key)?.delete(f); };
+  }, [key]);
+  if (!key) return null;
+  if (urlCache.has(key)) return urlCache.get(key);
+  return typeof navigator !== 'undefined' && !navigator.onLine ? null : undefined;
+}
+
+export interface Gallery { src: string; full: string | null; alt: string; kind: string; taken_at: string }
+const KIND: Record<string, string> = { plotting: 'Plotting', result: 'Result', piece: 'Piece' };
+/** every photo of an item, newest first, signed (preview + sharper original) for a header and its viewer */
+export function useGallery(kind: ThumbKind, id: string | null | undefined): Gallery[] | undefined {
+  const key = id ? `${kind}:${id}` : '';
+  const [st, setSt] = useState<{ key: string; g: Gallery[] } | null>(null);
+  useEffect(() => {
+    if (!key || !navigator.onLine) return;
+    let stop = false;
+    void (async () => {
+      let g: Gallery[] = [];
+      try {
+        const rows = (await resolvePhotos([{ kind, id: id! }])).get(key) ?? [];
+        const paths = rows.map((r) => r.storage_path);
+        const [small, big] = paths.length ? await Promise.all([photoLinks(paths), photoLinks(paths, 'original')]) : [{}, {}] as Record<string, string>[];
+        g = rows.filter((r) => small[r.storage_path]).map((r) => ({ src: small[r.storage_path], full: big[r.storage_path] ?? null,
+          alt: `${KIND[r.kind] ?? r.kind}${r.entity_type === 'batch' ? ' · Layout' : ''} photo`, kind: r.kind, taken_at: r.taken_at }));
+      } catch { /* no photos shown: the type badge */ }
+      if (!stop) setSt({ key, g });
+    })();
+    return () => { stop = true; };
+  }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- key holds kind and id
+  if (!key || (typeof navigator !== 'undefined' && !navigator.onLine)) return [];
+  return st?.key === key ? st.g : undefined;
+}
+
+/** tests only */
+export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); listeners.clear(); queue = new Set(); timer = null; }

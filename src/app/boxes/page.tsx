@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
+import { RowThumb } from '@/components/Thumb';
 import { Button, Empty, List, Page, Row } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
 import { act } from '@/lib/floor';
@@ -212,7 +213,7 @@ function Boxes() {
   const serial = new Map(groups.flatMap(([, xs]) => xs).map((i, k) => [i.id, k + 1]));
   const itemRow = (i: Item) => (
     <Row key={i.id} href={`/piece?q=${encodeURIComponent(i.no)}`} tone={i.misfit ? 'red' : undefined}
-      lead={<span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{serial.get(i.id)}.</span>}
+      lead={<><span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{serial.get(i.id)}.</span><RowThumb kind={i.type === 'block' ? 'block' : 'chocolate'} id={i.id} /></>}
       title={`${i.code ?? i.no} · ${i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : ''}`}
       sub={[i.misfit && `⚠ does not fit: ${i.misfit}`, i.run, i.pcs != null && `${i.pcs} pcs`, i.color && i.color !== 'WHITE' && i.color].filter(Boolean).join(' · ')}
       right={edit ? <button className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); take(i); }}>Take out</button> : undefined} />);
@@ -285,7 +286,7 @@ function Boxes() {
       </section>}
       {box.items.length === 0 ? <Empty>Packet is empty.</Empty> : <List>{box.items.map((i, k) => (
         <Row key={i.id} href={`/piece?q=${encodeURIComponent(i.no)}`}
-          lead={<span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{k + 1}.</span>}
+          lead={<><span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{k + 1}.</span><RowThumb kind="block" id={i.id} /></>}
           title={`${i.no} · ${i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : 'not weighed'}`}
           sub={[i.height != null && `H ${Number(i.height).toFixed(2)} mm`, i.run].filter(Boolean).join(' · ')}
           right={edit ? <button className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); takeBlock(i); }}>Take out</button> : undefined} />))}</List>}

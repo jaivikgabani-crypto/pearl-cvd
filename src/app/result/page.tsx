@@ -2,7 +2,9 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
-import { Button, Card, Loading, Page, Stat, Tabs } from '@/components/ui';
+import { HeroThumb } from '@/components/Thumb';
+import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
+import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
@@ -28,6 +30,7 @@ function ResultInner() {
   if (r === undefined) return <Loading text={`Loading ${q}…`} />;
   if (r === null) return <p className="p-6">No batch found for <b>{q}</b>.</p>;
   const cyc: any[] = r.cycles;
+  if (!cyc.length) return <NewLayout r={r} />;   // a layout just made: no cycle yet, nothing to tabulate (was a blank page)
   // Kodllin's stored rate kept as is; flagged when it differs from the heights (owner 11-12-2026)
   const differs = (c: any) => c.kodllin && c.growth_rate != null && c.rate_from_heights != null && Math.abs(Number(c.growth_rate) - Number(c.rate_from_heights)) > 0.5;
   const cols = cyc.map((_, i) => (i === 0 ? 'Main run' : `Re growth ${i}`));
@@ -107,5 +110,43 @@ function ResultInner() {
       </table>
     </Page>
   );
+}
+/** A batch with no cycle yet (owner 16-12-2026, e.g. P1113): say so, and show what is known — the layout photo, pieces, height,
+ *  weight and colour — with the way back to the batch. */
+function NewLayout({ r }: { r: any }) {
+  const [id, setId] = useState<string | null | undefined>(undefined); const [pcs, setPcs] = useState<any[] | null>(null);
+  useEffect(() => {
+    let stop = false;
+    void supabase().from('batches').select('id').eq('batch_no', r.batch_no).is('deleted_at', null).maybeSingle().then(async ({ data }) => {
+      const bid = (data as { id: string } | null)?.id ?? null; if (stop) return; setId(bid);
+      if (bid) { const { data: d } = await supabase().rpc('batch_detail', { p_batch_id: bid }); if (!stop) setPcs(((d as any)?.pieces ?? []) as any[]); }
+    });
+    return () => { stop = true; };
+  }, [r.batch_no]);
+  const photos = useGallery('batch', id ?? null);
+  const list = (pcs ?? []).filter((p) => !p.held);
+  const hs = list.map((p) => p.height ?? p.start_height).filter((x) => x != null).map(Number);
+  const wt = list.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
+  const colours = [...list.reduce((m, p) => m.set(p.color ?? 'Not set', (m.get(p.color ?? 'Not set') ?? 0) + 1), new Map<string, number>())].filter(([c]) => c !== 'Not set');
+  const name = r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run}`.trim() : r.batch_no;
+  return (
+    <Page back title={name} sub={[r.ident_run ? r.batch_no : null, r.machine].filter(Boolean).join(' · ') || undefined}
+      thumb={<HeroThumb photos={id === undefined ? undefined : photos} kind="batch" label={name} />}
+      meta={<div className="mt-1"><Pill tone="violet">New · not started</Pill></div>}>
+      <Card className="space-y-3" >
+        <div role="status"><p className="text-lg font-semibold text-slate-900">Newly made layout — no cycle results yet</p>
+          <p className="text-sm text-slate-600">The result sheet fills in once cycle 1 starts and ends on a machine.</p></div>
+        <div className="flex justify-around gap-2 border-t border-slate-100 pt-3 text-center" aria-label="Batch summary">
+          {[['Pieces', String(list.length || r.total_pieces || '—'), 'pcs'], ['Height', hs.length ? (hs.reduce((a, b) => a + b, 0) / hs.length).toFixed(2) : '—', 'mm avg'],
+            ['Weight', wt > 0 ? wt.toFixed(2) : '—', 'ct loaded']].map(([l, v, u]) => (
+            <div key={l} className="min-w-0"><div className="text-[11px] font-medium text-slate-600">{l}</div><div className="text-xl font-bold tabular-nums text-slate-900">{v}</div><div className="text-[11px] text-slate-500">{u}</div></div>))}
+        </div>
+        {colours.length > 0 && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
+          {colours.map(([c, n]) => <Pill key={c} tone="blue">{c} · {n}</Pill>)}</div>}
+        {photos && photos.length > 0 && <div className="flex items-center gap-2 border-t border-slate-100 pt-3" data-photo-group>
+          <PhotoView src={photos[0].src} full={photos[0].full} alt="Plotting · Layout photo" gallery={photos} className="h-16 w-16" /><span className="text-xs text-slate-600">Plotting · Layout photo</span></div>}
+        {id && <Button full href={`/batch?id=${id}`}>Open batch {name}</Button>}
+      </Card>
+    </Page>);
 }
 export default function ResultPage() { return <Suspense fallback={<Loading text="Loading…" />}><ResultInner /></Suspense>; }

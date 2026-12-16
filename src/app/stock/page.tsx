@@ -6,6 +6,7 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
+import { RowThumb } from '@/components/Thumb';
 import { BatchName, Button, Page, Tabs } from '@/components/ui';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
@@ -236,7 +237,7 @@ export default function Stock() {
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link>}
+                : <Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="flex min-w-0 flex-1 items-center gap-3 py-1.5 pr-1"><RowThumb kind={tab as 'seed' | 'block' | 'chocolate'} id={r.id} /><span className="min-w-0 flex-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></span></Link>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>

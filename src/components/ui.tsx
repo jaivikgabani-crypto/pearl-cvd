@@ -15,8 +15,10 @@ const TONE: Record<Tone, string> = {
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
 /** Page: back arrow (optional), title + one line under it, at most one action on the right. */
-export function Page({ title, sub, back, action, children, wide = false }:
-  { title: ReactNode; sub?: ReactNode; back?: string | true; action?: ReactNode; children: ReactNode; wide?: boolean }) {
+/** `thumb` (owner 16-12-2026, image-first): the item's photo at the top-left; the header becomes a card with the title, sub and `meta`
+ *  (status pill, key sizes) beside it. */
+export function Page({ title, sub, back, action, children, wide = false, thumb, meta }:
+  { title: ReactNode; sub?: ReactNode; back?: string | true; action?: ReactNode; children: ReactNode; wide?: boolean; thumb?: ReactNode; meta?: ReactNode }) {
   const router = useRouter();
   return (
     <main className={`mx-auto w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'} px-4 pb-6 pt-4 lg:pb-10`}>
@@ -24,7 +26,9 @@ export function Page({ title, sub, back, action, children, wide = false }:
         {back && (typeof back === 'string'
           ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
           : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
-        <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>
+        {thumb ? <div className="surface flex min-w-0 flex-1 items-center gap-3 p-2.5" data-hero>{thumb}
+            <div className="min-w-0 flex-1"><h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}{meta}</div></div>
+          : <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>}
         {action}
       </div>
       <div className="space-y-6">{children}</div>

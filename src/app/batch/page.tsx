@@ -4,6 +4,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import PhotoView from '@/components/PhotoView';
+import { HeroThumb } from '@/components/Thumb';
 import { BatchName, Button, Card, Empty, Loading, Page, Pill, Section } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
@@ -58,6 +59,10 @@ function BatchInner() {
   const h = hs.length ? hs.reduce((s, x) => s + x, 0) / hs.length : (m ? avgHeight(m) : null);
   const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
+  const held = pieces.length - inMachine.length;
+  // header photo (owner 16-12-2026): newest first; undefined while the server copy loads
+  const gallery = useMemo(() => (d === undefined && online ? undefined : (d?.photos ?? []).filter((p) => urls[p.id] && !bad.has(p.id))
+    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], alt: `${caption(p)} photo` }))), [d, online, urls, bad]);
 
   if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
@@ -76,7 +81,10 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={mc || runNo ? <BatchName machine={mc} run={runNo} asTitle /> : batchNo} sub={[mc || runNo ? batchNo : null, stage?.label ?? d?.status, wasText].filter(Boolean).join(' · ')}>
+    <Page back title={mc || runNo ? <BatchName machine={mc} run={runNo} asTitle /> : batchNo} sub={[mc || runNo ? batchNo : null, wasText].filter(Boolean).join(' · ')}
+      thumb={<HeroThumb photos={d !== undefined && !signed && d?.photos?.length ? undefined : gallery} kind="batch" label={batchNo} />}
+      meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
+        <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, weight > 0 && `${weight.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
@@ -125,7 +133,8 @@ function BatchInner() {
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
-        {can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box</a>}
+        {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
+        {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
       <KodllinRecord type="batch" id={id} />
