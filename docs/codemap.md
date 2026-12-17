@@ -120,3 +120,4 @@
 - Photo-first (owner 16-12-2026): `src/lib/thumbs.ts` (useThumb batches 30 ms → rpc piece_thumbs (0128) + one photoLinks; useGallery/photoCaption for strips) + `src/components/Thumb.tsx` (PhotoStrip uncropped top strip on /batch /piece /machine /result, PhotoPeek 📷 row button, PhotoCard grid, useListView/ViewToggle `pearl-view:<key>`). PhotoInput: 1 file → PhotoCrop (src/lib/crop.ts maths), several → no crop. /result with 0 cycles → NewLayout card.
 - scripts/supabase-advisors.sh: lint JSON passed via argv → 'Argument list too long'; fetch /advisors/security with curl instead (16-12-2026)
 - Server errors (serverErrors.ts, no SDK): POSTs to pages are skipped (foreignPost; app has no server actions); Sentry PEARL-CVD-D/E were bot POSTs to '/'.
+- floor_snapshot (Neon prod 17-12): ~1.04 MB per call; batches[].cells = 656 KB (103 batches, max 17 KB), machines[].batch = 188 KB (repeats batch data); Sentry 'Large HTTP payload' PEARL-CVD-B.
