@@ -73,3 +73,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-16 UI: /result empty state for 0-cycle layouts, Hold box only when held, hero + row photo thumbnails (no migration); staging walk light/dark, e2e 10/10
 2026-12-16 photo-first: capture crop, top photo strip, List|Photos toggle + 📷 peek, 0128 piece_thumbs (staging only)
 2026-12-16 weekly-security: Neon prod a/c/d clean, b=3 internal deny-all tables; 0 Dependabot/CodeQL; 0129 search_path on 10 invoker plpgsql fns (needs Neon migration, owner applies); 15 SQL fns left (inlining); advisors.sh argv too long; CF worker get shows no vars; PR #95
+- 2026-12-17 live Neon: status sheet 17-12 — 16 start times corrected (cycle.start_time; PE09/PE20 placeholder cycle ends moved back), PE02/12/14/15/29/30 put in maintenance (owner)
