@@ -76,3 +76,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-17 live Neon: status sheet 17-12 — 16 start times corrected (cycle.start_time; PE09/PE20 placeholder cycle ends moved back), PE02/12/14/15/29/30 put in maintenance (owner)
 - 2026-12-16 nightly-fix: 3 seen (PEARL-CVD-4, -E, -D); fixed -D/-E (outside POSTs to '/' reported as server errors); -4 events predate the 📷 fix 3e92be3 (resolve in Sentry); e2e not run (no E2E env)
 - 2026-12-17 ship: PR #94 (foreignPost server-error filter) shipped to main on owner OK
+- 2026-12-19 nightly-fix: 3 seen (PEARL-CVD-E, -D, -B); 0 fixed; -D/-E last events 17-12 02:58 on release 049de3c, before PR #94 shipped (resolve in Sentry); -B = floor_snapshot 1 MB perf issue (101 batches × cells), handed to weekly-speed; no PR
