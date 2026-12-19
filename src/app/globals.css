@@ -116,6 +116,8 @@ html[data-refract] .lg-refract {
   .lg, .lg-bar { background: rgba(255, 255, 255, 0.97); }
   .glass-sheet { background: #fff; }
 }
+/* sticky filter bars of long lists (owner 19-12-2026): a solid surface + a hairline, so scrolled cards never show through */
+.solid-bar { background: var(--app-bg); border-bottom: 1px solid var(--color-slate-200); }
 
 /* ── buttons ── */
 .btn-liquid {

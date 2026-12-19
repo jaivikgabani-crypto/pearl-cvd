@@ -8,7 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { PhotoCard, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
@@ -80,18 +80,18 @@ function BatchesInner() {
       </li>);
   };
   // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
-  const photoCard = (c: Card) => {
+  const photoCard = (c: Card, only?: 'photo' | 'none') => {
     const mc = machineOf(c); const b = c.batch;
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
-    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title}
+    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title} only={only}
       title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
       line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };
   const rows = (list: Card[]) => view === 'photos'
-    ? <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-4">{list.map(photoCard)}</ul>
+    ? <PhotoGrid kind="batch" ids={list.map((c) => c.batch.id)} card={(o) => list.map((c) => photoCard(c, o))} />
     : <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{list.map(card)}</ul>;
   // one state at a time (owner 09-12-2026): the state map shows every state with its count; the list shows the one tapped.
   // It opens on the first state (in flow order) with a late batch, else the first lab step that has batches, else Growing.
@@ -105,7 +105,7 @@ function BatchesInner() {
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
       {/* one slim sticky bar (owner 09-12-2026): state badges in one row + search. It slides away while scrolling down the list
           and comes back on any scroll up, with the top bar, so the batches get the screen */}
-      <div className="under-bar hide-with-bar lg-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
+      <div className="under-bar hide-with-bar solid-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
         {live.length > 0 && <nav aria-label="Batch states" ref={(n) => { const b = n?.querySelector<HTMLElement>('[data-on]'); if (n && b && (b.offsetLeft < n.scrollLeft || b.offsetLeft + b.offsetWidth > n.scrollLeft + n.clientWidth)) n.scrollLeft = b.offsetLeft - 16; }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
           {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
             return <button key={st.k} type="button" data-on={on || undefined} onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}

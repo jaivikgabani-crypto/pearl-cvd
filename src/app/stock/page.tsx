@@ -6,7 +6,7 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
-import { PhotoCard, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Page, Pill, Tabs } from '@/components/ui';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
@@ -197,7 +197,7 @@ export default function Stock() {
             ...(f.moly_type ? [[`Type: ${mtypes.find((c) => c.id === f.moly_type)?.code ?? ''}`, () => setF((x) => ({ ...x, moly_type: '' }))] as [string, () => void]] : []),
           ];
           return (<>
-            <div className="under-bar lg-bar sticky z-30 -mx-4 mb-2 flex gap-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
+            <div className="under-bar solid-bar sticky z-30 -mx-4 mb-2 flex gap-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
               <input className={`${input} min-w-0 flex-1`} placeholder={tab === "moly" ? "Search" : "No., carat or size (212.35, 4.6, 200-250)"} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
               <button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-12 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}>
                 Filters{chips.length ? ` (${chips.length})` : ''}</button>
@@ -233,16 +233,15 @@ export default function Stock() {
           {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
-        {tab !== 'moly' && view === 'photos' ? <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-4">
-          {/* Photos view (owner 16-12-2026): the photo and three cues — batch name, weight · height, status / colour */}
-          {rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
+        {tab !== 'moly' && view === 'photos' ? <PhotoGrid kind={tab as 'seed' | 'block' | 'chocolate'} ids={rows.map((r) => r.id)}
+          extra={!rows.length && !loading && !err && <li className="col-span-2 p-3 text-slate-500">Nothing found.</li>}
+          /* Photos view (owner 16-12-2026): the photo and three cues — batch name, weight · height, status / colour */
+          card={(only) => rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
             const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
-            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
+            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code} only={only}
               title={r.machine || r.run ? <BatchName machine={r.machine} run={r.run} asTitle /> : <b className="truncate text-slate-900">{code}</b>}
               line={<>{r.machine || r.run ? <span className="mr-1 text-slate-600">{code} ·</span> : null}<b className="text-slate-900">{num(r.weight)}</b> ct · {num(r.height)} mm</>}
-              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{r.color && <Pill tone="neutral">{r.color}</Pill>}</>} />; })}
-          {!rows.length && !loading && !err && <li className="col-span-2 p-3 text-slate-500">Nothing found.</li>}
-        </ul> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{r.color && <Pill tone="neutral">{r.color}</Pill>}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}

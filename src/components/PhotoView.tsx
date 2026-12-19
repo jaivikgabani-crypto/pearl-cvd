@@ -9,10 +9,11 @@ export interface GalleryPhoto { src: string; full?: string | null; alt: string }
  *  photos of the same group one swipe, ‹ › button or arrow key away. The group is `gallery` when given, else the photos inside the
  *  nearest [data-photo-group], else the photos next to this one (its grid or row). */
 // fit 'contain' (owner 16-12-2026, photo-first): the whole photo, never cropped again, on the frame's own background. lazy: list grids.
+// fit 'natural' (owner 19-12-2026): the photo at its own aspect ratio, as wide as the fixed height makes it (photo strips).
 // trigger: other content for the button (e.g. a 📷 peek in a text list) instead of the photo itself.
 export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onError, gallery, startIndex, fit = 'cover', lazy = false, trigger }:
   { src: string | null | undefined; full?: string | null; alt: string; className?: string; onError?: () => void; gallery?: GalleryPhoto[]; startIndex?: number;
-    fit?: 'cover' | 'contain'; lazy?: boolean; trigger?: React.ReactNode }) {
+    fit?: 'cover' | 'contain' | 'natural'; lazy?: boolean; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState<{ list: GalleryPhoto[]; i: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   if (!src) return null;
@@ -25,9 +26,9 @@ export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onE
   return (
     <>
       <button ref={btn} type="button" onClick={show} aria-label={`Open ${alt}`} data-photo-src={src} data-photo-full={full ?? ''} data-photo-alt={alt}
-              className={`${className} shrink-0 overflow-hidden ${trigger ? '' : `rounded-lg ${fit === 'contain' ? '' : 'bg-slate-200'}`}`}>
+              className={`${className} shrink-0 overflow-hidden ${trigger ? '' : `rounded-lg ${fit === 'cover' ? 'bg-slate-200' : ''}`}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-        {trigger ?? <img src={src} alt={alt} loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined} className={`h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} onError={onError} />}
+        {trigger ?? <img src={src} alt={alt} loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined} className={fit === 'natural' ? 'block h-full w-auto max-w-full' : `h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} onError={onError} />}
       </button>
       {open && createPortal(<Viewer list={open.list} start={open.i} close={() => setOpen(null)} />, document.body)}
     </>
