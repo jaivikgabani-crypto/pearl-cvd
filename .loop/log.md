@@ -78,3 +78,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-17 ship: PR #94 (foreignPost server-error filter) shipped to main on owner OK
 - 2026-12-19 PR1 UI hotfixes (branch loop/ui-hotfixes-2026-12-19): 13 items, no migration; tsc/lint(0 errors)/vitest 145 ok, build ok; light+dark 390px+desktop screenshots local; @dark-mode spec needs staging creds (not run), same contrast script run locally
 - 2026-12-19 PR #96: square Photos cards + No photo box, /stock photos only while searching, specs first on stock rows, owner no + Purchase, photo viewer fits photo; roles re-checked
+- 2026-12-19 shipped PR #96 (e67f086) with scripts/ship.sh; live verified
