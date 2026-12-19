@@ -91,25 +91,27 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   };
   const wheel = (e: React.WheelEvent) => { const c = rel(e.clientX, e.clientY); setZ(zoomAt(z.s * Math.exp(-e.deltaY * 0.0015), c.x, c.y)); };
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  const roundBtn = 'flex h-11 w-11 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-black/60 text-white shadow-lg';
+  // owner 19-12-2026: the viewer is the photo's own shape (no black bars above / below), and its controls and caption keep fixed
+  // dark-on-photo colours (arbitrary values are not remapped by the dark theme), so they read the same in Light and Dark.
+  const roundBtn = 'flex h-11 w-11 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-[rgba(0,0,0,0.6)] text-[#fff] shadow-lg';
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-3" onClick={close} role="dialog" aria-modal="true" aria-label={cur.alt}>
-      <div className="relative w-[94vw] max-w-2xl overflow-hidden rounded-2xl bg-black shadow-2xl sm:w-[92vw]" onClick={stop}>
-        <div ref={box} className="flex h-[70dvh] touch-none select-none items-center justify-center overflow-hidden sm:h-[75dvh]"
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(0,0,0,0.85)] p-3" onClick={close} role="dialog" aria-modal="true" aria-label={cur.alt}>
+      <div className="relative overflow-hidden rounded-2xl shadow-2xl" onClick={stop}>
+        <div ref={box} className="flex min-h-32 min-w-56 touch-none select-none items-center justify-center overflow-hidden"
              onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
              style={{ cursor: z.s > 1 ? 'grab' : 'zoom-in' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-          <img key={cur.src} src={cur.full || cur.src} alt={cur.alt} draggable={false} className="max-h-full max-w-full object-contain"
+          <img key={cur.src} src={cur.full || cur.src} alt={cur.alt} draggable={false} className="block max-h-[85dvh] max-w-[92vw] object-contain"
                style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear' }} />
         </div>
-        <div className="flex items-center gap-2 bg-black/90 px-3 py-2 text-sm text-white">
+        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-[rgba(0,0,0,0.72)] px-3 py-2 text-sm text-[#fff]">
           <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
           {n > 1 && <span className="tabular-nums text-[rgba(255,255,255,0.75)]" aria-live="polite">{i + 1} / {n}</span>}
           {z.s > 1 && <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="min-h-9 rounded-lg border border-[rgba(255,255,255,0.5)] px-2.5">1×</button>}
         </div>
         {n > 1 && <>
-          <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-[35dvh] -translate-y-1/2 text-2xl sm:top-[37dvh]`}>‹</button>
-          <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-[35dvh] -translate-y-1/2 text-2xl sm:top-[37dvh]`}>›</button>
+          <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-1/2 -translate-y-1/2 text-2xl`}>‹</button>
+          <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-1/2 -translate-y-1/2 text-2xl`}>›</button>
         </>}
         <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} absolute right-2 top-2`}>
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>

@@ -110,18 +110,6 @@ export function useThumb(kind: ThumbKind, id: string | null | undefined): string
   return typeof navigator !== 'undefined' && !navigator.onLine ? null : undefined;
 }
 
-/** how many of these items have no photo (owner 19-12-2026: they move below the photo grid, under "No photo yet (N)") */
-export function useNoPhotoCount(kind: ThumbKind, ids: string[]): number {
-  const keys = ids.map((i) => `${kind}:${i}`); const sig = keys.join(',');
-  const [, bump] = useState(0);
-  useEffect(() => {
-    const f = () => bump((n) => n + 1);
-    for (const k of keys) { if (!listeners.has(k)) listeners.set(k, new Set()); listeners.get(k)!.add(f); }
-    return () => { for (const k of keys) listeners.get(k)?.delete(f); };
-  }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps -- sig holds the keys
-  return typeof navigator !== 'undefined' && !navigator.onLine ? 0 : keys.filter((k) => urlCache.get(k) === null).length;
-}
-
 export interface Gallery { src: string; full: string | null; alt: string; caption: string; kind: string; taken_at: string }
 /** the short caption under a photo in a strip (owner 16-12-2026): Plotting · Layout, Result · Cycle 1, Laser, Polish, Purchase */
 export function photoCaption(p: { kind: string; entity_type?: string | null; cycle_no?: number | null }): string {

@@ -84,18 +84,18 @@ function BatchesInner() {
       </li>);
   };
   // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
-  const photoCard = (c: Card, only?: 'photo' | 'none') => {
+  const photoCard = (c: Card) => {
     const mc = machineOf(c); const b = c.batch;
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
-    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title} only={only}
+    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title}
       title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
       line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };
   const rows = (list: Card[]) => view === 'photos'
-    ? <PhotoGrid kind="batch" ids={list.map((c) => c.batch.id)} card={(o) => list.map((c) => photoCard(c, o))} />
+    ? <PhotoGrid cards={list.map(photoCard)} />
     : <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{list.map(card)}</ul>;
   // one state at a time (owner 09-12-2026): the state map shows every state with its count; the list shows the one tapped.
   // It opens on the first state (in flow order) with a late batch, else the first lab step that has batches, else Growing.

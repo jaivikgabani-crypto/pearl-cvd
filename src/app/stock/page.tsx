@@ -7,7 +7,8 @@ import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
 import RevealText from '@/components/RevealText';
-import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
+import { isOwner } from '@/lib/desk';
 import { BatchName, Button, Page, Pill, Tabs } from '@/components/ui';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
@@ -32,18 +33,22 @@ const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String
 function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
   const code = shortCode(tab, r.barcode, r.no);
   const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
+  // owner 19-12-2026: line 2 leads with the specs (ct · H mm · L × W · colour); the long code (SHEET17-PE18-4) comes last, so it never hides them
+  const specs = <><span><b className="tabular-nums text-slate-900">{num(r.weight)}</b> ct</span>
+    <span>H <b className="tabular-nums text-slate-900">{num(r.height)}</b> mm</span>
+    <span className="tabular-nums">{num(r.length)} × {num(r.width)} mm</span>
+    {r.color && <span>{r.color}</span>}
+    {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}</>;
+  const named = !!(r.machine || r.run);
   return (
     <span className="block min-w-0">
       <span className="flex items-center gap-2">
-        {r.machine || r.run ? <><BatchName machine={r.machine} run={r.run} asTitle /><span className="min-w-0 flex-1"><RevealText className="text-sm text-slate-500">{code}</RevealText></span></>
-          : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
-        <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
+        {named ? <span className="flex min-w-0 flex-1"><BatchName machine={r.machine} run={r.run} asTitle /></span> : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
+        {away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
       </span>
       <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
-        <span>H <b className="tabular-nums text-slate-900">{num(r.height)}</b> mm</span>
-        {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}
-        <span className="tabular-nums">{num(r.length)} × {num(r.width)} mm</span>
-        {away && <span className="text-xs font-medium text-sky-800">{away}</span>}
+        {specs}
+        {named && <span className="min-w-0 max-w-full"><RevealText className="text-xs text-slate-500">{code}</RevealText></span>}
       </span>
     </span>);
 }
@@ -81,7 +86,7 @@ const masters: { bands?: { id: string; label: string }[]; colors?: { id: string;
 const input = 'h-12 rounded-xl border border-slate-300 bg-white px-3';
 
 export default function Stock() {
-  const { online, can } = useSession(); const router = useRouter();
+  const { online, can, person, boot } = useSession(); const owner = isOwner(person, boot); const router = useRouter();
   // the list, search, filters and page come back as they were after opening a piece (owner 14-12-2026)
   const [tab, setTab] = useKept<Tab>('stock.tab', 'seed'); const [q, setQ] = useKept('stock.q', ''); const [status, setStatus] = useKept('stock.status', 'available'); const [band, setBand] = useKept('stock.band', '');
   const [f, setF] = useKept<Record<string, string>>('stock.f', {}); const [showF, setShowF] = useState(false);
@@ -93,6 +98,7 @@ export default function Stock() {
   const [rows, setRows] = useState<Row[]>(() => (memo.get(memoKey(listKey, kept('stock.page', 0)))?.rows ?? []) as Row[]);
   const [total, setTotal] = useState(() => memo.get(memoKey(listKey, kept('stock.page', 0)))?.total ?? 0);
   const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
+  const searching = tab !== 'moly' && !!q.trim();   // owner 19-12-2026: plain text list by default; photos only while searching
   const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
@@ -162,7 +168,7 @@ export default function Stock() {
 
   if (!online && !rows.length && !purchases.length) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel);
-  const canBuy = can('stock.purchase');
+  const canBuy = can('stock.purchase') && !owner;   // owner 19-12-2026: the owner only looks (no + Purchase)
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
@@ -230,26 +236,25 @@ export default function Stock() {
             {tab !== 'moly' && rows.length > 0 && <input type="checkbox" className="h-6 w-6" aria-label="Select all shown" checked={rows.every((r) => sel[r.id])}
               onChange={(e) => setSel((s) => { const n = { ...s }; for (const r of rows) { if (e.target.checked) n[r.id] = r; else delete n[r.id]; } return n; })} />}
             {loading && !rows.length ? 'Loading…' : `${total} found`}{selList.length ? ` · ${selList.length} selected` : ''}</span>
-          {tab !== 'moly' && <ViewToggle value={view} onChange={setView} />}
+          {searching && <ViewToggle value={view} onChange={setView} />}
           {tab !== 'moly' && <button disabled={!selList.length} onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)}
             className="h-11 rounded-xl border border-slate-300 bg-white px-3 font-semibold disabled:opacity-40">Print labels</button>}
         </div>
-        {tab !== 'moly' && view === 'photos' ? <PhotoGrid kind={tab as 'seed' | 'block' | 'chocolate'} ids={rows.map((r) => r.id)}
+        {searching && view === 'photos' ? <PhotoGrid
           extra={!rows.length && !loading && !err && <li className="col-span-2 p-3 text-slate-500">Nothing found.</li>}
-          /* Photos view (owner 16-12-2026): the photo and three cues — batch name, weight · height, status / colour */
-          card={(only) => rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
+          /* Photos view (owner 16-12-2026; 19-12-2026 only while searching): the photo, batch name, ct · H · L × W · colour, status + code */
+          cards={rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
             const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
-            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code} only={only}
+            return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
               title={r.machine || r.run ? <BatchName machine={r.machine} run={r.run} asTitle /> : <b className="truncate text-slate-900">{code}</b>}
-              line={<>{r.machine || r.run ? <span className="mr-1 text-slate-600">{code} ·</span> : null}<b className="text-slate-900">{num(r.weight)}</b> ct · {num(r.height)} mm</>}
-              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{r.color && <Pill tone="neutral">{r.color}</Pill>}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+              line={<><b className="text-slate-900">{num(r.weight)}</b> ct · H {num(r.height)} mm · {num(r.length)} × {num(r.width)}{r.color ? ` · ${r.color}` : ''}</>}
+              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{(r.machine || r.run) && <Pill tone="neutral">{code}</Pill>}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link>
-                  <PhotoPeek kind={tab as 'seed' | 'block' | 'chocolate'} id={r.id} label={shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) ?? r.no} /></>}
+                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link></>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>}
