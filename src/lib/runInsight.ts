@@ -180,7 +180,7 @@ export const PLANS = [
   { key: 'shut_after', label: 'Shut after … h' },
   { key: 'shut_now', label: 'Shut now' },
   { key: 'change_param', label: 'Change a parameter' },
-  { key: 'call_supervisor', label: 'Call supervisor' },
+  { key: 'call_supervisor', label: 'Call Shift Incharge' },
 ] as const;
 /** "Shut after 12 h (around 15 Dec, 2:00 am)" from a plan written at `atIso` */
 export function planText(plan?: string | null, hours?: unknown, atIso?: string | null) {
