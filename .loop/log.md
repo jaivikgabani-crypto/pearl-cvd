@@ -83,3 +83,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-19 PR #97: shutdown form (reason+remark compulsory, live-time confirm), Final batch pill, avatar initials, tile defect fallback; tsc/lint 0 errors/vitest 154/build ok
 - 2026-12-19 PR #3 (0131): lean laser output + facing heights, rosters, polish pre-polish H/Dia #, acid boiling, station locks, faced-only polish, trial runs, Pearl Exim codes + search, owner efficiency; tsc/lint 0 errors/vitest 158/build ok
 2026-12-19 PR #98 follow-up: same-batch continuation, seed badges on /stock + /batch, Final→Owner totals; tsc/lint(0 err)/vitest 158/build ok
+2026-12-19 PR #4 handovers+vault+zones+scan (0132), tested on Neon branch pr4-test-0132

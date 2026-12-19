@@ -1,0 +1,124 @@
+'use client';
+// Two-stage handover (owner 19-12-2026, 0132): "Incoming — confirm receipt" at the top of the receiver's desk (/, /laser, /polish) and on
+// /receive. The receiver checks the pieces and carats, then Accept with PIN, or Reject / Mismatch with a 1-line reason (stock back to the
+// sender). The sender sees "Waiting for <receiver> approval" with Recall; a rejected return can be resent. A plain admin (never the owner)
+// can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
+import { useState } from 'react';
+import { BatchName, Button, Card, Pill } from '@/components/ui';
+import { usePinGate } from '@/components/SignOff';
+import { isOwner } from '@/lib/desk';
+import { act } from '@/lib/floor';
+import { type Handover, type HandoverPiece, KIND_LABEL, recallable, useHandovers } from '@/lib/handover';
+import { useSession } from '@/lib/session';
+
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const pcs = (n: number) => `${n} ${n === 1 ? 'pc' : 'pcs'}`;
+const ct = (v: number | null | undefined) => (v == null ? null : `${Number(v).toFixed(2)} ct`);
+const size = (x: HandoverPiece) => (x.length && x.width ? `${x.length} × ${x.width}${x.height ? ` × ${x.height}` : ''} mm` : x.height ? `H ${x.height} mm` : null);
+const TYPE: Record<HandoverPiece['type'], string> = { chocolate: 'Chocolate', block: 'Block', seed: 'Seed' };
+/** "1 chocolate · 44.40 ct" — the amount the receiver says they have */
+export const amount = (h: Handover) => [pcs(h.count ?? h.pieces?.length ?? 0), ct(h.total_ct)].filter(Boolean).join(' · ');
+
+// one row per piece: what the receiver checks against what is in their hand (owner 11-12-2026)
+function PieceRow({ x }: { x: HandoverPiece }) {
+  const titled = !!(x.machine || x.run);
+  const no = <>{x.no}{x.code && x.code !== x.no ? <span className="ml-1 font-mono">{x.code}</span> : null}</>;
+  return (
+    <li className="flex items-start justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <div className="font-semibold">{titled ? <BatchName machine={x.machine} run={x.run} asTitle /> : no}</div>
+        {titled && <div className="text-sm text-slate-700">{no}</div>}
+        <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, size(x), x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div className="shrink-0 text-right font-semibold tabular-nums">{ct(x.weight) ?? <span className="text-sm font-normal text-slate-500">not weighed</span>}</div>
+    </li>);
+}
+
+export function HandoverItem({ h, children, open = true }: { h: Handover; children?: React.ReactNode; open?: boolean }) {
+  const p = h.pieces ?? [];
+  const head = h.mine ? `From ${h.from ?? 'someone'}` : h.status === 'rejected' ? `Rejected by ${h.to ?? '?'}` : `Waiting for ${h.to ?? 'receiver'} approval`;
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="font-semibold">{KIND_LABEL[h.kind] ?? h.kind}{h.ref_no ? ` · ${h.ref_no}` : ''}</div>
+          <div className="text-sm text-slate-600">{head} · {when(h.sent_at)}</div>
+          {h.what && <div className="text-sm text-slate-600">{h.what}</div>}
+          {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
+        </div>
+        <Pill tone={h.status === 'rejected' ? 'red' : 'amber'}>{pcs(h.count ?? p.length)}</Pill>
+      </div>
+      {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} />)}</ul>}
+      <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><span className="tabular-nums">{amount(h)}</span></div>
+      {children}
+    </Card>);
+}
+
+/** 1-line reason box + confirm button (Reject / Mismatch, Admin override) */
+function ReasonBox({ id, label, placeholder, button, danger, onBack, onGo }: { id: string; label: string; placeholder: string; button: string; danger?: boolean;
+  onBack: () => void; onGo: (why: string) => void }) {
+  const [why, setWhy] = useState('');
+  return (
+    <div className="mt-3 grid gap-2">
+      <label className="text-sm font-medium" htmlFor={id}>{label}</label>
+      <input id={id} value={why} onChange={(e) => setWhy(e.target.value)} placeholder={placeholder} maxLength={140}
+        className="min-h-12 rounded-xl border border-slate-300 bg-white px-3" />
+      <div className="grid grid-cols-2 gap-2">
+        <Button kind="secondary" onClick={onBack}>Back</Button>
+        <Button kind={danger ? 'danger' : 'primary'} disabled={!why.trim()} onClick={() => onGo(why.trim())}>{button}</Button>
+      </div>
+    </div>);
+}
+
+/** The incoming card list. `focus` (from /scan) puts that handover first and opens it; `compact` hides it when nothing waits. */
+export default function Incoming({ focus, compact, showOthers }: { focus?: string | null; compact?: boolean; showOthers?: boolean }) {
+  const { person, boot } = useSession();
+  const { handovers, mine, sent, others, reload } = useHandovers();
+  const { gate, pinEl } = usePinGate();
+  const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' } | null>(null);
+  if (!person) return null;
+  const plainAdmin = person.role === 'admin' && !isOwner(person, boot);
+  const run = (kind: string, title: string, payload: Record<string, unknown>) => gate(title, async () => {
+    await act(kind, payload, person.id); setMode(null); void reload();
+  });
+  const order = (l: Handover[]) => (focus ? [...l].sort((a, b) => Number(b.id === focus) - Number(a.id === focus)) : l);
+  if (compact && !mine.length && !sent.length) return null;
+  return (
+    <section aria-label="Incoming — confirm receipt" className="grid gap-3">
+      {(mine.length > 0 || !compact) && <h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>}
+      {!handovers && !compact ? <p className="text-sm text-slate-500">Loading…</p> : !mine.length && !compact ? <p className="text-sm text-slate-500">Nothing waiting for you.</p> : null}
+      {order(mine).map((h) => (
+        <HandoverItem key={h.id} h={h} open={!compact || h.id === focus || mine.length === 1}>
+          {mode?.id === h.id && mode.m === 'reject' ? (
+            <ReasonBox id={`why-${h.id}`} label="What does not match?" placeholder="e.g. 2 pieces missing, carats differ" button="Reject / Mismatch" danger
+              onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no, reason: why })} />
+          ) : (
+            <div className="mt-3 grid gap-2">
+              <Button big onClick={() => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no })}>Accept with PIN · {amount(h)}</Button>
+              <Button kind="secondary" onClick={() => setMode({ id: h.id, m: 'reject' })}>Reject / Mismatch</Button>
+            </div>)}
+        </HandoverItem>))}
+      {sent.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Sent by me ({sent.length})</h2>}
+      {order(sent).map((h) => (
+        <HandoverItem key={h.id} h={h} open={false}>
+          <div className="mt-3 grid gap-2">
+            {h.status === 'rejected'
+              ? <Button kind="secondary" onClick={() => run('handover.resend', `Send ${h.ref_no ?? 'it'} again`, { id: h.id })}>Send again</Button>
+              : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
+          </div>
+        </HandoverItem>))}
+      {(showOthers || plainAdmin) && others.filter((h) => h.status !== 'rejected').length > 0 && (
+        <>
+          <h2 className="text-[15px] font-semibold text-slate-700">Waiting for others</h2>
+          <p className="text-sm text-slate-500">The next step for these is blocked until the receiver accepts on their own phone.</p>
+          {others.filter((h) => h.status !== 'rejected').map((h) => (
+            <HandoverItem key={h.id} h={h} open={false}>
+              {plainAdmin && (mode?.id === h.id && mode.m === 'override' ? (
+                <ReasonBox id={`ovr-${h.id}`} label={`Why can ${h.to ?? 'the receiver'} not accept?`} placeholder="e.g. on leave today, phone broken" button="Accept as admin"
+                  onBack={() => setMode(null)} onGo={(why) => run('handover.override', `Admin accept for ${h.to ?? 'receiver'}`, { id: h.id, ref_no: h.ref_no, reason: why })} />
+              ) : <div className="mt-3"><Button kind="secondary" full onClick={() => setMode({ id: h.id, m: 'override' })}>Receiver missing · Admin override</Button></div>)}
+            </HandoverItem>))}
+        </>)}
+      {pinEl}
+    </section>);
+}

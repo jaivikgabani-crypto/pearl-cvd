@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import AdminDesk from '@/components/desk/AdminDesk';
+import Incoming from '@/components/Incoming';
 import LabDesk from '@/components/desk/LabDesk';
 import LaserDesk from '@/components/desk/LaserDesk';
 import OwnerDesk from '@/components/desk/OwnerDesk';
@@ -27,6 +28,7 @@ export default function Today() {
     <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
       sub={`${new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
       action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Dashboard</Link> : undefined}>
+      <Incoming compact />
       {views.length > 1 && <Tabs value={view} onChange={setView} items={views.map((v) => [v, v === mine ? `My desk` : DESK_LABEL[v]] as [Desk, string])} />}
       {view === 'laser' && <LaserDesk now={now} />}
       {view === 'polish' && <PolishDesk now={now} />}

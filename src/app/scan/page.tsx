@@ -6,8 +6,12 @@ import Scanner from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
 import { challanHref, normalizeScan, parseChallan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
+import { isOwner } from '@/lib/desk';
+import { type ScanHit, scanRoute } from '@/lib/scanRoute';
+import { useSession } from '@/lib/session';
 
 export default function Scan() {
+  const { person, boot } = useSession();
   const router = useRouter(); const [q, setQ] = useState(''); const [found, setFound] = useState(false); const touchDevice = useTouch(); const [noCam, setNoCam] = useState(false); const touch = touchDevice === null ? null : touchDevice && !noCam;
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
@@ -28,12 +32,25 @@ export default function Scan() {
       });
       return;
     }
+    // universal scan (owner 19-12-2026): ask the server where this label belongs for me (handover to accept, my job, batch, machine)
+    if (navigator.onLine) {
+      setMsg('Opening…');
+      void supabase().rpc('scan_lookup', { p_code: code }).then(({ data }) => {
+        const hit = data as ScanHit | null; const to = hit ? scanRoute(hit, person?.role, isOwner(person, boot)) : null;
+        // a plain piece keeps the label's own number / ct / size on the piece page (shown at once)
+        if (to && !to.startsWith('/piece')) router.push(to); else toPiece(code, raw);
+      });
+      return;
+    }
+    toPiece(code, raw);
+  };
+  const toPiece = (code: string, raw: string) => {
     const l = parseLabel(raw); const qs = new URLSearchParams({ q: code });
     if (l?.no) qs.set('no', l.no); if (l?.ct) qs.set('ct', l.ct); if (l?.dims) qs.set('d', l.dims);
     router.push(`/piece?${qs}`);
   };
   return (
-    <Page title="Scan a piece or challan">
+    <Page title="Scan any label" sub="Batch, chocolate, packet, block, seed, machine or challan">
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
         : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm">🔫 Scan the label with the <b>barcode gun</b>, or type the code and press Enter.</p>}
       {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}

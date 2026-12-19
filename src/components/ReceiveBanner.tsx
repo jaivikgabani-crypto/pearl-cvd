@@ -7,7 +7,7 @@ import { useHandovers } from '@/lib/handover';
 
 export default function ReceiveBanner() {
   const { mine } = useHandovers(); const path = usePathname();
-  if (!mine.length || path === '/receive') return null;
+  if (!mine.length || ['/receive', '/', '/laser', '/polish'].includes(path)) return null;   // those show the Incoming card itself
   const n = mine.reduce((s, h) => s + (h.count ?? 0), 0);
   // machine + run is how a chocolate or piece is known (owner 10-12-2026): name up to 2, then "+N more"
   const names = [...new Set(mine.flatMap((h) => (h.pieces ?? []).map((x) => (x.machine || x.run ? batchName(x.machine, x.run) : x.no))))];

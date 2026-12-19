@@ -7,6 +7,7 @@ import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
 import RevealText from '@/components/RevealText';
+import StockZones from '@/components/StockZones';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 import { isOwner } from '@/lib/desk';
 import { BatchName, Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
@@ -182,6 +183,7 @@ export default function Stock() {
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
+      {!q.trim() && <StockZones />}
       <Tabs value={tab} onChange={(t) => { setTab(t); setRows([]); setTotal(0); setErr(null); setStatus('available'); setBand(''); setF({}); setMeasures([]); }} items={[
         ['seed', `Seeds ${sum?.totals.seeds?.available ?? ''}`], ['block', `Blocks ${sum?.totals.blocks?.available ?? ''}`],
         ['chocolate', `Chocolates ${sum?.totals.chocolates?.available ?? ''}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />

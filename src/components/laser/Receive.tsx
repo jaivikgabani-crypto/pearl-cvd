@@ -11,7 +11,7 @@ import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import HeightEntry from '@/components/floor/HeightEntry';
 import { act, useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
-import { bandFor, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
+import { bandFor, refreshLaser, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
@@ -40,7 +40,10 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const { gate, pinEl } = usePinGate();
   // not yet confirmed by the laser person on their phone (owner 11-12-2026): nothing can come back before that
   const { waiting } = useHandovers(); const w = waiting(job.id);
-  const { can } = useSession(); const isSup = !!person && can('laser.supervise'); const canRecv = can('laser.receive') && !w;
+  const { can } = useSession(); const isSup = !!person && can('laser.supervise');
+  // laser busy (owner 19-12-2026, 0132): unused pieces wait in the Lab Office Vault ("Reserved for Laser"); the job stays open
+  const vault = laser.vault?.[job.id]; const inVault = (vault?.in_vault ?? 0) > 0; const vaultWait = (vault?.pending ?? 0) > 0;
+  const canRecv = can('laser.receive') && !w && !inVault && !vaultWait;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
@@ -50,6 +53,10 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
+        : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
+        : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
+            {can('laser.receive') && <button className="press h-12 rounded-xl bg-sky-700 font-semibold text-white" onClick={() => gate('Withdraw from Lab Office Vault', async () => {
+              await act('laser.vault_withdraw', { job_id: job.id, job_no: job.job_no }, person!.id); void refreshLaser(true); })}>Withdraw from vault · Laser PIN</button>}</div>
         : !canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
       {canRecv && lean && <LeanOutput job={job} inp={lean} done={() => setLeanId(null)} />}
       {canRecv && !lean && !sel && job.operation === 'facing' && pending.length > 0 && (
@@ -91,6 +98,10 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
             <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → remove seed or cut' : i.has_seed === false ? 'Block → cut in 2 or slices' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
       {sel && job.operation === 'pkt' && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
       {sel && (job.operation === 'pkt' || cutting) && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
+      {canRecv && !sel && pending.length > 0 && (
+        <button className="h-12 w-full rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {
+          await act('laser.vault_return', { id: uuid(), job_id: job.id, job_no: job.job_no, to_person: laser.vault_admins?.[0]?.id ?? null }, person!.id); void refreshLaser(true); })}>
+          Return unused stock to Lab Office{laser.vault_admins?.[0] ? ` · ${laser.vault_admins[0].name} approves` : ''}</button>)}
       {isSup && !sel && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"

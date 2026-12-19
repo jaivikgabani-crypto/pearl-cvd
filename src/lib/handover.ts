@@ -1,6 +1,8 @@
 'use client';
 // Hand-over confirmation (owner 11-12-2026): every issue / return / transfer waits until the person who takes the stock
 // confirms with their own PIN on their own phone (or says "Not received" with a reason). Server: 0111_handover_confirm.sql.
+// Two-stage (owner 19-12-2026, 0132): pending_receipt → accepted / rejected; issuer can Recall; returns (laser/polish → lab) and the
+// Lab Office Vault (laser busy) are handovers too; a plain admin can accept for a missing receiver (Admin PIN + reason).
 import { useCallback, useEffect, useState } from 'react';
 import { kvGet, kvSet } from './db';
 import { itemsSince, subscribe } from './outbox';
@@ -8,15 +10,19 @@ import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
 import { useSession } from './session';
 
-export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner';
+export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner' | 'laser_return' | 'polish_return' | 'vault';
 /** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
 export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
   machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null }
 export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; mine: boolean; what: string | null;
-  pieces: HandoverPiece[] | null; count: number; total_ct: number | null }
+  pieces: HandoverPiece[] | null; count: number; total_ct: number | null;
+  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
 
-export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue' };
+export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue',
+  laser_return: 'Back from laser', polish_return: 'Back from polish', vault: 'To Lab Office Vault' };
+/** the sender of these can take them back while they wait (returns are accepted or rejected only) */
+export const recallable = (h: Handover) => h.status !== 'rejected' && h.kind !== 'laser_return' && h.kind !== 'polish_return';
 
 const key = (pid: string) => `handovers:${pid}`;
 const askedKey = (pid: string) => `handovers_asked:${pid}`;
@@ -44,7 +50,7 @@ export function useHandovers() {
   const [h, setH] = useState<Handovers | null>(null);
   const recompute = useCallback(() => Promise.all([kvGet<Handovers>(key(pid ?? '-')), kvGet<number>(askedKey(pid ?? '-'))]).then(async ([base, asked]) => {
     if (!base || !pid) { setH(null); return; }
-    const done = new Set((await itemsSince(asked ?? Date.now())).filter((i) => i.kind === 'handover.confirm' || i.kind === 'handover.reject')
+    const done = new Set((await itemsSince(asked ?? Date.now())).filter((i) => i.kind.startsWith('handover.'))
       .map((i) => (i.payload as { id: string }).id));
     setH({ ...base, pending: base.pending.filter((x) => !done.has(x.id)) });
   }), [pid]);
@@ -58,8 +64,10 @@ export function useHandovers() {
     const stop = poll(() => { void refreshHandovers(pid); }, 60_000);
     return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t); };
   }, [pid, recompute]);
-  const mine = h?.pending.filter((x) => x.mine) ?? [];
-  const others = h?.pending.filter((x) => !x.mine) ?? [];
+  // mine = waiting for MY accept; sent = what I sent that waits (Recall) or came back rejected (Resend); others = the rest of the site
+  const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected') ?? [];
+  const sent = h?.pending.filter((x) => !x.mine && x.from_id === pid) ?? [];
+  const others = h?.pending.filter((x) => !x.mine && x.from_id !== pid) ?? [];
   const byId = new Map((h?.pending ?? []).map((x) => [x.id, x]));
-  return { handovers: h, mine, others, waiting: (id: string) => byId.get(id) ?? null };
+  return { handovers: h, mine, sent, others, reload: () => (pid ? refreshHandovers(pid, true) : Promise.resolve(false)), waiting: (id: string) => byId.get(id) ?? null };
 }

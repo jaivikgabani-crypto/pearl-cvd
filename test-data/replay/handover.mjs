@@ -22,7 +22,7 @@ await E.laserIssue(A, { pieces: [choc.code], processes: ['Same Ht Facing'], to: 
 await E.settle(A, 'HO issue');
 const job = one(`select j.id, j.job_no from laser_jobs j join laser_job_inputs i on i.job_id = j.id where i.piece_no = '${b1}' order by j.created_at desc limit 1`);
 const h = () => one(`select status, reason from handovers where id = '${job.id}'`);
-E.check('HO', 'laser issue makes a hand-over waiting for Lalit', h().status === 'pending', JSON.stringify(h()));
+E.check('HO', 'laser issue makes a hand-over waiting for Lalit', h().status === 'pending_receipt', JSON.stringify(h()));
 
 // 2. lab: the job shows "waiting for Lalit", receive is closed
 await E.go(A, '/laser'); await A.page.getByText(/Waiting for Lalit to confirm/).first().waitFor({ timeout: 30000 });
@@ -50,7 +50,7 @@ await banner.click(); await L.page.getByText(`Laser issue · ${job.job_no}`).wai
 await E.shot(L.page, 'HO_laser_to_receive');
 await L.page.getByRole('button', { name: /^I have received 1 pc · \d+\.\d{2} ct$/ }).click(); await E.signAs(L.page, 'Lalit');
 await E.settle(L, 'HO confirm');
-E.check('HO', 'Lalit confirmed with his PIN → hand-over confirmed', h().status === 'confirmed', JSON.stringify(h()));
+E.check('HO', 'Lalit confirmed with his PIN → hand-over confirmed', h().status === 'accepted', JSON.stringify(h()));
 await L.page.getByText('Nothing waiting for you.').waitFor({ timeout: 15000 });
 
 // 4. lab: receive opens now
@@ -74,7 +74,7 @@ await A.page.getByLabel('Hand over to').selectOption({ label: 'Lalit' });
 await E.shot(A.page, 'HO_transfer_form');
 await A.page.getByRole('button', { name: /^Transfer 1 pcs/ }).click(); await E.signAs(A.page, 'Gopal'); await E.settle(A, 'HO transfer');
 const tr = one(`select t.id from dept_transfers t join dept_transfer_lines l on l.transfer_id = t.id where l.piece_no = '${b2}' order by t.at desc limit 1`);
-E.check('HO', 'transfer makes a hand-over waiting for Lalit', one(`select status from handovers where id = '${tr.id}'`).status === 'pending');
+E.check('HO', 'transfer makes a hand-over waiting for Lalit', one(`select status from handovers where id = '${tr.id}'`).status === 'pending_receipt');
 await L.page.waitForTimeout(11000); await E.go(L, '/receive');
 await L.page.getByText(/^Transfer · /).first().waitFor({ timeout: 40000 });
 await L.page.getByRole('button', { name: 'Not received' }).first().click();

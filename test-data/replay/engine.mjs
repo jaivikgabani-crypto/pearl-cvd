@@ -292,7 +292,7 @@ export async function laserIssue(P, { pieces, processes, to, remarks, where, bat
  *  every open hand-over before anything comes back (the confirm itself is tested on two phones in handover.mjs) */
 export function confirmHandovers() {
   // a data-changing WITH cannot sit inside sql()'s wrapper (Postgres refuses it): run it as a plain statement
-  exec(`update handovers set status = 'confirmed', done_at = now(), done_by = to_person where status = 'pending'`);
+  exec(`update handovers set status = 'accepted', done_at = now(), done_by = to_person where status = 'pending_receipt'`);
 }
 async function openJob(P, to, piece) {   // piece: a piece number in the job (picks it when several jobs are open with the same person)
   confirmHandovers();

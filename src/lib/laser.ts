@@ -16,7 +16,9 @@ export interface LaserJob { id: string; job_no: string | null; operation: 'facin
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
-  chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[] }
+  chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];
+  /** Lab Office Vault (0132): per open job, pieces waiting for the admin / reserved there; admins who receive it */
+  vault?: Record<string, { pending: number; in_vault: number }>; vault_admins?: { id: string; name: string }[] }
 
 export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
   const l: Laser = structuredClone(base);

@@ -8,7 +8,8 @@ import { supabase } from '@/lib/supabase';
 
 type Row = { id: string; kind: string; field: string | null; old: unknown; new: unknown; reason: string; at: string; machine: string | null; cycle_no: number | null; run_no: string | null; by: string | null };
 const when = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? new Date(v).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) : v == null ? '—' : String(v));
-const KIND: Record<string, string> = { start_at: 'Start time changed', shutdown_at: 'Shut-down time changed', skip_step: 'Step skipped', backlog: 'Backlog mode' };
+const KIND: Record<string, string> = { start_at: 'Start time changed', shutdown_at: 'Shut-down time changed', skip_step: 'Step skipped', backlog: 'Backlog mode',
+  polish_unfaced: 'Unfaced pieces to polish', handover_receipt: 'Receipt accepted for a missing receiver' };
 
 export default function Overrides() {
   const { person, online } = useSession(); const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState<string | null>(null);
