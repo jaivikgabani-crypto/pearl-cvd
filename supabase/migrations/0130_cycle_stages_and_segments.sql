@@ -9,6 +9,7 @@
 --  admin_overrides: immutable log (admin, not the owner; PIN + reason) of start/shut-down time edits, skipped SOP steps, backlog mode.
 --    Action 'admin.override'.
 -- All saves are online-only through sync_push (sync_apply_core); every function is idempotent on its id.
+-- Batch-sign (owner 19-12-2026): one operator ticks several steps and signs once (one PIN, one sync_push); 'signed_by' is that person.
 
 create table if not exists cycle_stages (
   id uuid primary key, site_id uuid not null references sites(id), machine_id uuid not null references machines(id),
@@ -129,7 +130,7 @@ begin
   if v_stage = 'chamber_open' and jsonb_array_length(coalesce(p->'photos', '[]'::jsonb)) = 0 then raise exception 'PHOTO_REQUIRED (the stage condition photo)'; end if;
   insert into cycle_stages(id, site_id, machine_id, cycle_id, batch_id, stage, result, data, note, at, person_id, device_id)
   values (sid, m.site_id, m.id, c.id, coalesce(nullif(p->>'batch_id', '')::uuid, c.batch_id), v_stage, nullif(p->>'result', ''),
-          coalesce(p->'data', '{}'::jsonb), nullif(trim(p->>'note'), ''), p_at, current_person_id(), (current_device()).id);
+          coalesce(p->'data', '{}'::jsonb), nullif(trim(p->>'note'), ''), p_at, coalesce((select pe.id from people pe where pe.id = nullif(p->>'signed_by', '')::uuid and pe.active), current_person_id()), (current_device()).id);
   -- the updated plotting photo after pieces are interchanged is the batch's plotting photo (shown with the batch); others stay on the step
   if v_stage = 'interchange' and nullif(p->>'batch_id', '') is not null then perform floor_add_photos(p->'photos', m.site_id, 'batch', (p->>'batch_id')::uuid, 'plotting');
   else perform floor_add_photos(p->'photos', m.site_id, 'cycle_stage', sid, v_stage); end if;
@@ -150,7 +151,7 @@ begin
   insert into cycle_leak_tests(id, site_id, machine_id, cycle_id, batch_id, phase, start_torr, end_torr, laps, total_s, result, started_at, at, note, person_id, device_id)
   values (tid, m.site_id, m.id, c.id, coalesce(nullif(p->>'batch_id', '')::uuid, c.batch_id), v_phase, jnum(p, 'start_torr'),
           jnum(p, 'start_torr') + 0.001 * cardinality(laps), laps, (select sum(x) from unnest(laps) x), p->>'result',
-          nullif(p->>'started_at', '')::timestamptz, p_at, nullif(trim(p->>'note'), ''), current_person_id(), (current_device()).id);
+          nullif(p->>'started_at', '')::timestamptz, p_at, nullif(trim(p->>'note'), ''), coalesce((select pe.id from people pe where pe.id = nullif(p->>'signed_by', '')::uuid and pe.active), current_person_id()), (current_device()).id);
   return jsonb_build_object('test_id', tid, 'machine', m.code, 'phase', v_phase, 'result', p->>'result');
 end $$;
 
@@ -334,17 +335,17 @@ do $$ declare d text; n text; begin
     n := replace(d, '''shutdown_note'', c.shutdown_note,',
       '''shutdown_note'', c.shutdown_note, ''deposition_hours'', cycle_deposition_hours(c.id),'
       || ' ''segments'', (select coalesce(jsonb_agg(jsonb_build_object(''seq'', sg.seq, ''start_at'', sg.start_at, ''end_at'', sg.end_at, ''end_reason'', sg.end_reason, ''note'', sg.note) order by sg.seq), ''[]''::jsonb) from cycle_segments sg where sg.cycle_id = c.id),'
-      || ' ''stages'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', cs.id, ''stage'', cs.stage, ''result'', cs.result, ''data'', cs.data, ''at'', cs.at) order by cs.at), ''[]''::jsonb) from cycle_stages cs where cs.cycle_id = c.id and cs.deleted_at is null),'
-      || ' ''leak_tests'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', t.id, ''phase'', t.phase, ''result'', t.result, ''start_torr'', t.start_torr, ''laps'', t.laps, ''at'', t.at) order by t.at), ''[]''::jsonb) from cycle_leak_tests t where t.cycle_id = c.id and t.deleted_at is null),'
+      || ' ''stages'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', cs.id, ''stage'', cs.stage, ''result'', cs.result, ''data'', cs.data, ''by'', (select pe.name from people pe where pe.id = cs.person_id), ''at'', cs.at) order by cs.at), ''[]''::jsonb) from cycle_stages cs where cs.cycle_id = c.id and cs.deleted_at is null),'
+      || ' ''leak_tests'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', t.id, ''phase'', t.phase, ''result'', t.result, ''start_torr'', t.start_torr, ''laps'', t.laps, ''at'', t.at, ''by'', (select pe.name from people pe where pe.id = t.person_id)) order by t.at), ''[]''::jsonb) from cycle_leak_tests t where t.cycle_id = c.id and t.deleted_at is null),'
       || ' ''latest_defect'', (select jsonb_build_object(''at'', dr.at, ''defects'', dr.defects, ''events'', dr.events, ''note'', dr.note) from defect_reports dr where dr.cycle_id = c.id order by dr.at desc limit 1),');
     if n = d then raise exception 'floor_snapshot: cycle line not found'; end if;
     -- machine before a cycle: the pre-growth steps and pre-leak tests done since its last cycle ended
     d := n; n := replace(d, '''batch'', floor_batch_json(s.batch_id),',
       '''batch'', floor_batch_json(s.batch_id),'
       || ' ''prep'', case when s.cycle_id is null then jsonb_build_object('
-      || '''stages'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', cs.id, ''stage'', cs.stage, ''result'', cs.result, ''data'', cs.data, ''batch_id'', cs.batch_id, ''at'', cs.at) order by cs.at), ''[]''::jsonb) from cycle_stages cs'
+      || '''stages'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', cs.id, ''stage'', cs.stage, ''result'', cs.result, ''data'', cs.data, ''by'', (select pe.name from people pe where pe.id = cs.person_id), ''batch_id'', cs.batch_id, ''at'', cs.at) order by cs.at), ''[]''::jsonb) from cycle_stages cs'
       || '  where cs.machine_id = m.id and cs.cycle_id is null and cs.deleted_at is null and cs.at > coalesce((select max(c9.end_at) from cycles c9 where c9.machine_id = m.id and c9.deleted_at is null), ''-infinity'')),'
-      || '''leak_tests'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', t.id, ''phase'', t.phase, ''result'', t.result, ''start_torr'', t.start_torr, ''laps'', t.laps, ''at'', t.at) order by t.at), ''[]''::jsonb) from cycle_leak_tests t'
+      || '''leak_tests'', (select coalesce(jsonb_agg(jsonb_build_object(''id'', t.id, ''phase'', t.phase, ''result'', t.result, ''start_torr'', t.start_torr, ''laps'', t.laps, ''at'', t.at, ''by'', (select pe.name from people pe where pe.id = t.person_id)) order by t.at), ''[]''::jsonb) from cycle_leak_tests t'
       || '  where t.machine_id = m.id and t.cycle_id is null and t.deleted_at is null and t.at > coalesce((select max(c9.end_at) from cycles c9 where c9.machine_id = m.id and c9.deleted_at is null), ''-infinity''))) end,');
     if n = d then raise exception 'floor_snapshot: batch line not found'; end if;
     -- completed batches whose final chocolate is still in work (available / at laser) or with an open laser / polish job: shown with a Final badge

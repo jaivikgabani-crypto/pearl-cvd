@@ -45,8 +45,8 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
   latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
-export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null }
-export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string }
+export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
+export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
@@ -341,6 +341,32 @@ export async function act(kind: string, payload: Record<string, unknown>, person
     const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed);
     void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);   // live data straight away
     return id;
+  } finally { saving(false); }
+}
+
+/** Batch-sign (owner 19-12-2026): several items saved in ONE sync_push under one PIN. Each item keeps its own id across retries, and
+ *  device times are 1 ms apart so the server keeps their order. Any refusal → red card + SaveRefused (the applied ones stay saved). */
+export async function actMany(list: { kind: string; payload: Record<string, unknown> }[], personSessionId: string, title = `${list.length} signed`) {
+  if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
+  const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
+  if (!ps || Date.parse(ps.expiresAt) - Date.now() < 60_000) { window.dispatchEvent(new Event('pearl-pin-needed')); fail(SIGN_IN_ENDED, 'NO_VALID_PERSON_SESSION'); }
+  const sid = ps!.id !== personSessionId ? ps!.id : personSessionId;
+  saving(true);
+  try {
+    if (!(await ensurePhotosUploaded(list.flatMap((x) => photoIdsOf(x.payload))))) fail(PHOTO_NOT_UPLOADED, 'PHOTO_NOT_UPLOADED');
+    const t0 = Date.now();
+    const items = list.map((x, i) => { const key = attemptKey(x.kind, x.payload); const id = attempts.get(key) ?? uuid(); attempts.set(key, id);
+      return { key, item: { client_id: id, kind: x.kind, payload: x.payload, device_time: new Date(t0 + i).toISOString(), person_session_id: sid } }; });
+    let res: { client_id: string; status: string; error?: string | null }[] | null = null;
+    try {
+      const { data, error } = await supabase().rpc('sync_push', { p_items: items.map((x) => x.item) }).abortSignal(AbortSignal.timeout(SAVE_TIMEOUT_MS));
+      if (error) throw error; res = data as typeof res;
+    } catch { fail(CONNECTION_LOST, 'NETWORK'); }
+    for (const x of items) if (res!.some((r) => r.client_id === x.item.client_id)) attempts.delete(x.key);
+    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);
+    const bad = items.map((x) => res!.find((r) => r.client_id === x.item.client_id)).find((r) => !r || r.status !== 'applied');
+    if (bad !== undefined) fail(bad ? refusedText(bad.error ?? bad.status) : CONNECTION_LOST, bad?.error ?? 'NO_ANSWER');
+    announce({ level: 'big', title, state: 'confirmed' });
   } finally { saving(false); }
 }
 

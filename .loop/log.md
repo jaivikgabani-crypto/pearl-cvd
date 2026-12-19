@@ -79,3 +79,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-19 PR1 UI hotfixes (branch loop/ui-hotfixes-2026-12-19): 13 items, no migration; tsc/lint(0 errors)/vitest 145 ok, build ok; light+dark 390px+desktop screenshots local; @dark-mode spec needs staging creds (not run), same contrast script run locally
 - 2026-12-19 PR #96: square Photos cards + No photo box, /stock photos only while searching, specs first on stock rows, owner no + Purchase, photo viewer fits photo; roles re-checked
 - 2026-12-19 PR2 cycle SOP (0130 stages/leak tests/segments/heat/admin overrides, floor_snapshot Final + latest_defect): tsc/lint(0 errors)/vitest 154 ok, build ok; 0130 tested on Neon branch pr2-0130-test (not prod); @dark-mode not run (needs staging creds)
+- 2026-12-19 PR #97: SOP split into 3 stages + batch-sign by operator (actMany, signed_by in 0130); tsc/lint 0 errors/vitest 154/build ok

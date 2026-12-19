@@ -13,7 +13,7 @@ export const torr = (v: number | null | undefined) => (v == null || Number.isNaN
 export const fmtSec = (s: number | null | undefined) => { if (s == null) return '—'; const t = Math.max(0, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 
 /** The stopwatch lives on timestamps in localStorage, so it keeps time while the phone is locked or the page reloads. */
-export type Watch = { startTorr: number; startedAt: number; laps: number[] /* lap end times, ms */ };
+export type Watch = { id?: string; startTorr: number; startedAt: number; laps: number[] /* lap end times, ms */; result?: 'pass' | 'fail' /* set, waiting to be signed */ };
 const wkey = (machineId: string, phase: string) => `pearl-leak:${machineId}:${phase}`;
 export function loadWatch(machineId: string, phase: string): Watch | null {
   try { const w = JSON.parse(localStorage.getItem(wkey(machineId, phase)) ?? 'null') as Watch | null; return w && Date.now() - w.startedAt < 12 * 3_600_000 ? w : null; } catch { return null; }
