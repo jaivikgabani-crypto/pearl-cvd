@@ -49,3 +49,16 @@ export function toPixels(r: Rect, W: number, H: number) {
   const sx = Math.round(r.x * W), sy = Math.round(r.y * H);
   return { sx, sy, sw: Math.max(1, Math.min(W - sx, Math.round(r.w * W))), sh: Math.max(1, Math.min(H - sy, Math.round(r.h * H))) };
 }
+
+export type Edge = 'n' | 's' | 'e' | 'w';
+/** The whole photo: where the free crop starts (owner 19-12-2026, WhatsApp-style). */
+export const FULL: Rect = { x: 0, y: 0, w: 1, h: 1 };
+export const isFull = (r: Rect) => r.x <= 0.001 && r.y <= 0.001 && r.w >= 0.999 && r.h >= 0.999;
+
+/** Drag one edge; the opposite edge stays put (free crop). */
+export function resizeEdge(r: Rect, e: Edge, dx: number, dy: number): Rect {
+  if (e === 'w') { const x2 = r.x + r.w; const x = clamp(r.x + dx, 0, x2 - MIN); return { ...r, x, w: x2 - x }; }
+  if (e === 'e') return { ...r, w: clamp(r.w + dx, MIN, 1 - r.x) };
+  if (e === 'n') { const y2 = r.y + r.h; const y = clamp(r.y + dy, 0, y2 - MIN); return { ...r, y, h: y2 - y }; }
+  return { ...r, h: clamp(r.h + dy, MIN, 1 - r.y) };
+}

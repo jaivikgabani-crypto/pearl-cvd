@@ -67,12 +67,14 @@ export async function tapSaveReading(page: Page) {
     else await route.fulfill({ json: { urls: {} } });
   });
   await page.route('https://photos.e2e.invalid/**', (route) => route.fulfill({ status: 200, body: '' }));
-  const file = page.locator('section[aria-label="Observation"] input[type="file"]');
+  // the Gallery input (owner 19-12-2026: Camera and Gallery buttons); picked photos open the crop, ✓ keeps them as taken
+  const file = page.locator('section[aria-label="Observation"] input[type="file"]:not([capture])');
   if (await file.count()) {
     await file.setInputFiles([1, 2, 3].map((i) => ({ name: `reading-${i}.png`, mimeType: 'image/png', buffer: png })));
+    await page.getByRole('button', { name: 'Save photos' }).click();
     // photos are added async (compress + local DB); a Save tapped before that sees 0 photos and stops at "Take 3 more photos"
     // ^ : the add-photo button only, not each photo's own "Open …" button (15-12-2026)
-    await expect(page.getByRole('button', { name: /^Photos inside the machine · 3 of 3/ })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: /^Photos inside the machine · 3 of 3.* · Camera$/ })).toBeVisible({ timeout: 15_000 });
   }
   // every value is needed for an hourly reading (owner 14-12-2026): fill any blank one (the staging machine may have no earlier reading)
   for (const label of ['Temp', 'Power', 'RP', 'Chamber Set', 'Chamber Act.', 'Plenum Set', 'Plenum Act.', 'H2']) {
