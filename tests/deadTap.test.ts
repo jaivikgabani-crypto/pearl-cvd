@@ -14,3 +14,12 @@ describe('dead tap check', () => {
   it('a tap that opened the camera (page left) is not', () => { expect(tapWasDead({ changed: false, moved: false, printedAt: 0, leftAt: t0 + 5, t0 })).toBe(false); });
   it('leaving the page before the tap does not hide a dead tap', () => { expect(tapWasDead({ changed: false, moved: false, printedAt: 0, leftAt: t0 - 5, t0 })).toBe(true); });
 });
+
+import { staleChunk } from '../src/components/SwRegister';
+describe('stale chunk errors reload the page', () => {
+  it('Turbopack "module factory is not available" counts (PEARL-CVD-G)', () => {
+    expect(staleChunk('Module 98274 was instantiated because it was required from module 26270, but the module factory is not available.')).toBe(true);
+    expect(staleChunk('ChunkLoadError: Loading chunk 12 failed')).toBe(true);
+    expect(staleChunk('TypeError: x is null')).toBe(false);
+  });
+});
