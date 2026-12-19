@@ -137,7 +137,8 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN'
 function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null; m: Machine | null; wait: Batch | null; card: FlowCard | null; waitH: number | null; free: Machine[]; id: string; can: (c: string) => boolean }) {
   if (!b) return null;
   const run = m?.state === 'operational' && m.cycle;
-  const w = wait && wait.cycles_done > 0 ? batchWhere(wait) : null; const r = wait?.route; const lc = wait?.last_cycle;
+  const fin = !!(b.final || wait?.final);   // Final (status completed, 0130): no next cycle (owner 19-12-2026)
+  const w = fin ? { tone: 'violet' as const, text: 'Final · ready for Laser / Issue' } : wait && wait.cycles_done > 0 ? batchWhere(wait) : null; const r = wait?.route; const lc = wait?.last_cycle;
   const pieces = lc?.output === 'pieces'; const choc = !pieces ? lc?.chocolate : null;
   const laserBack = !!r?.steps.some((x) => x.dept === 'laser' && x.back_at); const polishBack = !!r?.steps.some((x) => x.dept === 'polish' && x.back_at);
   // the next steps, most likely first
@@ -156,7 +157,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
       acts.push({ label: laserBack ? 'Send pieces to laser again' : 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
     if (lc?.is_final && (can('final.record') || can('owner.issue'))) acts.push({ label: 'Final details · issue', href: '/final' });
   }
-  const canStart = !!wait && can('floor.start_cycle') && !batchWhere(wait).blocked;
+  const canStart = !fin && !!wait && can('floor.start_cycle') && !batchWhere(wait).blocked;
   const [first, ...rest] = acts;
   const late = card && waitH != null && waitH > (STAGES.find((x) => x.k === card.stage)?.lateH ?? Infinity);
   return (

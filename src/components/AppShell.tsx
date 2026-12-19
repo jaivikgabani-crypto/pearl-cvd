@@ -169,7 +169,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
         <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
         {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out`} title={`${person.name} · tap to sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
-          {person.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
+          {person.name.replace(/[()]/g, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
       {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
       {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}

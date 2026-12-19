@@ -29,7 +29,8 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const reported = ld ? [...ISSUES.filter((i) => (ld.defects?.[i.key] ?? 0) > 0).map((i) => ({ label: i.label, serious: i.serious })),
     ...EVENTS.filter((e) => ld.events?.includes(e.key)).map((e) => ({ label: e.label, serious: e.key === 'arc' || e.key === 'trip' }))] : [];
   const defect = reported.length ? { label: reported.map((x) => x.label).join(', '), serious: reported.some((x) => x.serious) }
-    : m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null;
+    : (ld?.note ? remarkIssues(ld.note)[0] : null)   // a report with only a written note (pieces ticked, no count)
+      ?? (m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null);
   const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
   const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';

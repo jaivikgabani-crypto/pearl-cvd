@@ -11,7 +11,7 @@ import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
-import { PostCooldown } from './Sop';
+import { PostCooldown, useNow } from './Sop';
 import { backlogOn } from '@/lib/sop';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -26,12 +26,12 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   return <EndResult m={m} floor={floor} done={done} />;
 }
 
-function ReasonSelect({ floor, value, onChange }: { floor: Floor; value: string; onChange: (v: string) => void }) {
+function ReasonSelect({ floor, value, onChange, placeholder = 'Choose the reason…' }: { floor: Floor; value: string; onChange: (v: string) => void; placeholder?: string }) {
   // dropdown: most-used reasons first, then all A–Z
   const all = [...floor.reasons].sort((a, b) => a.name.localeCompare(b.name));
   const top = [...floor.reasons].filter((r) => r.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 6);
   return <select className={input} value={value} onChange={(e) => onChange(e.target.value)} aria-label="Reason">
-    <option value="">Choose the reason…</option>
+    <option value="">{placeholder}</option>
     {top.length > 0 && <optgroup label="Most used">{top.map((r) => <option key={`t${r.id}`} value={r.id}>{r.name}</option>)}</optgroup>}
     <optgroup label="All reasons">{all.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</optgroup>
   </select>;
@@ -46,11 +46,18 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', ''); const [at, setAt] = useDraftState(DK, 'at', toLocalInput(new Date())); const [note, setNote] = useDraftState(DK, 'note', '');
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  // owner 19-12-2026: reason + remark are compulsory; the operator confirms the live time before the PIN (the ticked time is the shut-down time)
+  const [lockedAt, setLockedAt] = useState<number | null>(null); const now = useNow(!lockedAt, 1000);
   if (!person || !m.cycle) return <p>No running cycle.</p>;
-  const dep = depositionHours(m.cycle, backlog ? fromLocalInput(at).getTime() : undefined);
+  const dep = depositionHours(m.cycle, backlog ? fromLocalInput(at).getTime() : lockedAt ?? undefined);
+  const shown = backlog ? fromLocalInput(at).getTime() : lockedAt ?? now;
   const go = () => {
     setErr(null);
+    if (!reasonId) return setErr('Select why it was shut down.');
+    if (!note.trim()) return setErr('Write what was seen at shut down.');
     if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the start.');
+    if (!backlog && !lockedAt) return setErr('Tick the confirmation box first.');
+    if (lockedAt && Date.now() - lockedAt > 9 * 60_000) { setLockedAt(null); return setErr('Confirmation is older than 9 min: tick it again.'); }
     setSigning(true);
   };
   return (
@@ -58,24 +65,33 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       <DraftBar draft={DK} />
       <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 2</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
-        <p className="text-sm text-slate-600">Tap once when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
+        <p className="text-sm text-slate-600">Mark it when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
       {backlog && <label className="block rounded-2xl bg-violet-500/10 p-4 text-sm font-medium">Shut-down time (admin backlog)<input type="datetime-local" className={input} value={at} onChange={(e) => setAt(e.target.value)} /></label>}
-      <details className="rounded-2xl bg-white p-4 shadow-sm">
-        <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">Reason, note, photo (optional)</summary>
-        <div className="mt-2 space-y-3">
-          <label className="block text-sm font-medium">Why shut down?<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>
-          <PhotoInput label="Shut-down photo" kind="shutdown" value={photos} onChange={setPhotos} />
-          <textarea className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What was seen at shut down" aria-label="Shut-down note" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-      </details>
+      <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <label className="block text-sm font-medium">Why shut down? <span className="text-red-700">*</span><ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} placeholder="Select reason…" /></label>
+        <label className="block text-sm font-medium">What was seen at shut down <span className="text-red-700">*</span>
+          <textarea className="mt-1 min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="Remark (needed)" aria-label="Shut-down note" required value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <PhotoInput label="Shut-down photo (optional)" kind="shutdown" value={photos} onChange={setPhotos} />
+      </div>
+      {!backlog && <div className="space-y-2 rounded-2xl bg-amber-500/10 p-4 ring-1 ring-inset ring-amber-500/30" aria-label="Confirm shut-down time">
+        <p className="text-sm font-medium">{lockedAt ? 'Shut-down time locked' : 'Current time'}</p>
+        <p className="text-2xl font-bold tabular-nums" aria-live="off">{shown ? clock(shown) : '—'}</p>
+        <label className="flex min-h-11 items-start gap-3 text-sm font-medium">
+          <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={!!lockedAt} onChange={(e) => setLockedAt(e.target.checked ? Date.now() : null)} />
+          <span>Shutdown recipe (~11–12 min) has completed and methane gas is OFF — lock shutdown at this time</span></label>
+      </div>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button onClick={go} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">Mark Shut down · sign with PIN</button>
+      <button onClick={go} disabled={!reasonId || !note.trim() || (!backlog && !lockedAt)} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50">Mark Shut down · sign with PIN</button>
       {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, ...(backlog ? { shutdown_at: fromLocalInput(at).toISOString() } : {}), reason_id: reasonId || null, note: note.trim() || null, photos }, person.id, new Date(), undefined, { draft: DK });
+        const t = backlog ? fromLocalInput(at) : new Date(lockedAt ?? Date.now());
+        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: t.toISOString(), reason_id: reasonId, note: note.trim(), photos }, person.id, new Date(), undefined, { draft: DK });
         done();
       }} />}
     </div>);
 }
+/** 10:45 PM · 19 Dec 2026 (factory time) */
+const clock = (ms: number) => { const d = new Date(ms); const o = { timeZone: 'Asia/Kolkata' } as const;
+  return `${d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' })} · ${d.toLocaleDateString('en-GB', { ...o, day: 'numeric', month: 'short', year: 'numeric' })}`; };
 const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Math.floor(t / 60)} h ${t % 60} min` : '—'; };
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {

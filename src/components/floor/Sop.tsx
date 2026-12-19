@@ -20,7 +20,7 @@ const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
 const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`;
 const hm = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** the clock for live timers: updated by an interval while `on` (render stays pure) */
-const useNow = (on: boolean, ms = 250) => { const [now, setNow] = useState(0);
+export const useNow = (on: boolean, ms = 250) => { const [now, setNow] = useState(0);
   useEffect(() => { if (!on) return; const tick = () => setNow(Date.now()); tick(); const t = setInterval(tick, ms); return () => clearInterval(t); }, [on, ms]); return now; };
 
 type Item = { kind: string; payload: Record<string, unknown> };
