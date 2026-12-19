@@ -65,7 +65,8 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   if (!person || !boot) return null;
 
   const groups = [...new Set(picked.map((p) => p.batch_id ?? ''))];
-  const workers = [...boot.people].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
+  // owner 19-12-2026: only polish people take pieces to polish (the owner never)
+  const workers = boot.people.filter((p) => p.role === 'polish' && !p.owner).sort((a, b) => a.name.localeCompare(b.name));
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
   const go = () => {
     setErr(null);
@@ -147,7 +148,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Send {picked.length} pcs to polish · PIN</button>
-      {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
+      {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to, allowedRoles: ['polish'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
         onSigned={async (taker) => send(taker?.id ?? to)} />}
     </div>);
 }

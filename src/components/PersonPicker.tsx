@@ -4,7 +4,8 @@ import { BOOT_FAILED, type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
 import { Loading } from '@/components/ui';
 
-const roleLabel: Record<string, string> = { admin: 'Admin', supervisor: 'Supervisor', operator: 'Operator', laser: 'Laser', polish: 'Polish', viewer: 'Viewer' };
+/** role names on screen (owner 19-12-2026: supervisor reads "Shift Incharge"; the stored role stays supervisor) */
+export const roleLabel: Record<string, string> = { admin: 'Admin', supervisor: 'Shift Incharge', operator: 'Operator', laser: 'Laser', polish: 'Polish', viewer: 'Viewer' };
 
 export default function PersonPicker() {
   const { boot, bootError, refreshBoot, signInPerson, setFirstPin } = useSession();

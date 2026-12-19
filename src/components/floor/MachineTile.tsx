@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
+import { remarkIssues } from '@/lib/runInsight';
+import RevealText from '@/components/RevealText';
 
 export const READING_OVERDUE_H = 4;
 const TILE: Record<MState, { tone: Tone; cls: string }> = {
@@ -20,15 +22,24 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const t = shut ? { tone: 'amber' as Tone, cls: 'bg-amber-50 ring-amber-200' } : TILE[m.state];
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
   const b = m.batch; const runNo = batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
+  // owner 19-12-2026: every card the same height, five one-line slots in the same place: code + pieces · state · run · cycle and hours ·
+  // one alert (late reading, a defect written in the last reading's remark, or maintenance)
+  const defect = m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null;
+  const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
+  const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
+  const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
   return (
-    <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex min-h-24 flex-col rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${shut ? 'Shut down, waiting for result' : STATE_LABEL[m.state]}`}>
-      {!!m.pending && <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-500" title="Not synced yet" />}
-      <span className="text-lg font-semibold leading-tight text-slate-900">{m.code}</span>
-      <span className="flex items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} />{shut ? 'Shut down · result due' : STATE_LABEL[m.state]}{m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}</span>
-      {runNo && <span className="mt-1 flex min-w-0 [&>span]:max-w-full [&>span]:truncate [&>span]:block"><BatchName run={runNo} size="md" /></span>}
-      <span className="mt-auto truncate pt-1 text-xs text-slate-600">
-        {m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : m.state === 'down' ? m.down_reason : m.batch ? (m.batch.batch_no ?? 'new batch') : ''}</span>
-      {late && <span className="mt-1 rounded-md bg-red-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>}
+    <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex h-full min-h-[9.25rem] min-w-0 flex-col justify-between gap-0.5 rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${shut ? 'Shut down, waiting for result' : STATE_LABEL[m.state]}`}>
+      <span className="flex min-w-0 items-baseline justify-between gap-1">
+        <span className="flex min-w-0 items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
+        {b?.total_pieces ? <span className="shrink-0 text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} /><RevealText text={state}>{state}</RevealText></span>
+      <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="md" /> : null}</span>
+      <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : line}</RevealText>}</span>
+      <span className="h-5 min-w-0">
+        {late ? <span className={`${pill} bg-red-500/10 text-red-700`}>{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>
+          : defect ? <span className={`${pill} bg-amber-500/10 text-amber-800`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
+          : m.state === 'down' ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={m.down_reason ?? 'Maintenance'}>{m.down_reason ?? 'Maintenance'}</RevealText></span> : null}</span>
     </Link>
   );
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { batchName, runLabel } from '@/lib/batchName';
+import RevealText from '@/components/RevealText';
 export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
 export type Tone = 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'violet';
@@ -22,7 +23,7 @@ export function Page({ title, sub, back, action, children, wide = false, meta }:
   const router = useRouter();
   return (
     <main className={`mx-auto w-full ${wide ? 'max-w-5xl' : 'max-w-2xl'} px-4 pb-6 pt-4 lg:pb-10`}>
-      <div className="mb-4 flex items-center gap-3">
+      <div className="mb-4 flex items-center gap-3 print:hidden">{/* owner 19-12-2026: the title bar and ← are not printed */}
         {back && (typeof back === 'string'
           ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
           : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
@@ -56,13 +57,13 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /** One row: a left mark, title + one line, a right value; the whole row is the tap target. */
-export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel, wrap }:
-  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string; wrap?: boolean }) {
+export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel, wrap, reveal }:
+  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string; wrap?: boolean; /** a cut title / line shows in full on hover or tap (owner 19-12-2026) */ reveal?: boolean }) {
   const body = (
     <>
       {tone && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
       {lead}
-      <span className="min-w-0 flex-1"><span className={`block font-medium text-slate-900 ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && <span className={`block text-sm text-slate-600 ${wrap ? '' : 'truncate'}`}>{sub}</span>}</span>
+      <span className="min-w-0 flex-1"><span className={`block font-medium text-slate-900 ${wrap ? '' : 'truncate'}`}>{title}</span>{sub && (reveal && !wrap ? <RevealText className="text-sm text-slate-600">{sub}</RevealText> : <span className={`block text-sm text-slate-600 ${wrap ? '' : 'truncate'}`}>{sub}</span>)}</span>
       {right && <span className="shrink-0 text-right text-sm text-slate-600">{right}</span>}
       {(href || onClick) && chevron && <span className="shrink-0 text-lg leading-none text-slate-300" aria-hidden>›</span>}
     </>);

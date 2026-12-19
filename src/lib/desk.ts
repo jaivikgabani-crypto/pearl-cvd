@@ -7,6 +7,10 @@ export const DESK_LABEL: Record<Desk, string> = { laser: 'Laser', polish: 'Polis
 /** device area first; otherwise: laser person → laser desk, polish person → polish desk, operator / supervisor / viewer → lab, admin → admin desk, the owner → owner desk */
 /** the owner (an admin flagged as owner): watches the floor but does not do floor work (owner 15-12-2026: "owner does not add
  * readings, report defects or shut down the machine") */
+/** may this role do a Laser / Polish page action (owner 19-12-2026)? The owner and lab operators only look; the laser role does
+ *  only laser.* work, the polish role only polish.* work; admin and shift incharge (supervisor) do the lab side of both. */
+export const mayAct = (role: string | undefined, owner: boolean, perm: string) =>
+  !owner && (role === 'admin' || role === 'supervisor' || (role === 'laser' && perm.startsWith('laser.')) || (role === 'polish' && perm.startsWith('polish.')));
 export const isOwner = (person: PersonSession | null, boot: Boot | null) => !!person && !!boot?.people.find((p) => p.id === person.personId)?.owner;
 
 export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {

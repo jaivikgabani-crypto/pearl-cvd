@@ -51,7 +51,7 @@ function ResultInner() {
   return (
     <Page back title={r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run}` : r.batch_no} sub={`${r.ident_run ? `${r.batch_no} · ` : ''}${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}${cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}`}
       action={<span className="no-print"><Button kind="secondary" onClick={() => void printDoc({ name: `Result ${r.batch_no}`, w: 297, h: 210, margin: 8 })}>Print</Button></span>}>
-      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } }'}</style>
+      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
@@ -72,16 +72,17 @@ function ResultInner() {
         </>}
       </div>
       {c && finals.length > 0 && (
-        <section className="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 print:hidden">
+        <section className="min-w-0 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 print:hidden">
           <h2 className="mb-2 text-sm font-semibold text-slate-600">Final height of each piece · {cols[sel]}</h2>
-          <div className="flex flex-wrap items-start gap-6">
-            <div><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
-            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2.6rem, 1fr))` }} aria-label="Final heights">
+          {/* owner 19-12-2026: a wide moly scrolls inside the card instead of running off the phone */}
+          <div className="w-full min-w-0 overflow-x-auto">
+            <div className="min-w-0"><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
+            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2rem, 1fr))` }} aria-label="Final heights">
               {Array.from({ length: (maxR - minR + 1) * (maxC - minC + 1) }, (_, k) => {
                 const row = minR + Math.floor(k / (maxC - minC + 1)), col = minC + (k % (maxC - minC + 1));
                 const cell = cells.find((x) => x.row === row && x.col === col); const v = cell ? fin(cell.id) : null;
                 const tone = v == null || hi <= lo ? 0.5 : (Number(v) - lo) / (hi - lo);
-                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-xs font-semibold tabular-nums text-slate-900"
+                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs"
                   style={{ background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
               })}
             </div>
@@ -104,7 +105,7 @@ function ResultInner() {
         <img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-14 w-auto" />
         <div><p className="text-base font-bold">Growth result · {r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run} · ` : ''}{r.batch_no}</p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
       </div>
-      <table className="hidden w-full border-collapse text-xs print:table">
+      <table className="result-print hidden w-full border-collapse text-[11px] print:table">
         <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
         <tbody>{rows.map(([label, f], i) => <tr key={i}><td className="border px-1">{label}</td>{cyc.map((cc, j) => <td key={j} className="border px-1">{f(cc)}</td>)}</tr>)}</tbody>
       </table>

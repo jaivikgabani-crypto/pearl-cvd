@@ -20,6 +20,8 @@ import PlanPicker, { type Plan } from './PlanPicker';
 export type Defect = { defects: Record<string, number>; pieces: Record<string, number[]>; cells: number[]; events: string[]; photos: PhotoRef[]; note: string };
 export const NO_DEFECT: Defect = { defects: {}, pieces: {}, cells: [], events: [], photos: [], note: '' };
 export const defectEmpty = (d: Defect) => !Object.values(d.defects).some((n) => n > 0) && !Object.keys(d.pieces).length && !d.events.length && !d.note.trim();
+/** what the report holds, by name, for the badge on the reading form (owner 19-12-2026): "Arcing", "Dots, Cloud" … */
+export const defectNames = (d: Defect) => [...ISSUES.filter((i) => (d.defects[i.key] ?? 0) > 0 || d.pieces[i.key]).map((i) => i.label), ...EVENTS.filter((e) => d.events.includes(e.key)).map((e) => e.label)];
 /** the label of a defect that is switched on with no piece tapped on the holder yet, or null */
 export const defectGap = (m: Machine, d: Defect) => (m.batch?.cells?.length ? ISSUES.find((i) => d.pieces[i.key] && !d.pieces[i.key].length)?.label ?? null : null);
 /** the defect.report payload; plan comes from the page's plan, or the reading's plan when it is reported with a reading */

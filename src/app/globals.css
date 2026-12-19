@@ -20,6 +20,12 @@ input, select, button { font-size: 16px; } /* no zoom-on-focus on phones */
   body, main { background: #fff !important; }
   main { padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .slip { box-shadow: none !important; }
+  /* owner 19-12-2026: a phone in dark mode still prints black on white with crisp lines (the dark palette is screen-only) */
+  html, html[data-theme="dark"] { color-scheme: light !important; }
+  body { color: #000 !important; }
+  .surface, .lg, .lg-bar, .solid-bar, .glass-sheet { background: #fff !important; box-shadow: none !important; }
+  table, th, td { border-color: #000 !important; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 /* ═════════ Liquid Glass (owner 06-12-2026, reworked after research) ═════════
@@ -116,6 +122,8 @@ html[data-refract] .lg-refract {
   .lg, .lg-bar { background: rgba(255, 255, 255, 0.97); }
   .glass-sheet { background: #fff; }
 }
+/* sticky filter bars of long lists (owner 19-12-2026): a solid surface + a hairline, so scrolled cards never show through */
+.solid-bar { background: var(--app-bg); border-bottom: 1px solid var(--color-slate-200); }
 
 /* ── buttons ── */
 .btn-liquid {

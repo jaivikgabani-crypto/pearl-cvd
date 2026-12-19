@@ -12,7 +12,7 @@ import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
 import PhotoInput from '@/components/PhotoInput';
 import PlanPicker, { type Plan } from './PlanPicker';
-import { type Defect, DefectFields, defectEmpty, defectGap, defectPayload, NO_DEFECT } from './DefectReport';
+import { type Defect, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT } from './DefectReport';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
@@ -48,13 +48,14 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   if (!person) return null;
   if (m.cycle?.shutdown_at) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">{m.code} is shut down. No more readings in this run: open the chamber and enter the result.</p>;
   const fields = more ? ALL : [...MAIN, H2];
+  const attached = !defectEmpty(defect); const names = defectNames(defect);
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
-    const withDefect = defectOpen && !defectEmpty(defect);
+    const withDefect = !defectEmpty(defect);   // owner 19-12-2026: a filled report stays attached when its section is folded
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
     if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setHoursErr(true); return; }
-    const gap = defectOpen ? defectGap(m, defect) : null; setDefectErr(gap ? `Tap the pieces with ${gap} on the holder.` : ''); if (gap) return;
+    const gap = withDefect ? defectGap(m, defect) : null; setDefectErr(gap ? `Tap the pieces with ${gap} on the holder.` : ''); if (gap) { setDefectOpen(true); return; }
     // owner 14-12-2026: every value and 3 photos are needed for an hourly reading; nothing is saved with a blank
     if (type === 'hourly') {
       const empty = [...MAIN, H2].filter((f) => v[f.key] === '' || Number.isNaN(Number(v[f.key]))).map((f) => f.key);
@@ -139,7 +140,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {m.state === 'operational' && <section aria-label="Defect" className={defectOpen ? 'space-y-3 rounded-2xl p-3 ring-1 ring-inset ring-red-500/30' : ''}>
         <button type="button" aria-expanded={defectOpen} onClick={() => setDefectOpen((x) => !x)}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/30">
-          ⚠ {defectOpen ? 'Defect report (saved with this reading)' : 'Found a defect? Report it'}<span aria-hidden>{defectOpen ? '▴' : '▾'}</span></button>
+          ⚠ {defectOpen ? 'Defect report (saved with this reading)' : attached ? 'Defect report' : 'Found a defect? Report it'}<span aria-hidden>{defectOpen ? '▴' : '▾'}</span></button>
+        {attached && !defectOpen && <p className="mt-1.5 rounded-lg bg-red-500/10 px-3 py-1.5 text-sm font-medium text-red-800" role="status">Defect attached: {names.join(', ') || 'note'} · will save with reading</p>}
         {defectOpen && <>
           <DefectFields m={m} value={defect} onChange={setDefect} />
           {defectErr && <p className="text-sm font-medium text-red-700" role="alert">{defectErr}</p>}
@@ -171,7 +173,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
             return left.length || ph ? <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800" role="alert">
               To save, fill in: {[...left, ...(ph ? [`${3 - photos.length} more photo${3 - photos.length > 1 ? 's' : ''}`] : [])].join(', ')}</p> : null; })()}
           <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
-            <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
+            <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}{attached ? ' + 1 defect' : ''}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
             {saving ? <Spinner size={22} current /> : <span aria-hidden>{withNext ? '→' : '✓'}</span>}</button>
           {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">{saving ? <Busy>Saving…</Busy> : 'Save only'}</button>}
         </div>)}

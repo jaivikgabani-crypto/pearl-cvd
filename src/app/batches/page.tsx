@@ -8,7 +8,9 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import { PhotoCard, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
+import { isOwner } from '@/lib/desk';
+import RevealText from '@/components/RevealText';
+import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
@@ -32,7 +34,9 @@ const shortStep = (l: string) => {
 };
 
 function BatchesInner() {
-  const { floor, pieces, cached } = useFloor(); const { can } = useSession();
+  const { floor, pieces, cached } = useFloor(); const { can: canP, person, boot } = useSession();
+  // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
+  const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
   const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
@@ -73,25 +77,25 @@ function BatchesInner() {
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
-            <span className="block truncate text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
+            <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>
         <PhotoPeek kind="batch" id={c.batch.id} label={c.title} />
-        {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
+        {c.action && !owner && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
       </li>);
   };
   // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
-  const photoCard = (c: Card) => {
+  const photoCard = (c: Card, only?: 'photo' | 'none') => {
     const mc = machineOf(c); const b = c.batch;
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
-    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title}
+    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title} only={only}
       title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
       line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };
   const rows = (list: Card[]) => view === 'photos'
-    ? <ul className="grid grid-cols-2 items-start gap-2 lg:grid-cols-4">{list.map(photoCard)}</ul>
+    ? <PhotoGrid kind="batch" ids={list.map((c) => c.batch.id)} card={(o) => list.map((c) => photoCard(c, o))} />
     : <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{list.map(card)}</ul>;
   // one state at a time (owner 09-12-2026): the state map shows every state with its count; the list shows the one tapped.
   // It opens on the first state (in flow order) with a late batch, else the first lab step that has batches, else Growing.
@@ -105,7 +109,7 @@ function BatchesInner() {
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
       {/* one slim sticky bar (owner 09-12-2026): state badges in one row + search. It slides away while scrolling down the list
           and comes back on any scroll up, with the top bar, so the batches get the screen */}
-      <div className="under-bar hide-with-bar lg-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
+      <div className="under-bar hide-with-bar solid-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
         {live.length > 0 && <nav aria-label="Batch states" ref={(n) => { const b = n?.querySelector<HTMLElement>('[data-on]'); if (n && b && (b.offsetLeft < n.scrollLeft || b.offsetLeft + b.offsetWidth > n.scrollLeft + n.clientWidth)) n.scrollLeft = b.offsetLeft - 16; }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
           {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
             return <button key={st.k} type="button" data-on={on || undefined} onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
@@ -140,7 +144,7 @@ function BatchesInner() {
         : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}
       {!all.length && <Empty>No batch yet. Make one, then start it on a cleaned machine.</Empty>}
-      <div className="flex flex-wrap gap-x-5 px-1 text-sm"><Link href="/final" className="flex min-h-11 items-center font-medium text-slate-600 underline">Final · issue to owner</Link>{can('admin.manage') && <Link href="/hold" className="flex min-h-11 items-center font-medium text-slate-600 underline">Hold pieces box</Link>}</div>
+      <div className="flex flex-wrap gap-x-5 px-1 text-sm">{!owner && <Link href="/final" className="flex min-h-11 items-center font-medium text-slate-600 underline">Final · issue to owner</Link>}{can('admin.manage') && <Link href="/hold" className="flex min-h-11 items-center font-medium text-slate-600 underline">Hold pieces box</Link>}</div>
     </Page>);
 }
 export default function BatchesPage() { return <Suspense fallback={<Loading text="Loading…" />}><BatchesInner /></Suspense>; }

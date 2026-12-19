@@ -13,6 +13,7 @@ import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchName, batchTag, jobName } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { isOwner, mayAct } from '@/lib/desk';
 import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
@@ -20,7 +21,8 @@ const ago = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago`
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {
-  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online, person } = useSession(); const { waiting: handWait } = useHandovers();
+  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can: canP, online, person, boot } = useSession();
+  const can = (k: string) => mayAct(person?.role, isOwner(person, boot), k) && canP(k); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'polish';   // polish operator: no waiting list (owner 09-12-2026)
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));
@@ -72,7 +74,7 @@ function PolishInner() {
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for polish ({waiting.length})</h2>
           <List>{waiting.map((b) => (
-            <Row key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={b.last_cycle?.machine || b.last_cycle?.run_no ? <BatchName machine={b.last_cycle?.machine} run={batchTag(b, b.last_cycle?.machine)?.run ?? b.last_cycle?.run_no} asTitle /> : (b.batch_no ?? 'Batch')}
+            <Row reveal key={b.id} onClick={can('polish.work') ? () => setIssue(b.id) : undefined} tone="amber" title={b.last_cycle?.machine || b.last_cycle?.run_no ? <BatchName machine={b.last_cycle?.machine} run={batchTag(b, b.last_cycle?.machine)?.run ?? b.last_cycle?.run_no} asTitle /> : (b.batch_no ?? 'Batch')}
               sub={`${b.batch_no ?? 'Batch'} · ${b.cells.length} pcs · after cycle ${b.cycles_done} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
         </section>)}
@@ -80,7 +82,7 @@ function PolishInner() {
         <section aria-label="Separate first">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
-            <Row key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
+            <Row reveal key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
               title={b.last_cycle?.machine || b.last_cycle?.run_no ? <BatchName machine={b.last_cycle?.machine} run={batchTag(b, b.last_cycle?.machine)?.run ?? b.last_cycle?.run_no} asTitle /> : (b.batch_no ?? 'Batch')}
               sub={`${b.batch_no ?? 'Batch'} · ${b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} · after cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
@@ -91,7 +93,7 @@ function PolishInner() {
           <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
             const at = jobMR(j.batch_id);
-            return <Row key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
+            return <Row reveal key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
               title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'New job (no. on sync)'} />}
               sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
               right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
@@ -103,7 +105,7 @@ function PolishInner() {
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
           <List>{recent.map((j) => {
             const held = j.pieces.filter((x) => x.held).length; const at = jobMR(j.batch_id);
-            return <Row key={j.id} chevron={false} tone="green" title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'Job'} />}
+            return <Row reveal key={j.id} chevron={false} tone="green" title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'Job'} />}
               sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'Job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length - held} pcs${held ? ` · ${held} held` : ''} · ${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''}`} />;
           })}</List>
         </section>)}

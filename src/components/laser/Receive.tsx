@@ -126,7 +126,7 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
       <div className="rounded-2xl bg-slate-900 p-3 text-white">{unknown ? <>Total {outW.toFixed(3)} ct{known.length ? <> · loss {lossText(inW, knownOutW)} on {known.length} pcs with an issued weight</> : ''}</> : <>Total {outW.toFixed(3)} / {inW.toFixed(3)} ct · loss {lossText(inW, outW)}</>}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive {filled.length} pcs · sign with PIN</button>
-      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to, allowedRoles: ['laser'] }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         await act('laser.receive_facing', { job_id: job.id, returned_by: ret?.id ?? null, photos, rows: filled.map((i) => ({ input_id: i.id, weight: Number(rows[i.id].weight), length: n(rows[i.id].length), width: n(rows[i.id].width), height: n(rows[i.id].height) })) }, person!.id, undefined, undefined, { draft: DK });
         done();
       }} />}
@@ -144,7 +144,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const [pside, setPside] = useDraftState<Record<number, Side>>(DK, 'pside', {}); const [to, setTo] = useDraftState(DK, 'to', ''); const [other, setOther] = useDraftState(DK, 'other', false);
   // owner 15-12-2026: the separated blocks are kept together in one plastic packet (PKT-n), made with the receive
   const [pkt, setPkt] = useDraftState(DK, 'pkt', true); const [pktName, setPktName] = useDraftState(DK, 'pktName', ''); const [pktId] = useState(() => uuid());
-  const workers = [...(boot?.people ?? [])].sort((a, b) => Number(b.role === 'polish') - Number(a.role === 'polish') || a.name.localeCompare(b.name));
+  // owner 19-12-2026: pieces going on to polish are taken by a polish person only (the owner never)
+  const workers = (boot?.people ?? []).filter((p) => p.role === 'polish' && !p.owner).sort((a, b) => a.name.localeCompare(b.name));
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
   // a final chocolate's batch is finished and not on the floor list: its cells carry the heights (were shown as 0.00 mm)
@@ -267,7 +268,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{next === 'polish' ? `Receive & send ${going.length} pcs to polish` : `Receive ${going.length} pcs`}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold` : ''} · sign with PIN</button>
-      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to, allowedRoles: ['laser'] }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const packet = next === 'lab' && pkt && going.length ? { box_id: pktId, name: pktName.trim() || `From ${inp.piece_no}` } : null;
         await act('laser.receive_separate', { job_id: job.id, input_id: inp.id, batch_id: batch?.id ?? null, returned_by: ret?.id ?? null, photos, total_weight: outTotal, packet,
           continuing_weight: slicing ? going.reduce((a, c) => a + Number(blockOf(c.cell_no).weight), 0)
@@ -419,7 +420,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
       <div className="rounded-2xl bg-slate-900 p-3 text-white">Blocks {outW.toFixed(3)} ct / chocolate {inW} ct · laser loss {lossText(inW, outW)}</div>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save blocks · sign with PIN</button>
-      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to, allowedRoles: ['laser'] }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const out = rows.filter((r) => r.weight);
         await act('laser.receive_pkt_chocolate', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, photos: rows.flatMap((r) => r.photos),
           rows: out.map((r) => ({ cell_no: r.cell_no, kind: r.kind === 'scrap' || r.scrap ? 'scrap' : 'cell', weight: Number(r.weight), length: n(r.length), width: n(r.width), height: n(r.height),
@@ -541,7 +542,7 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => { if (over) return setErr(`Output (${outW.toFixed(3)}) is more than the block (${inW} ct).`); setSigning(true); }}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save · sign with PIN</button>
-      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to, allowedRoles: ['laser'] }} second={{ title: 'Received by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (ret) => {
         const dimOf = (d: Piece) => ({ weight: Number(d.weight), length: n(d.length), width: n(d.width), height: n(d.height), photo_id: d.photos[0]?.id ?? null });
         await act('laser.receive_pkt_block', { job_id: job.id, input_id: inp.id, returned_by: ret?.id ?? null, mode, photos: pieces.flatMap((d) => d.photos), main: dimOf(pieces[0]),
           ...(mode === 'seed_removal' ? { other: dimOf(pieces[1]) } : { slices: pieces.slice(1).map((d) => ({ ...dimOf(d), kind: d.kind ?? 'seed' })) }) }, person!.id, undefined, undefined, { draft: DK });

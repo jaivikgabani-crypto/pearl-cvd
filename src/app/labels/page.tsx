@@ -6,15 +6,17 @@ import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { batchName } from '@/components/ui';
 
-/** QR with the piece details — 26 mm, error correction M (~0.7 mm per module): phones and 2D guns read it fast, at any angle. */
-function QR({ value }: { value: string }) {
+type Size = 'brother' | 'thermal' | 'a4';
+
+/** QR with the piece details — 26 mm (24 mm on the Brother 62 mm tape), error correction M (~0.7 mm per module): phones and 2D guns read it fast, at any angle. */
+function QR({ value, mm = 26 }: { value: string; mm?: number }) {
   const [svg, setSvg] = useState('');
   useEffect(() => { void QRCode.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg); }, [value]);
-  return <div className="h-[26mm] w-[26mm] shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+  return <div className="shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ width: `${mm}mm`, height: `${mm}mm`, shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 export default function Labels() {
-  const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<'thermal' | 'a4'>('thermal');
+  const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<Size>('brother');   // owner 19-12-2026: the Brother 62 × 28.9 mm roll is the default
   const [msg, setMsg] = useState('');
   useEffect(() => {
     // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
@@ -68,24 +70,27 @@ export default function Labels() {
         header, nav, .no-print { display: none !important }
         html, body { margin: 0 !important; padding: 0 !important; height: auto !important; background: #fff !important }
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important }
-        .label { border: none !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important }
-        ${size === 'thermal'
+        .label { border: none !important; border-radius: 0 !important; margin: 0 !important; box-shadow: none !important; background: #fff !important; color: #000 !important }
+        .label .ink { background: #000 !important; color: #fff !important }
+        ${size === 'brother'
+          ? '@page { size: 62mm 28.9mm; margin: 0 } .sheet { display: block !important } .label { width: 62mm !important; height: 28.5mm !important; overflow: hidden !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always } .label:last-child { break-after: auto; page-break-after: auto }'
+          : size === 'thermal'
           ? '@page { size: 50mm 30mm; margin: 0 } .sheet { display: block !important } .label { width: 50mm !important; height: 29mm !important; overflow: hidden !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always } .label:last-child { break-after: auto; page-break-after: auto }'
           : '@page { size: A4; margin: 8mm } .sheet { display: grid !important; grid-template-columns: repeat(3, 50mm) !important; gap: 2mm !important } .label { outline: 0.2mm dashed #999 }'}
       }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold tracking-tight">Labels <span className="text-slate-500">{items.length}</span></h1>
-        <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as 'thermal' | 'a4')}>
-          <option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
-        <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper 50 × 30 mm · margins None · scale 100%</span>
-        <button onClick={() => void printDoc(size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
+        <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
+          <option value="brother">Brother 62 × 28.9 mm</option><option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
+        <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper {size === 'brother' ? '62 × 28.9' : '50 × 30'} mm · margins None · scale 100%</span>
+        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
       </div>
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); return (
-          <div key={i} className="label flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
-            <QR value={qrPayload(it)} />
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); const bro = size === 'brother'; return (
+          <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
+            <QR value={qrPayload(it)} mm={bro ? 24 : 26} />
             <div className="min-w-0 flex-1 leading-tight">
               <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
                 <img src="/logo-mark-print.svg" alt="" width={673} height={867} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
@@ -98,7 +103,7 @@ export default function Labels() {
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
                 const name = batchName(it.machine, it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
-                return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
+                return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="ink inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
             </div>
           </div>); })}
       </div>

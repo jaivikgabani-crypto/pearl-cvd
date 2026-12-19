@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initRect, moveRect, reaspect, resizeRect, toPixels } from '../src/lib/crop';
+import { FULL, initRect, isFull, moveRect, reaspect, resizeEdge, resizeRect, toPixels } from '../src/lib/crop';
 
 const near = (a: number, b: number) => expect(a).toBeCloseTo(b, 6);
 
@@ -38,5 +38,12 @@ describe('crop maths', () => {
   });
   it('gives whole pixels inside the photo', () => {
     expect(toPixels({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 }, 4000, 3000)).toEqual({ sx: 400, sy: 300, sw: 3200, sh: 2400 });
+  });
+  it('free crop starts at the full photo and drags one edge', () => {
+    expect(isFull(FULL)).toBe(true);
+    const r = resizeEdge(FULL, 'w', 0.2, 0); near(r.x, 0.2); near(r.w, 0.8); expect(isFull(r)).toBe(false);
+    const s = resizeEdge(r, 's', 0, -0.5); near(s.h, 0.5); near(s.y, 0);
+    const t = resizeEdge(s, 'n', 0, 0.9); near(t.y + t.h, 0.5); expect(t.h).toBeGreaterThanOrEqual(0.1 - 1e-9);
+    near(resizeEdge(FULL, 'e', 0.3, 0).w, 1);
   });
 });

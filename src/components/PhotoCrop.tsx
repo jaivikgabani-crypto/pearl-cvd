@@ -1,12 +1,12 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { type Corner, initRect, moveRect, reaspect, resizeRect, type Rect, toPixels } from '@/lib/crop';
+import { type Corner, type Edge, FULL, isFull, moveRect, type Rect, resizeEdge, resizeRect, toPixels } from '@/lib/crop';
 
-/** Quick crop before a single photo is saved and uploaded (owner 16-12-2026: "capture-time crop").
- *  A box ~80% of the photo, dragged by its middle or its big corner handles (finger or mouse); 4:3 / 1:1 / Free.
- *  "Crop & use" hands back the cropped JPEG; "Use full photo" the camera file untouched. */
-const ASPECTS = [{ k: '4:3', a: 4 / 3 }, { k: '1:1', a: 1 }, { k: 'Free', a: null }] as const;
+/** Crop before photos are saved (owner 19-12-2026: "like WhatsApp"). Full screen, black in both themes (a photo editor, not a page).
+ *  The box starts at the whole photo: drag its edges, its L-shaped corners or its middle; outside is dimmed, a 3×3 grid helps line up.
+ *  Rotate 90° · Reset (once changed) · ✕ cancel · ✓ save. Several photos: a strip at the bottom, tap one to crop it, "+ 🖼️" adds more
+ *  from the gallery, one ✓ saves them all. A photo left untouched is saved as taken (no re-encoding). */
 const MAX_SIDE = 4096;   // keeps the canvas small enough for older phones
 
 export async function cropFile(file: File, img: HTMLImageElement, r: Rect): Promise<File> {
@@ -19,78 +19,107 @@ export async function cropFile(file: File, img: HTMLImageElement, r: Rect): Prom
   return new File([blob], file.name.replace(/\.\w+$/, '') + '-crop.jpg', { type: 'image/jpeg', lastModified: Date.now() });
 }
 
-type Drag = { mode: 'move' | Corner; x: number; y: number; r: Rect; id: number };
+const load = (src: string) => new Promise<HTMLImageElement>((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+/** the photo turned 90° to the left, as a new object URL */
+async function rotateLeft(src: string): Promise<string> {
+  const i = await load(src); const k = Math.min(1, MAX_SIDE / Math.max(i.naturalWidth, i.naturalHeight));
+  const w = Math.round(i.naturalWidth * k), h = Math.round(i.naturalHeight * k);
+  const c = document.createElement('canvas'); c.width = h; c.height = w; const g = c.getContext('2d')!;
+  g.translate(0, w); g.rotate(-Math.PI / 2); g.drawImage(i, 0, 0, w, h);
+  const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  return blob ? URL.createObjectURL(blob) : src;
+}
 
-export default function PhotoCrop({ file, onDone, onCancel }: { file: File; onDone: (f: File) => void; onCancel: () => void }) {
-  const src = useMemo(() => URL.createObjectURL(file), [file]);   // freed once the photo has loaded (no effect, so dev strict mode can't free it early)
-  const [size, setSize] = useState<{ W: number; H: number } | null>(null);
-  const [aspect, setAspect] = useState<number | null>(4 / 3);
-  const [r, setR] = useState<Rect | null>(null);
-  const [busy, setBusy] = useState(false);
-  const img = useRef<HTMLImageElement>(null); const box = useRef<HTMLDivElement>(null); const drag = useRef<Drag | null>(null);
+type Item = { file: File; orig: string; src: string; r: Rect; turns: number };
+type Drag = { mode: 'move' | Corner | Edge; x: number; y: number; r: Rect; id: number };
+const W = 'rgba(255,255,255,0.95)';
+
+export default function PhotoCrop({ files, onDone, onCancel, many = true }: { files: File[]; onDone: (f: File[]) => void; onCancel: () => void; /** "+ 🖼️" adds more */ many?: boolean }) {
+  const first = useMemo(() => files.map((f) => { const u = URL.createObjectURL(f); return { file: f, orig: u, src: u, r: FULL, turns: 0 }; }), [files]);
+  const [items, setItems] = useState<Item[]>(first); const [cur, setCur] = useState(0); const [busy, setBusy] = useState(false); const [dragging, setDragging] = useState(false);
+  const box = useRef<HTMLDivElement>(null); const drag = useRef<Drag | null>(null); const more = useRef<HTMLInputElement>(null);
+  const it = items[cur]; const r = it?.r ?? FULL; const changed = !!it && (!isFull(it.r) || it.turns % 4 !== 0);
+  const set = (x: Partial<Item>) => setItems((l) => l.map((y, k) => (k === cur ? { ...y, ...x } : y)));
 
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onCancel]);
 
-  const loaded = () => {
-    const el = img.current; if (!el?.naturalWidth) return;
-    const s = { W: el.naturalWidth, H: el.naturalHeight }; setSize(s); setR(initRect(s.W, s.H, aspect)); URL.revokeObjectURL(src);
-  };
-  const pick = (a: number | null) => { setAspect(a); if (r && size) setR(reaspect(r, size.W, size.H, a)); };
-
   const start = (mode: Drag['mode'], e: React.PointerEvent) => {
-    if (!r) return; e.stopPropagation(); e.preventDefault();
-    (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
-    drag.current = { mode, x: e.clientX, y: e.clientY, r, id: e.pointerId };
+    e.stopPropagation(); e.preventDefault(); (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+    drag.current = { mode, x: e.clientX, y: e.clientY, r, id: e.pointerId }; setDragging(true);
   };
   const move = (e: React.PointerEvent) => {
-    const d = drag.current, b = box.current?.getBoundingClientRect(); if (!d || !b || !size || e.pointerId !== d.id) return;
+    const d = drag.current, b = box.current?.getBoundingClientRect(); if (!d || !b || e.pointerId !== d.id) return;
     const dx = (e.clientX - d.x) / b.width, dy = (e.clientY - d.y) / b.height;
-    setR(d.mode === 'move' ? moveRect(d.r, dx, dy) : resizeRect(d.r, d.mode, dx, dy, size.W, size.H, aspect));
+    set({ r: d.mode === 'move' ? moveRect(d.r, dx, dy) : d.mode.length === 1 ? resizeEdge(d.r, d.mode as Edge, dx, dy) : resizeRect(d.r, d.mode as Corner, dx, dy, 1, 1, null) });
   };
-  const up = (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) drag.current = null; };
+  const up = (e: React.PointerEvent) => { if (drag.current?.id === e.pointerId) { drag.current = null; setDragging(false); } };
 
-  const crop = async () => {
-    if (!img.current || !r) return; setBusy(true);
-    try { onDone(await cropFile(file, img.current, r)); } catch { onDone(file); }
+  const rotate = async () => { if (!it || busy) return; setBusy(true); try { set({ src: await rotateLeft(it.src), r: FULL, turns: it.turns + 1 }); } finally { setBusy(false); } };
+  const reset = () => it && set({ src: it.orig, r: FULL, turns: 0 });
+  const save = async () => {
+    setBusy(true); const out: File[] = [];
+    for (const x of items) {
+      if (isFull(x.r) && x.turns % 4 === 0) { out.push(x.file); continue; }   // ✓ on an untouched photo: the photo as taken
+      try { out.push(await cropFile(x.file, await load(x.src), x.r)); } catch { out.push(x.file); }
+    }
+    onDone(out);
   };
 
-  const chip = (on: boolean) => `min-h-11 min-w-14 rounded-full px-3 text-sm font-semibold ${on ? 'bg-sky-600 text-white' : 'border border-[rgba(255,255,255,0.45)] text-white'}`;
-  const handle = (c: Corner) => {
-    const pos = { nw: 'left-0 top-0 -translate-x-1/2 -translate-y-1/2', ne: 'right-0 top-0 translate-x-1/2 -translate-y-1/2',
-      sw: 'left-0 bottom-0 -translate-x-1/2 translate-y-1/2', se: 'right-0 bottom-0 translate-x-1/2 translate-y-1/2' }[c];
-    return <span key={c} role="slider" aria-label={`Crop corner ${c}`} aria-valuenow={Math.round((r?.w ?? 0) * 100)} tabIndex={-1}
-      onPointerDown={(e) => start(c, e)} data-handle={c}
-      className={`absolute ${pos} flex h-12 w-12 touch-none items-center justify-center`} style={{ cursor: c === 'nw' || c === 'se' ? 'nwse-resize' : 'nesw-resize' }}>
-      <span className="h-6 w-6 rounded-full border-2 border-[rgba(255,255,255,0.95)] bg-sky-600 shadow-lg" /></span>;
+  const corner = (c: Corner) => {
+    const pos = { nw: 'left-0 top-0', ne: 'right-0 top-0', sw: 'left-0 bottom-0', se: 'right-0 bottom-0' }[c];
+    const l = { nw: 'border-l-[3px] border-t-[3px]', ne: 'border-r-[3px] border-t-[3px]', sw: 'border-l-[3px] border-b-[3px]', se: 'border-r-[3px] border-b-[3px]' }[c];
+    return <span key={c} role="slider" aria-label={`Crop corner ${c}`} aria-valuenow={Math.round(r.w * 100)} tabIndex={-1} data-handle={c} onPointerDown={(e) => start(c, e)}
+      className={`absolute ${pos} z-10 h-11 w-11 touch-none`} style={{ cursor: c === 'nw' || c === 'se' ? 'nwse-resize' : 'nesw-resize', margin: '-6px' }}>
+      <span className={`absolute ${pos} m-[6px] h-5 w-5 ${l}`} style={{ borderColor: W }} /></span>;
   };
+  const edge = (e: Edge) => {
+    const pos = { n: 'inset-x-6 top-0 h-8 -translate-y-1/2', s: 'inset-x-6 bottom-0 h-8 translate-y-1/2', w: 'inset-y-6 left-0 w-8 -translate-x-1/2', e: 'inset-y-6 right-0 w-8 translate-x-1/2' }[e];
+    return <span key={e} role="slider" aria-label={`Crop edge ${e}`} aria-valuenow={Math.round((e === 'n' || e === 's' ? r.h : r.w) * 100)} tabIndex={-1} data-edge={e}
+      onPointerDown={(ev) => start(e, ev)} className={`absolute ${pos} touch-none`} style={{ cursor: e === 'n' || e === 's' ? 'ns-resize' : 'ew-resize' }} />;
+  };
+  const round = 'flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-2xl font-bold disabled:opacity-50';
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex flex-col bg-black text-white" role="dialog" aria-modal="true" aria-label="Crop photo">
-      <div className="flex items-center justify-between gap-2 px-3 pb-1 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <button type="button" onClick={onCancel} className="min-h-11 px-2 font-semibold text-white">Cancel</button>
-        <span className="font-semibold">Crop photo</span>
-        <span className="w-16" />
-      </div>
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-6" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-        {src && <div ref={box} className="relative inline-block max-h-full max-w-full select-none">
+    <div className="fixed inset-0 z-[70] flex select-none flex-col" style={{ background: '#000', color: '#fff' }} role="dialog" aria-modal="true" aria-label="Crop photo">
+      <div className="flex min-h-12 items-center justify-center px-3 pt-[max(0.5rem,env(safe-area-inset-top))] text-sm font-medium" style={{ color: 'rgba(255,255,255,0.75)' }}>
+        {items.length > 1 ? `Photo ${cur + 1} of ${items.length}` : ''}</div>
+      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-5" onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+        {it && <div ref={box} className="relative inline-block max-h-full max-w-full">
           {/* eslint-disable-next-line @next/next/no-img-element -- a local camera file */}
-          <img ref={img} src={src} alt="Photo to crop" draggable={false} onLoad={loaded} onError={() => { URL.revokeObjectURL(src); onDone(file); }}
-               className="block max-h-[calc(100dvh-14rem)] max-w-full object-contain" />
-          {r && <div className="absolute touch-none border-2 border-[rgba(255,255,255,0.95)] shadow-[0_0_0_9999px_rgba(0,0,0,0.55)]"
-                     style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, cursor: 'move' }}
-                     onPointerDown={(e) => start('move', e)} data-crop-rect>
-            {(['nw', 'ne', 'sw', 'se'] as const).map(handle)}
-          </div>}
+          <img key={it.src} src={it.src} alt="Photo to crop" draggable={false} onError={() => { if (items.length === 1) onDone([it.file]); }}
+               className="block max-h-[calc(100dvh-15rem)] max-w-full object-contain" />
+          <div className="absolute touch-none" data-crop-rect onPointerDown={(e) => start('move', e)}
+               style={{ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%`, cursor: 'move',
+                 border: `1px solid ${W}`, boxShadow: '0 0 0 9999px rgba(0,0,0,0.65)' }}>
+            {/* 3×3 grid: faint, brighter while dragging */}
+            {[1, 2].map((k) => <span key={`v${k}`} aria-hidden className="pointer-events-none absolute inset-y-0 w-px" style={{ left: `${(k * 100) / 3}%`, background: `rgba(255,255,255,${dragging ? 0.6 : 0.3})` }} />)}
+            {[1, 2].map((k) => <span key={`h${k}`} aria-hidden className="pointer-events-none absolute inset-x-0 h-px" style={{ top: `${(k * 100) / 3}%`, background: `rgba(255,255,255,${dragging ? 0.6 : 0.3})` }} />)}
+            {(['n', 's', 'e', 'w'] as const).map(edge)}
+            {(['nw', 'ne', 'sw', 'se'] as const).map(corner)}
+          </div>
         </div>}
       </div>
-      <div className="flex flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
-        <div role="group" aria-label="Crop shape" className="flex justify-center gap-2">
-          {ASPECTS.map((x) => <button key={x.k} type="button" aria-pressed={aspect === x.a} onClick={() => pick(x.a)} className={chip(aspect === x.a)}>{x.k}</button>)}
-        </div>
-        <button type="button" disabled={!r || busy} onClick={() => void crop()} className="btn-liquid h-14 w-full rounded-2xl text-lg font-semibold text-white disabled:opacity-50">
-          {busy ? 'Cropping…' : 'Crop & use'}</button>
-        <button type="button" disabled={busy} onClick={() => onDone(file)} className="h-12 w-full rounded-2xl border border-[rgba(255,255,255,0.45)] font-semibold text-white">
-          Use full photo</button>
+      <div className="flex h-12 items-center justify-between px-4">
+        <button type="button" onClick={() => void rotate()} disabled={busy} aria-label="Rotate 90°" className="flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold disabled:opacity-50">
+          <span aria-hidden className="text-xl">⟲</span>Rotate</button>
+        {changed ? <button type="button" onClick={reset} className="h-11 rounded-full px-4 text-sm font-semibold" style={{ border: '1px solid rgba(255,255,255,0.45)' }}>Reset</button> : <span />}
+        <span className="w-[5.5rem]" />
       </div>
+      <div className="flex items-center gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2">
+        <button type="button" onClick={onCancel} disabled={busy} aria-label="Cancel" className={round} style={{ background: 'rgba(255,255,255,0.16)' }}>✕</button>
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-1" aria-label="Photos">
+          {items.length > 1 && items.map((x, k) => (
+            <button key={x.orig} type="button" onClick={() => setCur(k)} aria-label={`Crop photo ${k + 1}`} aria-pressed={k === cur}
+              className="h-12 w-12 shrink-0 overflow-hidden rounded-lg" style={{ outline: k === cur ? `2px solid ${W}` : 'none', outlineOffset: 1 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- a local camera file */}
+              <img src={x.src} alt="" className="h-full w-full object-cover" /></button>))}
+          {many && <button type="button" onClick={() => more.current?.click()} aria-label="Add more from gallery" className="flex h-12 shrink-0 items-center gap-0.5 rounded-lg px-2 text-sm font-semibold" style={{ border: '1px dashed rgba(255,255,255,0.5)' }}>+ 🖼️</button>}
+        </div>
+        <button type="button" onClick={() => void save()} disabled={busy} aria-label={items.length > 1 ? 'Save photos' : 'Save photo'} className={round} style={{ background: '#25d366', color: '#000' }}>✓</button>
+      </div>
+      <input ref={more} type="file" accept="image/*" multiple hidden onChange={(e) => {
+        const add = Array.from(e.target.files ?? []); e.target.value = ''; if (!add.length) return;
+        setItems((l) => [...l, ...add.map((f) => { const u = URL.createObjectURL(f); return { file: f, orig: u, src: u, r: FULL, turns: 0 }; })]); setCur(items.length);
+      }} />
     </div>, document.body);
 }

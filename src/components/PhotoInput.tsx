@@ -9,14 +9,17 @@ import PhotoCrop from '@/components/PhotoCrop';
 // compact: a small button for a table row (label is only read out, not shown); many: compact but keeps adding (owner 14-12-2026: several photos per reading)
 export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false, many = false }:
   { label: string; kind: string; value: PhotoRef[]; onChange: (v: PhotoRef[]) => void; required?: boolean; compact?: boolean; many?: boolean }) {
-  const { boot } = useSession(); const ref = useRef<HTMLInputElement>(null);
-  const [urls, setUrls] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
-  const [crop, setCrop] = useState<File | null>(null);   // one photo picked: crop it first (owner 16-12-2026); several = bulk, no crop
+  const { boot } = useSession(); const cam = useRef<HTMLInputElement>(null); const gal = useRef<HTMLInputElement>(null);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  // owner 19-12-2026: picked photos open the crop first (one or several); adding never waits for a save — the new photo shows a spinner
+  const [crop, setCrop] = useState<File[] | null>(null); const [saving, setSaving] = useState(0);
+  const latest = useRef(value); useEffect(() => { latest.current = value; }, [value]);   // a second pick while one saves keeps both
   const add = async (files: File[]) => {
-    setBusy(true); const refs: PhotoRef[] = [];
+    setSaving((n) => n + files.length); const refs: PhotoRef[] = [];
     try { for (const f of files) refs.push(await savePhoto(f, boot?.site.code ?? 'SITE', kind)); }
-    finally { if (refs.length) onChange([...value, ...refs]); setBusy(false); }
+    finally { if (refs.length) onChange([...latest.current, ...refs]); setSaving((n) => n - files.length); }
   };
+  const multi = !compact || many; const room = multi || !value.length;
   useEffect(() => { value.forEach((p) => { if (!urls[p.id]) void photoUrl(p.id).then((u) => u && setUrls((x) => ({ ...x, [p.id]: u }))); }); }, [value, urls]);
   // upload state per photo (owner 16-12-2026): it uploads as soon as it is picked; a restored draft's photos start again here
   const [st, setSt] = useState<Record<string, PhotoState | undefined>>({});
@@ -44,18 +47,23 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
                 className={`absolute bottom-0.5 left-0.5 flex items-center justify-center rounded-full ${compact ? 'h-4 w-4 text-[9px]' : 'h-5 w-5 text-xs'} ${st[p.id] === 'uploaded' ? 'bg-emerald-700 font-bold text-white' : 'bg-slate-900/70 text-white'}`}>
                 {st[p.id] === 'uploaded' ? '✓' : <Spinner size={compact ? 10 : 12} current />}</span>}
           </div>))}
-        {compact ? ((many || !value.length) && <button type="button" onClick={() => ref.current?.click()} disabled={busy} aria-label={label}
-                className="flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-lg">{busy ? '…' : many && value.length ? '＋' : '📷'}</button>)
-        : <button type="button" onClick={() => ref.current?.click()} disabled={busy}
-                className="flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-xs text-slate-600">
-          <span className="text-2xl">📷</span>{busy ? <Spinner size={22} current /> : 'Add'}
-        </button>}
+        {Array.from({ length: saving }, (_, k) => <div key={`s${k}`} role="img" aria-label="Photo saving" className={`flex items-center justify-center bg-slate-200 ${compact ? 'h-11 w-11 rounded-lg' : 'h-20 w-20 rounded-xl'}`}><Spinner size={compact ? 14 : 20} current /></div>)}
+        {room && (compact
+          ? <><button type="button" onClick={() => cam.current?.click()} aria-label={`${label} · Camera`} className="flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-lg">📷</button>
+              <button type="button" onClick={() => gal.current?.click()} aria-label={`${label} · Gallery`} className="flex h-11 w-11 items-center justify-center rounded-lg border-2 border-dashed border-slate-400 text-lg">🖼️</button></>
+          : <><button type="button" onClick={() => cam.current?.click()} aria-label={`${label} · Camera`} className="flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-xs font-medium text-slate-600">
+                <span className="text-2xl" aria-hidden>📷</span>Camera</button>
+              <button type="button" onClick={() => gal.current?.click()} aria-label={`${label} · Gallery`} className="flex h-20 w-20 flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-400 text-xs font-medium text-slate-600">
+                <span className="text-2xl" aria-hidden>🖼️</span>Gallery</button></>)}
       </div>
-      <input ref={ref} type="file" accept="image/*" capture="environment" multiple={!compact || many} hidden onChange={async (e) => {
-        const files = Array.from(e.target.files ?? []); e.target.value = ''; if (!files.length) return;
-        if (files.length === 1) setCrop(files[0]); else await add(files);
+      {/* the camera opens the back camera; the gallery picks one or several saved photos (owner 19-12-2026) */}
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={(e) => {
+        const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) setCrop(files);
       }} />
-      {crop && <PhotoCrop file={crop} onCancel={() => setCrop(null)} onDone={(f) => { setCrop(null); void add([f]); }} />}
+      <input ref={gal} type="file" accept="image/*" multiple={multi} hidden onChange={(e) => {
+        const files = Array.from(e.target.files ?? []); e.target.value = ''; if (files.length) setCrop(multi ? files : files.slice(0, 1));
+      }} />
+      {crop && <PhotoCrop files={crop} many={multi} onCancel={() => setCrop(null)} onDone={(f) => { setCrop(null); void add(f); }} />}
     </div>
   );
 }

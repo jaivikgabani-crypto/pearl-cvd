@@ -76,3 +76,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-17 live Neon: status sheet 17-12 — 16 start times corrected (cycle.start_time; PE09/PE20 placeholder cycle ends moved back), PE02/12/14/15/29/30 put in maintenance (owner)
 - 2026-12-16 nightly-fix: 3 seen (PEARL-CVD-4, -E, -D); fixed -D/-E (outside POSTs to '/' reported as server errors); -4 events predate the 📷 fix 3e92be3 (resolve in Sentry); e2e not run (no E2E env)
 - 2026-12-17 ship: PR #94 (foreignPost server-error filter) shipped to main on owner OK
+- 2026-12-19 PR1 UI hotfixes (branch loop/ui-hotfixes-2026-12-19): 13 items, no migration; tsc/lint(0 errors)/vitest 145 ok, build ok; light+dark 390px+desktop screenshots local; @dark-mode spec needs staging creds (not run), same contrast script run locally

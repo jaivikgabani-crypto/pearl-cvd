@@ -6,6 +6,7 @@
 // one question: This run (the facts and the latest from the floor) · Parameters (now, and every change) · Floor notes (what the
 // operators and supervisors wrote, by day, with their photos) · Photos (by day and by moment, with the time and who took them).
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
@@ -127,7 +128,7 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
   if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   if (d === undefined) return <p className="surface p-4 text-sm text-slate-600">Loading {m.code}&apos;s run…</p>;
   if (d === null) return <><Card><p className="font-semibold">{m.code} · {STATE_LABEL[m.state]}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
-    <Work m={m} actions={actions} go={go} onFloor={onFloor} /></>;
+    <Work m={m} batchNo={m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} /></>;
   return <OwnerRun m={m} d={d} actions={actions} go={go} onFloor={onFloor} startTime={m.cycle ? <StartTime m={m} /> : null} />;
 }
 
@@ -219,6 +220,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime }: { m: Machine
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
+        {!running && (batch?.batch_no ?? m.batch?.batch_no) && <ResultSummary batchNo={(batch?.batch_no ?? m.batch?.batch_no)!} cycleId={cyc.id} />}
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -281,7 +283,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime }: { m: Machine
           </div>
         </Section>}
 
-        <Work m={m} actions={actions} go={go} onFloor={onFloor} />
+        <Work m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} />
       </div>}
 
       {tab === 'params' && <div role="tabpanel" aria-label="Parameters" className="space-y-5">
@@ -387,13 +389,41 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
   </>;
 }
 
-function Work({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+// batchNo: the run's own batch, so the Result sheet stays after the cycle ends and the machine is free (owner 19-12-2026)
+function Work({ m, batchNo, actions, go, onFloor }: { m: Machine; batchNo: string | null; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
   return <Section title="Work on this machine">
     <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
-      {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
+      {batchNo && <Row href={`/result?q=${encodeURIComponent(batchNo)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
       <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
       <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
   </Section>;
+}
+
+/** an ended run's result in the top card (owner 19-12-2026): hours, end weight and gain, end height, growth, height spread */
+function ResultSummary({ batchNo, cycleId }: { batchNo: string; cycleId: string }) {
+  const [c, setC] = useState<any>(undefined);
+  useEffect(() => {
+    let stop = false;
+    void supabase().rpc('batch_result', { p_q: batchNo }).then(({ data }) => {
+      if (!stop) setC(((data as any)?.cycles ?? []).find((x: any) => x.cycle_id === cycleId) ?? null); });
+    return () => { stop = true; };
+  }, [batchNo, cycleId]);
+  if (!c) return null;
+  const fin = Object.values((c.heights ?? {}) as Record<string, (number | null)[]>).map((h) => h?.[1]).filter((x): x is number => x != null).map(Number);
+  const spread = fin.length > 1 ? Math.max(...fin) - Math.min(...fin) : null;
+  const iw = num(c.initial_wt), fw = num(c.final_wt);
+  const f2 = (x: number | null, u: string) => (x !== null ? `${x.toFixed(2)}${u}` : '—');
+  return <div className="mt-3 rounded-xl bg-slate-500/10 p-3" aria-label="Result">
+    <p className="text-sm font-semibold text-slate-800">Result</p>
+    <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+      <Fact k="Run hours">{num(c.run_hours) !== null ? `${Math.round(num(c.run_hours)!)} h` : '—'}</Fact>
+      <Fact k="End weight">{f2(fw, ' ct')}{fw !== null && iw !== null ? ` · +${(fw - iw).toFixed(2)} ct` : ''}</Fact>
+      <Fact k="End height">{f2(num(c.avg_final_hg), ' mm avg')}</Fact>
+      <Fact k="Growth">{f2(num(c.growth_rate), ' µm/h')}</Fact>
+      <Fact k="Height spread">{spread !== null ? `${spread.toFixed(2)} mm (max − min)` : '—'}</Fact>
+    </dl>
+    <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press mt-2 inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Open result sheet →</Link>
+  </div>;
 }
 
 function Chip({ children, tone }: { children: React.ReactNode; tone?: 'sky' }) {

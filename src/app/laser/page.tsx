@@ -14,6 +14,7 @@ import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } 
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import { keep, kept } from '@/lib/keep';
+import { isOwner, mayAct } from '@/lib/desk';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
@@ -21,7 +22,8 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 function LaserInner() {
-  const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
+  const { laser, issuedIds } = useLaser(); const { can: canP, person, boot } = useSession();
+  const can = (k: string) => k === 'reports.view' ? canP(k) : mayAct(person?.role, isOwner(person, boot), k) && canP(k); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'laser';   // laser operator: no waiting list, no dept transfer (owner 09-12-2026)
   // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
@@ -67,7 +69,7 @@ function LaserInner() {
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
   const older = open.filter((c) => !isCurrent(c)).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   const chocRow = (c: (typeof waiting)[number]) => (
-    <Row key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
+    <Row reveal key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
       sub={`${c[11] || c[14] ? `${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
@@ -93,7 +95,7 @@ function LaserInner() {
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
-          return <Row key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
+          return <Row reveal key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
             // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
             title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
             sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
