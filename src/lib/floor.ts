@@ -68,6 +68,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   const f: Floor = structuredClone(base);
   for (const m of f.machines) if (m.batch && !Array.isArray(m.batch.cells)) m.batch.cells = [];   // batches mirrored from Kodllin may have no cell list
   f.batches ??= [];   // snapshots saved by an older app have no batches list
+  for (const b of f.batches) if (!Array.isArray(b.cells)) b.cells = [];   // a waiting batch can come with cells null too (PEARL-CVD-F)
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
     recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,

@@ -122,6 +122,14 @@ describe('movable batches (owner 03-12-2026)', () => {
     expect(f.machines[1].batch?.batch_no).toBe('PE05/P00300');
     expect(f.batches).toEqual([]);
   });
+  it('a waiting batch with no cell list (null) gets an empty one, so screens never crash on cells.map (PEARL-CVD-F)', () => {
+    const b = { id: 'b', batch_no: 'PE05/P00301', seed_size: 10, holder_size: 80, recipe: null, moly_stacking_text: null, status: 'waiting', total_pieces: 0, total_weight: 0,
+      cells: null as unknown as [], cycles_done: 1, last_cycle: null, machine: 'PE05' };
+    const m1 = machine({ state: 'available' });
+    const f = project({ ...floor(m1), batches: [b] }, [item('cycle.start', { cycle_id: 'c3', machine_id: 'm1', batch_id: 'b', start_at: '2026-12-02T05:00:00Z' })]);
+    expect(f.machines[0].batch?.cells).toEqual([]);
+    expect(project({ ...floor(m1), batches: [b] }, []).batches?.[0]?.cells).toEqual([]);
+  });
 });
 
 describe('deposition area', () => {

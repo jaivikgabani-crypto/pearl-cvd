@@ -45,6 +45,9 @@ const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }
 // A tap is dead when nothing changed and no screen opened. A tap that opened the print dialog is not: the dialog holds the
 // page (2–41 s) and nothing changes behind it (Sentry PEARL-CVD-3/4: every Print on labels, boxes, challan was reported).
 // Nor is a tap that took the page away (📷 opens the camera / file picker: page hidden or blurred; PEARL-CVD-4, 15-12-2026).
+/** a screen's code is from an older version (webpack + Turbopack wording, Sentry PEARL-CVD-G) */
+export const staleChunk = (m: string) =>
+  /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed|module factory is not available/i.test(m);
 export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; t0: number }) => !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
 const switchOffHelper = () => navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {});
 
@@ -74,7 +77,7 @@ export default function SwRegister() {
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
       const m = String(('reason' in ev ? (ev.reason?.message ?? ev.reason) : ev.message) ?? '');
-      if (/ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(m)) reloadOnce();
+      if (staleChunk(m)) reloadOnce();
     };
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
