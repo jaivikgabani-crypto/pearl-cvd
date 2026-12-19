@@ -13,6 +13,7 @@ import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchName, batchTag, jobName } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { isOwner, mayAct } from '@/lib/desk';
 import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
@@ -20,7 +21,8 @@ const ago = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago`
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function PolishInner() {
-  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can, online, person } = useSession(); const { waiting: handWait } = useHandovers();
+  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can: canP, online, person, boot } = useSession();
+  const can = (k: string) => mayAct(person?.role, isOwner(person, boot), k) && canP(k); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'polish';   // polish operator: no waiting list (owner 09-12-2026)
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));

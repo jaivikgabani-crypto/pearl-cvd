@@ -14,6 +14,7 @@ import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } 
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import { keep, kept } from '@/lib/keep';
+import { isOwner, mayAct } from '@/lib/desk';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
@@ -21,7 +22,8 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 function LaserInner() {
-  const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
+  const { laser, issuedIds } = useLaser(); const { can: canP, person, boot } = useSession();
+  const can = (k: string) => k === 'reports.view' ? canP(k) : mayAct(person?.role, isOwner(person, boot), k) && canP(k); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'laser';   // laser operator: no waiting list, no dept transfer (owner 09-12-2026)
   // ?issue=<chocolate id> (from "Send to laser" on a batch): open Issue with that chocolate already picked
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');

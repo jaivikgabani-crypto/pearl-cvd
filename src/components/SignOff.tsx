@@ -5,12 +5,16 @@ import { useState } from 'react';
 import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
+import { roleLabel } from './PersonPicker';
+
+/** who may be picked to sign (owner 19-12-2026): the roles given, and never the owner (the owner watches, does no floor work) */
+const mayPick = (p: BootPerson, roles?: string[]) => !p.owner && (!roles || roles.includes(p.role));
 
 /** renew the person's sign-in when it ends within this time */
 const RENEW_MS = 10 * 60_000;
 
-export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel, fullTitle }:
-  { title: string; allowOther?: boolean; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel, fullTitle, allowedRoles }:
+  { title: string; allowOther?: boolean; allowedRoles?: string[]; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person, signInPerson } = useSession();
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
   const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
@@ -22,9 +26,9 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
         <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">{title}: who signs?</h2>
           <button onClick={onCancel} className="min-h-12 px-3 text-slate-600">Cancel</button></div>
         <div className="grid grid-cols-2 gap-2">
-          {[...(me ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin)].map((p) => (
+          {[...(me && mayPick(me, allowedRoles) ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin && mayPick(p, allowedRoles))].map((p) => (
             <button key={p.id} onClick={() => setWho(p)} className="min-h-14 rounded-xl border border-slate-200 p-2 text-left">
-              <span className="block font-semibold">{p.name}{p.id === me?.id ? ' (me)' : ''}</span><span className="text-xs text-slate-500">{p.role}</span>
+              <span className="block font-semibold">{p.name}{p.id === me?.id ? ' (me)' : ''}</span><span className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role}</span>
             </button>))}
         </div>
       </div>
@@ -43,14 +47,14 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
  *  only the signed-in person enters their PIN. `first.signer` already known (e.g. the operator chosen on the form) → no extra step.
  *  Leave `first` out when there is no other person (an outside party). */
 export function TwoSignOff({ first, second, onSigned, onCancel }: {
-  first?: { title: string; signer?: string | null; suggest?: string | null }; second: { title: string; signer?: string | null; allowOther?: boolean };
+  first?: { title: string; signer?: string | null; suggest?: string | null; allowedRoles?: string[] }; second: { title: string; signer?: string | null; allowOther?: boolean; allowedRoles?: string[] };
   onSigned: (first: BootPerson | null, second: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person } = useSession();
   const known = first?.signer ? boot?.people.find((p) => p.id === first.signer) ?? ({ id: first.signer, name: '' } as BootPerson) : null;
   const [a, setA] = useState<BootPerson | null | undefined>(!first ? null : known ?? undefined);
   if (a === undefined && boot) {
     const sug = (first?.suggest ?? '').trim().toLowerCase();
-    const list = [...boot.people].sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
+    const list = boot.people.filter((p) => mayPick(p, first?.allowedRoles)).sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
     return (
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
         <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">
@@ -60,7 +64,7 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
           <div className="grid grid-cols-2 gap-2">
             {list.map((p) => (
               <button key={p.id} onClick={() => setA(p)} className={`min-h-14 rounded-xl border p-2 text-left ${p.name.toLowerCase() === sug ? 'border-sky-500 bg-sky-50' : 'border-slate-200'}`}>
-                <span className="block font-semibold">{p.name}{p.id === person?.personId ? ' (me)' : ''}</span><span className="text-xs text-slate-500">{p.role}</span>
+                <span className="block font-semibold">{p.name}{p.id === person?.personId ? ' (me)' : ''}</span><span className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role}</span>
               </button>))}
           </div>
         </div>
@@ -70,7 +74,7 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
   const bare = (t: string) => t.replace(/\s*\(.*\)$/, '');
   const me = boot?.people.find((p) => p.id === (second.signer ?? person?.personId));
   const full = a?.name && me && !second.allowOther ? `${bare(first!.title)} ${a.name} · ${bare(second.title).toLowerCase()} ${me.name}` : null;
-  return <SignOff key="second" title={full ?? second.title} fullTitle={!!full} signer={second.signer} allowOther={second.allowOther} onCancel={onCancel} onSigned={(p) => onSigned(a ?? null, p)} />;
+  return <SignOff key="second" title={full ?? second.title} fullTitle={!!full} signer={second.signer} allowOther={second.allowOther} allowedRoles={second.allowedRoles} onCancel={onCancel} onSigned={(p) => onSigned(a ?? null, p)} />;
 }
 
 /** Every save is confirmed with the signed-in person's PIN (owner 02-12-2026): gate('Save reading', async () => { …save… }); render {pinEl}. */

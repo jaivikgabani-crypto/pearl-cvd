@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
+import { isOwner } from '@/lib/desk';
 import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
@@ -32,7 +33,9 @@ const shortStep = (l: string) => {
 };
 
 function BatchesInner() {
-  const { floor, pieces, cached } = useFloor(); const { can } = useSession();
+  const { floor, pieces, cached } = useFloor(); const { can: canP, person, boot } = useSession();
+  // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
+  const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
   const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
@@ -76,7 +79,7 @@ function BatchesInner() {
             <span className="block truncate text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
         </Link>
         <PhotoPeek kind="batch" id={c.batch.id} label={c.title} />
-        {c.action && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
+        {c.action && !owner && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
       </li>);
   };
   // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
@@ -140,7 +143,7 @@ function BatchesInner() {
         : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}
       {!all.length && <Empty>No batch yet. Make one, then start it on a cleaned machine.</Empty>}
-      <div className="flex flex-wrap gap-x-5 px-1 text-sm"><Link href="/final" className="flex min-h-11 items-center font-medium text-slate-600 underline">Final · issue to owner</Link>{can('admin.manage') && <Link href="/hold" className="flex min-h-11 items-center font-medium text-slate-600 underline">Hold pieces box</Link>}</div>
+      <div className="flex flex-wrap gap-x-5 px-1 text-sm">{!owner && <Link href="/final" className="flex min-h-11 items-center font-medium text-slate-600 underline">Final · issue to owner</Link>}{can('admin.manage') && <Link href="/hold" className="flex min-h-11 items-center font-medium text-slate-600 underline">Hold pieces box</Link>}</div>
     </Page>);
 }
 export default function BatchesPage() { return <Suspense fallback={<Loading text="Loading…" />}><BatchesInner /></Suspense>; }

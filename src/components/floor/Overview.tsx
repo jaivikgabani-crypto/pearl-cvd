@@ -94,10 +94,10 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           <List>
             {others.map((a) => <Row key={a.label} onClick={() => go(a.view)} lead={<ActIcon k={a.ic ?? 'floor'} />} title={a.label} sub={a.sub} />)}
             {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
-            {m.state === 'down' && person && can('floor.machine_status') &&
+            {m.state === 'down' && person && !isOwner(person, boot) && can('floor.machine_status') &&
               <Row onClick={() => gate(`${m.code} back from maintenance`, async () => { await act('maintenance.end', { machine_id: m.id }, person.id); })} lead={<ActIcon k="back" />}
                 title="Back from maintenance" sub={`Ready for the prep checklist · down ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}`} chevron={false} />}
-            {m.state !== 'operational' && m.state !== 'down' && person && can('floor.machine_status') && (askDown
+            {m.state !== 'operational' && m.state !== 'down' && person && !isOwner(person, boot) && can('floor.machine_status') && (askDown
               ? <li className="space-y-2 p-3">
                   <p className="text-sm font-semibold">Why does {m.code} go into maintenance?</p>
                   {/* a drop-down, not buttons (owner 12-12-2026) */}
@@ -172,9 +172,9 @@ const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 
 /** start time of the running cycle, with a fix for a wrong or late-entered time (owner 14-12-2026); signed with the PIN, logged */
 export function StartTime({ m }: { m: Machine }) {
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const c = m.cycle!; const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
-  const canEdit = !!person && m.state === 'operational' && can('floor.start_cycle');
+  const canEdit = !!person && !isOwner(person, boot) && m.state === 'operational' && can('floor.start_cycle');   // owner 19-12-2026: the owner only looks
   const future = !!val && new Date(fromIst(val)).getTime() > Date.now();
   return (<>
     <div className="flex flex-wrap items-center gap-2">{fmt(c.start_at)}

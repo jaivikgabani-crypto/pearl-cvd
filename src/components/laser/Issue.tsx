@@ -39,7 +39,7 @@ function batchPicks(b: Batch): Pick[] {
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
-  const { person } = useSession(); const { pieces, floor } = useFloor();
+  const { person, boot } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
   const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [q, setQ] = useState('');
@@ -166,7 +166,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         </div>
         <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Issue to">
           <option value="">{outside ? 'Choose party…' : 'Choose operator…'}</option>
-          {(outside ? laser.parties : laser.operators).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+          {(outside ? laser.parties : laser.operators.filter((o) => { const b = boot?.people.find((p) => p.id === o.id); return b?.role === 'laser' && !b.owner; })).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
         </select>
         {outside && laser.parties.length === 0 && <p className="text-xs text-amber-700">No outside laser party yet. Admin adds one under Admin → Parties.</p>}
         {outside && <div className="grid grid-cols-3 gap-2">
@@ -180,7 +180,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
-      {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
+      {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to, allowedRoles: ['laser'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,

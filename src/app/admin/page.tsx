@@ -4,6 +4,7 @@ import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import UtilityForms from '@/components/admin/UtilityForms';
 import { Busy, Page, Tabs } from '@/components/ui';
+import { roleLabel } from '@/components/PersonPicker';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -73,7 +74,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
         <h2 className="font-bold">Add person</h2>
         <input className={input} placeholder="Name" required value={name} onChange={(e) => setName(e.target.value)} />
         <div className="grid grid-cols-2 gap-2">
-          <select className={input} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+          <select className={input} value={role} onChange={(e) => setRole(e.target.value as Role)}>{ROLES.map((r) => <option key={r} value={r}>{roleLabel[r] ?? r}</option>)}</select>
           <select className={input} value={site} onChange={(e) => setSite(e.target.value)}>{sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
         </div>
         <button disabled={!site} className={btn}>Add</button>
@@ -81,7 +82,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm" aria-label="People">
         {people.filter((p) => p.active).map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 p-3">
-            <div className="mr-auto min-w-[9rem] basis-full sm:basis-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{p.role} · {siteName(p.home_site_id)}</div></div>
+            <div className="mr-auto min-w-[9rem] basis-full sm:basis-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role} · {siteName(p.home_site_id)}</div></div>
             {p.role === 'admin' && <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" aria-pressed={!!p.is_owner} onClick={async () => {
               const { error } = await supabase().rpc('admin_set_owner', { p_person: p.id, p_owner: !p.is_owner });
               if (error) setMsg(error.message); else await done(p.is_owner ? `${p.name} is no longer the owner.` : `${p.name} is the owner: the app opens the owner screen for them.`);
@@ -110,7 +111,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
           <ul className="divide-y divide-slate-100 border-t border-slate-100" aria-label="Switched off people">
             {people.filter((p) => !p.active).map((p) => (
               <li key={p.id} className="flex items-center gap-3 p-3 text-slate-500">
-                <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs">{p.role} · {siteName(p.home_site_id)} · switched off</div></div>
+                <div className="mr-auto"><div className="font-semibold">{p.name}</div><div className="text-xs">{roleLabel[p.role] ?? p.role} · {siteName(p.home_site_id)} · switched off</div></div>
                 <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm text-slate-800" onClick={async () => {
                   const { error } = await supabase().from('people').update({ active: true }).eq('id', p.id);
                   if (error) setMsg(error.message); else await done(`${p.name} is switched on again.`);
@@ -183,7 +184,7 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
     <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={() => setOpen(true)}>Rights</button>
     {open && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
       <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl">
-        <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Rights · {person.name} ({person.role})</h2>
+        <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Rights · {person.name} ({roleLabel[person.role] ?? person.role})</h2>
           <button onClick={() => setOpen(false)} className="min-h-12 px-3 text-slate-500">Close</button></div>
         <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>
         {[...new Set(perms.map((x) => x.grp))].map((g) => (
@@ -335,7 +336,7 @@ function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; don
 
 // Devices for the pilot run (owner 09-12-2026): every device has an area; personal (one person) or shared (ticked roles only).
 const AREAS: [Area_, string][] = [['lab', 'Lab'], ['laser', 'Laser'], ['polish', 'Polish'], ['admin', 'Admin (personal)'], ['owner', 'Owner (personal)']];
-const SHARED_ROLES: [string, string][] = [['operator', 'Lab operator'], ['laser', 'Laser'], ['polish', 'Polish'], ['supervisor', 'Plant head'], ['viewer', 'Viewer']];
+const SHARED_ROLES: [string, string][] = [['operator', 'Lab operator'], ['laser', 'Laser'], ['polish', 'Polish'], ['supervisor', 'Shift Incharge'], ['viewer', 'Viewer']];
 const AREA_ROLES: Record<string, string[]> = { lab: ['operator'], laser: ['laser'], polish: ['polish'] };
 interface Setup { area: Area_ | ''; mode: 'personal' | 'shared'; person_id: string; roles: string[] }
 const setupText = (d: Device, people: Person[]) => !d.area ? 'Not set up yet — set what it is for'
@@ -360,7 +361,7 @@ function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => vo
       {v.area && v.mode === 'personal' && (
         <label className="block text-sm font-medium">Whose device
           <select className={input} aria-label="Whose device" value={v.person_id} onChange={(e) => set({ ...v, person_id: e.target.value })} required>
-            <option value="">Choose the person…</option>{personalOk.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.is_owner ? 'owner' : p.role === 'supervisor' ? 'plant head' : p.role})</option>)}</select>
+            <option value="">Choose the person…</option>{personalOk.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.is_owner ? 'owner' : p.role === 'supervisor' ? 'shift incharge' : p.role})</option>)}</select>
           <span className="block text-xs font-normal text-slate-500">Opens with this person already picked and asks only the PIN. Nobody else can sign in.</span></label>)}
       {v.area && v.mode === 'shared' && (
         <fieldset className="text-sm"><legend className="font-medium">Who can sign in</legend>
