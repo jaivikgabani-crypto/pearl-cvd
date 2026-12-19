@@ -9,7 +9,8 @@ import RangeSlider from '@/components/RangeSlider';
 import RevealText from '@/components/RevealText';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 import { isOwner } from '@/lib/desk';
-import { BatchName, Button, Page, Pill, Tabs } from '@/components/ui';
+import { BatchName, Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
+import { useSeedState } from '@/lib/seedState';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
@@ -31,7 +32,7 @@ const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String
 
 /** One stock line, kept simple (owner 10-12-2026: "simple, easily understandable, good looking"): batch name (machine · run),
  *  code and carat on the first line; height, pieces and size as plain text on the second; where it is only when not in stock. */
-function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
+function PieceRow({ r, tab, seed }: { r: Row; tab: 'seed' | 'block' | 'chocolate'; seed?: boolean }) {
   const code = shortCode(tab, r.barcode, r.no);
   const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
   // owner 19-12-2026: line 2 leads with the specs (ct · H mm · L × W · colour); the long code (SHEET17-PE18-4) comes last, so it never hides them
@@ -46,6 +47,7 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
       <span className="flex items-center gap-2">
         {named ? <span className="flex min-w-0 flex-1"><BatchName machine={r.machine} run={r.run} asTitle /></span> : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
         {away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
+        {seed != null && <span className="shrink-0"><SeedBadge attached={seed} /></span>}
       </span>
       <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
         {specs}
@@ -97,6 +99,9 @@ export default function Stock() {
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const listKey = JSON.stringify([tab, q.trim(), status, band, f]);
   // owner 14-12-2026: coming Back from a piece the list must be there at once, as it was (no empty list, no reload flash)
   const [rows, setRows] = useState<Row[]>(() => (memo.get(memoKey(listKey, kept('stock.page', 0)))?.rows ?? []) as Row[]);
+  // seed badge on block / chocolate cards (owner 19-12-2026, PR #3): chocolates carry their seeds; blocks from the server
+  const seeds = useSeedState(tab === 'block' ? rows.map((r) => r.id) : []);
+  const seedOf = (r: Row): boolean | undefined => (tab === 'chocolate' ? true : tab === 'block' ? seeds.get(r.id) : undefined);
   const [total, setTotal] = useState(() => memo.get(memoKey(listKey, kept('stock.page', 0)))?.total ?? 0);
   const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   const searching = tab !== 'moly' && !!q.trim();   // owner 19-12-2026: plain text list by default; photos only while searching
@@ -253,13 +258,13 @@ export default function Stock() {
             return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
               title={r.machine || r.run ? <BatchName machine={r.machine} run={r.run} asTitle /> : <b className="truncate text-slate-900">{code}</b>}
               line={<><b className="text-slate-900">{num(r.weight)}</b> ct · H {num(r.height)} mm · {num(r.length)} × {num(r.width)}{r.color ? ` · ${r.color}` : ''}</>}
-              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{(r.machine || r.run) && <Pill tone="neutral">{code}</Pill>}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{(r.machine || r.run) && <Pill tone="neutral">{code}</Pill>}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} /></Link></>}
+                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} /></Link></>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>}

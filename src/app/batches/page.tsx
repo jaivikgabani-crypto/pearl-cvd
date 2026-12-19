@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
+import ContinueBatch from '@/components/floor/ContinueBatch';
 import { isOwner } from '@/lib/desk';
 import RevealText from '@/components/RevealText';
 import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
@@ -39,7 +40,7 @@ function BatchesInner() {
   // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
   const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
-  const [making, setMaking] = useState(params.get('make') === '1');
+  const [making, setMaking] = useState(params.get('make') === '1'); const [mode, setMode] = useState<'new' | 'same'>('new');
   const trialSet = useTrialIds(); const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
@@ -54,7 +55,13 @@ function BatchesInner() {
         <button onClick={stop} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
         <p className="text-sm text-slate-500">Pick the machine and run name: the batch is known by them (e.g. PE01 · May 01 ’26).</p>
       </div>
-      <LoadBatch floor={floor} pieces={pieces} done={stop} />
+      {/* two modes (owner 19-12-2026, PR #3): a new / mixed batch, or the same batch back in after a cycle (weight + heights + photo only) */}
+      <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Make a batch">
+        {(['new', 'same'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
+          className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>
+          {k === 'new' ? 'New / mixed batch' : 'Same-batch continuation'}</button>)}
+      </div>
+      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} /> : <ContinueBatch floor={floor} done={stop} />}
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase(); const trialIds = trialSet;

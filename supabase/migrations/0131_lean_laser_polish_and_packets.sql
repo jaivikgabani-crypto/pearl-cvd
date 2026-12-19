@@ -236,6 +236,12 @@ begin
   if p_kind = 'polish.issue' then perform polish_faced_check(p, p_at); end if;
   if p_kind = 'laser.output' then return laser_output(p, p_at); end if;
   if p_kind = 'acid.boil' then return acid_boil(p, p_at); end if;
+  if p_kind = 'batch.continue' then return batch_continue(p, p_at); end if;
+  -- next cycle after a same-batch continuation: its plotting photo is the cycle's photo (same file, own row, id fixed per cycle)
+  if p_kind = 'cycle.start' and jsonb_array_length(coalesce(p->'photos', '[]'::jsonb)) = 0 and nullif(p->>'batch_id', '') is not null then
+    p := p || coalesce((select jsonb_build_object('photos', jsonb_agg(jsonb_build_object('id', md5(coalesce(p->>'cycle_id', '') || (x->>'id'))::uuid, 'path', x->>'path', 'kind', 'plotting', 'taken_at', x->>'taken_at')))
+                        from batch_continuation((p->>'batch_id')::uuid) k, jsonb_array_elements(k.photos) x where k.id is not null having count(*) > 0), '{}'::jsonb);
+  end if;
   perform set_config('app.handover_to', coalesce(case when p_kind = 'owner.issue' then p->>'to_person' end, ''), true);
   perform set_config('app.returned_by', coalesce(case when p_kind = 'polish.receive' then p->>'returned_by' end, ''), true);
   r := sync_apply_core(p_kind, p, p_at);
@@ -348,3 +354,97 @@ create or replace function piece_reuse_counts(p_ids uuid[]) returns jsonb langua
     select id, grow_count n from seeds where id = any(p_ids) union all select id, grow_count from blocks where id = any(p_ids)) x $$;
 revoke all on function trial_batch_ids(), piece_reuse_counts(uuid[]) from public, anon;
 grant execute on function trial_batch_ids(), piece_reuse_counts(uuid[]) to authenticated;
+
+-- Same-batch continuation (owner 19-12-2026, PR #3 follow-up): the same pieces go back in after a cycle (some may be held).
+-- Only total weight (ct) + height per piece + a compulsory plotting photo. batch_now_heights / batch_weight_now (used by cycle start / end)
+-- take these values until a later laser / polish receive measures the pieces again. Action 'batch.continue'.
+create table if not exists batch_continuations (
+  id uuid primary key, batch_id uuid not null references batches(id), after_cycle int not null, total_weight numeric not null check (total_weight > 0),
+  heights jsonb not null, hold jsonb not null default '[]'::jsonb, photos jsonb not null default '[]'::jsonb, at timestamptz not null, person_id uuid references people(id));
+select app_std_table('batch_continuations');
+create index if not exists batch_continuations_batch on batch_continuations(batch_id, at desc);
+alter table batch_continuations enable row level security;
+revoke all on batch_continuations from anon, authenticated;
+
+-- the batch's continuation after its last completed cycle, if no laser / polish receive came after it
+create or replace function batch_continuation(p_batch uuid) returns batch_continuations language sql stable security definer set search_path = public as $$
+  select bk.* from batch_continuations bk
+  where bk.batch_id = p_batch and bk.deleted_at is null
+    and bk.after_cycle = (select max(c.cycle_no) from cycles c where c.batch_id = p_batch and c.status = 'completed' and c.deleted_at is null)
+    and not exists (select 1 from polish_jobs pj where pj.batch_id = p_batch and pj.status = 'received' and pj.received_at > bk.at)
+    and not exists (select 1 from laser_jobs lj where lj.batch_id = p_batch and lj.received_at > bk.at and lj.deleted_at is null)
+  order by bk.at desc limit 1 $$;
+
+create or replace function batch_continue(p jsonb, p_at timestamptz) returns jsonb language plpgsql security definer set search_path = public as $$
+declare b batches; lc cycles; h jsonb := coalesce(p->'heights', '{}'::jsonb); hold jsonb := coalesce(p->'hold', '[]'::jsonb); bc batch_cells; n int := 0; held int[];
+begin
+  if exists (select 1 from batch_continuations where id = (p->>'id')::uuid) then return jsonb_build_object('id', p->>'id', 'already', true); end if;
+  select * into b from batches where id = (p->>'batch_id')::uuid and deleted_at is null for update;
+  if b.id is null or b.site_id <> all(array(select visible_site_ids())) then raise exception 'UNKNOWN_BATCH'; end if;
+  if exists (select 1 from cycles where batch_id = b.id and status = 'running' and deleted_at is null) then raise exception 'BATCH_IS_GROWING'; end if;
+  select * into lc from cycles where batch_id = b.id and status = 'completed' and deleted_at is null order by cycle_no desc limit 1;
+  if lc.id is null then raise exception 'NO_CYCLE_YET (a new batch is made with every piece)'; end if;
+  if lc.is_final then raise exception 'FINAL_BATCH (the final cycle is done)'; end if;
+  if exists (select 1 from laser_jobs where batch_id = b.id and status in ('issued', 'partly_received') and deleted_at is null)
+     or exists (select 1 from chocolates where id = lc.output_chocolate_id and status = 'at_laser') then raise exception 'AT_LASER'; end if;
+  if exists (select 1 from polish_jobs where batch_id = b.id and status = 'issued' and deleted_at is null) then raise exception 'ALREADY_AT_POLISH'; end if;
+  if batch_acid_pending(b.id) then raise exception 'ACID_BOILING_PENDING (boil the polished pieces in acid first)'; end if;
+  if coalesce(jnum(p, 'total_weight'), 0) <= 0 then raise exception 'WEIGHT_REQUIRED (total weight of the pieces going in)'; end if;
+  if jsonb_array_length(coalesce(p->'photos', '[]'::jsonb)) = 0 then raise exception 'PLOTTING_PHOTO_REQUIRED'; end if;
+  held := array(select (x->>'cell_no')::int from jsonb_array_elements(hold) x);
+  for bc in select * from batch_cells where batch_id = b.id and held_at_cycle is null and deleted_at is null order by cell_no loop
+    if bc.cell_no = any(held) then
+      update batch_cells set held_at_cycle = lc.cycle_no + 1,
+             hold_reason = coalesce(nullif((select x->>'reason' from jsonb_array_elements(hold) x where (x->>'cell_no')::int = bc.cell_no limit 1), ''), 'Held before re-loading')
+       where id = bc.id;
+    else
+      if coalesce(jnum(h, bc.cell_no::text), 0) <= 0 then raise exception 'HEIGHT_REQUIRED cell %', bc.cell_no; end if;
+      n := n + 1;
+    end if;
+  end loop;
+  if n = 0 then raise exception 'NO_PIECES (every piece is held)'; end if;
+  insert into batch_continuations(id, batch_id, after_cycle, total_weight, heights, hold, photos, at, person_id)
+  values ((p->>'id')::uuid, b.id, lc.cycle_no, jnum(p, 'total_weight'), h, hold, p->'photos', p_at, current_person_id());
+  update batches set total_pieces = n where id = b.id;
+  perform floor_add_photos(p->'photos', b.site_id, 'batch', b.id, 'plotting');
+  return jsonb_build_object('id', p->>'id', 'batch_id', b.id, 'pieces', n, 'held', cardinality(held));
+end $$;
+revoke all on function batch_continue(jsonb, timestamptz), batch_continuation(uuid) from public, anon, authenticated;
+
+-- cycle start / end read the continuation first (rest of each function as before)
+do $$ declare d text; n text;
+begin
+  d := pg_get_functiondef('batch_now_heights(uuid)'::regprocedure);
+  if position('batch_continuation' in d) = 0 then
+    n := replace(d, E'begin\n  return (', E'begin\n  if (batch_continuation(p_batch)).id is not null then\n'
+      || E'    return (select jsonb_object_agg(bc.cell_no::text, jnum((batch_continuation(p_batch)).heights, bc.cell_no::text)) from batch_cells bc\n'
+      || E'             where bc.batch_id = p_batch and bc.held_at_cycle is null and jnum((batch_continuation(p_batch)).heights, bc.cell_no::text) > 0);\n'
+      || E'  end if;\n  return (');
+    if n = d then raise exception 'batch_now_heights: begin line not found'; end if; execute n; end if;
+
+  d := pg_get_functiondef('batch_weight_now(uuid)'::regprocedure);
+  if position('batch_continuation' in d) = 0 then
+    n := replace(d, E'begin\n  select * into lc', E'begin\n  w := (batch_continuation(p_batch)).total_weight;\n  if w is not null then return w; end if;\n  select * into lc');
+    if n = d then raise exception 'batch_weight_now: begin line not found'; end if; execute n; end if;
+
+  -- the floor's batch: the continuation (weight, when) so the phone shows it and Start cycle takes its plotting photo
+  d := pg_get_functiondef('floor_batch_json(uuid)'::regprocedure);
+  if position('''continued''' in d) = 0 then
+    n := replace(d, '''now_heights'', batch_now_heights(b.id),', '''now_heights'', batch_now_heights(b.id),'
+      || ' ''continued'', (select jsonb_build_object(''at'', k.at, ''weight'', k.total_weight, ''held'', jsonb_array_length(k.hold)) from batch_continuation(b.id) k where k.id is not null),');
+    if n = d then raise exception 'floor_batch_json: now_heights line not found'; end if; execute n; end if;
+
+  d := pg_get_functiondef('sync_required_permission(text)'::regprocedure);
+  if position('batch.continue' in d) = 0 then
+    n := replace(d, 'when ''batch.load'' then ''floor.load_batch''', 'when ''batch.load'' then ''floor.load_batch'' when ''batch.continue'' then ''floor.load_batch''');
+    if n = d then raise exception 'sync_required_permission: batch.load line not found'; end if; execute n; end if;
+end $$;
+
+-- seed badge for stock / batch cards: block → seed still attached (has a seed, not separated, not a cut child); seed → removed (it is the seed);
+-- chocolate → attached
+create or replace function seed_state(p_ids uuid[]) returns jsonb language sql stable security definer set search_path = public as $$
+  select coalesce(jsonb_object_agg(id, attached), '{}'::jsonb) from (
+    select id, (seed_id is not null and not seed_separated and parent_block_id is null) attached from blocks where id = any(p_ids)
+    union all select id, true from chocolates where id = any(p_ids)) x $$;
+revoke all on function seed_state(uuid[]) from public, anon;
+grant execute on function seed_state(uuid[]) to authenticated;

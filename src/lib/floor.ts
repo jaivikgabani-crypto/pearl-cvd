@@ -33,7 +33,9 @@ export interface Batch { id: string; batch_no: string | null; /** completed, its
   /** after a cycle (owner 05-12-2026): where the batch is (laser / polish / lab) and what was done since the last cycle */
   route?: Route | null;
   /** latest height per piece (cell_no → mm): after polish, else after laser separation, else the last final height */
-  now_heights?: Record<string, number> | null }
+  now_heights?: Record<string, number> | null;
+  /** same-batch continuation (0131): the pieces go back in as they are, with this weight, heights (in now_heights) and plotting photo */
+  continued?: { at: string; weight: number; held: number } | null }
 export interface RouteStep { dept: 'laser' | 'polish'; what: string; job_no?: string | null; out_at: string; back_at: string | null; mode?: string | null }
 export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[];
   polish_job: null | { id: string; sides: number; issued_at: string; to: string | null; cells: { cell_no: number; piece_no: string | null; before: number | null }[] } }

@@ -79,6 +79,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   // cycle 1 uses the plotting photo taken when the batch was made (owner 07-12-2026); later cycles take a new one
   const { made } = useBatchMade(cycleNo === 1 ? batch.id : null); const batchPhoto = cycleNo === 1 && !!made?.photo;
+  const cont = cycleNo > 1 ? batch.continued ?? null : null;   // same-batch continuation (0131): its plotting photo, weight and heights are already in
   // after polish / laser separation if done; a faced chocolate (same height facing) starts every piece at the faced height (owner 07-12-2026),
   // also when the facing was received offline on this phone and the server copy does not have it yet
   const faced = isChoc && m.batch?.last_cycle?.chocolate?.faced ? Number(m.batch.last_cycle.chocolate.height) || null : null;
@@ -102,14 +103,14 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   // deposition area of this run (owner 04-12-2026): held pieces leave, added pieces count; batch pieces count as square (no length stored)
   const dep = depositionArea([...active.map((c) => ({ width: c.start_width })), ...adds.map((a) => ({ length: a.p[4], width: a.p[5] }))], Number(m.batch.holder_size));
-  const sw = fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
+  const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
 
   const go = () => {
     setErr(null);
     if (startDate.getTime() > Date.now() + 5 * 60_000) return setErr('Start time is in the future.');
     const lastEnd = batch.last_cycle?.end_at ? Date.parse(batch.last_cycle.end_at) : NaN;   // same rule as the server (0075)
     if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batchTitle(batch, 'this batch')} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
-    if (!photos.length && !batchPhoto) return setErr('Take the plotting/layout photo first.');
+    if (!photos.length && !batchPhoto && !cont) return setErr('Take the plotting/layout photo first.');
     setSigning(true);
   };
   return (
@@ -132,7 +133,9 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
           {made?.url && <PhotoView src={made.url} alt="Plotting photo of the batch" className="h-16 w-16" />}
           <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
-        <PhotoInput label={batchPhoto ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto} />
+        {cont && !photos.length && <p className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Continuation plotting photo">
+          Same-batch continuation saved: plotting photo, {Number(cont.weight).toFixed(2)} ct and heights are in{cont.held ? ` (${cont.held} held)` : ''}.</p>}
+        <PhotoInput label={batchPhoto || cont ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto && !cont} />
         <details>
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (microscope, remark)</summary>
           <div className="mt-2 space-y-3">

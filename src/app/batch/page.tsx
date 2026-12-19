@@ -5,7 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import { PhotoStrip } from '@/components/Thumb';
-import { BatchName, Button, Card, Empty, Loading, Page, Pill } from '@/components/ui';
+import { BatchName, Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
+import { useSeedState } from '@/lib/seedState';
 import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
@@ -55,6 +56,10 @@ function BatchInner() {
   const pieces: Piece[] = useMemo(() => d?.pieces ?? (bat?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
     start_height: c.start_height, height: m?.cycle?.start_heights?.[String(c.cell_no)] ?? bat?.last_cycle?.final_heights?.[String(c.cell_no)] ?? c.start_height, held: false })), [d, m, bat]);
   const inMachine = pieces.filter((p) => !p.held);
+  // seed badge per piece (owner 19-12-2026, PR #3): a seed that has grown carries it; a block from the server (seed_state)
+  const cellId = useMemo(() => new Map((bat?.cells ?? []).map((c) => [c.cell_no, c.piece_id ?? null])), [bat]);
+  const seeds = useSeedState([...cellId.values()]);
+  const seedOf = (p: Piece): boolean | undefined => p.type === 'seed' ? ((bat?.cycles_done ?? 0) > 0 ? true : undefined) : seeds.get(cellId.get(p.cell_no) ?? '');
   const hs = inMachine.map((p) => p.height).filter((x): x is number => x != null).map(Number);
   const h = hs.length ? hs.reduce((s, x) => s + x, 0) / hs.length : (m ? avgHeight(m) : null);
   const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
@@ -110,7 +115,7 @@ function BatchInner() {
           <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
             <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
               <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate font-mono text-sm">{p.no ?? '—'}</span>
+              <span className="min-w-0 flex-1"><span className="flex items-center gap-2"><span className="truncate font-mono text-sm">{p.no ?? '—'}</span>{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span>
                 <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
               <span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></li>))}</ul>
         </details>)}

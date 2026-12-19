@@ -185,7 +185,7 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
     // the person who takes the pieces confirms on their own phone with their PIN (owner 11-12-2026)
     if (!recv) return setMsg('Choose who takes the pieces.');
     const id = uuid();
-    gate(`Issue ${chosen.length} pcs to ${ownerName}`, async () => {
+    gate(`Issue ${chosen.length} pcs · ${f2(ct)} ct to ${ownerName}`, async () => {
       await act('owner.issue', { issue_id: id, party_id: newOwner ? null : owner, owner_name: newOwner ? ownerName : null, to_person: recv, received_by: boot?.people.find((x) => x.id === recv)?.name ?? null, notes: notes.trim() || null,
         pieces: chosen.map((p) => ({ piece_type: p.piece_type, piece_id: p.piece_id })), weight: ct, owner: ownerName }, person.id);
       done(id);
@@ -224,8 +224,15 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
       <label className="block text-sm font-medium">Received by (confirms with their PIN on their phone)<select value={recv} onChange={(e) => setRecv(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3">
         <option value="">Who takes the pieces…</option>{(boot?.people ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === person.personId ? ' (me)' : ''}</option>)}</select></label>
       <label className="block text-sm font-medium">Note (optional)<input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" /></label>
+      {/* totals, large (owner 19-12-2026, PR #3): what goes to the owner, checked before the PIN */}
+      <div className="grid grid-cols-2 gap-2" aria-label="Issue totals" aria-live="polite">
+        <div className="rounded-2xl bg-white p-3 text-center shadow-sm ring-1 ring-slate-900/5"><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Total pieces</span>
+          <b className="block text-3xl tabular-nums text-slate-900">{chosen.length}</b></div>
+        <div className="rounded-2xl bg-white p-3 text-center shadow-sm ring-1 ring-slate-900/5"><span className="block text-xs font-medium uppercase tracking-wide text-slate-500">Total carats</span>
+          <b className="block text-3xl tabular-nums text-slate-900">{f2(ct)}</b><span className="text-xs text-slate-500">ct</span></div>
+      </div>
       {msg && <p className="text-sm font-medium text-red-600" role="alert">{msg}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {chosen.length} pcs{ownerName ? ` to ${ownerName}` : ''} · PIN</button>
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {chosen.length} pcs · {f2(ct)} ct{ownerName ? ` to ${ownerName}` : ''} · PIN</button>
       {pinEl}
     </div>);
 }
