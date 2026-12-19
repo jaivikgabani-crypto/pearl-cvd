@@ -16,6 +16,8 @@ import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import LeanOutput from '@/components/laser/LeanOutput';
+import { SeedBadge } from '@/components/ui';
 
 type Dim = { weight: string; length: string; width: string; height: string };
 const blank: Dim = { weight: '', length: '', width: '', height: '' };
@@ -31,6 +33,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const [inputId, setInputId] = useState<string | null>(() => (sepIssued && chocs.length === 1 ? chocs[0].id : null));
   const [whole, setWhole] = useState(false); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const sel = pending.find((i) => i.id === inputId);
+  const [leanId, setLeanId] = useState<string | null>(null); const lean = pending.find((i) => i.id === leanId);
   // Slice / Seed Remove ticked (owner 06-12-2026): each block is cut (slices → new seeds) or has its seed removed, one at a time
   const cutting = job.operation === 'facing' && !!job.processes?.some((x) => x === 'Slice' || x === 'Seed Remove');
   const cutBlocks = cutting ? pending.filter((i) => i.piece_type === 'block') : [];
@@ -41,13 +44,23 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
-        <button onClick={() => (sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
+        <button onClick={() => (lean ? setLeanId(null) : sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
         <div><h1 className="text-2xl font-bold tracking-tight"><BatchNames names={job.inputs} fallback={`Receive ${job.job_no ?? '(new job)'}`} /></h1>
           <p className="text-sm text-slate-500">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
         : !canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
+      {canRecv && lean && <LeanOutput job={job} inp={lean} done={() => setLeanId(null)} />}
+      {canRecv && !lean && !sel && job.operation === 'facing' && pending.length > 0 && (
+        // lean receive (owner 19-12-2026, PR #3): count + combined ct + one group photo per split; heights only for Facing
+        <section className="space-y-2" aria-label="Quick receive">
+          <p className="px-1 text-sm font-semibold text-slate-700">Quick receive (count + combined ct + group photo)</p>
+          {pending.map((i) => <button key={i.id} onClick={() => setLeanId(i.id)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-left">
+            <span><b>{i.code}</b> {i.piece_no} <SeedBadge attached={i.piece_type === 'chocolate' ? true : i.has_seed} />
+              <span className="block text-xs text-slate-600">{i.weight ?? '—'} ct{i.cells?.length ? ` · ${i.cells.length} pcs` : ''} · split to Polish / Lab / Hold / Reject</span></span><span aria-hidden>→</span></button>)}
+        </section>)}
+      {lean ? null : <>
       {sepIssued && <p className="text-sm text-slate-600">Issued for: <b>{job.processes!.join(' · ')}</b></p>}
       {canRecv && job.operation === 'facing' && !sel && chocs.length > 0 && (
         <section className="space-y-2" aria-label="Separated chocolates">
@@ -83,6 +96,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
               onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); })}>Cancel job</button></div>
         : <button onClick={() => setAskCancel(true)} className="h-12 w-full rounded-xl border border-red-300 text-red-700">Cancel pending pieces (supervisor)</button>)}
+      </>}
       {pinEl}
     </main>
   );
@@ -193,7 +207,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
     const view = { batch_no: inp.batch_no ?? batch?.batch_no ?? null, to: toName, pieces: list.map((c) => ({ cell_no: c.cell_no, type: 'block', piece_id: null, no: null, code: null,
       side: eff(c.cell_no), before: Number(h[String(c.cell_no)]) || null, after: null, held: false, reason: null })) };
     await act('polish.issue', { job_id: uuid(), side, issued_to: to, notes: 'Straight from the laser', count: list.length, summary: sidesText(list.map((c) => eff(c.cell_no))), view,
-      batch_id: batch!.id, batch_no: view.batch_no, cells: [],
+      batch_id: batch!.id, batch_no: view.batch_no, cells: [], from_laser_job: job.id,
       piece_sides: Object.fromEntries(list.filter((c) => eff(c.cell_no) !== side).map((c) => [String(c.cell_no), eff(c.cell_no)])) }, person!.id);
   };
   return (

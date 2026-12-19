@@ -5,6 +5,7 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useEffect, useRef, useState } from 'react';
 import HeightEntry from '@/components/floor/HeightEntry';
+import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import { act, type Batch } from '@/lib/floor';
@@ -18,6 +19,8 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
   const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
+  // Pre-Polish H (vernier, default = the laser's post-facing H) and the polish-only Dia # helper (owner 19-12-2026, PR #3)
+  const [pre, setPre] = useDraftState<Record<string, string>>(DK, 'pre', {}); const [dia, setDia] = useDraftState<Record<string, string>>(DK, 'dia', {}); const [byDia, setByDia] = useState(false);
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [err, setErr] = useState<string | null>(null);
   // tapped while the job was still being confirmed: wait for it, then carry on to the PIN by itself (no second tap)
   const [queued, setQueued] = useState(false); const goRef = useRef<() => void>(() => {});
@@ -43,7 +46,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   };
   const save = async (ret: { id: string } | null) => {
       await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos, returned_by: ret?.id ?? null,
-        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]) })) }, person.id, new Date(),
+        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]), pre_polish_h: pre[String(x.cell_no)] ? Number(pre[String(x.cell_no)]) : x.before, dia_no: dia[String(x.cell_no)]?.trim() || null })) }, person.id, new Date(),
         // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
         job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
           ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined, { draft: DK });
@@ -60,6 +63,19 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
           note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.code ?? x.no ?? ''}` : null; }}
           onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
+      </section>
+      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Heights before polish">
+        <div className="mb-2 flex items-center justify-between gap-2"><h3 className="font-semibold">Pre-polish H · Dia #</h3>
+          <button type="button" onClick={() => setByDia((v) => !v)} aria-pressed={byDia} className="h-10 rounded-full border border-slate-200 px-3 text-sm font-semibold">{byDia ? 'In piece order' : 'Sort by Dia #'}</button></div>
+        <div className="grid grid-cols-[2.2rem_1fr_1fr_1fr_3.5rem] gap-2 text-xs font-medium text-slate-600"><span>Pc</span><span>Laser post-facing H</span><span>Pre-polish H</span><span>Dia # (polish only)</span><span>Δ mm</span></div>
+        {[...job.pieces].sort((a, b) => (byDia ? (Number(dia[String(a.cell_no)]) || 1e9) - (Number(dia[String(b.cell_no)]) || 1e9) : 0) || a.cell_no - b.cell_no).map((x) => {
+          const k = String(x.cell_no); const p0 = Number(pre[k] || x.before || 0); const fin = Number(after[k] || 0);
+          return <div key={k} className="mt-1 grid grid-cols-[2.2rem_1fr_1fr_1fr_3.5rem] items-center gap-2">
+            <span className="text-sm font-semibold">{x.cell_no}</span><span className="text-sm tabular-nums text-slate-600">{x.before != null ? Number(x.before).toFixed(3) : '—'}</span>
+            <Num label="" ariaLabel={`Piece ${x.cell_no} pre-polish height (mm)`} value={pre[k] ?? (x.before != null ? String(x.before) : '')} onChange={(v) => setPre((s) => ({ ...s, [k]: v }))} />
+            <input aria-label={`Piece ${x.cell_no} Dia number`} className="h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3" value={dia[k] ?? ''} onChange={(e) => setDia((s) => ({ ...s, [k]: e.target.value }))} />
+            <span className="text-sm tabular-nums text-slate-600">{p0 > 0 && fin > 0 ? (p0 - fin).toFixed(3) : '—'}</span></div>; })}
+        <p className="mt-2 text-xs text-slate-500">Final H = the height after polish above; Δ = Pre-polish H − Final H. After receiving, the pieces go to acid boiling before the lab vault.</p>
       </section>
       <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}

@@ -1,3 +1,4 @@
+import { codeSearch, splitShortcut } from './peCode';
 /** The name a batch or chocolate goes by in the company: machine / run, e.g. "PE09 / May 01 ’26" (owner 10-12-2026:
  *  "any chocolate or batch is identified and communicated by its machine number and the run name only" — one name, one badge). */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -33,6 +34,15 @@ export function batchTag(b: { ident_machine?: string | null; ident_run?: string 
 }
 /** Does a typed search find this batch name? Every word must match; "P09" also finds PE09; "0126" finds "01 ’26"; "september" finds Sep. */
 export function nameMatch(q: string, ...texts: (string | null | undefined)[]): boolean {
+  // Pearl Exim codes (owner 19-12-2026, PR #3): a leading shortcut (ch, pk, fin, s20, hold, tr, mix…) narrows; "pe4 dec1" = "PE04 · Dec 01"
+  const sc = splitShortcut(q);
+  if (sc.tag) {
+    const all = texts.filter(Boolean).join(' ');
+    if ((sc.tag === 'tr' || sc.tag === 'mix' || sc.tag === 'hold') && !new RegExp(`(^|[^a-z])${sc.tag}([^a-z]|$)`, 'i').test(all)) return false;
+    if (!sc.rest) return sc.tag === 'tr' || sc.tag === 'mix' || sc.tag === 'hold';
+    q = sc.rest;
+  }
+  if (codeSearch(q, texts)) return true;
   const hay = texts.filter(Boolean).join(' ').toLowerCase().replace(/[·/’']/g, ' '); const flat = hay.replace(/[-\s]/g, '');
   return q.trim().toLowerCase().split(/\s+/).filter(Boolean).map((w) => (/^[a-z]{4,}$/.test(w) && MONTHS.some((x) => w.startsWith(x.toLowerCase())) ? w.slice(0, 3) : w))
     .every((w) => hay.includes(w) || flat.includes(w.replace(/-/g, '')) || (/^p\d+$/.test(w) && hay.includes(`pe${w.slice(1).padStart(2, '0')}`)));

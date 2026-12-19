@@ -75,6 +75,12 @@ export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: Re
   return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${TONE[tone]}`}>{children}</span>;
 }
 
+/** Seed badge on every chocolate and block (owner 19-12-2026, PR #3): the seed is still under it, or it was removed. Unknown → nothing. */
+export function SeedBadge({ attached }: { attached: boolean | null | undefined }) {
+  if (attached == null) return null;
+  return <Pill tone={attached ? 'amber' : 'green'}>{attached ? 'Seed attached' : 'Seed removed'}</Pill>;
+}
+
 /** The batch name "PE09 · May 01 ’26": the name the company knows a batch, chocolate, block or seed by (owner 10-12-2026).
  *  A quiet tag (light indigo tint, dark text) so it is easy to find without shouting. size: sm in a line, md beside text, lg as a title.
  *  Without a machine (a machine's own card) only the run shows. */

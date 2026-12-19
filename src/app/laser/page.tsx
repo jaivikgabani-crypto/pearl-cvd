@@ -7,6 +7,8 @@ import Receive from '@/components/laser/Receive';
 import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
 import OneChallan from '@/components/OneChallan';
+import OwnerEfficiency from '@/components/OwnerEfficiency';
+import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { refreshLaser, useLaser } from '@/lib/laser';
@@ -71,7 +73,7 @@ function LaserInner() {
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row reveal key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
       title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
-      sub={`${c[11] || c[14] ? `${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      sub={`${c[11] || c[14] ? `${chocolateCode(c[11], c[14])} · ${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   return (
@@ -79,6 +81,7 @@ function LaserInner() {
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <ProcessSwitch on="laser" />
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
+      {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for laser ({waiting.length})</h2>

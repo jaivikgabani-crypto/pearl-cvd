@@ -16,6 +16,8 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
+import RosterPicker from '@/components/RosterPicker';
+import { sizeKey } from '@/lib/peCode';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -55,7 +57,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
   const [issued, setIssued] = useState<{ id: string; what: string } | null>(null);
   const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
-  const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
+  const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', ''); const [machine, setMachine] = useDraftState(DK, 'machine', '');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
   const laserBlocks = useMemo(() => [...(pieces?.blocks ?? []), ...(pieces?.finished ?? [])], [pieces]);
@@ -125,6 +127,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
           className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
       </div>
+      <RosterPicker label="Laser machine" list={laser.machines ?? []} procs={procs} sizes={picked.map((p) => sizeKey(p.length, p.width))} value={machine} onChange={setMachine} />
       {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
           <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
@@ -185,7 +188,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
+          machine_id: machine || null, pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
         setSigning(false);
         const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? '';
         setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}` });

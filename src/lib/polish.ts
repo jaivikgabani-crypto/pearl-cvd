@@ -7,6 +7,7 @@ import type { Batch } from './floor';
 import { itemsSince, subscribe } from './outbox';
 import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
+import type { Roster } from './peCode';
 
 /** which side is polished: growth side (usual, after every cycle) · seed side (sometimes, dull seed side) · both (thin seed plates before cycle 1) */
 export type Side = 'growth' | 'seed' | 'both';
@@ -29,7 +30,10 @@ export interface PolishPiece { cell_no: number; type: 'seed' | 'block'; piece_id
 export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; after_cycle: number | null; side: Side; sides_text: string;
   status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean;
   /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[] }
-export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[] }
+export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
+export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[];
+  /** 0131: ghanti roster, polished jobs waiting for acid boiling, ghanti / acid per job */
+  ghantis?: Roster[]; acid_pending?: AcidJob[]; extra?: Record<string, { ghanti: string | null; acid: 'pending' | 'done' | null; laser_output: boolean }> }
 
 /** jobs on the phone: server copy + queued issues (added) and receives (moved to received) */
 export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): PolishBoard {

@@ -19,6 +19,8 @@ import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
+import { batchCode, originBreakdown } from '@/lib/peCode';
+import { supabase } from '@/lib/supabase';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const LAST_MOLIES = 'pearl-last-molies';
@@ -52,6 +54,15 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
   const [identMid, setIdentMid] = useDraftState(DK, 'identMid', m?.id ?? '');
   const [identRun, setIdentRun] = useDraftState(DK, 'identRun', m ? runFor(m.id) : '');
   const identCode = floor.machines.find((x) => x.id === identMid)?.code ?? '';
+  // trial run (owner 19-12-2026, PR #3): 'TR' in the name, searchable with "tr", left out of production stats
+  const [trial, setTrial] = useDraftState(DK, 'trial', false);
+  // next monthly run no. on that machine from the server's batch names (DEC01 → DEC02; 01 = run no. in the month, not the date); still editable
+  const [runTouched, setRunTouched] = useState(false);
+  useEffect(() => {
+    if (!identMid || runTouched || !navigator.onLine) return; let live = true;
+    void supabase().rpc('next_run_seq', { p_machine: identMid }).then(({ data }) => { if (live && typeof data === 'string' && data) setIdentRun(data); });
+    return () => { live = false; };
+  }, [identMid, runTouched]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const ss = Number(seedSize), hs = Number(holderSize);
   const molyOf = (id: string | null) => (id ? floor.molies.find((x) => x.id === id) ?? null : null);
@@ -141,12 +152,27 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       cells: placed.map(({ x, y, ...c }) => (void x, void y, c)), photos,   // x / y (mm) are for the screen only
-      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() }, person!.id, undefined, undefined, { draft: DK });
+      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase(), trial }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
     done(); });
   };
 
+  // origin breakdown + seed reuse count (owner 19-12-2026, PR #3): where the pieces of a new mixed / sliced batch came from
+  const [reuse, setReuse] = useState<Record<string, number>>({});
+  const placedIds = placed.map((c) => c.piece_id).sort().join(',');
+  useEffect(() => { if (!placedIds || !navigator.onLine) return; let live = true;
+    void supabase().rpc('piece_reuse_counts', { p_ids: placedIds.split(',') }).then(({ data }) => { if (live && data) setReuse(data as Record<string, number>); });
+    return () => { live = false; }; }, [placedIds]);
+  const origin = useMemo(() => {
+    const rowOf = new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r]));
+    const rows = placed.map((c) => { const r = rowOf.get(c.piece_id); return { machine: r?.[8] ?? null, run: r?.[9] ?? null }; });
+    const keys = new Set(rows.map((r) => `${r.machine}|${r.run}`));
+    const counts = placed.map((c) => reuse[c.piece_id]).filter((n): n is number => n != null);
+    const by = new Map<number, number>(); counts.forEach((n) => by.set(n, (by.get(n) ?? 0) + 1));
+    return { mixed: keys.size > 1, text: originBreakdown(rows),
+      reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
+  }, [placed, pieces, reuse]);
   const cellsLeft = Math.max(0, grid.cells.length - placed.length);
   return (
     <div className="space-y-4">
@@ -161,10 +187,16 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
             onChange={(e) => { setIdentMid(e.target.value); setIdentRun(runFor(e.target.value)); }}>
             <option value="">Pick…</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}</select></label>
         <div className="col-span-2 text-sm font-medium">Run name
-          {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={setIdentRun} fallback={runFor(identMid)} /></div>
+          {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} /></div>
             : <p className="mt-1 text-xs font-normal text-slate-500">Pick the machine first.</p>}</div>
         <p className="col-span-2 text-xs text-slate-500">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p>
+        <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
+          Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></label>
+        {identCode && identRun.trim() && <p className="col-span-2 text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
       </section>
+      {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
+        <h3 className="font-semibold">New mixed batch</h3><p className="mt-1 text-slate-700">{origin.text}</p>
+        {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="col-span-2 block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>

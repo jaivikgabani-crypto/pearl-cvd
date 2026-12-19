@@ -8,6 +8,8 @@ import { useMemo, useState } from 'react';
 import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { TwoSignOff } from '@/components/SignOff';
+import RosterPicker from '@/components/RosterPicker';
+import { type Roster, type SizeKey } from '@/lib/peCode';
 import { useTouch } from '@/lib/device';
 import { act, type Batch, batchTitle, type Pieces } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -29,7 +31,7 @@ function batchPicks(b: Batch): Pick[] {
     type: c.piece_type, piece_id: c.piece_id ?? null, no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 
-export default function PolishIssue({ waiting, pieces, preselect, done }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void }) {
+export default function PolishIssue({ waiting, pieces, preselect, done, ghantis = [] }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void; ghantis?: Roster[] }) {
   const DK = `polish-issue:${preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const touch = useTouch();
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
@@ -37,6 +39,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
   const [q, setQ] = useState(''); const [to, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
+  const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', '');
   const eff = (p: Pick): Side => p.side ?? jobSide;
   const taken = new Set(picked.map((p) => p.key));
 
@@ -68,6 +71,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
   // owner 19-12-2026: only polish people take pieces to polish (the owner never)
   const workers = boot.people.filter((p) => p.role === 'polish' && !p.owner).sort((a, b) => a.name.localeCompare(b.name));
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
+  const plainAdmin = person.role === 'admin' && !boot.people.find((p) => p.id === person.personId)?.owner;
   const go = () => {
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
@@ -80,7 +84,8 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
         side: eff(p), before: p.before, after: null, held: false, reason: null })) };
-      const base = { job_id: uuid(), side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view };
+      const base = { job_id: uuid(), side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
+        ghanti_id: ghanti || null, override_reason: override.trim() || null };
       if (g) {
         const b = waiting.find((x) => x.id === g)!; const all = b.cells.length === list.length;
         await act('polish.issue', { ...base, batch_id: g, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
@@ -138,6 +143,13 @@ export default function PolishIssue({ waiting, pieces, preselect, done }: { wait
         <p className="mt-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs{summary ? ` · ${summary}` : ''}{groups.length > 1 ? ` · ${groups.length} jobs` : ''}</p>
       </section>
 
+      {/* ghanti (owner 19-12-2026, PR #3): guidance only; size from the batch's seed size */}
+      <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(picked.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]}
+        sizes={[...new Set(picked.map((p) => { const sz = Number(waiting.find((b) => b.id === p.batch_id)?.seed_size); return (sz ? (Math.abs(sz - 20) <= 1.5 ? '20x20' : Math.abs(sz - 10) <= 1.5 ? '10x10' : 'other') : null) as SizeKey | null; }))]}
+        value={ghanti} onChange={setGhanti} />
+      {plainAdmin && <details className="rounded-2xl bg-white p-4 shadow-sm"><summary className="cursor-pointer text-sm font-medium text-slate-600">Admin override (pieces not faced)</summary>
+        <p className="mt-2 text-xs text-slate-500">Only faced pieces go to polish. Give a reason to send unfaced pieces; it is logged with your PIN.</p>
+        <input className={`${input} mt-2`} placeholder="Override reason" aria-label="Override reason" value={override} onChange={(e) => setOverride(e.target.value)} /></details>}
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to">
           <option value="">Given to (polish)…</option>

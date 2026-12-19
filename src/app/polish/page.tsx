@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
+import AcidBoil from '@/components/polish/AcidBoil';
+import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { useHandovers } from '@/lib/handover';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
@@ -57,7 +59,7 @@ function PolishInner() {
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
   if (issue && !pre && !fresh) return <Loading text="Loading the batch…" />;
   if (issue !== false) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
-    <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} /></Page>;
+    <PolishIssue key={issue ?? 'new'} waiting={choices} pieces={pieces} preselect={issue} done={leave} ghantis={board?.ghantis ?? []} /></Page>;
   const job = open.find((j) => j.id === jobId);
   if (job) return <Page title={<BatchNames names={[jobMR(job.batch_id)]} fallback={`Receive ${job.job_no ?? 'from polish'}`} />} sub={`Receive from polish${job.job_no ? ` · ${job.job_no}` : ''}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
     <PolishReceive job={job} batch={(floor.batches ?? []).find((b) => b.id === job.batch_id) ?? null} done={leave} /></Page>;
@@ -70,6 +72,8 @@ function PolishInner() {
       {!online && !board?.open.length && <p className="text-sm text-amber-700">Offline: showing the last saved list.</p>}
       {online && error && <p className="text-sm font-medium text-red-600" role="alert">
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
+      {isOwner(person, boot) && <OwnerEfficiency station="polish" />}
+      <AcidBoil jobs={board?.acid_pending ?? []} />
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for polish ({waiting.length})</h2>

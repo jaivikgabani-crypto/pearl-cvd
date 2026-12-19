@@ -25,7 +25,7 @@ export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
 
 /** the places on the bottom bar, in order, for each desk (only those the person has the right for are shown; the rest stay under More) */
 export const DESK_PLACES: Record<Desk, string[]> = {
-  laser: ['/', '/laser', '/polish', '/stock'],
+  laser: ['/', '/laser', '/stock'],   // laser only Laser (owner 19-12-2026, PR #3: the polish board is locked to it)
   polish: ['/', '/polish', '/stock'],
   lab: ['/', '/machines', '/batches', '/laser', '/stock'],
   admin: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],   // owner 09-12-2026: the admin does every task; Admin is under More

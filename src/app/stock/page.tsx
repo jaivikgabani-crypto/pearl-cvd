@@ -14,6 +14,7 @@ import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { splitShortcut } from '@/lib/peCode';
 
 type Tab = 'seed' | 'block' | 'chocolate' | 'moly' | 'purchases';
 interface Row { id: string; no: string; barcode?: string | null; status: string; weight?: number; length?: number; width?: number; height?: number; band?: string; color?: string; stress?: string; batch?: string; type?: string; pieces?: number;
@@ -137,7 +138,11 @@ export default function Stock() {
       color: f.color || null, moly_type: f.moly_type || null };
     // owner 10-12-2026 "after issuing C1074 I could not print it from Stock": a typed number is looked up in every status
     // (an issued chocolate is "at laser", not "available"), and the label code C1074 means chocolate CH_1074
-    const qq = tab === 'chocolate' ? q.trim().replace(/^c(\d+)$/i, 'CH_$1') : q.trim();
+    // prefix shortcuts (owner 19-12-2026, PR #3): "ch …" chocolates, "s10 / s20 / s08 / sr …" seeds; the prefix itself is not searched
+    const sc = splitShortcut(q); const want: Tab | null = sc.tag === 'ch' ? 'chocolate' : sc.tag && /^s/.test(sc.tag) ? 'seed' : null;
+    if (want && want !== tab) { setTab(want); return; }
+    const raw = want ? sc.rest : q.trim();
+    const qq = tab === 'chocolate' ? raw.replace(/^c(\d+)$/i, 'CH_$1') : raw;
     const st = qq && status === 'available' ? 'all' : status;
     const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: qq, p_status: st, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
     if (my !== seq.current) return; setLoading(false);

@@ -16,6 +16,7 @@ import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { useKept } from '@/lib/keep';
+import { useTrialIds } from '@/lib/trial';
 
 const OLD_H = 30 * 24; const SHOW = 5;
 /** who acts in each state: the lab, the machine, or another department */
@@ -39,7 +40,7 @@ function BatchesInner() {
   const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
   const [making, setMaking] = useState(params.get('make') === '1');
-  const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
+  const trialSet = useTrialIds(); const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -56,8 +57,8 @@ function BatchesInner() {
       <LoadBatch floor={floor} pieces={pieces} done={stop} />
     </main>);
 
-  const all = flowCards(floor); const t = q.trim().toLowerCase();
-  const cards = t ? all.filter((c) => nameMatch(t, `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.machine ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${batchTitle(c.batch, '', machineOf(c))} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}`)) : all;   // "P09 may" finds PE09 · MAY-… (owner 10-12-2026)
+  const all = flowCards(floor); const t = q.trim().toLowerCase(); const trialIds = trialSet;
+  const cards = t ? all.filter((c) => nameMatch(t, `${c.title} ${c.sub} ${c.machine?.code ?? ''} ${c.batch.last_cycle?.machine ?? ''} ${c.batch.last_cycle?.chocolate?.chocolate_no ?? ''} ${c.batch.recipe ?? ''} ${runOf(c) ?? ''} ${batchTitle(c.batch, '', machineOf(c))} ${(c.batch.former_nos ?? []).map((f) => f.no).join(' ')}${trialIds.has(c.batch.id) ? ' · TR' : ''}`)) : all;   // "P09 may" finds PE09 · MAY-… (owner 10-12-2026)
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;
@@ -77,6 +78,7 @@ function BatchesInner() {
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
               {c.batch.final && <span className="shrink-0 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">Final</span>}
+              {trialIds.has(c.batch.id) && <span className="shrink-0 rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">TR</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
             <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>

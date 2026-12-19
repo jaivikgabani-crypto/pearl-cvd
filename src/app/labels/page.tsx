@@ -5,6 +5,7 @@ import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { batchName } from '@/components/ui';
+import { labelCode } from '@/lib/peCode';
 
 type Size = 'brother' | 'thermal' | 'a4';
 
@@ -104,6 +105,7 @@ export default function Labels() {
                 const name = batchName(it.machine, it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
                 return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="ink inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
+              {labelCode(it) && <div className="mt-[0.4mm] truncate text-[6.5pt] font-bold leading-none" aria-label="Code">{labelCode(it)}</div>}
             </div>
           </div>); })}
       </div>
