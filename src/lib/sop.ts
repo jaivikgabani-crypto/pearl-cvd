@@ -1,0 +1,44 @@
+'use client';
+// Cycle SOP (owner 19-12-2026, 0130): leak-test stopwatch, pre-growth / post-cooldown step state, admin overrides.
+import type { BootPerson, Boot, PersonSession } from './session';
+import type { LeakRow, StageRow } from './floor';
+
+/** each lap is +0.0010 Torr: 0.0096 → 0.0106 → 0.0116 → 0.0126 */
+export const LEAK_STEP = 0.001;
+export const LAPS = 3;
+const r4 = (v: number) => Math.round(v * 10_000) / 10_000;
+export const leakTargets = (start: number) => Array.from({ length: LAPS }, (_, i) => [r4(start + i * LEAK_STEP), r4(start + (i + 1) * LEAK_STEP)] as const);
+export const torr = (v: number | null | undefined) => (v == null || Number.isNaN(Number(v)) ? '—' : Number(v).toFixed(4));
+/** 83 → "1:23" */
+export const fmtSec = (s: number | null | undefined) => { if (s == null) return '—'; const t = Math.max(0, Math.round(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+
+/** The stopwatch lives on timestamps in localStorage, so it keeps time while the phone is locked or the page reloads. */
+export type Watch = { startTorr: number; startedAt: number; laps: number[] /* lap end times, ms */ };
+const wkey = (machineId: string, phase: string) => `pearl-leak:${machineId}:${phase}`;
+export function loadWatch(machineId: string, phase: string): Watch | null {
+  try { const w = JSON.parse(localStorage.getItem(wkey(machineId, phase)) ?? 'null') as Watch | null; return w && Date.now() - w.startedAt < 12 * 3_600_000 ? w : null; } catch { return null; }
+}
+export const saveWatch = (machineId: string, phase: string, w: Watch | null) => {
+  try { if (w) localStorage.setItem(wkey(machineId, phase), JSON.stringify(w)); else localStorage.removeItem(wkey(machineId, phase)); } catch { /* private mode */ }
+};
+/** seconds per lap from the lap end times */
+export const lapSeconds = (w: Watch) => w.laps.map((t, i) => (t - (i ? w.laps[i - 1] : w.startedAt)) / 1000);
+
+/** A timer kept on a timestamp (O₂ treatment rounds), same idea as the stopwatch */
+const tkey = (k: string) => `pearl-timer:${k}`;
+export const loadTimer = (k: string) => { const v = Number(localStorage.getItem(tkey(k))); return v > 0 && Date.now() - v < 6 * 3_600_000 ? v : null; };
+export const saveTimer = (k: string, at: number | null) => { if (at) localStorage.setItem(tkey(k), String(at)); else localStorage.removeItem(tkey(k)); };
+
+export const after = <T extends { at: string }>(rows: T[] | undefined, at: string | null | undefined) => (rows ?? []).filter((r) => !at || r.at > at);
+export const lastOf = <T extends { at: string }>(rows: T[]) => rows.reduce<T | null>((a, r) => (!a || r.at >= a.at ? r : a), null);
+export const has = (rows: StageRow[], stage: string) => rows.some((r) => r.stage === stage);
+export const leakPassed = (rows: LeakRow[] | undefined, phase: 'pre' | 'post') => (rows ?? []).some((t) => t.phase === phase && t.result === 'pass');
+
+/** a plain admin (not the owner) may override locked times and blocked steps, always with PIN + a reason */
+export const isPlainAdmin = (person: PersonSession | null, boot: Boot | null) =>
+  !!person && person.role === 'admin' && !boot?.people.find((p: BootPerson) => p.id === person.personId)?.owner;
+
+/** Admin backlog mode (entering an old cycle) is on for this machine on this phone until the cycle is saved */
+const bkey = (machineId: string) => `pearl-backlog:${machineId}`;
+export const backlogOn = (machineId: string) => { try { return sessionStorage.getItem(bkey(machineId)) === '1'; } catch { return false; } };
+export const setBacklog = (machineId: string, on: boolean) => { try { if (on) sessionStorage.setItem(bkey(machineId), '1'); else sessionStorage.removeItem(bkey(machineId)); } catch { /* private mode */ } };

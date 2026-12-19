@@ -6,7 +6,9 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, batchTitle, fmtHours, type Floor, hoursSince, type Machine } from '@/lib/floor';
+import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, stoppedSince } from '@/lib/floor';
+import { isPlainAdmin } from '@/lib/sop';
+import LeakHistory from './LeakHistory';
 import { batchTag } from '@/lib/batchName';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
@@ -27,7 +29,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', ic: 'checklist', primary: true });
   if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', ic: 'checklist', primary: true });
   // movable batches (owner 03-12-2026): a cleaned machine starts any waiting batch; batches are made in the Batches area
-  const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id).length;
+  const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final).length;
   if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
     const atLaser = m.batch?.last_cycle?.chocolate?.status && m.batch.last_cycle.chocolate.status !== 'available';
     actions.push({ label: m.batch && !waiting ? `Start cycle ${nextCycle}` : 'Start cycle · pick a batch',
@@ -39,10 +41,10 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess', ic: 'pre' });
   // owner 14-12-2026: End cycle in two steps: Shut down (time, reason, photo), then the result once the chamber is open
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
-  if (shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result', primary: true });
+  if (shut && can('floor.end_cycle')) actions.push({ label: 'Post-cooldown · result', sub: 'Post-leak test, chamber photo, back-side cleaning, then the result', view: 'end', ic: 'result', primary: true });
   if (m.state === 'operational' && !shut) {
     if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading', primary: true });
-    if (can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
+    if (can('floor.end_cycle')) actions.push({ label: 'Mark Shut down', sub: 'One tap when the shutdown recipe ends · freezes deposition hours', view: 'end', ic: 'end' });
   }
   // owner 14-12-2026: a defect is reported on its own page when one is found
   if (m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
@@ -57,8 +59,10 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
   const others = actions.filter((a) => a !== primary && a !== runView);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
-  const head = shut ? { t: 'Shut down · waiting for result', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · open the chamber, take the lot out, then enter the result` }
-    : m.state === 'operational' ? { t: 'Growing', s: `${age(m.cycle?.start_at)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
+  const stopped = stoppedSince(m.cycle); const depH = m.state === 'operational' ? depositionHours(m.cycle) : null;
+  const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · post-leak test, then open the chamber` }
+    : stopped ? { t: 'Stopped · methane off', s: `Since ${fmt(stopped)} · deposition ${fmtHours(depH)} · resume when it runs again` }
+    : m.state === 'operational' ? { t: 'Growing', s: `Deposition ${fmtHours(depH)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
     : m.state === 'prep_needed' ? { t: 'Needs cleaning', s: m.batch?.last_cycle ? `Cycle ${m.batch.last_cycle.cycle_no} ended ${fmt(m.batch.last_cycle.end_at)}` : 'Start the cleaning checklist' }
     : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
@@ -87,6 +91,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <span className="flex items-center gap-3">{primary.ic && <ActIcon k={primary.ic} onDark />}<span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span></span><span aria-hidden>→</span></button>}
       {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
         <span className="flex items-center gap-3"><ActIcon k="run" /><span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span></span><span aria-hidden>→</span></button>}
+      {m.state === 'operational' && !shut && person && !isOwner(person, boot) && can('floor.end_cycle') && <StopResume m={m} stopped={!!stopped} />}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 
       {(others.length > 0 || m.batch?.batch_no || can('floor.machine_status') || can('machine.maintenance')) && (
@@ -120,12 +125,15 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <Section title="Details">
           <Card><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             {m.cycle && <><dt className="text-slate-500">Started</dt><dd className="min-w-0"><StartTime m={m} /></dd></>}
+            {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0"><StartTime m={m} field="shutdown_at" /></dd></>}
+            {(m.cycle?.segments?.length ?? 0) > 1 && <><dt className="text-slate-500">Stops</dt><dd>{m.cycle!.segments!.filter((g) => g.end_reason === 'stop').map((g) => `${fmt(g.end_at)}${g.note ? ` · ${g.note}` : ''}`).join(' · ')}</dd></>}
             {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
             {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly</dt><dd>{m.batch.moly_stacking_text}</dd></>}
             {m.capacity_kw && <><dt className="text-slate-500">Capacity</dt><dd>{m.capacity_kw} kW</dd></>}
           </dl></Card>
         </Section>)}
       <BatchHistory code={m.code} />
+      <LeakHistory machineId={m.id} title={`Leak tests · ${m.code}`} />
       <KodllinRecord type="machine" id={m.id} />
       {pinEl}
     </div>
@@ -170,24 +178,42 @@ function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
 const istInput = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 
-/** start time of the running cycle, with a fix for a wrong or late-entered time (owner 14-12-2026); signed with the PIN, logged */
-export function StartTime({ m }: { m: Machine }) {
-  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
-  const c = m.cycle!; const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
-  const canEdit = !!person && !isOwner(person, boot) && m.state === 'operational' && can('floor.start_cycle');   // owner 19-12-2026: the owner only looks
-  const future = !!val && new Date(fromIst(val)).getTime() > Date.now();
+/** start / shut-down time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
+ *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026) */
+export function StartTime({ m, field = 'start_at' }: { m: Machine; field?: 'start_at' | 'shutdown_at' }) {
+  const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
+  const c = m.cycle!; const cur = (field === 'start_at' ? c.start_at : c.shutdown_at) ?? c.start_at;
+  const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
+  const canEdit = isPlainAdmin(person, boot) && m.state === 'operational';
+  const future = !!val && new Date(fromIst(val)).getTime() > Date.now() + (field === 'shutdown_at' ? 5 * 60_000 : 0);
+  const name = field === 'start_at' ? 'start time' : 'shut-down time';
   return (<>
-    <div className="flex flex-wrap items-center gap-2">{fmt(c.start_at)}
-      {canEdit && !open && <button type="button" onClick={() => { setVal(istInput(c.start_at)); setOpen(true); }} className="text-sm font-semibold text-sky-700">Edit</button>}</div>
+    <div className="flex flex-wrap items-center gap-2">{fmt(cur)} <span className="text-xs text-slate-500">🔒</span>
+      {canEdit && !open && <button type="button" onClick={() => { setVal(istInput(cur)); setOpen(true); }} className="text-sm font-semibold text-violet-700">Admin edit</button>}</div>
     {open && <div className="mt-2 w-full space-y-2">
-      <input type="datetime-local" aria-label="New start time" className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
-      {val && <p className="text-xs text-slate-500">{future ? 'Start time cannot be in the future' : `Running ${fmtHours(hoursSince(fromIst(val)))} by now`}</p>}
-      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (optional)" aria-label="Reason for start time change" value={note} onChange={(e) => setNote(e.target.value)} />
+      <input type="datetime-local" aria-label={`New ${name}`} className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
+      {val && future && <p className="text-xs text-red-700">The time cannot be in the future</p>}
+      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (one line, needed)" aria-label={`Reason for ${name} change`} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex gap-2">
         <Button kind="ghost" onClick={() => { setOpen(false); setNote(''); }}>Cancel</Button>
-        <Button disabled={!val || future || fromIst(val) === new Date(c.start_at).toISOString()} onClick={() => gate(`Change start time on ${m.code}`, async () => {
-          await act('cycle.start_time', { edit_id: uuid(), machine_id: m.id, start_at: fromIst(val), start_text: fmt(fromIst(val)), note: note.trim() || null }, person!.id);
-          setOpen(false); setNote(''); })}>Save start time</Button>
+        <Button disabled={!val || future || !note.trim() || fromIst(val) === new Date(cur).toISOString()} onClick={() => gate(`Admin: change ${name} on ${m.code}`, async () => {
+          await act('admin.override', { override_id: uuid(), kind: field, machine_id: m.id, cycle_id: c.id, field, value: fromIst(val), reason: note.trim() }, person!.id);
+          setOpen(false); setNote(''); })}>Save {name}</Button>
       </div></div>}
     {pinEl}</>);
+}
+
+/** accidental stop & resume (owner 19-12-2026, commonly ≤ 40 h, never blocked): closes the methane segment, a resume opens the next */
+function StopResume({ m, stopped }: { m: Machine; stopped: boolean }) {
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false); const [note, setNote] = useState('');
+  if (stopped) return (<>
+    <button onClick={() => gate(`Resume methane on ${m.code}`, async () => { await act('cycle.resume', { machine_id: m.id, cycle_id: m.cycle!.id, note: null }, person!.id); })}
+      className="press flex min-h-14 w-full items-center justify-center rounded-2xl bg-emerald-700 text-lg font-semibold text-white">Resume methane · sign with PIN</button>{pinEl}</>);
+  return (<div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
+    {!ask ? <button type="button" onClick={() => setAsk(true)} className="h-11 w-full text-sm font-semibold text-amber-800">Accidental stop (power cut, trip…)</button>
+      : <div className="space-y-2"><input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="What stopped it? (optional)" aria-label="Stop reason" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="flex gap-2"><Button kind="ghost" onClick={() => setAsk(false)}>Cancel</Button>
+          <Button kind="danger" onClick={() => gate(`Stop on ${m.code}`, async () => { await act('cycle.stop', { machine_id: m.id, cycle_id: m.cycle!.id, note: note.trim() || null }, person!.id); setAsk(false); setNote(''); })}>Mark stopped now</Button></div>
+        <p className="text-xs text-slate-600">Deposition hours pause until Resume. Downtime, cleaning and re-vacuum do not count.</p></div>}
+    {pinEl}</div>);
 }

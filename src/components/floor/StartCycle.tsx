@@ -14,6 +14,8 @@ import { useBatchMade } from '@/lib/batchMade';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
+import { PreGrowth } from './Sop';
+import { setBacklog } from '@/lib/sop';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -22,7 +24,7 @@ const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3
 export default function StartCycle({ m, done, pick }: { m: Machine; done: () => void; pick?: string | null }) {
   const { floor } = useFloor();
   const choices: Batch[] = m.state === 'loaded' && m.batch ? [m.batch]
-    : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id)];
+    : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final)];   // a Final batch never starts again
   // the tapped choice; until then (and if the list changes after a sync) the batch asked for, this machine's own, the one last run here, else the newest
   const [chosen, setBid] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -57,11 +59,12 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
       {batch && batchWhere(batch).blocked
         ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchTitle(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
             <Link href={`/batch?id=${batch.id}`} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white font-semibold text-amber-900 ring-1 ring-amber-300">Open batch</Link></div>
-        : batch && <StartForm key={batch.id} m={m} batch={batch} done={done} />}
+        : batch && <PreGrowth key={batch.id} m={m} batch={batch}>{(locked) => <StartForm m={m} batch={batch} done={done} locked={locked} />}</PreGrowth>}
     </div>);
 }
 
-function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done: () => void }) {
+/** Start methane (owner 19-12-2026): `locked` = the start time is the tap and cannot be typed (admin backlog mode unlocks it) */
+function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; batch: Batch; done: () => void; locked?: boolean }) {
   const m = { ...machine, batch };   // the form works on the picked batch
   const { person, boot } = useSession(); const { pieces } = useFloor();
   const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
@@ -89,7 +92,7 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
   const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
   const [askHold, setAskHold] = useState<number | null>(null); const [picking, setPicking] = useState<{ row: number; col: number } | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person) return null;
-  const startDate = fromLocalInput(start);
+  const startDate = locked ? new Date() : fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
@@ -120,8 +123,9 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
           {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">The batch&apos;s own name, set when it was made.</span>
             : <><div className="mt-2"><RunPicker value={runTail} onChange={(v) => setRunNo(runHead + v)} fallback={suggestRunNo(m.code, m.runs_this_month).replace(/^.*\//, '')} /></div>
               <span className="mt-1 block text-xs font-normal text-slate-600">Run no. is this machine&apos;s count this month. Change it only if the count is wrong.</span></>}</div>
-        <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>
-        {needsLate && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
+        {locked ? <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900" aria-label="Start time"><b>Start time = the tap</b> · locked when the methane recipe starts; deposition hours count from here.</p>
+          : <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>}
+        {needsLate && !locked && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
           <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></p>
@@ -192,13 +196,13 @@ function StartForm({ m: machine, batch, done }: { m: Machine; batch: Batch; done
         </div>}
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-green-700 text-lg font-semibold text-white">Start cycle · sign with PIN</button>
+      <button onClick={go} className="h-14 w-full rounded-2xl bg-green-700 text-lg font-semibold text-white">{locked ? 'Start methane recipe' : 'Start cycle'} · sign with PIN</button>
       {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.start', { cycle_id: cid, machine_id: m.id, batch_id: m.batch!.id, start_at: startDate.toISOString(), run_no: runNo.trim() || null,
-          late_start_reason: needsLate ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
+        await act('cycle.start', { cycle_id: cid, machine_id: m.id, batch_id: m.batch!.id, start_at: (locked ? new Date() : startDate).toISOString(), run_no: runNo.trim() || null,
+          late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
           add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, person.id);   // start = stock height, for this phone's view; the server reads it from stock
-        done();
+        setBacklog(m.id, false); done();
       }} />}
     </div>
   );

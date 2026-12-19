@@ -18,7 +18,7 @@ export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'oper
 export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string; barcode?: string | null;
   start_weight: number | null; start_width: number | null; start_height: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
-export interface Batch { id: string; batch_no: string | null;
+export interface Batch { id: string; batch_no: string | null; /** completed, its final chocolate still in work (0130): shown with a Final badge, never started again */ final?: boolean;
   /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
@@ -40,11 +40,18 @@ export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; st
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null;
   // owner 14-12-2026: End cycle in two steps; set at Shut down, the result comes after the chamber is opened
-  shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null }
+  shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null;
+  // 0130 (owner 19-12-2026): active methane segments (stop / resume), deposition hours, SOP steps, leak tests, latest defect
+  deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
+  latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null }
+export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
+export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null }
+export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
-  batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number }
+  batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number;
+  /** pre-growth SOP steps and pre-leak tests done since the last cycle ended (no cycle yet, 0130) */ prep?: { stages: StageRow[]; leak_tests: LeakRow[] } | null }
 export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; recipes: { id: string; name: string }[];
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
@@ -364,6 +371,16 @@ export function readingAge(m: Pick<Machine, 'last_reading' | 'cycle' | 'since'>,
   const inCycle = !!last && (!start || new Date(last).getTime() >= new Date(start).getTime());
   return { h: hoursSince(inCycle ? last : start, now), none: !inCycle };
 }
+/** Deposition hours (owner 19-12-2026): Σ active methane segments; frozen at shut down. A cycle without segments counts start → shut down / now. */
+export function depositionHours(c: Pick<Cycle, 'start_at' | 'shutdown_at' | 'segments'> | null | undefined, now = Date.now()): number | null {
+  if (!c) return null; const stop = c.shutdown_at ? Date.parse(c.shutdown_at) : now;
+  const segs = c.segments?.length ? c.segments : [{ start_at: c.start_at, end_at: null }];
+  return segs.reduce((h, g) => h + Math.max(0, Math.min(g.end_at ? Date.parse(g.end_at) : stop, stop) - Date.parse(g.start_at)), 0) / 3_600_000;
+}
+/** an accidental stop is open: the last methane segment ended by 'stop' and no resume yet */
+export const stoppedSince = (c: Pick<Cycle, 'segments' | 'shutdown_at'> | null | undefined) => {
+  const g = c?.segments?.[c.segments.length - 1]; return !c?.shutdown_at && g?.end_reason === 'stop' && g.end_at ? g.end_at : null;
+};
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };

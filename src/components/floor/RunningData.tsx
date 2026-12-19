@@ -12,6 +12,7 @@ import { photoLinks } from '@/lib/photos';
 import { planText } from '@/lib/runInsight';
 import { defectLines } from '@/lib/saved';
 import { supabase } from '@/lib/supabase';
+import LeakHistory from './LeakHistory';
 
 export const FIELDS: [key: string, label: string, unit?: string][] = [
   ['temp', 'Temp', '°C'], ['power', 'Power', 'W'], ['ref_power', 'RP'], ['chamber_set', 'Chamber set'], ['chamber', 'Chamber'],
@@ -92,6 +93,7 @@ export default function RunningData({ m }: { m: Machine }) {
 
   return (
     <div className="space-y-4 p-4">
+      <LeakHistory machineId={m.id} title={`Pre-leak & post-leak · ${m.code}`} open />
       <label className="block text-sm font-medium">Run
         <select className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={pick} onChange={(e) => { setD(null); setPick(e.target.value); }} aria-label="Pick a run">
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.status === 'running' ? 'Now · ' : ''}{c.run_no || c.kodllin_job_no || 'Run'} · cycle {c.cycle_no} · {when(c.start_at)}</option>)}

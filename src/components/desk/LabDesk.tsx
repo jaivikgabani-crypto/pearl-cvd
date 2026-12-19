@@ -28,7 +28,7 @@ export default function LabDesk({ now }: { now: number }) {
   const clean = ms.filter((m) => m.state === 'prep_needed' || m.state === 'cleaning');
   const toStart = ms.filter((m) => m.state === 'loaded' || (m.state === 'available' && m.batch));
   const toLoad = ms.filter((m) => m.state === 'available' && !m.batch);
-  const waiting = floor?.batches ?? [];   // batches waiting for a machine (owner 03-12-2026)
+  const waiting = (floor?.batches ?? []).filter((b) => !b.final);   // batches waiting for a machine (owner 03-12-2026)
   const down = ms.filter((m) => m.state === 'down');
   const atLaser = laser?.pending ?? []; const lateLaser = atLaser.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > (laser?.alert_hours ?? 24));
   const utilDue = (util?.forms ?? []).flatMap((f) => (f.unit_label ? f.units.map((u) => ({ f, u: u.id })) : [{ f, u: null as string | null }]))

@@ -23,6 +23,7 @@ const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', 
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
   { key: 'plenum_set', label: 'Plenum Set', set: true }, { key: 'plenum', label: 'Plenum Act.' }];
 // Owner 02-12-2026: the gas recipe is set in the machine and not shown to operators except H2; nothing else (pieces, size) changes while running.
+const QUICK = [['dots', 'Dots'], ['cloud', 'Cloud'], ['crack', 'Crack'], ['poly', 'Edge Poly'], ['heat', 'Overheat']] as const;
 const H2: F = { key: 'h2', label: 'H2', unit: 'sccm' };
 const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'moly_temp', label: 'Moly temp', unit: '°C' },
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
@@ -137,6 +138,13 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       </section>
       <PlanPicker value={plan} onChange={(p) => { setPlan(p); setHoursErr(false); }} />
       {hoursErr && <p className="text-sm font-medium text-red-700" role="alert">After how many hours should it be shut?</p>}
+      {/* owner 19-12-2026: a reading in < 20 s: 1-tap defect chips, saved with the reading under the same PIN */}
+      {m.state === 'operational' && <div className="flex flex-wrap gap-2" role="group" aria-label="Quick defects">
+        {QUICK.map(([k, l]) => { const on = (defect.defects[k] ?? 0) > 0 || k in defect.pieces;
+          return <button key={k} type="button" aria-pressed={on} onClick={() => setDefect((d) => { const x = { ...d.defects }; const pc = { ...d.pieces };
+            if (on) { delete x[k]; delete pc[k]; } else x[k] = 1; return { ...d, defects: x, pieces: pc }; })}
+            className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-red-700 text-white ring-red-700' : 'bg-white text-slate-800 ring-slate-300'}`}>{on ? '✓ ' : ''}{l}</button>; })}
+      </div>}
       {m.state === 'operational' && <section aria-label="Defect" className={defectOpen ? 'space-y-3 rounded-2xl p-3 ring-1 ring-inset ring-red-500/30' : ''}>
         <button type="button" aria-expanded={defectOpen} onClick={() => setDefectOpen((x) => !x)}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/30">

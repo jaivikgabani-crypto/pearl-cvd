@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
-import { remarkIssues } from '@/lib/runInsight';
+import { EVENTS, ISSUES, remarkIssues } from '@/lib/runInsight';
 import RevealText from '@/components/RevealText';
 
 export const READING_OVERDUE_H = 4;
@@ -24,7 +24,12 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const b = m.batch; const runNo = batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
   // owner 19-12-2026: every card the same height, five one-line slots in the same place: code + pieces · state · run · cycle and hours ·
   // one alert (late reading, a defect written in the last reading's remark, or maintenance)
-  const defect = m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null;
+  // owner 19-12-2026: the run's latest defect report shows at once (⚠ Arcing); serious ones red. Else a defect written in the last remark.
+  const ld = m.state === 'operational' ? m.cycle?.latest_defect : null;
+  const reported = ld ? [...ISSUES.filter((i) => (ld.defects?.[i.key] ?? 0) > 0).map((i) => ({ label: i.label, serious: i.serious })),
+    ...EVENTS.filter((e) => ld.events?.includes(e.key)).map((e) => ({ label: e.label, serious: e.key === 'arc' || e.key === 'trip' }))] : [];
+  const defect = reported.length ? { label: reported.map((x) => x.label).join(', '), serious: reported.some((x) => x.serious) }
+    : m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null;
   const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
   const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
@@ -38,7 +43,7 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
       <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : line}</RevealText>}</span>
       <span className="h-5 min-w-0">
         {late ? <span className={`${pill} bg-red-500/10 text-red-700`}>{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>
-          : defect ? <span className={`${pill} bg-amber-500/10 text-amber-800`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
+          : defect ? <span className={`${pill} ${'serious' in defect && defect.serious ? 'bg-red-500/10 text-red-700' : 'bg-amber-500/10 text-amber-800'}`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
           : m.state === 'down' ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={m.down_reason ?? 'Maintenance'}>{m.down_reason ?? 'Maintenance'}</RevealText></span> : null}</span>
     </Link>
   );

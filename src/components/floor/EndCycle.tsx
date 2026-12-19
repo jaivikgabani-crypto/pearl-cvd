@@ -6,11 +6,13 @@ import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, batchTitle, type Floor, type Machine } from '@/lib/floor';
+import { act, batchTitle, depositionHours, type Floor, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
+import { PostCooldown } from './Sop';
+import { backlogOn } from '@/lib/sop';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -19,6 +21,8 @@ const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3
 // piece's height and the result photos are entered. The growth hours end at the shut-down time.
 export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   if (m.cycle && !m.cycle.shutdown_at) return <ShutDown m={m} floor={floor} done={done} />;
+  // owner 19-12-2026: after cooldown, post-leak (closed chamber) → stage photo → back-side carbon cleaning, then the result
+  if (m.cycle?.shutdown_at) return <PostCooldown m={m}><EndResult m={m} floor={floor} done={done} /></PostCooldown>;
   return <EndResult m={m} floor={floor} done={done} />;
 }
 
@@ -33,23 +37,20 @@ function ReasonSelect({ floor, value, onChange }: { floor: Floor; value: string;
   </select>;
 }
 
-const STEPS = ['Power and pressure brought down', 'Plasma is off', 'Chamber pressure is at ambient'];
-
+// owner 19-12-2026: shut down is ONE tap when the ~11–12 min shutdown recipe ends (no separate start step). The tap is the shut-down
+// time: it locks deposition_end_at (shutdown_at), freezes the deposition hours and moves the machine to "Shut down · result due".
+// Reason, note and photo are optional; an admin in backlog mode may set an older time (logged).
 function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `shutdown:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
-  const { person } = useSession();
+  const { person } = useSession(); const backlog = typeof window !== 'undefined' && backlogOn(m.id);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', ''); const [at, setAt] = useDraftState(DK, 'at', toLocalInput(new Date())); const [note, setNote] = useDraftState(DK, 'note', '');
-  const [ticks, setTicks] = useDraftState<boolean[]>(DK, 'ticks', STEPS.map(() => false)); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
+  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle) return <p>No running cycle.</p>;
-  const atDate = fromLocalInput(at);
+  const dep = depositionHours(m.cycle, backlog ? fromLocalInput(at).getTime() : undefined);
   const go = () => {
     setErr(null);
-    if (!reasonId) return setErr('Why is it being shut down? Choose the reason.');
-    if (atDate.getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the start.');
-    if (atDate.getTime() > Date.now() + 5 * 60_000) return setErr('Shut-down time is in the future.');
-    if (ticks.some((t) => !t)) return setErr('Tick each step once it is done.');
-    if (!photos.length) return setErr('Take the shut-down photo first.');
+    if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the start.');
     setSigning(true);
   };
   return (
@@ -57,25 +58,20 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       <DraftBar draft={DK} />
       <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 2</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
-        <p className="text-sm text-slate-600">The result (each piece&apos;s height and photos) is entered after the chamber is opened and the lot is out.</p></div>
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <label className="block text-sm font-medium">Why shut down?<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>
-        <label className="block text-sm font-medium">Shut-down time<input type="datetime-local" className={input} value={at} onChange={(e) => setAt(e.target.value)} />
-          <span className="mt-0.5 block text-xs font-normal text-slate-600">Growth hours end here: {fmtH((atDate.getTime() - new Date(m.cycle.start_at).getTime()) / 3_600_000)} of growth.</span></label>
-      </section>
-      <section aria-label="Shut-down steps" className="space-y-1 rounded-2xl bg-white p-4 shadow-sm">
-        <p className="text-sm font-medium">Before the chamber is lifted</p>
-        {STEPS.map((s, i) => <label key={s} className="flex min-h-12 items-center gap-3 text-base">
-          <input type="checkbox" className="h-6 w-6" checked={ticks[i]} onChange={(e) => setTicks((t) => t.map((x, k) => (k === i ? e.target.checked : x)))} />{s}</label>)}
-      </section>
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <PhotoInput label="Shut-down photo" kind="shutdown" value={photos} onChange={setPhotos} required />
-        <textarea className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What was seen at shut down (optional)" aria-label="Shut-down note" value={note} onChange={(e) => setNote(e.target.value)} />
-      </section>
+        <p className="text-sm text-slate-600">Tap once when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
+      {backlog && <label className="block rounded-2xl bg-violet-500/10 p-4 text-sm font-medium">Shut-down time (admin backlog)<input type="datetime-local" className={input} value={at} onChange={(e) => setAt(e.target.value)} /></label>}
+      <details className="rounded-2xl bg-white p-4 shadow-sm">
+        <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">Reason, note, photo (optional)</summary>
+        <div className="mt-2 space-y-3">
+          <label className="block text-sm font-medium">Why shut down?<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>
+          <PhotoInput label="Shut-down photo" kind="shutdown" value={photos} onChange={setPhotos} />
+          <textarea className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What was seen at shut down" aria-label="Shut-down note" value={note} onChange={(e) => setNote(e.target.value)} />
+        </div>
+      </details>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">Shut down · sign with PIN</button>
+      <button onClick={go} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">Mark Shut down · sign with PIN</button>
       {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: atDate.toISOString(), reason_id: reasonId, note: note.trim() || null, photos }, person.id, new Date(), undefined, { draft: DK });
+        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, ...(backlog ? { shutdown_at: fromLocalInput(at).toISOString() } : {}), reason_id: reasonId || null, note: note.trim() || null, photos }, person.id, new Date(), undefined, { draft: DK });
         done();
       }} />}
     </div>);
@@ -101,7 +97,9 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const endDate = fromLocalInput(end);
 
   // live metrics with the same formulas the server uses
-  const metrics = cycleMetrics({ startAt: new Date(m.cycle.start_at), endAt: endDate,
+  // µm/h and ct/h on the frozen deposition hours (active methane segments), not wall-clock start → end (owner 19-12-2026)
+  const depH = m.cycle.shutdown_at ? depositionHours(m.cycle) : null;
+  const metrics = cycleMetrics({ startAt: depH != null ? new Date(endDate.getTime() - depH * 3_600_000) : new Date(m.cycle.start_at), endAt: endDate,
     cells: cells.map((c) => ({ start: startH(c.cell_no), final: finals[String(c.cell_no)] ? Number(finals[String(c.cell_no)]) : null })),
     inputWidths: cells.map((c) => Number(c.start_width ?? 0)), weightEntering: Number(m.cycle.weight_entering ?? 0), outputChocolateWeight: Number((result === 'pieces' ? piecesW : ch.weight) || 0) });
   const filled = cells.filter((c) => finals[String(c.cell_no)]).length;
@@ -132,6 +130,9 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
+        {depH != null && <p>Deposition hours <b>{depH.toFixed(2)} h</b> (frozen at shut down)</p>}
+        {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
+        {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
         <p className="text-xs">The chamber is open and the lot is out: enter each piece&apos;s height and the result photos.</p></section>
       : <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>
@@ -201,7 +202,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           is_final: isFinal, photos, free_machine: true }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
-            ? { ask: 'Send the chocolate to laser now?', next: [{ label: 'Send to laser now', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
+            ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
             : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] }, { draft: DK });
         done();
       }} />}

@@ -68,6 +68,12 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.start': return { level: 'big', title: 'Machine in maintenance', sub: String(p.down_text ?? '') };
     case 'maintenance.end': return { level: 'big', title: 'Back from maintenance', sub: 'Next: the prep checklist' };
     case 'recipe.change': return { level: 'big', title: 'Recipe changed', sub: String(p.recipe_name ?? '') };
+    case 'cycle.stage': return { level: 'small', title: 'Step saved', sub: String(p.stage ?? '').replace(/_/g, ' ') };
+    case 'leak.test': return { level: 'big', title: `${p.phase === 'post' ? 'Post' : 'Pre'}-leak ${String(p.result ?? '').toUpperCase()}`, sub: `${(p.laps as unknown[] | undefined)?.length ?? 0} of 3 laps` };
+    case 'cycle.stop': return { level: 'big', title: 'Stopped', sub: 'Deposition hours paused until Resume' };
+    case 'cycle.resume': return { level: 'big', title: 'Methane resumed', sub: 'Deposition hours count again' };
+    case 'heat.round': return { level: 'big', title: p.result === 'pass' ? 'Stress removed ✓' : 'Stress remaining', sub: p.result === 'pass' ? 'Submit to the vault next' : 'Run another heat treatment round' };
+    case 'admin.override': return { level: 'big', title: 'Admin override saved', sub: 'Logged for the owner' };
     case 'cycle.start_time': return { level: 'big', title: 'Start time changed', sub: String(p.start_text ?? '') };
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };

@@ -1,5 +1,6 @@
 'use client';
 import KodllinRecord from '@/components/KodllinRecord';
+import LeakHistory from '@/components/floor/LeakHistory';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
@@ -122,6 +123,7 @@ function BatchInner() {
         {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
+      <LeakHistory batchId={id} title="Leak tests · this batch" />
       <KodllinRecord type="batch" id={id} />
     </Page>
   );
