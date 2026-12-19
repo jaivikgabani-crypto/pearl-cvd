@@ -6,6 +6,7 @@ import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { normalizeScan } from '@/lib/shortcode';
 import RangeSlider from '@/components/RangeSlider';
+import RevealText from '@/components/RevealText';
 import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Page, Pill, Tabs } from '@/components/ui';
 import { kept, useKept } from '@/lib/keep';
@@ -34,7 +35,7 @@ function PieceRow({ r, tab }: { r: Row; tab: 'seed' | 'block' | 'chocolate' }) {
   return (
     <span className="block min-w-0">
       <span className="flex items-center gap-2">
-        {r.machine || r.run ? <><BatchName machine={r.machine} run={r.run} asTitle /><span className="min-w-0 flex-1 truncate text-sm text-slate-500">{code}</span></>
+        {r.machine || r.run ? <><BatchName machine={r.machine} run={r.run} asTitle /><span className="min-w-0 flex-1"><RevealText className="text-sm text-slate-500">{code}</RevealText></span></>
           : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
         <span className="shrink-0 text-lg font-bold tabular-nums text-slate-900">{num(r.weight)}<span className="ml-0.5 text-xs font-medium text-slate-500">ct</span></span>
       </span>

@@ -9,6 +9,7 @@ import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
 import { isOwner } from '@/lib/desk';
+import RevealText from '@/components/RevealText';
 import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
@@ -76,7 +77,7 @@ function BatchesInner() {
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
-            <span className="block truncate text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</span></span>
+            <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>
         <PhotoPeek kind="batch" id={c.batch.id} label={c.title} />
         {c.action && !owner && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}

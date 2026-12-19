@@ -8,6 +8,7 @@
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
+import RevealText from '@/components/RevealText';
 import { type ThumbKind, useNoPhotoCount, useThumb } from '@/lib/thumbs';
 
 export interface StripPhoto { src: string; full?: string | null; caption: string }
@@ -55,7 +56,7 @@ export function PhotoCard({ kind, id, href, title, line, pill, label, only }: { 
         : <div aria-hidden className={`aspect-[4/3] w-full rounded-lg bg-slate-200 ${url === undefined ? 'animate-pulse' : ''}`} />}
       <Link href={href} className="block min-w-0 px-0.5">
         <span className="flex min-w-0 text-[15px]">{title}</span>
-        <span className="mt-0.5 block truncate text-sm tabular-nums text-slate-700">{line}</span>
+        <span className="mt-0.5 block"><RevealText className="text-sm tabular-nums text-slate-700">{line}</RevealText></span>
         {pill && <span className="mt-1 flex flex-wrap gap-1">{pill}</span>}
       </Link>
     </li>);

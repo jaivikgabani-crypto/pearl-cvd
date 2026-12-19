@@ -27,7 +27,7 @@ export default function MachinesPage() {
     <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
       {[...groups.entries()].map(([g, ms]) => (
         <Section key={g} title={g}>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+          <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
             {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
           </div>
         </Section>))}
