@@ -336,17 +336,20 @@ function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; don
 
 // Devices for the pilot run (owner 09-12-2026): every device has an area; personal (one person) or shared (ticked roles only).
 const AREAS: [Area_, string][] = [['lab', 'Lab'], ['laser', 'Laser'], ['polish', 'Polish'], ['admin', 'Admin (personal)'], ['owner', 'Owner (personal)']];
-const SHARED_ROLES: [string, string][] = [['operator', 'Lab operator'], ['laser', 'Laser'], ['polish', 'Polish'], ['supervisor', 'Shift Incharge'], ['viewer', 'Viewer']];
+// owner 20-12-2026: a non-owner Admin may sign in on a shared Lab device (same account + PIN as his own phone); never the owner (0133)
+const SHARED_ROLES: [string, string][] = [['admin', 'Admin'], ['supervisor', 'Shift Incharge'], ['operator', 'Lab operator'], ['laser', 'Laser'], ['polish', 'Polish'], ['viewer', 'Viewer']];
+const sharedRoles = (area: Area_ | '') => SHARED_ROLES.filter(([k]) => k !== 'admin' || area === 'lab');
 const AREA_ROLES: Record<string, string[]> = { lab: ['operator'], laser: ['laser'], polish: ['polish'] };
 interface Setup { area: Area_ | ''; mode: 'personal' | 'shared'; person_id: string; roles: string[] }
 const setupText = (d: Device, people: Person[]) => !d.area ? 'Not set up yet — set what it is for'
   : d.mode === 'personal' ? `${AREAS.find(([a]) => a === d.area)?.[1].replace(' (personal)', '')} · personal: ${people.find((p) => p.id === d.person_id)?.name ?? '—'}`
-  : `${AREAS.find(([a]) => a === d.area)?.[1]} · shared: ${d.roles.map((x) => SHARED_ROLES.find(([k]) => k === x)?.[1] ?? x).join(', ')}`;
+  : `${AREAS.find(([a]) => a === d.area)?.[1]} · shared: ${[...d.roles].sort((x, y) => SHARED_ROLES.findIndex(([k]) => k === x) - SHARED_ROLES.findIndex(([k]) => k === y))
+      .map((x) => SHARED_ROLES.find(([k]) => k === x)?.[1] ?? x).join(', ')}`;
 
 function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => void; people: Person[] }) {
   const personalOk = people.filter((p) => p.active && (p.role === 'admin' || p.role === 'supervisor' || p.is_owner)
     && (v.area !== 'owner' || p.is_owner) && (v.area !== 'admin' || p.role === 'admin'));
-  const pickArea = (a: Area_) => set(a === 'admin' || a === 'owner' ? { ...v, area: a, mode: 'personal', roles: [] } : { ...v, area: a, roles: v.mode === 'shared' ? AREA_ROLES[a] : [] });
+  const pickArea = (a: Area_) => set(a === 'admin' || a === 'owner' ? { ...v, area: a, mode: 'personal', roles: [] } : { ...v, area: a, roles: v.mode === 'shared' ? AREA_ROLES[a] : [] });   // area change resets the ticks (drops Admin off a non-Lab device)
   return (
     <div className="space-y-2">
       <label className="block text-sm font-medium">Used for
@@ -365,16 +368,16 @@ function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => vo
           <span className="block text-xs font-normal text-slate-500">Opens with this person already picked and asks only the PIN. Nobody else can sign in.</span></label>)}
       {v.area && v.mode === 'shared' && (
         <fieldset className="text-sm"><legend className="font-medium">Who can sign in</legend>
-          <div className="mt-1 flex flex-wrap gap-2">{SHARED_ROLES.map(([k, l]) => <label key={k} className="flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
+          <div className="mt-1 flex flex-wrap gap-2">{sharedRoles(v.area).map(([k, l]) => <label key={k} className="flex h-10 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3">
             <input type="checkbox" checked={v.roles.includes(k)} onChange={(e) => set({ ...v, roles: e.target.checked ? [...v.roles, k] : v.roles.filter((x) => x !== k) })} />{l}</label>)}</div>
-          <span className="block text-xs text-slate-500">Each person signs in with their own PIN. Admin and owner never sign in on a shared device.</span></fieldset>)}
+          <span className="block text-xs text-slate-500">Each person signs in with their own PIN. Admin only on a Lab device; the owner never signs in on a shared device.</span></fieldset>)}
     </div>);
 }
 
 // what each kind of device shows (owner 09-12-2026 "explain how different screen people appear")
 const GUIDE: { k: string; title: string; who: string; opens: string; bar: string; tone: string }[] = [
   { k: 'lab-shared', title: 'Lab · shared floor phone / PC', tone: 'border-sky-500',
-    who: 'The list of names shows only the ticked roles (usually lab operators and the plant head). Each person taps their name and types their own PIN. Admin and owner never appear here.',
+    who: 'The list of names shows only the ticked roles (usually lab operators and the plant head, and the admin if ticked). Each person taps their name and types their own PIN. The owner never appears here.',
     opens: 'Lab desk: machines to start or end, readings due, batches waiting in the lab.',
     bar: 'Today · Machines · Batches · Laser · Stock (a place shows only if that person has the right). The rest is under More.' },
   { k: 'laser-shared', title: 'Laser · shared phone / PC', tone: 'border-violet-400',
@@ -499,7 +502,7 @@ function plainDeviceError(m: string) {
     [/AREA_REQUIRED/, 'Choose what the device is used for.'],
     [/PERSONAL_DEVICE_IS_FOR/, 'A personal device is only for the owner, an admin or the plant head.'],
     [/OWNER_DEVICE_NEEDS_THE_OWNER/, 'An Owner device must belong to the owner.'], [/ADMIN_DEVICE_NEEDS_AN_ADMIN/, 'An Admin device must belong to an admin.'],
-    [/ADMIN_NEVER_ON_SHARED_DEVICE|SHARED_DEVICE_IS_FOR/, 'A shared device is only for Lab, Laser or Polish people.'],
+    [/ADMIN_NEVER_ON_SHARED_DEVICE|SHARED_DEVICE_IS_FOR/, 'A shared device is only for Lab, Laser or Polish people (Admin only on a Lab device).'],
     [/password/i, 'The password is not accepted. Use at least 8 characters.'],
   ];
   return map.find(([r]) => r.test(m))?.[1] ?? m;
