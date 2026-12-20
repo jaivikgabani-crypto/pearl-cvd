@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => { void import('@sentry/nextjs').then((Sentry) => Sentry.captureException(error)); }, [error]);
+  useEffect(() => { void import('@/lib/sentryClient').then((Sentry) => Sentry.captureException(error)); }, [error]);
   return (
     <html lang="en">
       <body className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center text-slate-900">
