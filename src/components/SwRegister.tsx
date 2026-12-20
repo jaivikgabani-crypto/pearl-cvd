@@ -36,7 +36,7 @@ async function probe(to: string | null, extra: Record<string, unknown> = {}) {
   // a dead tap is recorded only when something was really stuck (not a button that simply changes nothing)
   if (!to && ![screen, server, storage].some(hung) && parseInt(String(extra.blocked ?? '0')) < 1000) return rec;
   try { const all = JSON.parse(localStorage.getItem(STUCK_KEY) || '[]') as unknown[]; localStorage.setItem(STUCK_KEY, JSON.stringify([rec, ...all].slice(0, 5))); } catch { /* */ }
-  void import('@sentry/nextjs').then((S) => S.captureMessage(to ? 'stuck screen change' : 'dead tap', { level: 'warning', extra: rec })).catch(() => {});
+  void import('@/lib/sentryClient').then((S) => S.captureMessage(to ? 'stuck screen change' : 'dead tap', { level: 'warning', extra: rec })).catch(() => {});
   return rec;
 }
 // the phone's storage (IndexedDB) answering? On phones it can stop answering after the app was in the background; every save and
