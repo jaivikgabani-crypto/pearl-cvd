@@ -1,25 +1,23 @@
 'use client';
 import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
+import { LIMIT } from '@/lib/command';
 import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
-import { EVENTS, ISSUES, remarkIssues } from '@/lib/runInsight';
+import { EVENTS, ISSUES, remarkIssues, rpPct } from '@/lib/runInsight';
 import RevealText from '@/components/RevealText';
 
 export const READING_OVERDUE_H = 4;
-const TILE: Record<MState, { tone: Tone; cls: string }> = {
-// calm board (owner 10-12-2026: "not colourful"): every card is white, the state is a coloured dot and its name; only a machine
-// that is down keeps a light red tint so it is seen
-  operational: { tone: 'green', cls: 'bg-white ring-slate-900/[0.06]' }, down: { tone: 'red', cls: 'bg-red-50 ring-red-200' },
-  prep_needed: { tone: 'amber', cls: 'bg-white ring-slate-900/[0.06]' }, cleaning: { tone: 'blue', cls: 'bg-white ring-slate-900/[0.06]' },
-  available: { tone: 'neutral', cls: 'bg-white ring-slate-900/[0.06]' }, loaded: { tone: 'violet', cls: 'bg-white ring-slate-900/[0.06]' } };
+// calm board (owner 10-12-2026 "not colourful"; 20-12-2026): white cards; dot + label: Running green, Maintenance red, Shut down blue,
+// idle / ready grey. Only Down or a critical live alarm (Arcing, Power trip, RP% > 5 %) tints the card red; routine defects are a small pill.
+const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-200';
+const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
 export default function MachineTile({ m, now, href, onPick }: { m: Machine; now: number; href: string; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void }) {
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;   // owner 14-12-2026: shut down, waiting for the result
   const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now) : null;
   const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && !shut && (read == null || read > READING_OVERDUE_H);
-  const t = shut ? { tone: 'amber' as Tone, cls: 'bg-amber-50 ring-amber-200' } : TILE[m.state];
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
   const b = m.batch; const runNo = batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
   // owner 19-12-2026: every card the same height, five one-line slots in the same place: code + pieces · state · run · cycle and hours ·
@@ -31,6 +29,9 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const defect = reported.length ? { label: reported.map((x) => x.label).join(', '), serious: reported.some((x) => x.serious) }
     : (ld?.note ? remarkIssues(ld.note)[0] : null)   // a report with only a written note (pieces ticked, no count)
       ?? (m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null);
+  const rp = m.state === 'operational' && !shut ? rpPct(m.last_reading as never) : null;
+  const alarm = (m.state === 'operational' && !shut && reported.some((x) => x.serious && EVENTS.some((e) => e.label === x.label))) || (rp !== null && rp > LIMIT.rpRed);
+  const t = { tone: shut ? 'blue' as Tone : TONE[m.state], cls: m.state === 'down' || alarm ? RED : WHITE };
   const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
   const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
@@ -40,11 +41,13 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
         <span className="flex min-w-0 items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
         {b?.total_pieces ? <span className="shrink-0 text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} /><RevealText text={state}>{state}</RevealText></span>
-      <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="md" /> : null}</span>
+      <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="md" /> : <span className="text-sm text-slate-500">No run</span>}</span>
       <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : line}</RevealText>}</span>
       <span className="h-5 min-w-0">
-        {late ? <span className={`${pill} bg-red-500/10 text-red-700`}>{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>
-          : defect ? <span className={`${pill} ${'serious' in defect && defect.serious ? 'bg-red-500/10 text-red-700' : 'bg-amber-500/10 text-amber-800'}`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
+        {rp !== null && rp > LIMIT.rpRed ? <span className={`${pill} bg-red-500/10 text-red-700`}>RP {rp.toFixed(1)}%</span>
+          : alarm && defect ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={`Alarm: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
+          : late ? <span className={`${pill} bg-amber-500/10 text-amber-800`}>{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>
+          : defect ? <span className={`${pill} bg-slate-500/10 text-slate-700`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
           : m.state === 'down' ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={m.down_reason ?? 'Maintenance'}>{m.down_reason ?? 'Maintenance'}</RevealText></span> : null}</span>
     </Link>
   );

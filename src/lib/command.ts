@@ -43,14 +43,6 @@ export function reactorAlerts(ms: Machine[], now: number, o: { laser?: Job[]; po
   return out.sort((a, b) => Number(a.level === 'amber') - Number(b.level === 'amber'));
 }
 
-/** heat grid tile colour: red (down / red alert) → amber → idle → green (growing fine) */
-export type Heat = 'red' | 'amber' | 'idle' | 'green';
-export const HEAT_ORDER: Heat[] = ['red', 'amber', 'idle', 'green'];
-export function heatOf(m: Machine, alerts: Alert[]): Heat {
-  const mine = alerts.filter((a) => a.key.startsWith(`${m.code}-`));
-  return mine.some((a) => a.level === 'red') ? 'red' : mine.length ? 'amber' : m.state === 'operational' ? 'green' : 'idle';
-}
-
 /** a finished cycle as the economics and baselines read it */
 export interface CycleRow { id: string; machine_id: string; batch_id: string; cycle_no?: number; run_no?: string | null; start_at: string | null; end_at: string | null;
   run_hours: number | null; avg_growth_rate: number | null; net_weight: number | null; weight_entering: number | null; output_weight: number | null }
@@ -60,10 +52,6 @@ export const depHours = (c: CycleRow) => n(c.run_hours) ?? (c.start_at && c.end_
 /** carats grown in the cycle */
 export const gainCt = (c: CycleRow) => n(c.net_weight) ?? (n(c.output_weight) != null && n(c.weight_entering) != null ? n(c.output_weight)! - n(c.weight_entering)! : null);
 const mean = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-/** a machine's last-10-run growth baseline (µm/h), the run itself left out */
-export const baseline = (rows: CycleRow[], machineId: string, skip?: string) =>
-  mean(rows.filter((c) => c.machine_id === machineId && c.id !== skip && n(c.avg_growth_rate)).slice(0, 10).map((c) => n(c.avg_growth_rate)));
-
 export interface Board { code: string; runs: number; ctHr: number | null; umH: number | null; util: number | null; turnH: number | null; kwhCt: number | null; rsCt: number | null; ct: number; depH: number }
 /** reactor leaderboard over `days` (rows newest first; may start before the window for turnaround), best ct/hr first */
 export function leaderboard(rows: CycleRow[], codeOf: (id: string) => string | undefined, o: { days: number; tariff: number; now: number; skip?: Set<string> }): Board[] {
@@ -88,15 +76,6 @@ export function colourMix(pieces: { weight: number | null; color_id: string | nu
   const code = new Map(colors.map((c) => [c.id, c.code.toUpperCase()])); const t = { def: 0, brown: 0, other: 0 };
   for (const p of pieces) { const c = code.get(p.color_id ?? '') ?? ''; const w = n(p.weight) ?? 0; if (c === 'WHITE' || c === 'DEF') t.def += w; else if (c === 'BROWN') t.brown += w; else t.other += w; }
   return t;
-}
-
-/** run summary for WhatsApp (plain text, one fact a line) */
-export function whatsappText(r: { machine: string; run: string | null; cycle: number; hours: number | null; umH: number | null; base: number | null; ctHr: number | null; gain: number | null; spread: number | null; pieces: number | null }) {
-  const f = (v: number | null, d: number, u: string) => (v == null ? '—' : `${v.toFixed(d)}${u}`);
-  return [`*${r.machine}${r.run ? ` · ${r.run}` : ''}* · cycle ${r.cycle}`,
-    `Growth: ${f(r.umH, 1, ' µm/h')}${r.base != null ? ` (last 10 avg ${r.base.toFixed(1)})` : ''}`,
-    `Carats: ${f(r.gain, 2, ' ct')} · ${f(r.ctHr, 3, ' ct/hr')}`,
-    `Deposition: ${f(r.hours, 1, ' h')}`, `Height spread: ${f(r.spread, 2, ' mm')} (max − min)`, r.pieces != null ? `Pieces: ${r.pieces}` : null].filter(Boolean).join('\n');
 }
 
 const COLS = 'id, machine_id, batch_id, cycle_no, run_no, start_at, end_at, run_hours, avg_growth_rate, net_weight, weight_entering, output_weight';

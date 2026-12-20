@@ -12,7 +12,7 @@ import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
-import { gainCt, whatsappText } from '@/lib/command';
+import { gainCt } from '@/lib/command';
 import { depositionHours, type Floor, type Machine, STATE_LABEL } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
@@ -238,7 +238,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} run={run} base={base} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} photos={runPh.filter((p) => p.kind === 'result')} urls={urls} full={full} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} photos={runPh.filter((p) => p.kind === 'result')} urls={urls} full={full} />}
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -356,7 +356,7 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' } } as const;
 const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-sky-800', quote: 'text-slate-900' } as const;
 
-// a WhatsApp-style message (owner 20-12-2026): who + time, the text, parameter-change chips, a 3-photo strip
+// a feed message (owner 20-12-2026): who + time, the text, parameter-change chips, a 3-photo strip
 function EntryCard({ e, urls, full, code, now }: { e: Entry; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   return <div className="surface mr-6 space-y-1.5 rounded-2xl rounded-tl-sm p-3">
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.tag ?? TYPE[e.type].t}</span>
@@ -416,10 +416,10 @@ function Work({ m, batchNo, actions, go, onFloor }: { m: Machine; batchNo: strin
 }
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
- *  Growth-side / Seed-side / Result photos (the first three result photos, in the order taken), the height grid, Print and WhatsApp copy */
-function ResultCard({ m, cyc, run, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; run: string | null; base: number | null; batchNo: string | null; photos: Photo[];
+ *  Growth-side / Seed-side / Result photos (the first three result photos, in the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
+function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
-  const [c, setC] = useState<any>(undefined); const [copied, setCopied] = useState(false);
+  const [c, setC] = useState<any>(undefined);
   useEffect(() => {
     let stop = false; if (!batchNo) return;
     void supabase().rpc('batch_result', { p_q: batchNo }).then(({ data }) => {
@@ -433,7 +433,6 @@ function ResultCard({ m, cyc, run, base, batchNo, photos, urls, full }: { m: Mac
   const gain = gainCt(cyc) ?? (num(c?.final_wt) !== null && num(c?.initial_wt) !== null ? num(c.final_wt)! - num(c.initial_wt)! : null);
   const ctHr = gain !== null && hours ? gain / hours : null;
   const f = (x: number | null, d: number, u: string) => (x !== null ? `${x.toFixed(d)}${u}` : '—');
-  const text = whatsappText({ machine: m.code, run, cycle: cyc.cycle_no, hours, umH: um, base, ctHr, gain, spread, pieces: hs.length || null });
   return <div className="mt-3 space-y-3 rounded-xl bg-slate-500/10 p-3" aria-label="Result">
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
@@ -449,7 +448,6 @@ function ResultCard({ m, cyc, run, base, batchNo, photos, urls, full }: { m: Mac
     {c === undefined && batchNo && <p className="text-xs text-slate-600">Loading heights…</p>}
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
-      <button type="button" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true)); }} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-emerald-800 ring-1 ring-slate-900/10">{copied ? 'Copied ✓' : 'Copy WhatsApp Summary'}</button>
       {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
     </div>
   </div>;

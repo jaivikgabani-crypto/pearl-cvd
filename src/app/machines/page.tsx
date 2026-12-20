@@ -5,27 +5,15 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ActIcon from '@/components/ActIcon';
 import MachineTile from '@/components/floor/MachineTile';
-import { Loading, Page, Section } from '@/components/ui';
-import { useAlerts } from '@/components/desk/OwnerDesk';
-import { baseline, HEAT_ORDER, heatOf, type Heat, useCycles } from '@/lib/command';
-import { depositionHours, fmtHours, hoursSince, type Machine, useFloor } from '@/lib/floor';
+import { Loading, Page } from '@/components/ui';
+import { fmtHours, hoursSince, type Machine, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
-import { deskOf, isOwner } from '@/lib/desk';
+import { deskOf } from '@/lib/desk';
 
-const HEAT: Record<Heat, [string, string]> = { red: ['bg-red-50 ring-red-300', 'Red'], amber: ['bg-amber-50 ring-amber-300', 'Amber'], idle: ['bg-slate-100 ring-slate-200', 'Idle'], green: ['bg-emerald-50 ring-emerald-300', 'Growing'] };
-/** 30-reactor heat grid (owner 20-12-2026, Phase 6): uniform tiles Red → Amber → Idle → Green; read only for the owner */
-function HeatGrid({ ms, now }: { ms: Machine[]; now: number }) {
-  const alerts = useAlerts(now) ?? []; const rows = useCycles(30) ?? [];
-  const tiles = ms.map((m) => ({ m, heat: heatOf(m, alerts), defect: alerts.some((a) => a.key === `${m.code}-def`) }))
-    .sort((a, b) => HEAT_ORDER.indexOf(a.heat) - HEAT_ORDER.indexOf(b.heat) || a.m.code.localeCompare(b.m.code, 'en', { numeric: true }));
-  return <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6" aria-label="Heat grid">
-    {tiles.map(({ m, heat, defect }) => { const run = m.state === 'operational'; const dep = run ? depositionHours(m.cycle, now) : null; const um = baseline(rows, m.id);
-      return <Link key={m.id} href={`/machine?code=${m.code}`} aria-label={`${m.code} ${HEAT[heat][1]}`} className={`press flex h-24 flex-col justify-between rounded-xl p-2 ring-1 ${HEAT[heat][0]}`}>
-        <span className="flex items-center justify-between gap-1"><b className="text-slate-900">{m.code}</b>{defect && <span className="rounded bg-red-600 px-1 text-[11px] font-semibold text-white">⚠</span>}</span>
-        <span className="text-[11px] leading-tight text-slate-700">{run ? `${fmtHours(dep)} dep · ${m.batch?.total_pieces ?? '—'} pcs` : m.state === 'down' ? 'Down' : `Idle ${fmtHours(hoursSince(m.since, now))}`}
-          <span className="block tabular-nums">{um != null ? `~${um.toFixed(1)} µm/h` : '— µm/h'}</span></span></Link>; })}
-  </div>;
-}
+// owner 20-12-2026: one clean board for every role, PE01–PE30 in order, same-height cards, optional status filter pills
+type Filter = 'all' | 'running' | 'shut' | 'idle' | 'down';
+const FILTERS: [Filter, string][] = [['all', 'All'], ['running', 'Running'], ['shut', 'Shut down'], ['idle', 'Idle / Ready'], ['down', 'Down']];
+const statusOf = (m: Machine): Filter => (m.state === 'down' ? 'down' : m.state !== 'operational' ? 'idle' : m.cycle?.shutdown_at ? 'shut' : 'running');
 
 export default function MachinesPage() {
   const { floor, cached } = useFloor(); const { can, person, boot } = useSession();
@@ -35,21 +23,22 @@ export default function MachinesPage() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
-  const owner = isOwner(person, boot);
+  const [filter, setFilter] = useState<Filter>('all');
   if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
-  const groups = new Map<string, Machine[]>();
-  for (const m of [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }))) groups.set(m.area ?? 'Machines', [...(groups.get(m.area ?? 'Machines') ?? []), m]);
+  const all = [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+  const shown = all.filter((m) => filter === 'all' || statusOf(m) === filter);
   const running = floor.machines.filter((m) => m.state === 'operational').length;
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
     <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
-      {owner && <HeatGrid ms={floor.machines} now={now} />}
-      {!owner && [...groups.entries()].map(([g, ms]) => (
-        <Section key={g} title={g}>
-          <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-            {ms.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
-          </div>
-        </Section>))}
+      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by status">
+        {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
+          return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+            className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${filter === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
+      </div>
+      <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
+      </div>
       {pick && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>
         <div role="dialog" aria-label={`${pick.code}: what to do`} className="glass-sheet w-full max-w-sm rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]" onClick={(e) => e.stopPropagation()}>
           <p className="text-2xl font-bold text-slate-900">{pick.code}</p>
