@@ -12,8 +12,15 @@ export function fromShortCode(q: string): string {
 }
 /** A scanned label QR (PEARL|barcode|no|ct|dims) → its barcode; anything else unchanged. Used for camera and gun scans.
  *  Barcode guns on some keyboard layouts type "|" as "~", "¦", "\\" or another sign, so any separator after PEARL is accepted. */
+/** a label QR that is a link to this app's /scan?c=<code> (box stock labels, owner 20-12-2026): the code inside it, else the text as it is */
+export function unwrapScanUrl(raw: string): string {
+  const m = raw.trim().match(/^https?:\/\/[^/]+\/scan\/?\?(?:[^#]*&)?c=([^&#]+)/i);
+  if (!m) return raw;
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch { return raw; }
+}
+
 export function normalizeScan(raw: string): string {
-  const t = raw.trim(); const m = t.match(/^PEARL[^A-Za-z0-9]+([A-Za-z0-9_-]+)/i);
+  const t = unwrapScanUrl(raw).trim(); const m = t.match(/^PEARL[^A-Za-z0-9]+([A-Za-z0-9_-]+)/i);
   return m ? m[1] : t;
 }
 

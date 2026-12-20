@@ -20,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
 import { packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
+import { useManifest } from '@/lib/manifest';
 
 type Item = { id: string; type?: 'block'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; length?: number | null; width?: number | null };
 type Purpose = 'laser' | 'final' | 'any' | 'packet';
@@ -150,6 +151,8 @@ function Boxes() {
   const [newPkt, setNewPkt] = useState<{ code: string; name: string; location: string; found: Found[] | null; msg: string } | null>(null);
   const boxParam = sp.get('box'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print');
   const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
+  // the box's physical stock list (0135, owner 20-12-2026): print all its labels in Sr No. order
+  const manifest = useManifest(box && box.purpose !== 'packet' ? box.id : null);
   // owner 20-12-2026: the owner only looks here (no new box / packet, no edits)
   const edit = can('stock.view') && !isOwner(person, boot);
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
@@ -311,6 +314,7 @@ function Boxes() {
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print box label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
+        {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {box.box_no} · {manifest.length}</Button></div>}
       </div>
       <section className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950" aria-label="Box rule">
         <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-sky-700 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>

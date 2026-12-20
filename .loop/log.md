@@ -88,3 +88,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 PR #101 follow-up: cleaning batch-sign, SOP duplicates hidden, own-jobs name match
 2026-12-20 PR #101 follow-up: no WhatsApp copy; /machines 5-line board for all roles
 2026-12-20 pre-launch polish batch (14 items, migration 0134): run feed, resume/back-date shutdown, packet codes+splits+labels, station lock, result photos
+- 2026-12-20 stock: BOX-1 Phase 2 rehearsal (66 lots, 1697 pcs, 12877.205 ct match), migration 0135 box_manifest + bulk QR labels; live untouched pending owner OK

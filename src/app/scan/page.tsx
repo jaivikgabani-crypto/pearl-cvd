@@ -1,10 +1,10 @@
 'use client';
 import { Page } from '@/components/ui';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
-import { challanHref, normalizeScan, parseChallan, parseLabel } from '@/lib/shortcode';
+import { challanHref, normalizeScan, parseChallan, parseLabel, unwrapScanUrl } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { isOwner } from '@/lib/desk';
 import { type ScanHit, scanRoute } from '@/lib/scanRoute';
@@ -16,7 +16,8 @@ export default function Scan() {
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
   const [msg, setMsg] = useState('');
-  const open = (code: string, raw: string) => {
+  const open = (code: string, scanned: string) => {
+    const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
     // a storage box label (PEARLBOX|id|BOX-3) or a typed box number: open the box and its list (owner 09-12-2026)
     const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i);
     if (bx || bn) { router.push(bx ? `/boxes?box=${bx[1].toLowerCase()}` : `/boxes?no=${bn![1].toUpperCase()}-${bn![2]}`); return; }
@@ -49,6 +50,13 @@ export default function Scan() {
     if (l?.no) qs.set('no', l.no); if (l?.ct) qs.set('ct', l.ct); if (l?.dims) qs.set('d', l.dims);
     router.push(`/piece?${qs}`);
   };
+  // opened from a label's QR link with a phone camera: /scan?c=CH_1008 or /scan?c=PEARLBOX|<id>|PKT-5 (owner 20-12-2026)
+  const linked = useRef(false);
+  useEffect(() => {
+    if (linked.current || !person) return; const c = new URLSearchParams(location.search).get('c'); if (!c) return;
+    const t = setTimeout(() => { linked.current = true; open(normalizeScan(c), c); }, 0);
+    return () => clearTimeout(t);
+  });
   return (
     <Page title="Scan any label" sub="Batch, chocolate, packet, block, seed, machine or challan">
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
