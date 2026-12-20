@@ -18,6 +18,8 @@ import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import RosterPicker from '@/components/RosterPicker';
 import { sizeKey } from '@/lib/peCode';
+import PacketPicker from '@/components/PacketPicker';
+import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -55,7 +57,16 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     if (!forBatch) return;
     setPicked((p) => [...p, ...batchPicks(forBatch).filter((x) => !p.some((y) => y.piece_id === x.piece_id))]);
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [issued, setIssued] = useState<{ id: string; what: string } | null>(null);
+  const [issued, setIssued] = useState<{ id: string; what: string; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
+  // packets (owner 20-12-2026): which picked blocks came from which packet, to split it (-A / -B) and print its labels after the issue
+  const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
+  const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
+  const pickPacket = (box: PBox, items: PItem[]) => {
+    const add = items.filter((i) => !picked.some((p) => p.piece_id === i.id) && !issuedIds.has(i.id));
+    setPicked((p) => [...p, ...add.map((i) => ({ piece_type: 'block' as const, piece_id: i.id, piece_no: i.no, code: i.code, weight: i.weight, length: i.length ?? null, width: i.width ?? null, height: i.height,
+      batch_no: null, machine: i.machine, run: i.run }))]);
+    setFromPkt((f) => ({ ...f, [box.id]: { box, ids: [...new Set([...(f[box.id]?.ids ?? []), ...add.map((i) => i.id)])] } })); setQ('');
+  };
   const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
   const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', ''); const [machine, setMachine] = useDraftState(DK, 'machine', '');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
@@ -118,7 +129,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
     setSigning(true);
   };
-  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} done={done} />;
+  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} done={done} labels={issued.labels} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -143,6 +154,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>
+        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
             <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span>{batchTag(b) ? <><BatchName machine={batchTag(b)!.machine} run={batchTag(b)!.run} asTitle />{b.batch_no && <span className="text-xs text-slate-500"> {b.batch_no}</span>}</> : <b>{b.batch_no ?? 'New batch'}</b>} · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
@@ -156,7 +168,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
           {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span>{at(p).machine || at(p).run ? <><BatchName machine={at(p).machine} run={at(p).run} asTitle /> <span className="text-slate-500">{p.code}</span></> : <><b>{p.code}</b> {p.piece_no}</>} · {p.weight ?? '—'} ct</span>
-            <button className="h-10 px-3 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
+            <button className="h-10 px-3 text-red-600" onClick={() => { setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id));
+              setFromPkt((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => id !== p.piece_id) }]))); }} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
         <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
       </section>
@@ -189,9 +202,14 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
           machine_id: machine || null, pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
+        // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
+        const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
+        const { splits, labels } = issueLabels(live, pcodes);
+        for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
+        dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);
         const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? '';
-        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}` });
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}`, labels });
       }} />}
     </div>
   );

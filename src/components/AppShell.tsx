@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
 import { focusNextField, watchKeyboard } from '@/lib/focus';
-import { DESK_PLACES, deskOf } from '@/lib/desk';
+import { DESK_PLACES, deskOf, stationAllows, stationOf } from '@/lib/desk';
 import { counts, subscribe } from '@/lib/outbox';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
@@ -60,6 +60,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);
   const isSetup = path === '/setup';
   useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
+  // laser / polish people stay in their own workspace (owner 20-12-2026): any other page opens their workspace
+  const station = stationOf(person, boot);
+  useEffect(() => { if (station && !stationAllows(station, path)) router.replace(`/${station}`); }, [station, path, router]);
   useEffect(() => watchKeyboard(), []);   // the box being filled stays above the phone keyboard (owner 14-12-2026)
   // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
   useEffect(() => {
@@ -154,7 +157,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
   // Scan has its own button, it is not a More page (plan 16-12-2026: /scan lit up More)
-  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
+  const more = station ? null : { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
@@ -204,7 +207,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           </nav>
           {/* PC: left sidebar */}
           <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
-            {[...all, { ...more, on: !all.some((n) => n.on) }].map((n) => (
+            {(station ? places : [...all, { ...more!, on: !all.some((n) => n.on) }]).map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
                 className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-500/20' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}

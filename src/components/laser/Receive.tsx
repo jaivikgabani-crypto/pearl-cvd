@@ -3,6 +3,7 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { BatchNames, Loading } from '@/components/ui';
 import Link from 'next/link';
+import { ResultFigure } from '@/components/ResultThumb';
 import { useNumKeys } from '@/lib/numkeys';
 import { useRef, useState } from 'react';
 import Num from '@/components/Num';
@@ -52,6 +53,9 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
           <p className="text-sm text-slate-500">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
+      {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
+      {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
+        <ResultFigure key={id} kind="chocolate" id={id} label={job.inputs.find((i) => i.piece_id === id)?.code ?? job.job_no ?? 'Chocolate'} />)}
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
         : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>

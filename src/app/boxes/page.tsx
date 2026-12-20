@@ -18,6 +18,8 @@ import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
+import { isOwner } from '@/lib/desk';
+import { packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
 
 type Item = { id: string; type?: 'block'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; length?: number | null; width?: number | null };
 type Purpose = 'laser' | 'final' | 'any' | 'packet';
@@ -68,7 +70,7 @@ function Qr({ value, className }: { value: string; className: string }) {
 }
 
 /** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, pieces (very important), average height */
-function PacketLabel({ b }: { b: Box }) {
+function PacketLabel({ b, code }: { b: Box; code?: string }) {
   // one batch: machine number on top, the run name under it (batch_ident starts with the machine: not repeated)
   const keys = [...new Map(b.items.filter((i) => i.run || i.machine).map((i) => [`${i.machine}|${i.run}`, i])).values()];
   const one = keys.length === 1 ? keys[0] : null;
@@ -78,7 +80,7 @@ function PacketLabel({ b }: { b: Box }) {
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
       <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
       <div className="min-w-0 flex-1 leading-none">
-        <div className="flex items-center justify-between gap-[0.5mm]"><span className="text-[8pt] font-black">{b.box_no}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
+        <div className="flex items-center justify-between gap-[0.5mm]"><span className="min-w-0 truncate text-[7pt] font-black">{code ?? b.box_no}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
         {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
         <div className="mt-[0.8mm] text-[10pt] font-black">{ct(b.items).toFixed(2)} ct</div>
@@ -89,8 +91,8 @@ function PacketLabel({ b }: { b: Box }) {
 }
 
 /** the label stuck on the box (50 × 30 mm): scan it to see what is inside */
-function BoxLabel({ b }: { b: Box }) {
-  if (isPkt(b)) return <PacketLabel b={b} />;
+function BoxLabel({ b, code }: { b: Box; code?: string }) {
+  if (isPkt(b)) return <PacketLabel b={b} code={code} />;
   // a packet label carries one more line (pcs · ct): smaller QR and text so it all fits in 30 mm (owner 15-12-2026)
   const pkt = isPkt(b);
   return (
@@ -139,7 +141,7 @@ function ContentsSheet({ b, packets = [] }: { b: Box; packets?: Box[] }) {
 
 function Boxes() {
   const sp = useSearchParams(); const router = useRouter();
-  const { person, can } = useSession(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
+  const { person, can, boot } = useSession(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
   const { boxes, err, local } = useBoxes();
   const [adding, setAdding] = useState<string[]>([]); const [scan, setScan] = useState(''); const [msg, setMsg] = useState('');
   const [newBox, setNewBox] = useState<{ name: string; location: string; purpose: Purpose; auto: boolean } | null>(null);
@@ -148,8 +150,13 @@ function Boxes() {
   const [newPkt, setNewPkt] = useState<{ code: string; name: string; location: string; found: Found[] | null; msg: string } | null>(null);
   const boxParam = sp.get('box'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print');
   const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
-  const edit = can('stock.view');
+  // owner 20-12-2026: the owner only looks here (no new box / packet, no edits)
+  const edit = can('stock.view') && !isOwner(person, boot);
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
+  // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
+  const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));
+  const pktTitle = (b: Box) => packetTitle(codes[b.id], b.box_no);
+  const [pq, setPq] = useState('');
   useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); }, [box?.id]);
 
   if (print && box) return (
@@ -163,7 +170,7 @@ function Boxes() {
         <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: 50, h: 30, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 50 × 30 mm · margins None · scale 100%</p>}
-      {print === 'label' ? <BoxLabel b={box} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} />}
+      {print === 'label' ? <BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : undefined} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} />}
     </main>);
 
   // a scanned / typed chocolate (label QR, barcode, C1004 or CH_1004) → its id among the chocolates in stock
@@ -257,7 +264,7 @@ function Boxes() {
   });
 
   if (box && isPkt(box)) return (
-    <Page back title={title(box)} sub={box.location ?? 'Packet of pieces'}>
+    <Page back title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Packet totals">
         {([['Pieces', String(box.items.length)], ['Total ct', ct(box.items).toFixed(2)], ['Avg ct', box.items.length ? (ct(box.items) / box.items.length).toFixed(2) : '–']] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
@@ -296,7 +303,7 @@ function Boxes() {
     <Page back title={title(box)} sub={box.location ?? undefined}>
       {(boxes ?? []).some((x) => x.in_box_id === box.id) && <section aria-label="Packets in this box">
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Packets in this box</h2>
-        <List>{(boxes ?? []).filter((x) => x.in_box_id === box.id).map((x) => <Row key={x.id} href={`/boxes?box=${x.id}`} title={title(x)} sub={`${x.items.length} pcs · ${ct(x.items).toFixed(2)} ct`} />)}</List></section>}
+        <List>{(boxes ?? []).filter((x) => x.in_box_id === box.id).map((x) => <Row key={x.id} href={`/boxes?box=${x.id}`} title={pktTitle(x)} sub={`${x.items.length} pcs · ${ct(x.items).toFixed(2)} ct`} />)}</List></section>}
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
         {([['Chocolates', String(box.items.length)], ['Pieces', String(pcsOf(box.items))], ['Total ct', ct(box.items).toFixed(2)]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
@@ -376,8 +383,12 @@ function Boxes() {
           <div className="grid grid-cols-2 gap-2"><Button kind="ghost" full onClick={() => setNewPkt(null)}>Cancel</Button>
             <Button full onClick={makePkt}>{newPkt.found?.length ? `Make packet of ${newPkt.found.length}` : 'Make packet'} · sign with PIN</Button></div>
         </section>) : <Button kind="secondary" full onClick={() => setNewPkt({ code: '', name: '', location: '', found: null, msg: '' })}>+ New packet</Button>)}
-      {boxes && boxes.some(isPkt) && <List>{boxes.filter(isPkt).map((b) => (
-        <Row key={b.id} href={`/boxes?box=${b.id}`} title={title(b)} sub={`${b.items.length} pcs · ${ct(b.items).toFixed(2)} ct${b.in_box_no ? ` · in ${b.in_box_no}` : ''}${b.location ? ` · ${b.location}` : ''}`} />))}</List>}
+      {boxes && boxes.some(isPkt) && <input className={input} value={pq} onChange={(e) => setPq(e.target.value)} aria-label="Search packets" placeholder="Search: PK, PKT-1, PE04 MAY01-26, C1073, B22408 …" />}
+      {/* title = the self-decoding code; custody / job info (e.g. the name LJ/0043 · Paresh) on the line under it, never in the title */}
+      {boxes && boxes.some(isPkt) && <List>{boxes.filter(isPkt).filter((b) => pq.trim().length < 2 || packetMatch(pq, codes[b.id], b.box_no, b.items.flatMap((i) => [i.no, i.code])))
+        .map((b) => (
+        <Row key={b.id} href={`/boxes?box=${b.id}`} title={pktTitle(b)} sub={[`${b.items.length} pcs · ${ct(b.items).toFixed(2)} ct`, b.in_box_no ? `in ${b.in_box_no}` : null, b.location, b.name,
+          pktTitle(b) !== b.box_no ? b.box_no : null].filter(Boolean).join(' · ')} />))}</List>}
       {pinEl}
     </Page>);
 }

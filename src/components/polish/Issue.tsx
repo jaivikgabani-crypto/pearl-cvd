@@ -18,6 +18,8 @@ import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch } from '@/lib/batchName';
+import PacketPicker from '@/components/PacketPicker';
+import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -35,7 +37,10 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   const DK = `polish-issue:${preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const touch = useTouch();
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
-  const [issued, setIssued] = useState<{ ids: string[]; what: string } | null>(null);   // challan offer after issue (owner 09-12-2026)
+  const [issued, setIssued] = useState<{ ids: string[]; what: string; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
+  // packet-based handover (owner 20-12-2026): pick a whole packet or some of its blocks; a partial issue splits it into -A / -B
+  const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
+  const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
   const [q, setQ] = useState(''); const [to, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
@@ -55,6 +60,11 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
   }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const pickPacket = (box: PBox, items: PItem[]) => {
+    const list = items.filter((i) => !taken.has(`s:${i.id}`)).map((i): Pick => ({ key: `s:${i.id}`, batch_id: null, batch_no: null, name: i.machine || i.run ? batchName(i.machine, i.run) : null, cell_no: null,
+      type: 'block', piece_id: i.id, no: i.no, code: i.code, before: i.height, side: null }));
+    add(list); setFromPkt((f) => ({ ...f, [box.id]: { box, ids: [...new Set([...(f[box.id]?.ids ?? []), ...list.map((x) => x.piece_id!)])] } })); setQ('');
+  };
   const add = (p: Pick | Pick[]) => setPicked((x) => [...x, ...(Array.isArray(p) ? p : [p]).filter((y) => !x.some((z) => z.key === y.key))]);
   const addScanned = (raw: string) => {
     const v = normalizeScan(raw), up = v.toUpperCase(), code = fromShortCode(v);
@@ -95,11 +105,15 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       }
       ids.push(base.job_id);
     }
+    const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
+    const { splits, labels } = issueLabels(live, pcodes);
+    for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
+    dropPacketCodes(splits.map((x) => x.box_id));
     setSigning(false);
-    setIssued({ ids, what: `${picked.length} pcs to ${boot.people.find((p) => p.id === to)?.name ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
+    setIssued({ labels, ids, what: `${picked.length} pcs to ${boot.people.find((p) => p.id === to)?.name ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
-  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} />;
+  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} labels={issued.labels} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -123,6 +137,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
           {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
         </div>
+        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} onPick={pickPacket} />
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>

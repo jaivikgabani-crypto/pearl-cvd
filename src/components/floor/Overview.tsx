@@ -26,7 +26,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
   const actions: { label: string; sub?: string; view: View; primary?: boolean; ic?: string }[] = [];
-  if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '8 steps, each signed with PIN', view: 'checklist', ic: 'checklist', primary: true });
+  if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '5 steps · select & sign with PIN', view: 'checklist', ic: 'checklist', primary: true });
   if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', ic: 'checklist', primary: true });
   // movable batches (owner 03-12-2026): a cleaned machine starts any waiting batch; batches are made in the Batches area
   const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final).length;
@@ -41,7 +41,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   if ((m.state === 'loaded' || m.state === 'available') && can('floor.reading')) actions.push({ label: 'Pre-process data', view: 'preprocess', ic: 'pre' });
   // owner 14-12-2026: End cycle in two steps: Shut down (time, reason, photo), then the result once the chamber is open
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
-  if (shut && can('floor.end_cycle')) actions.push({ label: 'Post-cooldown · result', sub: 'Post-leak test, chamber photo, back-side cleaning, then the result', view: 'end', ic: 'result', primary: true });
+  if (shut && can('floor.end_cycle')) actions.push({ label: 'Post-cooldown · resume or result', sub: 'Resume same cycle (no result), or post-leak, lot photo, cleaning, then the result', view: 'end', ic: 'result', primary: true });
   if (m.state === 'operational' && !shut) {
     if (can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading', primary: true });
     if (can('floor.end_cycle')) actions.push({ label: 'Mark Shut down', sub: 'One tap when the shutdown recipe ends · freezes deposition hours', view: 'end', ic: 'end' });
@@ -60,7 +60,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const others = actions.filter((a) => a !== primary && a !== runView);
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
   const stopped = stoppedSince(m.cycle); const depH = m.state === 'operational' ? depositionHours(m.cycle) : null;
-  const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · post-leak test, then open the chamber` }
+  const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · resume same cycle, or post-leak test → open the chamber → result` }
     : stopped ? { t: 'Stopped · methane off', s: `Since ${fmt(stopped)} · deposition ${fmtHours(depH)} · resume when it runs again` }
     : m.state === 'operational' ? { t: 'Growing', s: `Deposition ${fmtHours(depH)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }

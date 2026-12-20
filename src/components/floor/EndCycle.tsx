@@ -12,7 +12,9 @@ import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { PostCooldown, useNow } from './Sop';
-import { backlogOn } from '@/lib/sop';
+import { backlogOn, isPlainAdmin } from '@/lib/sop';
+import { usePinGate } from '@/components/SignOff';
+import { uuid } from '@/lib/outbox';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -20,10 +22,43 @@ const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3
 // chamber reaches ambient; the time, reason and a shut-down photo are saved. 2 Result: the chamber is lifted, the lot taken out, each
 // piece's height and the result photos are entered. The growth hours end at the shut-down time.
 export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
+  const [choice, setChoice] = useState<'result' | null>(null);
   if (m.cycle && !m.cycle.shutdown_at) return <ShutDown m={m} floor={floor} done={done} />;
+  // owner 20-12-2026: shut down before a Result → choose: resume the same cycle (no result) or make the result and close the cycle
+  if (m.cycle?.shutdown_at && choice !== 'result' && !backlogOn(m.id)) return <AfterShutdown m={m} done={done} onResult={() => setChoice('result')} />;
   // owner 19-12-2026: after cooldown, post-leak (closed chamber) → stage photo → back-side carbon cleaning, then the result
   if (m.cycle?.shutdown_at) return <PostCooldown m={m}><EndResult m={m} floor={floor} done={done} /></PostCooldown>;
   return <EndResult m={m} floor={floor} done={done} />;
+}
+
+const SHORT_H = 40;
+/** the 2-way decision after Mark Shut down and before a Result exists (owner 20-12-2026, esp. short runs < 40 h) */
+function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; onResult: () => void }) {
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState(''); const [ask, setAsk] = useState(false);
+  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = dep < SHORT_H;
+  if (!person) return null;
+  return (<div className="space-y-3" aria-label="After shut down">
+    <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
+      <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
+      {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
+    <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
+      <h3 className="font-semibold">Resume same cycle (no Result)</h3>
+      <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
+        The cycle number stays <b>{c.cycle_no}</b> and active methane hours keep adding up; the downtime is not counted.</p>
+      {ask ? <div className="space-y-2">
+        <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" placeholder="Why resume? (optional)" aria-label="Resume note" value={note} onChange={(e) => setNote(e.target.value)} />
+        <div className="flex gap-2"><button type="button" onClick={() => setAsk(false)} className="press h-12 rounded-xl px-4 font-semibold ring-1 ring-inset ring-slate-300">Cancel</button>
+          <button type="button" className="press h-12 flex-1 rounded-xl bg-emerald-700 px-4 font-semibold text-white" onClick={() => gate(`Resume ${m.code} cycle ${c.cycle_no} (no result)`, async () => {
+            await act('cycle.reopen', { cycle_id: c.id, machine_id: m.id, note: note.trim() || null }, person.id); done(); })}>Keep cycle {c.cycle_no} · sign with PIN</button></div></div>
+        : <button type="button" onClick={() => setAsk(true)} className="press h-12 w-full rounded-xl bg-emerald-700 font-semibold text-white">Resume same cycle</button>}
+    </section>
+    <section className="surface space-y-2 rounded-2xl p-4" aria-label="Make Result and close cycle">
+      <h3 className="font-semibold">Make Result &amp; close cycle</h3>
+      <p className="text-sm text-slate-700">These {fmtH(dep)} count in cycle {c.cycle_no}&apos;s Result and the cycle closes. When the batch is loaded next it starts a <b>new cycle number</b> ({c.cycle_no + 1}).</p>
+      <button type="button" onClick={onResult} className="press h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">Make Result &amp; close cycle →</button>
+    </section>
+    {pinEl}
+  </div>);
 }
 
 function ReasonSelect({ floor, value, onChange, placeholder = 'Choose the reason…' }: { floor: Floor; value: string; onChange: (v: string) => void; placeholder?: string }) {
@@ -42,7 +77,9 @@ function ReasonSelect({ floor, value, onChange, placeholder = 'Choose the reason
 // Reason, note and photo are optional; an admin in backlog mode may set an older time (logged).
 function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `shutdown:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
-  const { person } = useSession(); const backlog = typeof window !== 'undefined' && backlogOn(m.id);
+  const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
+  // owner 20-12-2026: operators and shift incharges are locked to the live time; an Admin (not the owner) may set a past time, tagged "Back-dated by Admin"
+  const [past, setPast] = useState(false); const backlog = (typeof window !== 'undefined' && backlogOn(m.id)) || (admin && past);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', ''); const [at, setAt] = useDraftState(DK, 'at', toLocalInput(new Date())); const [note, setNote] = useDraftState(DK, 'note', '');
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
@@ -55,7 +92,8 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
     setErr(null);
     if (!reasonId) return setErr('Select why it was shut down.');
     if (!note.trim()) return setErr('Write what was seen at shut down.');
-    if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the start.');
+    if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the methane start.');
+    if (backlog && fromLocalInput(at).getTime() > Date.now()) return setErr('Shut-down time cannot be in the future.');
     if (!backlog && !lockedAt) return setErr('Tick the confirmation box first.');
     if (lockedAt && Date.now() - lockedAt > 9 * 60_000) { setLockedAt(null); return setErr('Confirmation is older than 9 min: tick it again.'); }
     setSigning(true);
@@ -66,12 +104,17 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 2</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
         <p className="text-sm text-slate-600">Mark it when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
-      {backlog && <label className="block rounded-2xl bg-violet-500/10 p-4 text-sm font-medium">Shut-down time (admin backlog)<input type="datetime-local" className={input} value={at} onChange={(e) => setAt(e.target.value)} /></label>}
+      {admin && <label className="flex min-h-11 items-center gap-3 rounded-2xl bg-violet-500/10 px-4 py-2 text-sm font-medium text-violet-900">
+        <input type="checkbox" className="h-6 w-6 shrink-0" checked={past} onChange={(e) => { setPast(e.target.checked); if (e.target.checked) setAt(toLocalInput(new Date())); }} />Set past shutdown time (Admin)</label>}
+      {backlog && <label className="block rounded-2xl bg-violet-500/10 p-4 text-sm font-medium">Shut-down time ({past ? 'Admin · between methane start and now' : 'admin backlog'})
+        <input type="datetime-local" className={input} value={at} min={toLocalInput(new Date(m.cycle.start_at))} max={toLocalInput(new Date())} onChange={(e) => setAt(e.target.value)} aria-label="Past shut-down time" />
+        {past && <span className="mt-1 block text-xs font-normal">Active methane hours are counted to this time. Shown as “Back-dated by Admin” in the Run Feed and the override log.</span>}</label>}
       <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <label className="block text-sm font-medium">Why shut down? <span className="text-red-700">*</span><ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} placeholder="Select reason…" /></label>
         <label className="block text-sm font-medium">What was seen at shut down <span className="text-red-700">*</span>
           <textarea className="mt-1 min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="Remark (needed)" aria-label="Shut-down note" required value={note} onChange={(e) => setNote(e.target.value)} /></label>
-        <PhotoInput label="Shut-down photo (optional)" kind="shutdown" value={photos} onChange={setPhotos} />
+        {/* stage 1 photos (owner 20-12-2026): inside the chamber at shut down, as many as needed */}
+        <PhotoInput label="Shutdown — inside chamber (photos, optional)" kind="shutdown" value={photos} onChange={setPhotos} />
       </div>
       {!backlog && <div className="space-y-2 rounded-2xl bg-amber-500/10 p-4 ring-1 ring-inset ring-amber-500/30" aria-label="Confirm shut-down time">
         <p className="text-sm font-medium">{lockedAt ? 'Shut-down time locked' : 'Current time'}</p>
@@ -85,6 +128,9 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
         const t = backlog ? fromLocalInput(at) : new Date(lockedAt ?? Date.now());
         await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: t.toISOString(), reason_id: reasonId, note: note.trim(), photos }, person.id, new Date(), undefined, { draft: DK });
+        // the audit line behind the "Back-dated by Admin" tag (admin_overrides, immutable)
+        if (admin && past) await act('admin.override', { override_id: uuid(), kind: 'backlog', machine_id: m.id, cycle_id: m.cycle!.id, field: 'shutdown_backdated', value: t.toISOString(),
+          reason: `Back-dated shut-down time: ${note.trim()}` }, person.id, undefined, null);
         done();
       }} />}
     </div>);

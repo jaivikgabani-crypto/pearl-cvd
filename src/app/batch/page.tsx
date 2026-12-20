@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import { PhotoStrip } from '@/components/Thumb';
+import { ResultFigure } from '@/components/ResultThumb';
 import { BatchName, Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { usePinGate } from '@/components/SignOff';
@@ -90,6 +91,8 @@ function BatchInner() {
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, weight > 0 && `${weight.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
       <PhotoStrip photos={strip} label={batchNo} />
+      {/* the latest cycle result photo of this lot (owner 20-12-2026) */}
+      <ResultFigure kind="batch" id={id} label={batchNo} />
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 

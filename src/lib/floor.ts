@@ -189,6 +189,11 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         if (m.batch.recipe_id !== p.recipe_id) m.batch.recipe_changes = [...(m.batch.recipe_changes ?? []), { at: it.device_time, from: m.batch.recipe, to, by: null, note: p.note ?? null }];
         m.batch.recipe = to; m.batch.recipe_id = p.recipe_id; } break;
       case 'cycle.shutdown': if (m.cycle && !m.cycle.shutdown_at) { m.cycle.shutdown_at = String(p.shutdown_at ?? it.device_time); m.cycle.shutdown_reason_id = p.reason_id ?? null; m.cycle.shutdown_note = p.note ?? null; } break;
+      // an early shut down resumed as the same cycle (0134, owner 20-12-2026): the shut-down segment becomes a stop; Resume methane opens the next
+      case 'cycle.reopen': if (m.cycle?.shutdown_at) { const at = m.cycle.shutdown_at;
+        const segs = m.cycle.segments?.length ? m.cycle.segments : [{ seq: 1, start_at: m.cycle.start_at, end_at: null, end_reason: null, note: null }];
+        m.cycle.segments = segs.map((g, i) => (i === segs.length - 1 ? { ...g, end_at: g.end_at ?? at, end_reason: 'stop' as const, note: 'Shut down · resumed same cycle (no result)' } : g));
+        m.cycle.shutdown_at = null; m.cycle.shutdown_reason_id = null; m.cycle.shutdown_note = null; } break;
       case 'cycle.start_time': if (m.cycle && p.start_at) { if (m.since === m.cycle.start_at) m.since = String(p.start_at); m.cycle.start_at = String(p.start_at); } break;
     }
   }

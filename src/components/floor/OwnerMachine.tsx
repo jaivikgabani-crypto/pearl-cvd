@@ -18,6 +18,7 @@ import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { Spark } from './RunningData';
+import ParamChart from './ParamChart';
 import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, type View } from './Overview';
 import { deskOf, isOwner } from '@/lib/desk';
@@ -54,7 +55,9 @@ const hasValues = (r: Reading) => CHANGE_KEYS.some((k) => num(r[k]) !== null);
 export type Photo = { id: string; entity_id: string; entity_type: string; storage_path: string; kind: string; taken_at: string; created_by?: string | null };
 export type RunData = { cyc: any | null; runs: any[]; reasons: Record<string, string>; rd: Reading[]; reps: Reading[]; hist: Reading[]; who: Record<string, string>;
   ph: Photo[]; urls: Record<string, string>; full: Record<string, string>; batch: any | null; recipe: string | null; leaks: any[]; heat: any[];
-  cells: { n: number; inMachine: number; startH: number | null } | null; now: number };
+  cells: { n: number; inMachine: number; startH: number | null } | null; now: number;
+  /** Run Feed (0134 cycle_feed): SOP stages + signer, leak tests with laps, methane segments, admin overrides; and the cleaning checklist before the run */
+  feed?: { stages: any[]; leaks: any[]; segments: any[]; overrides: any[] } | null; clean?: { at: string; by: string | null; steps: number } | null };
 
 /** everything the run story shows about the machine's current (else last, else the picked) run */
 export function useRunData(m: Machine, pick?: string | null): RunData | null | undefined {
@@ -90,10 +93,17 @@ export function useRunData(m: Machine, pick?: string | null): RunData | null | u
         sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', cyc.id),
         sb.from('batch_cells').select('start_height, released_at').eq('batch_id', cyc.batch_id).is('deleted_at', null),
         sb.rpc('leak_history', { p_machine: m.id, p_limit: 80 }), sb.rpc('heat_status', { p_cycle: cyc.id })]);
+      // Run Feed extras (owner 20-12-2026): SOP steps / segments / overrides (0134; absent before it is applied) and the last cleaning checklist before the start
+      const [{ data: fd }, { data: cl }] = await Promise.all([sb.rpc('cycle_feed', { p_cycle: cyc.id }),
+        cyc.start_at ? sb.from('checklist_runs').select('id, completed_at, operator_name').eq('machine_id', m.id).is('deleted_at', null).not('completed_at', 'is', null)
+          .lte('completed_at', cyc.start_at).gte('completed_at', new Date(Date.parse(cyc.start_at) - 7 * 864e5).toISOString()).order('completed_at', { ascending: false }).limit(1) : Promise.resolve({ data: [] as any[] })]);
+      const feed = (fd as RunData['feed']) ?? null; const clRun = (cl ?? [])[0] as any;
+      const clSteps = clRun ? ((await sb.from('checklist_run_steps').select('done_by_name').eq('run_id', clRun.id).is('deleted_at', null)).data ?? []) : [];
+      const stagePh = feed?.stages.length ? (await sb.from('photos').select(PH).eq('entity_type', 'cycle_stage').in('entity_id', feed.stages.map((x: any) => x.id)).is('deleted_at', null)).data ?? [] : [];
       const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
       const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells, defect_cells: x.defect_cells, defects: x.defects, note: x.note })) as Reading[];
       const rp = ids.length || reports.length ? (await sb.from('photos').select(PH).in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-80), ...reports.map((x) => x.id)]).is('deleted_at', null)).data ?? [] : [];
-      const allPh = [...(cp ?? []), ...rp, ...(mp ?? [])] as Photo[];
+      const allPh = [...(cp ?? []), ...rp, ...(mp ?? []), ...stagePh] as Photo[];
       const people = [...new Set([...readings, ...reports].map((x) => x.created_by).concat(allPh.map((p) => p.created_by), [cyc.shutdown_by]).filter(Boolean))] as string[];
       const [{ data: pp }, { data: rc }] = await Promise.all([
         people.length ? sb.from('people').select('id, name').in('id', people) : Promise.resolve({ data: [] as any[] }),
@@ -102,7 +112,8 @@ export function useRunData(m: Machine, pick?: string | null): RunData | null | u
       // Pre-/Post-Leak of this run (pre tests are saved before the cycle exists) and its PE15 heat rounds
       const runNo = cyc.run_no ?? cyc.kodllin_job_no; const t0 = cyc.start_at ? Date.parse(cyc.start_at) : 0;
       const leaks = ((lk ?? []) as any[]).filter((x) => (x.cycle_no === cyc.cycle_no && x.run_no === runNo) || (!x.cycle_no && x.phase === 'pre' && t0 && Date.parse(x.at) <= t0 && t0 - Date.parse(x.at) < 48 * 3_600_000));
-      setD({ for: cyc.id, rd: readings, reps: reports, hist: (hr ?? []) as Reading[], batch: b ?? null, recipe: rc?.name ?? null, ph: allPh, leaks, heat: (ht as any)?.rounds ?? [],
+      const clBy = [...new Set(clSteps.map((x: any) => x.done_by_name).filter(Boolean))].join(', ') || clRun?.operator_name || null;
+      setD({ for: cyc.id, feed, clean: clRun ? { at: clRun.completed_at, by: clBy, steps: clSteps.length } : null, rd: readings, reps: reports, hist: (hr ?? []) as Reading[], batch: b ?? null, recipe: rc?.name ?? null, ph: allPh, leaks, heat: (ht as any)?.rounds ?? [],
         who: Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])),
         cells: { n: all.length, inMachine: all.filter((x: any) => !x.released_at).length, startH: avg((ch ?? []).map((x: any) => num(x.start_height))) ?? avg(all.map((x: any) => num(x.start_height))) } });
       const paths = [...new Set(allPh.map((p) => p.storage_path))];
@@ -117,22 +128,35 @@ export function useRunData(m: Machine, pick?: string | null): RunData | null | u
 
 type Act = { label: string; sub?: string; view: View; ic?: string };
 type Tab = 'story' | 'params' | 'photos';
-type Entry = { id: string; at: string; type: 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat'; tag?: string; by: string | null; lines: { t: string; tone?: 'red' | 'amber' | 'sky' | 'quote' }[];
-  changes: { k: string; from: number; to: number }[]; photos: Photo[]; quiet: boolean };
+type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean';
+type Entry = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: 'red' | 'amber' | 'sky' | 'quote' }[];
+  changes: { k: string; from: number; to: number }[]; photos: Photo[]; quiet: boolean;
+  /** Pass / Fail / Back-dated by Admin … next to the type (owner 20-12-2026: Run Feed cards) */ badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string };
+// the SOP step names (0130) as the Run Feed shows them
+const STAGE: Record<string, string> = { chamber_load: 'Chamber load', condition_check: 'Condition & particle check', change_moly: 'Rework · change moly', change_pieces: 'Rework · change piece(s)',
+  interchange: 'Rework · interchange positions', o2_treatment: 'O₂ treatment', h2_run: 'Escalation · H₂ run', oring: 'Escalation · O-ring clean / replace', plasma_on: 'Escalation · O-Ring + Plasma on',
+  plasma_off: 'Escalation · plasma off', maintenance_transfer: 'Escalation · sent to Maintenance', chamber_open: 'Chamber open — lot condition', backside_clean: 'Back-side carbon cleaning',
+  submit_vault: 'Submitted to the vault', submit_laser: 'Submitted to laser' };
+const secs = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+const hrs = (h: number) => { const t = Math.round(h * 60); return `${Math.floor(t / 60)} h ${t % 60} min`; };
+/** Σ methane segments up to `stop` (0130); a run without segments counts start → stop */
+const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: string | null, now: number) => {
+  const stop = stopIso ? Date.parse(stopIso) : now; const g = segs?.length ? segs : startAt ? [{ start_at: startAt, end_at: null }] : [];
+  return g.reduce((h: number, x: any) => h + Math.max(0, Math.min(x.end_at ? Date.parse(x.end_at) : stop, stop) - Date.parse(x.start_at)), 0) / 3_600_000; };
 
-export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: View) => void; onFloor: () => void }) {
-  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(null); const d = useRunData(m, pick);
+export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null }) {
+  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick);
   const owner = isOwner(person, boot);   // owner 15-12-2026: the owner watches; readings, defects, shut down and photos are floor work
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
   const actions: Act[] = [];
-  if (!owner && shut && can('floor.end_cycle')) actions.push({ label: 'Enter the result', sub: 'Chamber open · height of each piece, result photos', view: 'end', ic: 'result' });
+  if (!owner && shut && can('floor.end_cycle')) actions.push({ label: 'Resume or make the result', sub: 'Resume same cycle (no result) · or Result & close cycle', view: 'end', ic: 'result' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
   if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   if (d === undefined) return <p className="surface p-4 text-sm text-slate-600">Loading {m.code}&apos;s run…</p>;
-  if (d === null) return <><Card><p className="font-semibold">{m.code} · {STATE_LABEL[m.state]}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
+  if (d === null) return <><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {STATE_LABEL[m.state]}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
     <Work m={m} batchNo={m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} /></>;
   const current = !pick || d.cyc.id === m.cycle?.id || pick === d.runs[0]?.id;
   return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} startTime={m.cycle && current ? <StartTime m={m} /> : null} pick={setPick} />;
@@ -140,7 +164,8 @@ export default function OwnerMachine({ m, go, onFloor }: { m: Machine; go: (v: V
 
 /** the owner page itself, drawn from RunData (no loading here) */
 export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; startTime?: React.ReactNode; pick?: (id: string) => void }) {
-  const { cyc, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [] } = d;
+  const { cyc, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
+  const [chart, setChart] = useState<(typeof FLOOR_PARAMS)[number] | null>(null);
   const [tab, setTab] = useState<Tab>('story');
   const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? m.cycle?.shutdown_at ?? null;
   const run = batchTag(m.batch, m.code)?.run ?? batch?.ident_run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
@@ -171,7 +196,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
   const entries = useMemo(() => {
     const out: Entry[] = [];
     if (cyc.start_at) out.push({ id: 'start', at: cyc.start_at, type: 'start', by: cyc.started_by_name ?? null, changes: [], photos: runPh.filter((p) => p.kind === 'plotting'), quiet: false,
-      lines: [{ t: `Run started · cycle ${cyc.cycle_no}${recipe ? ` · recipe ${recipe}` : ''}` }] });
+      lines: [{ t: `Methane start · cycle ${cyc.cycle_no}${recipe ? ` · recipe ${recipe}` : ''}` }, { t: `Started ${when(cyc.start_at)}${cyc.started_by_name ? ` by ${cyc.started_by_name}` : ''}` }] });
     let prev: Reading | null = null;
     for (const r of [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at))) {
       const lines: Entry['lines'] = []; const isRep = !!r.report;
@@ -191,14 +216,53 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     }
     for (const c of m.batch?.recipe_changes ?? []) if (c.at >= (cyc.start_at ?? '')) out.push({ id: `rc${c.at}`, at: c.at, type: 'recipe', by: c.by, changes: [], photos: [], quiet: false,
       lines: [{ t: `Recipe ${c.from ?? '—'} → ${c.to ?? '—'}`, tone: 'sky' }, ...(c.note ? [{ t: c.note, tone: 'quote' as const }] : [])] });
-    for (const t of leaks) out.push({ id: `lk${t.id}`, at: t.at, type: 'leak', tag: t.phase === 'pre' ? 'Pre-Leak' : 'Post-Leak', by: t.by ?? null, changes: [], photos: [], quiet: false,
-      lines: [{ t: `${t.phase === 'pre' ? 'Pre' : 'Post'}-leak test ${t.result === 'pass' ? 'passed' : 'FAILED'}${t.start_torr != null ? ` · ${t.start_torr}${t.end_torr != null ? ` → ${t.end_torr}` : ''} torr` : ''}`, tone: t.result === 'pass' ? undefined : 'red' }, ...(t.note ? [{ t: String(t.note), tone: 'quote' as const }] : [])] });
+    // vacuum / leak tests (owner 20-12-2026): Pass / Fail, the 3 laps of +0.0010 Torr, leak rate; feed rows (0134) first, else leak_history
+    const lt = feed?.leaks?.length ? feed.leaks : leaks;
+    for (const t of lt) { const laps = ((t.laps ?? []) as unknown[]).map(Number).filter((x) => x > 0); const tot = num(t.total_s) ?? (laps.length ? laps.reduce((a, b) => a + b, 0) : null);
+      const pass = t.result === 'pass';
+      out.push({ id: `lk${t.id}`, at: t.at, type: 'leak', tag: t.phase === 'pre' ? 'Pre-Leak' : 'Post-Leak', by: t.by ?? null, changes: [], photos: [], quiet: false,
+        badges: [{ t: pass ? 'Pass' : 'Fail', tone: pass ? 'green' : 'red' }],
+        lines: [{ t: `${t.phase === 'pre' ? 'Pre' : 'Post'}-leak 3-lap test${t.start_torr != null ? ` · start ${Number(t.start_torr).toFixed(4)} Torr` : ''}`, tone: pass ? undefined : 'red' },
+          ...(laps.length ? [{ t: `Laps (+0.0010 Torr each): ${laps.map(secs).join(' · ')}${tot ? ` · total ${secs(tot)}` : ''}` }] : []),
+          ...(tot && laps.length ? [{ t: `Leak rate ≈ ${((0.001 * laps.length) / (tot / 60)).toFixed(4)} Torr/min · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
+          ...(t.note ? [{ t: String(t.note), tone: 'quote' as const }] : [])] }); }
+    // chamber prep, O₂, escalations, chamber open … (SOP steps, 0130) with the signer
+    for (const g of feed?.stages ?? []) { const bad = g.result === 'fail'; const esc = /^(h2_run|oring|plasma_on|plasma_off|maintenance_transfer)$/.test(g.stage);
+      const round = g.stage === 'o2_treatment' && g.data?.round ? ` · round ${g.data.round}${g.data.minutes ? ` (${g.data.minutes} min)` : ''}` : '';
+      out.push({ id: `st${g.id}`, at: g.at, type: 'stage', tag: g.stage === 'chamber_open' ? 'Chamber open' : esc ? 'Escalation' : g.stage === 'o2_treatment' ? 'O₂' : 'Chamber prep', by: g.by ?? null, changes: [],
+        photos: ph.filter((x) => x.entity_type === 'cycle_stage' && x.entity_id === g.id), photoLabel: g.stage === 'chamber_open' ? 'Chamber open — lot condition' : undefined, quiet: false,
+        badges: g.stage === 'condition_check' ? [{ t: bad ? 'Fail' : 'Pass', tone: bad ? 'red' : 'green' }] : esc ? [{ t: 'Escalation', tone: 'amber' }] : undefined,
+        lines: [{ t: `${STAGE[g.stage] ?? g.stage}${round} · signed${g.by ? ` by ${g.by}` : ''}`, tone: bad ? 'red' : esc ? 'amber' : undefined }, ...(g.note ? [{ t: String(g.note), tone: 'quote' as const }] : [])] }); }
+    if (clean) out.push({ id: 'clean', at: clean.at, type: 'clean', by: clean.by, changes: [], photos: [], quiet: false, badges: [{ t: 'Done', tone: 'green' }],
+      lines: [{ t: `Cleaning checklist complete · ${clean.steps} step${clean.steps === 1 ? '' : 's'} signed${clean.by ? ` by ${clean.by}` : ''}` }] });
+    // accidental stops / resumes and a shut-down that was resumed as the same cycle (segments, 0130 / 0134): downtime is not counted
+    const segs = feed?.segments ?? [];
+    segs.forEach((g, i) => { if (g.end_reason !== 'stop' || !g.end_at) return; const nx = segs[i + 1];
+      const wasShut = /^Shut down/.test(String(g.note ?? ''));
+      out.push({ id: `sp${g.seq}`, at: g.end_at, type: 'stop', tag: wasShut ? 'Shut down → resumed' : 'Methane stop', by: g.by ?? null, changes: [], photos: [], quiet: false,
+        lines: [{ t: wasShut ? 'Shut down early · same cycle resumed (no result made)' : 'Methane stopped (accidental stop)', tone: 'amber' }, ...(g.note ? [{ t: String(g.note), tone: 'quote' as const }] : []),
+          { t: `Active methane so far ${hrs(segHours(segs.slice(0, i + 1), cyc.start_at, g.end_at, now))}` }] });
+      if (nx) out.push({ id: `rs${nx.seq}`, at: nx.start_at, type: 'resume', by: nx.by ?? null, changes: [], photos: [], quiet: false,
+        lines: [{ t: `Methane resumed · segment ${nx.seq}`, tone: 'sky' }, { t: `Downtime ${hrs((Date.parse(nx.start_at) - Date.parse(g.end_at)) / 3_600_000)} excluded from deposition hours` },
+          ...(nx.resume_note ? [{ t: String(nx.resume_note), tone: 'quote' as const }] : [])] }); });
     for (const h of heat) out.push({ id: `ht${h.round}`, at: h.at, type: 'heat', tag: h.furnace ?? 'PE15', by: h.by ?? null, changes: [], photos: [], quiet: false,
       lines: [{ t: `Heat round ${h.round} · ${h.result === 'pass' ? 'stress removed' : 'stress remaining'}`, tone: h.result === 'pass' ? undefined : 'amber' }, ...(h.note ? [{ t: String(h.note), tone: 'quote' as const }] : [])] });
-    if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), quiet: false,
-      lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? m.cycle?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : [])] });
+    // shut down (stage 1): reason, remark, the exact time (Back-dated by Admin when an admin set a past time), active methane hours, inside-chamber photos
+    const back = (feed?.overrides ?? []).some((o) => o.field === 'shutdown_backdated' || o.kind === 'shutdown_at');
+    if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), photoLabel: 'Shutdown — inside chamber', quiet: false,
+      badges: back ? [{ t: 'Back-dated by Admin', tone: 'violet' }] : undefined,
+      lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? m.cycle?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),
+        { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(feed?.segments, cyc.start_at, shutAt, now))}` }] });
+    // cycle result (stage 2 done): the summary and the result photos
+    if (!running && cyc.end_at) { const gw = num(cyc.output_weight), wi = num(cyc.weight_entering);
+      out.push({ id: 'result', at: cyc.end_at, type: 'result', by: null, changes: [], photos: runPh.filter((p) => p.kind === 'result'), quiet: false,
+        lines: [{ t: `Cycle result · ${reasons[cyc.end_reason_id] ?? 'ended'}`, tone: 'sky' },
+          { t: [num(cyc.avg_growth_rate) !== null ? `${Number(cyc.avg_growth_rate).toFixed(1)} µm/h` : null, num(cyc.net_height) !== null ? `net ${Number(cyc.net_height).toFixed(2)} mm` : null,
+            num(cyc.avg_batch_height) !== null ? `avg height ${Number(cyc.avg_batch_height).toFixed(2)} mm` : null].filter(Boolean).join(' · ') || 'Heights on the result sheet' },
+          { t: [wi !== null ? `in ${wi.toFixed(2)} ct` : null, gw !== null ? `out ${gw.toFixed(2)} ct` : null, (cells?.n ?? batch?.total_pieces) ? `${cells?.n || batch?.total_pieces} pcs` : null,
+            num(cyc.run_hours) !== null ? `${Number(cyc.run_hours).toFixed(1)} h` : null].filter(Boolean).join(' · ') || '—' }] }); }
     return out.sort((x, y) => x.at.localeCompare(y.at));
-  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, m.batch?.recipe_changes, leaks, heat]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, m.batch?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the shared verdict calls a first, non-serious defect "normal"; on this page anything the floor reported is a reason to look
   const v = a.v.level === 'good' && a.health.length ? { level: 'watch' as const, reasons: a.health.map((h) => `${h.label}: ${h.last ?? '?'} pcs (last written ${ago(h.at, now)})`) } : a.v;
@@ -215,6 +279,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     <div className="space-y-4">
       {/* floor roles keep their one primary action on top (owner 20-12-2026); the owner gets none (read only) */}
       {actions[0] && <Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button>}
+      {/* quick buttons on top (owner 20-12-2026): the result sheet and the maintenance history without scrolling past the last-10 chart */}
+      <QuickLinks m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} />
       {/* the pinned run card: what is running, how far it is, is it healthy, what the floor plans; an ended run shows its result */}
       <Card>
         <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
@@ -244,13 +310,13 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
       </Card>
 
       <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
-        {([['story', 'Run story', notes.length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
+        {([['story', 'Run Feed', notes.length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
           <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
             className={`min-h-12 rounded-xl px-0.5 text-[12.5px] font-semibold leading-tight ${tab === k ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : 'text-slate-600'}`}>
             {label}{n !== null && <span className="block text-[11px] font-normal tabular-nums">{n}</span>}</button>)}
       </div>
 
-      {tab === 'story' && <div role="tabpanel" aria-label="Run story" className="space-y-5">
+      {tab === 'story' && <div role="tabpanel" aria-label="Run Feed" className="space-y-5">
 
         <Section title="Concerns">
           {a.health.length || a.events.length ? <ul className="surface divide-y divide-slate-500/10">
@@ -264,7 +330,9 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           </ul> : <p className="surface p-3 text-sm text-emerald-800">No defects or machine problems written in this run.</p>}
         </Section>
 
-        <Section title="Feed"><div className="space-y-3"><Notes entries={notes} quiet={quiet} all={entries} urls={urls} full={full} code={m.code} now={now} /></div></Section>
+        {/* Run Feed (owner 20-12-2026): newest first → oldest last */}
+        <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}><div className="space-y-3">
+          <Notes entries={[...notes].reverse()} quiet={quiet} all={[...entries].reverse()} urls={urls} full={full} code={m.code} now={now} /></div></Section>
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
@@ -303,21 +371,24 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
 
         <Work m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} />
       </div>}
+      {chart && <ParamChart p={{ key: chart.key, label: chart.label, unit: chart.unit, set: 'set' in chart ? chart.set : undefined }} readings={a.vals} startAt={cyc.start_at} byOf={byOf} onClose={() => setChart(null)} />}
 
       {tab === 'params' && <div role="tabpanel" aria-label="Parameters" className="space-y-5">
         <Section title="Now, and since the start" action={a.last && <span className="text-xs text-slate-600">{when(a.last.taken_at)}</span>}>
           {a.vals.length ? <ul className="surface divide-y divide-slate-500/10">
             {FLOOR_PARAMS.map((p) => { const r = a.rows.find((x) => x.key === p.key); if (!r) return null;
               const set = 'set' in p ? num(a.last?.[p.set]) : null; const moved = r.start !== null && r.now !== null && r.now !== r.start;
-              return <li key={p.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 p-3">
+              return <li key={p.key}><button type="button" onClick={() => setChart(p)} aria-label={`${p.label}: open the detailed chart`}
+                className="press grid w-full grid-cols-[1fr_auto] items-center gap-x-3 p-3 text-left">
                 <div className="min-w-0">
                   <p className="text-xs text-slate-600">{p.label}{set !== null ? ` · set ${fmtN(set)}` : ''}</p>
                   <p className={`text-xl font-semibold tabular-nums ${r.out ? 'text-amber-800' : ''}`}>{r.now !== null ? fmtN(r.now) : '—'}<span className="text-xs font-normal text-slate-600"> {p.unit}</span>
                     {moved && <span className="ml-2 text-xs font-medium text-slate-700">{r.now! > r.start! ? '▲' : '▼'} from {fmtN(r.start!)}</span>}</p>
                   <p className="text-xs text-slate-600">{r.changes ? `changed ${r.changes}×` : 'not changed'}{r.lo !== null && r.hi !== null && r.lo !== r.hi ? ` · ${fmtN(r.lo)}–${fmtN(r.hi)} in this run` : ''}{r.band ? ` · usual ${fmtN(r.band.lo)}–${fmtN(r.band.hi)}` : ''}</p>
                   {r.out && <p className="text-xs font-semibold text-amber-800">{r.out === 'high' ? 'Above' : 'Below'} this machine&apos;s usual</p>}</div>
-                <Spark values={r.series} /></li>; })}
+                <span className="flex items-center gap-1"><Spark values={r.series} /><span aria-hidden className="text-slate-400">›</span></span></button></li>; })}
           </ul> : <p className="surface p-3 text-sm text-slate-700">No reading with values in this run yet.</p>}
+          {a.vals.length > 0 && <p className="mt-1 px-1 text-xs text-slate-600">Tap a parameter for its full chart and reading log.</p>}
           {a.log.missing.length > 0 && <p className="mt-1 px-1 text-xs text-amber-800">Never written in this run: {a.log.missing.join(', ')}</p>}
         </Section>
 
@@ -353,17 +424,22 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
 
 const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, defect: { t: 'Defect report', c: 'bg-red-500/10 text-red-800' }, start: { t: 'Start', c: 'bg-emerald-500/10 text-emerald-800' },
   shutdown: { t: 'Shut down', c: 'bg-amber-400/15 text-amber-900' }, recipe: { t: 'Recipe', c: 'bg-sky-500/10 text-sky-900' },
-  leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' } } as const;
+  leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' },
+  stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
+  result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' } } as const;
+const BADGE = { green: 'bg-emerald-500/10 text-emerald-800', red: 'bg-red-500/10 text-red-800', violet: 'bg-violet-500/10 text-violet-900', amber: 'bg-amber-400/15 text-amber-900' } as const;
 const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-sky-800', quote: 'text-slate-900' } as const;
 
 // a feed message (owner 20-12-2026): who + time, the text, parameter-change chips, a 3-photo strip
 function EntryCard({ e, urls, full, code, now }: { e: Entry; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   return <div className="surface mr-6 space-y-1.5 rounded-2xl rounded-tl-sm p-3">
     <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.tag ?? TYPE[e.type].t}</span>
+      {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
       <span className="tabular-nums">{clock(e.at)}</span>{e.by && <span>· {e.by}</span>}<span className="ml-auto">{ago(e.at, now)}</span></p>
     {e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
     {e.changes.length > 0 && <div className="flex flex-wrap gap-1.5">{e.changes.map((c) => <Chip key={c.k}>{keyLabel(c.k)} {fmtN(c.from)} → <b>{fmtN(c.to)}</b></Chip>)}</div>}
-    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{e.photos.slice(0, 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${code} ${TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>}
+    {e.photos.length > 0 && e.photoLabel && <p className="pt-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
+    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{e.photos.slice(0, e.photoLabel ? 6 : 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${code} ${TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>}
   </div>;
 }
 
@@ -395,10 +471,10 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
       <h3 className="px-1 text-sm font-semibold text-slate-700">{dayName(g.at, now)}</h3>
       {g.e.map((e) => { const by = e.by ?? (e.photos[0]?.created_by ? who[e.photos[0].created_by] : null);
         return <div key={e.id} className="surface space-y-2 p-3">
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.type === 'start' ? 'Plotting' : TYPE[e.type].t}</span>
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.photoLabel ?? (e.type === 'start' ? 'Plotting' : e.type === 'result' ? 'Cycle result' : TYPE[e.type].t)}</span>
             <span className="tabular-nums">{clock(e.at)}</span>{by && <span>· {by}</span>}<span className="ml-auto">{e.photos.length} photo{e.photos.length > 1 ? 's' : ''}</span></p>
           {e.lines.find((l) => l.tone === 'quote') && <p className="text-sm text-slate-800">“{e.lines.find((l) => l.tone === 'quote')!.t}”</p>}
-          {grid(e.photos, TYPE[e.type].t)}</div>; })}
+          {grid(e.photos, e.photoLabel ?? TYPE[e.type].t)}</div>; })}
     </section>)}
     {machPh.length > 0 && <section aria-label="Machine photos" className="space-y-2"><h3 className="px-1 text-sm font-semibold text-slate-700">The machine</h3>
       <div className="surface p-3">{grid(machPh, 'machine')}</div></section>}
@@ -406,13 +482,22 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
 }
 
 // batchNo: the run's own batch, so the Result sheet stays after the cycle ends and the machine is free (owner 19-12-2026)
-function Work({ m, batchNo, actions, go, onFloor }: { m: Machine; batchNo: string | null; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+// owner 20-12-2026: Result sheet + Maintenance history are quick buttons on top; the owner gets no "Work on this machine" heading or Floor screen
+function Work({ m, actions, go, onFloor }: { m: Machine; batchNo: string | null; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+  const { person, boot } = useSession();
+  if (isOwner(person, boot)) return null;
   return <Section title="Work on this machine">
     <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
-      {batchNo && <Row href={`/result?q=${encodeURIComponent(batchNo)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
-      <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />
       <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
   </Section>;
+}
+/** compact Result sheet + Maintenance history buttons near the top of /machine (every role that sees the run page) */
+export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null }) {
+  const cls = 'press inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10';
+  return <div className="flex gap-2 print:hidden" aria-label="Quick links">
+    {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className={cls}><span aria-hidden>📋</span>Result sheet</Link>}
+    <Link href={`/maintenance?machine=${m.code}`} className={cls}><span aria-hidden>🛠</span>Maintenance history</Link>
+  </div>;
 }
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
@@ -426,7 +511,9 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
       if (!stop) setC(((data as any)?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); });
     return () => { stop = true; };
   }, [batchNo, cyc.id]);
-  const hs = Object.entries((c?.heights ?? {}) as Record<string, (number | null)[]>).map(([k, h]) => [Number(k), h?.[1] != null ? Number(h[1]) : null] as const).sort((x, y) => x[0] - y[0]);
+  // keys are positions or piece / seed codes (alphanumeric): shown as they are, never Number(code) → NaN (owner 20-12-2026)
+  const hs = Object.entries((c?.heights ?? {}) as Record<string, (number | null)[]>).map(([k, h]) => [k, num(h?.[1])] as const)
+    .sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }));
   const fin = hs.map(([, h]) => h).filter((x): x is number => x !== null);
   const spread = fin.length > 1 ? Math.max(...fin) - Math.min(...fin) : null;
   const hours = num(c?.run_hours) ?? num(cyc.run_hours); const um = num(c?.growth_rate) ?? num(cyc.avg_growth_rate);
@@ -444,7 +531,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
       <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${m.code} ${['Growth side', 'Seed side', 'Result'][i]}`} className="block aspect-square w-full" />
       <figcaption className="text-center text-[11px] text-slate-600">{['Growth side', 'Seed side', 'Result'][i]}</figcaption></figure>)}</div>}
     {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(([k, h]) =>
-      <span key={k} className="rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block text-slate-500">{k}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
+      <span key={k} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{k}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
     {c === undefined && batchNo && <p className="text-xs text-slate-600">Loading heights…</p>}
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
@@ -468,8 +555,41 @@ function Fig({ k, v }: { k: string; v: React.ReactNode }) {
 
 /** the machine page's first screen: the owner and admin desks get the run view, the floor gets the next job (owner 14-12-2026) */
 export function MachineHome({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false);
+  const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false); const [hist, setHist] = useState<string | null>(null);
   // Phase 6 (owner 20-12-2026): one run story for owner, admin, shift incharge and operator; the floor gets it while a run is on the machine
   const owner = ['owner', 'admin'].includes(deskOf(person, boot)) || m.state === 'operational';
-  return owner && !floorScreen ? <OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} /> : <Overview m={m} floor={floor} go={go} />;
+  // a past run opened from "Last 10 runs" on a machine in Prep needed / Idle / Maintenance (owner 20-12-2026)
+  if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-sky-700">← Back to {m.code} now</button>
+    <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} /></div>;
+  return owner && !floorScreen ? <OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} />
+    : <div className="space-y-4"><Overview m={m} floor={floor} go={go} /><PastRuns m={m} open={setHist} /></div>;
+}
+
+/** Last 10 runs + Result sheet for Admin / Shift Incharge / Lab operator on the floor view of a machine (owner 20-12-2026) */
+function PastRuns({ m, open }: { m: Machine; open: (id: string) => void }) {
+  const [runs, setRuns] = useState<any[] | null>(null); const [sel, setSel] = useState('');
+  useEffect(() => {
+    let stop = false;
+    void supabase().from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, avg_growth_rate').eq('machine_id', m.id).is('deleted_at', null)
+      .order('start_at', { ascending: false, nullsFirst: false }).limit(11).then(async ({ data }) => {
+        const list = data ?? []; const ids = [...new Set(list.map((c) => c.batch_id).filter(Boolean))] as string[];
+        const { data: bs } = ids.length ? await supabase().from('batches').select('id, batch_no').in('id', ids) : { data: [] as any[] };
+        const no = Object.fromEntries((bs ?? []).map((b: any) => [b.id, b.batch_no]));
+        if (!stop) { setRuns(list.map((c) => ({ ...c, batch_no: no[c.batch_id] ?? null }))); setSel(list[0]?.id ?? ''); } });
+    return () => { stop = true; };
+  }, [m.id]);
+  if (!runs?.length) return null;
+  const c = runs.find((x) => x.id === sel) ?? runs[0];
+  return <Section title="Run history">
+    <div className="surface space-y-2 p-3">
+      <label className="flex items-center gap-2 text-sm text-slate-600">Last 10 runs
+        <select value={c.id} onChange={(e) => setSel(e.target.value)} aria-label="Last 10 runs" className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900">
+          {runs.slice(0, 10).map((x) => <option key={x.id} value={x.id}>{x.run_no || x.kodllin_job_no || day(x.start_at)} · c{x.cycle_no}{x.status === 'running' ? ' · running' : ''}</option>)}</select></label>
+      <p className="text-xs text-slate-600">{when(c.start_at)} → {c.end_at ? when(c.end_at) : 'not ended'}{num(c.avg_growth_rate) !== null ? ` · ${Number(c.avg_growth_rate).toFixed(1)} µm/h` : ''}</p>
+      <div className="flex gap-2">
+        <button type="button" onClick={() => open(c.id)} className="press min-h-11 flex-1 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">Open run</button>
+        {c.batch_no && <Link href={`/result?q=${encodeURIComponent(c.batch_no)}`} className="press inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
+      </div>
+    </div>
+  </Section>;
 }

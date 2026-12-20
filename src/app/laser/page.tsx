@@ -6,8 +6,10 @@ import LossReport from '@/components/laser/LossReport';
 import Receive from '@/components/laser/Receive';
 import Register from '@/components/laser/Register';
 import Transfer from '@/components/laser/Transfer';
+import Machines from '@/components/laser/Machines';
 import Incoming from '@/components/Incoming';
 import OneChallan from '@/components/OneChallan';
+import { ResultPeek } from '@/components/ResultThumb';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
@@ -19,7 +21,7 @@ import ProcessSwitch from '@/components/ProcessSwitch';
 import { keep, kept } from '@/lib/keep';
 import { isOwner, mayAct } from '@/lib/desk';
 
-type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss';
+type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss' | 'machines';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
@@ -32,9 +34,9 @@ function LaserInner() {
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
   // ?new=1 · ?tab=transfer|register · ?job=<id> (from the laser desk, owner 08-12-2026)
   const tabParam = sp.get('tab'); const deep = sp.get('new') !== null || !!tabParam || !!sp.get('job');
-  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
+  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' || tabParam === 'machines' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
   // the list tab (Pending / Register / Loss report) comes back after opening a job and pressing Back (owner 14-12-2026)
-  useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss') keep('laser.tab', tab); }, [tab]);
+  useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss' || tab === 'machines') keep('laser.tab', tab); }, [tab]);
   const [jobId, setJobId] = useState<string | null>(sp.get('job'));
   const [pre, setPre] = useState<string | null>(fromLink);
   // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
@@ -82,7 +84,7 @@ function LaserInner() {
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <ProcessSwitch on="laser" />
       <Incoming compact />
-      <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
+      <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
@@ -100,7 +102,9 @@ function LaserInner() {
       {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
         <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
           const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
+          const choc = j.inputs.find((i) => i.piece_type === 'chocolate');
           return <Row reveal key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
+            lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? j.job_no ?? 'Chocolate'} /> : undefined}
             // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
             title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
             sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
@@ -111,8 +115,10 @@ function LaserInner() {
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => { const left = j.inputs.filter((i) => i.status === 'pending');
         return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <BatchNames names={left} fallback={j.job_no} />,
           sub: `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${j.job_no}` }; })} />}
-      {tab === 'pending' && <Button kind="secondary" full href="/boxes">Boxes</Button>}
+      {/* the laser operator stays in the laser workspace (owner 20-12-2026): no Boxes */}
+      {tab === 'pending' && !op && <Button kind="secondary" full href="/boxes">Boxes</Button>}
       {tab === 'pending' && !op && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
+      {tab === 'machines' && <Machines laser={laser} open={can('laser.receive') || can('laser.supervise') ? setJobId : undefined} />}
       {tab === 'register' && <Register />}
       {tab === 'loss' && <LossReport />}
     </Page>

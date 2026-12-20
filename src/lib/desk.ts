@@ -25,9 +25,17 @@ export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
 
 /** the places on the bottom bar, in order, for each desk (only those the person has the right for are shown; the rest stay under More) */
 export const DESK_PLACES: Record<Desk, string[]> = {
-  laser: ['/', '/laser', '/stock'],   // laser only Laser (owner 19-12-2026, PR #3: the polish board is locked to it)
-  polish: ['/', '/polish', '/stock'],
+  laser: ['/', '/laser'],   // laser only Laser (owner 19-12-2026, PR #3); locked to its workspace (owner 20-12-2026)
+  polish: ['/', '/polish'],
   lab: ['/', '/machines', '/batches', '/laser', '/stock'],
   admin: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],   // owner 09-12-2026: the admin does every task; Admin is under More
   owner: ['/', '/machines', '/batches', '/laser', '/polish', '/stock'],
 };
+
+/** the laser and polish roles are locked to their own workspace (owner 20-12-2026): their station, or null for everyone else */
+export const stationOf = (person: PersonSession | null, boot: Boot | null): 'laser' | 'polish' | null =>
+  !person || isOwner(person, boot) ? null : person.role === 'laser' ? 'laser' : person.role === 'polish' ? 'polish' : null;
+/** pages a station person may open: Today, their workspace, and the shared screens it links to (receive, challan, labels, scan, sync, help) */
+const STATION_OK = ['/receive', '/challan', '/pktlabel', '/labels', '/setup', '/sync', '/help', '/scan', '/piece'];
+export const stationAllows = (station: 'laser' | 'polish', path: string) =>
+  path === '/' || path.startsWith(`/${station}`) || STATION_OK.some((p) => path === p || path.startsWith(`${p}/`));

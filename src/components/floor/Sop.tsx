@@ -237,9 +237,9 @@ export function PostCooldown({ m, children }: { m: Machine; children: ReactNode 
     ...post.map((t, i) => ({ key: t.id, label: `Post-leak 3-lap test${i ? ` · try ${i + 1}` : ''}`, signed: signedOf(t, leakText(t), t.result === 'fail') })),
     ...(post.length ? [] : [{ key: 'post', label: 'Post-leak 3-lap test · before opening', skip: 'post_leak', ready: !!w?.result, why: 'Chamber still closed: run the stopwatch, mark Pass or Fail',
       body: <LeakWatch w={w} put={putW} name="Post-leak" />, items: () => [leakItem(m, 'post', w!, c.id, m.batch?.id)], after: () => putW(null) } as Task]),
-    open ? { key: 'open', label: 'Open chamber · stage condition photo', signed: signedOf(open) }
-      : { key: 'open', label: 'Open chamber · stage condition photo', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the stage condition photo',
-        body: <PhotoInput label="Stage condition photo" kind="chamber_open" value={photos} onChange={setPhotos} required />,
+    open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
+      : { key: 'open', label: 'Open chamber · lot condition photo', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
+        body: <PhotoInput label="Chamber open — lot condition (photos)" kind="chamber_open" value={photos} onChange={setPhotos} required />,
         items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('open'), machine_id: m.id, cycle_id: c.id, stage: 'chamber_open', result: 'done', photos } }], after: () => { IDS.delete(`${m.id}:post:open`); setPhotos([]); } },
     clean ? { key: 'clean', label: 'Back-side carbon cleaning', signed: signedOf(clean) }
       : { key: 'clean', label: 'Back-side carbon cleaning', skip: 'backside_clean', ready: true,
