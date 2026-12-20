@@ -9,7 +9,8 @@ import RevealText from '@/components/RevealText';
 
 export const READING_OVERDUE_H = 4;
 // calm board (owner 10-12-2026 "not colourful"; 20-12-2026): white cards; dot + label: Running green, Maintenance red, Shut down blue,
-// idle / ready grey. Only Down or a critical live alarm (Arcing, Power trip, RP% > 5 %) tints the card red; routine defects are a small pill.
+// idle / ready grey. Only Maintenance / Down tints the card red (owner 20-12-2026); a Running machine with a critical alarm
+// (Arcing, Power trip, RP% > 5 %) keeps the white card and only its footer pill turns red; routine defects are a small grey pill.
 const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-200';
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
@@ -19,7 +20,9 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now) : null;
   const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && !shut && (read == null || read > READING_OVERDUE_H);
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
-  const b = m.batch; const runNo = batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
+  // owner 20-12-2026: a machine in Maintenance shows "No run" (no stale run name or piece count), only its reason pill
+  const down = m.state === 'down';
+  const b = down ? null : m.batch; const runNo = down ? null : batchTag(b, m.code)?.run ?? m.cycle?.run_no ?? b?.last_cycle?.run_no ?? null;
   // owner 19-12-2026: every card the same height, five one-line slots in the same place: code + pieces · state · run · cycle and hours ·
   // one alert (late reading, a defect written in the last reading's remark, or maintenance)
   // owner 19-12-2026: the run's latest defect report shows at once (⚠ Arcing); serious ones red. Else a defect written in the last remark.
@@ -31,7 +34,7 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
       ?? (m.state === 'operational' && !shut ? remarkIssues(typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null)[0] ?? null : null);
   const rp = m.state === 'operational' && !shut ? rpPct(m.last_reading as never) : null;
   const alarm = (m.state === 'operational' && !shut && reported.some((x) => x.serious && EVENTS.some((e) => e.label === x.label))) || (rp !== null && rp > LIMIT.rpRed);
-  const t = { tone: shut ? 'blue' as Tone : TONE[m.state], cls: m.state === 'down' || alarm ? RED : WHITE };
+  const t = { tone: shut ? 'blue' as Tone : TONE[m.state], cls: down ? RED : WHITE };
   const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
   const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
