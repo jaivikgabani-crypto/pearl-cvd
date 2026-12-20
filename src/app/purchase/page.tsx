@@ -6,9 +6,13 @@ import { useNumKeys } from '@/lib/numkeys';
 import { Busy, Loading, Page } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
-import { ensurePhotosUploaded, type PhotoRef } from '@/lib/photos';
+import BulkImages from '@/components/BulkImages';
+import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
+import { standardName } from '@/lib/bulkImages';
+import { PURCHASE_COLS, purchaseTemplate } from '@/lib/templates';
+import { downloadTemplate, parseSheetDate, parseSizeGroup, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
@@ -37,6 +41,7 @@ export default function Purchase() {
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);   // seed / block purchase: photo of the pieces (owner 08-12-2026)
   const [result, setResult] = useState<{ purchase_no: string; items: { no: string; barcode?: string; weight?: number }[] } | null>(null);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const xlsRef = useRef<HTMLInputElement>(null); const [fileInfo, setFileInfo] = useState<string | null>(null);
 
   useEffect(() => {
     if (!online) return;
@@ -62,7 +67,7 @@ export default function Purchase() {
 
   const fam = family.split('/').map(Number);
   const sbands: SizeBand[] = masters.bands.map((b) => ({ label: b.label, length: Number(b.length), width: Number(b.width), thicknessMin: b.thickness_min == null ? null : Number(b.thickness_min), thicknessMax: b.thickness_max == null ? null : Number(b.thickness_max) }));
-  const bandFor = (h: string) => { const sbd = h ? sizeBandForHeight(Number(h), sbands, { length: fam[0], width: fam[1] }) : undefined; return masters.bands.find((b) => b.label === sbd?.label)?.id ?? ''; };
+  const bandFor = (h: string, f: number[] = fam) => { const sbd = h ? sizeBandForHeight(Number(h), sbands, { length: f[0], width: f[1] }) : undefined; return masters.bands.find((b) => b.label === sbd?.label)?.id ?? ''; };
   const setRow = (i: number, k: keyof SeedRow, v: string) => setRows((rs) => rs.map((r, j) => {
     if (j !== i) return r;
     const n = { ...r, [k]: k === 'lot_no' || k.endsWith('_id') ? v : v.replace(',', '.').replace(/[^0-9.]/g, '') };
@@ -73,6 +78,30 @@ export default function Purchase() {
     const parsed = paste.trim().split(/\r?\n/).map((l) => l.split(/\t|;|,(?=\s*\d)/).map((x) => x.trim())).filter((c) => c[0]);
     const add = parsed.map((c) => ({ ...blank, weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '', size_band_id: bandFor(c[3] ?? ''), lot_no: c[4] ?? '' }));
     setRows((rs) => [...rs.filter((r) => r.weight), ...add]); setPaste('');
+  };
+  // Upload Excel (owner 20-12-2026): the template's columns, matched by header (src/lib/templates.ts)
+  const applyFile = async (file: File) => {
+    setErr(null); setFileInfo(null);
+    let table: string[][];
+    try { table = await readTableFile(file); } catch { return setErr(`Could not read ${file.name}. Save it as .xlsx or .csv from the template.`); }
+    const { records, missing } = rowsByHeader(table, PURCHASE_COLS);
+    if (missing.length) return setErr(`${file.name}: column ${missing.join(', ')} not found. Use Download Template (.xlsx).`);
+    const num = (v: string) => v.replace(',', '.').replace(/[^0-9.]/g, '');
+    const code = (list: { id: string; code: string }[], v: string, def: string) => (v ? list.find((x) => x.code.toLowerCase() === v.toLowerCase())?.id : undefined) ?? def;
+    const bad: string[] = [];
+    const add = records.filter((r) => num(r.weight ?? '')).map((r) => {
+      const g = r.group ? parseSizeGroup(r.group) : null; if (r.group && !g) bad.push(`row ${r._row}: size group "${r.group}"`);
+      if (r.color && !masters.colors.some((c) => c.code.toLowerCase() === r.color.toLowerCase())) bad.push(`row ${r._row}: colour "${r.color}"`);
+      if (r.stress && !masters.stress.some((c) => c.code.toLowerCase() === r.stress.toLowerCase())) bad.push(`row ${r._row}: stress "${r.stress}"`);
+      const height = num(r.height ?? '');
+      return { ...blank, weight: num(r.weight), length: num(r.length ?? ''), width: num(r.width ?? ''), height, size_band_id: bandFor(height, g ?? fam), lot_no: r.lot ?? '',
+        color_id: code(masters.colors, r.color ?? '', blank.color_id), stress_id: code(masters.stress, r.stress ?? '', blank.stress_id) };
+    });
+    if (!add.length) return setErr(`${file.name}: no rows with a weight.`);
+    const d = records.map((r) => (r.date ? parseSheetDate(r.date) : null)).find(Boolean);
+    if (d) setDate(d);
+    setRows((rs) => [...rs.filter((r) => r.weight), ...add]);
+    setFileInfo(`${add.length} row(s) added from ${file.name}${d ? ` · date ${d}` : ''}. Check them below.${bad.length ? ` Not recognised (default used): ${bad.slice(0, 4).join('; ')}.` : ''}`);
   };
   const totalW = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0);
 
@@ -163,6 +192,22 @@ export default function Purchase() {
         <div className="mt-2 flex flex-wrap gap-2">
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setRows((rs) => [...rs, { ...blank, size_band_id: rs.at(-1)?.size_band_id ?? '', color_id: rs.at(-1)?.color_id ?? blank.color_id, stress_id: rs.at(-1)?.stress_id ?? blank.stress_id }])}>+ Add row</button>
         </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Excel import">
+          <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium" onClick={() => xlsRef.current?.click()}>Upload Excel</button>
+          <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium" onClick={() => downloadTemplate(purchaseTemplate(kind === 'block' ? 'block' : 'seed', today()))}>Download Template (.xlsx)</button>
+          <input ref={xlsRef} type="file" hidden aria-label="Excel file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void applyFile(f); }} />
+          {/* photos named 1.jpg, 2.jpg … (or with the lot / piece code) go on row #1, #2 … as S10-0001.jpg (owner 20-12-2026) */}
+          <BulkImages hint="Photos go on the rows and are saved with the purchase."
+            targets={rows.map((r, i) => (r.weight ? { key: String(i), no: i + 1, code: String(i + 1).padStart(4, '0'), label: `${r.lot_no ? `${r.lot_no} · ` : ''}${r.weight} ct`, name: standardName(r.lot_no || 'PUR', String(i + 1).padStart(4, '0')) } : null)).filter((t) => t != null)}
+            onImport={async (items) => {
+              const got: { i: number; ref: PhotoRef }[] = [];
+              for (const it of items) got.push({ i: Number(it.target.key), ref: await savePhoto(it.file, boot?.site.code ?? 'SITE', 'piece', it.name) });
+              setRows((rs) => rs.map((r, j) => { const add = got.filter((g) => g.i === j).map((g) => g.ref); return add.length ? { ...r, photos: [...(r.photos ?? []), ...add] } : r; }));
+              return `${got.length} photo(s) put on their rows. They upload now and are saved with the purchase.`;
+            }} />
+        </div>
+        {fileInfo && <p role="status" className="mt-1 text-sm text-emerald-700">{fileInfo}</p>}
         <details className="mt-3"><summary className="min-h-10 cursor-pointer text-sm font-medium">Paste from Excel (weight, L, W, H, lot)</summary>
           <textarea className="mt-1 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'1.33\t11.05\t9.53\t1.46\n1.20\t10.90\t9.40\t1.40'} />
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>

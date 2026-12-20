@@ -12,7 +12,9 @@ import { usePinGate } from '@/components/SignOff';
 import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
-import { photoLinks, photoUrl } from '@/lib/photos';
+import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
+import BulkImages from '@/components/BulkImages';
+import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
 import { photoCaption } from '@/lib/thumbs';
 import { useSession } from '@/lib/session';
@@ -28,7 +30,7 @@ const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFi
 /** Batch details (owner 02-12-2026): total pieces, height, colour and the photos of the batch. Opened from Growing batches. */
 function BatchInner() {
   const id = useSearchParams().get('id') ?? '';
-  const { floor } = useFloor(); const { online } = useSession();
+  const { floor } = useFloor(); const { online, boot } = useSession();
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
@@ -115,6 +117,22 @@ function BatchInner() {
         <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5" open={all} onToggle={(e) => setAll((e.target as HTMLDetailsElement).open)}>
           <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between px-4 font-semibold">
             <span>Pieces ({inMachine.length})</span><span className="text-slate-500 group-open:rotate-90">›</span></summary>
+          {/* Bulk Import Images (owner 20-12-2026): 1.jpg … go on piece #1 … as B-PE04-MAY01-26-01.jpg, saved on each piece (piece_add_photos) */}
+          {online && can('stock.purchase') && inMachine.some((p) => cellId.get(p.cell_no)) && <div className="border-t border-slate-100 px-4 py-3">
+            <BulkImages hint="Each photo is saved on its piece (piece page)."
+              targets={inMachine.filter((p) => cellId.get(p.cell_no)).map((p) => ({ key: String(p.cell_no), no: p.cell_no, code: p.no ?? String(p.cell_no), label: p.no ?? undefined,
+                name: mc || runNo ? standardName('B', mc, runNo?.replace(/^.*\//, ''), String(p.cell_no).padStart(2, '0')) : standardName(batchNo, String(p.cell_no).padStart(2, '0')) }))}
+              onImport={async (items) => {
+                const site = boot?.site.code ?? 'SITE'; let n = 0;
+                for (const it of items) {
+                  const pc = inMachine.find((p) => String(p.cell_no) === it.target.key)!; const ref = await savePhoto(it.file, site, 'piece', it.name);
+                  if (!(await ensurePhotosUploaded([ref.id]))) throw new Error(`${n} saved. ${it.name} couldn't upload — check Wi-Fi and import the rest again.`);
+                  const { error } = await supabase().rpc('piece_add_photos', { p_type: pc.type, p_id: cellId.get(pc.cell_no), p_photos: [ref] });
+                  if (error) throw new Error(`${n} saved. #${pc.cell_no}: ${error.message.replace(/_/g, ' ')}`);
+                  n++;
+                }
+                return `${n} photo(s) saved on their pieces.`;
+              }} /></div>}
           <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
             <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
               <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>

@@ -17,6 +17,8 @@ import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { PKT_COLS, pktTemplate } from '@/lib/templates';
+import { downloadTemplate, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import LeanOutput from '@/components/laser/LeanOutput';
 import { SeedBadge } from '@/components/ui';
 
@@ -334,7 +336,7 @@ type Row = Dim & { key: string; cell_no: number | null; kind: 'cell' | 'scrap'; 
 /** PKT of a final chocolate (owner 02-12-2026): one cell per screen with its own photo, then review. Paste-from-Excel / photo matching stay as a shortcut. */
 function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; laser: Laser; done: () => void }) {
   const DK = `laser-pkt-choc:${inp.id}`;   // form draft on this phone (owner 16-12-2026)
-  const { person, boot } = useSession(); const fileRef = useRef<HTMLInputElement>(null);
+  const { person, boot } = useSession(); const fileRef = useRef<HTMLInputElement>(null); const xlsRef = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useDraftState<Row[]>(DK, 'rows', () => (inp.cells ?? []).map((c) => ({ ...blank, key: `c${c.cell_no}`, cell_no: c.cell_no, kind: 'cell', scrap: false, photos: [] })));
   const [step, setStep] = useDraftState<number | 'start' | 'review'>(DK, 'step', 'start');
   const [paste, setPaste] = useDraftState(DK, 'paste', ''); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [info, setInfo] = useState<string | null>(null);
@@ -349,6 +351,22 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
     const p = parsePasted(paste); const cellRows = rows.filter((r) => r.kind === 'cell');
     setRows((rs) => rs.map((r) => { const i = cellRows.indexOf(r); return i >= 0 && p[i] ? { ...r, ...p[i] } : r; }));
     setInfo(`${Math.min(p.length, cellRows.length)} rows filled in cell order. Check them below.`); setPaste(''); setStep('review');
+  };
+  // Upload Excel (owner 20-12-2026): the template's rows matched by Cell number, not by order
+  const applyFile = async (file: File) => {
+    setErr(null); setInfo(null);
+    let table: string[][];
+    try { table = await readTableFile(file); } catch { return setErr(`Could not read ${file.name}. Save it as .xlsx or .csv from the template.`); }
+    const { records, missing } = rowsByHeader(table, PKT_COLS);
+    if (missing.length) return setErr(`${file.name}: column ${missing.join(', ')} not found. Use Download Template (.xlsx).`);
+    const num = (v?: string) => (v ?? '').replace(',', '.').replace(/[^0-9.]/g, '');
+    const byCell = new Map(records.filter((r) => num(r.weight)).map((r) => [Number(r.cell), r]));
+    const unknown = [...byCell.keys()].filter((c) => !rows.some((r) => r.kind === 'cell' && r.cell_no === c));
+    setRows((rs) => rs.map((r) => { const x = r.kind === 'cell' && r.cell_no != null ? byCell.get(r.cell_no) : undefined;
+      return x ? { ...r, weight: num(x.weight), length: num(x.length), width: num(x.width), height: num(x.height) } : r; }));
+    const n = byCell.size - unknown.length;
+    setInfo(`${n} cell(s) filled from ${file.name}.${unknown.length ? ` Not in this chocolate: cell ${unknown.join(', ')}.` : ''} Check them below.`);
+    if (n) setStep('review');
   };
   const matchPhotos = async (files: File[]) => {
     let k = 0;
@@ -392,12 +410,15 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
         <div className="flex flex-wrap gap-2">
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Fill rows</button>
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => fileRef.current?.click()}>Match photos B (1), B (2)…</button>
-          <a className="flex h-11 items-center rounded-xl border border-slate-300 px-4" download={`${inp.piece_no}_template.csv`}
-             href={`data:text/csv;charset=utf-8,${encodeURIComponent('cell,piece,cts,L,W,H\n' + inp.cells.map((c) => `${c.cell_no},${c.piece_no},,,,`).join('\n'))}`}>Template</a>
+          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => xlsRef.current?.click()}>Upload Excel</button>
+          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => downloadTemplate(pktTemplate(inp.piece_no ?? 'chocolate', inp.cells!.map((c) => ({ cell_no: c.cell_no, piece_no: c.piece_no ?? null }))))}>Download Template (.xlsx)</button>
+          <input ref={xlsRef} type="file" hidden aria-label="Excel file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void applyFile(f); }} />
         </div>
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => { void matchPhotos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
       </details>
       {info && <p className="text-sm text-emerald-700" role="status">{info}</p>}
+      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
     </div>);
 
   if (typeof step === 'number') {

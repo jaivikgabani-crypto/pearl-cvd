@@ -4,7 +4,9 @@
 // Links are signed by src/lib/sigv4.ts (owner 14-12-2026: same links as the AWS SDK, without its ~1.5 MB).
 import { presign } from './sigv4';
 
-export const PHOTO_PATH = /^[A-Za-z0-9_-]{1,32}\/\d{4}\/\d{2}\/[0-9a-fA-F-]{36}\.jpg$/;
+// optional readable standard name before the id (bulk image import, owner 20-12-2026): <site>/<yyyy>/<mm>/S10-0001_<uuid>.jpg; the id keeps
+// every key unique, so a re-import never meets the bucket lock
+export const PHOTO_PATH = /^[A-Za-z0-9_-]{1,32}\/\d{4}\/\d{2}\/(?:[A-Z0-9][A-Z0-9-]{0,47}_)?[0-9a-fA-F-]{36}\.jpg$/;
 // Old Kodllin photos copied to R2 (owner 13-12-2026): read only, never uploaded through the app.
 export const KODLLIN_PATH = /^MASMA\/kodllin\/(seed_img|batch)\/[A-Za-z0-9_.-]{1,120}\.(jpe?g|png|webp)$/i;
 export const MAX_BYTES = { original: 30 * 1024 * 1024, preview: 3 * 1024 * 1024 } as const;

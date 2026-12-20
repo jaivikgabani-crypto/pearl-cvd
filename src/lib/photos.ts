@@ -21,9 +21,10 @@ export async function compress(file: File, maxPx = 1600, quality = 0.8): Promise
   } catch { return file; }
 }
 
-export async function savePhoto(file: File, siteCode: string, kind: string): Promise<PhotoRef> {
-  const id = uuid(); const now = new Date();
-  const path = `${siteCode}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${id}.jpg`;
+/** name: a standard file name (S10-0001) put in front of the id in the store path (bulk image import). */
+export async function savePhoto(file: File, siteCode: string, kind: string, name?: string): Promise<PhotoRef> {
+  const id = uuid(); const now = new Date(); const std = name && /^[A-Z0-9][A-Z0-9-]{0,47}$/.test(name) ? `${name}_` : '';
+  const path = `${siteCode}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${std}${id}.jpg`;
   const blob = await compress(file);
   // keep the camera file as it is when a browser can show it; otherwise (e.g. HEIC) a full-size JPEG
   const original = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file : await compress(file, Number.MAX_SAFE_INTEGER, 0.92);

@@ -91,3 +91,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-20 stock: BOX-1 Phase 2 rehearsal (66 lots, 1697 pcs, 12877.205 ct match), migration 0135 box_manifest + bulk QR labels; live untouched pending owner OK
 - 2026-12-20 stock: Phase 2 LIVE (owner OK): 0135+0136, BOX-1 66 lots + BOX-2/LASER 13 lots (79 / 2085 pcs / 15649.325 ct); test LJ/0025,0029,0039,0040,0041 cancelled; CH_1070 untouched
 2026-12-20 box page totals include packets (CH + PK); Data API schema cache refreshed for box_manifest_list
+2026-12-20 feature: Excel templates (Purchase seeds/blocks, Laser PKT receive) + Upload Excel; Bulk Import Images on /purchase and /batch; no DB change
