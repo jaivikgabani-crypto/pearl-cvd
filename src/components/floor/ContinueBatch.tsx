@@ -3,14 +3,13 @@ import { useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import type { PhotoRef } from '@/lib/photos';
-import { act, type Batch, batchTitle, type Floor } from '@/lib/floor';
+import { act, batchTitle, canContinue, type Floor } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
 /** batches that can go back in as they are: a cycle done, not final, back in the lab (not at laser / polish) */
-export const canContinue = (b: Batch) => b.cycles_done > 0 && !!b.last_cycle && !b.last_cycle.is_final && !b.final && (b.route?.at ?? 'lab') === 'lab';
 
 /** Same-batch continuation (owner 19-12-2026, PR #3): the same pieces go back in after a cycle, a few may be held.
  *  Only the total weight (ct), the height of each piece (mm) and the plotting photo (compulsory) are asked. */

@@ -94,3 +94,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 feature: Excel templates (Purchase seeds/blocks, Laser PKT receive) + Upload Excel; Bulk Import Images on /purchase and /batch; no DB change
 2026-12-20 bugfix: Save purchase "invalid input syntax for type uuid" — blank ids sent as null, site falls back to the phone site, empty seed band re-picked from height (src/lib/purchase.ts)
 2026-12-20 bugfix+feature: Make a batch exact search (S20243 / PUR/… / PS…) ignores the size filter, seeds tagged 10/10 count as 10×10; "Make a batch from these N pieces →" on Purchase saved + /stock purchases; no DB change
+2026-12-21 nightly-fix: 3 Sentry issues seen, 3 fixed (PEARL-CVD-4 theme tap = dead tap, PEARL-CVD-H continuation null cells, PEARL-CVD-G turbopack stale chunk reload); e2e not run (E2E env missing); branch loop/bugfix-2026-12-21

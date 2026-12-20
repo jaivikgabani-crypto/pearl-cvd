@@ -46,6 +46,17 @@ const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }
 // page (2–41 s) and nothing changes behind it (Sentry PEARL-CVD-3/4: every Print on labels, boxes, challan was reported).
 // Nor is a tap that took the page away (📷 opens the camera / file picker: page hidden or blurred; PEARL-CVD-4, 15-12-2026).
 export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; t0: number }) => !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
+/** What a tap changed on the screen, watched from <html> (not <body>): the ☀/☾ toggle changes only <html data-theme> (PEARL-CVD-4,
+ *  21-12-2026: every theme tap was reported dead). Changes inside the header (the tapped button's own icon) don't count. */
+export function watchTap(doc: Document) {
+  let changed = false;
+  const outsideHeader = (n: Node) => { const el = n.nodeType === 1 ? n as Element : n.parentElement; return !el?.closest('header'); };
+  const mo = new MutationObserver((ms) => { if (ms.some((m) => outsideHeader(m.target))) changed = true; });
+  mo.observe(doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+  return { changed: () => changed, stop: () => mo.disconnect() };
+}
+/** a screen's code is from an older version (Turbopack: "module factory is not available", PEARL-CVD-G 19-12-2026) */
+export const staleCode = (m: string) => /ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed|module factory is not available/i.test(m);
 const switchOffHelper = () => navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))).catch(() => {});
 
 export default function SwRegister() {
@@ -74,7 +85,7 @@ export default function SwRegister() {
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
       const m = String(('reason' in ev ? (ev.reason?.message ?? ev.reason) : ev.message) ?? '');
-      if (/ChunkLoadError|Loading chunk|Failed to fetch dynamically imported module|Importing a module script failed/i.test(m)) reloadOnce();
+      if (staleCode(m)) reloadOnce();
     };
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;
@@ -91,13 +102,10 @@ export default function SwRegister() {
     const onTap = (e: MouseEvent) => {
       const b = (e.target as Element | null)?.closest?.('button, [role="button"], input[type="submit"]') as HTMLButtonElement | null;
       if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true' || tapT) return;
-      const from = window.location.href; const t0 = performance.now(); let changed = false;
-      const outsideHeader = (n: Node) => { const el = n instanceof Element ? n : n.parentElement; return !el?.closest('header'); };
-      const mo = new MutationObserver((ms) => { if (ms.some((m) => outsideHeader(m.target))) changed = true; });
-      mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+      const from = window.location.href; const t0 = performance.now(); const w = watchTap(document);
       tapT = setTimeout(() => {
-        mo.disconnect(); tapT = undefined;
-        if (!tapWasDead({ changed, moved: window.location.href !== from, printedAt, leftAt, t0 })) return;
+        w.stop(); tapT = undefined;
+        if (!tapWasDead({ changed: w.changed(), moved: window.location.href !== from, printedAt, leftAt, t0 })) return;
         const late = Math.round(performance.now() - t0 - 4000);   // > 0: the phone's main thread was blocked that long
         void probe(null, { why: 'dead tap', tap: (b.innerText || b.getAttribute('aria-label') || '').slice(0, 40), blocked: `${late} ms` }).then((r) => {
           if (typing()) return;
