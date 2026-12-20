@@ -3,7 +3,7 @@
 // and the few actions they do all day. Every row is one tap to the action.
 import { useEffect, useState } from 'react';
 import { BatchName, Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
-import { fmtHours, hoursSince } from '@/lib/floor';
+import { fmtHours, hoursSince, sameName } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type LaserInput, useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
@@ -38,7 +38,7 @@ export default function LaserDesk({ now }: { now: number }) {
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
-  const jobs = [...laser.pending].filter((j) => !op || j.to === person?.name).sort(   // the laser operator: own open jobs only (owner 20-12-2026)
+  const jobs = [...laser.pending].filter((j) => !op || sameName(j.to, person?.name)).sort(   // the laser operator: own open jobs only (owner 20-12-2026)
     (a, b) => a.issued_at.localeCompare(b.issued_at));
   const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
   return (

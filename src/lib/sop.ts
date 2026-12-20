@@ -42,3 +42,15 @@ export const isPlainAdmin = (person: PersonSession | null, boot: Boot | null) =>
 const bkey = (machineId: string) => `pearl-backlog:${machineId}`;
 export const backlogOn = (machineId: string) => { try { return sessionStorage.getItem(bkey(machineId)) === '1'; } catch { return false; } };
 export const setBacklog = (machineId: string, on: boolean) => { try { if (on) sessionStorage.setItem(bkey(machineId), '1'); else sessionStorage.removeItem(bkey(machineId)); } catch { /* private mode */ } };
+
+/** cleaning-checklist steps that the pre-growth SOP (PR #97) now signs on its own: Condition check, Pre-leak, Final approved / O₂ /
+ *  Methane start. Hidden on the cleaning list so nobody signs them twice (owner 20-12-2026). */
+export const sopDuplicate = (title: string) => /condition check|pre[\s-]?leak|final approv|recipe start|methane start|\bo[2₂](?![a-z0-9])/i.test(title);
+/** cleaning batch-sign: the picked steps, plus the hidden SOP duplicates once every physical task is signed (the server marks the
+ *  machine available only when all template steps are in), never a step already signed */
+export function cleaningSteps(all: { step_no: number; title: string }[], done: number[], picked: number[]) {
+  const has = new Set(done); const mine = picked.filter((n) => !has.has(n));
+  const physicalLeft = all.filter((s) => !sopDuplicate(s.title) && !has.has(s.step_no) && !mine.includes(s.step_no));
+  const auto = physicalLeft.length ? [] : all.filter((s) => sopDuplicate(s.title) && !has.has(s.step_no)).map((s) => s.step_no);
+  return { mine, auto };
+}

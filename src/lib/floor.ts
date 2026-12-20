@@ -409,6 +409,8 @@ export function depositionHours(c: Pick<Cycle, 'start_at' | 'shutdown_at' | 'seg
 export const stoppedSince = (c: Pick<Cycle, 'segments' | 'shutdown_at'> | null | undefined) => {
   const g = c?.segments?.[c.segments.length - 1]; return !c?.shutdown_at && g?.end_reason === 'stop' && g.end_at ? g.end_at : null;
 };
+/** same person by name: case and spaces ignored (owner 20-12-2026: an operator's own jobs must never be hidden by a spelling difference) */
+export const sameName = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
