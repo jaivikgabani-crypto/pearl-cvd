@@ -20,11 +20,13 @@ function Chips({ items }: { items: { code: string; href: string; note?: string; 
 }
 /** Lab (inside the lab: operators, supervisors): readings round, cleaning, start, free machines, laser, utilities */
 export default function LabDesk({ now }: { now: number }) {
-  const { can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const util = useUtility();
+  const { can, person } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const util = useUtility();
+  const op = person?.role === 'operator';   // CVD operator: reactors only, no laser/polish (owner 20-12-2026)
   const ms = floor?.machines ?? [];
   const running = ms.filter((m) => m.state === 'operational');
   const due = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; })
     .sort((a, b) => (readingAge(b, now).h ?? 1e9) - (readingAge(a, now).h ?? 1e9));
+  const post = ms.filter((m) => m.state === 'operational' && m.cycle?.shutdown_at);   // post-cycle checklist: leak, photo, carbon, result
   const clean = ms.filter((m) => m.state === 'prep_needed' || m.state === 'cleaning');
   const toStart = ms.filter((m) => m.state === 'loaded' || (m.state === 'available' && m.batch));
   const toLoad = ms.filter((m) => m.state === 'available' && !m.batch);
@@ -34,7 +36,7 @@ export default function LabDesk({ now }: { now: number }) {
   const utilDue = (util?.forms ?? []).flatMap((f) => (f.unit_label ? f.units.map((u) => ({ f, u: u.id })) : [{ f, u: null as string | null }]))
     .filter(({ f, u }) => isDue(f, f.last.find((l) => l.unit_id === u), now));
   const byCode = (a: { code: string }, b: { code: string }) => a.code.localeCompare(b.code, 'en', { numeric: true });
-  const nothing = !due.length && !clean.length && !toStart.length && !down.length && !lateLaser.length && !utilDue.length;
+  const nothing = !due.length && !post.length && !clean.length && !toStart.length && !down.length && (op || !lateLaser.length) && !utilDue.length;
   return (
     <>
       {!floor && <Loading text="Loading…" hint="First time needs internet" />}
@@ -48,6 +50,9 @@ export default function LabDesk({ now }: { now: number }) {
 
       {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
 
+      {can('floor.end_cycle') && post.length > 0 && <Section title={`Post-cycle checklist (${post.length})`}>
+        <Chips items={post.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=end`, note: 'result', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
+
       {can('floor.checklist') && clean.length > 0 && <Section title={`Cleaning to do (${clean.length})`}>
         <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${m.checklist_done.length}/8 done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
@@ -58,7 +63,7 @@ export default function LabDesk({ now }: { now: number }) {
         {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" tone="violet" title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}
         <Chips items={toLoad.sort(byCode).map((m) => ({ code: m.code, href: waiting.length ? `/machine?code=${m.code}&do=start` : `/machine?code=${m.code}`, note: waiting.length ? 'start' : 'free', tone: 'bg-white ring-slate-200' }))} /></Section>}
 
-      {can('laser.view') && atLaser.length > 0 && <Section title="Laser"><List>
+      {!op && can('laser.view') && atLaser.length > 0 && <Section title="Laser"><List>
         <Row href="/laser" tone={lateLaser.length ? 'red' : 'blue'} title={`${atLaser.length} job${atLaser.length === 1 ? '' : 's'} at the laser`} sub={lateLaser.length ? `${lateLaser.length} waiting more than ${laser?.alert_hours ?? 24} h` : 'Receive when they come back'} />
       </List></Section>}
 

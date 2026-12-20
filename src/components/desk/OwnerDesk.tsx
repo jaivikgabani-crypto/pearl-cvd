@@ -1,89 +1,72 @@
 'use client';
-// Owner desk (owner 08-12-2026): the whole factory on one screen — floor now, laser and polish, hold and final pieces
-// waiting to be handed over, and what needs attention. Owner 09-12-2026: the numbers read in plain words (Insights). All rights: every place is one tap away.
+// Owner desk = 30-sec Exception Triage (owner 20-12-2026, Phase 6; was the whole-factory desk of 08-12-2026): Red / Amber reactor
+// alerts first, then overnight results and the latest admin overrides. Read only: every row opens a page, nothing here saves.
 import { useEffect, useState } from 'react';
-import { List, Row, Section, Stat } from '@/components/ui';
+import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { jobName } from '@/lib/batchName';
-import { kvGet, kvSet } from '@/lib/db';
-import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
+import { reactorAlerts, useCycles, type Alert } from '@/lib/command';
+import { useFloor } from '@/lib/floor';
+import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
-import { Tiles } from './AdminDesk';
-import Insights from './Insights';
 
-interface Dash7 {
-  now: { batches_waiting: number; laser_jobs: number; laser_late: number; polish_jobs: number; polish_late: number; hold: number; finished: number; finished_ct: number };
-  output: { cycles: number; growth_rate: number | null; net_weight: number; final_cycles: number };
-  issued: { issues: number; pieces: number; weight: number };
-  stock: Record<'seeds' | 'blocks' | 'chocolates', { n: number; ct: number }>;
+type Ovr = { id: string; kind: string; reason: string; at: string; machine: string | null; by: string | null };
+const OVERNIGHT_H = 16;
+
+/** reactor + station + handover alerts for the signed-in person (shared by the owner, admin and shift incharge desks) */
+export function useAlerts(now: number): Alert[] | null {
+  const { floor } = useFloor(); const { laser } = useLaser(); const { board } = usePolish(); const { handovers } = useHandovers();
+  if (!floor) return null;
+  return reactorAlerts(floor.machines, now, {
+    laser: (laser?.pending ?? []).map((j) => ({ id: j.id, issued_at: j.issued_at, name: jobName(j.inputs, j.job_no) })),
+    polish: (board?.open ?? []).map((j) => ({ id: j.id, issued_at: j.issued_at, name: jobName(j.names, j.job_no) })),
+    handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
 }
-const ct = (v: number | null | undefined) => `${(v ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })} ct`;
-const READING_OVERDUE_H = 4;
+
+export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limit?: number }) {
+  if (!alerts) return <Loading text="Loading alerts…" inline />;
+  return <List>
+    {alerts.slice(0, limit).map((a) => <Row key={a.key} href={a.href} tone={a.level} title={a.title} sub={a.sub} />)}
+    {alerts.length > limit && <Row href="/machines" title={`${alerts.length - limit} more`} sub="Open the heat grid" />}
+    {!alerts.length && <Row tone="green" title="No exceptions" sub="Readings on time, no defects, nothing overdue" />}
+  </List>;
+}
 
 export default function OwnerDesk({ now }: { now: number }) {
-  const { floor } = useFloor(); const { laser } = useLaser(); const { board } = usePolish();
-  const [d, setD] = useState<Dash7 | null>(null);
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      const cached = await kvGet<Dash7>('dash_7'); if (cached && live) setD(cached);
-      if (!navigator.onLine) return;
-      const { data } = await supabase().rpc('dashboard', { p_days: 7 });
-      if (data && live) { setD(data as Dash7); await kvSet('dash_7', data); }
-    })();
-    return () => { live = false; };
-  }, []);
-  const ms = floor?.machines ?? [];
-  const running = ms.filter((m) => m.state === 'operational'); const down = ms.filter((m) => m.state === 'down');
-  const free = ms.filter((m) => m.state === 'available' && !m.batch);
-  const overdue = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; });
-  const laserLate = (laser?.pending ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > (laser?.alert_hours ?? 24));
-  const polishLate = (board?.open ?? []).filter((j) => (hoursSince(j.issued_at, now) ?? 0) > 24);
-  // before the first sync there is nothing to count: show — everywhere and say so, never a green "all fine" (plan 16-12-2026)
-  const loaded = !!floor && ms.length > 0;
-  const calm = loaded && !down.length && !overdue.length && !laserLate.length && !polishLate.length;
+  const { floor } = useFloor(); const alerts = useAlerts(now); const cycles = useCycles(30);
+  const [ovr, setOvr] = useState<Ovr[] | null>(null);
+  useEffect(() => { void supabase().rpc('admin_overrides_list', { p_limit: 20 }).then(({ data }) => setOvr((data ?? []) as Ovr[])); }, []);
+  const code = (id: string) => floor?.machines.find((m) => m.id === id)?.code;
+  const night = (cycles ?? []).filter((c) => c.end_at && now - Date.parse(c.end_at) < OVERNIGHT_H * 3_600_000);
+  const red = alerts?.filter((a) => a.level === 'red').length ?? 0; const amber = (alerts?.length ?? 0) - red;
+  const ms = floor?.machines ?? []; const recent = (ovr ?? []).filter((o) => now - Date.parse(o.at) < 864e5);
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <Stat label="Running" value={loaded ? `${running.length}/${ms.length}` : '—'} sub="machines" tone={loaded ? 'green' : undefined} />
-        <Stat label="Down" value={loaded ? down.length : '—'} tone={down.length ? 'red' : undefined} sub={loaded ? `${free.length} free` : 'not synced yet'} />
-        <Stat label="At laser" value={laser ? laser.pending.length : '—'} tone={laserLate.length ? 'red' : undefined} sub={!laser ? 'not synced yet' : laserLate.length ? `${laserLate.length} late` : 'none late'} />
-        <Stat label="At polish" value={board ? board.open.length : '—'} tone={polishLate.length ? 'red' : undefined} sub={!board ? 'not synced yet' : polishLate.length ? `${polishLate.length} late` : 'none late'} />
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Red" value={alerts ? red : '—'} tone={red ? 'red' : 'green'} />
+        <Stat label="Amber" value={alerts ? amber : '—'} tone={amber ? 'amber' : 'green'} />
+        <Stat label="Growing" value={floor ? `${ms.filter((m) => m.state === 'operational').length}/${ms.length}` : '—'} />
       </div>
-
-      <Section title="Needs attention">
+      <Section title="Exceptions"><AlertList alerts={alerts} /></Section>
+      <Section title={`Overnight results (${night.length})`}>
+        {!cycles ? <Loading text="Loading results…" inline /> : <List>
+          {night.map((c) => <Row key={c.id} href={`/machine?code=${code(c.machine_id) ?? ''}`} tone="blue" title={`${code(c.machine_id) ?? '—'} · ${c.run_no ?? `cycle ${c.cycle_no ?? ''}`}`}
+            sub={[c.avg_growth_rate != null ? `${Number(c.avg_growth_rate).toFixed(1)} µm/h` : null, c.net_weight != null ? `+${Number(c.net_weight).toFixed(2)} ct` : null, c.run_hours != null ? `${Math.round(Number(c.run_hours))} h` : null].filter(Boolean).join(' · ') || 'Result entered'} />)}
+          {!night.length && <Row title="No run ended overnight" sub={`Last ${OVERNIGHT_H} h`} />}
+        </List>}
+      </Section>
+      <Section title="Admin overrides">
         <List>
-          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={`${m.code} in maintenance`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
-          {overdue.length > 0 && <Row href="/machines" tone="amber" title={`${overdue.length} running machine${overdue.length === 1 ? '' : 's'} without a reading for ${READING_OVERDUE_H} h`} sub={overdue.map((m) => m.code).join(', ')} />}
-          {laserLate.length > 0 && <Row href="/laser" tone="red" title={`${laserLate.length} laser job${laserLate.length === 1 ? '' : 's'} late`} sub={laserLate.map((j) => jobName(j.inputs, j.job_no)).join(', ')} />}
-          {polishLate.length > 0 && <Row href="/polish" tone="red" title={`${polishLate.length} polish job${polishLate.length === 1 ? '' : 's'} late`} sub={polishLate.map((j) => jobName(j.names, j.job_no)).join(', ')} />}
-          {!loaded && <Row href="/sync" tone="amber" title="Not synced yet" sub="Connect to load live machine status" />}
-          {calm && <Row tone="green" title="All running smoothly" sub="No machine down, readings up to date, nothing late" />}
+          <Row href="/overrides" tone={recent.length ? 'amber' : undefined} title={ovr ? `${recent.length} in the last 24 h` : 'Loading…'}
+            sub={recent.slice(0, 3).map((o) => `${o.machine ? `${o.machine} · ` : ''}${o.by ?? '—'}: ${o.reason}`).join(' | ') || 'Open the full log'} />
         </List>
       </Section>
-
-      <Insights now={now} />
-
-      <Section title="Pieces">
+      <Section title="Command center">
         <List>
-          <Row href="/final" tone="violet" title="Final pieces in hand" sub={d ? `${d.now.finished} pcs · ${ct(d.now.finished_ct)} · issue to owner` : 'Final details, issue to owner'} />
-          <Row href="/hold" tone="amber" title="Hold" sub={d ? `${d.now.hold} pcs taken out of batches` : 'Pieces taken out of batches'} />
-          <Row href="/batches" tone="blue" title="Batches waiting for a machine" sub={d ? `${d.now.batches_waiting}` : '—'} />
-          <Row href="/stock" title="Stock" sub={d ? `${d.stock.seeds.n} seeds ${ct(d.stock.seeds.ct)} · ${d.stock.blocks.n} blocks ${ct(d.stock.blocks.ct)}` : 'Seeds, blocks, chocolates'} />
+          <Row href="/machines" title="Machines" sub="30-reactor heat grid" />
+          <Row href="/economics" title="Yield, energy & loss" sub="Leaderboard, ₹/ct, colour mix, loss waterfall" />
         </List>
-      </Section>
-
-      <Section title="Everything">
-        <Tiles items={[
-          { href: '/purchase', title: 'Purchase', sub: 'Seeds and blocks' },
-          { href: '/machines', title: 'Machines', sub: 'Every machine' },
-          { href: '/laser', title: 'Laser', sub: 'Issue, receive, loss' },
-          { href: '/polish', title: 'Polish', sub: 'Issue, receive' },
-          { href: '/final', title: 'Issue to owner', sub: 'Hand-over slips' },
-          { href: '/admin', title: 'Admin', sub: 'People, rights, set-up' },
-          { href: '/dashboard', title: 'Dashboard', sub: 'Per day, per machine, downtime' },
-        ]} />
       </Section>
     </>
   );

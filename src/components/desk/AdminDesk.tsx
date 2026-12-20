@@ -9,9 +9,8 @@ import { List, Row, Section } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { counts, subscribe } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
-import LabDesk from './LabDesk';
-import LaserDesk from './LaserDesk';
-import PolishDesk from './PolishDesk';
+import { supabase } from '@/lib/supabase';
+import { AlertList, useAlerts } from './OwnerDesk';
 
 export function Tiles({ items }: { items: { href: string; title: string; sub: string; show?: boolean }[] }) {
   return (
@@ -20,6 +19,20 @@ export function Tiles({ items }: { items: { href: string; title: string; sub: st
         <Link key={x.href} href={x.href} className="surface press flex min-h-20 flex-col justify-center rounded-2xl px-4 py-3">
           <span className="font-semibold">{x.title}</span><span className="text-xs text-slate-500">{x.sub}</span></Link>))}
     </div>);
+}
+
+type Zone = { zone: number; subs: { sub: string; pcs: number; ct: number }[] };
+/** Admin / Shift Incharge (owner 20-12-2026, Phase 6): reactor alerts + the PE15 heat-treatment and Lab Office Vault queues (stock_zones) */
+export function ShiftDesk({ now }: { now: number }) {
+  const alerts = useAlerts(now); const [z, setZ] = useState<Zone[] | null>(null);
+  useEffect(() => { void supabase().rpc('stock_zones').then(({ data }) => setZ((data as { zones?: Zone[] } | null)?.zones ?? [])); }, []);
+  const sub = (zone: number, name: string) => z?.find((x) => x.zone === zone)?.subs.find((s) => s.sub === name);
+  const q = [{ t: 'PE15 · post-cycle result & heat treatment', s: sub(2, 'Post-cycle result & PE15') }, { t: 'Lab Office Vault · reserved for laser', s: sub(1, 'Reserved for Laser') }];
+  return <>
+    <Section title="PE15 / Lab Vault queue"><List>{q.map((x) => <Row key={x.t} href="/stock" tone={x.s?.pcs ? 'violet' : undefined} title={x.t}
+      sub={!z ? 'Loading…' : x.s ? `${x.s.pcs} pcs · ${Number(x.s.ct).toFixed(2)} ct` : 'Empty'} />)}</List></Section>
+    <Section title="Reactor alerts"><AlertList alerts={alerts} limit={8} /></Section>
+  </>;
 }
 
 export default function AdminDesk({ now }: { now: number }) {
@@ -41,9 +54,7 @@ export default function AdminDesk({ now }: { now: number }) {
           {!c.conflict && !down.length && !noPin.length && owner && !c.pending && <Row tone="green" title="All in order" sub="Nothing needs the admin right now" />}
         </List>
       </Section>
-      <LabDesk now={now} />
-      {can('laser.view') && <LaserDesk now={now} />}
-      {can('polish.work') && <PolishDesk now={now} />}
+      <ShiftDesk now={now} />
       <Section title="Set-up">
         <Tiles items={[
           { href: '/admin?tab=people', title: 'People & rights', sub: 'Add people, roles, owner, rights' },
@@ -63,6 +74,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('admin.manage') },
           { href: '/final', title: 'Final pieces', sub: 'Final details, issue to owner', show: can('final.record') || can('owner.issue') },
           { href: '/dashboard', title: 'Dashboard', sub: 'Output, machines, downtime', show: can('reports.view') },
+          { href: '/economics', title: 'Yield, energy & loss', sub: 'Leaderboard, ₹/ct, loss waterfall' },
         ]} />
       </Section>
     </>

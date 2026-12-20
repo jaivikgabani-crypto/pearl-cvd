@@ -82,7 +82,7 @@ export default function Incoming({ focus, compact, showOthers }: { focus?: strin
     await act(kind, payload, person.id); setMode(null); void reload();
   });
   const order = (l: Handover[]) => (focus ? [...l].sort((a, b) => Number(b.id === focus) - Number(a.id === focus)) : l);
-  if (compact && !mine.length && !sent.length) return null;
+  if (compact && !mine.length && !sent.length && !(showOthers && others.some((h) => h.status !== 'rejected'))) return null;
   return (
     <section aria-label="Incoming — confirm receipt" className="grid gap-3">
       {(mine.length > 0 || !compact) && <h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>}

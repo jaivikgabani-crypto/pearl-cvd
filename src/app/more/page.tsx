@@ -70,6 +70,7 @@ export default function More() {
         {(can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Ico k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
         {(can('reports.view') || can('admin.manage')) && <Row href="/transfers" lead={<Ico k="transfers" />} title="Transfers & issues" sub="History: dept transfers and final issued to owner" />}
         {can('admin.manage') && <Row href="/hold" lead={<Ico k="hold" />} title="Hold pieces" sub="Pieces taken out of a batch: back to stock, scrap or back in" />}
+        {person?.role === 'admin' && <Row href="/economics" lead={<Ico k="dashboard" />} title="Yield, energy & loss" sub="Reactor leaderboard, ₹/ct, colour mix, loss waterfall" />}
         {person?.role === 'admin' && <Row href="/overrides" lead={<Ico k="hold" />} title="Admin overrides" sub="Locked times changed, steps skipped, backlog entries · reason and who" />}
         <Row href="/sync" lead={<Ico k="sync" />} title="Sync" sub="Entries waiting or needing review" />
         <Row href="/help" lead={<Ico k="help" />} title="Help" sub="Step-by-step for each task" />

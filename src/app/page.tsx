@@ -3,7 +3,7 @@
 // Working screen per person (owner 08-12-2026): laser desk, polish desk, lab (below), admin desk, owner desk. Admin and owner can look at any desk.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import AdminDesk from '@/components/desk/AdminDesk';
+import AdminDesk, { ShiftDesk } from '@/components/desk/AdminDesk';
 import Incoming from '@/components/Incoming';
 import LabDesk from '@/components/desk/LabDesk';
 import LaserDesk from '@/components/desk/LaserDesk';
@@ -23,17 +23,20 @@ export default function Today() {
   const [view, setView] = useState<Desk>(mine);
   useEffect(() => { setView(mine); }, [mine]);
   // admin and owner can look at the other desks (what each person sees)
+  const shift = mine === 'admin' || person?.role === 'supervisor';
   const views: Desk[] = mine === 'owner' ? ['owner', 'lab', 'laser', 'polish', 'admin'] : mine === 'admin' ? ['admin', 'lab', 'laser', 'polish'] : [mine];
   return (
     <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
       sub={`${new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
       action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Dashboard</Link> : undefined}>
-      <Incoming compact />
+      {/* Phase 6 (owner 20-12-2026): admin and shift incharge also see the Receiver-PIN handovers waiting for others */}
+      <Incoming compact showOthers={shift} />
       {views.length > 1 && <Tabs value={view} onChange={setView} items={views.map((v) => [v, v === mine ? `My desk` : DESK_LABEL[v]] as [Desk, string])} />}
       {view === 'laser' && <LaserDesk now={now} />}
       {view === 'polish' && <PolishDesk now={now} />}
       {view === 'admin' && <AdminDesk now={now} />}
       {view === 'owner' && <OwnerDesk now={now} />}
+      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
       {view === 'lab' && <LabDesk now={now} />}
     </Page>
   );
