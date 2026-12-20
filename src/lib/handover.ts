@@ -66,9 +66,10 @@ export function useHandovers() {
     return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t); };
   }, [pid, recompute]);
   // mine = waiting for MY accept; sent = what I sent that waits (Recall) or came back rejected (Resend); others = the rest of the site
-  // owner 20-12-2026: the owner (is_owner) is read-only here: only Final / Hold issues to the owner wait for his PIN; no Sent by me / Recall,
-  // no Lab / Laser / Polish issue or receive cards (the Owner desk still counts every pending handover from `handovers`)
-  const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected' && (!owner || x.kind === 'owner')) ?? [];
+  // owner 20-12-2026: the owner (is_owner) is read-only here: only Final / Hold issues sent by an Admin to the owner wait for his PIN;
+  // no Sent by me / Recall, no Lab / Laser / Polish issue or receive cards (the Owner desk still counts every pending handover from `handovers`)
+  const byAdmin = (x: Handover) => x.from_id !== pid && h?.people.find((p) => p.id === x.from_id)?.role === 'admin';
+  const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected' && (!owner || (x.kind === 'owner' && byAdmin(x)))) ?? [];
   const sent = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id === pid) ?? [];
   const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid) ?? [];
   const byId = new Map((h?.pending ?? []).map((x) => [x.id, x]));
