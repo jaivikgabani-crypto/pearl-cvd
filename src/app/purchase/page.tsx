@@ -21,10 +21,13 @@ import { shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-interface SeedRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string; photos?: PhotoRef[] }
+/** imp = came from Upload Excel / Paste (shown compact on a big lot); edit = opened for editing (owner 20-12-2026) */
+interface SeedRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string; photos?: PhotoRef[]; imp?: boolean; edit?: boolean }
 interface Band { id: string; label: string; length: number; width: number; thickness_min: number | null; thickness_max: number | null }
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const cellIn = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 px-2';
+const cellIn = 'h-10 w-full min-w-0 rounded-lg border border-slate-300 px-2';
+/** row columns on a wide screen: # · ct · L · W · H · size band · color · stress · photo · ✕ (phone: 6 columns, 2 lines) */
+const COLS = 'sm:grid-cols-[2.25rem_4.5rem_4rem_4rem_4rem_minmax(7rem,1fr)_5.5rem_5rem_3.5rem_3rem]';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
@@ -38,6 +41,9 @@ export default function Purchase() {
     molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] } | null>(null);
   const [site, setSite] = useDraftState(DK, 'site', ''); const [family, setFamily] = useDraftState(DK, 'family', '10/10');
   const [rows, setRows] = useDraftState<SeedRow[]>(DK, 'rows', []); const [paste, setPaste] = useState('');
+  // default colour / stress for new and imported rows (owner 20-12-2026); '' = WHITE / T2. editAll opens every compact row; photoRow = the row whose photos are open
+  const [defColor, setDefColor] = useDraftState(DK, 'defColor', ''); const [defStress, setDefStress] = useDraftState(DK, 'defStress', '');
+  const [editAll, setEditAll] = useState(false); const [photoRow, setPhotoRow] = useState<number | null>(null);
   const [molyType, setMolyType] = useDraftState(DK, 'molyType', ''); const [molyQ, setMolyQ] = useState(''); const [qty, setQty] = useDraftState(DK, 'qty', '1');
   const [lines, setLines] = useDraftState(DK, 'lines', [{ item: '', qty: '', unit: '', rate: '' }]);
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);   // seed / block purchase: photo of the pieces (owner 08-12-2026)
@@ -59,8 +65,8 @@ export default function Purchase() {
     })();
   }, [online, boot?.site.id]);
 
-  const blank = useMemo<SeedRow>(() => ({ size_band_id: '', color_id: masters?.colors.find((c) => c.code === 'WHITE')?.id ?? '',
-    stress_id: masters?.stress.find((s) => s.code === 'T2')?.id ?? '', weight: '', length: '', width: '', height: '', lot_no: '' }), [masters]);
+  const blank = useMemo<SeedRow>(() => ({ size_band_id: '', color_id: defColor || (masters?.colors.find((c) => c.code === 'WHITE')?.id ?? ''),
+    stress_id: defStress || (masters?.stress.find((s) => s.code === 'T2')?.id ?? ''), weight: '', length: '', width: '', height: '', lot_no: '' }), [masters, defColor, defStress]);
   useEffect(() => { if (masters && !rows.length) setRows([blank]); }, [masters, blank, rows.length]);
 
   if (!online) return <p className="p-6">Purchases need internet (numbers and barcodes are given by the server).</p>;
@@ -78,7 +84,7 @@ export default function Purchase() {
   }));
   const applyPaste = () => {
     const parsed = paste.trim().split(/\r?\n/).map((l) => l.split(/\t|;|,(?=\s*\d)/).map((x) => x.trim())).filter((c) => c[0]);
-    const add = parsed.map((c) => ({ ...blank, weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '', size_band_id: bandFor(c[3] ?? ''), lot_no: c[4] ?? '' }));
+    const add = parsed.map((c) => ({ ...blank, imp: true, weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '', size_band_id: bandFor(c[3] ?? ''), lot_no: c[4] ?? '' }));
     setRows((rs) => [...rs.filter((r) => r.weight), ...add]); setPaste('');
   };
   // Upload Excel (owner 20-12-2026): the template's columns, matched by header (src/lib/templates.ts)
@@ -96,7 +102,7 @@ export default function Purchase() {
       if (r.color && !masters.colors.some((c) => c.code.toLowerCase() === r.color.toLowerCase())) bad.push(`row ${r._row}: colour "${r.color}"`);
       if (r.stress && !masters.stress.some((c) => c.code.toLowerCase() === r.stress.toLowerCase())) bad.push(`row ${r._row}: stress "${r.stress}"`);
       const height = num(r.height ?? '');
-      return { ...blank, weight: num(r.weight), length: num(r.length ?? ''), width: num(r.width ?? ''), height, size_band_id: bandFor(height, g ?? fam), lot_no: r.lot ?? '',
+      return { ...blank, imp: true, weight: num(r.weight), length: num(r.length ?? ''), width: num(r.width ?? ''), height, size_band_id: bandFor(height, g ?? fam), lot_no: r.lot ?? '',
         color_id: code(masters.colors, r.color ?? '', blank.color_id), stress_id: code(masters.stress, r.stress ?? '', blank.stress_id) };
     });
     if (!add.length) return setErr(`${file.name}: no rows with a weight.`);
@@ -106,6 +112,16 @@ export default function Purchase() {
     setFileInfo(`${add.length} row(s) added from ${file.name}${d ? ` · date ${d}` : ''}. Check them below.${bad.length ? ` Not recognised (default used): ${bad.slice(0, 4).join('; ')}.` : ''}`);
   };
   const totalW = rows.reduce((s, r) => s + (Number(r.weight) || 0), 0);
+  // summary of the lot (owner 20-12-2026): count, ct, average height, photos, rows still missing a size band
+  const filledRows = rows.filter((r) => r.weight); const hts = filledRows.map((r) => Number(r.height)).filter((x) => x > 0);
+  const avgHt = hts.length ? hts.reduce((a, b) => a + b, 0) / hts.length : null;
+  const withPhoto = filledRows.filter((r) => r.photos?.length).length;
+  const noBand = kind === 'seed' ? filledRows.filter((r) => !(r.size_band_id || bandFor(r.height))).length : 0;
+  const noPhoto = photos.length ? 0 : filledRows.length - withPhoto;
+  const big = rows.length > 8;   // a big lot: imported rows are shown compact (values + Edit) unless Edit all
+  const isOpen = (r: SeedRow) => !big || editAll || !r.imp || !!r.edit || !r.weight || (kind === 'seed' && !(r.size_band_id || bandFor(r.height)));
+  const code = (list: { id: string; code: string }[], id: string) => list.find((x) => x.id === id)?.code ?? '—';
+  const noun = kind === 'block' ? 'block' : 'seed';
 
   const submit = async () => {
     setErr(null); setBusy(true);
@@ -175,32 +191,18 @@ export default function Purchase() {
       </section>
 
       {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="mr-auto font-bold">{kind === 'block' ? 'Blocks' : 'Seeds'} ({rows.filter((r) => r.weight).length} · {totalW.toFixed(3)} ct)</h2>
+        <div className="mb-2 flex flex-wrap items-end gap-2">
+          <h2 className="mr-auto font-bold">{kind === 'block' ? 'Blocks' : 'Seeds'}</h2>
           <label className="text-sm">Size family <select className="h-11 rounded-lg border border-slate-300 px-2" value={family} onChange={(e) => setFamily(e.target.value)}>
             {['10/10', '15/15', '20/20'].map((f) => <option key={f}>{f}</option>)}</select></label>
+          {/* defaults for new and imported rows (owner 20-12-2026); each row can still be changed */}
+          <label className="text-sm">Color <select className="h-11 rounded-lg border border-slate-300 px-2" aria-label="Default color" value={blank.color_id} onChange={(e) => setDefColor(e.target.value)}>
+            {masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
+          <label className="text-sm">Stress <select className="h-11 rounded-lg border border-slate-300 px-2" aria-label="Default stress" value={blank.stress_id} onChange={(e) => setDefStress(e.target.value)}>
+            {masters.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
         </div>
-        <p className="mb-2 text-xs text-slate-500">Size band is picked from the height (e.g. 1.46 → {family}/1.21-2.00); change it if needed. Default color WHITE, stress T2.</p>
-        <div className="space-y-2">
-          {rows.map((r, i) => (
-            <div key={i} className="grid grid-cols-4 gap-1.5 rounded-xl border border-slate-100 p-2 sm:grid-cols-10">
-              <span className="col-span-4 text-xs font-semibold text-slate-500 sm:col-span-1 sm:self-center">#{i + 1}</span>
-              <input className={cellIn} {...nk} placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
-              <input className={cellIn} {...nk} placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
-              <input className={cellIn} {...nk} placeholder="W" aria-label={`Row ${i + 1} width`} value={r.width} onChange={(e) => setRow(i, 'width', e.target.value)} />
-              <input className={cellIn} {...nk} placeholder="H" aria-label={`Row ${i + 1} height`} value={r.height} onChange={(e) => setRow(i, 'height', e.target.value)} />
-              <select className={`${cellIn} col-span-2 sm:col-span-1`} aria-label={`Row ${i + 1} size band`} value={r.size_band_id} onChange={(e) => setRow(i, 'size_band_id', e.target.value)}>
-                <option value="">size…</option>{masters.bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
-              <select className={cellIn} aria-label={`Row ${i + 1} color`} value={r.color_id} onChange={(e) => setRow(i, 'color_id', e.target.value)}>{masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
-              <select className={cellIn} aria-label={`Row ${i + 1} stress`} value={r.stress_id} onChange={(e) => setRow(i, 'stress_id', e.target.value)}>{masters.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
-              <PhotoInput compact label={`Row ${i + 1} photo`} kind="piece" value={r.photos ?? []} onChange={(v) => setRows((rs) => rs.map((x, j) => j === i ? { ...x, photos: v } : x))} />
-              <button className="h-11 rounded-lg text-red-600" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>
-            </div>))}
-        </div>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setRows((rs) => [...rs, { ...blank, size_band_id: rs.at(-1)?.size_band_id ?? '', color_id: rs.at(-1)?.color_id ?? blank.color_id, stress_id: rs.at(-1)?.stress_id ?? blank.stress_id }])}>+ Add row</button>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Excel import">
+        {/* import first (owner 20-12-2026): no scrolling past a 28-row lot to upload or add photos */}
+        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Excel import">
           <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium" onClick={() => xlsRef.current?.click()}>Upload Excel</button>
           <button type="button" className="h-11 rounded-xl border border-slate-300 bg-white px-4 font-medium" onClick={() => downloadTemplate(purchaseTemplate(kind === 'block' ? 'block' : 'seed', today()))}>Download Template (.xlsx)</button>
           <input ref={xlsRef} type="file" hidden aria-label="Excel file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
@@ -215,11 +217,60 @@ export default function Purchase() {
               return `${got.length} photo(s) put on their rows. They upload now and are saved with the purchase.`;
             }} />
         </div>
-        {fileInfo && <p role="status" className="mt-1 text-sm text-emerald-700">{fileInfo}</p>}
-        <details className="mt-3"><summary className="min-h-10 cursor-pointer text-sm font-medium">Paste from Excel (weight, L, W, H, lot)</summary>
+        <details className="mt-1"><summary className="min-h-10 cursor-pointer text-sm font-medium">Paste from Excel (weight, L, W, H, lot)</summary>
           <textarea className="mt-1 w-full rounded-xl border border-slate-300 p-2 font-mono text-sm" rows={4} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'1.33\t11.05\t9.53\t1.46\n1.20\t10.90\t9.40\t1.40'} />
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>
+        {fileInfo && <p role="status" className="mt-1 text-sm text-emerald-700">{fileInfo}</p>}
+
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-sky-500/10 px-3 py-2 text-sm tabular-nums text-slate-800 ring-1 ring-inset ring-sky-500/20" aria-label="Lot summary">
+          <b>{filledRows.length} {noun}{filledRows.length === 1 ? '' : 's'}</b><span>{totalW.toFixed(3)} ct</span><span>Avg H {avgHt != null ? avgHt.toFixed(2) : '—'} mm</span>
+          <span>{withPhoto}/{filledRows.length} photos</span>{kind === 'seed' && <span className={noBand ? 'font-semibold text-amber-800' : ''}>{noBand} missing band</span>}
+          {big && <button type="button" onClick={() => { setEditAll((x) => !x); setRows((rs) => rs.map((r) => ({ ...r, edit: false }))); }} aria-pressed={editAll}
+            className="ml-auto min-h-9 rounded-full bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">{editAll ? 'Done editing' : 'Edit all'}</button>}
+        </div>
+        <p className="mb-2 mt-1 text-xs text-slate-500">Size band is picked from the height (e.g. 1.46 → {family}/1.21-2.00); change it if needed.</p>
+
+        {/* compact scrollable table (owner 20-12-2026): sticky header on wide screens, a 2-line row on a phone */}
+        <div className="max-h-[420px] overflow-y-auto rounded-xl ring-1 ring-inset ring-slate-200" aria-label={`${kind === 'block' ? 'Block' : 'Seed'} rows`}>
+          <div className={`sticky top-0 z-10 hidden gap-1.5 bg-slate-100 px-2 py-1.5 text-xs font-semibold text-slate-600 sm:grid ${COLS}`} aria-hidden>
+            {['#', 'ct', 'L', 'W', 'H', 'Size band', 'Color', 'Stress', 'Photo', ''].map((h, k) => <span key={k}>{h}</span>)}</div>
+          {rows.map((r, i) => {
+            const ph = r.photos?.length ?? 0;
+            const photoBtn = <button type="button" onClick={() => setPhotoRow(i)} aria-label={`Row ${i + 1} photo${ph ? `, ${ph} added` : ''}`}
+              className={`h-10 w-full rounded-lg text-sm font-semibold ${ph ? 'bg-emerald-500/10 text-emerald-800' : 'text-slate-600 ring-1 ring-inset ring-slate-300'}`}>{ph ? `${ph} ✓` : '📷'}</button>;
+            const del = <button className="h-10 rounded-lg text-red-600" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>✕</button>;
+            if (!isOpen(r)) return (
+              <div key={i} className={`grid grid-flow-row-dense grid-cols-6 items-center gap-1.5 border-t border-slate-100 px-2 py-1 text-sm tabular-nums sm:min-h-10 ${COLS}`} aria-label={`Row ${i + 1}`}>
+                <span className="text-xs font-semibold text-slate-500">#{i + 1}</span><b>{r.weight}</b><span>{r.length || '–'}</span><span>{r.width || '–'}</span><span>{r.height || '–'}</span>
+                <span className="col-span-3 truncate text-slate-700 sm:col-span-1">{masters.bands.find((b) => b.id === (r.size_band_id || bandFor(r.height)))?.label ?? '—'}</span>
+                <span>{code(masters.colors, r.color_id)}</span><span>{code(masters.stress, r.stress_id)}</span>{photoBtn}
+                <button type="button" className="h-10 rounded-lg text-sm font-semibold text-sky-800" aria-label={`Edit row ${i + 1}`} onClick={() => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, edit: true } : x)))}>Edit</button>
+              </div>);
+            return (
+              <div key={i} className={`grid grid-flow-row-dense grid-cols-6 items-center gap-1.5 border-t border-slate-100 px-2 py-1.5 ${COLS}`} aria-label={`Row ${i + 1}`}>
+                <span className="text-xs font-semibold text-slate-500">#{i + 1}</span>
+                <input className={cellIn} {...nk} placeholder="ct" aria-label={`Row ${i + 1} weight`} value={r.weight} onChange={(e) => setRow(i, 'weight', e.target.value)} />
+                <input className={cellIn} {...nk} placeholder="L" aria-label={`Row ${i + 1} length`} value={r.length} onChange={(e) => setRow(i, 'length', e.target.value)} />
+                <input className={cellIn} {...nk} placeholder="W" aria-label={`Row ${i + 1} width`} value={r.width} onChange={(e) => setRow(i, 'width', e.target.value)} />
+                <input className={cellIn} {...nk} placeholder="H" aria-label={`Row ${i + 1} height`} value={r.height} onChange={(e) => setRow(i, 'height', e.target.value)} />
+                <select className={`${cellIn} col-span-3 sm:col-span-1`} aria-label={`Row ${i + 1} size band`} value={r.size_band_id} onChange={(e) => setRow(i, 'size_band_id', e.target.value)}>
+                  <option value="">size…</option>{masters.bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select>
+                <select className={cellIn} aria-label={`Row ${i + 1} color`} value={r.color_id} onChange={(e) => setRow(i, 'color_id', e.target.value)}>{masters.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
+                <select className={cellIn} aria-label={`Row ${i + 1} stress`} value={r.stress_id} onChange={(e) => setRow(i, 'stress_id', e.target.value)}>{masters.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select>
+                {photoBtn}{del}
+              </div>);
+          })}
+        </div>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setRows((rs) => [...rs, { ...blank, size_band_id: rs.at(-1)?.size_band_id ?? '', color_id: rs.at(-1)?.color_id ?? blank.color_id, stress_id: rs.at(-1)?.stress_id ?? blank.stress_id }])}>+ Add row</button>
+        </div>
       </section>}
+      {/* one row's photos, opened from its 📷 / "1 ✓" badge (owner 20-12-2026: no full photo box inside every row) */}
+      {pieceKind && photoRow != null && rows[photoRow] && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-label={`Row ${photoRow + 1} photos`} onClick={() => setPhotoRow(null)}>
+        <div className="surface w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
+          <h3 className="font-semibold">Row #{photoRow + 1} · {rows[photoRow].weight || '—'} ct</h3>
+          <PhotoInput label={`Row ${photoRow + 1} photo`} kind="piece" value={rows[photoRow].photos ?? []} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === photoRow ? { ...x, photos: v } : x)))} />
+          <button type="button" onClick={() => setPhotoRow(null)} className="h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">Done</button></div></div>}
       {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <PhotoInput label={`Photo of the purchased ${kind === 'block' ? 'blocks' : 'seeds'}`} kind="purchase" value={photos} onChange={setPhotos} required={!rows.filter((r) => r.weight).every((r) => r.photos?.length)} />
         <p className="mt-1 text-xs text-slate-500">Shown on every piece of this purchase. Not needed when every row has its own photo (📷 on the row). Needs internet to save.</p></section>}
@@ -241,8 +292,14 @@ export default function Purchase() {
         <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={() => setLines((ls) => [...ls, { item: '', qty: '', unit: '', rate: '' }])}>+ Add line</button>
       </section>}
 
-      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save purchase'}</button>
+      {/* sticky Save bar (owner 20-12-2026): live summary + what is still missing, no scrolling past the list */}
+      <div className="solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+        {pieceKind && <p className="flex flex-wrap gap-x-3 px-1 text-sm tabular-nums text-slate-700" aria-label="Save summary"><b>{filledRows.length} {noun}{filledRows.length === 1 ? '' : 's'} · {totalW.toFixed(3)} ct</b>
+          {noBand > 0 && <span className="font-semibold text-amber-800">{noBand} missing size band</span>}
+          {noPhoto > 0 && <span className="font-semibold text-amber-800">{noPhoto} without photo{photos.length ? '' : ' (or add one purchase photo)'}</span>}</p>}
+        {err && <p className="px-1 text-sm font-medium text-red-600" role="alert">{err}</p>}
+        <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save purchase'}</button>
+      </div>
       {pinEl}
     </Page>
   );
