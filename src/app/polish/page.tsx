@@ -75,7 +75,20 @@ function PolishInner() {
       {online && error && <p className="text-sm font-medium text-red-600" role="alert">
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
       {isOwner(person, boot) && <OwnerEfficiency station="polish" />}
+      {/* active jobs first (owner 20-12-2026): acid boil and At polish on top, the lists still to issue come after */}
       <AcidBoil jobs={board?.acid_pending ?? []} />
+      <section aria-label="At polish">
+        <h2 className="mb-2 text-[15px] font-semibold text-slate-700">At polish ({open.length})</h2>
+        {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
+          <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
+            const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
+            const at = jobMR(j.batch_id);
+            return <Row reveal key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
+              title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'New job (no. on sync)'} />}
+              sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
+              right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
+          })}</List>)}
+      </section>
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for polish ({waiting.length})</h2>
@@ -93,18 +106,6 @@ function PolishInner() {
               sub={`${b.batch_no ?? 'Batch'} · ${b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} · after cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
         </section>)}
-      <section aria-label="At polish">
-        <h2 className="mb-2 text-[15px] font-semibold text-slate-700">At polish ({open.length})</h2>
-        {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
-          <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
-            const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
-            const at = jobMR(j.batch_id);
-            return <Row reveal key={j.id} onClick={can('polish.work') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'}
-              title={at.machine || at.run ? <BatchName machine={at.machine} run={at.run} asTitle /> : <BatchNames names={j.names ?? []} fallback={j.job_no ?? 'New job (no. on sync)'} />}
-              sub={`${at.machine || at.run || j.names?.length ? `${j.job_no ?? 'New job'} · ` : ''}${j.batch_no ?? 'stock'} · ${j.pieces.length} pc${j.pieces.length === 1 ? '' : 's'} · ${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}
-              right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
-          })}</List>)}
-      </section>
       <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', sub: `${(() => { const at = jobMR(j.batch_id); return at.machine || at.run ? `${batchName(at.machine, at.run)} · ` : j.names?.length ? `${jobName(j.names)} · ` : ''; })()}${j.batch_no ?? 'stock'} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
