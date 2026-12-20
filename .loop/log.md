@@ -79,3 +79,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-17 laser stock synced to handwritten list: new LJ/0039-0042 (C1044, C1068, C1040, C1034), LJ/0034 process Slice, cancelled LJ/0026/0027/0033/0035/0036 (not on list), kept LJ/0037 (PE04 block, Paresh). DB only.
 - 2026-12-17 C1039 (PE17 OCT01-26, P1038) recorded as 30 separate pcs and issued to polish PJ/0014 (Satyaban), from packet label. DB only.
 - 2026-12-20 LJ/0043 to Paresh Laser (Slice): B22408/09/10/12 from PKT-1 (94.775 ct); B22411, B22413 held in PKT-1. DB only.
+- 2026-12-20 0130 (applied by hand + _migrations): packet keeps its blocks at the laser. PKT-2 made for LJ/0043 (B22408/09/10/12).
