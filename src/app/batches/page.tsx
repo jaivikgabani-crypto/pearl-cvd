@@ -67,7 +67,7 @@ function BatchesInner() {
           className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>
           {k === 'new' ? 'New / mixed batch' : 'Same-batch continuation'}</button>)}
       </div>
-      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} /> : <ContinueBatch floor={floor} done={stop} />}
+      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} /> : <ContinueBatch floor={floor} done={stop} />}
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase(); const trialIds = trialSet;

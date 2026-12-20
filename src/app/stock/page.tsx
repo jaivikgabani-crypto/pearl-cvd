@@ -15,6 +15,7 @@ import { useSeedState } from '@/lib/seedState';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
+import { lotCode } from '@/lib/pieceSearch';
 import { supabase } from '@/lib/supabase';
 import { splitShortcut } from '@/lib/peCode';
 
@@ -193,7 +194,10 @@ export default function Stock() {
       {tab === 'purchases' ? (
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">
           {purchases.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 p-3"><span><b>{p.purchase_no}</b> · {p.kind} · {p.party?.name ?? ''}</span>
-            <span className="text-slate-600">{p.purchase_date.split('-').reverse().join('-')} · {p.total_pcs} pcs{p.weight_ct ? ` · ${p.weight_ct} ct` : ''}{p.total_value ? ` · ₹${p.total_value}` : ''}</span></li>)}
+            <span className="text-slate-600">{p.purchase_date.split('-').reverse().join('-')} · {p.total_pcs} pcs{p.weight_ct ? ` · ${p.weight_ct} ct` : ''}{p.total_value ? ` · ₹${p.total_value}` : ''}</span>
+            {/* owner 20-12-2026: a batch from this purchase's available pieces, ticked and ready for Auto-arrange */}
+            {(p.kind === 'seed' || p.kind === 'block') && !owner && can('floor.load_batch') && lotCode(p.purchase_no) && <Link href={`/batches?make=1&pick=${lotCode(p.purchase_no)}`}
+              className="flex min-h-11 w-full items-center font-semibold text-sky-700 underline">Make a batch from these {p.total_pcs} pieces →</Link>}</li>)}
           {!purchases.length && <li className="p-3 text-slate-500">No purchases in the new app yet (Kodllin purchases come with the history import).</li>}
         </ul>
       ) : (<>

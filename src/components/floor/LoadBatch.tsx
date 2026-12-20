@@ -8,7 +8,7 @@ import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
-import { nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
+import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
@@ -29,7 +29,8 @@ type FullCell = Cell & { piece_id: string; start_length?: number | null; x: numb
 type Kind = 'all' | 'seed' | 'block';
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
-export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void }) {
+/** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces come ticked, any size */
+export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string }) {
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
@@ -174,6 +175,13 @@ export default function LoadBatch({ m, floor, pieces, done }: { m?: Machine; flo
       reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
   }, [placed, pieces, reuse]);
   const cellsLeft = Math.max(0, grid.cells.length - placed.length);
+  // from a purchase: search its lot, every size, and tick all its available pieces that fit, ready for Auto-arrange
+  const picked = useRef(false);
+  useEffect(() => { if (pick && !picked.current) { setQ1(pick); setSizeF('any'); } }, [pick]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!pick || picked.current || !pieces || q1 !== pick || sizeF !== 'any') return;
+    picked.current = true; setTick(Object.fromEntries(inRange.slice(0, cellsLeft).map((x) => [x.row[0], x])));
+  }, [pick, pieces, q1, sizeF, inRange, cellsLeft]);
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -361,9 +369,10 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
   const ql = q.trim().toLowerCase();
   const results = useMemo(() => {
     if (!pieces) return [];   // no search typed: every available piece that passes the filters, lowest first
-    const code = fromShortCode(q); const sz = sizeQuery(q);
-    const ok = pieceFilter({ hMin, hMax, size: fitSeed && seedSize ? seedSize : null, q: '' });
-    const text = (r: PieceRow) => ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
+    const code = fromShortCode(q); const sz = sizeQuery(q); const lot = lotCode(q);
+    // an exact search (S20243, PUR/201226/1002, PS1002) finds the piece at any size (bug 20-12-2026)
+    const ok = pieceFilter({ hMin, hMax, size: fitSeed && seedSize && !exactQuery(q) ? seedSize : null, q: '' });
+    const text = (r: PieceRow) => lot ? lotMatch(r, lot) : ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
       || (/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchName(r[8], r[9])))   // "PE04 May 01" (redesign phase 2)
       || (sz ? sizeFits(r, sz[0], sz[1]) : numMatch(q, r[3], r[6], r[4], r[5]));
     const match = (r: PieceRow) => !used.has(r[0]) && ok(r) && text(r);

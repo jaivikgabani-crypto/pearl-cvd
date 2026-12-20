@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '../src/lib/pieceSearch';
+import { exactQuery, lotCode, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '../src/lib/pieceSearch';
 import type { PieceRow } from '../src/lib/floor';
 
 // redesign plan 16-12-2026: find pieces by "10x10" / "15/15" (length × width ±1 mm, either way round) and by the batch's seed size
@@ -49,5 +49,25 @@ describe('pieceFilter (Make a batch: height · size · search)', () => {
     expect(run({ hMin: '', hMax: '', size: null, q: 'S1003' })).toEqual(['c']);
     expect(run({ hMin: '', hMax: '', size: null, q: '0.4' })).toEqual(['b']);
     expect(run({ hMin: '', hMax: '1.3', size: 10, q: 'PE' })).toEqual(['a']);   // all filters together
+  });
+});
+
+describe('exact search beats the size filter (bug 20-12-2026: S20243 → "0 available")', () => {
+  // [id, no, barcode, ct, length, width, height]
+  const s: PieceRow = ['s', '201226/10/10/0.01-1.20/SC01/PS1002_5', '1000020243', 0.4, 8.56, 8.49, 0.65];
+  const t: PieceRow = ['t', '201226/10/10/0.01-1.20/SC01/PS1002_6', '1000020244', 0.4, 10.1, 10, 0.7];
+  const o: PieceRow = ['o', '201226/15/15/1.21-2.00/SC01/PS10021_1', '1000020300', 0.9, 8.5, 8.5, 1.4];
+  const blk: PieceRow = ['k', 'PS1002/B3', '3000000777', 1.1, 14, 14, 1.9];
+  const run = (q: string, size: number | null = 10) => [s, t, o, blk].filter(pieceFilter({ hMin: '', hMax: '', size, q })).map((r) => r[0]);
+  it('a seed tagged 10/10 counts as 10×10 even below 9 mm', () => { expect(run('', 10)).toEqual(['s', 't']); });
+  it('short code, barcode, purchase no. and lot code find every size', () => {
+    expect(run('S20243')).toEqual(['s']);
+    expect(run('1000020243')).toEqual(['s']);
+    expect(run('PUR/201226/1002')).toEqual(['s', 't', 'k']);   // not PS10021
+    expect(run('ps1002')).toEqual(['s', 't', 'k']);
+  });
+  it('lot codes', () => {
+    expect(lotCode('PUR/201226/1002')).toBe('PS1002'); expect(lotCode('PUR/201226/0005')).toBe('PS5'); expect(lotCode('PS1002')).toBe('PS1002');
+    expect(lotCode('PE04')).toBeNull(); expect(exactQuery('S20243')).toBe(true); expect(exactQuery('PE04 May 01')).toBe(false); expect(exactQuery('10x10')).toBe(false);
   });
 });

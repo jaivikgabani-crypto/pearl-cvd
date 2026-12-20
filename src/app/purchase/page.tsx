@@ -10,6 +10,7 @@ import BulkImages from '@/components/BulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { standardName } from '@/lib/bulkImages';
 import { cleanIds, purchaseRows } from '@/lib/purchase';
+import { lotCode } from '@/lib/pieceSearch';
 import { PURCHASE_COLS, purchaseTemplate } from '@/lib/templates';
 import { downloadTemplate, parseSheetDate, parseSizeGroup, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import { useRouter } from 'next/navigation';
@@ -150,6 +151,9 @@ export default function Purchase() {
         {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode(kind === 'block' ? 'block' : 'seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
       {pieceKind && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode(kind === 'block' ? 'block' : 'seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
+      {/* one tap to a batch of these pieces (owner 20-12-2026): /batches opens Make a batch with them ticked, ready for Auto-arrange */}
+      {pieceKind && can('floor.load_batch') && lotCode(result.purchase_no) && <button onClick={() => router.push(`/batches?make=1&pick=${lotCode(result.purchase_no)}`)}
+        className="h-14 w-full rounded-2xl bg-sky-700 text-lg font-semibold text-white">Make a batch from these {result.items.length} pieces →</button>}
       <button onClick={() => { setResult(null); setRows([blank]); setPhotos([]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
     </main>);
 
