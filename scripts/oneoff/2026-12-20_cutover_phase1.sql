@@ -1,4 +1,22 @@
--- Cutover Phase 1 (owner 20-12-2026): 21 running machines from Running_MCs sheet; 9 blank → prep_needed. Run AFTER the archive + clear steps. Rehearsed on br-morning-thunder-bif4l645.
+-- Cutover Phase 1 LIVE (owner OK 20-12-2026): archive test data, clear open test runs, load 21 running machines from the Running_MCs sheet, 9 blank -> prep_needed.
+-- One transaction. Rehearsed on br-morning-thunder-bif4l645, applied to br-cold-frog-binx8c2i.
+create schema test_archive_20261220;
+create table test_archive_20261220.machine_state as select * from machine_state;
+create table test_archive_20261220.cycles as select * from cycles where kodllin_id is null;
+create table test_archive_20261220.batches as select * from batches where kodllin_id is null or id in (select batch_id from cycles where kodllin_id is null);
+create table test_archive_20261220.batch_cells as select bc.* from batch_cells bc where bc.batch_id in (select id from test_archive_20261220.batches);
+create table test_archive_20261220.cycle_cell_heights as select h.* from cycle_cell_heights h where h.cycle_id in (select id from test_archive_20261220.cycles);
+create table test_archive_20261220.readings as select * from readings where kodllin_id is null;
+create table test_archive_20261220.defect_reports as select * from defect_reports where kodllin_id is null;
+create table test_archive_20261220.checklist_runs as select * from checklist_runs where kodllin_id is null;
+create table test_archive_20261220.machine_state_log as select * from machine_state_log;
+create table test_archive_20261220.photos as select * from photos where kodllin_id is null and entity_type in ('cycle','batch','reading','machine');
+create temp table clr on commit drop as select c.id cycle_id, c.batch_id, b.kodllin_id bk from cycles c join batches b on b.id=c.batch_id where c.end_at is null and c.deleted_at is null and c.kodllin_id is null;
+update readings set deleted_at=now() where cycle_id in (select cycle_id from clr) and deleted_at is null;
+update defect_reports set deleted_at=now() where cycle_id in (select cycle_id from clr) and deleted_at is null;
+update cycles set status='cancelled', deleted_at=now(), end_remark=coalesce(end_remark,'')||' [test run cleared at cutover 20-12-2026; copy in test_archive_20261220]' where id in (select cycle_id from clr);
+update batch_cells set deleted_at=now() where batch_id in (select batch_id from clr where bk is null) and deleted_at is null;
+update batches set status='cancelled', deleted_at=now() where id in (select batch_id from clr where bk is null);
 create temp table cut(m text, run text, cyc int, st timestamp, qty int, ht numeric, ct numeric, moly text, lot text, trial boolean) on commit drop;
 insert into cut values
 ('PE01','DEC01-26',1,'2026-12-14 16:55',35,0.85,34.14,'80*5 (F) & 64*4*0.5(G55)','PE02/AUG01-26=35PCS',false),
@@ -34,14 +52,18 @@ from p1plan p cross join lateral (
     select r, c, sqrt(power((c-0.5)*10 - (p.holder/10)*5, 2) + power((r-0.5)*10 - (p.holder/10)*5, 2)) d
     from generate_series(1, p.holder/10) r, generate_series(1, p.holder/10) c) q
   order by d limit p.qty) g;
-insert into seeds(id, seed_no, site_id, status, weight, length, width, height, lot_no, origin)
-select piece, 'CUT-'||m||'-'||lpad(n::text,2,'0'), site, 'in_batch', pct, side, side, ht, left('Cutover 20-12 · '||coalesce(lot,'trial'),200), 'lab' from pcs where cyc = 1;
-insert into blocks(id, block_no, site_id, status, weight, length, width, height, grow_count)
-select piece, 'CUT-'||m||'-'||lpad(n::text,2,'0'), site, 'in_batch', pct, side, side, ht, cyc-1 from pcs where cyc > 1;
+insert into seeds(id, seed_no, barcode, site_id, status, weight, length, width, height, lot_no, origin)
+select piece, 'S'||sn, '1'||lpad(sn::text,9,'0'), site, 'in_batch', pct, side, side, ht, left('Cutover 20-12 · '||m||' cell '||n||' · '||coalesce(lot,'trial run'),200), 'lab'
+from (select q.*, next_number('barcode_seed') sn from (select * from pcs where cyc = 1 order by m, n) q offset 0) z;
+insert into blocks(id, block_no, barcode, site_id, status, weight, length, width, height, grow_count)
+select piece, 'B'||bn, '3'||lpad(bn::text,9,'0'), site, 'in_batch', pct, side, side, ht, cyc-1
+from (select q.*, next_number('barcode_block') bn from (select * from pcs where cyc > 1 order by m, n) q offset 0) z;
+select count(*) dup_blocks from (select barcode from blocks group by barcode having count(*)>1) d;
 insert into batches(id, batch_no, machine_id, site_id, recipe_id, start_type, moly_stacking_text, seed_size, holder_size, notes, total_pieces, total_weight, loaded_at, status, ident_machine_id, ident_run, is_trial)
 select p.bid, 'P'||next_number('batch_no'), p.mid, p.site, (select id from recipes where name='Main Run'), 'batch', p.moly, 10, p.holder,
        case when p.trial then 'TR (Trial run) · loaded at cutover 20-12-2026 from Running_MCs sheet'
-            else 'Original lot: '||p.lot||' · loaded at cutover 20-12-2026 from Running_MCs sheet (sheet: '||p.qty||' pcs, avg ht '||p.ht||' mm, '||p.ct||' ct)' end,
+            else 'Original lot: '||p.lot||' · loaded at cutover 20-12-2026 from Running_MCs sheet (sheet: '||p.qty||' pcs, avg ht '||p.ht||' mm, '||p.ct||' ct)'
+              ||case p.m when 'PE13' then ' · 4 pcs of the lot held (36 → 32)' when 'PE16' then ' · 3 pcs of the lot held (29 → 26)' when 'PE25' then ' · 8 pcs of the lots held (40 → 32)' else '' end end,
        p.qty, p.ct, p.start_at - interval '30 minutes', 'growing', ri.machine_id, ri.run, p.trial
 from p1plan p cross join lateral run_ident(p.run, p.mid, p.site) ri order by p.m;
 insert into batch_cells(id, batch_id, cell_no, row, col, piece_type, seed_id, block_id, start_weight, start_length, start_width, start_height)
@@ -58,4 +80,4 @@ select s.machine_id, s.state, 'prep_needed', now(), 'Cutover 20-12-2026: idle (b
 from machine_state s join machines m on m.id=s.machine_id where m.code in ('PE02','PE04','PE12','PE14','PE15','PE21','PE23','PE29','PE30');
 update machine_state s set state='prep_needed', batch_id=null, cycle_id=null, checklist_run_id=null, down_reason=null, since=now(), updated_at=now()
 from machines m where m.id=s.machine_id and m.code in ('PE02','PE04','PE12','PE14','PE15','PE21','PE23','PE29','PE30');
-select (select count(*) from p1plan) runs, (select count(*) from pcs) pieces;
+select (select count(*) from clr) cleared, (select count(*) from p1plan) runs, (select count(*) from pcs) pieces, (select count(*) from test_archive_20261220.cycles) archived_cycles;

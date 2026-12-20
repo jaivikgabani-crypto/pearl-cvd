@@ -89,3 +89,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 PR #101 follow-up: no WhatsApp copy; /machines 5-line board for all roles
 - 2026-12-19 shipped PR #96 (e67f086) with scripts/ship.sh; live verified
 2026-12-20 cutover phase 1 rehearsed on rehearsal branch: test runs archived (test_archive_20261220) + cleared, 21 runs loaded, 9 idle, sync_push readings/defects OK; photos pending names; live waits for owner OK
+2026-12-20 cutover phase 1 APPLIED to live (br-cold-frog-binx8c2i): 20 test runs archived+cleared, 21 runs P1116-P1136 (seeds S20001-S20234, blocks B22720-B22967), 9 idle; kodllin-topup workflow disabled; sync_push readings/defects 252/252 ok; 19 plot photos pending (PE10/PE17 trials need none)
