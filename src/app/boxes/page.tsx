@@ -308,7 +308,8 @@ function Boxes() {
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Packets in this box</h2>
         <List>{(boxes ?? []).filter((x) => x.in_box_id === box.id).map((x) => <Row key={x.id} href={`/boxes?box=${x.id}`} title={pktTitle(x)} sub={`${x.items.length} pcs · ${ct(x.items).toFixed(2)} ct`} />)}</List></section>}
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
-        {([['Chocolates', String(box.items.length)], ['Pieces', String(pcsOf(box.items))], ['Total ct', ct(box.items).toFixed(2)]] as const).map(([k, v]) => (
+        {(() => { const pk = (boxes ?? []).filter((x) => x.in_box_id === box.id); const pkItems = pk.flatMap((x) => x.items); // owner 20-12-2026: totals include the packets in the box
+          return ([[pk.length ? 'Chocolates + packets' : 'Chocolates', pk.length ? `${box.items.length} CH + ${pk.length} PK` : String(box.items.length)], ['Pieces', String(pcsOf(box.items) + pkItems.length)], ['Total ct', (ct(box.items) + ct(pkItems)).toFixed(2)]] as const); })().map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
       <div className="grid grid-cols-2 gap-2">
