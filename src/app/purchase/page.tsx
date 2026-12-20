@@ -9,6 +9,7 @@ import PhotoInput from '@/components/PhotoInput';
 import BulkImages from '@/components/BulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { standardName } from '@/lib/bulkImages';
+import { cleanIds, purchaseRows } from '@/lib/purchase';
 import { PURCHASE_COLS, purchaseTemplate } from '@/lib/templates';
 import { downloadTemplate, parseSheetDate, parseSizeGroup, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import { useRouter } from 'next/navigation';
@@ -107,16 +108,19 @@ export default function Purchase() {
 
   const submit = async () => {
     setErr(null); setBusy(true);
-    const p: Record<string, unknown> = { kind, site_id: site, purchase_date: date, party_id: party || null, price_ct: price ? Number(price) : null, notes: notes.trim() || null };
+    // never send an id as "": Postgres casts site_id / size_band_id straight to uuid (live bug 20-12-2026)
+    const siteId = site || boot?.site.id || masters.sites[0]?.id || '';
+    if (!siteId) { setBusy(false); return setErr('Choose the site.'); }
+    const p: Record<string, unknown> = { kind, site_id: siteId, purchase_date: date, party_id: party || null, price_ct: price ? Number(price) : null, notes: notes.trim() || null };
     if (pieceKind) {
-      const good = rows.filter((r) => r.weight);
+      const good = purchaseRows(rows, (h) => bandFor(h));
       const bad = kind === 'seed' ? good.findIndex((r) => !r.size_band_id) : -1;
       if (!good.length) { setBusy(false); return setErr(kind === 'block' ? 'Enter at least one block.' : 'Enter at least one seed.'); }
       if (bad >= 0) { setBusy(false); return setErr(`Row ${bad + 1}: choose the size band.`); }
       // a photo of the pieces: one of the whole purchase, or one on every row (owner 08-12-2026)
-      if (!photos.length && good.some((r) => !r.photos?.length)) { setBusy(false); return setErr('Take a photo of the purchased pieces, or a photo on every row.'); }
+      if (!photos.length && good.some((r) => !(r.photos as unknown[]).length)) { setBusy(false); return setErr('Take a photo of the purchased pieces, or a photo on every row.'); }
       p.photos = photos;
-      p[kind === 'block' ? 'blocks' : 'seeds'] = good.map((r) => ({ ...r, weight: Number(r.weight), length: r.length ? Number(r.length) : null, width: r.width ? Number(r.width) : null, height: r.height ? Number(r.height) : null }));
+      p[kind === 'block' ? 'blocks' : 'seeds'] = good;
     } else if (kind === 'moly') {
       if (!molyType) return setErr('Choose the moly type.');   // was sent empty: the server answered with a raw uuid error
       if (!(Number(qty) >= 1)) return setErr('Enter how many molies (1 or more).');
@@ -129,7 +133,7 @@ export default function Purchase() {
       if (allPhotos.length) {   // the purchase is saved online: upload the photos first so the server copy is complete
         if (!(await ensurePhotosUploaded(allPhotos.map((x) => x.id)))) { setBusy(false); return setErr("Photo couldn't upload — check Wi-Fi and tap Save again."); }
       }
-      const { data, error } = await supabase().rpc('create_purchase', { p });
+      const { data, error } = await supabase().rpc('create_purchase', { p: cleanIds(p) });
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));
       setResult(data as typeof result); clearDraft(DK);

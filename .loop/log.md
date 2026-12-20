@@ -92,3 +92,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-20 stock: Phase 2 LIVE (owner OK): 0135+0136, BOX-1 66 lots + BOX-2/LASER 13 lots (79 / 2085 pcs / 15649.325 ct); test LJ/0025,0029,0039,0040,0041 cancelled; CH_1070 untouched
 2026-12-20 box page totals include packets (CH + PK); Data API schema cache refreshed for box_manifest_list
 2026-12-20 feature: Excel templates (Purchase seeds/blocks, Laser PKT receive) + Upload Excel; Bulk Import Images on /purchase and /batch; no DB change
+2026-12-20 bugfix: Save purchase "invalid input syntax for type uuid" — blank ids sent as null, site falls back to the phone site, empty seed band re-picked from height (src/lib/purchase.ts)
