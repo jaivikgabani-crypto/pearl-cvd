@@ -9,6 +9,7 @@ import { itemsSince, subscribe } from './outbox';
 import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
 import { useSession } from './session';
+import { isOwner } from './desk';
 
 export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner' | 'laser_return' | 'polish_return' | 'vault';
 /** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
@@ -46,7 +47,7 @@ export function refreshHandovers(personId: string, force = false) {
 
 /** Pending hand-overs seen by the signed-in person; confirmations still waiting in the outbox are already hidden. */
 export function useHandovers() {
-  const { person } = useSession(); const pid = person?.personId ?? null;
+  const { person, boot } = useSession(); const pid = person?.personId ?? null; const owner = isOwner(person, boot);
   const [h, setH] = useState<Handovers | null>(null);
   const recompute = useCallback(() => Promise.all([kvGet<Handovers>(key(pid ?? '-')), kvGet<number>(askedKey(pid ?? '-'))]).then(async ([base, asked]) => {
     if (!base || !pid) { setH(null); return; }
@@ -65,9 +66,11 @@ export function useHandovers() {
     return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t); };
   }, [pid, recompute]);
   // mine = waiting for MY accept; sent = what I sent that waits (Recall) or came back rejected (Resend); others = the rest of the site
-  const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected') ?? [];
-  const sent = h?.pending.filter((x) => !x.mine && x.from_id === pid) ?? [];
-  const others = h?.pending.filter((x) => !x.mine && x.from_id !== pid) ?? [];
+  // owner 20-12-2026: the owner (is_owner) is read-only here: only Final / Hold issues to the owner wait for his PIN; no Sent by me / Recall,
+  // no Lab / Laser / Polish issue or receive cards (the Owner desk still counts every pending handover from `handovers`)
+  const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected' && (!owner || x.kind === 'owner')) ?? [];
+  const sent = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id === pid) ?? [];
+  const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid) ?? [];
   const byId = new Map((h?.pending ?? []).map((x) => [x.id, x]));
   return { handovers: h, mine, sent, others, reload: () => (pid ? refreshHandovers(pid, true) : Promise.resolve(false)), waiting: (id: string) => byId.get(id) ?? null };
 }
