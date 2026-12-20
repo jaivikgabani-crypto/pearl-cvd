@@ -12,6 +12,8 @@ describe('box stock labels (owner 20-12-2026)', () => {
     expect(manifestLines(row({}))).toEqual({ top: '#20 · CH · PE19-PE13/JUN01', lot: 'PE19 · PE13/JUN01-26', qty: '28 pcs · 332.760 ct', more: 'Avg H 7.34 · 10×10', tag: 'FINAL LOT' });
     expect(manifestLines(row({ tag: 'YELLOW' })).tag).toBe('YELLOW');
     expect(manifestLines(row({ tag: null })).tag).toBeNull();
+    expect(manifestLines(row({ tag: 'slicing' })).tag).toBe('slicing');
+    expect(manifestLines(row({ tag: 'OUT SIDE LASER CUR · slicing · 5pcs send' })).tag).toBe('OUT SIDE LASER CUR · slicing · 5pcs send');
   });
   it('QR opens /scan with the chocolate no., or the packet box id', () => {
     expect(manifestQr(row({}))).toBe('/scan?c=CH_532');

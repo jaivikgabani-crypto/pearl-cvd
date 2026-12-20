@@ -14,6 +14,12 @@ export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; pie
 export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
   challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null }
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
+// Laser issue order (owner 20-12-2026): BOX-2 is in the Lab Office vault and holds half-lasered lots or lots sent back when no
+// laser machine was free; it is issued FIRST, before fresh lots from BOX-1 "Hold for laser". Lots marked LASER are in the laser room.
+export const ISSUE_FIRST_BOX = 'BOX-2';
+export const LASER_BOX_LABEL: Record<string, string> = { 'BOX-2': 'BOX-2 · Laser box (Lab — issue first)', 'BOX-1': 'BOX-1 · Hold for laser' };
+/** 0 = BOX-2 (issue first), 1 = BOX-1, 2 = anything else */
+export const issueRank = (box: string | null | undefined) => (box === ISSUE_FIRST_BOX ? 0 : box === 'BOX-1' ? 1 : 2);
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];

@@ -45,9 +45,9 @@ function BoxLabels() {
               <div className="text-[7.5pt] font-black leading-[1.1] [overflow-wrap:anywhere]">{t.top}</div>
               {t.lot && <div className="mt-[0.7mm] inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[7pt] font-black text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{t.lot}</div>}
               <div className="mt-[0.7mm] text-[9pt] font-black">{t.qty}</div>
-              <div className="mt-[0.5mm] flex items-center gap-[1mm] text-[6.5pt] font-bold">
+              <div className="mt-[0.5mm] flex flex-wrap items-center gap-x-[1mm] gap-y-[0.3mm] text-[6.5pt] font-bold">
                 <span>{t.more}</span>
-                {t.tag && <span className="rounded-[0.6mm] border-[0.3mm] border-black px-[0.6mm] font-black">{t.tag}</span>}
+                {t.tag && <span className="rounded-[0.6mm] border-[0.3mm] border-black px-[0.6mm] font-black [overflow-wrap:anywhere]">{t.tag}</span>}
               </div>
             </div>
           </div>); })}</div>

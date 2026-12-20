@@ -21,6 +21,8 @@ create table if not exists box_manifest (
   note text,
   created_at timestamptz not null default now(),
   deleted_at timestamptz);
+-- where the lot physically is, for a list that spans places (BOX-2 laser sheet: LASER / LASER BOX / LAB)
+alter table box_manifest add column if not exists place text;
 create unique index if not exists box_manifest_sr on box_manifest(box_id, sr) where sr is not null and deleted_at is null;
 create index if not exists box_manifest_parent on box_manifest(parent_id);
 alter table box_manifest enable row level security;
@@ -31,7 +33,7 @@ create or replace function box_manifest_list(p_box uuid) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', m.id, 'sr', m.sr, 'kind', m.kind, 'code', m.code, 'machine', m.machine, 'lot', m.lot, 'pcs', m.pcs, 'ct', m.ct,
-      'avg_h', m.avg_h, 'sd_date', m.sd_date, 'size_group', m.size_group, 'tag', m.tag, 'source', m.source,
+      'avg_h', m.avg_h, 'sd_date', m.sd_date, 'size_group', m.size_group, 'tag', m.tag, 'place', m.place, 'note', m.note, 'source', m.source,
       'chocolate_id', m.chocolate_id, 'chocolate_no', ch.chocolate_no, 'barcode', ch.barcode,
       'packet_id', m.packet_id, 'packet_no', pk.box_no,
       'in_box', case when m.kind = 'chocolate' then ch.box_id = m.box_id and ch.deleted_at is null else pk.in_box_id = m.box_id and pk.active end,

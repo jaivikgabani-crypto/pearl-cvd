@@ -156,7 +156,8 @@ begin
   end loop;
   -- the rest of BOX-1 is not on the owner's list
   for ch in select c.* from chocolates c where c.box_id = b1.id and c.deleted_at is null and c.chocolate_no not in (select choc_no from _s) loop
-    if ch.kodllin_id is not null then update chocolates set box_id = null where id = ch.id;   -- Kodllin keeps it; not in the box
+    if ch.kodllin_id is not null or ch.chocolate_no in ('CH_1047','CH_1056','CH_1079') then
+      update chocolates set box_id = null where id = ch.id;   -- Kodllin keeps it / on the laser sheet (owner 20-12-2026): not in BOX-1
     else
       if (select count(*) from cycles where batch_id = ch.batch_id and deleted_at is null) > 1 or (select count(*) from chocolates where batch_id = ch.batch_id and deleted_at is null) > 1
         then raise exception 'LEFTOVER_HAS_HISTORY %', ch.chocolate_no; end if;

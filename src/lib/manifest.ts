@@ -7,7 +7,7 @@ import { supabase } from './supabase';
 export interface ManifestRow {
   id: string; sr: number; kind: 'chocolate' | 'packet'; code: string; machine: string | null; lot: string | null;
   pcs: number | null; ct: number | null; avg_h: number | null; sd_date: string | null; size_group: string | null; tag: string | null;
-  source: 'kodllin' | 'app' | 'sheet' | null; chocolate_id: string | null; chocolate_no: string | null; barcode: string | null;
+  place?: string | null; note?: string | null; source: 'kodllin' | 'app' | 'sheet' | null; chocolate_id: string | null; chocolate_no: string | null; barcode: string | null;
   packet_id: string | null; packet_no: string | null; in_box: boolean | null; status: string | null;
   blocks: { seq: number; code: string; block_no: string | null }[];
 }
@@ -37,6 +37,7 @@ export function manifestLines(r: ManifestRow) {
     lot: [r.machine, r.lot].filter(Boolean).join(' · '),
     qty: `${r.pcs ?? '–'} pcs · ${r2(r.ct, 3)} ct`,
     more: [`Avg H ${r2(r.avg_h, 2)}`, r.size_group ? r.size_group.replace('x', '×') : null].filter(Boolean).join(' · '),
-    tag: r.tag ? (r.tag.toUpperCase() === 'FINAL' ? 'FINAL LOT' : r.tag.toUpperCase()) : null,
+    // FINAL / YELLOW as the BOX-1 sheet marks them; any other process note (SEED REMOVE, slicing, …) exactly as on the sheet
+    tag: !r.tag ? null : r.tag.toUpperCase() === 'FINAL' ? 'FINAL LOT' : r.tag.toUpperCase() === 'YELLOW' ? 'YELLOW' : r.tag,
   };
 }
