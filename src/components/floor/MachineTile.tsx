@@ -6,6 +6,7 @@ import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABE
 import { batchTag } from '@/lib/batchName';
 import { EVENTS, ISSUES, remarkIssues, rpPct } from '@/lib/runInsight';
 import RevealText from '@/components/RevealText';
+import { cleaningProgress } from '@/lib/sop';
 
 export const READING_OVERDUE_H = 4;
 // calm board (owner 10-12-2026 "not colourful"; 20-12-2026): white cards; dot + label: Running green, Maintenance red, Shut down blue,
@@ -15,7 +16,8 @@ const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
-export default function MachineTile({ m, now, href, onPick }: { m: Machine; now: number; href: string; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void }) {
+export default function MachineTile({ m, now, href, onPick, steps }: { m: Machine; now: number; href: string; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
+  /** the cleaning checklist steps (floor.checklist_steps): the count shows only the visible ones */ steps?: { step_no: number; title: string }[] }) {
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;   // owner 14-12-2026: shut down, waiting for the result
   const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now) : null;
   const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && !shut && (read == null || read > READING_OVERDUE_H);
@@ -35,7 +37,7 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const rp = m.state === 'operational' && !shut ? rpPct(m.last_reading as never) : null;
   const alarm = (m.state === 'operational' && !shut && reported.some((x) => x.serious && EVENTS.some((e) => e.label === x.label))) || (rp !== null && rp > LIMIT.rpRed);
   const t = { tone: shut ? 'blue' as Tone : TONE[m.state], cls: down ? RED : WHITE };
-  const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${m.checklist_done.length}/8` : ''}`;
+  const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${cleaningProgress(steps, m.checklist_done).done}/${cleaningProgress(steps, m.checklist_done).total || 5}` : ''}`;
   const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
   return (

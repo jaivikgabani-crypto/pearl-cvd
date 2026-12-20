@@ -5,16 +5,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
+import { heightTone, trayAverage } from '@/lib/heightCheck';
 
 type C = { cell_no: number; row: number; col: number };
 const f2 = (v: number) => v.toFixed(2);
 
-export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note, noGrow }:
+export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note, noGrow, outliers }:
   { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string;
     /** what is measured, e.g. "Height after polish" */ what?: string;
     /** pieces put on hold (defect / not suited): they need no height (laser / polish receive) */ held?: Record<number, string>; onHold?: (cellNo: number, reason: string | null) => void;
     /** a short note under the current piece, e.g. "both sides · B20001" */ note?: (cellNo: number) => string | null;
-    /** laser / polish only take material off (owner 07-12-2026): a height above the start is refused, not shown as growth */ noGrow?: string }) {
+    /** laser / polish only take material off (owner 07-12-2026): a height above the start is refused, not shown as growth */ noGrow?: string;
+    /** Make Result (owner 20-12-2026): colour each tile against the live average once 3 heights are in; warns, never blocks */ outliers?: boolean }) {
   const order = [...cells].sort((a, b) => a.cell_no - b.cell_no);
   const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
   const firstEmpty = order.findIndex((c) => !isDone(c));
@@ -39,6 +41,9 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const r0 = Math.min(...rows), c0 = Math.min(...cols), nr = Math.max(...rows) - r0 + 1, nc = Math.max(...cols) - c0 + 1;
   const hs = order.map((c) => Number(values[String(c.cell_no)])).filter((x) => x > 0);
   const lower = noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]); return x > 0 && x < start(c.cell_no); });
+  const avgRef = outliers ? trayAverage(hs) : null;
+  const toneOf = (c: C) => (avgRef == null || held?.[c.cell_no] ? null : heightTone(Number(values[String(c.cell_no)]), start(c.cell_no), avgRef));
+  const reds = avgRef == null ? [] : order.filter((c) => toneOf(c) === 'red');
   const higher = !noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]), st = start(c.cell_no); return x > 0 && st > 0 && x > st && !held?.[c.cell_no]; });
 
   return (
@@ -89,16 +94,18 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
         {Array.from({ length: nr * nc }, (_, k) => {
           const c = order.find((x) => x.row === r0 + Math.floor(k / nc) && x.col === c0 + (k % nc));
           if (!c) return <div key={k} />;
-          const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c); const high = higher.includes(c);
+          const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c); const high = higher.includes(c); const tone = toneOf(c);
           return (
             <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
+                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="text-[9px] font-normal">hold</span> : val && <span className="text-[9px] font-normal">{val}</span>}
             </button>);
         })}
       </div>
       {hs.length > 1 && <p className="text-center text-sm text-slate-600">Average <b>{f2(hs.reduce((a, b) => a + b, 0) / hs.length)}</b> mm · {f2(Math.min(...hs))} – {f2(Math.max(...hs))}</p>}
+      {reds.length > 0 && <p className="text-sm font-semibold text-red-700" role="status">Check outlier: {reds.map((c) => `#${c.cell_no}`).join(', ')} (over 40 % or 0.50 mm off the {f2(avgRef!)} mm average · measure again; Save still works)</p>}
+      {avgRef != null && <p className="text-center text-xs text-slate-500">Green within ±25 % · amber below start or 25–40 % off · red over 40 % off</p>}
       {higher.length > 0 && <p className="text-sm font-medium text-red-600">Higher than before: {label} {higher.map((c) => c.cell_no).join(', ')}. {noGrow} cannot add height: measure again.</p>}
       {lower.length > 0 && <p className="text-sm text-amber-700">Lower than start: {label} {lower.map((c) => c.cell_no).join(', ')} (allowed, please check).</p>}
     </div>);

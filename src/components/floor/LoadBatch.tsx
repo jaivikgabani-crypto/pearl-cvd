@@ -146,8 +146,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     if (!sizeOk) return setErr('Seed size must be smaller than the moly (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this moly: remove them or pick a bigger moly.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
-    // needed details (owner 07-12-2026): moly stacking and the plotting photo; who made it = who signs with the PIN
-    if (!stack.trim()) return setErr('Moly stacking is needed: pick the top and bottom moly or type the stacking.');
+    // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. Moly stacking is optional (owner 20-12-2026):
+    // left blank, it is asked for at Chamber Load.
     if (!photos.length) return setErr('Take the plotting photo.');
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
@@ -236,7 +236,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         </div>
         {warn && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">{warn}
           {swapWarn && <button type="button" onClick={() => { setTopId(bottomId); holdFrom(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button>}</p>}
-        <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable)<span className="text-red-600"> *</span>
+        <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable · optional)
           <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
           <span className="mt-1 block text-xs font-normal text-slate-500">Written top first, as on the paper.</span>
         </label>
@@ -303,6 +303,15 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
               fill={(c) => (c.piece_type === 'seed' ? { style: { fill: shade(c.start_height) }, textStyle: { fill: '#fff' } } : { className: 'fill-violet-700' })}
               onCell={(g, c) => (c ? remove(c) : (setAdded(null), setPicking({ row: g.row, col: g.col })))} showHeight />
             <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Front side">(F) FRONT</p>
+            {/* summary strip (owner 20-12-2026): pieces, carats and average height of the layout, live as pieces go in */}
+            {(() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
+              const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
+              return <div className="mx-auto mt-2 grid w-full max-w-[420px] grid-cols-3 gap-2" aria-label="Layout summary">
+                {([['Total pieces', `${placed.length} pcs`, null], ['Total carats', `${totalW.toFixed(2)} ct`, null],
+                  ['Average height', avg != null ? `${avg.toFixed(2)} mm` : '—', hs.length ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)} mm` : null]] as const).map(([k, v, sub]) => (
+                  <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
+                    <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
+                    {sub && <div className="text-[11px] tabular-nums text-slate-600">{sub}</div>}</div>))}</div>; })()}
             <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm moly · {ss}×{ss} mm · max {grid.cells.length} pcs</p>
             <p className="mt-0.5 text-center text-xs text-slate-500">Each cell shows its number and height. Darker blue = higher seed · Purple = block.{placed.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
           </div>

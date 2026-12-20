@@ -6,6 +6,7 @@ import { Empty, List, Loading, Row, Section } from '@/components/ui';
 import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
+import { cleaningProgress } from '@/lib/sop';
 import { isDue, useUtility } from '@/lib/utility';
 
 const READING_OVERDUE_H = 4;
@@ -54,7 +55,7 @@ export default function LabDesk({ now }: { now: number }) {
         <Chips items={post.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=end`, note: 'result', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
       {can('floor.checklist') && clean.length > 0 && <Section title={`Cleaning to do (${clean.length})`}>
-        <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${m.checklist_done.length}/8 done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
+        <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${cleaningProgress(floor?.checklist_steps, m.checklist_done).done}/${cleaningProgress(floor?.checklist_steps, m.checklist_done).total} done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
       {can('floor.start_cycle') && toStart.length > 0 && <Section title={`Ready to start (${toStart.length})`}>
         <Chips items={toStart.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=start`, note: `cycle ${(m.batch?.cycles_done ?? 0) + 1}`, tone: 'bg-violet-50 ring-violet-200' }))} /></Section>}

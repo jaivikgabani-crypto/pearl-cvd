@@ -75,8 +75,10 @@ function BatchesInner() {
   const free = floor.machines.filter((m) => m.state === 'available' && !m.batch).length;
   // batches idle over 30 days (mostly never closed in Kodllin) go to one folded list so the live stages stay clean
   const old = (c: Card) => !c.running && (hoursSince(c.since, now) ?? 0) > OLD_H;
-  const stale = cards.filter(old);
-  const by = (k: Stage) => cards.filter((c) => c.stage === k && !old(c)).sort((x, y) => String(x.since ?? '').localeCompare(String(y.since ?? '')));
+  // newest first → oldest last in every state, List and Photos (owner 20-12-2026): by the time it reached this state, then when it was made
+  const newest = (x: Card, y: Card) => String(y.since ?? '').localeCompare(String(x.since ?? '')) || String(y.batch.loaded_at ?? '').localeCompare(String(x.batch.loaded_at ?? ''));
+  const stale = cards.filter(old).sort(newest);
+  const by = (k: Stage) => cards.filter((c) => c.stage === k && !old(c)).sort(newest);
   const late = (c: Card) => { const st = STAGES.find((x) => x.k === c.stage)!; return (hoursSince(c.since, now) ?? 0) > st.lateH; };
   // one calm two-line row per batch (owner 09-12-2026 "looks cluttered"): machine · batch · wait, then what it is and one short next step.
   // Only a late wait is red; the full step text is on the button's name and on the batch page, with every other choice.

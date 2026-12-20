@@ -7,7 +7,7 @@ import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, stoppedSince } from '@/lib/floor';
-import { isPlainAdmin } from '@/lib/sop';
+import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import LeakHistory from './LeakHistory';
 import { batchTag } from '@/lib/batchName';
 import { downText, REASONS } from '@/lib/maintenance';
@@ -27,7 +27,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
   const actions: { label: string; sub?: string; view: View; primary?: boolean; ic?: string }[] = [];
   if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '5 steps · select & sign with PIN', view: 'checklist', ic: 'checklist', primary: true });
-  if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${m.checklist_done.length} of ${floor.checklist_steps.length} done`, view: 'checklist', ic: 'checklist', primary: true });
+  if (m.state === 'cleaning' && can('floor.checklist')) actions.push({ label: `Continue checklist`, sub: `${cleaningProgress(floor.checklist_steps, m.checklist_done).done} of ${cleaningProgress(floor.checklist_steps, m.checklist_done).total} done`, view: 'checklist', ic: 'checklist', primary: true });
   // movable batches (owner 03-12-2026): a cleaned machine starts any waiting batch; batches are made in the Batches area
   const waiting = (floor.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final).length;
   if (m.state === 'available' && can('floor.start_cycle') && (m.batch || waiting)) {
@@ -65,7 +65,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : m.state === 'operational' ? { t: 'Growing', s: `Deposition ${fmtHours(depH)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
     : m.state === 'down' ? { t: 'In maintenance', s: `${m.down_reason ?? ''} · since ${fmt(m.since)} · ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}` }
     : m.state === 'prep_needed' ? { t: 'Needs cleaning', s: m.batch?.last_cycle ? `Cycle ${m.batch.last_cycle.cycle_no} ended ${fmt(m.batch.last_cycle.end_at)}` : 'Start the cleaning checklist' }
-    : m.state === 'cleaning' ? { t: `Cleaning · ${m.checklist_done.length} of ${floor.checklist_steps.length}`, s: 'Checklist in progress' }
+    : m.state === 'cleaning' ? { t: `Cleaning · ${cleaningProgress(floor.checklist_steps, m.checklist_done).done} of ${cleaningProgress(floor.checklist_steps, m.checklist_done).total}`, s: 'Checklist in progress' }
     : m.state === 'loaded' ? { t: 'Loaded', s: 'Ready to start cycle 1' }
     : m.batch ? { t: `Ready for cycle ${nextCycle}`, s: m.batch.last_cycle?.chocolate?.chocolate_no ? `Chocolate ${m.batch.last_cycle.chocolate.chocolate_no}` : '' }
     : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };

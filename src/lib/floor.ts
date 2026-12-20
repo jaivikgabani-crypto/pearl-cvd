@@ -362,7 +362,9 @@ export async function actMany(list: { kind: string; payload: Record<string, unkn
   try {
     if (!(await ensurePhotosUploaded(list.flatMap((x) => photoIdsOf(x.payload))))) fail(PHOTO_NOT_UPLOADED, 'PHOTO_NOT_UPLOADED');
     const t0 = Date.now();
-    const items = list.map((x, i) => { const key = attemptKey(x.kind, x.payload); const id = attempts.get(key) ?? uuid(); attempts.set(key, id);
+    // the item's place in the list is part of its retry key: two items of one kind about the same machine / cycle / run (cleaning steps,
+    // chamber open + back-side cleaning) shared one id, so the server kept only the first and answered the rest as duplicates (20-12-2026)
+    const items = list.map((x, i) => { const key = `${attemptKey(x.kind, x.payload)}#${i}`; const id = attempts.get(key) ?? uuid(); attempts.set(key, id);
       return { key, item: { client_id: id, kind: x.kind, payload: x.payload, device_time: new Date(t0 + i).toISOString(), person_session_id: sid } }; });
     let res: { client_id: string; status: string; error?: string | null }[] | null = null;
     try {

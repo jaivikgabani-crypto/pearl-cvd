@@ -1,7 +1,7 @@
 'use client';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
@@ -12,7 +12,8 @@ import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { PostCooldown, useNow } from './Sop';
-import { backlogOn, isPlainAdmin } from '@/lib/sop';
+import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, torr, torrU } from '@/lib/sop';
+import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
 
@@ -142,8 +143,9 @@ const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Ma
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
-  const { person } = useSession();
+  const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
   const cells = m.batch?.cells ?? [];
+  const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', m.cycle?.shutdown_reason_id ?? '');
   const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leak', '');
   const [finals, setFinals] = useDraftState<Record<string, string>>(DK, 'finals', {});
@@ -194,6 +196,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
         {depH != null && <p>Deposition hours <b>{depH.toFixed(2)} h</b> (frozen at shut down)</p>}
         {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
+        <PostLeakCard m={m} onRate={setRecRate} />
         {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
         <p className="text-xs">The chamber is open and the lot is out: enter each piece&apos;s height and the result photos.</p></section>
       : <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -212,7 +215,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={cells} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'}
+        <HeightEntry cells={cells} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'} outliers
           onChange={(n, v) => setFinals((f) => ({ ...f, [String(n)]: v }))} />
       </section>
 
@@ -223,7 +226,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
             Final cycle (pieces are finished: final details, then issue to owner)</label>
           <div className="col-span-2"><PhotoInput label="Result photos" kind="result" value={photos} onChange={setPhotos} required many /></div>
-          <div className="col-span-2"><Num label="Post leak rate" value={leak} onChange={setLeak} /></div>
+          <div className="col-span-2"><PostLeakRate rec={recRate} admin={admin} edit={editLeak} setEdit={setEditLeak} value={leak} onChange={setLeak} /></div>
         </section>)}
       {result === 'chocolate' && (
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -240,10 +243,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <label className="col-span-2 flex min-h-12 items-center gap-3 text-base font-medium"><input type="checkbox" className="h-6 w-6" checked={isFinal} onChange={(e) => setIsFinal(e.target.checked)} />
           Final chocolate (batch finished: laser separates it, then issue to owner)</label>
         <div className="col-span-2"><PhotoInput label="Result photos" kind="result" value={photos} onChange={setPhotos} required many /></div>
-        <details className="col-span-2">
-          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (post leak rate)</summary>
-          <div className="mt-2 grid grid-cols-2 gap-3"><Num label="Post leak rate" value={leak} onChange={setLeak} /></div>
-        </details>
+        <div className="col-span-2"><PostLeakRate rec={recRate} admin={admin} edit={editLeak} setEdit={setEditLeak} value={leak} onChange={setLeak} /></div>
         <label className="col-span-2 block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
       </section>)}
 
@@ -257,7 +257,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">{m.cycle.shutdown_at ? 'Save result' : 'End cycle'} · sign with PIN</button>
       {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
-        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : null,
+        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
@@ -270,4 +270,41 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       }} />}
     </div>
   );
+}
+
+
+type FullLeak = { id: string; result: 'pass' | 'fail'; start_torr: number; end_torr: number | null; laps: number[] | null; total_s: number | null; at: string; by: string | null; note: string | null };
+/** the post-leak tests already signed for this cycle, shown in the Result (owner 20-12-2026): no second entry; the snapshot row is
+ *  completed from leak_history (end Torr, seconds) so a Timed Δ test shows its Δ and Torr/min too. `onRate` gets the latest rate. */
+function PostLeakCard({ m, onRate }: { m: Machine; onRate: (rate: number | null) => void }) {
+  const base = (m.cycle?.leak_tests ?? []).filter((t) => t.phase === 'post');
+  const [full, setFull] = useState<Record<string, FullLeak>>({});
+  const ids = base.map((t) => t.id).join(',');
+  useEffect(() => {
+    if (!ids) return;
+    void supabase().rpc('leak_history', { p_machine: m.id, p_limit: 40 }).then(({ data }) =>
+      setFull(Object.fromEntries(((data ?? []) as FullLeak[]).filter((r) => ids.includes(r.id)).map((r) => [r.id, r]))));
+  }, [ids, m.id]);
+  const rows = base.map((t) => ({ ...t, ...(full[t.id] ?? {}) })) as (FullLeak & { phase: string })[];
+  const last = rows.at(-1); const lastRate = last ? leakNumbers(last).rate : null;
+  useEffect(() => { onRate(lastRate); }, [lastRate]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!rows.length) return null;
+  return (<div className="space-y-1 rounded-xl bg-white/60 p-3 text-sm text-slate-800 ring-1 ring-inset ring-slate-900/5" aria-label="Post-leak test values">
+    <p className="font-semibold">Post-leak test{rows.length > 1 ? 's' : ''} (recorded)</p>
+    {rows.map((t) => { const n = leakNumbers(t);
+      return <p key={t.id} className="tabular-nums"><span className={`mr-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{t.result.toUpperCase()}</span>
+        {torrU(t.start_torr)}{n.delta != null ? ` → ${torrU(Number(t.start_torr) + n.delta)} · Δ +${torr(n.delta)} Torr` : ''}
+        {n.laps.length ? ` · laps (+0.0010 Torr each) ${n.laps.map(fmtSec).join(' · ')}` : n.secs ? ` · ${Math.round(n.secs / 6) / 10} min` : ''}
+        {n.rate != null ? <b> · {torr(n.rate)} Torr/min</b> : ''}</p>; })}
+  </div>);
+}
+
+/** post leak rate in the Result (owner 20-12-2026): taken from the signed post-leak test; only an Admin may change it.
+ *  With no recorded test (skipped / old cycle) it can be typed in. */
+function PostLeakRate({ rec, admin, edit, setEdit, value, onChange }: { rec: number | null; admin: boolean; edit: boolean; setEdit: (v: boolean) => void; value: string; onChange: (v: string) => void }) {
+  if (rec == null || edit) return (<div className="space-y-1"><Num label="Post leak rate" unit="Torr/min" value={value} onChange={onChange} placeholder={rec != null ? torr(rec) : '0.0010'} />
+    {rec != null && <button type="button" onClick={() => { onChange(''); setEdit(false); }} className="text-sm text-slate-600 underline">Use the recorded {torr(rec)} Torr/min</button>}</div>);
+  return (<div className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 text-sm ring-1 ring-inset ring-slate-200" aria-label="Post leak rate">
+    <span>Post leak rate <b className="tabular-nums">{torr(rec)} Torr/min</b> <span className="text-xs text-slate-500">· from the post-leak test</span></span>
+    {admin && <button type="button" onClick={() => { onChange(torr(rec)); setEdit(true); }} className="shrink-0 font-semibold text-violet-700">Edit (Admin)</button>}</div>);
 }
