@@ -33,7 +33,8 @@ export default function MachinesPage() {
   const running = floor.machines.filter((m) => m.state === 'operational').length;
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
-    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
+    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
+      action={all.some((m) => m.cycle && m.batch) ? <Link href="/labels/start?code=all" className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">🏷 Start labels</Link> : undefined}>
       <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
           return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}
