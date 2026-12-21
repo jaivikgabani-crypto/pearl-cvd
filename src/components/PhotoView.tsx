@@ -16,7 +16,11 @@ export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onE
     fit?: 'cover' | 'contain' | 'natural'; lazy?: boolean; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState<{ list: GalleryPhoto[]; i: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  // 21-12-2026: a preview copy that fails, decodes empty or looks cut (a thin strip) shows the full original instead
+  const [useFull, setUseFull] = useState(false);
   if (!src) return null;
+  const alt2 = full && full !== src ? full : null; const shown = useFull && alt2 ? alt2 : src;
+  const fallback = () => { if (alt2 && !useFull) setUseFull(true); else onError?.(); };
   const show = (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();
     if (gallery?.length) { setOpen({ list: gallery, i: Math.min(startIndex ?? Math.max(0, gallery.findIndex((g) => g.src === src)), gallery.length - 1) }); return; }
@@ -28,12 +32,17 @@ export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onE
       <button ref={btn} type="button" onClick={show} aria-label={`Open ${alt}`} data-photo-src={src} data-photo-full={full ?? ''} data-photo-alt={alt}
               className={`${className} shrink-0 overflow-hidden ${trigger ? '' : `rounded-lg ${fit === 'cover' ? 'bg-slate-200' : ''}`}`}>
         {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-        {trigger ?? <img src={src} alt={alt} loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined} className={fit === 'natural' ? 'block h-full w-auto max-w-full' : `h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`} onError={onError} />}
+        {trigger ?? <img src={shown} alt={alt} loading={lazy ? 'lazy' : undefined} decoding={lazy ? 'async' : undefined} className={fit === 'natural' ? 'block h-full w-auto max-w-full' : `h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'}`}
+          onError={fallback} onLoad={(e) => { if (looksBroken(e.currentTarget) && alt2 && !useFull) setUseFull(true); }} />}
       </button>
       {open && createPortal(<Viewer list={open.list} start={open.i} close={() => setOpen(null)} />, document.body)}
     </>
   );
 }
+
+/** a loaded photo that is not usable: no pixels, or a strip far thinner than any camera photo (a cut preview) */
+export const looksBroken = (im: HTMLImageElement) => { const w = im.naturalWidth, h = im.naturalHeight;
+  return !w || !h || w / h > 5 || h / w > 5; };
 
 /** the photos shown together with this one, in page order */
 function groupOf(el: HTMLElement | null): (GalleryPhoto & { el: Element })[] {
@@ -64,7 +73,7 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
     if (!cur.full || cur.full === cur.src || sharp[i]) return;
     let live = true; const im = new Image();
     const full = cur.full;
-    im.onload = () => { if (live) { setSeen((m) => ({ ...m, [`${full}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
+    im.onload = () => { if (live && !looksBroken(im)) { setSeen((m) => ({ ...m, [`${full}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
     im.src = cur.full;
     return () => { live = false; };
   }, [i, cur.full, cur.src, sharp, tries]);
@@ -74,6 +83,8 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   }, [i, n, list]);
   const url = sharp[i] && cur.full ? cur.full : cur.src;
   const key = `${url}#${tries}`; const state = seen[key];
+  // the preview failed / is cut: go straight to the full original; only when that fails too, say so (Retry)
+  const toFull = () => { if (!sharp[i] && cur.full && cur.full !== cur.src) setSharp((s) => ({ ...s, [i]: true })); else setSeen((m) => ({ ...m, [key]: 'bad' })); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
@@ -121,7 +132,7 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
              style={{ cursor: z.s > 1 ? 'grab' : 'zoom-in' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
           <img key={key} src={url} alt={cur.alt} draggable={false} className={`block max-h-[85dvh] max-w-[92vw] object-contain ${state === 'ok' ? '' : 'opacity-0'}`}
-               onLoad={() => setSeen((m) => ({ ...m, [key]: 'ok' }))} onError={() => setSeen((m) => ({ ...m, [key]: 'bad' }))}
+               onLoad={(e) => { if (looksBroken(e.currentTarget) && !sharp[i] && cur.full && cur.full !== cur.src) toFull(); else setSeen((m) => ({ ...m, [key]: 'ok' })); }} onError={toFull}
                style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear, opacity 150ms ease' }} />
           {!state && <span role="status" aria-label="Loading photo" className="absolute left-1/2 top-1/2 -ml-4 -mt-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[rgba(255,255,255,0.25)] border-t-[#fff]" />}
           {state === 'bad' && (

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { onPhotoState, type PhotoRef, type PhotoState, photoState, photoUrl, savePhoto, uploadPhoto } from '@/lib/photos';
 import { useSession } from '@/lib/session';
+import { announce } from '@/lib/saved';
 import { Spinner } from '@/components/ui';
 import PhotoView from '@/components/PhotoView';
 import PhotoCrop from '@/components/PhotoCrop';
@@ -17,6 +18,7 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
   const add = async (files: File[]) => {
     setSaving((n) => n + files.length); const refs: PhotoRef[] = [];
     try { for (const f of files) refs.push(await savePhoto(f, boot?.site.code ?? 'SITE', kind)); }
+    catch (e) { announce({ level: 'fail', title: (e as Error)?.message || 'Photo not saved' }); }   // a photo that could not be prepared (0148)
     finally { if (refs.length) onChange([...latest.current, ...refs]); setSaving((n) => n - files.length); }
   };
   const multi = !compact || many; const room = multi || !value.length;

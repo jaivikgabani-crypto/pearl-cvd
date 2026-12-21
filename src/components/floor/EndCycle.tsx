@@ -62,6 +62,9 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
   </div>);
 }
 
+/** the 4 most used reasons (uses from the server), for 1-tap chips */
+const topReasons = (floor: Floor) => [...floor.reasons].filter((r) => r.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 4);
+
 function ReasonSelect({ floor, value, onChange, placeholder = 'Choose the reason…' }: { floor: Floor; value: string; onChange: (v: string) => void; placeholder?: string }) {
   // dropdown: most-used reasons first, then all A–Z
   const all = [...floor.reasons].sort((a, b) => a.name.localeCompare(b.name));
@@ -75,7 +78,7 @@ function ReasonSelect({ floor, value, onChange, placeholder = 'Choose the reason
 
 // owner 19-12-2026: shut down is ONE tap when the ~11–12 min shutdown recipe ends (no separate start step). The tap is the shut-down
 // time: it locks deposition_end_at (shutdown_at), freezes the deposition hours and moves the machine to "Shut down · result due".
-// Reason, note and photo are optional; an admin in backlog mode may set an older time (logged).
+// Reason and note are compulsory (19-12-2026); the shutdown photo too (owner 21-12-2026, was optional); an admin in backlog mode may set an older time (logged).
 function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `shutdown:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
@@ -93,6 +96,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
     setErr(null);
     if (!reasonId) return setErr('Select why it was shut down.');
     if (!note.trim()) return setErr('Write what was seen at shut down.');
+    if (!photos.length) return setErr('Take the shutdown photo (inside the chamber, recipe ended).');
     if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the methane start.');
     if (backlog && fromLocalInput(at).getTime() > Date.now()) return setErr('Shut-down time cannot be in the future.');
     if (!backlog && !lockedAt) return setErr('Tick the confirmation box first.');
@@ -111,11 +115,16 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
         <input type="datetime-local" className={input} value={at} min={toLocalInput(new Date(m.cycle.start_at))} max={toLocalInput(new Date())} onChange={(e) => setAt(e.target.value)} aria-label="Past shut-down time" />
         {past && <span className="mt-1 block text-xs font-normal">Active methane hours are counted to this time. Shown as “Back-dated by Admin” in the Run Feed and the override log.</span>}</label>}
       <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        {/* 1-tap chips for the 4 most used reasons (owner 21-12-2026); the list below has every reason */}
+        {(() => { const top = topReasons(floor); return top.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Common shut-down reasons">
+          {top.map((r) => <button key={r.id} type="button" aria-pressed={reasonId === r.id} onClick={() => setReasonId(reasonId === r.id ? '' : r.id)}
+            className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${reasonId === r.id ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`}>{reasonId === r.id ? '✓ ' : ''}{r.name}</button>)}
+        </div>; })()}
         <label className="block text-sm font-medium">Why shut down? <span className="text-red-700">*</span><ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} placeholder="Select reason…" /></label>
         <label className="block text-sm font-medium">What was seen at shut down <span className="text-red-700">*</span>
           <textarea className="mt-1 min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="Remark (needed)" aria-label="Shut-down note" required value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {/* stage 1 photos (owner 20-12-2026): inside the chamber at shut down, as many as needed */}
-        <PhotoInput label="Shutdown — inside chamber (photos, optional)" kind="shutdown" value={photos} onChange={setPhotos} />
+        <PhotoInput label="Shutdown — inside chamber (photos, needed)" kind="shutdown" value={photos} onChange={setPhotos} required />
       </div>
       {!backlog && <div className="space-y-2 rounded-2xl bg-amber-500/10 p-4 ring-1 ring-inset ring-amber-500/30" aria-label="Confirm shut-down time">
         <p className="text-sm font-medium">{lockedAt ? 'Shut-down time locked' : 'Current time'}</p>
@@ -125,10 +134,10 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
           <span>Shutdown recipe (~11–12 min) has completed and methane gas is OFF — lock shutdown at this time</span></label>
       </div>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button onClick={go} disabled={!reasonId || !note.trim() || (!backlog && !lockedAt)} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50">Mark Shut down · sign with PIN</button>
-      {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
+      <button onClick={go} disabled={!reasonId || !note.trim() || !photos.length || (!backlog && !lockedAt)} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50">Mark Shut down · sign with PIN</button>
+      {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
         const t = backlog ? fromLocalInput(at) : new Date(lockedAt ?? Date.now());
-        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: t.toISOString(), reason_id: reasonId, note: note.trim(), photos }, person.id, new Date(), undefined, { draft: DK });
+        await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: t.toISOString(), reason_id: reasonId, note: note.trim(), photos, signed_by: who.id }, person.id, new Date(), undefined, { draft: DK });
         // the audit line behind the "Back-dated by Admin" tag (admin_overrides, immutable)
         if (admin && past) await act('admin.override', { override_id: uuid(), kind: 'backlog', machine_id: m.id, cycle_id: m.cycle!.id, field: 'shutdown_backdated', value: t.toISOString(),
           reason: `Back-dated shut-down time: ${note.trim()}` }, person.id, undefined, null);
@@ -266,7 +275,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">{m.cycle.shutdown_at ? 'Save result' : 'End cycle'} · sign with PIN</button>
-      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async (who) => {
+      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
         const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
@@ -274,7 +283,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
-          is_final: isFinal, photos, free_machine: true }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
+          is_final: isFinal, photos, free_machine: true, signed_by: who.id }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
             ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, slip, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }, ...again] }

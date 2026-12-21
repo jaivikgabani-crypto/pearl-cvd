@@ -20,6 +20,7 @@ import RosterPicker from '@/components/RosterPicker';
 import { sizeKey } from '@/lib/peCode';
 import PacketPicker from '@/components/PacketPicker';
 import { packetQr } from '@/lib/labels';
+import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
 import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
@@ -44,7 +45,7 @@ function batchPicks(b: Batch): Pick[] {
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
-  const { person, boot } = useSession(); const { pieces, floor } = useFloor();
+  const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
   const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [q, setQ] = useState('');
@@ -71,6 +72,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
   const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', ''); const [machine, setMachine] = useDraftState(DK, 'machine', '');
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
+  const [allOps, setAllOps] = useState(false);
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
   const laserBlocks = useMemo(() => [...(pieces?.blocks ?? []), ...(pieces?.finished ?? [])], [pieces]);
   const fin = useMemo(() => new Set((pieces?.finished ?? []).map((b) => b[0])), [pieces]);
@@ -139,6 +141,10 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no} · ${r.weight ?? '—'} ct` };
   };
   if (!person) return null;
+  // laser operators straight from the server (0148: active laser staff, with their shift); current shift first
+  const shiftNow = currentShift(); const ops = byShift(laser.operators, shiftNow);
+  const opsMain = ops.filter((o) => onShift(o, shiftNow) || o.id === to);
+  const opsShown = allOps || !opsMain.length ? ops : opsMain; const opsHidden = ops.length - opsMain.length;
   const sum = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
   // all picked pieces are one batch's, weighed only together at end cycle: that weight is the total
   const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
@@ -154,22 +160,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
-      <h2 className="font-semibold">Process</h2>
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
-        {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
-          className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
-      </div>
-      <RosterPicker label="Laser machine" list={laser.machines ?? []} procs={procs} sizes={picked.map((p) => sizeKey(p.length, p.width))} value={machine} onChange={setMachine} />
-      {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
-        <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
-          <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
-          <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter((b) => piecesInLab(b) && recentEnd(b)).map((b) => (
-            <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
-              <span>{batchTag(b) ? <><BatchName machine={batchTag(b)!.machine} run={batchTag(b)!.run} asTitle />{b.batch_no && <span className="text-xs text-slate-500"> {b.batch_no}</span>}</> : <b>{b.batch_no ?? 'Batch'}</b>} · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
-                <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
-              <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>
-        </section>)}
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
         <div className="flex gap-2">
           <input className={input} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" aria-label="Search pieces" value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
@@ -193,19 +184,45 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
             <button className="h-10 px-3 text-red-600" onClick={() => { setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id));
               setFromPkt((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => id !== p.piece_id) }]))); }} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
-        <p className="mt-2 text-sm font-semibold">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
       </section>
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+      <section className="space-y-3" aria-label="Process and machine">
+        <h2 className="font-semibold">Process</h2>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
+          {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
+            className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
+        </div>
+        <RosterPicker label="Laser machine" list={laser.machines ?? []} procs={procs} sizes={picked.map((p) => sizeKey(p.length, p.width))} value={machine} onChange={setMachine} />
+      </section>
+      {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
+        <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
+          <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
+          <ul className="divide-y divide-slate-100">{(floor?.batches ?? []).filter((b) => piecesInLab(b) && recentEnd(b)).map((b) => (
+            <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
+              <span>{batchTag(b) ? <><BatchName machine={batchTag(b)!.machine} run={batchTag(b)!.run} asTitle />{b.batch_no && <span className="text-xs text-slate-500"> {b.batch_no}</span>}</> : <b>{b.batch_no ?? 'Batch'}</b>} · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+                <span className="block text-xs text-slate-500">After cycle {b.cycles_done} · separated, in the lab</span></span>
+              <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>
+        </section>)}
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Operator">
         {/* in-house laser is the usual way; an outside party is rare (owner 09-12-2026), so it is a small link */}
         <div className="flex items-center justify-between gap-2">
-          <span className="font-semibold">{outside ? 'Outside laser party' : 'Laser operator'}</span>
+          <span className="font-semibold">{outside ? 'Outside laser party' : 'Laser operator'}{!outside && <span className="ml-2 text-xs font-normal text-slate-500">{SHIFT_LABEL[shiftNow]} shift first</span>}</span>
           <button type="button" onClick={() => { setOutside(!outside); setTo(''); }} className="min-h-11 px-1 text-sm text-slate-500 underline underline-offset-2">
             {outside ? 'Back to in-house' : 'Outside party (rare)'}</button>
         </div>
-        <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Issue to">
-          <option value="">{outside ? 'Choose party…' : 'Choose operator…'}</option>
-          {(outside ? laser.parties : laser.operators.filter((o) => { const b = boot?.people.find((p) => p.id === o.id); return b?.role === 'laser' && !b.owner; })).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-        </select>
+        {outside ? <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Issue to">
+          <option value="">Choose party…</option>
+          {laser.parties.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        </select> : <>
+          {/* 1-tap operator chips (owner 21-12-2026): the laser staff on the current IST shift first; the rest / on leave behind a toggle */}
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Issue to">
+            {opsShown.map((o) => <button key={o.id} type="button" role="radio" aria-checked={to === o.id} onClick={() => setTo(to === o.id ? '' : o.id)}
+              className={`min-h-12 rounded-xl px-4 text-left font-semibold ring-1 ring-inset ${to === o.id ? 'bg-sky-700 text-white ring-sky-700' : onShift(o, shiftNow) ? 'bg-white text-slate-900 ring-sky-300' : 'bg-white text-slate-600 ring-slate-300'}`}>
+              {to === o.id ? '✓ ' : ''}{o.name}{onLeave(o) ? <span className="ml-1 text-xs font-normal"> · on leave</span> : !onShift(o, shiftNow) ? <span className="ml-1 text-xs font-normal"> · {SHIFT_LABEL[o.shift as Shift] ?? ''}</span> : null}</button>)}
+          </div>
+          {opsHidden > 0 && <button type="button" onClick={() => setAllOps(!allOps)} aria-pressed={allOps} className="min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-2">
+            {allOps ? `Only ${SHIFT_LABEL[shiftNow].toLowerCase()} shift` : `All laser operators (+${opsHidden}, incl. on leave)`}</button>}
+          {laser.operators.length === 0 && <p className="text-xs text-amber-700">No active laser operator. Admin adds one under Admin → People (role Laser).</p>}
+        </>}
         {outside && laser.parties.length === 0 && <p className="text-xs text-amber-700">No outside laser party yet. Admin adds one under Admin → Parties.</p>}
         {outside && <div className="grid grid-cols-3 gap-2">
           <input className={input} placeholder="Challan no" value={challan} onChange={(e) => setChallan(e.target.value)} />
@@ -217,7 +234,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{batchTitle(forBatch, 'the batch')}</b> after cycle {forBatch.cycles_done}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {picked.length} pcs · sign with PIN</button>
+      {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026) */}
+      <div className="solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}{to ? ` · to ${(outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? ''}` : ''}</p>
+        <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
+      </div>
       {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to, allowedRoles: ['laser'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,

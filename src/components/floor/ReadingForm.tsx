@@ -29,7 +29,7 @@ const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'm
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
 export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   { m: Machine; floor: Floor; type: 'hourly' | 'pre_process'; done: () => void; goEnd: () => void; goNext: (code: string) => void }) {
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // 0148: the next operator signs with their own PIN
   const MORE = type === 'pre_process' ? PRE : [];
   const ALL = [...MAIN, H2, ...MORE];
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
@@ -42,11 +42,19 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [defectErr, setDefectErr] = useState('');
   const [need, setNeed] = useState<{ keys: string[]; photos: boolean }>({ keys: [], photos: false });
   const obsRef = useRef<HTMLTextAreaElement | null>(null); const [hoursErr, setHoursErr] = useState(false); const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);   // after 'Save only': walk on to the next running machine (owner 21-12-2026)
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && !x.cycle?.shutdown_at && x.id !== m.id)
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
     return run.find((x) => x.code.localeCompare(m.code, undefined, { numeric: true }) > 0) ?? run[0]; }, [floor.machines, m.id, m.code]);
   if (!person) return null;
+  if (saved !== null) return (
+    <div className="space-y-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-inset ring-emerald-200" role="status">
+      <p className="font-semibold text-emerald-900">✓ Reading saved · {m.code}{saved ? ` · ${saved}` : ''}</p>
+      {next && <button onClick={() => goNext(next.code)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-lg font-semibold text-white">
+        <span>Next → {next.code}</span><span aria-hidden>→</span></button>}
+      <button onClick={done} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">Back to machines</button>
+    </div>);
   if (m.cycle?.shutdown_at) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">{m.code} is shut down. No more readings in this run: open the chamber and enter the result.</p>;
   const fields = more ? ALL : [...MAIN, H2];
   const attached = !defectEmpty(defect); const names = defectNames(defect);
@@ -77,16 +85,16 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       if (!obs.trim()) notes.push('obs');
       if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined, odd: odd.map((f) => `${f.label} ${v[f.key]} (last ${start[f.key]})`) }); return; }
     }
-    gate(`Save reading ${m.code}`, async () => {
+    gate(`Save reading ${m.code}`, async (who) => {
     setSaving(true); try {   // online-only: a refused / offline save throws; the button must come back
-    const payload: Record<string, unknown> = { reading_id: uuid(), machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
+    const payload: Record<string, unknown> = { reading_id: uuid(), signed_by: who.id, machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     // one card for the reading and its defect report: what was saved and everything important marked with it
     await act('reading.add', payload, person.id, undefined, null);
     const dp = withDefect ? defectPayload(m, defect, plan) : null;
     if (dp) await act('defect.report', dp, person.id, undefined, null);
     announce(readingAck({ code: m.code, reading: payload, changed: changedKeys.length, defect: dp }));
-    if (thenNext && next) goNext(next.code); else done();
+    if (thenNext && next) goNext(next.code); else if (next) setSaved(who.id !== person.personId ? who.name : ''); else done();
     } finally { setSaving(false); }
     }, () => setCheck(null));
   };

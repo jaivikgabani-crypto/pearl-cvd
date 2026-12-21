@@ -21,7 +21,7 @@ export const LASER_BOX_LABEL: Record<string, string> = { 'BOX-2': 'BOX-2 · Lase
 /** 0 = BOX-2 (issue first), 1 = BOX-1, 2 = anything else */
 export const issueRank = (box: string | null | undefined) => (box === ISSUE_FIRST_BOX ? 0 : box === 'BOX-1' ? 1 : 2);
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
-export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string }[]; parties: { id: string; name: string }[];
+export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string; /** 0148 */ shift?: import('./shift').Shift | null }[]; parties: { id: string; name: string }[];
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];
   /** Lab Office Vault (0132): per open job, pieces waiting for the admin / reserved there; admins who receive it */
   vault?: Record<string, { pending: number; in_vault: number }>; vault_admins?: { id: string; name: string }[] }

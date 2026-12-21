@@ -6,19 +6,44 @@ import { db, type PhotoItem } from './db';
 import { uuid } from './outbox';
 import { supabase } from './supabase';
 
+/** = MAX_BYTES.preview in src/lib/s3.ts (the server refuses a bigger preview) */
+const PREVIEW_MAX = 3 * 1024 * 1024;
+
 export interface PhotoRef { id: string; path: string; kind: string; taken_at: string }
 
+/** A JPEG the browser's own encoder wrote ends with the End-Of-Image marker FF D9. A cut one (a thin strip on screen, seen
+ *  21-12-2026 on LJ/0044 Result C9 and Run Feed defect thumbnails) does not. Only for our canvas output: camera files may carry
+ *  extra data after the marker (Samsung), so they are never judged by this. */
+export async function jpegComplete(b: Blob): Promise<boolean> {
+  if (b.size < 4) return false;
+  const tail = new Uint8Array(await b.slice(Math.max(0, b.size - 64)).arrayBuffer());
+  for (let i = tail.length - 2; i >= 0; i--) if (tail[i] === 0xff && tail[i + 1] === 0xd9) return true;
+  return false;
+}
+/** the encoded copy reads back whole at the size it was drawn (an early-aborted encode decodes short or fails) */
+async function encodedOk(b: Blob, w: number, h: number): Promise<boolean> {
+  if (!(await jpegComplete(b))) return false;
+  try { const bm = await createImageBitmap(b); const ok = bm.width === w && bm.height === h; bm.close?.(); return ok; } catch { return false; }
+}
+
 export async function compress(file: File, maxPx = 1600, quality = 0.8): Promise<Blob> {
-  try {
-    const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
-    const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
-    const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
-    canvas.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
-    const out = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('compress failed'))), 'image/jpeg', quality));
-    // a JPEG already within maxPx: re-encoding can make it bigger (seen 13-12-2026), so keep the smaller one
-    return scale === 1 && file.type === 'image/jpeg' && file.size <= out.size ? file : out;
-  } catch { return file; }
+  let bmp: ImageBitmap;
+  try { bmp = await createImageBitmap(file); } catch { return file; }   // a type this browser cannot draw: keep the file as it is
+  const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  // 21-12-2026: never keep a half-written copy: check the encoded JPEG, try once more, else keep the file itself (savePhoto decides)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const canvas = document.createElement('canvas'); canvas.width = w; canvas.height = h;
+      canvas.getContext('2d')!.drawImage(bmp, 0, 0, w, h);
+      const out = await new Promise<Blob>((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error('compress failed'))), 'image/jpeg', quality));
+      canvas.width = canvas.height = 0;   // free the canvas memory at once (older phones)
+      if (!(await encodedOk(out, w, h))) continue;
+      // a JPEG already within maxPx: re-encoding can make it bigger (seen 13-12-2026), so keep the smaller one
+      return scale === 1 && file.type === 'image/jpeg' && file.size <= out.size ? file : out;
+    } catch { /* try again */ }
+  }
+  return file;
 }
 
 /** name: a standard file name (S10-0001) put in front of the id in the store path (bulk image import). */
@@ -26,6 +51,9 @@ export async function savePhoto(file: File, siteCode: string, kind: string, name
   const id = uuid(); const now = new Date(); const std = name && /^[A-Z0-9][A-Z0-9-]{0,47}$/.test(name) ? `${name}_` : '';
   const path = `${siteCode}/${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${std}${id}.jpg`;
   const blob = await compress(file);
+  // the preview must be a small, whole copy: compress() hands back the file itself when it could not make one; that is only
+  // usable as the preview when it fits the preview limit, else the photo is refused here instead of saving a broken preview
+  if (blob === file && file.size > PREVIEW_MAX) throw new Error('This photo could not be prepared. Take it again.');
   // keep the camera file as it is when a browser can show it; otherwise (e.g. HEIC) a full-size JPEG
   const original = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file : await compress(file, Number.MAX_SAFE_INTEGER, 0.92);
   await db().photos.add({ id, blob, original, path, status: 'pending', created_at: Date.now(), taken_at: now.toISOString() });

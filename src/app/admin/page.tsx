@@ -4,14 +4,15 @@ import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import UtilityForms from '@/components/admin/UtilityForms';
-import { Busy, Page, Tabs } from '@/components/ui';
+import { Busy, Loading, Page, Tabs } from '@/components/ui';
 import { roleLabel } from '@/components/PersonPicker';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { type Shift, SHIFT_LABEL, SHIFTS } from '@/lib/shift';
 
 interface Site { id: string; code: string; name: string; active: boolean }
 interface Area { id: string; site_id: string; name: string }
-interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean; is_owner?: boolean }
+interface Person { id: string; name: string; role: Role; home_site_id: string | null; active: boolean; is_owner?: boolean; shift?: Shift | null }
 interface Device { id: string; label: string; site_id: string; kind: string; last_seen_at: string | null; active: boolean; mode: 'personal' | 'shared'; area: Area_ | null; person_id: string | null; roles: string[] }
 type Area_ = 'lab' | 'laser' | 'polish' | 'admin' | 'owner';
 interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area_id: string | null }
@@ -30,7 +31,7 @@ export default function Admin() {
     const [s, a, p, d, m] = await Promise.all([
       sb.from('sites').select('id, code, name, active').order('code'),
       sb.from('areas').select('id, site_id, name').order('sort_order'),
-      sb.from('people').select('id, name, role, home_site_id, active, is_owner').is('deleted_at', null).order('name'),
+      sb.from('people').select('id, name, role, home_site_id, active, is_owner, shift').is('deleted_at', null).order('name'),
       sb.from('devices').select('id, label, site_id, kind, last_seen_at, active, mode, area, person_id, roles').is('deleted_at', null).order('label'),
       sb.from('machines').select('id, code, site_id, capacity_kw, area_id').order('code'),
     ]);
@@ -63,6 +64,8 @@ export default function Admin() {
 
 type Done = (m: string, level?: 'big' | 'small') => Promise<void>;
 function People({ sites, people, devices, siteName, done, setMsg }: { sites: Site[]; people: Person[]; devices: Device[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  // shift roster (0148): the Admin changes anyone's shift at any time; the owner sees it read-only (owner does no floor work)
+  const { boot, person } = useSession(); const ownerView = !!boot?.people.find((x) => x.id === person?.personId)?.owner;
   const [name, setName] = useState(''); const [role, setRole] = useState<Role>('operator'); const [site, setSite] = useState('');
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
   return (
@@ -84,6 +87,12 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
         {people.filter((p) => p.active).map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-2 p-3">
             <div className="mr-auto min-w-[9rem] basis-full sm:basis-auto"><div className="font-semibold">{p.name}{p.is_owner && <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Owner</span>}</div><div className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role} · {siteName(p.home_site_id)}</div></div>
+            <label className="flex min-h-12 items-center gap-2 text-sm text-slate-600">Shift
+              <select className="h-12 rounded-xl border border-slate-300 bg-white px-2 text-slate-900 disabled:opacity-60" aria-label={`${p.name} shift`} value={p.shift ?? 'both'} disabled={ownerView}
+                onChange={async (e) => {
+                  const v = e.target.value as Shift; const { error } = await supabase().rpc('person_set_shift', { p_person: p.id, p_shift: v });
+                  if (error) setMsg(error.message); else await done(`${p.name}: ${SHIFT_LABEL[v]} shift.`, 'small');
+                }}>{SHIFTS.map((x) => <option key={x} value={x}>{SHIFT_LABEL[x]}{x === 'day' ? ' · 08–20' : x === 'night' ? ' · 20–08' : ''}</option>)}</select></label>
             {p.role === 'admin' && <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" aria-pressed={!!p.is_owner} onClick={async () => {
               const { error } = await supabase().rpc('admin_set_owner', { p_person: p.id, p_owner: !p.is_owner });
               if (error) setMsg(error.message); else await done(p.is_owner ? `${p.name} is no longer the owner.` : `${p.name} is the owner: the app opens the owner screen for them.`);
@@ -106,6 +115,7 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
           </li>
         ))}
       </ul>
+      <ShiftLog people={people} />
       {people.some((p) => !p.active) && (
         <details className="mt-4 rounded-2xl bg-white shadow-sm">
           <summary className="min-h-12 cursor-pointer p-3 font-semibold text-slate-600">Switched off ({people.filter((p) => !p.active).length}) · cannot sign in, history kept</summary>
@@ -131,6 +141,22 @@ function People({ sites, people, devices, siteName, done, setMsg }: { sites: Sit
       )}
     </>
   );
+}
+
+/** who changed whose shift (shift_changes, 0148): the last 30, loaded when opened */
+function ShiftLog({ people }: { people: Person[] }) {
+  const [rows, setRows] = useState<{ id: string; person_id: string; old_shift: Shift | null; new_shift: Shift; changed_by: string | null; changed_at: string }[] | null>(null);
+  const nm = (id: string | null) => people.find((p) => p.id === id)?.name ?? '—';
+  return (
+    <details className="mt-4 rounded-2xl bg-white shadow-sm" onToggle={(e) => { if ((e.target as HTMLDetailsElement).open && !rows)
+      void supabase().from('shift_changes').select('id, person_id, old_shift, new_shift, changed_by, changed_at').order('changed_at', { ascending: false }).limit(30).then(({ data }) => setRows((data ?? []) as NonNullable<typeof rows>)); }}>
+      <summary className="min-h-12 cursor-pointer p-3 font-semibold text-slate-600">Shift changes · Day 08:00–20:00 · Night 20:00–08:00 IST</summary>
+      <ul className="divide-y divide-slate-100 border-t border-slate-100 text-sm" aria-label="Shift changes">
+        {rows === null ? <li className="p-3"><Loading text="Loading shift changes" inline /></li> : !rows.length ? <li className="p-3 text-slate-500">No shift changes yet.</li>
+          : rows.map((r) => <li key={r.id} className="p-3"><b>{nm(r.person_id)}</b>: {r.old_shift ? SHIFT_LABEL[r.old_shift] : '—'} → {SHIFT_LABEL[r.new_shift]}
+            <span className="block text-xs text-slate-500">by {nm(r.changed_by)} · {new Date(r.changed_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}</span></li>)}
+      </ul>
+    </details>);
 }
 
 function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: Site[]; areas: Area[]; machines: Machine[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
