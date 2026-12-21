@@ -430,6 +430,10 @@ const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
 /** A batch's name as text (owner 10-12-2026): its first machine + run ("PE01 / May 01 ’26"), the machine it is on now in front when
  *  another; the batch no. when it has no name. */
+/** Same-batch continuation list: back in the lab after a cycle, not final. A batch without a cell list (mirrored from Kodllin) is
+ *  not offered: nothing to put back in (Sentry PEARL-CVD-H, 20-12-2026: its null cells crashed the picker on /batches). */
+export const canContinue = (b: Batch) => b.cycles_done > 0 && !!b.last_cycle && !b.last_cycle.is_final && !b.final && (b.route?.at ?? 'lab') === 'lab'
+  && Array.isArray(b.cells) && b.cells.length > 0;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
   const t = batchTag(b, here); return t ? batchName(t.machine, t.run) : b?.batch_no ?? fallback;
 };

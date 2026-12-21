@@ -98,3 +98,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 purchase de-clutter (item 13): import bar on top, defaults, summary, compact scroll table, photo badge, sticky Save; no DB change
 - 2026-12-20 · PR #107 msg 3: 0138 stock_zones CH pcs + older chocolates, /machines pills wrap, 0139 station_efficiency cards + OwnerEfficiency redesign, active jobs first on /laser + /polish, OUTSIDE badge/filter.
 2026-12-21 bugfix: /batches crash (PEARL-CVD-F/H, cells null on grown-chocolate batch P1110) + error detail on global-error + stale-chunk reload; staging repro before/after, e2e 10/10
+2026-12-21 nightly-fix: 3 Sentry issues seen, 3 fixed (PEARL-CVD-4 theme tap = dead tap, PEARL-CVD-H continuation null cells, PEARL-CVD-G turbopack stale chunk reload); e2e not run (E2E env missing); branch loop/bugfix-2026-12-21
