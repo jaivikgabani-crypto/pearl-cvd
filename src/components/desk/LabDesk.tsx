@@ -3,7 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { Empty, List, Loading, Row, Section } from '@/components/ui';
-import { fmtHours, hoursSince, nextCycleNo, readingAge, useFloor } from '@/lib/floor';
+import { fmtHours, hoursSince, machineStatus, nextCycleNo, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { cleaningProgress } from '@/lib/sop';
@@ -24,7 +24,7 @@ export default function LabDesk({ now }: { now: number }) {
   const { can, person } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const util = useUtility();
   const op = person?.role === 'operator';   // CVD operator: reactors only, no laser/polish (owner 20-12-2026)
   const ms = floor?.machines ?? [];
-  const running = ms.filter((m) => m.state === 'operational');
+  const running = ms.filter((m) => machineStatus(m) === 'running');   // a shut-down machine takes no readings (audit P1-6)
   const due = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; })
     .sort((a, b) => (readingAge(b, now).h ?? 1e9) - (readingAge(a, now).h ?? 1e9));
   const post = ms.filter((m) => m.state === 'operational' && m.cycle?.shutdown_at);   // post-cycle checklist: leak, photo, carbon, result

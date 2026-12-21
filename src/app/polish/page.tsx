@@ -10,13 +10,13 @@ import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
 import AcidBoil from '@/components/polish/AcidBoil';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
-import { useHandovers } from '@/lib/handover';
+import { DEPT_KINDS, useHandovers } from '@/lib/handover';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { batchName, batchTag, jobName } from '@/lib/batchName';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
-import { isOwner, mayAct } from '@/lib/desk';
+import { isOwner, mayAct, stationOf } from '@/lib/desk';
 import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
@@ -70,7 +70,7 @@ function PolishInner() {
     <Page title="Polish" sub={`${open.length} job${open.length === 1 ? '' : 's'} at polish${late ? ` · ${late} late` : ''}`}
       action={can('polish.work') ? <Button onClick={() => setIssue(null)}>Issue</Button> : undefined}>
       <ProcessSwitch on="polish" />
-      <Incoming compact />
+      <Incoming compact kinds={DEPT_KINDS.polish} />
       {!online && !board?.open.length && <p className="text-sm text-amber-700">Offline: showing the last saved list.</p>}
       {online && error && <p className="text-sm font-medium text-red-600" role="alert">
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
@@ -101,7 +101,7 @@ function PolishInner() {
         <section aria-label="Separate first">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Separate at the laser first ({sep.length})</h2>
           <List>{sep.map((b) => (
-            <Row reveal key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : `/batch?id=${b.id}`} tone="violet"
+            <Row reveal key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : stationOf(person, boot) ? undefined : `/batch?id=${b.id}`} tone="violet"
               title={b.last_cycle?.machine || b.last_cycle?.run_no ? <BatchName machine={b.last_cycle?.machine} run={batchTag(b, b.last_cycle?.machine)?.run ?? b.last_cycle?.run_no} asTitle /> : (b.batch_no ?? 'Batch')}
               sub={`${b.batch_no ?? 'Batch'} · ${b.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} · after cycle ${b.cycles_done} · back from the laser as one chocolate, not separated: polish needs separate pieces`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>

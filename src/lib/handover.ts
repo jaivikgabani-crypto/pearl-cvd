@@ -22,6 +22,9 @@ export interface Handovers { me: string | null; pending: Handover[]; people: { i
 
 export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue',
   laser_return: 'Back from laser', polish_return: 'Back from polish', vault: 'To Lab Office Vault' };
+/** handovers per department page (21-12-2026): /laser shows only laser hand-overs, /polish only polish ones; Today and /receive show all */
+export const DEPT_KINDS: Record<'laser' | 'polish', HandoverKind[]> = { laser: ['laser', 'laser_return', 'vault'], polish: ['polish', 'polish_return'] };
+export const ofKinds = <T extends { kind: HandoverKind }>(list: T[], kinds?: readonly HandoverKind[]) => (kinds ? list.filter((h) => kinds.includes(h.kind)) : list);
 /** the sender of these can take them back while they wait (returns are accepted or rejected only) */
 export const recallable = (h: Handover) => h.status !== 'rejected' && h.kind !== 'laser_return' && h.kind !== 'polish_return';
 

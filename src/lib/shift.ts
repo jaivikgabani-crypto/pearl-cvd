@@ -18,3 +18,16 @@ export function byShift<T extends { shift?: Shift | null }>(list: T[], s: 'day' 
   const rank = (p: T) => (onShift(p, s) ? 0 : onLeave(p) ? 2 : 1);
   return list.map((p, i) => [p, i] as const).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([p]) => p);
 }
+export const SHIFT_HOURS: Record<'day' | 'night', string> = { day: '08:00–20:00', night: '20:00–08:00' };
+
+/** "Who are you?" on a shared phone (floor 21-12-2026): only the people on the shift running now (both included, leave and the other
+ *  shift left out). A search looks through everyone the device allows; "Show all staff" covers swaps and early arrivals; when nobody is on
+ *  the roster for this shift the whole list shows by itself, so nobody is ever locked out. */
+export function pickerPeople<T extends { name: string; shift?: Shift | null }>(people: T[], s: 'day' | 'night', o: { q?: string; showAll?: boolean } = {}) {
+  const q = (o.q ?? '').trim().toLowerCase();
+  const mine = people.filter((p) => onShift(p, s));
+  const fallback = mine.length === 0 && people.length > 0;
+  const all = !!o.showAll || fallback || !!q;
+  const list = (all ? byShift(people, s) : mine).filter((p) => !q || p.name.toLowerCase().includes(q));
+  return { list, fallback, hidden: people.length - mine.length, all };
+}

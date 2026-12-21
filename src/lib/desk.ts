@@ -15,7 +15,10 @@ export const isOwner = (person: PersonSession | null, boot: Boot | null) => !!pe
 
 export function deskOf(person: PersonSession | null, boot: Boot | null): Desk {
   if (!person) return 'lab';
-  // the device decides (owner 09-12-2026): a laser phone opens the laser desk for whoever signs in
+  // a laser / polish person always gets their station's desk, on any device (audit P1-8, 21-12-2026: a polish person on a Lab phone
+  // landed on an empty greeting with no Polish place); they are locked to that station anyway (stationOf)
+  const st = stationOf(person, boot); if (st) return st;
+  // otherwise the device decides (owner 09-12-2026): a laser phone opens the laser desk for whoever signs in
   if (boot?.device.area) return boot.device.area;
   if (person.role === 'laser') return 'laser';
   if (person.role === 'polish') return 'polish';
@@ -35,7 +38,11 @@ export const DESK_PLACES: Record<Desk, string[]> = {
 /** the laser and polish roles are locked to their own workspace (owner 20-12-2026): their station, or null for everyone else */
 export const stationOf = (person: PersonSession | null, boot: Boot | null): 'laser' | 'polish' | null =>
   !person || isOwner(person, boot) ? null : person.role === 'laser' ? 'laser' : person.role === 'polish' ? 'polish' : null;
-/** pages a station person may open: Today, their workspace, and the shared screens it links to (receive, challan, labels, scan, sync, help) */
-const STATION_OK = ['/receive', '/challan', '/pktlabel', '/labels', '/setup', '/sync', '/help', '/scan', '/piece'];
-export const stationAllows = (station: 'laser' | 'polish', path: string) =>
-  path === '/' || path.startsWith(`/${station}`) || STATION_OK.some((p) => path === p || path.startsWith(`${p}/`));
+/** ONE route table for both station roles (audit P1-8 + F2–F5, 21-12-2026), the same for laser and polish: Today, both stations (their own
+ *  to work, the other to look at — actions there are gated by mayAct), and the shared screens. The bottom bar and More list only these,
+ *  so no tap ever bounces; a page outside it opened by URL goes to the station with a one-line notice (AppShell). */
+export const STATION_ROUTES = ['/laser', '/polish', '/receive', '/boxes', '/maintenance', '/sync', '/scan', '/help', '/more',
+  // screens the station pages link to: challan, packet / piece labels, the piece page, device sign-in
+  '/challan', '/pktlabel', '/labels', '/boxlabels', '/piece', '/setup'] as const;
+export const stationAllows = (_station: 'laser' | 'polish', path: string) =>
+  path === '/' || STATION_ROUTES.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));

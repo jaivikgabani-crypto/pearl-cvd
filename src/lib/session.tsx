@@ -44,6 +44,14 @@ const errMsg: Record<string, string> = {
   WRONG_PIN: 'Wrong PIN', LOCKED: 'Too many wrong PINs. Locked for 5 minutes.', NO_PIN: 'Set your PIN first', NOT_ALLOWED_ON_DEVICE: 'Not allowed on this device',
 };
 
+/** A cold start of the iPhone Home Screen app (standalone WebKit) can leave IndexedDB without an answer for a long time, and the app sat on
+ *  "Loading…" for ever (floor 21-12-2026). Start-up reads wait at most this long, then go on as if nothing was saved (sign in again). */
+export const BOOT_READ_MS = 2500;
+/** p, or `fallback` when p fails or has not answered within ms */
+export function within<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise<T>((res) => { const t = setTimeout(() => res(fallback), ms); p.then((v) => { clearTimeout(t); res(v); }, () => { clearTimeout(t); res(fallback); }); });
+}
+
 /** Shared floor phones (owner 14-12-2026): when the app was closed or in the background for a while, the next person must pick their
  *  name and enter their PIN, so every task is saved under the right name. Personal phones keep their sign-in (12 h). */
 export const SHARED_AWAY_MS = 5 * 60_000;
@@ -64,7 +72,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const syncing = useRef(false); const again = useRef(false);
 
   const applyPerson = useCallback(async (p: PersonSession | null) => {
-    setPersonSessionHeader(p?.id ?? null); setPerson(p); await kvSet('person_session', p);
+    // the screen changes at once; the saved copy may wait on a slow IndexedDB (iPhone Home Screen app) but never holds the app up
+    setPersonSessionHeader(p?.id ?? null); setPerson(p); await within(kvSet('person_session', p), BOOT_READ_MS, undefined);
   }, []);
 
   const refreshBoot = useCallback(async () => {
@@ -112,16 +121,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // Open at once from what this phone has saved. Do NOT wait for getSession(): with an old login token it first renews it over the
       // network, which on a phone opened after some hours kept the app on "Loading…" (owner 05-12-2026, iPhone Safari).
       const stored = hasStoredSession();
-      const [cachedBoot, cachedPerson] = await Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]);
-      setSignedIn(stored);
-      if (cachedBoot) setBoot(cachedBoot);
-      const away = awayTooLong(isShared(cachedBoot), lastSeen());
-      if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date() && !away) await applyPerson(cachedPerson);
-      else if (cachedPerson && away) { await kvSet('person_session', null); if (navigator.onLine) void supabase().rpc('close_person_session', { p_session_id: cachedPerson.id }); }
-      markSeen();
-      setOnline(navigator.onLine);
-      setReady(true);
-      const { data } = await supabase().auth.getSession();   // renews the token in the background if needed
+      try {
+        // bounded (iPhone Home Screen app, floor 21-12-2026): a stalled or failing IndexedDB means "nothing saved", never an endless spinner
+        const [cachedBoot, cachedPerson] = await within(Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]), BOOT_READ_MS, [undefined, undefined]);
+        setSignedIn(stored);
+        if (cachedBoot) setBoot(cachedBoot);
+        const away = awayTooLong(isShared(cachedBoot), lastSeen());
+        if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date() && !away) void applyPerson(cachedPerson);
+        else if (cachedPerson && away) { void kvSet('person_session', null).catch(() => {}); if (navigator.onLine) void supabase().rpc('close_person_session', { p_session_id: cachedPerson.id }); }
+        markSeen();
+        setOnline(navigator.onLine);
+      } catch { setSignedIn(stored); }
+      finally { setReady(true); }
+      const { data } = await supabase().auth.getSession().catch(() => ({ data: { session: null } }));   // renews the token in the background if needed
       if (!data.session && !stored) setSignedIn(false);
       if (data.session) { setSignedIn(true); if (navigator.onLine) { await refreshBoot(); void syncNow(); } }
     })();
@@ -217,7 +229,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refreshBoot]);
 
   const signOutPerson = useCallback(async () => {
-    if (person && navigator.onLine) await supabase().rpc('close_person_session', { p_session_id: person.id });
+    // closing the session on the server must not hold the tap (a hung iPhone connection made Sign out do nothing): wait at most 4 s
+    if (person && navigator.onLine) await within(Promise.resolve(supabase().rpc('close_person_session', { p_session_id: person.id })).then(() => undefined), 4000, undefined);
     await applyPerson(null);
   }, [person, applyPerson]);
 

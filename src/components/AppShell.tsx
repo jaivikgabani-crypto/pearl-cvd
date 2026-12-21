@@ -46,6 +46,7 @@ const RefractFilter = () => (
       <feDisplacementMap in="SourceGraphic" in2="map" scale="36" xChannelSelector="R" yChannelSelector="G" />
     </filter>
   </svg>);
+const LAST_PERSON = 'pearl-last-person';
 const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
 
@@ -59,10 +60,28 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const [tapped, setTapped] = useState<{ href: string; from: string } | null>(null);
   useEffect(() => { if (!tapped) return; const t = setTimeout(() => setTapped(null), 10_000); return () => clearTimeout(t); }, [tapped]);
   const isSetup = path === '/setup';
-  useEffect(() => { if (ready && !signedIn && !isSetup) router.replace('/setup'); }, [ready, signedIn, isSetup, router]);
+  // to the device sign-in. The iPhone Home Screen app has its own storage (signed out there) and its in-app move could wait for ever on a
+  // hung screen file (floor 21-12-2026): it opens /setup in full at once; elsewhere the in-app move gets 3 s, then the page opens in full.
+  useEffect(() => {
+    if (!ready || signedIn || isSetup) return;
+    if (isStandalone()) { window.location.replace('/setup'); return; }
+    router.replace('/setup');
+    const t = setTimeout(() => { if (window.location.pathname !== '/setup') window.location.replace('/setup'); }, 3000);
+    return () => clearTimeout(t);
+  }, [ready, signedIn, isSetup, router]);
   // laser / polish people stay in their own workspace (owner 20-12-2026): any other page opens their workspace
+  // one shared route table (STATION_ROUTES in desk.ts); a page outside it, opened by URL or an old link, says so in one line (audit P1-8)
   const station = stationOf(person, boot);
-  useEffect(() => { if (station && !stationAllows(station, path)) router.replace(`/${station}`); }, [station, path, router]);
+  const [bounced, setBounced] = useState<string | null>(null);
+  useEffect(() => { if (station && !stationAllows(station, path)) { setBounced(path); router.replace(`/${station}`); } }, [station, path, router]);
+  useEffect(() => { if (!bounced) return; const t = setTimeout(() => setBounced(null), 8000); return () => clearTimeout(t); }, [bounced]);
+  useEffect(() => { if (bounced && station && path !== `/${station}` && path !== bounced) setBounced(null); }, [path, bounced, station]);
+  // a different person signed in on this phone: open their own desk (Today), not the screen the last person left open (audit F5)
+  useEffect(() => {
+    if (!person) return;
+    let last: string | null = null; try { last = localStorage.getItem(LAST_PERSON); localStorage.setItem(LAST_PERSON, person.personId); } catch { /* storage blocked */ }
+    if (last && last !== person.personId && window.location.pathname !== '/') router.replace('/');
+  }, [person?.personId]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => watchKeyboard(), []);   // the box being filled stays above the phone keyboard (owner 14-12-2026)
   // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
   useEffect(() => {
@@ -134,7 +153,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     place(); const ro = new ResizeObserver(place); ro.observe(box); return () => ro.disconnect();
   });
   if (isSetup) return <>{children}</>;
-  if (!ready || !signedIn) return <Loading text="Loading…" />;
+  if (!ready || !signedIn) return <StartLoading />;
 
   // every place this person may open; the bottom bar shows the ones of their working screen (owner 08-12-2026), the rest are under More
   const all: { href: string; label: string; icon: string; on: boolean }[] = [
@@ -148,7 +167,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
   ];
   const going = tapped && tapped.from === path ? tapped.href : null;
   // Laser and Polish share one place in the bottom bar (owner 09-12-2026); it opens the one used last, the page has a switch
-  const desk = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n);
+  const desk = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n)
+    .filter((n) => !station || stationAllows(station, n.href));   // a station person's bar never shows a place that would send them back
   // owner 14-12-2026: anyone who can open both shares one Laser·Polish place, whatever their working screen (Polish is not left in More)
   const both = desk.some((n) => n.href === '/laser') && all.some((n) => n.href === '/polish');
   const procHref = path.startsWith('/polish') || (!path.startsWith('/laser') && lastProc === 'polish') ? '/polish' : '/laser';
@@ -157,7 +177,8 @@ export default function AppShell({ children }: { children: ReactNode }) {
     .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
   // Scan has its own button, it is not a More page (plan 16-12-2026: /scan lit up More)
-  const more = station ? null : { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
+  // station people get More too (sync, help, boxes, maintenance, sign out), listing only their route table (more/page.tsx)
+  const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
       <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
@@ -186,7 +207,10 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </main>
       ) : !person ? <PersonPicker /> : (
         <>
-          <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0"><ReceiveBanner />{children}</div>
+          <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">
+            {bounced && station && <p role="status" className="mx-4 mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300 print:hidden">
+              {pageName(bounced)} is not open for the {station === 'laser' ? 'Laser' : 'Polish'} desk, so {station === 'laser' ? 'Laser' : 'Polish'} is shown.</p>}
+            <ReceiveBanner />{children}</div>
           <SavedAck />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
@@ -198,16 +222,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
                 <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
-                  className={`relative z-10 flex min-h-[3.5rem] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
-                  <Icon d={n.icon} className={`h-[22px] w-[22px] transition-transform duration-300 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="whitespace-nowrap">{n.label}</span></Link>))}
+                  className={`relative z-10 flex min-h-[3.5rem] min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
+                  <Icon d={n.icon} className={`h-[22px] w-[22px] shrink-0 transition-transform duration-300 max-[380px]:h-5 max-[380px]:w-5 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="block max-w-full truncate">{n.label}</span></Link>))}
             </div>
             {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
-              className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
+              aria-label="More" className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
               <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}
           <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
-            {(station ? places : [...all, { ...more!, on: !all.some((n) => n.on) }]).map((n) => (
+            {(station ? [...places, more] : [...all, { ...more, on: !all.some((n) => n.on) }]).map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
                 className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-500/20' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}
@@ -216,6 +240,24 @@ export default function AppShell({ children }: { children: ReactNode }) {
       )}
     </div>
   );
+}
+
+/** "Machines" for /machines?x=1: the page named in the restricted-route notice */
+const pageName = (p: string) => { const w = p.split(/[/?#]/).filter(Boolean)[0] ?? 'That page'; return w.charAt(0).toUpperCase() + w.slice(1); };
+/** the app opened from the Home Screen (iPhone standalone / installed PWA) */
+const isStandalone = () => { try { return matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true; } catch { return false; } };
+/** start-up spinner; past 5 s it offers a way out (iPhone Home Screen app stuck on "Loading…", floor 21-12-2026). Saved work is in the phone. */
+function StartLoading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
+  return (<>
+    <Loading text="Loading…" />
+    {slow && <div className="mx-auto grid max-w-sm gap-2 px-6 pb-6" role="group" aria-label="Taking long">
+      <p className="text-center text-sm text-slate-600">This is taking longer than usual.</p>
+      <button type="button" onClick={() => window.location.reload()} className="press h-12 rounded-2xl bg-slate-900 font-semibold text-white">Reload app</button>
+      <button type="button" onClick={() => window.location.replace('/setup')} className="press h-12 rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Go to sign in</button>
+    </div>}
+  </>);
 }
 
 /** "Signed in as …" with a big Sign out (owner 14-12-2026); on a shared phone the next person then picks their name and enters their PIN */

@@ -14,7 +14,7 @@ import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { OUTSIDE_EDGE, OutsideBadge, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
-import { useHandovers } from '@/lib/handover';
+import { DEPT_KINDS, useHandovers } from '@/lib/handover';
 import { ISSUE_FIRST_BOX, LASER_BOX_LABEL, refreshLaser, useLaser } from '@/lib/laser';
 import { usePacketBoard } from '@/lib/packets';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
@@ -90,7 +90,7 @@ function LaserInner() {
     <Page title="Laser" sub={`${laser.pending.length} job${laser.pending.length === 1 ? '' : 's'} at the laser${late ? ` · ${late} late` : ''}`}
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <ProcessSwitch on="laser" />
-      <Incoming compact />
+      <Incoming compact kinds={DEPT_KINDS.laser} />
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}

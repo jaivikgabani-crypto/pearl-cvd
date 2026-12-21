@@ -1,12 +1,19 @@
 // Pearl CVD service worker: keeps the app shell available offline.
 // Data entry offline is handled by IndexedDB + the outbox, not by this cache. Supabase calls are never cached here.
-const CACHE = 'pearl-shell-v27';
+const CACHE = 'pearl-shell-v28';
 // screen files (React Server Component payloads) for the in-app move between screens, one per page (owner 10-12-2026)
-const RSC = 'pearl-rsc-v1';
+// v2 (21-12-2026): v1 was never dropped across versions; activate below removes every other pearl-shell-* / pearl-rsc-* cache
+const RSC = 'pearl-rsc-v2';
+// a screen file with no saved copy waits at most this long (iPhone Home Screen app: a hung connection kept the move to /setup waiting for
+// ever, floor 21-12-2026). On the error Next.js opens the page in full instead, which has its own 2.5 s fallback below.
+const RSC_WAIT_MS = 8000;
 const SHELL = ['/', '/machines', '/batch', '/batches', '/more', '/result', '/setup', '/admin', '/machine', '/sync', '/laser', '/utilities', '/help', '/scan', '/stock', '/piece', '/labels', '/purchase', '/hold', '/final', '/issue', '/polish', '/dashboard', '/maintenance', '/cylinders', '/challan', '/oldstock', '/boxes', '/transfers', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/logo.svg', '/logo-white.svg', '/logo-mark.svg', '/logo-mark-print.svg', '/apple-touch-icon.png', '/zxing_reader.wasm'];
+// iPhone Safari refuses a page the service worker answers with a response that was redirected ("Response served by service worker has
+// redirections"): the Home Screen app then shows nothing. Such a response is copied into a plain one before it is given or saved.
+const plain = (res) => (res && res.redirected ? res.blob().then((b) => new Response(b, { status: res.status, statusText: res.statusText, headers: res.headers })) : res);
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== RSC).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => /^pearl-(shell|rsc)-/.test(k) && k !== CACHE && k !== RSC).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request; const url = new URL(req.url);
@@ -29,15 +36,15 @@ self.addEventListener('fetch', (e) => {
         return res;
       });
       if (hit) { e.waitUntil(fromNet.catch(() => {})); return hit; }
-      return fromNet;
+      return Promise.race([fromNet, new Promise((res) => setTimeout(() => res(Response.error()), RSC_WAIT_MS))]);
     }));
     return;
   }
   if (req.mode === 'navigate') {
     // Weak Wi-Fi / mobile signal: wait at most 2.5 s for the network, then open the saved copy.
     // The network answer still updates the saved copy for next time.
-    const fromNet = fetch(req).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; });
-    const saved = () => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match(url.pathname) || caches.match('/'));
+    const fromNet = fetch(req).then(plain).then((res) => { if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); } return res; });
+    const saved = () => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match(url.pathname) || caches.match('/')).then(plain);
     e.respondWith(new Promise((resolve) => {
       let done = false; const give = (r) => { if (!done && r) { done = true; resolve(r); } };
       const t = setTimeout(() => saved().then(give), 2500);

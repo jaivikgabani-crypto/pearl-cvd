@@ -16,9 +16,11 @@ import StartCycle from '@/components/floor/StartCycle';
 import { PhotoStrip } from '@/components/Thumb';
 import { Loading, Pill, type Tone } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
-import { type MState, STATE_LABEL, useFloor } from '@/lib/floor';
+import { machineStatus, machineStatusLabel, type MState, useFloor } from '@/lib/floor';
 
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'amber', cleaning: 'blue', available: 'neutral', loaded: 'violet' };
+/** the header pill follows machineStatus() like the board tile (audit P1-6): shut down is blue, operational with no cycle is Available */
+const STATUS_TONE: Partial<Record<ReturnType<typeof machineStatus>, Tone>> = { running: 'green', shut: 'blue', available: 'neutral', down: 'red' };
 
 function MachineInner() {
   const params = useSearchParams(); const code = params.get('code') ?? ''; const doParam = params.get('do') as View | null;
@@ -38,7 +40,7 @@ function MachineInner() {
         <button onClick={() => (view === 'overview' ? (history.length > 1 ? history.back() : router.push('/machines')) : back())} aria-label="Back"
           className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
         <h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
-        <Pill tone={TONE[m.state]}>{STATE_LABEL[m.state]}</Pill>
+        <Pill tone={STATUS_TONE[machineStatus(m)] ?? TONE[m.state]}>{machineStatusLabel(m)}</Pill>
       </div>
       {view === 'overview' && m.batch && gallery?.length !== 0 && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={m.batch.batch_no ?? m.code} /></div>}
       {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} />}

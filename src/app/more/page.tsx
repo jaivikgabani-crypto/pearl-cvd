@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { List, Page, Row, Section, Tabs } from '@/components/ui';
 import { getTheme, setTheme, type ThemeChoice } from '@/lib/theme';
-import { DESK_PLACES, deskOf, isOwner } from '@/lib/desk';
+import { DESK_PLACES, deskOf, isOwner, stationAllows, stationOf } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 import { canLogOut, LogOutButton, useUnsent } from '@/components/AppShell';
 
@@ -54,7 +54,10 @@ export default function More() {
   const unsent = useUnsent(canLogOut(person, boot));
   const bar = DESK_PLACES[deskOf(person, boot)];
   // Polish shares the bar's Laser place (Laser·Polish) when this person can open both (owner 14-12-2026)
-  const onBar = bar.includes('/laser') && can('laser.view') && can('polish.work') ? [...bar, '/polish'] : bar; const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href));
+  const onBar = bar.includes('/laser') && can('laser.view') && can('polish.work') ? [...bar, '/polish'] : bar;
+  // laser / polish people: only the pages of the shared station route table (desk.ts), so nothing here sends them back (audit P1-8)
+  const station = stationOf(person, boot); const ok = (href: string) => !station || stationAllows(station, href);
+  const places = PLACES.filter((p) => can(p.right) && !onBar.includes(p.href) && ok(p.href));
   const [theme, setT] = useState<ThemeChoice>('system'); useEffect(() => { setT(getTheme()); }, []);
   return (
     <Page title="More">
@@ -62,18 +65,18 @@ export default function More() {
       <Section><List>
         <Row href="/receive" lead={<Ico k="receive" />} title="To receive" sub="Confirm with your PIN the stock handed to you" />
         {/* A4 daily running sheet (owner 21-12-2026): Admin and Owner by role, on any device (a shared Lab phone too) */}
-        {person && (person.role === 'admin' || isOwner(person, boot)) && <Row href="/machines/print" lead={<Ico k="machines" />} title="Print daily sheet (A4)" sub="PE01–PE30 running sheet on one A4 page" />}
-        {can('reports.view') && <Row href="/dashboard" lead={<Ico k="dashboard" />} title="Dashboard" sub="Output, machines, downtime, stock" />}
-        {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" lead={<Ico k="utilities" />} title="Utilities" sub="Chiller, H2 generator, gas, water" />}
-        {(can('utility.entry') || can('reports.view')) && <Row href="/cylinders" lead={<Ico k="cylinders" />} title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}
-        {(can('laser.view') || can('stock.view')) && <Row href="/boxes" lead={<Ico k="boxes" />} title="Boxes & packets" sub="Which chocolates are in which box, blocks in which packet" />}
-        {(can('machine.maintenance') || can('floor.machine_status') || can('reports.view')) && <Row href="/maintenance" lead={<Ico k="maintenance" />} title="Maintenance" sub="Machines in maintenance, hours, parts changed, repairs" />}
-        {can('stock.view') && <Row href="/scan" lead={<Ico k="scan" />} title="Scan a piece" sub="Camera or barcode gun" />}
-        {(can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Ico k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
-        {(can('reports.view') || can('admin.manage')) && <Row href="/transfers" lead={<Ico k="transfers" />} title="Transfers & issues" sub="History: dept transfers and final issued to owner" />}
-        {can('admin.manage') && <Row href="/hold" lead={<Ico k="hold" />} title="Hold pieces" sub="Pieces taken out of a batch: back to stock, scrap or back in" />}
-        {person?.role === 'admin' && <Row href="/economics" lead={<Ico k="dashboard" />} title="Yield, energy & loss" sub="Reactor leaderboard, ₹/ct, colour mix, loss waterfall" />}
-        {person?.role === 'admin' && <Row href="/overrides" lead={<Ico k="hold" />} title="Admin overrides" sub="Locked times changed, steps skipped, backlog entries · reason and who" />}
+        {ok('/machines/print') && person && (person.role === 'admin' || isOwner(person, boot)) && <Row href="/machines/print" lead={<Ico k="machines" />} title="Print daily sheet (A4)" sub="PE01–PE30 running sheet on one A4 page" />}
+        {ok('/dashboard') && can('reports.view') && <Row href="/dashboard" lead={<Ico k="dashboard" />} title="Dashboard" sub="Output, machines, downtime, stock" />}
+        {ok('/utilities') && (can('utility.entry') || can('reports.view')) && <Row href="/utilities" lead={<Ico k="utilities" />} title="Utilities" sub="Chiller, H2 generator, gas, water" />}
+        {ok('/cylinders') && (can('utility.entry') || can('reports.view')) && <Row href="/cylinders" lead={<Ico k="cylinders" />} title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}
+        {ok('/boxes') && (can('laser.view') || can('stock.view')) && <Row href="/boxes" lead={<Ico k="boxes" />} title="Boxes & packets" sub="Which chocolates are in which box, blocks in which packet" />}
+        {ok('/maintenance') && (can('machine.maintenance') || can('floor.machine_status') || can('reports.view')) && <Row href="/maintenance" lead={<Ico k="maintenance" />} title="Maintenance" sub="Machines in maintenance, hours, parts changed, repairs" />}
+        {ok('/scan') && can('stock.view') && <Row href="/scan" lead={<Ico k="scan" />} title="Scan a piece" sub="Camera or barcode gun" />}
+        {ok('/final') && (can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Ico k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
+        {ok('/transfers') && (can('reports.view') || can('admin.manage')) && <Row href="/transfers" lead={<Ico k="transfers" />} title="Transfers & issues" sub="History: dept transfers and final issued to owner" />}
+        {ok('/hold') && can('admin.manage') && <Row href="/hold" lead={<Ico k="hold" />} title="Hold pieces" sub="Pieces taken out of a batch: back to stock, scrap or back in" />}
+        {ok('/economics') && person?.role === 'admin' && <Row href="/economics" lead={<Ico k="dashboard" />} title="Yield, energy & loss" sub="Reactor leaderboard, ₹/ct, colour mix, loss waterfall" />}
+        {ok('/overrides') && person?.role === 'admin' && <Row href="/overrides" lead={<Ico k="hold" />} title="Admin overrides" sub="Locked times changed, steps skipped, backlog entries · reason and who" />}
         <Row href="/sync" lead={<Ico k="sync" />} title="Sync" sub="Entries waiting or needing review" />
         <Row href="/help" lead={<Ico k="help" />} title="Help" sub="Step-by-step for each task" />
         {can('admin.manage') && !onBar.includes('/admin') && <Row href="/admin" lead={<Ico k="admin" />} title="Admin" sub="People, rights, machines, devices, forms" />}

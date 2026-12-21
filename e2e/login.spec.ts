@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { env, expectAccessible, requireStaging, typePin } from './helpers';
+import { env, expectAccessible, personButton, requireStaging, typePin } from './helpers';
 
 requireStaging();
 
@@ -7,7 +7,7 @@ test('login: person picker + 4-digit PIN (wrong PIN refused, right PIN lets in) 
   await page.goto('/');
   await expect(page.getByText('Who are you?')).toBeVisible();
   await expectAccessible(page);
-  await page.getByRole('button', { name: new RegExp(env.person) }).first().click();
+  await (await personButton(page)).click();
   const wrong = env.pin === '0000' ? '1111' : '0000';
   await typePin(page, wrong);
   await expect(page.getByRole('alert').filter({ hasText: /Wrong PIN/ })).toContainText(/Wrong PIN \(\d tries left\)/);   // Next.js adds its own route-announcer alert

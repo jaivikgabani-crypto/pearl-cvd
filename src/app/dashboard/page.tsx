@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { Card, Empty, Page, Section, Stat, Tabs } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
-import { STATE_LABEL, type MState } from '@/lib/floor';
+import { machineStatus, machineStatusLabel, STATE_LABEL, type MState, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -97,7 +97,7 @@ function HBars({ rows, unit }: { rows: { label: string; v: number; sub?: string 
 }
 
 export default function Dashboard() {
-  const { can, online } = useSession();
+  const { can, online } = useSession(); const { floor } = useFloor();
   const [days, setDays] = useKept<Days>('dashboard.days', '30');
   const [d, setD] = useState<Dash | null>(null); const [err, setErr] = useState<string | null>(null); const [saved, setSaved] = useState(false);
 
@@ -111,7 +111,15 @@ export default function Dashboard() {
   useEffect(() => { void load(days); return poll(() => void load(days), 5 * 60_000); }, [days, load]);
 
   if (!can('reports.view')) return <Page title="Dashboard" back="/more"><Empty>You do not have the right to see reports.</Empty></Page>;
-  const m = d?.now.machines ?? {}; const totalM = Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
+  // "running now" = machineStatus() 'running' on the floor copy, like the Machines board (audit P1-6): the server's running_now counts open
+  // cycles, which include shut-down machines waiting for their result. The server number is kept only when the floor is not loaded.
+  const fm = floor?.machines; const runningNow = fm ? fm.filter((x) => machineStatus(x) === 'running').length : d?.running_now ?? 0;
+  const rowOf = (code: string, state: MState) => { const f = fm?.find((y) => y.code === code); return f ? { label: machineStatusLabel(f), dot: machineStatus(f) === 'shut' ? 'bg-indigo-500' : machineStatus(f) === 'available' ? STATE_DOT.available : STATE_DOT[state] } : { label: STATE_LABEL[state], dot: STATE_DOT[state] }; };
+  const shutNow = fm ? fm.filter((x) => machineStatus(x) === 'shut').length : 0;
+  const m: Partial<Record<MState, number>> = fm ? fm.reduce<Partial<Record<MState, number>>>((acc, x) => {
+    const st = machineStatus(x); if (st === 'shut') return acc;
+    const k: MState = st === 'running' ? 'operational' : st === 'available' ? 'available' : x.state; return { ...acc, [k]: (acc[k] ?? 0) + 1 };
+  }, {}) : d?.now.machines ?? {}; const totalM = Object.values(m).reduce((a, b) => a + (b ?? 0), 0) + shutNow;
   const asOf = d ? new Date(d.server_time).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 
   return (
@@ -123,9 +131,11 @@ export default function Dashboard() {
             <div className="flex items-baseline justify-between"><span className="text-sm text-slate-500">Machines</span><Link href="/machines" className="text-sm font-semibold text-sky-700">Open →</Link></div>
             <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
               {STATE_ORDER.filter((s) => m[s]).map((s) => <div key={s} className={`${STATE_DOT[s]} border-r-2 border-white last:border-r-0`} style={{ width: `${(m[s]! / totalM) * 100}%` }} />)}
+              {shutNow > 0 && <div className="bg-indigo-500 border-r-2 border-white last:border-r-0" style={{ width: `${(shutNow / totalM) * 100}%` }} />}
             </div>
             <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 text-sm sm:grid-cols-3">
               {STATE_ORDER.map((s) => <li key={s} className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${STATE_DOT[s]}`} />{STATE_LABEL[s]}<b className="ml-auto tabular-nums">{m[s] ?? 0}</b></li>)}
+              {fm && <li className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />Shut down<b className="ml-auto tabular-nums">{shutNow}</b></li>}
             </ul>
           </Card>
           <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -143,7 +153,7 @@ export default function Dashboard() {
             <Stat label="Net weight" value={ct(d.output.net_weight)} sub={`${d.output.cycles} cycle${d.output.cycles === 1 ? '' : 's'} ended${d.output.final_cycles ? ` · ${d.output.final_cycles} final` : ''}`} />
             <Stat label="Avg growth rate" value={d.output.growth_rate ?? '—'} sub={`µm/h · average of ${d.output.cycles} cycle${d.output.cycles === 1 ? '' : 's'}`} />
             <Stat label="MKB" value={d.output.mkb != null ? `${d.output.mkb}%` : '—'} sub="average" />
-            <Stat label="Run hours" value={n0(d.output.run_hours)} sub={`${d.running_now} running now`} />
+            <Stat label="Run hours" value={n0(d.output.run_hours)} sub={`${runningNow} running now`} />
           </div>
           <Card className="mt-3"><DayBars rows={d.per_day} /></Card>
         </Section>
@@ -157,8 +167,8 @@ export default function Dashboard() {
                   <th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Avg µm/h</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">MKB</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Net ct</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium sm:text-left">Use</th></tr></thead>
                 <tbody>{[...d.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((x) => (
                   <tr key={x.code} className="border-b border-slate-50 last:border-0">
-                    <td className="px-1.5 py-2 sm:px-2.5 font-semibold"><Link href={`/machine?code=${x.code}`} className="inline-flex items-center gap-1.5 text-sky-700">{x.state && <span className={`h-2 w-2 rounded-full sm:hidden ${STATE_DOT[x.state]}`} aria-label={STATE_LABEL[x.state]} />}{x.code}</Link></td>
-                    <td className="hidden whitespace-nowrap px-1.5 py-2 sm:px-2.5 sm:table-cell">{x.state ? <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${STATE_DOT[x.state]}`} />{STATE_LABEL[x.state]}</span> : '—'}</td>
+                    <td className="px-1.5 py-2 sm:px-2.5 font-semibold"><Link href={`/machine?code=${x.code}`} className="inline-flex items-center gap-1.5 text-sky-700">{x.state && <span className={`h-2 w-2 rounded-full sm:hidden ${rowOf(x.code, x.state).dot}`} aria-label={rowOf(x.code, x.state).label} />}{x.code}</Link></td>
+                    <td className="hidden whitespace-nowrap px-1.5 py-2 sm:px-2.5 sm:table-cell">{x.state ? <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${rowOf(x.code, x.state).dot}`} />{rowOf(x.code, x.state).label}</span> : '—'}</td>
                     <td className="px-1.5 py-2 sm:px-2.5 text-right">{x.cycles || '—'}</td><td className="px-1.5 py-2 sm:px-2.5 text-right">{x.growth_rate ?? '—'}</td>
                     <td className="px-1.5 py-2 sm:px-2.5 text-right">{x.mkb != null ? `${x.mkb}%` : '—'}</td><td className="px-1.5 py-2 sm:px-2.5 text-right">{x.net_weight || '—'}</td>
                     <td className="px-1.5 py-2 sm:px-2.5"><div className="flex items-center gap-2"><div className="hidden h-1.5 w-16 rounded-full bg-slate-100 sm:block"><div className="h-1.5 rounded-full bg-sky-600" style={{ width: `${Math.min(100, x.use_pct ?? 0)}%` }} /></div><span className="w-10 text-right">{Math.round(x.use_pct ?? 0)}%</span></div></td>
