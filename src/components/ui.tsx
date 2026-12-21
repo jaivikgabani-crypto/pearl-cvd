@@ -57,8 +57,8 @@ export function List({ children }: { children: ReactNode }) {
 }
 
 /** One row: a left mark, title + one line, a right value; the whole row is the tap target. */
-export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel, wrap, reveal }:
-  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string; wrap?: boolean; /** a cut title / line shows in full on hover or tap (owner 19-12-2026) */ reveal?: boolean }) {
+export function Row({ href, onClick, lead, title, sub, right, tone, chevron = true, ariaLabel, wrap, reveal, edge }:
+  { href?: string; onClick?: () => void; lead?: ReactNode; title: ReactNode; sub?: ReactNode; right?: ReactNode; tone?: Tone; chevron?: boolean; ariaLabel?: string; wrap?: boolean; /** a cut title / line shows in full on hover or tap (owner 19-12-2026) */ reveal?: boolean; /** extra classes on the row, e.g. the outside-job left edge */ edge?: string }) {
   const body = (
     <>
       {tone && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${DOT[tone]}`} aria-hidden />}
@@ -68,7 +68,7 @@ export function Row({ href, onClick, lead, title, sub, right, tone, chevron = tr
       {(href || onClick) && chevron && <span className="shrink-0 text-lg leading-none text-slate-300" aria-hidden>›</span>}
     </>);
   const cls = 'flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-75 active:bg-slate-500/10';   // visible tap feedback
-  return <li>{href ? <Link href={href} className={cls} aria-label={ariaLabel}>{body}</Link> : onClick ? <button onClick={onClick} className={cls} aria-label={ariaLabel}>{body}</button> : <div className={cls}>{body}</div>}</li>;
+  return <li className={edge}>{href ? <Link href={href} className={cls} aria-label={ariaLabel}>{body}</Link> : onClick ? <button onClick={onClick} className={cls} aria-label={ariaLabel}>{body}</button> : <div className={cls}>{body}</div>}</li>;
 }
 
 export function Pill({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {

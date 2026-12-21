@@ -2,7 +2,7 @@
 // Postgres casts several ids straight to uuid (create_purchase: site_id, seeds' size_band_id), so no id may be sent as "".
 import type { PhotoRef } from './photos';
 
-export interface PurchaseRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string; photos?: PhotoRef[] }
+export interface PurchaseRow { size_band_id: string; color_id: string; stress_id: string; weight: string; length: string; width: string; height: string; lot_no: string; photos?: PhotoRef[]; imp?: boolean; edit?: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** a photo the server can store: real id and path */
@@ -25,8 +25,9 @@ const num = (s: string) => (s && Number.isFinite(Number(s)) ? Number(s) : null);
 
 /** Rows with a weight → the seeds / blocks list create_purchase expects (numbers as numbers, blanks as null). */
 export function purchaseRows(rows: PurchaseRow[], bandFor: (h: string) => string): Record<string, unknown>[] {
-  return rows.filter((r) => r.weight).map((r) => cleanIds({
+  // imp / edit are screen-only flags of the purchase form (owner 20-12-2026), never sent
+  return rows.filter((r) => r.weight).map((row) => { const r = { ...row }; delete r.imp; delete r.edit; return cleanIds({
     ...r, size_band_id: r.size_band_id || bandFor(r.height), weight: Number(r.weight),
     length: num(r.length), width: num(r.width), height: num(r.height), lot_no: r.lot_no?.trim() || null, photos: r.photos ?? [],
-  }));
+  }); });
 }

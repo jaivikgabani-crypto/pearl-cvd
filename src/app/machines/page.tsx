@@ -12,7 +12,9 @@ import { deskOf } from '@/lib/desk';
 
 // owner 20-12-2026: one clean board for every role, PE01–PE30 in order, same-height cards, optional status filter pills
 type Filter = 'all' | 'running' | 'shut' | 'idle' | 'down';
-const FILTERS: [Filter, string][] = [['all', 'All'], ['running', 'Running'], ['shut', 'Shut down'], ['idle', 'Idle / Ready'], ['down', 'Down']];
+/** full names for screen readers; the pill shows the short one (owner 20-12-2026: 'Idle / Ready' was clipped at 390 px) */
+const FULL: Partial<Record<Filter, string>> = { idle: 'Idle / Ready' };
+const FILTERS: [Filter, string][] = [['all', 'All'], ['running', 'Running'], ['shut', 'Shut down'], ['idle', 'Idle'], ['down', 'Down']];
 const statusOf = (m: Machine): Filter => (m.state === 'down' ? 'down' : m.state !== 'operational' ? 'idle' : m.cycle?.shutdown_at ? 'shut' : 'running');
 
 export default function MachinesPage() {
@@ -31,13 +33,13 @@ export default function MachinesPage() {
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
     <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
-      <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter by status">
+      <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
-          return <button key={k} type="button" aria-pressed={filter === k} onClick={() => setFilter(k)}
+          return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}
             className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${filter === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
       <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
+        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} steps={floor?.checklist_steps} href={`/machine?code=${m.code}`} onPick={m.state === 'operational' && !m.cycle?.shutdown_at && toReading ? () => setPick(m) : undefined} />)}
       </div>
       {pick && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>
         <div role="dialog" aria-label={`${pick.code}: what to do`} className="glass-sheet w-full max-w-sm rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]" onClick={(e) => e.stopPropagation()}>

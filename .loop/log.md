@@ -94,4 +94,8 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 feature: Excel templates (Purchase seeds/blocks, Laser PKT receive) + Upload Excel; Bulk Import Images on /purchase and /batch; no DB change
 2026-12-20 bugfix: Save purchase "invalid input syntax for type uuid" — blank ids sent as null, site falls back to the phone site, empty seed band re-picked from height (src/lib/purchase.ts)
 2026-12-20 bugfix+feature: Make a batch exact search (S20243 / PUR/… / PS…) ignores the size filter, seeds tagged 10/10 count as 10×10; "Make a batch from these N pieces →" on Purchase saved + /stock purchases; no DB change
+2026-12-20 pre-launch 12 fixes (A–D) on claude/great-ritchie-anox4y; migration 0137 (leak timed mode) not applied yet
+2026-12-20 purchase de-clutter (item 13): import bar on top, defaults, summary, compact scroll table, photo badge, sticky Save; no DB change
+- 2026-12-20 · PR #107 msg 3: 0138 stock_zones CH pcs + older chocolates, /machines pills wrap, 0139 station_efficiency cards + OwnerEfficiency redesign, active jobs first on /laser + /polish, OUTSIDE badge/filter.
+2026-12-21 bugfix: /batches crash (PEARL-CVD-F/H, cells null on grown-chocolate batch P1110) + error detail on global-error + stale-chunk reload; staging repro before/after, e2e 10/10
 2026-12-21 nightly-fix: 3 Sentry issues seen, 3 fixed (PEARL-CVD-4 theme tap = dead tap, PEARL-CVD-H continuation null cells, PEARL-CVD-G turbopack stale chunk reload); e2e not run (E2E env missing); branch loop/bugfix-2026-12-21

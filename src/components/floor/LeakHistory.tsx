@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Loading } from '@/components/ui';
 import { useSession } from '@/lib/session';
-import { fmtSec, torr } from '@/lib/sop';
+import { fmtSec, leakNumbers, torr } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 
 type Row = { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; end_torr: number | null; laps: number[] | null; total_s: number | null;
@@ -32,7 +32,9 @@ export default function LeakHistory({ machineId, batchId, title = 'Leak tests', 
             <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${r.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{r.result.toUpperCase()}</span>
             <b>{r.phase === 'pre' ? 'Pre-leak' : 'Post-leak'}</b>
             <span className="tabular-nums text-slate-700">{torr(r.start_torr)} → {torr(r.end_torr)} Torr</span></p>
-          <p className="tabular-nums text-slate-700">{laps.length ? `${laps.map(fmtSec).join(' · ')} = ${fmtSec(r.total_s ?? laps.reduce((a, b) => a + b, 0))}` : 'no lap locked'}</p>
+          <p className="tabular-nums text-slate-700">{(() => { const n = leakNumbers(r); const rate = n.rate != null ? ` · ${torr(n.rate)} Torr/min` : '';
+            return laps.length ? `Laps (+0.0010 Torr each) ${laps.map(fmtSec).join(' · ')} = ${fmtSec(r.total_s ?? laps.reduce((a, b) => a + b, 0))}${rate}`
+              : n.timed ? `Timed Δ +${torr(n.delta)} Torr in ${Math.round((n.secs ?? 0) / 6) / 10} min${rate}` : 'no lap locked'; })()}</p>
           <p className="text-xs text-slate-600">{r.machine}{r.cycle_no ? ` · cycle ${r.cycle_no}` : ' · before start'}{r.run_no ? ` · ${r.run_no}` : ''} · {r.by ?? '—'} · {when(r.at)}</p>
         </li>; })}</ul>}
     </section>);

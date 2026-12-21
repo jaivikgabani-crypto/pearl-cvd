@@ -11,6 +11,7 @@ import Incoming from '@/components/Incoming';
 import OneChallan from '@/components/OneChallan';
 import { ResultPeek } from '@/components/ResultThumb';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
+import { OUTSIDE_EDGE, OutsideBadge, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
@@ -51,7 +52,7 @@ function LaserInner() {
     const t = setTimeout(() => { if (navigator.onLine) void refreshLaser(true); setWaitTries((n) => n + 1); }, waitTries ? 3000 : 800);
     return () => clearTimeout(t);
   }, [forBatch, fresh, waitTries]);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => Date.now()); const [who, setWho] = useState<Who>('all');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const job = laser.pending.find((j) => j.id === jobId);
@@ -92,6 +93,23 @@ function LaserInner() {
       <Incoming compact />
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
+      {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}
+      {tab === 'pending' && <h2 className="text-[15px] font-semibold text-slate-700">At the laser ({laser.pending.length})</h2>}
+      {tab === 'pending' && laser.pending.some((j) => j.outside) && <WhoChips value={who} onChange={setWho} />}
+      {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
+        <List>{laser.pending.filter((j) => whoKeeps(who, j.outside)).sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
+          const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
+          const choc = j.inputs.find((i) => i.piece_type === 'chocolate');
+          return <Row reveal key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : j.outside ? 'violet' : 'blue'} wrap edge={j.outside ? OUTSIDE_EDGE : undefined}
+            lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? j.job_no ?? 'Chocolate'} /> : undefined}
+            // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
+            title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
+            sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
+              {j.outside && <span className="ml-1"><OutsideBadge party={j.to} /></span>}
+              {handWait(j.id) && <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for {handWait(j.id)!.to ?? 'receiver'} approval</span>}
+              {laser.vault?.[j.id] && <span className="ml-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">{laser.vault[j.id].in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}</>}
+            right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
+        })}</List>))}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (
         <section aria-label={LASER_BOX_LABEL[ISSUE_FIRST_BOX]}>
           <h2 className="mb-1 text-[15px] font-semibold text-slate-700">{LASER_BOX_LABEL[ISSUE_FIRST_BOX]} ({first.length + firstPkts.length})</h2>
@@ -114,20 +132,6 @@ function LaserInner() {
             <span className="block">Scan the QR label, or search by no., carat or size.</span></p>
           {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
-      {tab === 'pending' && <h2 className="text-[15px] font-semibold text-slate-700">At the laser ({laser.pending.length})</h2>}
-      {tab === 'pending' && (laser.pending.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
-        <List>{[...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
-          const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending');
-          const choc = j.inputs.find((i) => i.piece_type === 'chocolate');
-          return <Row reveal key={j.id} onClick={can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined} tone={isLate ? 'red' : 'blue'} wrap
-            lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? j.job_no ?? 'Chocolate'} /> : undefined}
-            // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
-            title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
-            sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.to}${j.outside ? ' (outside)' : ''} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
-              {handWait(j.id) && <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for {handWait(j.id)!.to ?? 'receiver'} approval</span>}
-              {laser.vault?.[j.id] && <span className="ml-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">{laser.vault[j.id].in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}</>}
-            right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
-        })}</List>))}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => { const left = j.inputs.filter((i) => i.status === 'pending');
         return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <BatchNames names={left} fallback={j.job_no} />,
           sub: `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${j.job_no}` }; })} />}

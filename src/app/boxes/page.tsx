@@ -19,8 +19,8 @@ import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
-import { packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
-import { useManifest } from '@/lib/manifest';
+import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
+import { type ManifestRow, useManifest } from '@/lib/manifest';
 
 type Item = { id: string; type?: 'block'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; length?: number | null; width?: number | null };
 type Purpose = 'laser' | 'final' | 'any' | 'packet';
@@ -110,13 +110,38 @@ function BoxLabel({ b, code }: { b: Box; code?: string }) {
 }
 
 /** A4 sheet of what is in the box, to keep with it */
-function ContentsSheet({ b, packets = [] }: { b: Box; packets?: Box[] }) {
+/** one row of a box's contents list (owner 20-12-2026): chocolates AND the packets kept in the box, numbered 1…N in one table */
+type SheetRow = { key: string; kind: 'CH' | 'PK'; code: string; machine: string | null; run: string | null; pcs: number; ct: number; h: number | null; color: string | null };
+const tagged = (kind: 'CH' | 'PK', c: string) => (/^(CH|PK)\s*·/.test(c) ? c : `${kind} · ${c}`);
+/** chocolates + packets in the box's stock-list order (0135 box_manifest Sr No., e.g. BOX-1), the rest after it by machine. The run falls
+ *  back to the stock list's lot: old Kodllin chocolates (e.g. CH_476 · PE24) have no run on their cycle, so the column printed blank. */
+function sheetRows(b: Box, packets: Box[], manifest: ManifestRow[] | null, info: Record<string, PacketInfo>): SheetRow[] {
+  const chRow = (i: Item, m?: ManifestRow): SheetRow => ({ key: i.id, kind: 'CH', code: tagged('CH', m?.code ?? i.code ?? i.no), machine: i.machine ?? m?.machine ?? null, run: i.run ?? m?.lot ?? null,
+    pcs: i.pcs ?? m?.pcs ?? 0, ct: Number(i.weight ?? 0), h: i.height != null ? Number(i.height) : null, color: i.color && i.color !== 'WHITE' ? i.color : null });
+  const pkRow = (p: Box, m?: ManifestRow): SheetRow => { const hs = p.items.map((x) => Number(x.height)).filter((x) => x > 0); const pi = info[p.id];
+    const code = m?.code ?? packetTitle(pi, p.box_no);
+    return { key: p.id, kind: 'PK', code: tagged('PK', /^PKT-/i.test(code) && p.name ? p.name : code), machine: pi?.machine ?? m?.machine ?? null, run: pi?.run ?? m?.lot ?? null,
+      pcs: p.items.length, ct: ct(p.items), h: hs.length ? Math.round((hs.reduce((a, x) => a + x, 0) / hs.length) * 100) / 100 : null, color: null }; };
+  const out: SheetRow[] = []; const seen = new Set<string>();
+  for (const m of manifest ?? []) {
+    if (m.kind === 'chocolate') { const i = b.items.find((x) => x.id === m.chocolate_id); if (i && !seen.has(i.id)) { out.push(chRow(i, m)); seen.add(i.id); } }
+    else { const p = packets.find((x) => x.id === m.packet_id); if (p && !seen.has(p.id)) { out.push(pkRow(p, m)); seen.add(p.id); } }
+  }
+  [...b.items].sort(byMachine).filter((i) => !seen.has(i.id)).forEach((i) => out.push(chRow(i)));
+  packets.filter((p) => !seen.has(p.id)).sort((x, y) => (info[x.id]?.machine ?? '~').localeCompare(info[y.id]?.machine ?? '~', undefined, { numeric: true })).forEach((p) => out.push(pkRow(p)));
+  return out;
+}
+
+function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box; packets?: Box[]; manifest?: ManifestRow[] | null; info?: Record<string, PacketInfo> }) {
+  const rows = isPkt(b) ? [] : sheetRows(b, packets, manifest, info);
+  const nCh = rows.filter((r) => r.kind === 'CH').length, nPk = rows.length - nCh;
+  const allPcs = rows.reduce((t, r) => t + r.pcs, 0), allCt = Math.round(rows.reduce((t, r) => t + r.ct, 0) * 100 + 1e-6) / 100;
   return (
     <div className="sheet mx-auto max-w-[190mm] bg-white p-4 text-[10pt] text-black">
       <div className="mb-3 flex items-center gap-3 border-b border-black pb-2">
         <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
         <div className="flex-1"><div className="text-[16pt] font-black">{title(b)}</div>
-          <div>{isPkt(b) ? `${b.items.length} block${b.items.length === 1 ? '' : 's'}` : `${b.items.length} chocolate${b.items.length === 1 ? '' : 's'}`} · {b.items.reduce((t, i) => t + (i.pcs ?? 0), 0)} pcs · {ct(b.items).toFixed(2)} ct{b.location ? ` · ${b.location}` : ''}</div>
+          <div>{isPkt(b) ? `${b.items.length} block${b.items.length === 1 ? '' : 's'} · ${ct(b.items).toFixed(2)} ct` : `${rows.length} items (${nCh} CH + ${nPk} PK) · ${allPcs.toLocaleString('en-IN')} pcs · ${allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ct`}{b.location ? ` · ${b.location}` : ''}</div>
           <div className="text-[8pt]">Printed {new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · scan the code for the latest list</div></div>
         <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-[14mm] w-auto" />
       </div>
@@ -128,15 +153,15 @@ function ContentsSheet({ b, packets = [] }: { b: Box; packets?: Box[] }) {
             <td className="pr-2">{i.weight != null ? Number(i.weight).toFixed(2) : ''}</td><td>{i.height != null ? Number(i.height).toFixed(2) : ''}</td></tr>))}
           <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={3}>Total {b.items.length} blocks</td><td>{ct(b.items).toFixed(2)}</td><td /></tr></tbody>
       </table> : <table className="w-full border-collapse text-left">
-        <thead><tr className="border-b border-black">{['#', 'Chocolate', 'Machine', 'Run', 'Pcs', 'Weight ct', 'H mm', 'Colour'].map((h) => <th key={h} className="py-1 pr-2">{h}</th>)}</tr></thead>
-        <tbody>{[...b.items].sort(byMachine).map((i, k) => (
-          <tr key={i.id} className="border-b border-slate-300">
-            <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold">{i.code ?? i.no}</td><td className="pr-2">{i.machine ?? ''}</td><td className="pr-2">{i.run ?? ''}</td>
-            <td className="pr-2">{i.pcs ?? ''}</td><td className="pr-2">{i.weight != null ? Number(i.weight).toFixed(2) : ''}</td><td className="pr-2">{i.height != null ? Number(i.height).toFixed(2) : ''}</td>
-            <td>{i.color && i.color !== 'WHITE' ? i.color : ''}</td></tr>))}
-          <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={4}>Total {b.items.length} chocolates</td><td>{pcsOf(b.items)}</td><td>{ct(b.items).toFixed(2)}</td><td colSpan={2} /></tr></tbody>
+        <thead><tr className="border-b border-black">{['#', 'Chocolate / packet', 'Machine', 'Run', 'Pcs', 'Weight ct', 'H mm', 'Colour'].map((h) => <th key={h} className="py-1 pr-2">{h}</th>)}</tr></thead>
+        <tbody>{rows.map((r, k) => (
+          <tr key={r.key} className="border-b border-slate-300">
+            <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold">{r.code}</td><td className="pr-2">{r.machine ?? ''}</td><td className="pr-2">{r.run ?? ''}</td>
+            <td className="pr-2">{r.pcs || ''}</td><td className="pr-2">{r.ct.toFixed(2)}</td><td className="pr-2">{r.h != null ? r.h.toFixed(2) : ''}</td>
+            <td>{r.color ?? ''}</td></tr>))}
+          <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={4}>Total {rows.length} items ({nCh} CH + {nPk} PK)</td><td>{allPcs.toLocaleString('en-IN')}</td>
+            <td>{allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td colSpan={2} /></tr></tbody>
       </table>}
-      {packets.length > 0 && <p className="mt-3 font-bold">Packets in this box: {packets.map((x) => `${x.box_no}${x.name ? ` (${x.name})` : ''} · ${x.items.length} pcs · ${ct(x.items).toFixed(2)} ct`).join(' · ')}</p>}
     </div>);
 }
 
@@ -173,7 +198,7 @@ function Boxes() {
         <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: 50, h: 30, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 50 × 30 mm · margins None · scale 100%</p>}
-      {print === 'label' ? <BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : undefined} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} />}
+      {print === 'label' ? <BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : undefined} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
     </main>);
 
   // a scanned / typed chocolate (label QR, barcode, C1004 or CH_1004) → its id among the chocolates in stock

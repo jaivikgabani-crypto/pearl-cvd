@@ -7,10 +7,11 @@ import { useEffect, useState } from 'react';
 import { Loading } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 
-interface Sub { sub: string; pcs: number; ct: number }
-interface Zone { zone: number; name: string; pcs: number; ct: number; subs: Sub[] }
+/** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
+interface Sub { sub: string; pcs: number; ct: number; ch?: number }
+interface Zone { zone: number; name: string; pcs: number; ct: number; ch?: number; subs: Sub[] }
 interface Item { sub: string; type: string; id: string; no: string; ct: number | null; height: number | null; note: string | null; pcs: number }
-const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, final, reserved for laser', 2: 'Layout / loading, growing, post-cycle result & PE15',
+const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, final, reserved for laser, older chocolates (not boxed)', 2: 'Layout / loading, growing, post-cycle result & PE15 (last 14 days)',
   3: '14 laser machines', 4: '7 ghantis + acid boiling' };
 const n2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const href = (x: Item) => (x.type === 'batch' ? `/batch?id=${x.id}` : `/piece?q=${encodeURIComponent(x.no)}`);
@@ -36,7 +37,7 @@ export default function StockZones() {
             className={`press surface rounded-2xl p-3 text-left ${open === x.zone ? 'ring-2 ring-sky-500' : ''}`}>
             <span className="block text-sm font-semibold text-slate-700">{x.zone}. {x.name}</span>
             <span className="block text-lg font-semibold tabular-nums text-slate-900">{n2(x.ct)} ct</span>
-            <span className="block text-xs text-slate-500">{x.pcs} pcs</span>
+            <span className="block text-xs text-slate-500">{x.ch ? `${x.ch} CH · ` : ''}{x.pcs.toLocaleString('en-IN')} pcs</span>
           </button>))}
       </div>
       {z && (
@@ -46,7 +47,7 @@ export default function StockZones() {
             {z.subs.map((s) => (
               <button key={s.sub} onClick={() => setSub(sub === s.sub ? null : s.sub)} aria-pressed={sub === s.sub}
                 className={`rounded-full px-3 py-1 text-sm ${sub === s.sub ? 'bg-sky-100 font-semibold text-sky-900' : 'bg-slate-100 text-slate-700'}`}>
-                {s.sub} · {s.pcs} pcs · {n2(s.ct)} ct</button>))}
+                {s.sub} · {s.ch ? `${s.ch} CH · ` : ''}{s.pcs.toLocaleString('en-IN')} pcs · {n2(s.ct)} ct</button>))}
           </div>
           {!items ? <Loading text="Loading pieces…" inline /> : (
             <ul className="divide-y divide-slate-100" aria-label={`${z.name} pieces`}>
@@ -55,7 +56,7 @@ export default function StockZones() {
                   <Link href={href(x)} className="flex items-baseline justify-between gap-3 py-2">
                     <span className="min-w-0 text-sm text-slate-600">
                       <b className="tabular-nums text-slate-900">{n2(x.ct)}</b> ct{x.height != null && <> · H <b className="tabular-nums text-slate-900">{n2(x.height)}</b> mm</>}
-                      {x.type === 'batch' && <> · {x.pcs} pcs</>}
+                      {(x.type === 'batch' || x.type === 'chocolate') && <> · {x.type === 'chocolate' ? 'CH · ' : ''}{x.pcs} pcs</>}
                       <span className="block truncate text-xs text-slate-500">{x.no}{x.note ? ` · ${x.note}` : ''}{!sub ? ` · ${x.sub}` : ''}</span>
                     </span>
                     <span aria-hidden className="text-slate-400">›</span>
