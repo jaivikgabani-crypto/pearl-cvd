@@ -7,13 +7,13 @@
 // operators and supervisors wrote, by day, with their photos) · Photos (by day and by moment, with the time and who took them).
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
-import { depositionHours, hhmm, type Floor, type Machine, STATE_LABEL } from '@/lib/floor';
+import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -59,72 +59,94 @@ export type RunData = { cyc: any | null; runs: any[]; reasons: Record<string, st
   /** Run Feed (0134 cycle_feed): SOP stages + signer, leak tests with laps, methane segments, admin overrides; and the cleaning checklist before the run */
   feed?: { stages: any[]; leaks: any[]; segments: any[]; overrides: any[] } | null; clean?: { at: string; by: string | null; steps: number } | null };
 
-/** everything the run story shows about the machine's current (else last, else the picked) run */
-export function useRunData(m: Machine, pick?: string | null): RunData | null | undefined {
-  const [cyc, setCyc] = useState<any | null | undefined>(undefined);
-  const [runs, setRuns] = useState<any[]>([]); const [reasons, setReasons] = useState<Record<string, string>>({});
-  const [d, setD] = useState<(Omit<RunData, 'cyc' | 'runs' | 'reasons' | 'urls' | 'full' | 'now'> & { for: string }) | null>(null);
-  const [urls, setUrls] = useState<Record<string, string>>({}); const [full, setFull] = useState<Record<string, string>>({});
-  const [now, setNow] = useState(0);
+type Core = Omit<RunData, 'cyc' | 'runs' | 'reasons'>;
+type Raw = Awaited<ReturnType<typeof fetchCore>>;
+// stale-while-revalidate (21-12-2026): the last runs list per machine and the last run data per cycle id stay in memory for the app's life, so
+// reopening a machine draws at once and then refreshes; capped so a long shift of browsing machines does not grow without end
+const RUNS = new Map<string, { runs: any[]; reasons: Record<string, string> }>(); const CORE = new Map<string, Core>();
+const keep = <V,>(map: Map<string, V>, k: string, v: V) => { map.delete(k); map.set(k, v); if (map.size > 24) map.delete(map.keys().next().value as string); };
+const PH = 'id, entity_id, entity_type, storage_path, kind, taken_at, created_by';
+type Sb = ReturnType<typeof supabase>;
+/** every per-run read that needs only the cycle id, its batch and its start: one round of parallel reads, then one more for the rows that hang off them */
+async function fetchCore(sb: Sb, machineId: string, c: { id: string; batch_id: string | null; start_at: string | null }) {
+  const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: ch }, { data: bc }, { data: lk }, { data: ht }, { data: fd }, { data: cl }] = await Promise.all([
+    sb.from('readings').select('*').eq('cycle_id', c.id).is('deleted_at', null).order('taken_at'),
+    sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, person_id').eq('cycle_id', c.id).is('deleted_at', null).order('at'),
+    c.batch_id ? sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', c.batch_id).maybeSingle() : Promise.resolve({ data: null as any }),
+    sb.from('photos').select(PH).eq('entity_type', 'cycle').eq('entity_id', c.id).is('deleted_at', null),
+    sb.from('photos').select(PH).eq('entity_type', 'machine').eq('entity_id', machineId).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
+    sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', c.id),
+    c.batch_id ? sb.from('batch_cells').select('start_height, released_at').eq('batch_id', c.batch_id).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+    sb.rpc('leak_history', { p_machine: machineId, p_limit: 80 }), sb.rpc('heat_status', { p_cycle: c.id }),
+    // Run Feed extras (owner 20-12-2026): SOP steps / segments / overrides (0134; absent before it is applied) and the last cleaning checklist before the start
+    sb.rpc('cycle_feed', { p_cycle: c.id }),
+    c.start_at ? sb.from('checklist_runs').select('id, completed_at, operator_name').eq('machine_id', machineId).is('deleted_at', null).not('completed_at', 'is', null)
+      .lte('completed_at', c.start_at).gte('completed_at', new Date(Date.parse(c.start_at) - 7 * 864e5).toISOString()).order('completed_at', { ascending: false }).limit(1) : Promise.resolve({ data: [] as any[] })]);
+  const feed = (fd as RunData['feed']) ?? null; const clRun = (cl ?? [])[0] as any;
+  const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
+  const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells, defect_cells: x.defect_cells, defects: x.defects, note: x.note })) as Reading[];
+  const [{ data: cs }, { data: sp }, { data: rp }, { data: rc }] = await Promise.all([
+    clRun ? sb.from('checklist_run_steps').select('done_by_name').eq('run_id', clRun.id).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+    feed?.stages.length ? sb.from('photos').select(PH).eq('entity_type', 'cycle_stage').in('entity_id', feed.stages.map((x: any) => x.id)).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+    ids.length || reports.length ? sb.from('photos').select(PH).in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-80), ...reports.map((x) => x.id)]).is('deleted_at', null) : Promise.resolve({ data: [] as any[] }),
+    b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
+  return { key: c, readings, reports, b, ph: [...(cp ?? []), ...(rp ?? []), ...(mp ?? []), ...(sp ?? [])] as Photo[], ch: ch ?? [], bc: bc ?? [], lk: (lk ?? []) as any[], ht, feed, clRun, clSteps: cs ?? [], recipe: (rc as any)?.name ?? null };
+}
+const sameStart = (a: string | null | undefined, b: string | null | undefined) => (a ? Date.parse(a) : 0) === (b ? Date.parse(b) : 0);
 
+/** everything the run story shows about the machine's current (else last, else the picked) run. Owner 21-12-2026 ("Loading PE01's run…" stall):
+ *  the running cycle in the floor snapshot is fetched at once, side by side with the runs list; names come from the people already on the phone;
+ *  the 3,000-row baseline of past readings follows in the background; the last result is kept per cycle id and shown while it refreshes. */
+export function useRunData(m: Machine, pick?: string | null, people?: { id: string; name: string }[]): RunData | null | undefined {
+  const [, bump] = useReducer((x: number) => x + 1, 0);
   useEffect(() => {
-    const sb = supabase();
-    void sb.from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, run_hours, avg_growth_rate, net_height, end_reason_id, avg_batch_height, started_by_name, weight_entering, output_weight, shutdown_at, shutdown_reason_id, shutdown_note, shutdown_by')
-      .eq('machine_id', m.id).is('deleted_at', null).order('start_at', { ascending: false, nullsFirst: false }).limit(21)
-      .then(async ({ data }) => {
-        const list = data ?? []; setRuns(list); setNow(Date.now()); setCyc((pick && list.find((c) => c.id === pick)) || (list.find((c) => c.status === 'running') ?? list[0] ?? null));
-        const ids = [...new Set(list.flatMap((c) => [c.end_reason_id, c.shutdown_reason_id]).filter(Boolean))] as string[];
-        if (ids.length) { const { data: cr } = await sb.from('closure_reasons').select('id, name').in('id', ids); setReasons(Object.fromEntries((cr ?? []).map((x: any) => [x.id, x.name]))); }
-      });
-  }, [m.id, pick]);
-
-  useEffect(() => {
-    if (!cyc) return;
+    let stop = false; const sb = supabase(); const tick = () => { if (!stop) bump(); };
+    const g = !pick && m.cycle ? { id: m.cycle.id, batch_id: m.batch?.id ?? null, start_at: m.cycle.start_at } : null;
+    const early = g ? fetchCore(sb, m.id, g) : null; early?.catch(() => undefined);
     void (async () => {
-      const sb = supabase(); const PH = 'id, entity_id, entity_type, storage_path, kind, taken_at, created_by';
-      const past = runs.filter((c) => c.id !== cyc.id && c.status !== 'running').slice(0, 10).map((c) => c.id);
-      const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: hr }, { data: ch }, { data: bc }, { data: lk }, { data: ht }] = await Promise.all([
-        sb.from('readings').select('*').eq('cycle_id', cyc.id).is('deleted_at', null).order('taken_at'),
-        sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at'),
-        sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', cyc.batch_id).maybeSingle(),
-        sb.from('photos').select(PH).eq('entity_type', 'cycle').eq('entity_id', cyc.id).is('deleted_at', null),
-        sb.from('photos').select(PH).eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
-        past.length ? sb.from('readings').select('id, taken_at, temp, moly_temp, power, ref_power, chamber, plenum, m_torr, h2, ch4, n2, o2, ar').in('cycle_id', past).is('deleted_at', null).limit(3000) : Promise.resolve({ data: [] as any[] }),
-        sb.from('cycle_cell_heights').select('start_height').eq('cycle_id', cyc.id),
-        sb.from('batch_cells').select('start_height, released_at').eq('batch_id', cyc.batch_id).is('deleted_at', null),
-        sb.rpc('leak_history', { p_machine: m.id, p_limit: 80 }), sb.rpc('heat_status', { p_cycle: cyc.id })]);
-      // Run Feed extras (owner 20-12-2026): SOP steps / segments / overrides (0134; absent before it is applied) and the last cleaning checklist before the start
-      const [{ data: fd }, { data: cl }] = await Promise.all([sb.rpc('cycle_feed', { p_cycle: cyc.id }),
-        cyc.start_at ? sb.from('checklist_runs').select('id, completed_at, operator_name').eq('machine_id', m.id).is('deleted_at', null).not('completed_at', 'is', null)
-          .lte('completed_at', cyc.start_at).gte('completed_at', new Date(Date.parse(cyc.start_at) - 7 * 864e5).toISOString()).order('completed_at', { ascending: false }).limit(1) : Promise.resolve({ data: [] as any[] })]);
-      const feed = (fd as RunData['feed']) ?? null; const clRun = (cl ?? [])[0] as any;
-      const clSteps = clRun ? ((await sb.from('checklist_run_steps').select('done_by_name').eq('run_id', clRun.id).is('deleted_at', null)).data ?? []) : [];
-      const stagePh = feed?.stages.length ? (await sb.from('photos').select(PH).eq('entity_type', 'cycle_stage').in('entity_id', feed.stages.map((x: any) => x.id)).is('deleted_at', null)).data ?? [] : [];
-      const readings = (r ?? []) as Reading[]; const ids = readings.map((x) => x.id);
-      const reports = (dr ?? []).map((x: any) => ({ ...reportAsReading(x), cells: x.cells, defect_cells: x.defect_cells, defects: x.defects, note: x.note })) as Reading[];
-      const rp = ids.length || reports.length ? (await sb.from('photos').select(PH).in('entity_type', ['reading', 'defect_report']).in('entity_id', [...ids.slice(-80), ...reports.map((x) => x.id)]).is('deleted_at', null)).data ?? [] : [];
-      const allPh = [...(cp ?? []), ...rp, ...(mp ?? []), ...stagePh] as Photo[];
-      const people = [...new Set([...readings, ...reports].map((x) => x.created_by).concat(allPh.map((p) => p.created_by), [cyc.shutdown_by]).filter(Boolean))] as string[];
-      const [{ data: pp }, { data: rc }] = await Promise.all([
-        people.length ? sb.from('people').select('id, name').in('id', people) : Promise.resolve({ data: [] as any[] }),
-        b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
-      const all = bc ?? [];
+      const { data } = await sb.from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, run_hours, avg_growth_rate, net_height, end_reason_id, avg_batch_height, started_by_name, weight_entering, output_weight, shutdown_at, shutdown_reason_id, shutdown_note, shutdown_by')
+        .eq('machine_id', m.id).is('deleted_at', null).order('start_at', { ascending: false, nullsFirst: false }).limit(21);
+      if (stop || !data) return;
+      const list = data; keep(RUNS, m.id, { runs: list, reasons: RUNS.get(m.id)?.reasons ?? {} }); tick();
+      const rids = [...new Set(list.flatMap((c) => [c.end_reason_id, c.shutdown_reason_id]).filter(Boolean))] as string[];
+      if (rids.length) void sb.from('closure_reasons').select('id, name').in('id', rids).then(({ data: cr }) => {
+        keep(RUNS, m.id, { runs: list, reasons: Object.fromEntries((cr ?? []).map((x: any) => [x.id, x.name])) }); tick(); });
+      const cyc = pickRun(list, pick); if (!cyc) return;
+      const raw: Raw = await (early && g!.id === cyc.id && g!.batch_id === cyc.batch_id && sameStart(g!.start_at, cyc.start_at) ? early : fetchCore(sb, m.id, cyc));
+      if (stop) return;
+      const known = Object.fromEntries((people ?? []).map((p) => [p.id, p.name]));
+      const ids = [...new Set([...raw.readings, ...raw.reports].map((x) => x.created_by).concat(raw.ph.map((p) => p.created_by), [cyc.shutdown_by]).filter(Boolean))] as string[];
+      const missing = ids.filter((id) => !known[id]);
+      const { data: pp } = missing.length ? await sb.from('people').select('id, name').in('id', missing) : { data: [] as any[] };
+      if (stop) return;
       // Pre-/Post-Leak of this run (pre tests are saved before the cycle exists) and its PE15 heat rounds
       const runNo = cyc.run_no ?? cyc.kodllin_job_no; const t0 = cyc.start_at ? Date.parse(cyc.start_at) : 0;
-      const leaks = ((lk ?? []) as any[]).filter((x) => (x.cycle_no === cyc.cycle_no && x.run_no === runNo) || (!x.cycle_no && x.phase === 'pre' && t0 && Date.parse(x.at) <= t0 && t0 - Date.parse(x.at) < 48 * 3_600_000));
-      const clBy = [...new Set(clSteps.map((x: any) => x.done_by_name).filter(Boolean))].join(', ') || clRun?.operator_name || null;
-      setD({ for: cyc.id, feed, clean: clRun ? { at: clRun.completed_at, by: clBy, steps: clSteps.length } : null, rd: readings, reps: reports, hist: (hr ?? []) as Reading[], batch: b ?? null, recipe: rc?.name ?? null, ph: allPh, leaks, heat: (ht as any)?.rounds ?? [],
-        who: Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])),
-        cells: { n: all.length, inMachine: all.filter((x: any) => !x.released_at).length, startH: avg((ch ?? []).map((x: any) => num(x.start_height))) ?? avg(all.map((x: any) => num(x.start_height))) } });
-      const paths = [...new Set(allPh.map((p) => p.storage_path))];
-      if (paths.length) { void photoLinks(paths).then(setUrls); void photoLinks(paths, 'original').then(setFull); }
-    })();
-  }, [cyc, runs, m.id]);
+      const leaks = raw.lk.filter((x) => (x.cycle_no === cyc.cycle_no && x.run_no === runNo) || (!x.cycle_no && x.phase === 'pre' && t0 && Date.parse(x.at) <= t0 && t0 - Date.parse(x.at) < 48 * 3_600_000));
+      const clBy = [...new Set(raw.clSteps.map((x: any) => x.done_by_name).filter(Boolean))].join(', ') || raw.clRun?.operator_name || null;
+      const prev = CORE.get(cyc.id);
+      keep(CORE, cyc.id, { feed: raw.feed, clean: raw.clRun ? { at: raw.clRun.completed_at, by: clBy, steps: raw.clSteps.length } : null, rd: raw.readings, reps: raw.reports,
+        hist: prev?.hist ?? [], batch: raw.b ?? null, recipe: raw.recipe, ph: raw.ph, leaks, heat: (raw.ht as any)?.rounds ?? [],
+        who: { ...known, ...Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])) },
+        cells: { n: raw.bc.length, inMachine: raw.bc.filter((x: any) => !x.released_at).length, startH: avg(raw.ch.map((x: any) => num(x.start_height))) ?? avg(raw.bc.map((x: any) => num(x.start_height))) },
+        urls: prev?.urls ?? {}, full: prev?.full ?? {}, now: Date.now() });
+      tick();
+      const patch = (p: Partial<Core>) => { const c = CORE.get(cyc.id); if (c) { keep(CORE, cyc.id, { ...c, ...p }); tick(); } };
+      // the machine's usual band per parameter (last 10 runs): in the background, it only adds "usual …" and the out-of-band flag
+      const past = list.filter((c) => c.id !== cyc.id && c.status !== 'running').slice(0, 10).map((c) => c.id);
+      if (past.length) void sb.from('readings').select('id, taken_at, temp, moly_temp, power, ref_power, chamber, plenum, m_torr, h2, ch4, n2, o2, ar').in('cycle_id', past).is('deleted_at', null).limit(3000)
+        .then(({ data: hr }) => { if (!stop && hr) patch({ hist: hr as Reading[] }); });
+      const paths = [...new Set(raw.ph.map((p) => p.storage_path))];
+      if (paths.length) { void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); }); void photoLinks(paths, 'original').then((full) => { if (!stop) patch({ full }); }); }
+    })().catch(() => undefined);
+    return () => { stop = true; };
+  }, [m.id, pick]); // eslint-disable-line react-hooks/exhaustive-deps -- the snapshot's cycle and the people list seed the first read only
 
-  if (cyc === undefined) return undefined;
-  if (cyc === null) return null;
-  return d && d.for === cyc.id ? { cyc, runs, reasons, ...d, urls, full, now } : undefined;
+  const R = RUNS.get(m.id); if (!R) return undefined;
+  const cyc = pickRun(R.runs, pick); if (!cyc) return null;
+  const C = CORE.get(cyc.id);
+  return C ? { cyc, runs: R.runs, reasons: R.reasons, ...C } : undefined;
 }
+const pickRun = (list: any[], pick?: string | null) => (pick && list.find((c) => c.id === pick)) || list.find((c) => c.status === 'running') || list[0] || null;
 
 type Act = { label: string; sub?: string; view: View; ic?: string };
 type Tab = 'story' | 'params' | 'photos';
@@ -145,7 +167,7 @@ const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: stri
   return g.reduce((h: number, x: any) => h + Math.max(0, Math.min(x.end_at ? Date.parse(x.end_at) : stop, stop) - Date.parse(x.start_at)), 0) / 3_600_000; };
 
 export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null }) {
-  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick);
+  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick, boot?.people);
   const owner = isOwner(person, boot);   // owner 15-12-2026: the owner watches; readings, defects, shut down and photos are floor work
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
@@ -155,9 +177,10 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
   if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
-  if (d === undefined) return <p className="surface p-4 text-sm text-slate-600">Loading {m.code}&apos;s run…</p>;
-  if (d === null) return <><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {STATE_LABEL[m.state]}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
-    <Work m={m} batchNo={m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} /></>;
+  // owner 21-12-2026: no more "Loading PE01's run…" — the work, the quick links and the run header come from the floor snapshot at once; only the feed waits
+  if (d === undefined) return <RunShell m={m} actions={pick ? [] : actions} go={go} onFloor={onFloor} />;
+  if (d === null) return <div className="space-y-4"><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {machineStatusLabel(m)}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
+    <Work m={m} actions={actions} go={go} onFloor={onFloor} /></div>;
   const current = !pick || d.cyc.id === m.cycle?.id || pick === d.runs[0]?.id;
   return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} startTime={m.cycle && current ? <StartTime m={m} /> : null} pick={setPick} />;
 }
@@ -316,6 +339,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
+      {/* owner 21-12-2026: the admin's work sits right under the run card, not below the last-10 chart; the big button above is the first action */}
+      <Work m={m} actions={actions.slice(1)} go={go} onFloor={onFloor} />
 
       <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
         {([['story', 'Run Feed', notes.length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
@@ -377,7 +402,6 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           </div>
         </Section>}
 
-        <Work m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} actions={actions} go={go} onFloor={onFloor} />
       </div>}
       {chart && <ParamChart p={{ key: chart.key, label: chart.label, unit: chart.unit, set: 'set' in chart ? chart.set : undefined }} readings={a.vals} startAt={cyc.start_at} byOf={byOf} onClose={() => setChart(null)} />}
 
@@ -491,13 +515,37 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
 
 // batchNo: the run's own batch, so the Result sheet stays after the cycle ends and the machine is free (owner 19-12-2026)
 // owner 20-12-2026: Result sheet + Maintenance history are quick buttons on top; the owner gets no "Work on this machine" heading or Floor screen
-function Work({ m, actions, go, onFloor }: { m: Machine; batchNo: string | null; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+function Work({ actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
   const { person, boot } = useSession();
   if (isOwner(person, boot)) return null;
   return <Section title="Work on this machine">
     <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
       <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
   </Section>;
+}
+/** the run page before its rows arrive (owner 21-12-2026): the primary action, quick links, the run header from the floor snapshot, the work,
+ *  and a slim loader where the Run Feed will be */
+function RunShell({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+  const [now] = useState(() => Date.now());   // the shell shows for a moment: one clock read
+  const run = batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? null; const h = m.cycle ? depositionHours(m.cycle, now) : null;
+  return <div className="space-y-4">
+    {actions[0] && <Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button>}
+    <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
+    <Card>
+      <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
+        {m.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span>}</p>
+      <p className={`mt-1 text-base font-semibold ${m.cycle?.shutdown_at ? 'text-amber-800' : ''}`}>{m.cycle?.shutdown_at ? `Shut down ${when(m.cycle.shutdown_at)} · waiting for result` : machineStatusLabel(m)}
+        {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}</span> : null}</p>
+      {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+        <Fact k="Started"><StartTime m={m} /></Fact>
+        <Fact k="Recipe">{m.batch?.recipe ?? '—'}</Fact>
+        <Fact k="Pieces">{m.batch?.total_pieces ?? '—'}{m.cycle.weight_entering ? ` · ${Number(m.cycle.weight_entering).toFixed(2)} ct` : ''}</Fact>
+        <Fact k="Last reading">{m.last_reading ? ago(m.last_reading.taken_at, now) : 'none yet'}</Fact></dl>}
+    </Card>
+    <Work m={m} actions={actions.slice(1)} go={go} onFloor={onFloor} />
+    <div role="status" aria-live="polite" className="surface flex items-center gap-3 p-3 text-sm text-slate-600">
+      <span aria-hidden className="h-2 w-16 animate-pulse rounded-full bg-slate-500/20" />Loading the Run Feed…</div>
+  </div>;
 }
 /** compact Result sheet + Maintenance history buttons near the top of /machine (every role that sees the run page) */
 export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null }) {

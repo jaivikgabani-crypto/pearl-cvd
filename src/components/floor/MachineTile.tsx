@@ -7,6 +7,9 @@ import { batchTag } from '@/lib/batchName';
 import { EVENTS, ISSUES, remarkIssues, rpPct } from '@/lib/runInsight';
 import RevealText from '@/components/RevealText';
 import { cleaningProgress } from '@/lib/sop';
+import { agoShort, machinePrep, relayText } from '@/lib/prepFlow';
+
+const fmtIdle = (min: number) => (min < 60 ? `${Math.round(min)}m` : `${Math.floor(min / 60)}h ${Math.round(min % 60)}m`);
 
 export const READING_OVERDUE_H = 4;
 // calm board (owner 10-12-2026 "not colourful"; 20-12-2026): white cards; dot + label: Running green, Maintenance red, Shut down blue,
@@ -41,7 +44,9 @@ export default function MachineTile({ m, now, href, onPick, steps }: { m: Machin
   const t = { tone: shut ? 'blue' as Tone : status === 'available' ? 'neutral' as Tone : TONE[m.state], cls: down ? RED : WHITE };
   const state = `${machineStatusLabel(m)}${m.state === 'cleaning' ? ` ${cleaningProgress(steps, m.checklist_done).done}/${cleaningProgress(steps, m.checklist_done).total || 5}` : ''}`;
   const cyc = status === 'running' || status === 'shut';
-  const line = cyc ? `Cycle ${m.cycle?.cycle_no} · ${hhmm(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
+  // the prep relay (owner 21-12-2026): "Prep 1/3 · Chamber load" and who signed last; amber once nobody has signed for 30 min
+  const prep = machinePrep(m, steps, now);
+  const line = cyc ? `Cycle ${m.cycle?.cycle_no} · ${hhmm(run)}` : m.state === 'down' ? '' : prep && m.state !== 'prep_needed' ? `${prep.label} · ${prep.next}` : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
   return (
     <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex h-full min-h-[9.25rem] min-w-0 flex-col justify-between gap-0.5 rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${shut ? 'Shut down, waiting for result' : machineStatusLabel(m)}`}>
@@ -56,7 +61,9 @@ export default function MachineTile({ m, now, href, onPick, steps }: { m: Machin
           : alarm && defect ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={`Alarm: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
           : late ? <span className={`${pill} bg-amber-500/10 text-amber-800`}>{none ? `No reading · ${read == null ? '—' : `${Math.floor(read)} h`}` : `Reading ${Math.floor(read!)} h`}</span>
           : defect ? <span className={`${pill} bg-slate-500/10 text-slate-700`}><RevealText text={`Defect: ${defect.label}`}>⚠ {defect.label}</RevealText></span>
-          : m.state === 'down' ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={m.down_reason ?? 'Maintenance'}>{m.down_reason ?? 'Maintenance'}</RevealText></span> : null}</span>
+          : m.state === 'down' ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={m.down_reason ?? 'Maintenance'}>{m.down_reason ?? 'Maintenance'}</RevealText></span>
+          : prep?.stalled ? <span className={`${pill} bg-amber-500/10 text-amber-800`}><RevealText text={`No step signed for ${Math.round(prep.idleMin)} min · ${relayText(prep, now)}`}>Idle {fmtIdle(prep.idleMin)}{prep.last?.by ? ` · ${prep.last.by}` : ''}</RevealText></span>
+          : prep?.last ? <span className={`${pill} bg-slate-500/10 text-slate-700`}><RevealText text={relayText(prep, now)}>{[prep.last.by, agoShort(prep.last.at, now)].filter(Boolean).join(' ')}</RevealText></span> : null}</span>
     </Link>
   );
 }

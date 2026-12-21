@@ -7,14 +7,15 @@ import { fmtHours, hoursSince, machineStatus, nextCycleNo, readingAge, useFloor 
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { cleaningProgress } from '@/lib/sop';
+import { machinePrep, relayText } from '@/lib/prepFlow';
 import { isDue, useUtility } from '@/lib/utility';
 
 const READING_OVERDUE_H = 4;
 /** Machines needing the same action, as small chips — the whole list fits on one screen; tap = straight to the action. */
-function Chips({ items }: { items: { code: string; href: string; note?: string; tone: string }[] }) {
+function Chips({ items }: { items: { code: string; href: string; note?: string; tone: string; /** read out instead of code + note */ label?: string }[] }) {
   return (
     <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-      {items.map((x) => <Link key={x.code} href={x.href} aria-label={`${x.code}${x.note ? ` ${x.note}` : ''}`}
+      {items.map((x) => <Link key={x.code} href={x.href} aria-label={`${x.code}${x.label ? ` · ${x.label}` : x.note ? ` ${x.note}` : ''}`} title={x.label}
         className={`flex min-h-14 flex-col justify-center rounded-xl px-2 py-1.5 text-center ring-1 active:scale-[0.97] ${x.tone}`}>
         <span className="font-bold leading-tight">{x.code}</span>{x.note && <span className="truncate text-[11px] text-slate-600">{x.note}</span>}</Link>)}
     </div>);
@@ -58,7 +59,10 @@ export default function LabDesk({ now }: { now: number }) {
         <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${cleaningProgress(floor?.checklist_steps, m.checklist_done).done}/${cleaningProgress(floor?.checklist_steps, m.checklist_done).total} done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
       {can('floor.start_cycle') && toStart.length > 0 && <Section title={`Ready to start (${toStart.length})`}>
-        <Chips items={toStart.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=start`, note: `cycle ${nextCycleNo(m.batch)}`, tone: 'bg-violet-50 ring-violet-200' }))} /></Section>}
+        {/* the prep relay (owner 21-12-2026): where each one is, amber once nobody has signed for 30 min; the full line is the label */}
+        <Chips items={toStart.sort(byCode).map((m) => { const p = machinePrep(m, floor?.checklist_steps, now);
+          return { code: m.code, href: `/machine?code=${m.code}&do=start`, note: p ? (p.stalled ? `idle ${Math.round(p.idleMin)}m` : p.label) : `cycle ${nextCycleNo(m.batch)}`,
+            label: p ? relayText(p, now) : undefined, tone: p?.stalled ? 'bg-amber-50 ring-amber-300' : 'bg-violet-50 ring-violet-200' }; })} /></Section>}
 
       {can('floor.start_cycle') && toLoad.length > 0 && <Section title={`Free machines (${toLoad.length})`}>
         {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" tone="violet" title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}
