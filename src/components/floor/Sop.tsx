@@ -8,11 +8,13 @@
 // 21-12-2026 (pre-launch): no forced live timers (O₂ rounds and Timed Δ take typed values; the timer is an optional helper). Each task is
 // saved to the server the moment it is signed, with the PIN signer; every phone shows it as Done by <name> · <time>, and the next operator
 // signs the rest with their own PIN on the same phone. While the save is on its way the line reads Pending sync · <name>.
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff, { usePinGate } from '@/components/SignOff';
-import { act, actMany, type Batch, type LeakRow, type Machine, nextCycleNo, type StageRow } from '@/lib/floor';
+import { act, actMany, type Batch, type LeakRow, type Machine, nextCycleNo, type StageRow, useFloor } from '@/lib/floor';
+import { type Moly, stackText, stackWarning } from '@/lib/moly';
+import MolyPicker from './MolyPicker';
 import { downText } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
@@ -233,10 +235,44 @@ const stableId = (k: string) => { let v = IDS.get(k); if (!v) { v = uuid(); IDS.
 const stage = (m: Machine, stage: string, extra: Record<string, unknown> = {}): Item => ({ kind: 'cycle.stage', payload: { stage_id: uuid(), machine_id: m.id, stage, result: 'done', ...extra } });
 
 /** Stages 1 + 2 worked out from the steps saved so far (before the cycle: m.prep; after it started: the cycle's own steps) */
-function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: LeakRow[], live: boolean, stackBlank = false) {
+type ChamberMolyPick = { ids: string[]; stack: string; top: boolean };
+/** Chamber load moly stack (owner 21-12-2026): the same Top / optional Middle / Bottom pickers as Make a batch and Start cycle,
+ *  with the stacking written out (editable). Reports the ids bottom → top (the last one is the top moly) and the stacking text. */
+function ChamberMoly({ own: ownIn, onChange }: { own: Batch['molies']; onChange: (v: ChamberMolyPick) => void }) {
+  const { floor } = useFloor();
+  const own = useMemo(() => (ownIn ?? []).filter((x): x is typeof x & { id: string } => !!x.id), [ownIn]);   // top first
+  const [slots, setSlots] = useState<{ top: string | null; mid: string | null; bottom: string | null }>(() => ({
+    top: own[0]?.id ?? null, mid: own.length > 2 ? own[1].id : null, bottom: own.length > 1 ? own[own.length - 1].id : null }));
+  const [midOn, setMidOn] = useState(own.length > 2); const [stackEdited, setStackEdited] = useState<string | null>(null);
+  const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>(own.length ? null : 'top');
+  const pool: Moly[] = useMemo(() => [...own.map((x) => ({ id: x.id, moly_no: x.moly_no, kind: x.kind, diameter: x.diameter, thickness: x.thickness, button: x.button, code: x.code })),
+    ...(floor?.molies ?? []).filter((x) => !own.some((o) => o.id === x.id))], [own, floor?.molies]);
+  const molyOf = (id: string | null) => (id ? pool.find((x) => x.id === id) ?? null : null);
+  const top = molyOf(slots.top), mid = midOn ? molyOf(slots.mid) : null, bottom = molyOf(slots.bottom);
+  const topFirst = [top, mid, bottom].filter(Boolean) as Moly[];
+  const ids = [...topFirst].reverse().map((x) => x.id);   // bottom → top, as at Make a batch / Start cycle
+  const freeFor = (mine: string | null) => pool.filter((x) => x.id === mine || !ids.includes(x.id));
+  const stack = stackEdited ?? stackText(topFirst);
+  const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { setSlots((v) => ({ ...v, [k]: x?.id ?? null })); setStackEdited(null);
+    if (x) setOpenSlot(k === 'top' && !slots.bottom ? 'bottom' : null); };
+  const swapWarn = stackWarning(top, bottom); const key = `${ids.join(',')}|${stack}|${!!top}`;
+  useEffect(() => { onChange({ ids, stack, top: !!top }); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (<div className="space-y-2" aria-label="Moly details at chamber load">
+    <MolyPicker label="Top moly" hint="flat, bigger · pieces sit on it" prefer="flat" molies={freeFor(slots.top)} value={top} onChange={(x) => setSlot('top', x)} open={openSlot === 'top'} setOpen={(v) => setOpenSlot(v ? 'top' : null)} />
+    {midOn ? <MolyPicker label="Middle moly" hint="only for 3 molies" prefer="all" molies={freeFor(slots.mid)} value={mid} onChange={(x) => { setSlot('mid', x); if (!x) setMidOn(false); }} open={openSlot === 'mid'} setOpen={(v) => setOpenSlot(v ? 'mid' : null)} />
+      : <button type="button" onClick={() => { setMidOn(true); setOpenSlot('mid'); }} className="min-h-9 px-1 text-sm font-medium text-slate-600 underline">+ a middle moly</button>}
+    <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(slots.bottom)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
+    {top && !bottom && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" role="status">Only one moly picked: add the bottom moly if two are loaded.</p>}
+    {swapWarn && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" role="status">{swapWarn}</p>}
+    <label className="block text-sm font-medium text-slate-800">Moly stacking (auto, editable)
+      <input className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900" value={stack} onChange={(e) => setStackEdited(e.target.value)} aria-label="Moly stacking at chamber load" placeholder="e.g. 80*4(F) & 64*4(G45)" /></label>
+  </div>);
+}
+
+function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: LeakRow[], live: boolean, stackBlank = false, ownMolies: Batch['molies'] = null) {
   // moly stacking left blank at Make a batch (owner 20-12-2026): Chamber Load asks for it (type it, or confirm as loaded)
-  // owner 21-12-2026: no "loaded without a written stacking" waiver: blank moly is typed here or picked at Start cycle
-  const [stackNow, setStackNow] = useState('');
+  // owner 21-12-2026: no "loaded without a written stacking" waiver: blank moly is picked here (same pickers as Start cycle) or at Start cycle
+  const [chMoly, setChMoly] = useState<ChamberMolyPick>({ ids: [], stack: '', top: false });
   const [check, setCheck] = useState<'pass' | 'fail' | null>(null); const [checkPhotos, setCheckPhotos] = useState<PhotoRef[]>([]); const [fixes, setFixes] = useState<string[]>([]); const [fixPhotos, setFixPhotos] = useState<PhotoRef[]>([]);
   const leak = useLeak(m, 'pre', 'Pre-leak');
   const id = (k: string) => stableId(`${m.id}:${k}`); const done = (k: string) => { IDS.delete(`${m.id}:${k}`); };
@@ -246,10 +282,10 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: { text: 'Checklist signed' } }];
   const load = lastOf(by('chamber_load'));
   s1.push(load ? { key: 'load', label: 'Chamber load', signed: signedOf(load) }
-    : { key: 'load', label: 'Chamber load', ready: !stackBlank || !!stackNow.trim(), why: 'Moly stacking was left blank: type it as loaded', skip: 'chamber_load',
-      body: stackBlank ? <div className="space-y-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900"><p className="font-semibold">Moly stacking was left blank at Make a batch.</p>
-        <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900" placeholder="Moly stacking as loaded, e.g. 80*4(F)" aria-label="Moly stacking at chamber load" value={stackNow} onChange={(e) => setStackNow(e.target.value)} /></div> : undefined,
-      items: () => [stage(m, 'chamber_load', { stage_id: id('load'), batch_id: batchId, ...(stackBlank ? { data: { moly_stacking: stackNow.trim() || null } } : {}) })], after: () => done('load') });
+    : { key: 'load', label: 'Chamber load', ready: !stackBlank || chMoly.top || !!chMoly.stack.trim(), why: 'Moly stacking was left blank: pick the molies as loaded', skip: 'chamber_load',
+      body: stackBlank ? <div className="space-y-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900"><p className="font-semibold">Moly stacking was left blank at Make a batch: pick the molies as loaded.</p>
+        <ChamberMoly own={ownMolies} onChange={setChMoly} /></div> : undefined,
+      items: () => [stage(m, 'chamber_load', { stage_id: id('load'), batch_id: batchId, ...(stackBlank ? { data: { moly_ids: chMoly.ids.length ? chMoly.ids : null, moly_stacking: chMoly.stack.trim() || null } } : {}) })], after: () => done('load') });
   // every check and rework so far, in order, as locked lines
   const hist = st.filter((s) => s.stage === 'condition_check' || FIXES.some(([k]) => k === s.stage)).sort((a, b) => a.at.localeCompare(b.at));
   hist.forEach((s) => s1.push({ key: s.id, label: s.stage === 'condition_check' ? 'Condition & particle check' : `Rework · ${FIXES.find(([k]) => k === s.stage)![1]}`,
@@ -315,7 +351,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
 export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; children: (locked: boolean) => ReactNode }) {
   const [backlog, setBl] = useState(() => typeof window !== 'undefined' && backlogOn(m.id));
   const st = (m.prep?.stages ?? []).filter((s) => !s.batch_id || s.batch_id === batch.id);
-  const { s1, s2, s1Done, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim());
+  const { s1, s2, s1Done, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim(), batch.molies);
   const [over, setOver] = useState(false);   // admin skipped the rest of stage 1 / 2
   if (backlog) return <><p className="rounded-xl bg-violet-500/10 p-3 text-sm text-violet-900">Admin backlog mode: SOP steps skipped, start time can be set. Logged for the owner.</p>{children(false)}</>;
   const s2Done = s2Ready || over;
