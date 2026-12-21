@@ -33,7 +33,8 @@ export default function MachinesPage() {
   const running = floor.machines.filter((m) => m.state === 'operational').length;
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
-    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
+    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
+      action={['owner', 'admin'].includes(deskOf(person, boot)) ? <Link href="/machines/print" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Print daily sheet (A4)</Link> : undefined}>
       <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
           return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}
