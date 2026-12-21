@@ -16,6 +16,7 @@ import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices,
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
+import { LASER_PLAN, mayPlanLaser } from '@/lib/labels';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -154,6 +155,9 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   // how it came out (owner 04-12-2026): long cycle → pieces joined into one chocolate; short cycle → separate pieces, each keeps its number
   const [result, setResult] = useDraftState<'chocolate' | 'pieces' | null>(DK, 'result', null); const [piecesW, setPiecesW] = useDraftState(DK, 'piecesW', '');
   const [isFinal, setIsFinal] = useDraftState(DK, 'isFinal', false); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
+  // planned laser processes + remark (owner 21-12-2026, optional; operator / shift incharge / admin): printed on the packet label, pre-ticked at Laser → Issue
+  const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', '');
+  const planner = mayPlanLaser(person?.role, !!boot?.people.find((p) => p.id === person?.personId)?.owner);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
@@ -253,9 +257,17 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
           <div key={String(k)}><div className="text-[11px] text-slate-300">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
+      {planner && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" aria-label="Laser plan">
+        <div className="text-sm font-medium">Laser plan <span className="font-normal text-slate-500">(optional · can be changed until the laser issue)</span></div>
+        <div className="grid grid-cols-2 gap-2">{LASER_PLAN.map((k) => <label key={k} className="flex min-h-11 items-center gap-2 rounded-xl px-2 ring-1 ring-inset ring-slate-200">
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={lplan.includes(k)} onChange={(e) => setLplan((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
+          <span className="text-sm font-medium">{k}</span></label>)}</div>
+        <input className={input} placeholder="Remarks for the laser (optional)" aria-label="Laser remarks" value={lrem} onChange={(e) => setLrem(e.target.value)} />
+      </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">{m.cycle.shutdown_at ? 'Save result' : 'End cycle'} · sign with PIN</button>
-      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
+      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async (who) => {
+        const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
         await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
@@ -263,8 +275,13 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           is_final: isFinal, photos, free_machine: true }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
-            ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
-            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] }, { draft: DK });
+            ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, slip, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
+            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }, slip] }, { draft: DK });
+        // the laser plan goes in its own save: the result is already safe if it is refused
+        if (planner && (lplan.length || lrem.trim())) {
+          try { await act('cycle.laser_plan', { cycle_id: cid, processes: lplan, remark: lrem.trim() || null, signed_by: who.id }, person.id, undefined, null); }
+          catch { /* shown by the red card; it can be set again on the packet label page */ }
+        }
         done();
       }} />}
     </div>

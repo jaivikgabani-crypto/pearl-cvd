@@ -2,7 +2,7 @@
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
 import { ScanSheet } from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
@@ -19,6 +19,7 @@ import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import RosterPicker from '@/components/RosterPicker';
 import { sizeKey } from '@/lib/peCode';
 import PacketPicker from '@/components/PacketPicker';
+import { packetQr } from '@/lib/labels';
 import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
@@ -98,11 +99,30 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       setInfo((o) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, got[k] ?? { machine: null, run: null }])) }));
     });
   }, [ask]);
+  // the laser plan chosen at the Result (0142): a picked chocolate pre-ticks its planned processes and fills Remarks (still editable)
+  const planned = useRef(new Set<string>());
+  const chocIds = picked.filter((p) => p.piece_type === 'chocolate' && !planned.current.has(p.piece_id)).map((p) => p.piece_id).sort().join(',');
+  useEffect(() => {
+    if (!chocIds || !navigator.onLine) return; const ids = chocIds.split(','); ids.forEach((id) => planned.current.add(id));
+    void supabase().from('cycles').select('laser_plan, laser_remark').in('output_chocolate_id', ids).is('deleted_at', null).then(({ data }) => {
+      const rows = (data ?? []) as { laser_plan: string[] | null; laser_remark: string | null }[];
+      const plan = [...new Set(rows.flatMap((x) => x.laser_plan ?? []))].filter((x) => PROCESSES.includes(x));
+      const rem = rows.map((x) => x.laser_remark?.trim()).filter(Boolean).join(' · ');
+      if (plan.length) setProcs((x) => [...new Set([...x, ...plan])]);
+      if (rem) setNotes((n) => (n.trim() ? n : rem));
+    });
+  }, [chocIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = (x: Pick) => (x.piece_type === 'chocolate' || x.machine || x.run ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
   const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
     return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && batchMatches(b, t)).slice(0, 10); }, [q, floor, forBatch]);
   // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
   const exact = (raw: string): Pick | null => {
+    // the packet slip printed after the Result (owner 21-12-2026): QR "CH · PE10-DEC03" = that machine + run's chocolate
+    const slip = raw.trim().toUpperCase().replace(/\s+/g, '');
+    if (/^CH·PE\d{2}-/.test(slip)) {
+      const c = laser.chocolates.find((x) => !issuedIds.has(x[0]) && packetQr(x[11], x[14]).replace(/\s+/g, '') === slip);
+      if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null };
+    }
     const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
     const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : true) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
     if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null };

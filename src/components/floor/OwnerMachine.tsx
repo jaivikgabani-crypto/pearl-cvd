@@ -505,6 +505,7 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
   return <div className="flex gap-2 print:hidden" aria-label="Quick links">
     {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className={cls}><span aria-hidden>📋</span>Result sheet</Link>}
     <Link href={`/maintenance?machine=${m.code}`} className={cls}><span aria-hidden>🛠</span>Maintenance history</Link>
+    {m.cycle && <Link href={`/labels/start?code=${encodeURIComponent(m.code)}`} className={cls}><span aria-hidden>🏷</span>Start label</Link>}
   </div>;
 }
 
@@ -544,6 +545,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
       {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
+      <Link href={`/labels/packet?cycle=${cyc.id}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print packet label</Link>
     </div>
   </div>;
 }

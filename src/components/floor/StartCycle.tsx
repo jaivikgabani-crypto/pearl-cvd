@@ -204,7 +204,9 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         await act('cycle.start', { cycle_id: cid, machine_id: m.id, batch_id: m.batch!.id, start_at: (locked ? new Date() : startDate).toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
-          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, person.id);   // start = stock height, for this phone's view; the server reads it from stock
+          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, person.id, new Date(),
+          // the start label for the paper Main Sheet (owner 21-12-2026)
+          { ask: 'Cycle started', next: [{ label: 'Print start label', href: `/labels/start?code=${encodeURIComponent(m.code)}` }] });   // start = stock height, for this phone's view; the server reads it from stock
         setBacklog(m.id, false); done();
       }} />}
     </div>
