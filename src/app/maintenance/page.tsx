@@ -7,6 +7,7 @@
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import Issued from '@/components/Issued';
 import OneChallan from '@/components/OneChallan';
 import { usePinGate } from '@/components/SignOff';
@@ -270,7 +271,7 @@ function RepairBack({ r, done }: { r: Repair; done: () => void }) {
 
 function MaintenanceInner() {
   const sp = useSearchParams(); const router = useRouter(); const { can, person } = useSession();
-  const [days, setDays] = useState<Days>('30'); const { b, err, load, local } = useBoard(days); const { parts, loadParts } = useParts();
+  const [days, setDays] = useKept<Days>('maintenance.days', '30'); const { b, err, load, local } = useBoard(days); const { parts, loadParts } = useParts();
   const [mode, setMode] = useState<'list' | 'part' | 'repair'>(sp.get('part') !== null ? 'part' : sp.get('repair') !== null ? 'repair' : 'list');
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null);
   const only = sp.get('machine'); const receiveId = sp.get('receive');

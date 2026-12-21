@@ -1,6 +1,7 @@
 'use client';
 // Machines: every reactor as one tile — the state you need at a glance, tap for the machine. Batches have their own area (/batches).
 import { useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ActIcon from '@/components/ActIcon';
@@ -25,7 +26,7 @@ export default function MachinesPage() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useKept<Filter>('machines.filter', 'all');
   if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
   const all = [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const shown = all.filter((m) => filter === 'all' || statusOf(m) === filter);

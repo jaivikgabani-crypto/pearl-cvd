@@ -4,6 +4,7 @@
 // the ₹/kWh tariff), saleable yield, DEF vs Brown mix, seed recovery and the CVD → Laser → Polish loss waterfall. Trial (TR) runs are left
 // out unless "Include Trial runs" is ticked.
 import { useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { Empty, Loading, Page, Section, Stat } from '@/components/ui';
 import { colourMix, gainCt, leaderboard, reactorKw, useCycles } from '@/lib/command';
 import { useFloor } from '@/lib/floor';
@@ -18,7 +19,7 @@ const f = (v: number | null | undefined, d = 1, u = '') => (v == null || !Number
 
 export default function Economics() {
   const { person } = useSession(); const { floor } = useFloor(); const trial = useTrialIds();
-  const [days, setDays] = useState(30); const [withTrial, setWithTrial] = useState(false);
+  const [days, setDays] = useKept('economics.days', 30); const [withTrial, setWithTrial] = useKept('economics.withTrial', false);
   const [tariff, setTariff] = useState(() => (typeof localStorage === 'undefined' ? 8 : Number(localStorage.getItem(TARIFF_KEY)) || 8));
   const cycles = useCycles(days); const [x, setX] = useState<Extra | null>(null); const [now] = useState(() => Date.now());
   useEffect(() => {

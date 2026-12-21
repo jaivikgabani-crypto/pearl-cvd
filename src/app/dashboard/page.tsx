@@ -5,6 +5,7 @@
 import { poll } from '@/lib/shared';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { Card, Empty, Page, Section, Stat, Tabs } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
 import { STATE_LABEL, type MState } from '@/lib/floor';
@@ -97,7 +98,7 @@ function HBars({ rows, unit }: { rows: { label: string; v: number; sub?: string 
 
 export default function Dashboard() {
   const { can, online } = useSession();
-  const [days, setDays] = useState<Days>('30');
+  const [days, setDays] = useKept<Days>('dashboard.days', '30');
   const [d, setD] = useState<Dash | null>(null); const [err, setErr] = useState<string | null>(null); const [saved, setSaved] = useState(false);
 
   const load = useCallback(async (k: Days) => {
