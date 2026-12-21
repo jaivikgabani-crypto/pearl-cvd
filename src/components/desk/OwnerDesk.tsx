@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { jobName } from '@/lib/batchName';
 import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
-import { useFloor } from '@/lib/floor';
+import { machineStatus, useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
@@ -49,7 +49,7 @@ export default function OwnerDesk({ now }: { now: number }) {
           sub={<span className="line-clamp-1">{red.parts || 'Down, overdue or defects: none'}</span>} />
         <Stat label="Watch (Amber)" value={alerts ? <>{amber.n}{amber.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(amber)}</span>}</> : '—'} tone={amber.n ? 'amber' : 'green'}
           sub={<span className="line-clamp-1">{amber.parts || 'Reading gap, idle or handover: none'}</span>} />
-        <div className="col-span-2 sm:col-span-1"><Stat label="Growing" value={floor ? `${ms.filter((m) => m.state === 'operational').length}/${ms.length}` : '—'} /></div>
+        <div className="col-span-2 sm:col-span-1"><Stat label="Growing" value={floor ? `${ms.filter((m) => machineStatus(m) === 'running').length}/${ms.length}` : '—'} /></div>
       </div>
       <Section title="Exceptions"><AlertList alerts={alerts} /></Section>
       <Section title={`Overnight results (${night.length})`}>

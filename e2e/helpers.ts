@@ -25,11 +25,18 @@ export async function typePin(page: Page, pin = env.pin) {
 }
 const signerMe = (page: Page) => page.getByRole('button', { name: /\(me\)/ }).first();
 
+/** The test person's name on "Who are you?": the picker shows only the current shift, so open "Show all staff" when they are off shift. */
+export async function personButton(page: Page) {
+  const b = page.getByRole('button', { name: new RegExp(env.person) }).first();
+  const all = page.getByRole('button', { name: /^Show all staff/ });
+  if (!(await b.isVisible()) && (await all.isVisible())) await all.click();
+  return b;
+}
 /** From the person picker: pick the test person and enter their PIN. */
 export async function pickPerson(page: Page) {
   await page.goto('/');
   await expect(page.getByText('Who are you?')).toBeVisible();
-  await page.getByRole('button', { name: new RegExp(env.person) }).first().click();
+  await personButton(page).then((b) => b.click());
   await typePin(page);
   await expect(page.getByRole('textbox', { name: 'PIN', exact: true })).toHaveCount(0);
 }

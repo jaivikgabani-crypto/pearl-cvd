@@ -8,7 +8,7 @@ import { BatchName, Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
-import { type Handover, type HandoverPiece, KIND_LABEL, recallable, useHandovers } from '@/lib/handover';
+import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers } from '@/lib/handover';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
 
@@ -92,9 +92,11 @@ function PolishBack({ h, accept, reject }: { h: Handover; accept: (weight: numbe
 }
 
 /** The incoming card list. `focus` (from /scan) puts that handover first and opens it; `compact` hides it when nothing waits. */
-export default function Incoming({ focus, compact, showOthers }: { focus?: string | null; compact?: boolean; showOthers?: boolean }) {
+/** `kinds`: only these hand-overs (DEPT_KINDS.laser on /laser, .polish on /polish); left out = all (Today, /receive) */
+export default function Incoming({ focus, compact, showOthers, kinds }: { focus?: string | null; compact?: boolean; showOthers?: boolean; kinds?: readonly HandoverKind[] }) {
   const { person, boot } = useSession();
-  const { handovers, mine, sent, others, reload } = useHandovers();
+  const all = useHandovers(); const { handovers, reload } = all;
+  const mine = ofKinds(all.mine, kinds), sent = ofKinds(all.sent, kinds), others = ofKinds(all.others, kinds);
   const { gate, pinEl } = usePinGate();
   const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' } | null>(null);
   if (!person) return null;

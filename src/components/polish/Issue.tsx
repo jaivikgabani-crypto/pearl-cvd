@@ -127,11 +127,6 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        {waiting.filter((b) => !picked.some((p) => p.batch_id === b.id)).length > 0 && (
-          <div className="mb-3"><p className="mb-1.5 text-sm font-medium text-slate-600">Waiting for polish: add a whole batch</p>
-            <div className="flex flex-wrap gap-2">{waiting.filter((b) => !picked.some((p) => p.batch_id === b.id)).map((b) => (
-              <button key={b.id} type="button" onClick={() => add(batchPicks(b))} className="min-h-11 rounded-full border border-sky-300 bg-sky-50 px-3 text-sm font-semibold text-sky-800">
-                + {batchTitle(b)} · {b.cells.length} pcs</button>))}</div></div>)}
         <div className="flex gap-2">
           <input className={input} placeholder="Scan, or type seed / block no., carat or size" aria-label="Search pieces" value={q}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
@@ -144,6 +139,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
             <b>{r.code ?? r.no}</b> {r.code ? r.no : ''}<span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
+        <WaitingBatches list={waiting.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex items-center gap-2 py-2">
@@ -177,5 +173,22 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Send {picked.length} pcs to polish · PIN</button>
       {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to, allowedRoles: ['polish'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
         onSigned={async (taker) => send(taker?.id ?? to)} />}
+    </div>);
+}
+
+/** "Waiting for polish" (floor 21-12-2026: 16+ batches were a wall of pills above the search): search + scan stay at the top of the card;
+ *  this is a folded list under it, open by itself only for a few batches, one slim row per batch in a scrolling box */
+function WaitingBatches({ list, onAdd }: { list: Batch[]; onAdd: (b: Batch) => void }) {
+  const [open, setOpen] = useState<boolean | null>(null);
+  if (!list.length) return null;
+  const shown = open ?? list.length <= 4;
+  return (
+    <div className="mt-3 rounded-xl border border-slate-200">
+      <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className="flex min-h-11 w-full items-center justify-between gap-2 px-3 text-left text-sm font-medium text-slate-700">
+        <span>Waiting for polish · add a whole batch <span className="text-slate-500">({list.length})</span></span><span aria-hidden className="text-slate-500">{shown ? '▴' : '▾'}</span></button>
+      {shown && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200" aria-label="Batches waiting for polish">{list.map((b) => (
+        <li key={b.id}><button type="button" onClick={() => onAdd(b)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm active:bg-slate-100">
+          <span className="font-semibold text-sky-700" aria-hidden>+</span><span className="min-w-0 flex-1 truncate font-medium text-slate-800">{batchTitle(b)}</span>
+          <span className="shrink-0 tabular-nums text-slate-500">{b.cells.length} pcs</span></button></li>))}</ul>}
     </div>);
 }

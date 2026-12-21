@@ -13,13 +13,13 @@ import OneChallan from '@/components/OneChallan';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Loading, Page, Row, Section, Tabs } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
-import { act } from '@/lib/floor';
+import { act, type Floor, type Machine, machineStatus } from '@/lib/floor';
 import { COMMON_PARTS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-type MRow = { id: string; code: string; state: string; since: string | null; down_reason: string | null; hours: number; times: number };
+type MRow = { id: string; code: string; state: string; since: string | null; down_reason: string | null; hours: number; times: number; /** from the phone's floor copy (undefined = not known) */ cycle?: Machine['cycle'] };
 type Ev = { id: string; mt_no: string; machine_id: string; machine: string; reason_code: string; reason_label: string; reason: string | null; open: boolean;
   started_at: string; ended_at: string | null; end_note: string | null; hours: number; started_by: string | null; ended_by: string | null };
 type Part = { id: string; machine_id: string | null; machine: string | null; maintenance_id: string | null; kind: 'replaced' | 'change'; part_name: string;
@@ -40,14 +40,21 @@ const day = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: '
 const hrs = (h: number) => (h < 1 ? `${Math.round(h * 60)} min` : h < 48 ? `${h.toFixed(1)} h` : `${(h / 24).toFixed(1)} days`);
 const liveHours = (iso: string) => (Date.now() - new Date(iso).getTime()) / 3_600_000;
 
+/** the open cycle of each machine from the phone's floor copy, so 'running' means the same as on the board (machineStatus, audit P1-6) */
+async function withCycles(b: Board): Promise<Board> {
+  const f = await kvGet<Floor>('floor').catch(() => undefined); if (!f) return b;
+  return { ...b, machines: b.machines.map((m) => { const fm = f.machines.find((x) => x.id === m.id); return fm ? { ...m, cycle: fm.cycle ?? null } : m; }) };
+}
+/** machineStatus for a maintenance row; without the floor copy an operational machine counts as running (as before) */
+const rowStatus = (m: MRow) => (m.cycle === undefined ? (m.state === 'down' ? 'down' : m.state === 'operational' ? 'running' : 'idle') : machineStatus({ state: m.state as Machine['state'], cycle: m.cycle }));
 function useBoard(days: Days) {
   const [b, setB] = useState<Board | null>(null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
-    const key = `maintenance-${days}`; const c = await kvGet<Board>(key); if (c) setB(c);
+    const key = `maintenance-${days}`; const c0 = await kvGet<Board>(key); const c = c0 ? await withCycles(c0) : c0; if (c) setB(c);
     if (!navigator.onLine) { if (!c) setErr('Needs internet the first time.'); return; }
     const { data, error } = await supabase().rpc('maintenance_board', { p_days: Number(days) });
     if (error) { if (!c) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not load maintenance: switch person once with internet.' : 'Could not load. Try again.'); return; }
-    setB(data as Board); setErr(''); await kvSet(key, data);
+    setB(await withCycles(data as Board)); setErr(''); await kvSet(key, data);
   }, [days]);
   useEffect(() => { void load(); }, [load]);
   const local = useCallback((f: (b: Board) => Board) => { setB((x) => (x ? f(x) : x)); setTimeout(() => void load(), 4000); setTimeout(() => void load(), 12000); }, [load]);
@@ -112,12 +119,12 @@ function MachinePick({ b, value, set, optional }: { b: Board; value: string; set
     <label className="block"><span className="mb-1 block text-sm font-semibold">Machine</span>
       <select className={input} value={value} onChange={(e) => set(e.target.value)} aria-label="Machine">
         <option value="">{optional ? 'Not for one machine (spare / general)' : 'Choose the machine…'}</option>
-        {b.machines.map((m) => <option key={m.id} value={m.id} disabled={m.state !== 'down'}>{m.code}{m.state === 'down' ? ' · in maintenance' : m.state === 'operational' ? ' · running' : ' · not in maintenance'}</option>)}</select></label>);
+        {b.machines.map((m) => <option key={m.id} value={m.id} disabled={m.state !== 'down'}>{m.code}{rowStatus(m) === 'down' ? ' · in maintenance' : rowStatus(m) === 'running' ? ' · running' : rowStatus(m) === 'shut' ? ' · shut down' : ' · not in maintenance'}</option>)}</select></label>);
 }
 // owner 14-12-2026: a machine's parts are changed or sent for repair only while the machine is in maintenance, never while it works
 // a running machine is told so; an idle one is told to go into maintenance first (owner 14-12-2026)
 const notDown = (b: Board, id: string) => { const x = b.machines.find((y) => y.id === id); return x && x.state !== 'down' ? x.code : null; };
-const isRunning = (b: Board, code: string) => b.machines.find((y) => y.code === code)?.state === 'operational';
+const isRunning = (b: Board, code: string) => { const m = b.machines.find((y) => y.code === code); return !!m && rowStatus(m) === 'running'; };
 const downMsg = (b: Board, code: string, what: string) => isRunning(b, code)
   ? `${code} is running right now. A part cannot be changed or sent for repair while the machine is running.`
   : `${code} is not in maintenance. Put it in maintenance first (machine screen → Put in maintenance), then ${what}.`;

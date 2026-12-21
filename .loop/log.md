@@ -113,3 +113,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 0146 (applied by hand + _migrations): run counter max+1, duplicate machine+run guard, Start cycle molies/holder/signer; label Moly wraps; condition check photo; picker search/scan/groups.
 - 2026-12-21 0147 (applied by hand + _migrations): HOTFIX 0146 floor_cycle_start "pe.role <> 'owner'" (app_role has no owner) crashed every cycle.start; prep leak_tests batch_id; Start cycle keeps the prepped batch.
 - 2026-12-21 PR(8 items): 0148 shift roster + laser operators + signed_by; Issue chips/sticky bar; optimistic checklist; photo fallback; shutdown photo required; Sentry: K audio resume unhandled, J old-release render crash
+- 2026-12-21 PR(8 floor items, no migration): shift-filtered picker; iOS PWA boot timeouts + SW v28/rsc-v2; nav pill truncation; station desk + STATION_ROUTES; polish Issue fold; Incoming kinds; machineStatus(); growth preview matched set.

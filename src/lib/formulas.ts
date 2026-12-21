@@ -23,8 +23,11 @@ export const mkb = (netHeightMm: number, maxSeedSizeMm: number) => (maxSeedSizeM
 
 export function cycleMetrics(c: CycleInput): CycleMetrics {
   const hours = runHours(c.startAt, c.endAt);
-  const avgBatchHeight = mean(c.cells.map((x) => x.start));
-  const finals = c.cells.map((x) => x.final).filter((v): v is number => v != null && v > 0);
+  // start and final over the SAME pieces, as the server's floor_cycle_end_core (0109): a piece with no final height is left out of
+  // both averages; with no final heights at all, every start counts (audit P1-4: the preview was ~20% off the saved sheet)
+  const matched = c.cells.filter((x) => x.final != null && x.final > 0);
+  const avgBatchHeight = mean((matched.length ? matched : c.cells).map((x) => x.start));
+  const finals = matched.map((x) => x.final as number);
   const avgGrowth = mean(finals);
   const netHeight = avgGrowth - avgBatchHeight;
   const maxFinal = finals.length ? Math.max(...finals) : 0;

@@ -414,6 +414,20 @@ export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' |
   return { text: `${next} next${b.last_cycle?.output === 'pieces' ? ' · pieces' : ''}`, tone: 'blue' };
 }
 export const STATE_LABEL: Record<MState, string> = { prep_needed: 'Prep needed', cleaning: 'Cleaning', available: 'Available', loaded: 'Loaded', operational: 'Running', down: 'Maintenance' };
+/** ONE status per machine for every screen (audit P1-6, 21-12-2026): board headline + filters, tile, machine page, dashboard, maintenance.
+ *  down → 'down'; operational with a shut-down cycle → 'shut' (waiting for the result, not growing); operational with a cycle → 'running';
+ *  operational with no cycle (snapshot lag / ended) → 'available'; anything else (prep, cleaning, ready, loaded) → 'idle'. */
+export type MachineStatus = 'running' | 'shut' | 'available' | 'idle' | 'down';
+export function machineStatus(m: Pick<Machine, 'state' | 'cycle'>): MachineStatus {
+  if (m.state === 'down') return 'down';
+  if (m.state === 'operational') return m.cycle ? (m.cycle.shutdown_at ? 'shut' : 'running') : 'available';
+  return 'idle';
+}
+/** the words for a machine's status: the canonical buckets, with the finer prep state (Cleaning, Loaded …) kept for idle machines */
+export function machineStatusLabel(m: Pick<Machine, 'state' | 'cycle'>): string {
+  const s = machineStatus(m);
+  return s === 'running' ? 'Running' : s === 'shut' ? 'Shut down · result due' : s === 'available' ? 'Available' : STATE_LABEL[m.state];
+}
 export const STATE_COLOR: Record<MState, string> = {
   prep_needed: 'bg-amber-100 text-amber-900 border-amber-300', cleaning: 'bg-sky-100 text-sky-900 border-sky-300',
   available: 'bg-emerald-100 text-emerald-900 border-emerald-300', loaded: 'bg-violet-100 text-violet-900 border-violet-300',
