@@ -1,6 +1,7 @@
 'use client';
 // Machines: every reactor as one tile — the state you need at a glance, tap for the machine. Batches have their own area (/batches).
 import { useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import ActIcon from '@/components/ActIcon';
@@ -25,14 +26,15 @@ export default function MachinesPage() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useKept<Filter>('machines.filter', 'all');
   if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
   const all = [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const shown = all.filter((m) => filter === 'all' || statusOf(m) === filter);
   const running = floor.machines.filter((m) => m.state === 'operational').length;
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
-    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide>
+    <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
+      action={['owner', 'admin'].includes(deskOf(person, boot)) ? <Link href="/machines/print" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Print daily sheet (A4)</Link> : undefined}>
       <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
           return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}

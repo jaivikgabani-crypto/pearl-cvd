@@ -54,7 +54,26 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   const pts = useRef(new Map<number, { x: number; y: number }>());
   const gest = useRef<{ d0: number; s0: number; x0: number; y0: number; px: number; py: number; moved: boolean; sx: number; sy: number } | null>(null);
   const n = list.length; const cur = list[i];
+  // 21-12-2026 (pre-launch): the cached preview (`src`) shows at once; the sharper `full` copy loads in the background and swaps in when
+  // it has arrived (kept on the preview if it fails). Per photo: sharp = full copy ready, seen = 'ok' | 'bad' for what is on screen.
+  const [sharp, setSharp] = useState<Record<number, true>>({});
+  const [seen, setSeen] = useState<Record<string, 'ok' | 'bad'>>({});
+  const [tries, setTries] = useState(0);
   const go = useCallback((d: number) => { if (n > 1) { setI((k) => (k + d + n) % n); setZ({ s: 1, x: 0, y: 0 }); } }, [n]);
+  useEffect(() => {
+    if (!cur.full || cur.full === cur.src || sharp[i]) return;
+    let live = true; const im = new Image();
+    const full = cur.full;
+    im.onload = () => { if (live) { setSeen((m) => ({ ...m, [`${full}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
+    im.src = cur.full;
+    return () => { live = false; };
+  }, [i, cur.full, cur.src, sharp, tries]);
+  useEffect(() => {   // the photos one swipe away are ready too
+    if (n < 2) return;
+    for (const d of [-1, 1]) { const p = list[(i + d + n) % n]; if (p?.src) new Image().src = p.src; }
+  }, [i, n, list]);
+  const url = sharp[i] && cur.full ? cur.full : cur.src;
+  const key = `${url}#${tries}`; const state = seen[key];
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
@@ -97,12 +116,20 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(0,0,0,0.85)] p-3" onClick={close} role="dialog" aria-modal="true" aria-label={cur.alt}>
       <div className="relative overflow-hidden rounded-2xl shadow-2xl" onClick={stop}>
-        <div ref={box} className="flex min-h-32 min-w-56 touch-none select-none items-center justify-center overflow-hidden"
+        <div ref={box} className="flex min-h-[260px] min-w-[260px] touch-none select-none items-center justify-center overflow-hidden"
              onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
              style={{ cursor: z.s > 1 ? 'grab' : 'zoom-in' }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-          <img key={cur.src} src={cur.full || cur.src} alt={cur.alt} draggable={false} className="block max-h-[85dvh] max-w-[92vw] object-contain"
-               style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear' }} />
+          <img key={key} src={url} alt={cur.alt} draggable={false} className={`block max-h-[85dvh] max-w-[92vw] object-contain ${state === 'ok' ? '' : 'opacity-0'}`}
+               onLoad={() => setSeen((m) => ({ ...m, [key]: 'ok' }))} onError={() => setSeen((m) => ({ ...m, [key]: 'bad' }))}
+               style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear, opacity 150ms ease' }} />
+          {!state && <span role="status" aria-label="Loading photo" className="absolute left-1/2 top-1/2 -ml-4 -mt-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[rgba(255,255,255,0.25)] border-t-[#fff]" />}
+          {state === 'bad' && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setTries((t) => t + 1); }} onPointerDown={stop}
+                    className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-xl bg-[rgba(0,0,0,0.6)] px-3 py-3 text-center text-sm text-[#fff]">
+              Could not load photo · <span className="underline">Retry</span>
+            </button>
+          )}
         </div>
         <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-[rgba(0,0,0,0.72)] px-3 py-2 text-sm text-[#fff]">
           <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
@@ -113,10 +140,11 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
           <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-1/2 -translate-y-1/2 text-2xl`}>‹</button>
           <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-1/2 -translate-y-1/2 text-2xl`}>›</button>
         </>}
-        <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} absolute right-2 top-2`}>
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-        </button>
       </div>
+      {/* ✕ on the backdrop's corner, never on the photo, so it can't sit on ‹ › of a small photo */}
+      <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[61]`}>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
   );
 }

@@ -3,6 +3,7 @@
 // (shift from settings 'station_roster', tap for the per-process breakdown), on-leave / past operators folded away, machine strip (busy vs free).
 // One RPC (station_efficiency); trial runs and owner test jobs left out, turnaround and loss only where the numbers are sound (migration 0139).
 import { useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { Loading } from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { OUTSIDE_EDGE, OutsideBadge, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
@@ -68,8 +69,8 @@ function OperatorCard({ c, station }: { c: Card; station: 'laser' | 'polish' }) 
 }
 
 export default function OwnerEfficiency({ station }: { station: 'laser' | 'polish' }) {
-  const [days, setDays] = useState(30); const [eff, setEff] = useState<Eff | null>(null); const [err, setErr] = useState<string | null>(null);
-  const [who, setWho] = useState<Who>('all'); const [past, setPast] = useState(false);
+  const [days, setDays] = useKept(`eff.${station}.days`, 30); const [eff, setEff] = useState<Eff | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [who, setWho] = useKept<Who>(`eff.${station}.who`, 'all'); const [past, setPast] = useKept(`eff.${station}.past`, false);
   useEffect(() => {
     let live = true;
     void supabase().rpc('station_efficiency', { p_station: station, p_days: days }).then(({ data, error }) => {

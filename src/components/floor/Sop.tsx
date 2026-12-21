@@ -1,10 +1,13 @@
 'use client';
 // Cycle SOP checklist (owner 19-12-2026, 0130) in 3 stages; only the current one is open:
 //  1 Pre-Growth Prep: machine cleaning · chamber load · condition & particle check (+ rework until Pass)
-//  2 Vacuum & Start: pre-leak 3-lap test (+ fail escalation) · O₂ treatment 2 × 11 min · start methane recipe
+//  2 Vacuum & Start: pre-leak 3-lap test (+ fail escalation) · O₂ treatment 2 rounds (Done + minutes taken, 11 by default) · start methane recipe
 //  3 Post-Cycle (after Mark Shut down): post-leak before opening · stage condition photo · back-side carbon cleaning · result · PE15 heat
 // Batch-sign: an operator ticks every task they did and signs once (name + PIN) → one sync_push. Signed tasks stay locked as ✓ Name · time.
 // A task that needs data (leak test, photo, rework choice, Pass / Fail) can be ticked only once that is entered.
+// 21-12-2026 (pre-launch): no forced live timers (O₂ rounds and Timed Δ take typed values; the timer is an optional helper). Each task is
+// saved to the server the moment it is signed, with the PIN signer; every phone shows it as Done by <name> · <time>, and the next operator
+// signs the rest with their own PIN on the same phone. While the save is on its way the line reads Pending sync · <name>.
 import { type ReactNode, useEffect, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -14,12 +17,13 @@ import { downText } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
-import { after, backlogOn, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadTimer, loadWatch, parseTorr, saveLeakMode, saveTimed,
-  saveTimer, saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
+import { after, backlogOn, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
+  saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
 import { useNumKeys } from '@/lib/numkeys';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
 const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`;
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
 const hm = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** the clock for live timers: updated by an interval while `on` (render stays pure) */
 export const useNow = (on: boolean, ms = 250) => { const [now, setNow] = useState(0);
@@ -27,8 +31,9 @@ export const useNow = (on: boolean, ms = 250) => { const [now, setNow] = useStat
 
 type Item = { kind: string; payload: Record<string, unknown> };
 /** one checklist line. `signed` = locked; else it can be ticked once `ready`; `items` are saved when it is signed */
-export type Task = { key: string; label: string; signed?: { by?: string | null; at?: string; text?: string; bad?: boolean }; ready?: boolean; why?: string;
-  body?: ReactNode; items?: () => Item[]; after?: () => void; skip?: string; info?: boolean };
+export type Task = { key: string; label: string; signed?: { by?: string | null; at?: string; text?: string; bad?: boolean; pending?: boolean }; ready?: boolean; why?: string;
+  body?: ReactNode; items?: () => Item[]; after?: () => void; skip?: string; info?: boolean;
+  /** can be ticked only once this other task is ticked or signed (O₂ round 2 after round 1) */ needs?: string };
 
 /** admin (not the owner) skips a blocked step: one-line reason + PIN, saved in admin_overrides for the owner to see */
 export function AdminSkip({ m, step, cycleId, onDone, label = 'Admin override · skip' }: { m: Machine; step: string; cycleId?: string | null; onDone: () => void; label?: string }) {
@@ -99,26 +104,27 @@ function LeakWatch({ w, put, name }: { w: Watch | null; put: (w: Watch | null) =
   </div>);
 }
 
-/** Timed Δ test (owner 20-12-2026): start Torr + duration (30 min, editable) → timer (start time kept on the phone) → end Torr → Δ Torr, minutes, Torr/min.
- *  An Admin may enter the values directly, without waiting for the timer (old / back-dated tests). */
+/** Timed Δ test (owner 20-12-2026): start Torr + duration (30 min, editable) → end Torr → Δ Torr, minutes, Torr/min.
+ *  21-12-2026: Start Torr, End Torr and Minutes taken are typed straight in (no wait); the timer is only an optional helper. */
 function TimedLeak({ w, put, name }: { w: TimedWatch | null; put: (w: TimedWatch | null) => void; name: string }) {
-  const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
   const [start, setStart] = useState(''); const [mins, setMins] = useState(String(TIMED_DEFAULT_MIN)); const [end, setEnd] = useState('');
   const st = parseTorr(start); const en = parseTorr(end); const planned = Number(mins);
   const waiting = !!w && w.endTorr == null; const now = useNow(waiting, 1000);
   if (!w) return (<div className="space-y-2">
     <TorrInput label="Start pressure" value={start} onChange={setStart} placeholder="96 or 0.0096" />
-    <Num label="Duration" unit="min" value={mins} onChange={setMins} />
+    <TorrInput label="End pressure" value={end} onChange={setEnd} placeholder="106 or 0.0106" />
+    <Num label="Minutes taken" unit="min" value={mins} onChange={setMins} />
+    <button type="button" disabled={!(st != null && st > 0) || !(en != null && en > 0) || !(planned > 0)}
+      onClick={() => { const t = Date.now(); put({ id: uuid(), mode: 'timed', startTorr: st!, endTorr: en!, minutes: planned, startedAt: t - planned * 60_000, endedAt: t }); }}
+      className={`${btn} w-full bg-slate-900 text-white`}>Use these values</button>
     <button type="button" disabled={!(st != null && st > 0) || !(planned > 0)} onClick={() => put({ id: uuid(), mode: 'timed', startTorr: st!, startedAt: Date.now(), minutes: planned })}
-      className={`${btn} w-full bg-slate-900 text-white`}>Start {name.toLowerCase()} timer · {planned > 0 ? planned : '—'} min</button></div>);
+      className="h-10 w-full text-sm text-slate-600 underline disabled:opacity-50">Optional: start a {planned > 0 ? planned : '—'} min timer from the start pressure</button></div>);
   const left = now ? w.minutes * 60 - (now - w.startedAt) / 1000 : w.minutes * 60; const due = !!now && left <= 0;
   if (waiting) return (<div className="space-y-2">
     <p className="flex items-baseline justify-between rounded-xl bg-sky-500/10 px-3 py-2 text-sm"><span>Start <b className="tabular-nums">{torrU(w.startTorr)}</b> · {w.minutes} min</span>
       <b className="text-2xl tabular-nums" aria-live="off">{due ? 'Time up' : fmtSec(left)}</b></p>
-    {(due || admin) && <>
-      <TorrInput label="End pressure" value={end} onChange={setEnd} placeholder="106 or 0.0106" />
-      {!due && <p className="text-xs text-violet-800">Admin: you may enter the end pressure before the timer ends (counted as {w.minutes} min).</p>}
-      <button type="button" disabled={!(en != null && en > 0)} onClick={() => put({ ...w, endTorr: en!, endedAt: due ? Date.now() : undefined })} className={`${btn} w-full bg-sky-700 text-white`}>Lock end pressure</button></>}
+    <TorrInput label="End pressure" value={end} onChange={setEnd} placeholder="106 or 0.0106" />
+    <button type="button" disabled={!(en != null && en > 0)} onClick={() => put({ ...w, endTorr: en!, endedAt: Date.now() })} className={`${btn} w-full bg-sky-700 text-white`}>Lock end pressure</button>
     <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button></div>);
   const secs = timedSecs(w); const delta = (w.endTorr ?? 0) - w.startTorr;
   return (<div className="space-y-2">
@@ -163,48 +169,64 @@ const leakText = (t: LeakRow) => { const n = leakNumbers(t);
 function Stage({ m, n, title, tasks, mode, cycleId, children, onDone }: { m: Machine; n: number; title: string; tasks: Task[]; mode: 'open' | 'done' | 'future'; cycleId?: string | null; children?: ReactNode;
   /** told the keys of tasks signed or skipped here, before the server copy reloads (owner 20-12-2026: Make Result opens at once) */ onDone?: (keys: string[]) => void }) {
   const { person } = useSession(); const [view, setView] = useState(false); const [sel, setSel] = useState<Set<string>>(new Set()); const [signing, setSigning] = useState(false);
-  const [skipped, setSkipped] = useState<Set<string>>(new Set()); const [signedNow, setSignedNow] = useState<Map<string, string>>(new Map());
-  const lines = tasks.filter((t) => !t.info); const isDone = (t: Task) => !!t.signed || skipped.has(t.key) || signedNow.has(t.key);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set()); const [signedNow, setSignedNow] = useState<Map<string, { by: string; at: string }>>(new Map());
+  const [pending, setPending] = useState<Map<string, string>>(new Map());   // signed here, the save still on its way
+  const lines = tasks.filter((t) => !t.info); const isDone = (t: Task) => !!t.signed || skipped.has(t.key) || signedNow.has(t.key) || pending.has(t.key);
   const signedN = lines.filter(isDone).length;
+  const lastSig = lines.map((t) => (t.signed?.at ? { by: t.signed.by, at: t.signed.at } : signedNow.get(t.key))).filter((x): x is { by: string; at: string } => !!x?.at)
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  const summary = `${signedN} of ${lines.length} done${lastSig ? ` · Last: ${[lastSig.by, clock(lastSig.at)].filter(Boolean).join(' ')}` : ''}`;
   if (mode === 'future') return <p className="flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm text-slate-500 ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title} (later)`}>
     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 font-semibold">{n}</span>{title}</p>;
   if (mode === 'done') return (<section className="rounded-2xl ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title} (done)`}>
     <button type="button" aria-expanded={view} onClick={() => setView((x) => !x)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold text-emerald-800">
-      <span aria-hidden>✓</span><span className="flex-1">{title} · {signedN}/{lines.length} signed</span><span aria-hidden className="text-slate-500">{view ? '▴' : '▾'}</span></button>
+      <span aria-hidden>✓</span><span className="flex-1">{title} · {summary}</span><span aria-hidden className="text-slate-500">{view ? '▴' : '▾'}</span></button>
     {view && <ul className="divide-y divide-slate-100 border-t border-slate-100 px-4">{tasks.map((t) => <Line key={t.key} t={t} />)}</ul>}</section>);
-  const ready = lines.filter((t) => !isDone(t) && t.ready && sel.has(t.key));
+  const depOk = (t: Task) => !t.needs || sel.has(t.needs) || lines.some((x) => x.key === t.needs && isDone(x)) || !lines.some((x) => x.key === t.needs);
+  const can = (t: Task) => !!t.ready && depOk(t);
+  const picked = lines.filter((t) => !isDone(t) && sel.has(t.key)); const ready = picked.filter(can); const missing = picked.filter((t) => !can(t));
   return (<section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title}`}>
     <h3 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-sm text-white">{n}</span>
-      <span className="flex-1">{title}</span><span className="text-xs font-medium text-slate-600">{signedN}/{lines.length} signed</span></h3>
-    <ul className="divide-y divide-slate-100">{tasks.map((t) => isDone(t) || t.info ? <Line key={t.key} t={t.signed ? t : skipped.has(t.key) ? { ...t, signed: { text: 'Skipped (admin override)' } } : signedNow.has(t.key) ? { ...t, signed: { text: 'Signed', by: signedNow.get(t.key) } } : t} /> : (
+      <span className="flex-1">{title}</span><span className="text-right text-xs font-medium text-slate-600">{summary}</span></h3>
+    <ul className="divide-y divide-slate-100">{tasks.map((t) => isDone(t) || t.info ? <Line key={t.key} t={t.signed ? t : skipped.has(t.key) ? { ...t, signed: { text: 'Skipped (admin override)' } }
+      : pending.has(t.key) ? { ...t, signed: { by: pending.get(t.key), pending: true } } : signedNow.has(t.key) ? { ...t, signed: signedNow.get(t.key) } : t} /> : (
       <li key={t.key} className="space-y-2 py-2.5">
-        <label className={`flex min-h-11 items-center gap-3 ${t.ready ? '' : 'opacity-60'}`}>
-          <input type="checkbox" className="h-6 w-6 shrink-0" disabled={!t.ready} checked={!!t.ready && sel.has(t.key)} aria-label={`Done: ${t.label}`}
-            onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(t.key); else x.delete(t.key); return x; })} />
-          <span className="min-w-0 flex-1"><span className="block font-medium">{t.label}</span>{!t.ready && t.why && <span className="block text-xs text-slate-600">{t.why}</span>}</span></label>
+        <label className={`flex min-h-11 items-center gap-3 ${can(t) ? '' : 'opacity-60'}`}>
+          <input type="checkbox" className="h-6 w-6 shrink-0" disabled={!can(t) && !sel.has(t.key)} checked={sel.has(t.key)} aria-label={`Done: ${t.label}`}
+            onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(t.key); else { x.delete(t.key); lines.filter((y) => y.needs === t.key).forEach((y) => x.delete(y.key)); } return x; })} />
+          <span className="min-w-0 flex-1"><span className="block font-medium">{t.label}</span>{!can(t) && (t.why || t.needs) && <span className="block text-xs text-slate-600">{t.ready ? 'Tick the step before first' : t.why}</span>}</span></label>
         {t.body && <div className="pl-9">{t.body}</div>}
         {t.skip && <div className="pl-9"><AdminSkip m={m} step={t.skip} cycleId={cycleId} onDone={() => { setSkipped((s) => new Set(s).add(t.key)); onDone?.([t.key]); }} /></div>}
       </li>))}</ul>
-    {ready.length > 0 && <button type="button" onClick={() => setSigning(true)} className={`${btn} sticky bottom-3 h-14 w-full bg-emerald-700 text-lg text-white shadow-lg`}>Sign {ready.length} selected · PIN</button>}
+    {picked.length > 0 && <div className="sticky bottom-3 space-y-1">
+      {missing.length > 0 && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Fill in first: {missing.map((t) => t.label).join(', ')}</p>}
+      <button type="button" disabled={!!missing.length || signing} onClick={() => setSigning(true)} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white shadow-lg`}>Sign {picked.length} selected · PIN</button></div>}
     {signing && person && <SignOff title={`Sign ${ready.length} task${ready.length > 1 ? 's' : ''}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
+      const keys = ready.map((t) => t.key);
       const list = ready.flatMap((t) => t.items?.() ?? []).map((x) => ({ ...x, payload: { ...x.payload, signed_by: who.id } }));
-      await actMany(list, person.id, `${ready.length} task${ready.length > 1 ? 's' : ''} signed · ${who.name}`);
+      setPending((x) => new Map([...x, ...keys.map((k) => [k, who.name] as const)]));
+      try { await actMany(list, person.id, `${ready.length} task${ready.length > 1 ? 's' : ''} signed · ${who.name}`); }
+      finally { setPending((x) => { const y = new Map(x); keys.forEach((k) => y.delete(k)); return y; }); }
       ready.forEach((t) => t.after?.()); setSel(new Set()); setSigning(false);
-      setSignedNow((x) => { const y = new Map(x); ready.forEach((t) => y.set(t.key, who.name)); return y; }); onDone?.(ready.map((t) => t.key));
+      const at = new Date().toISOString();
+      setSignedNow((x) => { const y = new Map(x); keys.forEach((k) => y.set(k, { by: who.name, at })); return y; }); onDone?.(keys);
     }} />}
     {children}
   </section>);
 }
 function Line({ t }: { t: Task }) {
   const s = t.signed;
-  return <li className="flex items-start gap-3 py-2 text-sm"><span aria-hidden className={`w-5 shrink-0 font-semibold ${s?.bad ? 'text-red-700' : t.info ? 'text-slate-400' : 'text-emerald-700'}`}>{t.info ? '·' : s?.bad ? '✗' : '✓'}</span>
+  // Done by <name> · <time> · <value> (21-12-2026); a save still on its way: Pending sync · <name>
+  const who = s?.pending ? `Pending sync${s.by ? ` · ${s.by}` : ''}` : s?.by ? `Done by ${s.by}${s.at ? ` · ${hm(s.at)}` : ''}` : s?.at ? hm(s.at) : null;
+  return <li className={`flex items-start gap-3 py-2 text-sm ${s && !t.info && !s.bad && !s.pending ? 'rounded-lg bg-emerald-500/10 px-2' : ''}`}>
+    <span aria-hidden className={`w-5 shrink-0 font-semibold ${s?.bad ? 'text-red-700' : s?.pending ? 'text-amber-700' : t.info ? 'text-slate-400' : 'text-emerald-700'}`}>{t.info ? '·' : s?.bad ? '✗' : s?.pending ? '…' : '✓'}</span>
     <span className="min-w-0 flex-1"><span className="block font-medium text-slate-800">{t.label}</span>
-      <span className={`block text-xs ${s?.bad ? 'font-semibold text-red-700' : 'text-slate-600'}`}>{[s?.text, s?.by, s?.at ? hm(s.at) : null].filter(Boolean).join(' · ') || (t.info ? t.why : '')}</span></span></li>;
+      <span className={`block text-xs ${s?.bad ? 'font-semibold text-red-700' : s?.pending ? 'font-semibold text-amber-800' : 'text-emerald-800'}`}>{[who, s?.pending ? null : s?.text].filter(Boolean).join(' · ') || (t.info ? <span className="text-slate-600">{t.why}</span> : '')}</span></span></li>;
 }
 
 const FIXES = [['change_moly', 'Change moly'], ['change_pieces', 'Change piece(s)'], ['interchange', 'Interchange piece positions']] as const;
 const ESC: Record<string, string> = { h2_run: 'Run H₂ (then re-test)', oring: 'Clean / replace the O-ring', plasma_on: 'Ignite plasma', plasma_off: 'Turn off plasma (then re-test)', maintenance_transfer: 'Transfer to maintenance · Vacuum issue / leak' };
-const O2_MIN = 11;
+const O2_MIN = 11;   // pre-filled minutes per round (editable, owner 21-12-2026)
 /** stable ids per unsigned task (a retry after a dropped signal re-sends the same rows); dropped once signed */
 const IDS = new Map<string, string>();
 const stableId = (k: string) => { let v = IDS.get(k); if (!v) { v = uuid(); IDS.set(k, v); } return v; };
@@ -217,8 +239,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const [check, setCheck] = useState<'pass' | 'fail' | null>(null); const [fixes, setFixes] = useState<string[]>([]); const [fixPhotos, setFixPhotos] = useState<PhotoRef[]>([]);
   const leak = useLeak(m, 'pre', 'Pre-leak');
   const id = (k: string) => stableId(`${m.id}:${k}`); const done = (k: string) => { IDS.delete(`${m.id}:${k}`); };
-  const [o2, setO2] = useState<(number | null)[]>(() => (typeof window === 'undefined' ? [null, null] : [loadTimer(`o2:${m.id}:1`), loadTimer(`o2:${m.id}:2`)]));
-  const now = useNow(live && o2.some((x) => x), 1000);
+  const [o2Min, setO2Min] = useState([String(O2_MIN), String(O2_MIN)]);
   const by = (k: string) => st.filter((s) => s.stage === k);
   // ── stage 1
   const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: { text: 'Checklist signed' } }];
@@ -274,16 +295,14 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   }
   const o2Rows = after(by('o2_treatment'), pass?.at ?? null).sort((a, b) => a.at.localeCompare(b.at));
   for (let r = 1; r <= 2; r++) {
-    const row = o2Rows[r - 1]; const t0 = o2[r - 1]; const left = t0 ? O2_MIN * 60 - ((now || t0) - t0) / 1000 : null;
-    const prevOk = r === 1 || !!o2Rows[0] || (o2[0] != null && O2_MIN * 60 - ((now || o2[0]) - o2[0]) / 1000 <= 0);
-    const setT = (v: number | null) => { saveTimer(`o2:${m.id}:${r}`, v); setO2((x) => x.map((y, i) => (i === r - 1 ? v : y))); };
-    s2.push(row ? { key: row.id, label: `O₂ treatment · round ${r} (${O2_MIN} min)`, signed: signedOf(row) }
-      : { key: `o2:${r}`, label: `O₂ treatment · round ${r} (${O2_MIN} min)`, skip: r === 2 ? 'o2_treatment' : undefined, ready: !!pass && left != null && left <= 0,
-        why: !pass ? 'After the pre-leak PASS' : !t0 ? 'Start the timer' : 'Timer running',
-        body: !pass ? undefined : !t0 ? <button type="button" disabled={!prevOk} onClick={() => setT(Date.now())} className={`${btn} bg-slate-900 text-white`}>Start round {r} timer</button>
-          : <p className="text-2xl font-semibold tabular-nums" aria-live="polite">{left! > 0 ? fmtSec(left) : `Done · ${O2_MIN} min`}</p>,
-        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id(`o2:${r}`), machine_id: m.id, stage: 'o2_treatment', result: 'done', batch_id: batchId, data: { round: r, minutes: O2_MIN } } }],
-        after: () => { done(`o2:${r}`); setT(null); } });
+    const row = o2Rows[r - 1]; const mins = Number(o2Min[r - 1]);
+    const setMin = (v: string) => setO2Min((x) => x.map((y, i) => (i === r - 1 ? v : y)));
+    s2.push(row ? { key: row.id, label: `O₂ treatment · round ${r}`, signed: signedOf(row, `${Number(row.data?.minutes) || O2_MIN} min`) }
+      : { key: `o2:${r}`, label: `O₂ treatment · round ${r}`, skip: r === 2 ? 'o2_treatment' : undefined, ready: !!pass && mins > 0, needs: r === 2 && !o2Rows[0] ? 'o2:1' : undefined,
+        why: !pass ? 'After the pre-leak PASS' : 'Enter the minutes taken',
+        body: !pass ? undefined : <div className="max-w-48"><Num label={`Round ${r} · minutes taken`} unit="min" value={o2Min[r - 1]} onChange={setMin} /></div>,
+        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id(`o2:${r}`), machine_id: m.id, stage: 'o2_treatment', result: 'done', batch_id: batchId, data: { round: r, minutes: mins } } }],
+        after: () => { done(`o2:${r}`); setMin(String(O2_MIN)); } });
   }
   return { s1, s2, s1Done: s1.every((t) => t.signed), s2Ready: !!pass && o2Rows.length >= 2 };
 }

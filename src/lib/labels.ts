@@ -17,3 +17,44 @@ export function qrPayload(it: LabelItem) {
   const ct = f2(it.weight); const d = dimsText(it);
   return ['PEARL', it.barcode ?? it.no, it.no, ct ? `${ct}ct` : '', d ? `${d.replace(/ × /g, 'x')}mm` : ''].join('|');
 }
+
+// ── Packet slip after the Result (owner 21-12-2026): the physical slip that travels with a chocolate to the laser ──
+/** the planned laser processes (cycles.laser_plan, 0142); the same words as Laser → Issue so they pre-tick there */
+export const LASER_PLAN = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove'] as const;
+export type LaserPlan = (typeof LASER_PLAN)[number];
+/** short words for the 62 mm tape */
+export const LASER_PLAN_SHORT: Record<LaserPlan, string> = { Separate: 'SEP', 'Side DLC': 'DLC', 'Same Ht Facing': 'SHF', 'Seed Remove': 'SR' };
+/** who may set it: an operator, a shift incharge (supervisor) or an admin; never the owner, laser or polish */
+export const mayPlanLaser = (role: string | null | undefined, owner = false) => !owner && ['operator', 'supervisor', 'admin'].includes(role ?? '');
+/** "PE10/DEC03-26" or "DEC03-26" + machine PE10 → "CH · PE10-DEC03" (the QR on the slip) */
+export function packetQr(machine: string | null | undefined, run: string | null | undefined): string {
+  const r = (run ?? '').toUpperCase(); const mc = (r.match(/\b(PE\d{2})\b/)?.[1] ?? machine ?? '').toUpperCase();
+  const mmm = r.match(/([A-Z]{3}\d{2})(?:-\d{2})?$/)?.[1] ?? r.replace(/^PE\d{2}\//, '');
+  return `CH · ${[mc, mmm].filter(Boolean).join('-')}`;
+}
+/** DD/MM/YY in factory time */
+export const slipDate = (iso: string | null | undefined) => {
+  if (!iso) return '—';
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }).formatToParts(new Date(iso));
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? '';
+  return `${g('day')}/${g('month')}/${g('year')}`;
+};
+
+// ── Cycle start label (owner 21-12-2026): pasted on the paper Main Sheet header ──
+/** the QR opens the machine: a phone camera goes to /scan?c=PE23, the in-app scanner reads PE23 (unwrapScanUrl) */
+export const startQr = (origin: string, machine: string) => `${origin}/scan?c=${encodeURIComponent(machine)}`;
+/** "21/12/26 · 01:30 AM" in factory time */
+export function startWhen(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const t = new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+  return `${slipDate(iso)} · ${t}`;
+}
+/** compact moly line, top moly first: "4MM Flat 80Ø" (more molies joined with " + "); falls back to the typed stacking */
+export function molyLine(ms: { kind: string | null; diameter: number | null; thickness: number | null }[] | null | undefined, stacking?: string | null): string | null {
+  const one = (m: { kind: string | null; diameter: number | null; thickness: number | null }) => {
+    const k = (m.kind ?? '').toLowerCase().startsWith('f') ? 'Flat' : m.kind ? m.kind[0].toUpperCase() + m.kind.slice(1).toLowerCase() : '';
+    return [m.thickness != null ? `${Number(m.thickness)}MM` : null, k || null, m.diameter != null ? `${Number(m.diameter)}Ø` : null].filter(Boolean).join(' ');
+  };
+  const t = (ms ?? []).map(one).filter(Boolean).join(' + ');
+  return t || stacking?.trim() || null;
+}

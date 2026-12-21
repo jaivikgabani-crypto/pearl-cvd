@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 import KodllinRecord from '@/components/KodllinRecord';
 import LeakHistory from '@/components/floor/LeakHistory';
 import { useSearchParams } from 'next/navigation';
@@ -9,7 +10,7 @@ import { ResultFigure } from '@/components/ResultThumb';
 import { BatchName, Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -105,11 +106,16 @@ function BatchInner() {
           <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
           {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
           {weight > 0 && <Mini label="Weight" value={weight.toFixed(2)} sub="ct loaded" />}
-          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
+          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? hhmm(depositionHours(m!.cycle)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
         </div>
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
+        {/* labels (owner 21-12-2026): the start label of the running cycle; the packet label of the last result */}
+        {(run || (bat?.cycles_done ?? 0) > 0) && <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 print:hidden">
+          {run && <Link href={`/labels/start?code=${encodeURIComponent(m!.code)}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">🏷 Print start label</Link>}
+          {bat && bat.cycles_done > 0 && <Link href={`/labels/packet?batch=${bat.id}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print packet label</Link>}
+        </div>}
       </Card>
 
       {/* 4. pieces folded: open when needed */}

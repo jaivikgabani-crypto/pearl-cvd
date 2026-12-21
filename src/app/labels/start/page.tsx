@@ -1,0 +1,57 @@
+'use client';
+// Cycle start label (owner 21-12-2026): Brother 62 × 28.9 mm, black on white, pasted on the paper Main Sheet header. QR opens the
+// running machine; M/C No, Run Name, Cycle #, start date & time, Pcs Qty, Start Carat, Avg Height and a compact Moly line.
+// Read from the floor copy on the phone, so it prints right after Start cycle, offline too. /labels/start?code=PE23
+import QRCode from 'qrcode';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { Button, Empty, Loading } from '@/components/ui';
+import { batchTag } from '@/lib/batchName';
+import { useFloor } from '@/lib/floor';
+import { molyLine, startQr, startWhen } from '@/lib/labels';
+import { printDoc } from '@/lib/print';
+
+function Qr({ value }: { value: string }) {
+  const [svg, setSvg] = useState('');
+  useEffect(() => { void QRCode.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg); }, [value]);
+  return <div className="h-[21mm] w-[21mm] shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
+}
+
+function StartInner() {
+  const code = (useSearchParams().get('code') ?? '').toUpperCase(); const { floor } = useFloor();
+  const [origin, setOrigin] = useState('');
+  useEffect(() => { setOrigin(location.origin); }, []); // eslint-disable-line react-hooks/set-state-in-effect -- the address is only known in the browser
+  if (!floor) return <Loading text="Loading…" hint="First time needs internet" />;
+  const m = floor.machines.find((x) => x.code.toUpperCase() === code);
+  if (!m || !m.cycle || !m.batch) return <main className="mx-auto max-w-3xl p-4"><Empty>{code || 'This machine'} has no running cycle to label.</Empty></main>;
+  const c = m.cycle; const b = m.batch;
+  const run = (batchTag(b, m.code)?.run ?? c.run_no ?? b.ident_run ?? '').replace(/^PE\d{2}\//, '');
+  const runName = run.replace(/^([A-Z]{3})(\d{2})-(\d{2})$/i, '$1-$2-$3').toUpperCase();   // MAY02-26 → MAY-02-26
+  const hs = b.cells.map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0);
+  const avgH = hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null;
+  const ct = Number(c.weight_entering ?? b.total_weight ?? 0);
+  const moly = molyLine(b.molies, b.moly_stacking_text);
+  const rows: [string, string][] = [['Run', runName || '—'], ['Cycle', `Cycle ${c.cycle_no}`], ['Start', startWhen(c.start_at)], ['Pcs', `${b.total_pieces ?? b.cells.length} pcs`],
+    ['Start ct', ct > 0 ? `${ct.toFixed(2)} ct` : '—'], ['Avg Ht', avgH != null ? `${avgH.toFixed(2)} mm` : '—']];
+  return (
+    <main className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-6 pt-4">
+      <style>{`@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
+        .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important; max-width: none !important }
+        .label, .label * { color: #000 !important; background: #fff !important } @page { size: 62mm 28.9mm; margin: 0 } .label { margin: 0 !important; border-color: #000 !important } }`}</style>
+      <div className="no-print flex flex-wrap items-center gap-2">
+        <h1 className="mr-auto text-2xl font-bold">Start label · {m.code}</h1>
+        <Button kind="ghost" onClick={() => history.back()}>Back</Button>
+        <button onClick={() => void printDoc({ name: `Start ${m.code} C${c.cycle_no}`, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
+      </div>
+      <p className="no-print text-xs text-slate-600">Brother 62 × 28.9 mm · margins None · scale 100% · paste on the Main Sheet header</p>
+      <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] px-[1mm] text-[#000]">
+        <div className="flex flex-col items-center"><Qr value={startQr(origin, m.code)} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
+        <div className="min-w-0 flex-1 leading-none">
+          <div className="grid grid-cols-[auto_1fr] gap-x-[1mm] gap-y-[0.55mm] text-[6.4pt]">{rows.map(([k, v]) => <div key={k} className="contents">
+            <span>{k}</span><b className={`truncate ${k === 'Run' || k === 'Cycle' ? 'text-[7.4pt] font-black' : ''}`}>{v}</b></div>)}</div>
+          {moly && <div className="mt-[0.7mm] truncate border-t-[0.2mm] border-[#000] pt-[0.5mm] text-[6pt] font-bold">Moly {moly}</div>}
+        </div>
+      </div>
+    </main>);
+}
+export default function StartLabelPage() { return <Suspense fallback={<Loading text="Loading…" />}><StartInner /></Suspense>; }

@@ -3,6 +3,7 @@
 // Working screen per person (owner 08-12-2026): laser desk, polish desk, lab (below), admin desk, owner desk. Admin and owner can look at any desk.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import AdminDesk, { ShiftDesk } from '@/components/desk/AdminDesk';
 import Incoming from '@/components/Incoming';
 import LabDesk from '@/components/desk/LabDesk';
@@ -20,11 +21,12 @@ export default function Today() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const mine = deskOf(person, boot);
-  const [view, setView] = useState<Desk>(mine);
-  useEffect(() => { setView(mine); }, [mine]);
   // admin and owner can look at the other desks (what each person sees)
   const shift = mine === 'admin' || person?.role === 'supervisor';
   const views: Desk[] = mine === 'owner' ? ['owner', 'lab', 'laser', 'polish', 'admin'] : mine === 'admin' ? ['admin', 'lab', 'laser', 'polish'] : [mine];
+  // kept for Back (21-12-2026); a desk this person can't see falls back to their own
+  const [kv, setView] = useKept<Desk>('home.desk', mine);
+  const view: Desk = views.includes(kv) ? kv : mine;
   return (
     <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
       sub={`${new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}

@@ -198,16 +198,19 @@ describe('grid and labels', () => {
 
 import { autoArrange } from '../src/lib/floor';
 describe('auto layout by height', () => {
-  it('lowest pieces go to the centre, highest to the edge; numbered 1..n from the centre', () => {
+  it('lowest pieces go to the centre, highest to the edge; numbered 1..n top to bottom, left to right', () => {
     const pieces = [1.6, 1.3, 1.5, 1.35, 1.45, 1.55, 1.4].map((h, i) => ({ id: `p${i}`, height: h }));
     const out = autoArrange(pieces, 10, 80)!;
     expect(out.map((c) => c.cell_no)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-    expect(out[0].height).toBe(1.3);
+    // numbering walks row by row, left to right
+    for (let i = 1; i < out.length; i++) expect(out[i].row > out[i - 1].row || (out[i].row === out[i - 1].row && out[i].col > out[i - 1].col)).toBe(true);
     const dist = (c: { x: number; y: number }) => Math.hypot(c.x, c.y);   // mm from the moly centre
-    expect(dist(out[0])).toBeLessThanOrEqual(dist(out[6]));
-    expect(out[6].height).toBe(1.6);
-    // heights never go down as we move outward
-    for (let i = 1; i < out.length; i++) expect(out[i].height).toBeGreaterThanOrEqual(out[i - 1].height);
+    const byDist = [...out].sort((a, b) => dist(a) - dist(b));
+    expect(byDist[0].height).toBe(1.3);
+    expect(Math.max(...out.map((c) => c.height))).toBe(1.6);
+    expect(dist(out.find((c) => c.height === 1.6)!)).toBeGreaterThanOrEqual(dist(byDist[0]));
+    // placement unchanged: heights never go down as we move outward
+    for (let i = 1; i < byDist.length; i++) if (dist(byDist[i]) > dist(byDist[i - 1]) + 1e-9) expect(byDist[i].height).toBeGreaterThanOrEqual(byDist[i - 1].height);
     expect(new Set(out.map((c) => `${c.row}-${c.col}`)).size).toBe(7);
   });
   it('refuses more pieces than cells', () => {
@@ -273,5 +276,18 @@ describe('normFloor', () => {
     f.batches = [{ id: 'b2', cells: null } as unknown as NonNullable<Floor['batches']>[number]];
     const n = normFloor(f);
     expect(n.batches![0].cells).toEqual([]); expect(n.machines[0].batch!.cells).toEqual([]);
+  });
+});
+
+import { hhmm } from '../src/lib/floor';
+describe('hhmm (owner 21-12-2026)', () => {
+  it('rounds to the nearest minute', () => {
+    expect(hhmm(7.7)).toBe('7:42');
+    expect(hhmm(159)).toBe('159:00');
+    expect(hhmm(313.6)).toBe('313:36');
+    expect(hhmm(6 + 59 / 60)).toBe('6:59');
+    expect(hhmm(0)).toBe('0:00');
+    expect(hhmm(-1)).toBe('0:00');
+    expect(hhmm(null)).toBe('—');
   });
 });

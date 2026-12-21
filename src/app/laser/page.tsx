@@ -20,7 +20,7 @@ import { usePacketBoard } from '@/lib/packets';
 import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
-import { keep, kept } from '@/lib/keep';
+import { keep, kept, useKept } from '@/lib/keep';
 import { isOwner, mayAct } from '@/lib/desk';
 
 type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss' | 'machines';
@@ -52,7 +52,7 @@ function LaserInner() {
     const t = setTimeout(() => { if (navigator.onLine) void refreshLaser(true); setWaitTries((n) => n + 1); }, waitTries ? 3000 : 800);
     return () => clearTimeout(t);
   }, [forBatch, fresh, waitTries]);
-  const [now, setNow] = useState(() => Date.now()); const [who, setWho] = useState<Who>('all');
+  const [now, setNow] = useState(() => Date.now()); const [who, setWho] = useKept<Who>('laser.who', 'all');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const job = laser.pending.find((j) => j.id === jobId);

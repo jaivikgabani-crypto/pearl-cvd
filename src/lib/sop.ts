@@ -92,3 +92,8 @@ export function cleaningSteps(all: { step_no: number; title: string }[], done: n
   const auto = physicalLeft.length ? [] : all.filter((s) => sopDuplicate(s.title) && !has.has(s.step_no)).map((s) => s.step_no);
   return { mine, auto };
 }
+
+/** After Mark Shut down (owner 21-12-2026): "Resume same cycle (no Result)" only under SHORT_H hours of active methane; from 40 h on the
+ *  only choice is Make Result & close cycle (the server refuses cycle.reopen too, 0141). */
+export const SHORT_H = 40;
+export const shutdownChoices = (depositionH: number): ('resume' | 'result')[] => (depositionH < SHORT_H ? ['resume', 'result'] : ['result']);

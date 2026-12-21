@@ -2,6 +2,7 @@
 import { loginProblem, isMobile } from '@/lib/login';
 import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import UtilityForms from '@/components/admin/UtilityForms';
 import { Busy, Page, Tabs } from '@/components/ui';
 import { roleLabel } from '@/components/PersonPicker';
@@ -20,7 +21,7 @@ const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled
 
 export default function Admin() {
   const { refreshBoot, can } = useSession();
-  const [tab, setTab] = useState<'people' | 'machines' | 'devices' | 'parties' | 'utilities' | 'import'>('people');
+  const [tab, setTab] = useKept<'people' | 'machines' | 'devices' | 'parties' | 'utilities' | 'import'>('admin.tab', 'people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -209,7 +210,7 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
 function ImportReport() {
   const [run, setRun] = useState<{ id: number; started_at: string; finished_at: string | null; source: string; summary: { counts: Record<string, number>; expected: Record<string, number> } | null } | null>(null);
   const [rows, setRows] = useState<{ entity: string; label: string | null; field: string; kodllin_value: string | null; new_value: string | null; note: string | null }[]>([]);
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useKept('admin.import.filter', 'all');
   useEffect(() => { void (async () => {
     const { data: r } = await supabase().from('import_runs').select('id, started_at, finished_at, source, summary').not('finished_at', 'is', null).order('id', { ascending: false }).limit(1).maybeSingle();
     setRun(r);

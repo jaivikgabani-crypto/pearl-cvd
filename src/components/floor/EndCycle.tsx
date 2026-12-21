@@ -6,16 +6,17 @@ import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, batchTitle, depositionHours, type Floor, type Machine } from '@/lib/floor';
+import { act, batchTitle, depositionHours, type Floor, hhmm, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { PostCooldown, useNow } from './Sop';
-import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, torr, torrU } from '@/lib/sop';
+import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
+import { LASER_PLAN, mayPlanLaser } from '@/lib/labels';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -32,17 +33,16 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   return <EndResult m={m} floor={floor} done={done} />;
 }
 
-const SHORT_H = 40;
 /** the 2-way decision after Mark Shut down and before a Result exists (owner 20-12-2026, esp. short runs < 40 h) */
 function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; onResult: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState(''); const [ask, setAsk] = useState(false);
-  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = dep < SHORT_H;
+  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
   if (!person) return null;
   return (<div className="space-y-3" aria-label="After shut down">
     <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
       <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
       {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
-    <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
+    {short && <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
       <h3 className="font-semibold">Resume same cycle (no Result)</h3>
       <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
         The cycle number stays <b>{c.cycle_no}</b> and active methane hours keep adding up; the downtime is not counted.</p>
@@ -52,7 +52,7 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
           <button type="button" className="press h-12 flex-1 rounded-xl bg-emerald-700 px-4 font-semibold text-white" onClick={() => gate(`Resume ${m.code} cycle ${c.cycle_no} (no result)`, async () => {
             await act('cycle.reopen', { cycle_id: c.id, machine_id: m.id, note: note.trim() || null }, person.id); done(); })}>Keep cycle {c.cycle_no} · sign with PIN</button></div></div>
         : <button type="button" onClick={() => setAsk(true)} className="press h-12 w-full rounded-xl bg-emerald-700 font-semibold text-white">Resume same cycle</button>}
-    </section>
+    </section>}
     <section className="surface space-y-2 rounded-2xl p-4" aria-label="Make Result and close cycle">
       <h3 className="font-semibold">Make Result &amp; close cycle</h3>
       <p className="text-sm text-slate-700">These {fmtH(dep)} count in cycle {c.cycle_no}&apos;s Result and the cycle closes. When the batch is loaded next it starts a <b>new cycle number</b> ({c.cycle_no + 1}).</p>
@@ -139,7 +139,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
 /** 10:45 PM · 19 Dec 2026 (factory time) */
 const clock = (ms: number) => { const d = new Date(ms); const o = { timeZone: 'Asia/Kolkata' } as const;
   return `${d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' })} · ${d.toLocaleDateString('en-GB', { ...o, day: 'numeric', month: 'short', year: 'numeric' })}`; };
-const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Math.floor(t / 60)} h ${t % 60} min` : '—'; };
+const fmtH = (h: number) => (h > 0 ? hhmm(h) : '—');   // H:MM (owner 21-12-2026)
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
@@ -155,6 +155,9 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   // how it came out (owner 04-12-2026): long cycle → pieces joined into one chocolate; short cycle → separate pieces, each keeps its number
   const [result, setResult] = useDraftState<'chocolate' | 'pieces' | null>(DK, 'result', null); const [piecesW, setPiecesW] = useDraftState(DK, 'piecesW', '');
   const [isFinal, setIsFinal] = useDraftState(DK, 'isFinal', false); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
+  // planned laser processes + remark (owner 21-12-2026, optional; operator / shift incharge / admin): printed on the packet label, pre-ticked at Laser → Issue
+  const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', '');
+  const planner = mayPlanLaser(person?.role, !!boot?.people.find((p) => p.id === person?.personId)?.owner);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
@@ -194,7 +197,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
-        {depH != null && <p>Deposition hours <b>{depH.toFixed(2)} h</b> (frozen at shut down)</p>}
+        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
         {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
         <PostLeakCard m={m} onRate={setRecRate} />
         {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
@@ -249,14 +252,22 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
 
       <section className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-900 p-4 text-white" aria-label="Live results">
         {/* height results wait for at least one final height: with none they came out negative */}
-        {[['Run hours', metrics.runHours], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
+        {[['Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
           <div key={String(k)}><div className="text-[11px] text-slate-300">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
+      {planner && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" aria-label="Laser plan">
+        <div className="text-sm font-medium">Laser plan <span className="font-normal text-slate-500">(optional · can be changed until the laser issue)</span></div>
+        <div className="grid grid-cols-2 gap-2">{LASER_PLAN.map((k) => <label key={k} className="flex min-h-11 items-center gap-2 rounded-xl px-2 ring-1 ring-inset ring-slate-200">
+          <input type="checkbox" className="h-5 w-5 shrink-0" checked={lplan.includes(k)} onChange={(e) => setLplan((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
+          <span className="text-sm font-medium">{k}</span></label>)}</div>
+        <input className={input} placeholder="Remarks for the laser (optional)" aria-label="Laser remarks" value={lrem} onChange={(e) => setLrem(e.target.value)} />
+      </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">{m.cycle.shutdown_at ? 'Save result' : 'End cycle'} · sign with PIN</button>
-      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async () => {
+      {signing && <SignOff title={`End ${m.code} C${m.cycle.cycle_no}`} onCancel={() => setSigning(false)} onSigned={async (who) => {
+        const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
         await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
@@ -264,8 +275,13 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           is_final: isFinal, photos, free_machine: true }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
-            ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
-            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }] }, { draft: DK });
+            ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, slip, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }] }
+            : { ask: isFinal ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: isFinal ? 'Final details' : 'Open the batch', href: isFinal ? '/final' : `/batch?id=${m.batch!.id}` }, slip] }, { draft: DK });
+        // the laser plan goes in its own save: the result is already safe if it is refused
+        if (planner && (lplan.length || lrem.trim())) {
+          try { await act('cycle.laser_plan', { cycle_id: cid, processes: lplan, remark: lrem.trim() || null, signed_by: who.id }, person.id, undefined, null); }
+          catch { /* shown by the red card; it can be set again on the packet label page */ }
+        }
         done();
       }} />}
     </div>

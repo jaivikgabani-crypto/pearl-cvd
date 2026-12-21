@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { LIMIT } from '@/lib/command';
-import { fmtHours, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
+import { depositionHours, hhmm, hoursSince, type Machine, readingAge, type MState, STATE_LABEL } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { EVENTS, ISSUES, remarkIssues, rpPct } from '@/lib/runInsight';
 import RevealText from '@/components/RevealText';
@@ -19,7 +19,8 @@ const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-
 export default function MachineTile({ m, now, href, onPick, steps }: { m: Machine; now: number; href: string; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
   /** the cleaning checklist steps (floor.checklist_steps): the count shows only the visible ones */ steps?: { step_no: number; title: string }[] }) {
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;   // owner 14-12-2026: shut down, waiting for the result
-  const run = m.state === 'operational' ? hoursSince(m.cycle?.start_at ?? m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now) : null;
+  // active methane hours as H:MM, the same depositionHours() as the machine page (owner 21-12-2026)
+  const run = m.state === 'operational' ? (m.cycle?.start_at ? depositionHours(m.cycle, now) : hoursSince(m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now)) : null;
   const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && !shut && (read == null || read > READING_OVERDUE_H);
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
   // owner 20-12-2026: a machine in Maintenance shows "No run" (no stale run name or piece count), only its reason pill
@@ -38,7 +39,7 @@ export default function MachineTile({ m, now, href, onPick, steps }: { m: Machin
   const alarm = (m.state === 'operational' && !shut && reported.some((x) => x.serious && EVENTS.some((e) => e.label === x.label))) || (rp !== null && rp > LIMIT.rpRed);
   const t = { tone: shut ? 'blue' as Tone : TONE[m.state], cls: down ? RED : WHITE };
   const state = `${shut ? 'Shut down · result due' : STATE_LABEL[m.state]}${m.state === 'cleaning' ? ` ${cleaningProgress(steps, m.checklist_done).done}/${cleaningProgress(steps, m.checklist_done).total || 5}` : ''}`;
-  const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${fmtHours(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
+  const line = m.state === 'operational' ? `Cycle ${m.cycle?.cycle_no} · ${hhmm(run)}` : m.state === 'down' ? '' : m.batch ? (m.batch.batch_no ?? 'new batch') : '';
   const pill = 'block max-w-full truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold leading-4';
   return (
     <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex h-full min-h-[9.25rem] min-w-0 flex-col justify-between gap-0.5 rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`} aria-label={`${m.code} ${shut ? 'Shut down, waiting for result' : STATE_LABEL[m.state]}`}>
@@ -47,7 +48,7 @@ export default function MachineTile({ m, now, href, onPick, steps }: { m: Machin
         {b?.total_pieces ? <span className="shrink-0 text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} /><RevealText text={state}>{state}</RevealText></span>
       <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="md" /> : <span className="text-sm text-slate-500">No run</span>}</span>
-      <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {fmtHours(run)}</> : line}</RevealText>}</span>
+      <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {hhmm(run)}</> : line}</RevealText>}</span>
       <span className="h-5 min-w-0">
         {rp !== null && rp > LIMIT.rpRed ? <span className={`${pill} bg-red-500/10 text-red-700`}>RP {rp.toFixed(1)}%</span>
           : alarm && defect ? <span className={`${pill} bg-red-500/10 text-red-700`}><RevealText text={`Alarm: ${defect.label}`}>⚠ {defect.label}</RevealText></span>

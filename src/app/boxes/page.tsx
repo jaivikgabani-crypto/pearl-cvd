@@ -8,6 +8,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useKept } from '@/lib/keep';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Page, Row } from '@/components/ui';
 import { kvGet, kvSet } from '@/lib/db';
@@ -184,7 +185,7 @@ function Boxes() {
   // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
   const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));
   const pktTitle = (b: Box) => packetTitle(codes[b.id], b.box_no);
-  const [pq, setPq] = useState('');
+  const [pq, setPq] = useKept('boxes.pq', '');
   useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); }, [box?.id]);
 
   if (print && box) return (
