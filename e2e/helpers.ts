@@ -16,9 +16,14 @@ export const requireStaging = () => test.skip(!configured, 'staging test device 
 /** Type the 4-digit PIN in the PinPad (device keyboard, no on-screen keypad). */
 export async function typePin(page: Page, pin = env.pin) {
   const box = page.getByRole('textbox', { name: 'PIN', exact: true }).last();
+  // shared-phone signing (0148, allowOther): a "who signs?" sheet comes first; the signed-in person is the "(me)" chip
+  const me = signerMe(page);
+  await box.or(me).first().waitFor();
+  if (!(await box.isVisible()) && (await me.isVisible())) await me.click();
   await box.waitFor();
   await box.fill(pin);
 }
+const signerMe = (page: Page) => page.getByRole('button', { name: /\(me\)/ }).first();
 
 /** From the person picker: pick the test person and enter their PIN. */
 export async function pickPerson(page: Page) {
@@ -83,7 +88,7 @@ export async function tapSaveReading(page: Page) {
   }
   const only = page.getByRole('button', { name: 'Save only' });
   await ((await only.isVisible()) ? only : page.getByRole('button', { name: /Save reading|Save & next/ })).click();
-  const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last(), again = page.getByRole('button', { name: 'Save anyway' });
+  const pinBox = page.getByRole('textbox', { name: 'PIN', exact: true }).last().or(signerMe(page)), again = page.getByRole('button', { name: 'Save anyway' });
   // on a stop, say what the screen shows (alerts, highlighted boxes) instead of a bare timeout (15-12-2026)
   await pinBox.or(again).first().waitFor({ timeout: 20_000 }).catch(async (e) => {
     const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
