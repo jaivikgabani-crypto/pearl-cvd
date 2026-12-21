@@ -97,3 +97,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-20 pre-launch 12 fixes (A–D) on claude/great-ritchie-anox4y; migration 0137 (leak timed mode) not applied yet
 2026-12-20 purchase de-clutter (item 13): import bar on top, defaults, summary, compact scroll table, photo badge, sticky Save; no DB change
 - 2026-12-20 · PR #107 msg 3: 0138 stock_zones CH pcs + older chocolates, /machines pills wrap, 0139 station_efficiency cards + OwnerEfficiency redesign, active jobs first on /laser + /polish, OUTSIDE badge/filter.
+2026-12-21 bugfix: /batches crash (PEARL-CVD-F/H, cells null on grown-chocolate batch P1110) + error detail on global-error + stale-chunk reload; staging repro before/after, e2e 10/10

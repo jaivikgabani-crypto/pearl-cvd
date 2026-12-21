@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OutboxItem } from '../src/lib/db';
-import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, fitToGrid, type Floor, gridCells, type Machine, serverGridCells, project, readingAge, stackingText, suggestRunNo } from '../src/lib/floor';
+import { availablePieces, batchMatches, batchTitle, depositionArea, firstRunNo, fitToGrid, type Floor, gridCells, type Machine, normFloor, serverGridCells, project, readingAge, stackingText, suggestRunNo } from '../src/lib/floor';
 
 const machine = (over: Partial<Machine> = {}): Machine => ({ id: 'm1', code: 'PE05', site_id: 's', capacity_kw: 12, area: '1st Floor', area_sort: 0, state: 'prep_needed',
   since: '2026-12-01T00:00:00Z', down_reason: null, checklist_run_id: null, checklist_done: [], checklist_complete: null, batch: null, cycle: null,
@@ -264,5 +264,14 @@ describe('online-only saves', async () => {
   it('plain words for refusals', () => {
     expect(refusedText('NO_VALID_PERSON_SESSION')).toMatch(/sign-in has ended/);
     expect(refusedText('SEED_NOT_AVAILABLE S1 (is in_batch)')).toBe('SEED NOT AVAILABLE S1 (is in batch)');
+  });
+});
+
+describe('normFloor', () => {
+  it('turns a null cells list into [] (grown chocolate batch, PEARL-CVD-F/H)', () => {
+    const f = floor(machine({ batch: { id: 'b1', cells: null } as unknown as Machine['batch'] }));
+    f.batches = [{ id: 'b2', cells: null } as unknown as NonNullable<Floor['batches']>[number]];
+    const n = normFloor(f);
+    expect(n.batches![0].cells).toEqual([]); expect(n.machines[0].batch!.cells).toEqual([]);
   });
 });
