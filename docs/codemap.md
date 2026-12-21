@@ -141,3 +141,4 @@
 - Continue same batch (ContinueBatch.tsx, not LoadBatch): heights paste/upload via lib/pasteHeights; BulkImages per piece (needs stock.purchase)
 - Admin vs desk (21-12-2026): gates that mean "admin or owner" use `person.role === 'admin' || isOwner()` (a shared Lab device gives an admin the 'lab' desk); daily sheet link is in More.
 - Continue picker `lib/continuePick.ts` (search machine/run/batch/CH/PK, newest first, `contFind` for /batches?make=1&continue=P1084 or ?mode=same&batch=); `HeightsPaste` shared by ContinueBatch and laser Separate; desk tiles `alertSummary` (Alert.kind/item).
+- Polish receive (21-12-2026): Initial H editable by plain admin only (+ Set all); HeightEntry/go() use pre||before. Back from polish (polish_return) card: avg height + total weight + spot-check note → handovers.received_weight/received_note (0143)

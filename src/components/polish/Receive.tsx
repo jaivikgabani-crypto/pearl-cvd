@@ -12,15 +12,17 @@ import { act, type Batch } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import type { PhotoRef } from '@/lib/photos';
 import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
+import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
   const DK = `polish-receive:${job.id}`;   // form draft on this phone (owner 16-12-2026)
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
   const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
   // Pre-Polish H (vernier, default = the laser's post-facing H) and the polish-only Dia # helper (owner 19-12-2026, PR #3)
   const [pre, setPre] = useDraftState<Record<string, string>>(DK, 'pre', {}); const [dia, setDia] = useDraftState<Record<string, string>>(DK, 'dia', {}); const [byDia, setByDia] = useState(false);
+  const [allPre, setAllPre] = useState('');   // admin: one Initial H for every piece
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [err, setErr] = useState<string | null>(null);
   // owner 20-12-2026: Dia # is the polish operator's own helper while polishing: shown and entered only on the polish operator's screen
   const diaOn = person?.role === 'polish'; const cols = diaOn ? 'grid-cols-[2.2rem_1fr_1fr_1fr_3.5rem]' : 'grid-cols-[2.2rem_1fr_1fr_3.5rem]';
@@ -32,6 +34,9 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   const { waiting } = useHandovers(); const w = waiting(job.id);
   useEffect(() => { if (queued && !job.pending) { setQueued(false); goRef.current(); } }, [queued, job.pending]);
   if (!person) return null;
+  // Initial H (owner 21-12-2026): only a plain admin may change it (e.g. Kodllin's 1.00 mm placeholder on B22236–B22257); everyone else reads it
+  const editPre = person.role === 'admin' && !isOwner(person, boot);
+  const start = (x: { cell_no: number; before?: number | null }) => Number(pre[String(x.cell_no)] || x.before || 0);
   const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
   const cells = job.pieces.map((x, k) => byNo.get(x.cell_no) ?? { cell_no: x.cell_no, row: Math.floor(k / 6), col: k % 6 });
   const pc = (n: number) => job.pieces.find((x) => x.cell_no === n);
@@ -42,7 +47,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     if (job.pending) { setQueued(true); void refreshPolish(true); return; }
     if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
     // polish only takes material off (owner 07-12-2026)
-    const up = job.pieces.filter((x) => !held[x.cell_no] && Number(x.before ?? 0) > 0 && Number(after[String(x.cell_no)]) > Number(x.before));
+    const up = job.pieces.filter((x) => !held[x.cell_no] && start(x) > 0 && Number(after[String(x.cell_no)]) > start(x));
     if (up.length) return setErr(`Piece ${up.map((x) => x.cell_no).join(', ')}: height after polish is more than before. Polish cannot add height: measure again.`);
     setSigning(true);
   };
@@ -61,7 +66,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
         <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={cells} start={(n) => Number(pc(n)?.before ?? 0)} values={after} label="piece" what="Height after polish" noGrow="Polish"
+        <HeightEntry cells={cells} start={(n) => { const x = pc(n); return x ? start(x) : 0; }} values={after} label="piece" what="Height after polish" noGrow="Polish"
           note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.code ?? x.no ?? ''}` : null; }}
           onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
@@ -69,14 +74,19 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Heights before polish">
         <div className="mb-2 flex items-center justify-between gap-2"><h3 className="font-semibold">Initial (pre-polish) H{diaOn ? ' · Die #' : ''}</h3>
           {diaOn && <button type="button" onClick={() => setByDia((v) => !v)} aria-pressed={byDia} className="h-10 rounded-full border border-slate-200 px-3 text-sm font-semibold">{byDia ? 'In piece order' : 'Sort by Die #'}</button>}</div>
-        <div className={`grid ${cols} gap-2 text-xs font-medium text-slate-600`}><span>Pc</span><span>Laser post-facing H</span><span>Initial H (editable)</span>{diaOn && <span>Die # (only you see it)</span>}<span>Δ mm</span></div>
+        <div className={`grid ${cols} gap-2 text-xs font-medium text-slate-600`}><span>Pc</span><span>Laser post-facing H</span><span>{editPre ? 'Initial H (editable)' : 'Initial H'}</span>{diaOn && <span>Die # (only you see it)</span>}<span>Δ mm</span></div>
         {[...job.pieces].sort((a, b) => (byDia ? (Number(dia[String(a.cell_no)]) || 1e9) - (Number(dia[String(b.cell_no)]) || 1e9) : 0) || a.cell_no - b.cell_no).map((x) => {
           const k = String(x.cell_no); const p0 = Number(pre[k] || x.before || 0); const fin = Number(after[k] || 0);
           return <div key={k} className={`mt-1 grid ${cols} items-center gap-2`}>
             <span className="text-sm font-semibold">{x.cell_no}</span><span className="text-sm tabular-nums text-slate-600">{x.before != null ? Number(x.before).toFixed(3) : '—'}</span>
-            <Num label="" ariaLabel={`Piece ${x.cell_no} pre-polish height (mm)`} value={pre[k] ?? (x.before != null ? String(x.before) : '')} onChange={(v) => setPre((s) => ({ ...s, [k]: v }))} />
+            {editPre ? <Num label="" ariaLabel={`Piece ${x.cell_no} pre-polish height (mm)`} value={pre[k] ?? (x.before != null ? String(x.before) : '')} onChange={(v) => setPre((s) => ({ ...s, [k]: v }))} />
+              : <span className="text-sm font-semibold tabular-nums" aria-label={`Piece ${x.cell_no} pre-polish height`}>{p0 > 0 ? p0.toFixed(3) : '—'}</span>}
             {diaOn && <input aria-label={`Piece ${x.cell_no} Dia number`} className="h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3" value={dia[k] ?? ''} onChange={(e) => setDia((s) => ({ ...s, [k]: e.target.value }))} />}
             <span className="text-sm tabular-nums text-slate-600">{p0 > 0 && fin > 0 ? (p0 - fin).toFixed(3) : '—'}</span></div>; })}
+        {editPre && <div className="mt-3 flex items-end gap-2">
+          <span className="min-w-0 flex-1"><Num label="Set all Initial H (mm)" ariaLabel="Set all Initial H (mm)" value={allPre} onChange={setAllPre} /></span>
+          <button type="button" disabled={!(Number(allPre) > 0)} onClick={() => { setPre(Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre]))); setAllPre(''); }}
+            className="h-12 shrink-0 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold disabled:opacity-50">Set all {job.pieces.length}</button></div>}
         <p className="mt-2 text-xs text-slate-500">Final H = the height after polish above; Δ = Pre-polish H − Final H. After receiving, the pieces go to acid boiling before the lab vault.</p>
       </section>
       <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />

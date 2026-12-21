@@ -9,6 +9,7 @@ import { usePinGate } from '@/components/SignOff';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverPiece, KIND_LABEL, recallable, useHandovers } from '@/lib/handover';
+import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -70,6 +71,26 @@ function ReasonBox({ id, label, placeholder, button, danger, onBack, onGo }: { i
     </div>);
 }
 
+/** Back from polish (owner 21-12-2026): the polish person already entered each height after polish; the lab receiver sees the average,
+ *  confirms the total weight and may note a spot-check, then accepts with their PIN (no second round of heights) */
+function PolishBack({ h, accept, reject }: { h: Handover; accept: (weight: number, note: string | null) => void; reject: () => void }) {
+  const [w, setW] = useState(h.total_ct != null ? String(h.total_ct) : ''); const [note, setNote] = useState('');
+  const avg = returnAvgHeight(h.pieces ?? []);
+  return (
+    <div className="mt-3 grid gap-2">
+      <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Average height after polish <b className="tabular-nums text-slate-900">{avg.avg != null ? `${avg.avg.toFixed(3)} mm` : '—'}</b>
+        {avg.n ? ` · ${avg.n} pcs measured by polish` : ''}{avg.min != null && avg.max != null && avg.n > 1 ? ` · ${avg.min.toFixed(2)}–${avg.max.toFixed(2)} mm` : ''}</p>
+      <label className="text-sm font-medium" htmlFor={`w-${h.id}`}>Total weight now (ct)</label>
+      <input id={`w-${h.id}`} inputMode="decimal" value={w} onChange={(e) => setW(e.target.value.replace(',', '.'))} placeholder="e.g. 131.10"
+        className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 tabular-nums" />
+      <label className="text-sm font-medium" htmlFor={`n-${h.id}`}>Spot-check (optional)</label>
+      <input id={`n-${h.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder="e.g. #3 4.41 ok, #12 4.38 ok"
+        className="min-h-12 rounded-xl border border-slate-300 bg-white px-3" />
+      <Button big disabled={!(Number(w) > 0)} onClick={() => accept(Number(w), note.trim() || null)}>Accept with PIN · {amount(h)}{Number(w) > 0 ? ` · ${Number(w).toFixed(2)} ct` : ''}</Button>
+      <Button kind="secondary" onClick={reject}>Reject / Mismatch</Button>
+    </div>);
+}
+
 /** The incoming card list. `focus` (from /scan) puts that handover first and opens it; `compact` hides it when nothing waits. */
 export default function Incoming({ focus, compact, showOthers }: { focus?: string | null; compact?: boolean; showOthers?: boolean }) {
   const { person, boot } = useSession();
@@ -93,7 +114,9 @@ export default function Incoming({ focus, compact, showOthers }: { focus?: strin
             <ReasonBox id={`why-${h.id}`} label="What does not match?" placeholder="e.g. 2 pieces missing, carats differ" button="Reject / Mismatch" danger
               onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no, reason: why })} />
           ) : (
-            <div className="mt-3 grid gap-2">
+            h.kind === 'polish_return' ? <PolishBack h={h} accept={(w, note) => run('handover.confirm', `Accept ${amount(h)} · ${w} ct`, { id: h.id, ref_no: h.ref_no, weight: w, note })}
+              reject={() => setMode({ id: h.id, m: 'reject' })} />
+            : <div className="mt-3 grid gap-2">
               <Button big onClick={() => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no })}>Accept with PIN · {amount(h)}</Button>
               <Button kind="secondary" onClick={() => setMode({ id: h.id, m: 'reject' })}>Reject / Mismatch</Button>
             </div>)}
