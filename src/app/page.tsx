@@ -11,7 +11,7 @@ import LaserDesk from '@/components/desk/LaserDesk';
 import OwnerDesk from '@/components/desk/OwnerDesk';
 import PolishDesk from '@/components/desk/PolishDesk';
 import { Page, Tabs } from '@/components/ui';
-import { DESK_LABEL, deskOf, type Desk } from '@/lib/desk';
+import { DESK_LABEL, deskOf, type Desk, isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 
 const greet = (h: number) => (h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening');
@@ -21,9 +21,12 @@ export default function Today() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const mine = deskOf(person, boot);
-  // admin and owner can look at the other desks (what each person sees)
-  const shift = mine === 'admin' || person?.role === 'supervisor';
-  const views: Desk[] = mine === 'owner' ? ['owner', 'lab', 'laser', 'polish', 'admin'] : mine === 'admin' ? ['admin', 'lab', 'laser', 'polish'] : [mine];
+  // admin and owner can look at the other desks (what each person sees); by role, not desk (21-12-2026): an admin on a shared
+  // Lab device opens the Lab desk but can still switch to Admin
+  const rank: Desk = person?.role === 'admin' ? (isOwner(person, boot) ? 'owner' : 'admin') : mine;
+  const shift = rank === 'admin' || person?.role === 'supervisor';
+  const all: Desk[] = rank === 'owner' ? ['owner', 'lab', 'laser', 'polish', 'admin'] : rank === 'admin' ? ['admin', 'lab', 'laser', 'polish'] : [mine];
+  const views: Desk[] = all.includes(mine) ? all : [mine, ...all];
   // kept for Back (21-12-2026); a desk this person can't see falls back to their own
   const [kv, setView] = useKept<Desk>('home.desk', mine);
   const view: Desk = views.includes(kv) ? kv : mine;

@@ -113,7 +113,7 @@ export function BatchNames({ names, fallback }: { names: { machine?: string | nu
   return <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{uniq.map((n, k) => (
     <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
 }
-export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg'; asTitle?: boolean }) {
+export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg' | 'tile'; asTitle?: boolean }) {
   const l = runLabel(run, machine); if (!machine && !l) return null;
   // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
   // title's own size, the batch or chocolate number goes on the line under it
@@ -122,13 +122,17 @@ export function BatchName({ machine, run, big, size, asTitle }: { machine?: stri
       {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.from && <span className="mr-1">{l.from}</span>}{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
     </span>);
   const z = size ?? (big ? 'lg' : 'sm');
-  const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
+  // tile (owner 21-12-2026): the 3-column machine cards on a 390 px phone; a run from another machine ("PE10 Nov 01") drops its year there so
+  // the month and number never clip (the full run stays in the title / aria-label)
+  const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm'
+    : z === 'tile' ? 'gap-1 rounded-md px-1 py-0.5 text-[11px] tracking-tight sm:px-2 sm:text-sm sm:tracking-normal' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
+  const year = l?.year && !(z === 'tile' && l.from) ? l.year : null;
   return (
     <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined}
       className={`inline-flex min-w-0 max-w-full shrink-0 items-baseline whitespace-nowrap bg-indigo-500/10 align-middle leading-tight text-indigo-950 ${cls}`}>
       {machine && <span className="font-semibold">{machine}</span>}
       {machine && l && <span aria-hidden className="text-indigo-600">·</span>}
-      {l && <span className="min-w-0 truncate font-medium">{l.from && <span className="mr-1 font-semibold">{l.from}</span>}{l.name}{l.year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{l.year}</span>}</span>}
+      {l && <span className="min-w-0 truncate font-medium">{l.from && <span className={`${z === 'tile' ? 'mr-0.5 text-[0.9em]' : 'mr-1'} font-semibold`}>{l.from}</span>}{l.name}{year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{year}</span>}</span>}
     </span>);
 }
 

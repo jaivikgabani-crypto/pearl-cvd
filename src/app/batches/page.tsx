@@ -46,12 +46,15 @@ function BatchesInner() {
   // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
   const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
-  const [making, setMaking] = useState(params.get('make') === '1'); const [mode, setMode] = useState<'new' | 'same'>('new');
+  // links straight into Same-batch continuation (owner 21-12-2026): ?make=1&continue=P1084 or ?mode=same&batch=P1084 (batch no or id)
+  const contKey = params.get('continue') ?? (params.get('mode') === 'same' ? params.get('batch') : null);
+  const wantMake = params.get('make') === '1' || params.get('mode') === 'same' || params.get('continue') != null;
+  const [making, setMaking] = useState(wantMake); const [mode, setMode] = useState<'new' | 'same'>(contKey != null || params.get('mode') === 'same' ? 'same' : 'new');
   const trialSet = useTrialIds(); const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  useEffect(() => { setMaking(params.get('make') === '1'); }, [params]);
+  useEffect(() => { setMaking(wantMake); if (wantMake && (contKey != null || params.get('mode') === 'same')) setMode('same'); }, [params, wantMake, contKey]);
   if (!floor) return <Loading text="Loading batches…" hint="First time needs internet" />;
   const stop = () => { setMaking(false); router.replace('/batches'); window.scrollTo(0, 0); };
 
@@ -67,7 +70,7 @@ function BatchesInner() {
           className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>
           {k === 'new' ? 'New / mixed batch' : 'Same-batch continuation'}</button>)}
       </div>
-      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} /> : <ContinueBatch floor={floor} done={stop} />}
+      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} /> : <ContinueBatch key={contKey ?? ''} floor={floor} done={stop} initial={contKey} />}
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase(); const trialIds = trialSet;

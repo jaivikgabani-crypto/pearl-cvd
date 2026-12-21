@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { jobName } from '@/lib/batchName';
-import { reactorAlerts, useCycles, type Alert } from '@/lib/command';
+import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
 import { useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
@@ -39,14 +39,17 @@ export default function OwnerDesk({ now }: { now: number }) {
   useEffect(() => { void supabase().rpc('admin_overrides_list', { p_limit: 20 }).then(({ data }) => setOvr((data ?? []) as Ovr[])); }, []);
   const code = (id: string) => floor?.machines.find((m) => m.id === id)?.code;
   const night = (cycles ?? []).filter((c) => c.end_at && now - Date.parse(c.end_at) < OVERNIGHT_H * 3_600_000);
-  const red = alerts?.filter((a) => a.level === 'red').length ?? 0; const amber = (alerts?.length ?? 0) - red;
+  const red = alertSummary(alerts ?? [], 'red'); const amber = alertSummary(alerts ?? [], 'amber');
   const ms = floor?.machines ?? []; const recent = (ovr ?? []).filter((o) => now - Date.parse(o.at) < 864e5);
   return (
     <>
-      <div className="grid grid-cols-3 gap-2">
-        <Stat label="Red" value={alerts ? red : '—'} tone={red ? 'red' : 'green'} />
-        <Stat label="Amber" value={alerts ? amber : '—'} tone={amber ? 'amber' : 'green'} />
-        <Stat label="Growing" value={floor ? `${ms.filter((m) => m.state === 'operational').length}/${ms.length}` : '—'} />
+      {/* Urgent / Watch (owner 21-12-2026): a name, what each counts, and on how many reactors / jobs, not a bare "Red 19" */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Stat label="Urgent (Red)" value={alerts ? <>{red.n}{red.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(red)}</span>}</> : '—'} tone={red.n ? 'red' : 'green'}
+          sub={<span className="line-clamp-1">{red.parts || 'Down, overdue or defects: none'}</span>} />
+        <Stat label="Watch (Amber)" value={alerts ? <>{amber.n}{amber.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(amber)}</span>}</> : '—'} tone={amber.n ? 'amber' : 'green'}
+          sub={<span className="line-clamp-1">{amber.parts || 'Reading gap, idle or handover: none'}</span>} />
+        <div className="col-span-2 sm:col-span-1"><Stat label="Growing" value={floor ? `${ms.filter((m) => m.state === 'operational').length}/${ms.length}` : '—'} /></div>
       </div>
       <Section title="Exceptions"><AlertList alerts={alerts} /></Section>
       <Section title={`Overnight results (${night.length})`}>

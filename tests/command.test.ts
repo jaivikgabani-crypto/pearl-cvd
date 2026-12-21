@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colourMix, leaderboard, reactorAlerts, reactorKw, type CycleRow } from '../src/lib/command';
+import { alertSummary, alertWhere, colourMix, leaderboard, reactorAlerts, reactorKw, type CycleRow } from '../src/lib/command';
 import type { Machine } from '../src/lib/floor';
 
 const H = 3_600_000; const now = Date.parse('2026-12-20T06:00:00Z'); const ago = (h: number) => new Date(now - h * H).toISOString();
@@ -17,6 +17,11 @@ describe('command center (owner 20-12-2026)', () => {
       mach('PE03', { state: 'prep_needed', since: ago(5), cycle: null })];
     const a = reactorAlerts(ms, now, { laser: [{ id: 'j', issued_at: ago(50), name: 'LJ1' }], handovers: [{ id: 'h', sent_at: ago(4), ref_no: 'T1', to: 'Ravi', kind: 'transfer' }] });
     expect(a.map((x) => x.key)).toEqual(['PE01-rp', 'PE02-def', 'Laser-j', 'PE01-gap', 'PE03-idle', 'h-h']);
+    // desk tiles (owner 21-12-2026): what each level holds and on how many reactors / other items
+    const r = alertSummary(a, 'red'), am = alertSummary(a, 'amber');
+    expect(r).toEqual({ n: 3, reactors: 2, others: 1, parts: '1 high RP · 1 defect · 1 overdue job' });
+    expect(am).toEqual({ n: 3, reactors: 2, others: 1, parts: '1 reading gap · 1 idle · 1 handover' });
+    expect(alertWhere(r)).toBe('2 reactors · 1 other'); expect(alertWhere({ reactors: 1, others: 0 })).toBe('1 reactor');
   });
   it('leaderboard: ct/hr, utilisation, turnaround, kWh/ct and ₹/ct; trial runs left out', () => {
     const rows = [cyc('2', 'PE25', 10), cyc('1', 'PE25', 730), cyc('3', 'PE25', 20, { batch_id: 'trial' })];

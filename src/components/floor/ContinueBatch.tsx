@@ -1,14 +1,15 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import BulkImages from '@/components/BulkImages';
+import HeightsPaste from '@/components/floor/HeightsPaste';
+import Scanner from '@/components/Scanner';
+import { contFind, contMatches, contSort, endedAgo } from '@/lib/continuePick';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import { standardName } from '@/lib/bulkImages';
-import { parseHeights } from '@/lib/pasteHeights';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
-import { readTableFile } from '@/lib/xlsx';
-import { act, batchTitle, canContinue, type Floor } from '@/lib/floor';
+import { act, type Batch, batchTitle, canContinue, type Floor } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
@@ -18,32 +19,36 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
 /** Same-batch continuation (owner 19-12-2026, PR #3): the same pieces go back in after a cycle, a few may be held.
  *  Only the total weight (ct), the height of each piece (mm) and the plotting photo (compulsory) are asked. */
-export default function ContinueBatch({ floor, done }: { floor: Floor; done: () => void }) {
+/** what the form starts with for a batch: its weight now and the last heights */
+const prefill = (nb: Batch | null) => {
+  const prev = nb?.now_heights ?? nb?.last_cycle?.final_heights ?? {};
+  return { weight: nb?.weight_now != null ? String(nb.weight_now) : '',
+    hs: Object.fromEntries((nb?.cells ?? []).map((c) => [String(c.cell_no), prev[String(c.cell_no)] != null ? String(prev[String(c.cell_no)]) : ''])) as Record<string, string> };
+};
+
+/** initial: a batch no / id from the link (/batches?make=1&continue=P1084) to pre-select */
+export default function ContinueBatch({ floor, done, initial }: { floor: Floor; done: () => void; initial?: string | null }) {
   const { person, online, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const list = (floor.batches ?? []).filter(canContinue);
-  const [bid, setBid] = useState(''); const b = list.find((x) => x.id === bid) ?? null;
+  const list = contSort((floor.batches ?? []).filter(canContinue));
+  const [first] = useState(() => contFind(list, initial));
+  const [bid, setBid] = useState(first?.id ?? ''); const b = list.find((x) => x.id === bid) ?? null;
+  const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [id] = useState(() => uuid());   // one id: Save again after a dropped connection is the same continuation
-  const [weight, setWeight] = useState(''); const [hs, setHs] = useState<Record<string, string>>({});
+  const [weight, setWeight] = useState(() => prefill(first).weight); const [hs, setHs] = useState<Record<string, string>>(() => prefill(first).hs);
   const [hold, setHold] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [err, setErr] = useState<string | null>(null);
-  const [paste, setPaste] = useState(''); const [pasteMsg, setPasteMsg] = useState<string | null>(null); const file = useRef<HTMLInputElement>(null);
   const pick = (x: string) => {
-    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setErr(null);
-    setWeight(nb?.weight_now != null ? String(nb.weight_now) : '');
-    const prev = nb?.now_heights ?? nb?.last_cycle?.final_heights ?? {};
-    setHs(Object.fromEntries((nb?.cells ?? []).map((c) => [String(c.cell_no), prev[String(c.cell_no)] != null ? String(prev[String(c.cell_no)]) : ''])));
+    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setErr(null); setScan(false); setQ('');
+    const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
+  };
+  const hits = list.filter((x) => contMatches(x, q));
+  const card = (x: Batch) => {
+    const t = batchTitle(x); const cn = x.last_cycle?.cycle_no ?? x.cycles_done;
+    return <><span className="block font-semibold text-slate-900">{t}</span>
+      <span className="block text-sm text-slate-700">After cycle {cn} → {cn + 1} · {x.cells.length} pcs{x.last_cycle?.end_at ? ` · ended ${endedAgo(x.last_cycle.end_at)}` : ''}</span>
+      {x.batch_no && x.batch_no !== t && <span className="block text-xs text-slate-500">{x.batch_no}{x.last_cycle?.chocolate?.chocolate_no ? ` · ${x.last_cycle.chocolate.chocolate_no}` : ''}</span>}</>;
   };
   const cells = b?.cells ?? []; const active = cells.filter((c) => hold[c.cell_no] == null);
-  // heights-only paste / upload (owner 21-12-2026): fills the pieces going in; plain heights go in piece order, "1 4.47" pairs by piece number
-  const fill = (rows: string[][] | string) => {
-    const r = parseHeights(rows, active.map((c) => c.cell_no));
-    const n = Object.keys(r.heights).length;
-    if (!n) return setPasteMsg(r.mode === 'none' ? 'No heights found in what you pasted.' : `No height filled${r.bad.length ? ` · not a height: ${r.bad.join(', ')}` : ''}.`);
-    setHs((h) => ({ ...h, ...r.heights })); setPaste('');
-    setPasteMsg([`${n} of ${active.length} heights filled${r.mode === 'order' ? ' in piece order' : ' by piece number'}. Check them below.`,
-      r.bad.length ? `Not a height (skipped): ${r.bad.join(', ')}.` : '', r.unknown.length ? `No such piece going in: #${r.unknown.join(', #')}.` : '',
-      r.extra ? `${r.extra} extra value(s) ignored.` : ''].filter(Boolean).join(' '));
-  };
   const mayPhoto = online && can('stock.purchase') && cells.some((c) => c.piece_id);   // piece_add_photos needs stock.purchase (same as the batch page)
   const save = () => {
     setErr(null);
@@ -63,32 +68,34 @@ export default function ContinueBatch({ floor, done }: { floor: Floor; done: () 
   return (
     <div className="space-y-4">
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <label className="block text-sm font-medium">Batch (after its last cycle)
-          <select className={input} value={bid} onChange={(e) => pick(e.target.value)}>
-            <option value="">Pick the batch…</option>
-            {list.map((x) => <option key={x.id} value={x.id}>{batchTitle(x)} · after cycle {x.last_cycle?.cycle_no} · {x.cells.length} pcs</option>)}
-          </select></label>
+        {/* picker (owner 21-12-2026): search or scan, newest-ended first; once picked it folds behind Change batch */}
+        <p className="text-sm font-medium">Batch (after its last cycle)</p>
+        {b ? <div className="flex items-start gap-2 rounded-xl bg-sky-50 p-3 ring-1 ring-sky-200">
+            <span className="min-w-0 flex-1">{card(b)}</span>
+            <button type="button" onClick={() => { setBid(''); setErr(null); }} className="h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-semibold text-sky-700 ring-1 ring-slate-300">Change batch</button>
+          </div>
+          : list.length > 0 && <>
+            <div className="flex gap-2">
+              <input className={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
+                placeholder="PE23, MAY02, P1084, CH_1066…" autoComplete="off" />
+              <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
+                className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button>
+            </div>
+            {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
+              onCode={(c) => { const h = contFind(list, c); if (h) pick(h.id); else { setQ(c); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
+            {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
+            <ul className="max-h-[50dvh] space-y-2 overflow-y-auto overscroll-contain" aria-label="Batches to continue">
+              {hits.map((x) => <li key={x.id}><button type="button" onClick={() => pick(x.id)}
+                className="press w-full rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-sky-300">{card(x)}</button></li>)}
+              {!hits.length && <li className="p-2 text-sm text-slate-500">No batch matches “{q}”.</li>}
+            </ul></>}
         {!list.length && <p className="text-sm text-slate-500">No batch is back in the lab after a cycle.</p>}
         {b && <>
           <label className="block text-sm font-medium">Total weight (ct)
             <input className={input} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} aria-label="Total weight (ct)" /></label>
           <div>
             <p className="text-sm font-medium">Height per piece (mm) · {active.length} of {cells.length} go in</p>
-            <details className="mt-2 rounded-xl ring-1 ring-slate-200">
-              <summary className="flex min-h-11 cursor-pointer items-center px-3 text-sm font-medium text-slate-700">Paste or upload heights</summary>
-              <div className="space-y-2 px-3 pb-3">
-                <p className="text-xs text-slate-500">One height per line in piece order (held pieces skipped), or piece and height per line (&quot;1 4.47&quot;). CSV / Excel works too.</p>
-                <textarea className="min-h-24 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm" value={paste} onChange={(e) => setPaste(e.target.value)}
-                  aria-label="Paste heights" placeholder={'4.47\n4.50\n…'} />
-                <div className="flex gap-2">
-                  <button type="button" disabled={!paste.trim()} onClick={() => fill(paste)} className="h-11 flex-1 rounded-xl bg-slate-900 px-4 font-medium text-white disabled:opacity-50">Fill heights</button>
-                  <button type="button" onClick={() => file.current?.click()} className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-4 font-medium">Upload CSV / Excel</button>
-                  <input ref={file} type="file" hidden aria-label="Heights file" accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) readTableFile(f).then(fill, (x) => setPasteMsg(`Could not read ${f.name}: ${x instanceof Error ? x.message : String(x)}`)); }} />
-                </div>
-                {pasteMsg && <p role="status" className="text-sm text-slate-700">{pasteMsg}</p>}
-              </div>
-            </details>
+            <HeightsPaste className="mt-2" cellNos={active.map((c) => c.cell_no)} onFill={(h) => setHs((x) => ({ ...x, ...h }))} />
             <ul className="mt-2 space-y-2">
               {cells.map((c) => { const held = hold[c.cell_no] != null; return (
                 <li key={c.cell_no} className="flex items-center gap-2">

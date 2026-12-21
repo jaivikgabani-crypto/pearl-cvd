@@ -21,7 +21,7 @@ import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, type View } from './Overview';
-import { deskOf, isOwner } from '@/lib/desk';
+import { isOwner } from '@/lib/desk';
 
 const TZ = 'Asia/Kolkata';
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -567,7 +567,7 @@ function Fig({ k, v }: { k: string; v: React.ReactNode }) {
 export function MachineHome({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
   const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false); const [hist, setHist] = useState<string | null>(null);
   // Phase 6 (owner 20-12-2026): one run story for owner, admin, shift incharge and operator; the floor gets it while a run is on the machine
-  const owner = ['owner', 'admin'].includes(deskOf(person, boot)) || m.state === 'operational';
+  const owner = person?.role === 'admin' || isOwner(person, boot) || m.state === 'operational';   // by role (21-12-2026), not the device's desk
   // a past run opened from "Last 10 runs" on a machine in Prep needed / Idle / Maintenance (owner 20-12-2026)
   if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-sky-700">← Back to {m.code} now</button>
     <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} /></div>;

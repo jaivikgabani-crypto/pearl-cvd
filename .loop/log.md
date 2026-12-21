@@ -103,3 +103,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 21/12/26 audit: 105 stale-growing dry run listed, no update (P1084/PE23 MAY02-26 is between cycles); PE23 lookup done
 - 21/12/26 Continue same batch: heights paste/upload + BulkImages; 105 batches left as is (owner)
 - 21/12/26 /machines/print + its button: admin by role or owner (not desk), shared Lab device fix
+- 21/12/26 PR #113: admin-by-role gates, daily sheet run/cycle cols + More link, continue picker + links, Urgent/Watch tiles, tile run pill, Separate heights paste; 0130_packet_goes_to_laser only on unmerged claude/live-log branch
