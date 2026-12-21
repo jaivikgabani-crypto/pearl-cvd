@@ -144,12 +144,15 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
   // Moly details (owner 21-12-2026): optional at Make a batch, confirmed and editable here, needed to start
   const own = useMemo(() => (batch.molies ?? []).filter((x): x is typeof x & { id: string } => !!x.id), [batch.molies]);   // top first
+  // picked at Chamber load (owner 21-12-2026): when the batch has no molies / stacking yet, the latest signed chamber load fills them in
+  const chamber = (machine.prep?.stages ?? []).filter((x) => x.stage === 'chamber_load' && (!x.batch_id || x.batch_id === batch.id)).sort((a, b) => a.at.localeCompare(b.at)).pop()?.data;
+  const chamberStack = typeof chamber?.moly_stacking === 'string' ? chamber.moly_stacking.trim() : '';
+  const chamberTop = own.length || !Array.isArray(chamber?.moly_ids) ? [] : (chamber.moly_ids as unknown[]).filter((x): x is string => typeof x === 'string').reverse();   // top first
+  const first = own.length ? own.map((x) => x.id) : chamberTop;
   const [slots, setSlots] = useState<{ top: string | null; mid: string | null; bottom: string | null }>(() => ({
-    top: own[0]?.id ?? null, mid: own.length > 2 ? own[1].id : null, bottom: own.length > 1 ? own[own.length - 1].id : null }));
-  const [molyTouched, setMolyTouched] = useState(false); const [midOn, setMidOn] = useState(own.length > 2);
-  const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>(own.length ? null : 'top');
-  const chamberStack = (() => { const l = (machine.prep?.stages ?? []).filter((x) => x.stage === 'chamber_load' && (!x.batch_id || x.batch_id === batch.id)).sort((a, b) => a.at.localeCompare(b.at)).pop();
-    const t = l?.data?.moly_stacking; return typeof t === 'string' ? t.trim() : ''; })();
+    top: first[0] ?? null, mid: first.length > 2 ? first[1] : null, bottom: first.length > 1 ? first[first.length - 1] : null }));
+  const [molyTouched, setMolyTouched] = useState(chamberTop.length > 0); const [midOn, setMidOn] = useState(first.length > 2);
+  const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>(first.length ? null : 'top');
   const [stackEdited, setStackEdited] = useState<string | null>(() => batch.moly_stacking_text?.trim() || chamberStack || null);
   const molyPool: Moly[] = useMemo(() => [...own.map((x) => ({ id: x.id, moly_no: x.moly_no, kind: x.kind, diameter: x.diameter, thickness: x.thickness, button: x.button, code: x.code })),
     ...(floor?.molies ?? []).filter((x) => !own.some((o) => o.id === x.id))], [own, floor?.molies]);

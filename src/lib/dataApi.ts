@@ -17,7 +17,9 @@ export function callerClient(token: string, headers: Record<string, string> = {}
 /** Browser: send the login client's table and function calls to Neon (no-op while the data is on Supabase). */
 export function routeDataToNeon(login: SupabaseClient, fetchFn: typeof fetch) {
   if (!DATA_API_URL) return;
-  const data = createClient(DATA_API_URL, ANON, {
+  // phones call our own address (api/db → Neon, owner 21-12-2026): *.apirest…neon.tech fails on some Indian 5G networks / iOS Safari
+  const url = typeof window !== 'undefined' ? `${window.location.origin}/api/db` : DATA_API_URL;
+  const data = createClient(url, ANON, {
     accessToken: async () => (await login.auth.getSession()).data.session?.access_token ?? null,
     global: { fetch: fetchFn },
   });
