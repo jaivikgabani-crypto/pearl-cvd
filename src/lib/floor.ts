@@ -228,6 +228,13 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
 // the list of every seed / block in stock is big (thousands of rows): fetched after a save (force) or when older than 3 minutes,
 // not with every floor refresh (owner 09-12-2026: fast app, little load on the server)
 const PIECES_MS = 3 * 60_000; let piecesAt = 0;
+/** The server sends `cells: null` for a batch with no loose pieces (a grown chocolate, PEARL-CVD-F/H 21-12-2026: /batches crashed).
+ *  Screens read b.cells everywhere, so make it [] once, here, for the fresh and the saved copy. */
+export function normFloor(f: Floor): Floor {
+  for (const b of f.batches ?? []) b.cells ??= [];
+  for (const m of f.machines ?? []) if (m.batch) m.batch.cells ??= [];
+  return f;
+}
 // the saved copies, also kept in memory: opening a screen does not read and unpack them from the phone storage again
 const mem: { floor?: Floor; pieces?: Pieces; asked?: number } = {};
 export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
@@ -236,7 +243,7 @@ export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
   const wantPieces = force || Date.now() - piecesAt > PIECES_MS;
   // the machines/batches snapshot shows as soon as it arrives; it does not wait for the big stock list (owner 10-12-2026: phones slow)
   const snapDone = supabase().rpc('floor_snapshot').then(async ({ data: snap, error: e1 }) => {
-    if (!e1 && snap) { mem.floor = snap as Floor; mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); await notifyFloor(); }
+    if (!e1 && snap) { mem.floor = normFloor(snap as Floor); mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); await notifyFloor(); }
     return e1;
   });
   const piecesDone = wantPieces ? supabase().rpc('floor_pieces').then(async (pr) => {
@@ -257,7 +264,7 @@ export function useFloor() {
   const [fresh, setFresh] = useState(false);   // the first server refresh has finished (ok or offline)
   const recompute = useCallback(async () => {
     if (!mem.floor) { const [f, p, a] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
-      mem.floor ??= f ?? undefined; mem.pieces ??= p ?? undefined; mem.asked ??= a ?? undefined; }
+      mem.floor ??= f ? normFloor(f) : undefined; mem.pieces ??= p ?? undefined; mem.asked ??= a ?? undefined; }
     const base = mem.floor ?? null, pcs = mem.pieces ?? null, asked = mem.asked ?? null;
     const items = await itemsSince(asked ?? Date.now());
     // online-only (owner 16-12-2026): the screens show the server copy as it is; old entries still on the phone are replayed over it
@@ -423,6 +430,10 @@ const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT
 type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
 /** A batch's name as text (owner 10-12-2026): its first machine + run ("PE01 / May 01 ’26"), the machine it is on now in front when
  *  another; the batch no. when it has no name. */
+/** Same-batch continuation list: back in the lab after a cycle, not final. A batch without a cell list (mirrored from Kodllin) is
+ *  not offered: nothing to put back in (Sentry PEARL-CVD-H, 20-12-2026: its null cells crashed the picker on /batches). */
+export const canContinue = (b: Batch) => b.cycles_done > 0 && !!b.last_cycle && !b.last_cycle.is_final && !b.final && (b.route?.at ?? 'lab') === 'lab'
+  && Array.isArray(b.cells) && b.cells.length > 0;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
   const t = batchTag(b, here); return t ? batchName(t.machine, t.run) : b?.batch_no ?? fallback;
 };
