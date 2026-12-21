@@ -19,7 +19,7 @@ function ResultOrPeek({ id, label }: { id: string; label: string }) {
   return r ? <ResultPeek kind="batch" id={id} label={label} /> : <PhotoPeek kind="batch" id={id} label={label} />;
 }
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
-import { batchTitle, hoursSince, useFloor } from '@/lib/floor';
+import { batchTitle, hhmm, hoursSince, useFloor } from '@/lib/floor';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { useKept } from '@/lib/keep';
@@ -94,7 +94,7 @@ function BatchesInner() {
             <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
               {c.batch.final && <span className="shrink-0 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">Final</span>}
               {trialIds.has(c.batch.id) && <span className="shrink-0 rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">TR</span>}
-              {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? `${Math.round(h)} h` : waitText(h)}</span>}</span>
+              {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? hhmm(h) : waitText(h)}</span>}</span>
             <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>
         {/* the latest cycle result photo of the lot first (owner 20-12-2026); else the 📷 of its newest photo */}

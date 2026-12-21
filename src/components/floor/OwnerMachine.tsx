@@ -13,7 +13,7 @@ import PhotoView from '@/components/PhotoView';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
-import { depositionHours, type Floor, type Machine, STATE_LABEL } from '@/lib/floor';
+import { depositionHours, hhmm, type Floor, type Machine, STATE_LABEL } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -138,7 +138,7 @@ const STAGE: Record<string, string> = { chamber_load: 'Chamber load', condition_
   plasma_off: 'Escalation · plasma off', maintenance_transfer: 'Escalation · sent to Maintenance', chamber_open: 'Chamber open — lot condition', backside_clean: 'Back-side carbon cleaning',
   submit_vault: 'Submitted to the vault', submit_laser: 'Submitted to laser' };
 const secs = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-const hrs = (h: number) => { const t = Math.round(h * 60); return `${Math.floor(t / 60)} h ${t % 60} min`; };
+const hrs = (h: number) => hhmm(h);   // H:MM everywhere (owner 21-12-2026)
 /** Σ methane segments up to `stop` (0130); a run without segments counts start → stop */
 const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: string | null, now: number) => {
   const stop = stopIso ? Date.parse(stopIso) : now; const g = segs?.length ? segs : startAt ? [{ start_at: startAt, end_at: null }] : [];
@@ -164,7 +164,13 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m
 
 /** the owner page itself, drawn from RunData (no loading here) */
 export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; startTime?: React.ReactNode; pick?: (id: string) => void }) {
-  const { cyc, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
+  const { cyc: cyc0, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
+  // PE10 (21-12-2026): an Admin edit of the start time reaches the live floor copy (m.cycle) first; the run loaded on open kept the old
+  // start, so the header, the progress bar and the Run Feed disagreed with Deposition. The running cycle reads start / shut down /
+  // segments from the live copy, and every hour on this page comes from one depositionHours() call.
+  const live = cyc0?.status === 'running' && m.cycle?.id === cyc0.id ? m.cycle : null;
+  const cyc = useMemo(() => (live ? { ...cyc0, start_at: live.start_at ?? cyc0.start_at, shutdown_at: live.shutdown_at ?? cyc0.shutdown_at } : cyc0), [cyc0, live]);
+  const liveSegs = live?.segments?.length ? live.segments : null;
   const [chart, setChart] = useState<(typeof FLOOR_PARAMS)[number] | null>(null);
   const [tab, setTab] = useState<Tab>('story');
   const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? m.cycle?.shutdown_at ?? null;
@@ -179,7 +185,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
 
   const a = useMemo(() => {
     const endMs = running ? (shutAt ? new Date(shutAt).getTime() : now) : cyc.end_at ? new Date(cyc.end_at).getTime() : now;
-    const hours = cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours);
+    const hours = live ? depositionHours(live, now) : cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours);
     const vals = rd.filter(hasValues);
     const rows = paramRows(vals, hist); const both = [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at));
     const health = pieceHealth(both); const log = logging(vals, cyc.start_at, endMs);
@@ -190,7 +196,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     const events = machineEvents(both);
     const planned = [...both].reverse().find((x) => x.plan) ?? null;
     return { hours, rows, health, log, last, pr, events, planned, vals, v: verdict({ running: running && !shutAt, lastGapH, rows, health, rp: rpPct(last), events }) };
-  }, [rd, reps, hist, cyc, cells, done, running, shutAt, now]);
+  }, [rd, reps, hist, cyc, cells, done, running, shutAt, now, live]);
 
   // one timeline of everything that happened in the run, oldest first: start, readings (with what changed), defect reports, recipe changes, shut down
   const entries = useMemo(() => {
@@ -238,7 +244,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     if (clean) out.push({ id: 'clean', at: clean.at, type: 'clean', by: clean.by, changes: [], photos: [], quiet: false, badges: [{ t: 'Done', tone: 'green' }],
       lines: [{ t: `Cleaning checklist complete · ${clean.steps} step${clean.steps === 1 ? '' : 's'} signed${clean.by ? ` by ${clean.by}` : ''}` }] });
     // accidental stops / resumes and a shut-down that was resumed as the same cycle (segments, 0130 / 0134): downtime is not counted
-    const segs = feed?.segments ?? [];
+    const segs = liveSegs ?? feed?.segments ?? [];
     segs.forEach((g, i) => { if (g.end_reason !== 'stop' || !g.end_at) return; const nx = segs[i + 1];
       const wasShut = /^Shut down/.test(String(g.note ?? ''));
       out.push({ id: `sp${g.seq}`, at: g.end_at, type: 'stop', tag: wasShut ? 'Shut down → resumed' : 'Methane stop', by: g.by ?? null, changes: [], photos: [], quiet: false,
@@ -254,7 +260,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), photoLabel: 'Shutdown — inside chamber', quiet: false,
       badges: back ? [{ t: 'Back-dated by Admin', tone: 'violet' }] : undefined,
       lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? m.cycle?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),
-        { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(feed?.segments, cyc.start_at, shutAt, now))}` }] });
+        { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(liveSegs ?? feed?.segments, cyc.start_at, shutAt, now))}` }] });
     // cycle result (stage 2 done): the summary and the result photos
     if (!running && cyc.end_at) { const gw = num(cyc.output_weight), wi = num(cyc.weight_entering);
       out.push({ id: 'result', at: cyc.end_at, type: 'result', by: null, changes: [], photos: runPh.filter((p) => p.kind === 'result'), quiet: false,
@@ -262,7 +268,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           { t: [num(cyc.avg_growth_rate) !== null ? `${Number(cyc.avg_growth_rate).toFixed(1)} µm/h` : null, num(cyc.net_height) !== null ? `net ${Number(cyc.net_height).toFixed(2)} mm` : null,
             num(cyc.avg_batch_height) !== null ? `avg height ${Number(cyc.avg_batch_height).toFixed(2)} mm` : null].filter(Boolean).join(' · ') || 'Heights on the result sheet' },
           { t: [wi !== null ? `in ${wi.toFixed(2)} ct` : null, gw !== null ? `out ${gw.toFixed(2)} ct` : null, (cells?.n ?? batch?.total_pieces) ? `${cells?.n || batch?.total_pieces} pcs` : null,
-            num(cyc.run_hours) !== null ? `${Number(cyc.run_hours).toFixed(1)} h` : null].filter(Boolean).join(' · ') || '—' }] }); }
+            num(cyc.run_hours) !== null ? `${hhmm(Number(cyc.run_hours))} run` : null].filter(Boolean).join(' · ') || '—' }] }); }
     return out.sort((x, y) => x.at.localeCompare(y.at));
   }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, m.batch?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -290,16 +296,16 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
               {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{c.run_no || c.kodllin_job_no || day(c.start_at)} · c{c.cycle_no}</option>)}</select></label>}</p>
-        <p className={`mt-1 text-base font-semibold ${shutAt && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {Math.round(a.hours)} h</span> : null}</p>
+        <p className={`mt-1 text-base font-semibold ${shutAt && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}</span> : null}</p>
         {a.hours !== null && a.pr.typical && running && <div className="mt-2">
           <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
-          <p className="mt-1 flex justify-between text-xs text-slate-600"><span>Hour {Math.round(a.hours)} of about {Math.round(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
+          <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Started">{startTime ?? when(cyc.start_at)}</Fact>
           <Fact k="Recipe">{recipe ?? m.batch?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
-          {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{(depositionHours(m.cycle, now) ?? 0).toFixed(1)} h active</Fact>}
+          {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
           {running && base !== null && <Fact k="Usual growth">{base.toFixed(1)} µm/h (last 10)</Fact>}
         </dl>
         {running && !shutAt && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
@@ -365,7 +371,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
               return <li key={c.id} className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-xs">
                 <span className="truncate">{c.run_no || c.kodllin_job_no || day(c.start_at)} · c{c.cycle_no}</span>
                 <span className="min-w-0"><span className="block h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${((num(c.avg_growth_rate) ?? 0) / max) * 100}%` }} /></span>
-                  <span className="block truncate text-slate-600">{num(c.run_hours) ? `${Math.round(num(c.run_hours)!)} h` : '— h'} · {reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
+                  <span className="block truncate text-slate-600">{num(c.run_hours) ? hhmm(num(c.run_hours)) : '—:—'} · {reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
                 <span className="text-right tabular-nums">{num(c.avg_growth_rate) !== null ? Number(c.avg_growth_rate).toFixed(1) : '—'}</span></li>; })}</ul>
             <p className="mt-2 text-xs text-slate-600">Bar and number: growth in µm an hour, newest run first.</p>
           </div>
@@ -526,7 +532,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
       <Fact k="Carats">{f(gain, 2, ' ct')} · {f(ctHr, 3, ' ct/hr')}</Fact>
-      <Fact k="Deposition">{f(hours, 1, ' h active')}</Fact>
+      <Fact k="Deposition">{hours !== null ? `${hhmm(hours)} active` : '—'}</Fact>
       <Fact k="Moly height spread">{f(spread, 2, ' mm')}</Fact>
     </dl>
     {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.slice(0, 3).map((p, i) => <figure key={p.id}>

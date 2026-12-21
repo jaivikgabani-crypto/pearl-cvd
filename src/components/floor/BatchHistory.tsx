@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { Loading } from '@/components/ui';
-import { batchWhere, useFloor } from '@/lib/floor';
+import { batchWhere, hhmm, useFloor } from '@/lib/floor';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- machine_history rows */
 /** status shown for a history row (owner 20-12-2026): "growing" only while a cycle runs on a machine. batches.status stays 'growing'
@@ -35,7 +35,7 @@ export default function BatchHistory({ code }: { code: string }) {
         <ul className="divide-y divide-slate-100">{rows.map((b) => (
           <li key={b.batch_no}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
             <span className="min-w-0"><b>{b.batch_no}</b>{b.run_no ? <span className="text-slate-500"> · {b.run_no}</span> : ''}
-              <span className="block text-xs text-slate-500">{d(b.first_start ?? b.loaded_at)}{b.last_end ? ` → ${d(b.last_end)}` : ''} · {b.pcs} pcs · {b.cycles} cycle{b.cycles === 1 ? '' : 's'}{b.hours ? ` · ${b.hours} h` : ''}{b.avg_rate ? ` · ${b.avg_rate} µm/h` : ''}</span>
+              <span className="block text-xs text-slate-500">{d(b.first_start ?? b.loaded_at)}{b.last_end ? ` → ${d(b.last_end)}` : ''} · {b.pcs} pcs · {b.cycles} cycle{b.cycles === 1 ? '' : 's'}{b.hours ? ` · ${hhmm(Number(b.hours))}` : ''}{b.avg_rate ? ` · ${b.avg_rate} µm/h` : ''}</span>
               {b.last && <span className="block truncate text-xs text-slate-500">{b.last.chocolate}{b.last.weight ? ` ${Number(b.last.weight).toFixed(2)} ct` : ''}{b.last.reason ? ` · ${b.last.reason}` : ''}</span>}</span>
             {(() => { const fb = floor?.batches?.find((x) => x.batch_no === b.batch_no); const st = historyStatus(b, fb ? batchWhere(fb).text : null);
               return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${st.c}`}>{st.t}</span>; })()}</Link></li>))}</ul>)}

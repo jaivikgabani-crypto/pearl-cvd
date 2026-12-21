@@ -9,7 +9,7 @@ import { ResultFigure } from '@/components/ResultThumb';
 import { BatchName, Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, type FormerNo, fmtHours, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -105,7 +105,7 @@ function BatchInner() {
           <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
           {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
           {weight > 0 && <Mini label="Weight" value={weight.toFixed(2)} sub="ct loaded" />}
-          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? fmtHours(hoursSince(m!.cycle!.start_at)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
+          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? hhmm(depositionHours(m!.cycle)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
         </div>
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}

@@ -6,7 +6,7 @@ import Num from '@/components/Num';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, batchTitle, depositionHours, type Floor, type Machine } from '@/lib/floor';
+import { act, batchTitle, depositionHours, type Floor, hhmm, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
@@ -138,7 +138,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
 /** 10:45 PM · 19 Dec 2026 (factory time) */
 const clock = (ms: number) => { const d = new Date(ms); const o = { timeZone: 'Asia/Kolkata' } as const;
   return `${d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' })} · ${d.toLocaleDateString('en-GB', { ...o, day: 'numeric', month: 'short', year: 'numeric' })}`; };
-const fmtH = (h: number) => { const t = Math.round(h * 60); return t > 0 ? `${Math.floor(t / 60)} h ${t % 60} min` : '—'; };
+const fmtH = (h: number) => (h > 0 ? hhmm(h) : '—');   // H:MM (owner 21-12-2026)
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
   const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
@@ -193,7 +193,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
-        {depH != null && <p>Deposition hours <b>{depH.toFixed(2)} h</b> (frozen at shut down)</p>}
+        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
         {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
         <PostLeakCard m={m} onRate={setRecRate} />
         {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
@@ -248,7 +248,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
 
       <section className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-900 p-4 text-white" aria-label="Live results">
         {/* height results wait for at least one final height: with none they came out negative */}
-        {[['Run hours', metrics.runHours], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
+        {[['Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
           <div key={String(k)}><div className="text-[11px] text-slate-300">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
