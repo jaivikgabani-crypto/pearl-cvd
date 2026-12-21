@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { depositionHours, stoppedSince } from '../src/lib/floor';
-import { fmtSec, lapSeconds, leakTargets, torr } from '../src/lib/sop';
+import { fmtSec, lapSeconds, leakTargets, shutdownChoices, torr } from '../src/lib/sop';
 
 describe('leak test (owner 19-12-2026)', () => {
   it('sets 3 targets of +0.0010 Torr', () => {
@@ -29,4 +29,10 @@ describe('deposition hours', () => {
     expect(depositionHours(c, Date.parse('2026-12-01T09:00:00Z'))).toBe(3);
     expect(stoppedSince(c)).toBe('2026-12-01T03:00:00Z');
   });
+});
+
+describe('after shut down: resume only under 40 h (owner 21-12-2026)', () => {
+  it('39.9 h offers Resume and Make Result', () => { expect(shutdownChoices(39.9)).toEqual(['resume', 'result']); });
+  it('40.0 h offers only Make Result', () => { expect(shutdownChoices(40)).toEqual(['result']); });
+  it('150 h offers only Make Result', () => { expect(shutdownChoices(150)).toEqual(['result']); });
 });

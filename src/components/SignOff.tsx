@@ -78,10 +78,11 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
 }
 
 /** Every save is confirmed with the signed-in person's PIN (owner 02-12-2026): gate('Save reading', async () => { …save… }); render {pinEl}. */
-export function usePinGate() {
+/** `allowOther` (21-12-2026): the next operator on a shared phone signs with their own name + PIN; run() is told who signed */
+export function usePinGate(opts: { allowOther?: boolean } = {}) {
   const [pending, setPending] = useState<{ title: string; run: (p: BootPerson) => void | Promise<void>; onCancel?: () => void } | null>(null);
   const gate = (title: string, run: (p: BootPerson) => void | Promise<void>, onCancel?: () => void) => setPending({ title, run, onCancel });
-  const pinEl = pending ? <SignOff key={pending.title} title={pending.title} onCancel={() => { pending.onCancel?.(); setPending(null); }}
+  const pinEl = pending ? <SignOff key={pending.title} title={pending.title} allowOther={opts.allowOther} onCancel={() => { pending.onCancel?.(); setPending(null); }}
     onSigned={async (p) => { const job = pending; await job.run(p); setPending(null); }} /> : null;   // stays open (Checking…) until the server answers
   return { gate, pinEl };
 }

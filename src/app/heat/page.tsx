@@ -17,7 +17,7 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 
 
 function HeatInner() {
   const cid = useSearchParams().get('cycle') ?? ''; const router = useRouter();
-  const { person, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // any operator signs a round with their own PIN (21-12-2026)
   const [d, setD] = useState<Status | null | undefined>(undefined); const [furnace, setFurnace] = useState('PE15'); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const load = useCallback(() => supabase().rpc('heat_status', { p_cycle: cid }).then(({ data }) => setD((data as Status) ?? null)), [cid]);
   useEffect(() => { if (cid) void load(); }, [cid, load]);
@@ -25,11 +25,11 @@ function HeatInner() {
   if (d === undefined) return <Loading text="Loading…" />;
   if (!d) return <Page title="Heat treatment" back><Empty>Cycle not found.</Empty></Page>;
   const passed = d.rounds.some((r) => r.result === 'pass'); const canAct = !!person && can('floor.end_cycle');
-  const round = (result: 'pass' | 'fail') => gate(`Round ${d.rounds.length + 1} · ${result === 'pass' ? 'Stress removed' : 'Stress remaining'}`, async () => {
-    setBusy(true); try { await act('heat.round', { round_id: uuid(), cycle_id: d.cycle_id, furnace: furnace.trim() || 'PE15', result, note: note.trim() || null }, person!.id); setNote(''); await load(); } finally { setBusy(false); }
+  const round = (result: 'pass' | 'fail') => gate(`Round ${d.rounds.length + 1} · ${result === 'pass' ? 'Stress removed' : 'Stress remaining'}`, async (who) => {
+    setBusy(true); try { await act('heat.round', { round_id: uuid(), cycle_id: d.cycle_id, furnace: furnace.trim() || 'PE15', result, note: note.trim() || null, signed_by: who.id }, person!.id); setNote(''); await load(); } finally { setBusy(false); }
   });
-  const submit = (stage: 'submit_vault' | 'submit_laser') => gate(stage === 'submit_vault' ? 'Submit to Lab Office Vault' : 'Direct to laser', async () => {
-    await act('cycle.stage', { stage_id: uuid(), cycle_id: d.cycle_id, stage, result: 'done' }, person!.id);
+  const submit = (stage: 'submit_vault' | 'submit_laser') => gate(stage === 'submit_vault' ? 'Submit to Lab Office Vault' : 'Direct to laser', async (who) => {
+    await act('cycle.stage', { stage_id: uuid(), cycle_id: d.cycle_id, stage, result: 'done', signed_by: who.id }, person!.id);
     if (stage === 'submit_laser') router.push(d.batch_no ? `/laser?batch=${encodeURIComponent(d.batch_no)}` : '/laser'); else await load();
   });
   return (
@@ -40,7 +40,7 @@ function HeatInner() {
           {d.rounds.length === 0 ? <p className="text-sm text-slate-600">No round yet.</p> : <ol className="divide-y divide-slate-100">{d.rounds.map((r) => (
             <li key={r.round} className="flex items-center gap-2 py-2 text-sm"><b className="w-16">Round {r.round}</b>
               <Pill tone={r.result === 'pass' ? 'green' : 'red'}>{r.result === 'pass' ? 'Pass — Stress Removed' : 'Fail — Stress Remaining'}</Pill>
-              <span className="ml-auto text-xs text-slate-600">{r.furnace} · {r.by ?? '—'} · {when(r.at)}</span></li>))}</ol>}
+              <span className="ml-auto text-xs text-emerald-800">{r.furnace} · Done by {r.by ?? '—'} · {when(r.at)}</span></li>))}</ol>}
         </Card>
         {d.status !== 'completed' && <p className="text-sm text-amber-800">Enter the cycle result first.</p>}
         {canAct && d.status === 'completed' && !passed && <Card>

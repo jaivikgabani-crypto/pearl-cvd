@@ -496,18 +496,24 @@ export function stackingText(ms: Floor['molies']): string {
   }).join(' & ');
 }
 
-/** Auto layout for a batch: lowest pieces in the centre, highest at the edge (physical gridCells layout). Cells are numbered from the
- *  centre outward (1..n, no gaps). Returns null if there are more pieces than cells. */
+/** Auto layout for a batch: lowest pieces in the centre, highest at the edge (physical gridCells layout). Cells are then numbered
+ *  top to bottom, left to right (row, then column; 1..n, no gaps), so height entry walks the moly row by row (owner 21-12-2026; was
+ *  centre-out). Only new layouts: saved batches keep their numbers. Returns null if there are more pieces than cells. */
 export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, diameterMm: number): (P & GridCell & { cell_no: number })[] | null {
   const { n, cells } = gridCells(seedSize, diameterMm);
   if (!n || pieces.length > cells.length) return null;
   const order = [...cells].sort((a, b) => (a.x ** 2 + a.y ** 2) - (b.x ** 2 + b.y ** 2) || a.row - b.row || a.col - b.col);   // true distance from the centre (mm)
   const byHeight = [...pieces].sort((a, b) => (a.height ?? 0) - (b.height ?? 0));
-  return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, x: order[i].x, y: order[i].y, cell_no: i + 1 }));
+  return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, x: order[i].x, y: order[i].y }))
+    .sort((a, b) => a.row - b.row || a.col - b.col).map((c, idx) => ({ ...c, cell_no: idx + 1 }));
 }
 
 /** Running hours like the sheet: 244:32 */
-export const hhmm = (h: number | null) => (h == null ? '—' : `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`);
+export const hhmm = (h: number | null | undefined) => {
+  if (h == null || !Number.isFinite(h)) return '—';
+  const mins = Math.max(0, Math.round(h * 60));   // 7.7 h → 7:42 (never a minute lost to float rounding)
+  return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`;
+};
 /** Sheet time "03:56" → the latest moment at or before now with that clock time (today, or yesterday if it would be in the future). */
 export function sheetTime(hm: string, now = new Date()): Date | null {
   const m = hm.match(/^(\d{1,2}):(\d{2})$/); if (!m) return null;

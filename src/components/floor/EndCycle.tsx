@@ -12,7 +12,7 @@ import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { PostCooldown, useNow } from './Sop';
-import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, torr, torrU } from '@/lib/sop';
+import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
@@ -32,17 +32,16 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
   return <EndResult m={m} floor={floor} done={done} />;
 }
 
-const SHORT_H = 40;
 /** the 2-way decision after Mark Shut down and before a Result exists (owner 20-12-2026, esp. short runs < 40 h) */
 function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; onResult: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState(''); const [ask, setAsk] = useState(false);
-  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = dep < SHORT_H;
+  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
   if (!person) return null;
   return (<div className="space-y-3" aria-label="After shut down">
     <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
       <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
       {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
-    <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
+    {short && <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
       <h3 className="font-semibold">Resume same cycle (no Result)</h3>
       <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
         The cycle number stays <b>{c.cycle_no}</b> and active methane hours keep adding up; the downtime is not counted.</p>
@@ -52,7 +51,7 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
           <button type="button" className="press h-12 flex-1 rounded-xl bg-emerald-700 px-4 font-semibold text-white" onClick={() => gate(`Resume ${m.code} cycle ${c.cycle_no} (no result)`, async () => {
             await act('cycle.reopen', { cycle_id: c.id, machine_id: m.id, note: note.trim() || null }, person.id); done(); })}>Keep cycle {c.cycle_no} · sign with PIN</button></div></div>
         : <button type="button" onClick={() => setAsk(true)} className="press h-12 w-full rounded-xl bg-emerald-700 font-semibold text-white">Resume same cycle</button>}
-    </section>
+    </section>}
     <section className="surface space-y-2 rounded-2xl p-4" aria-label="Make Result and close cycle">
       <h3 className="font-semibold">Make Result &amp; close cycle</h3>
       <p className="text-sm text-slate-700">These {fmtH(dep)} count in cycle {c.cycle_no}&apos;s Result and the cycle closes. When the batch is loaded next it starts a <b>new cycle number</b> ({c.cycle_no + 1}).</p>
