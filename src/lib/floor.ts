@@ -48,7 +48,7 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
 export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
-export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null }
+export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;

@@ -33,12 +33,16 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
   const [chosen, setBid] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
-  const [showBlocked, setShowBlocked] = useState(false);
+  const [showBlocked, setShowBlocked] = useState(false); const [askSwitch, setAskSwitch] = useState<string | null>(null);
+  // the batch being prepped here (owner 21-12-2026): its signed prep steps keep it picked after the app is closed and opened again
+  const prepRows = [...(m.prep?.stages ?? []), ...(m.prep?.leak_tests ?? [])].filter((x) => !!x.batch_id);
+  const prepBatchId = [...prepRows].sort((a, b) => b.at.localeCompare(a.at))[0]?.batch_id ?? null;
+  const prepCount = (id: string) => prepRows.filter((x) => x.batch_id === id).length;
   const ready = (b: Batch) => !batchWhere(b).blocked;
   const here = (b: Batch) => b.id === m.batch?.id || b.last_cycle?.machine === m.code;
-  // explicit pick → this machine's batch → ready & last run here → first ready → first
+  // explicit pick → this machine's batch → the batch being prepped here → ready & last run here → first ready → first
   const batch = choices.find((b) => b.id === chosen) ?? choices.find((b) => b.id === pick) ?? choices.find((b) => b.id === m.batch?.id)
-    ?? choices.find((b) => ready(b) && b.last_cycle?.machine === m.code) ?? choices.find(ready) ?? choices[0] ?? null;
+    ?? choices.find((b) => b.id === prepBatchId) ?? choices.find((b) => ready(b) && b.last_cycle?.machine === m.code) ?? choices.find(ready) ?? choices[0] ?? null;
   const bid = batch?.id ?? null;
   if (!choices.length) return (
     <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
@@ -46,7 +50,11 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
       <p className="text-sm text-slate-600">Make a batch in Batches first, then start it on {m.code}.</p>
       <Link href="/batches?make=1" className="flex h-12 items-center justify-center rounded-xl bg-slate-900 font-semibold text-white">Make a batch</Link>
     </div>);
-  const choose = (id: string) => { setBid(id); setOpen(false); setQ(''); setScan(false); setScanMsg(null); };
+  const choose = (id: string, sure = false) => {
+    // switching away from the batch whose prep is signed here asks first: its signed steps stay with it, the new batch starts its prep again
+    if (!sure && prepBatchId && bid === prepBatchId && id !== prepBatchId) { setAskSwitch(id); return; }
+    setAskSwitch(null); setBid(id); setOpen(false); setQ(''); setScan(false); setScanMsg(null); };
+  const prepBatch = prepBatchId ? choices.find((b) => b.id === prepBatchId) ?? null : null;
   const searching = q.trim() !== '';
   const hits = contSort(choices.filter((b) => contMatches(b, q)));
   const readyHere = hits.filter((b) => ready(b) && here(b)); const otherReady = hits.filter((b) => ready(b) && !here(b));
@@ -55,10 +63,11 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
     const where = batchWhere(b); const tag = batchTag(b); const ct = Number(b.weight_now ?? b.total_weight ?? 0);
     return (
       <label key={b.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 ${bid === b.id ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900' : 'border-slate-200'}`}>
-        <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => choose(b.id)} onClick={() => setOpen(false)} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '')}` : ''}`} />
+        <input type="radio" name="batch" className="h-5 w-5" checked={bid === b.id} onChange={() => choose(b.id)} onClick={() => { if (b.id === bid) setOpen(false); }} aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '')}` : ''}`} />
         <span className="min-w-0 flex-1"><span className="flex min-w-0 items-baseline gap-2">{tag ? <><BatchName machine={tag.machine} run={tag.run} asTitle /><span className="shrink-0 text-xs text-slate-500">{b.batch_no}</span></>
           : <span className="font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>}
           {where.blocked && <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-semibold text-amber-900">{where.text}</span>}</span>
+          {b.id === prepBatchId && prepCount(b.id) > 0 && <span className="mt-0.5 inline-block rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-800" aria-label="Prep in progress">Prep in progress · {prepCount(b.id)} step{prepCount(b.id) > 1 ? 's' : ''} signed</span>}
           <span className="block text-xs text-slate-600">Cycle {nextCycleNo(b)} · {b.total_pieces} pcs{ct > 0 ? ` · ${ct.toFixed(2)} ct` : ''}{b.last_cycle?.machine ? ` · last on ${b.last_cycle.machine}` : ''}
             {b.last_cycle?.end_at ? ` · ended ${endedAgo(b.last_cycle.end_at)}` : ''}{b.cycles_done && !where.blocked ? ` · ${where.text}` : ''}</span></span>
       </label>);
@@ -71,7 +80,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
           <div className="mb-2 flex items-center gap-2"><h2 className="flex-1 font-semibold">Which batch goes in {m.code}?</h2>
             {/* the list folds to the chosen batch so the start form is right below it, no scrolling past every batch (owner 12-12-2026) */}
             {!open ? <button type="button" onClick={() => setOpen(true)} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-sm font-medium text-sky-800">Change · {choices.length}</button>
-              : <button type="button" onClick={() => { setOpen(false); setQ(''); setScan(false); }} className="press flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-medium text-slate-600 ring-1 ring-inset ring-slate-300">Close</button>}</div>
+              : <button type="button" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }} className="press flex h-9 shrink-0 items-center rounded-full px-3 text-sm font-medium text-slate-600 ring-1 ring-inset ring-slate-300">Close</button>}</div>
           {!open ? <div className="space-y-2">{batch && row(batch)}</div> : <div className="space-y-3">
             <div className="flex gap-2">
               <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
@@ -81,6 +90,14 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
               onCode={(c) => { const h = contFind(choices, c); if (h) choose(h.id); else { setQ(c); setScan(false); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
             {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
+            {prepBatch && bid === prepBatch.id && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900" role="note">
+              Prep is signed on {m.code} for {batchTitle(prepBatch)} ({prepCount(prepBatch.id)} step{prepCount(prepBatch.id) > 1 ? 's' : ''}). Pick another batch only if that batch is not going in.</p>}
+            {askSwitch && prepBatch && <div className="space-y-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900" role="alertdialog" aria-label="Switch batch">
+              <p className="font-semibold">Switch from {batchTitle(prepBatch)}?</p>
+              <p>Its {prepCount(prepBatch.id)} signed prep step{prepCount(prepBatch.id) > 1 ? 's stay' : ' stays'} with it; {batchTitle(choices.find((b) => b.id === askSwitch))} starts its prep again from Chamber load.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setAskSwitch(null)} className="press h-12 rounded-xl bg-white font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Keep {batchTitle(prepBatch)}</button>
+                <button type="button" onClick={() => choose(askSwitch, true)} className="press h-12 rounded-xl bg-amber-700 font-semibold text-white">Switch anyway</button></div></div>}
             <div className="max-h-72 space-y-3 overflow-y-auto pr-1">
               {group(`Ready for ${m.code}`, readyHere)}
               {group('Other ready', otherReady)}
