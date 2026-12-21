@@ -27,7 +27,7 @@ function Qr({ value, mm }: { value: string; mm: number }) {
   useEffect(() => { void QRCode.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg); }, [value]);
   return <div className="shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ width: `${mm}mm`, height: `${mm}mm`, shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
-const Box = ({ on }: { on: boolean }) => <span className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center border-[0.25mm] border-black leading-none" aria-label={on ? 'ticked' : 'not ticked'}>{on ? '✓' : ''}</span>;
+const Box = ({ on }: { on: boolean }) => <span className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center border-[0.25mm] border-[#000] leading-none" aria-label={on ? 'ticked' : 'not ticked'}>{on ? '✓' : ''}</span>;
 
 /** the slip's values from the server (null = no such cycle) */
 async function fetchSlip(key: string): Promise<Slip | null> {
@@ -65,27 +65,27 @@ function Label({ s, size }: { s: Slip; size: Size }) {
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runNo || '—'], ['Run Hrs', hhmm(s.hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.avgH, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.wt, 2)} ct`]];
   if (size === 'brother') return (
-    <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-stretch gap-[1mm] overflow-hidden border-[0.3mm] border-black bg-white p-[0.8mm] text-black">
+    <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-stretch gap-[1mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] p-[0.8mm] text-[#000]">
       <div className="flex flex-col items-center justify-center"><Qr value={qr} mm={17} /><div className="mt-[0.3mm] max-w-[17mm] truncate text-[5pt] font-black leading-none">{qr.replace('CH · ', 'CH ')}</div></div>
       <div className="flex min-w-0 flex-1 flex-col justify-between leading-none">
-        <div className="grid grid-cols-2 border-l-[0.2mm] border-t-[0.2mm] border-black text-[5.2pt]">{cells.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 justify-between gap-[0.5mm] border-b-[0.2mm] border-r-[0.2mm] border-black px-[0.5mm] py-[0.35mm]"><span className="shrink-0">{k === 'Growth Rate' ? 'GR' : k}</span><b className="truncate">{v}</b></div>))}</div>
+        <div className="grid grid-cols-2 border-l-[0.2mm] border-t-[0.2mm] border-[#000] text-[5.2pt]">{cells.map(([k, v]) => (
+          <div key={k} className="flex min-w-0 justify-between gap-[0.5mm] border-b-[0.2mm] border-r-[0.2mm] border-[#000] px-[0.5mm] py-[0.35mm]"><span className="shrink-0">{k === 'Growth Rate' ? 'GR' : k}</span><b className="truncate">{v}</b></div>))}</div>
         <div className="flex gap-[1.2mm] text-[5.5pt] font-bold">{LASER_PLAN.map((k) => <span key={k} className="flex items-center gap-[0.4mm]"><Box on={s.plan.includes(k)} />{LASER_PLAN_SHORT[k]}</span>)}</div>
         <div className="truncate text-[5.5pt]"><b>Rmk:</b> {s.remark || ''}</div>
       </div>
     </div>);
   const big = size === 'a4';
   return (
-    <div className={`label mx-auto bg-white text-black ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-black`}>
-      <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-black ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
+    <div className={`label mx-auto bg-[#fff] text-[#000] ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-[#000]`}>
+      <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
         <Qr value={qr} mm={big ? 34 : 20} />
         <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{qr}</div>
           <div className="font-bold">Pearl CVD · packet{s.chocolate ? ` · ${s.chocolate}` : ''}</div></div>
       </div>
       <div className="grid grid-cols-4">{cells.map(([k, v]) => (
-        <div key={k} className={`border-b-[0.3mm] border-r-[0.3mm] border-black ${big ? 'px-[2mm] py-[2mm]' : 'px-[1mm] py-[0.8mm]'} [&:nth-child(4n)]:border-r-0`}>
+        <div key={k} className={`border-b-[0.3mm] border-r-[0.3mm] border-[#000] ${big ? 'px-[2mm] py-[2mm]' : 'px-[1mm] py-[0.8mm]'} [&:nth-child(4n)]:border-r-0`}>
           <div className={big ? 'text-[9pt]' : 'text-[6pt]'}>{k}</div><div className="font-black leading-tight">{v}</div></div>))}</div>
-      <div className={`flex flex-wrap gap-x-[4mm] gap-y-[1mm] border-b-[0.3mm] border-black ${big ? 'p-[2mm]' : 'p-[1mm]'} font-bold`}>
+      <div className={`flex flex-wrap gap-x-[4mm] gap-y-[1mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[2mm]' : 'p-[1mm]'} font-bold`}>
         <span className="mr-[1mm]">Laser:</span>{LASER_PLAN.map((k) => <span key={k} className="flex items-center gap-[1mm]"><Box on={s.plan.includes(k)} />{k}</span>)}</div>
       <div className={big ? 'min-h-[30mm] p-[2mm]' : 'p-[1mm]'}><b>Remarks:</b> {s.remark}</div>
     </div>);

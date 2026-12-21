@@ -44,12 +44,12 @@ function StartInner() {
         <button onClick={() => void printDoc({ name: `Start ${m.code} C${c.cycle_no}`, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
       <p className="no-print text-xs text-slate-600">Brother 62 × 28.9 mm · margins None · scale 100% · paste on the Main Sheet header</p>
-      <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden border-[0.3mm] border-black bg-white px-[1mm] text-black">
+      <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] px-[1mm] text-[#000]">
         <div className="flex flex-col items-center"><Qr value={startQr(origin, m.code)} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
         <div className="min-w-0 flex-1 leading-none">
           <div className="grid grid-cols-[auto_1fr] gap-x-[1mm] gap-y-[0.55mm] text-[6.4pt]">{rows.map(([k, v]) => <div key={k} className="contents">
             <span>{k}</span><b className={`truncate ${k === 'Run' || k === 'Cycle' ? 'text-[7.4pt] font-black' : ''}`}>{v}</b></div>)}</div>
-          {moly && <div className="mt-[0.7mm] truncate border-t-[0.2mm] border-black pt-[0.5mm] text-[6pt] font-bold">Moly {moly}</div>}
+          {moly && <div className="mt-[0.7mm] truncate border-t-[0.2mm] border-[#000] pt-[0.5mm] text-[6pt] font-bold">Moly {moly}</div>}
         </div>
       </div>
     </main>);

@@ -50,10 +50,10 @@ export default function DailySheet() {
       power: power[code] ?? (c && pw != null ? String(Math.round(pw)) : ''), remark: remark[code] ?? defectText(m) };
   });
   const count = (s: St) => rows.filter((r) => r.st === s).length;
-  const cell = 'border border-black px-[1.2mm] align-middle';
+  const cell = 'border border-[#000] px-[1.2mm] align-middle';
   const field = 'w-full bg-transparent outline-none focus:bg-sky-50 print:p-0';
   return (
-    <main className="mx-auto w-full max-w-[210mm] px-2 pb-6 pt-3 text-black">
+    <main className="mx-auto w-full max-w-[210mm] px-2 pb-6 pt-3">
       <style>{`@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important; max-width: none !important }
         @page { size: A4 portrait; margin: 8mm } .sheet, .sheet * { color: #000 !important; background: #fff !important; print-color-adjust: exact; -webkit-print-color-adjust: exact }
@@ -65,8 +65,8 @@ export default function DailySheet() {
           className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print A4</button>
       </div>
       <p className="no-print mb-2 text-sm text-slate-600">Type the current power (W) of each running machine and edit remarks, then print. Run hours are counted to the print moment.</p>
-      <div className="sheet bg-white">
-        <div className="mb-[1.5mm] flex items-end justify-between gap-2 border-b-[0.5mm] border-black pb-[1mm]">
+      <div className="sheet bg-[#fff] p-1 text-[#000]">
+        <div className="mb-[1.5mm] flex items-end justify-between gap-2 border-b-[0.5mm] border-[#000] pb-[1mm]">
           <div><div className="text-[14pt] font-black leading-tight">Pearl CVD · Daily Running Sheet</div>
             <div className="text-[9pt]">{nowText(now)}</div></div>
           <div className="text-right text-[9pt] font-bold">Running {count('Running')} · Startup/Prep {count('Startup')} · Idle {count('Idle')} · Down {count('Down')}</div>
