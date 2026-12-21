@@ -235,8 +235,9 @@ const stage = (m: Machine, stage: string, extra: Record<string, unknown> = {}): 
 /** Stages 1 + 2 worked out from the steps saved so far (before the cycle: m.prep; after it started: the cycle's own steps) */
 function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: LeakRow[], live: boolean, stackBlank = false) {
   // moly stacking left blank at Make a batch (owner 20-12-2026): Chamber Load asks for it (type it, or confirm as loaded)
-  const [stackNow, setStackNow] = useState(''); const [stackOk, setStackOk] = useState(false);
-  const [check, setCheck] = useState<'pass' | 'fail' | null>(null); const [fixes, setFixes] = useState<string[]>([]); const [fixPhotos, setFixPhotos] = useState<PhotoRef[]>([]);
+  // owner 21-12-2026: no "loaded without a written stacking" waiver: blank moly is typed here or picked at Start cycle
+  const [stackNow, setStackNow] = useState('');
+  const [check, setCheck] = useState<'pass' | 'fail' | null>(null); const [checkPhotos, setCheckPhotos] = useState<PhotoRef[]>([]); const [fixes, setFixes] = useState<string[]>([]); const [fixPhotos, setFixPhotos] = useState<PhotoRef[]>([]);
   const leak = useLeak(m, 'pre', 'Pre-leak');
   const id = (k: string) => stableId(`${m.id}:${k}`); const done = (k: string) => { IDS.delete(`${m.id}:${k}`); };
   const [o2Min, setO2Min] = useState([String(O2_MIN), String(O2_MIN)]);
@@ -245,11 +246,10 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: { text: 'Checklist signed' } }];
   const load = lastOf(by('chamber_load'));
   s1.push(load ? { key: 'load', label: 'Chamber load', signed: signedOf(load) }
-    : { key: 'load', label: 'Chamber load', ready: !stackBlank || stackOk || !!stackNow.trim(), why: 'Moly stacking was left blank: type it or confirm it', skip: 'chamber_load',
+    : { key: 'load', label: 'Chamber load', ready: !stackBlank || !!stackNow.trim(), why: 'Moly stacking was left blank: type it as loaded', skip: 'chamber_load',
       body: stackBlank ? <div className="space-y-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900"><p className="font-semibold">Moly stacking was left blank at Make a batch.</p>
-        <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900" placeholder="Moly stacking as loaded, e.g. 80*4(F)" aria-label="Moly stacking at chamber load" value={stackNow} onChange={(e) => setStackNow(e.target.value)} />
-        <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-6 w-6" checked={stackOk} onChange={(e) => setStackOk(e.target.checked)} />Loaded without a written stacking (confirm)</label></div> : undefined,
-      items: () => [stage(m, 'chamber_load', { stage_id: id('load'), batch_id: batchId, ...(stackBlank ? { data: { moly_stacking: stackNow.trim() || null, stacking_confirmed_blank: !stackNow.trim() } } : {}) })], after: () => done('load') });
+        <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900" placeholder="Moly stacking as loaded, e.g. 80*4(F)" aria-label="Moly stacking at chamber load" value={stackNow} onChange={(e) => setStackNow(e.target.value)} /></div> : undefined,
+      items: () => [stage(m, 'chamber_load', { stage_id: id('load'), batch_id: batchId, ...(stackBlank ? { data: { moly_stacking: stackNow.trim() || null } } : {}) })], after: () => done('load') });
   // every check and rework so far, in order, as locked lines
   const hist = st.filter((s) => s.stage === 'condition_check' || FIXES.some(([k]) => k === s.stage)).sort((a, b) => a.at.localeCompare(b.at));
   hist.forEach((s) => s1.push({ key: s.id, label: s.stage === 'condition_check' ? 'Condition & particle check' : `Rework · ${FIXES.find(([k]) => k === s.stage)![1]}`,
@@ -267,10 +267,14 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
       items: () => fixes.map((k) => ({ kind: 'cycle.stage', payload: { stage_id: id(`fix:${k}`), machine_id: m.id, stage: k, result: 'done', batch_id: batchId, photos: k === 'interchange' ? fixPhotos : [] } })),
       after: () => { fixes.forEach((k) => done(`fix:${k}`)); setFixes([]); setFixPhotos([]); } });
     s1.push({ key: 'check', label: failed ? 'Re-check condition & particles' : 'Condition & particle check', skip: 'condition_check',
-      ready: !!check && (!failed || reworked || reworkReady), why: !check ? 'Choose Pass or Fail' : 'Log the rework first',
-      body: <div className="grid grid-cols-2 gap-2">{(['pass', 'fail'] as const).map((r) => <button key={r} type="button" aria-pressed={check === r} onClick={() => setCheck(check === r ? null : r)}
-        className={`${btn} ${check === r ? (r === 'pass' ? 'bg-emerald-700 text-white' : 'bg-red-700 text-white') : 'ring-1 ring-inset ring-slate-300'}`}>{r === 'pass' ? 'Pass' : 'Fail'}</button>)}</div>,
-      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('check'), machine_id: m.id, stage: 'condition_check', result: check, batch_id: batchId } }], after: () => { done('check'); setCheck(null); } });
+      // proof photo on Pass AND Fail (owner 21-12-2026); a re-check after rework needs a fresh one
+      ready: !!check && checkPhotos.length > 0 && (!failed || reworked || reworkReady),
+      why: !check ? 'Choose Pass or Fail' : !checkPhotos.length ? 'Take the condition check photo' : 'Log the rework first',
+      body: <div className="space-y-2"><div className="grid grid-cols-2 gap-2">{(['pass', 'fail'] as const).map((r) => <button key={r} type="button" aria-pressed={check === r} onClick={() => setCheck(check === r ? null : r)}
+        className={`${btn} ${check === r ? (r === 'pass' ? 'bg-emerald-700 text-white' : 'bg-red-700 text-white') : 'ring-1 ring-inset ring-slate-300'}`}>{r === 'pass' ? 'Pass' : 'Fail'}</button>)}</div>
+        <PhotoInput label="Condition check photo" kind="condition" value={checkPhotos} onChange={setCheckPhotos} required /></div>,
+      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('check'), machine_id: m.id, stage: 'condition_check', result: check, batch_id: batchId, photos: checkPhotos } }],
+      after: () => { done('check'); setCheck(null); setCheckPhotos([]); } });
   }
   // ── stage 2: pre-leak after the check passed, escalation by the number of fails, O₂ 2 × 11 min after the pass
   const condAt = condOk ? lastCheck!.at : null;

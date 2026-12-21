@@ -114,7 +114,7 @@ export interface Gallery { src: string; full: string | null; alt: string; captio
 /** the short caption under a photo in a strip (owner 16-12-2026): Plotting · Layout, Result · Cycle 1, Laser, Polish, Purchase */
 export function photoCaption(p: { kind: string; entity_type?: string | null; cycle_no?: number | null }): string {
   if (p.entity_type === 'batch' || (p.kind === 'plotting' && p.cycle_no == null)) return 'Plotting · Layout';
-  const k = ({ plotting: 'Plotting', result: 'Result', laser: 'Laser', polish: 'Polish', purchase: 'Purchase', piece: 'Piece', shutdown: 'Shut down', defect: 'Defect' } as Record<string, string>)[p.kind]
+  const k = ({ plotting: 'Plotting', result: 'Result', laser: 'Laser', polish: 'Polish', purchase: 'Purchase', piece: 'Piece', shutdown: 'Shut down', defect: 'Defect', condition: 'Condition check' } as Record<string, string>)[p.kind]
     ?? p.kind.charAt(0).toUpperCase() + p.kind.slice(1).replace(/_/g, ' ');
   return p.cycle_no != null ? `${k} · Cycle ${p.cycle_no}` : k;
 }
