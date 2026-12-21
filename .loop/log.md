@@ -114,3 +114,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 PE20/P00304 backlog cycles 4-7 added as zero-length placeholders (paper sheet: next is Cycle 8); continuation after_cycle 3->7
 - 2026-12-21 onboarded PE08/P00344 NOV01-26 (Kodllin 353): C3 PMI/1604 completed, C4 running+shut down 3.583 h (reason Check Lot Condition) awaiting Resume; 54 active + 15 held blocks B23326-B23394 (scripts/oneoff/2026-12-21_onboard_pe08_nov01_26.sql)
 - 2026-12-21 PE08/P00344 C4: reverted glitchy 15:34–17:42 taps + typo 95.695 ct Result; C4 running, 1 segment 04:45–08:20 (3.583 h), 54+15 cells, 18:06 pre-leak/O2/stages linked, 2 wrong-pick P1121 stages removed (scripts/oneoff/2026-12-21_cleanup_pe08_c4_resume.sql)
+- 2026-12-21 PE08/P00344 C4: resumed methane from 18:50:05 IST (start was logged on P1121 by mistake), 18:58 load/condition check linked (scripts/oneoff/2026-12-21_resume_pe08_c4.sql)
