@@ -9,7 +9,7 @@ import MachineTile from '@/components/floor/MachineTile';
 import { Loading, Page } from '@/components/ui';
 import { fmtHours, hoursSince, type Machine, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
-import { deskOf } from '@/lib/desk';
+import { deskOf, isOwner } from '@/lib/desk';
 
 // owner 20-12-2026: one clean board for every role, PE01–PE30 in order, same-height cards, optional status filter pills
 type Filter = 'all' | 'running' | 'shut' | 'idle' | 'down';
@@ -34,7 +34,7 @@ export default function MachinesPage() {
   const down = floor.machines.filter((m) => m.state === 'down').length;
   return (
     <Page title="Machines" sub={`${running} running${down ? ` · ${down} down` : ''}${cached ? ' · saved copy (offline)' : ''}`} wide
-      action={['owner', 'admin'].includes(deskOf(person, boot)) ? <Link href="/machines/print" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Print daily sheet (A4)</Link> : undefined}>
+      action={person && (person.role === 'admin' || isOwner(person, boot)) ? <Link href="/machines/print" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Print daily sheet (A4)</Link> : undefined}>
       <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
           return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}

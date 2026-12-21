@@ -102,3 +102,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 · pre-launch 11 items (photo viewer, useKept, 0140 stock zones, SOP no timers + signers, 0141 resume <40h, cell numbering, 0142 laser plan + packet label, H:MM + PE10 start, start label, A4 daily sheet); migrations not applied.
 - 21/12/26 audit: 105 stale-growing dry run listed, no update (P1084/PE23 MAY02-26 is between cycles); PE23 lookup done
 - 21/12/26 Continue same batch: heights paste/upload + BulkImages; 105 batches left as is (owner)
+- 21/12/26 /machines/print + its button: admin by role or owner (not desk), shared Lab device fix

@@ -5,7 +5,7 @@
 // height, moly, and the current cycle's latest defects / remark. Each row keeps room to write by pen.
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Loading } from '@/components/ui';
-import { deskOf } from '@/lib/desk';
+import { isOwner } from '@/lib/desk';
 import { batchTag } from '@/lib/batchName';
 import { depositionHours, hhmm, type Machine, useFloor } from '@/lib/floor';
 import { molyLine } from '@/lib/labels';
@@ -32,7 +32,8 @@ function defectText(m: Machine | undefined): string {
 
 export default function DailySheet() {
   const { floor } = useFloor(); const { person, boot } = useSession();
-  const desk = deskOf(person, boot); const allowed = desk === 'admin' || desk === 'owner';
+  // by role, not desk (owner 21-12-2026): an admin signed in on a shared Lab device gets the 'lab' desk but may still print
+  const allowed = !!person && (person.role === 'admin' || isOwner(person, boot));
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   const by = useMemo(() => new Map((floor?.machines ?? []).map((m) => [m.code.toUpperCase(), m])), [floor]);
