@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 
 // a screen's code from an older version failed to load (cached copy after a deploy): reload once, not in a loop.
 // Same key and 60 s guard as SwRegister's reloadOnce, which only sees errors React did not catch.
-const STALE = /ChunkLoadError|Loading chunk|Loading CSS chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i;
+const STALE = /ChunkLoadError|Loading chunk|Loading CSS chunk|Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|module factory is not available/i;
 function reloadOnce() {
   try { const at = Number(sessionStorage.getItem('pearl_reload_at') || 0); if (Date.now() - at < 60_000) return false; sessionStorage.setItem('pearl_reload_at', String(Date.now())); } catch { /* storage blocked: still reload */ }
   window.location.reload(); return true;
