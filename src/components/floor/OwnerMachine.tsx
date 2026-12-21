@@ -238,7 +238,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
     for (const g of feed?.stages ?? []) { const bad = g.result === 'fail'; const esc = /^(h2_run|oring|plasma_on|plasma_off|maintenance_transfer)$/.test(g.stage);
       const round = g.stage === 'o2_treatment' && g.data?.round ? ` · round ${g.data.round}${g.data.minutes ? ` (${g.data.minutes} min)` : ''}` : '';
       out.push({ id: `st${g.id}`, at: g.at, type: 'stage', tag: g.stage === 'chamber_open' ? 'Chamber open' : esc ? 'Escalation' : g.stage === 'o2_treatment' ? 'O₂' : 'Chamber prep', by: g.by ?? null, changes: [],
-        photos: ph.filter((x) => x.entity_type === 'cycle_stage' && x.entity_id === g.id), photoLabel: g.stage === 'chamber_open' ? 'Chamber open — lot condition' : undefined, quiet: false,
+        photos: ph.filter((x) => x.entity_type === 'cycle_stage' && x.entity_id === g.id), photoLabel: g.stage === 'chamber_open' ? 'Chamber open — lot condition' : g.stage === 'condition_check' ? 'Condition check' : undefined, quiet: false,
         badges: g.stage === 'condition_check' ? [{ t: bad ? 'Fail' : 'Pass', tone: bad ? 'red' : 'green' }] : esc ? [{ t: 'Escalation', tone: 'amber' }] : undefined,
         lines: [{ t: `${STAGE[g.stage] ?? g.stage}${round} · signed${g.by ? ` by ${g.by}` : ''}`, tone: bad ? 'red' : esc ? 'amber' : undefined }, ...(g.note ? [{ t: String(g.note), tone: 'quote' as const }] : [])] }); }
     if (clean) out.push({ id: 'clean', at: clean.at, type: 'clean', by: clean.by, changes: [], photos: [], quiet: false, badges: [{ t: 'Done', tone: 'green' }],

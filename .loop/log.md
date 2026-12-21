@@ -110,3 +110,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 /labels/start?code=all: start labels of every running machine at once; Machines page '🏷 Start labels' button.
 - 2026-12-21 P1084 (PE23 MAY02-26) cycle 6 weight_entering set to 135.110 ct (owner). DB only.
 - 2026-12-21 0145 (applied by hand + _migrations): floor_snapshot weight_entering = stored start weight first (P1084 C6 label showed 168.74, now 135.11).
+- 2026-12-21 0146 (applied by hand + _migrations): run counter max+1, duplicate machine+run guard, Start cycle molies/holder/signer; label Moly wraps; condition check photo; picker search/scan/groups.

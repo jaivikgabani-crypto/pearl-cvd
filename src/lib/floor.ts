@@ -23,7 +23,7 @@ export interface Batch { id: string; batch_no: string | null; /** completed, its
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   /** what the batch weighs now (server batch_weight_now): loaded weight, else the last cycle's weight less laser losses since */ weight_now?: number | null;
-  /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
+  /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { /** 0146 */ id?: string; position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
   last_cycle: null | { cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;
     /** how the cycle came out (owner 04-12-2026): joined into one chocolate, or separate pieces (short cycle) */
@@ -116,6 +116,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       b.now_heights = now; b.route = route; continue;
     }
     if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
+      { const im = byId.get(p.ident_machine_id); const sq = im ? runSeq(im.code, p.ident_run) : null; if (im && sq) im.runs_this_month = Math.max(im.runs_this_month, sq); }
       f.batches.unshift(newBatch(p, it.device_time)); (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id)); continue;
     }
     const m = byId.get(p.machine_id) ?? f.machines.find((x) => x.checklist_run_id === p.run_id || x.cycle?.id === p.cycle_id);
@@ -160,8 +161,20 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
           weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0)
             : fromPieces ? m.batch?.weight_now ?? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
-        m.state = 'operational'; m.since = p.start_at; m.runs_this_month += 1;
-        if (m.batch) m.batch.status = 'growing';
+        m.state = 'operational'; m.since = p.start_at;
+        { const sq = runSeq(m.code, p.run_no); if (sq) m.runs_this_month = Math.max(m.runs_this_month, sq); }   // max + 1 rule (0146)
+        if (m.batch) {
+          m.batch.status = 'growing';
+          // molies confirmed at Start cycle (0146): the start label shows them at once
+          if (p.moly_stacking_text) m.batch.moly_stacking_text = p.moly_stacking_text;
+          if (Array.isArray(p.moly_ids)) {
+            const known = [...f.molies, ...(m.batch.molies ?? [])];
+            const ids = p.moly_ids as string[];
+            m.batch.molies = ids.map((id, i) => ({ ...known.find((x) => x.id === id)!, id, position: i + 1 })).filter((x) => x.moly_no).reverse();
+            ids.forEach((id) => usedMolies.add(id));
+          }
+          if (Number(p.holder_size) > 0) m.batch.holder_size = Number(p.holder_size);
+        }
         break;
       }
       case 'reading.add': m.last_reading = { ...p, id: p.reading_id, taken_at: p.taken_at ?? it.device_time, record_type: p.record_type }; break;
@@ -446,7 +459,25 @@ export const firstRunNo = (b: Named | null | undefined, code: string) =>
 /** Next cycle number (owner 21-12-2026): backlog batches can have fewer cycle rows than their last cycle no. (P1084: one row, cycle 5). */
 export const nextCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
   Math.max(b?.cycles_done ?? 0, b?.last_cycle?.cycle_no ?? 0) + 1;
-/** Standard run number, e.g. PE01/SEP01-26 (the nth run of that machine this month). */
+/** Run no. of a run name on machine `code` in d's month (IST), e.g. DEC02-26 → 2; null for another month or a run named after another machine. */
+export function runSeq(code: string, run: string | null | undefined, d = new Date()): number | null {
+  const s = (run ?? '').trim().toUpperCase(); if (!s) return null;
+  const i = s.lastIndexOf('/'); if (i >= 0 && s.slice(0, i).trim() !== code.toUpperCase()) return null;
+  const ist = new Date(d.getTime() + 5.5 * 3_600_000); const yy = String(ist.getUTCFullYear()).slice(2);
+  const mt = s.slice(i + 1).trim().match(new RegExp(`^${MON[ist.getUTCMonth()]}\\s*-?\\s*(\\d{1,2})\\s*[-/ ]\\s*(20)?${yy}$`));
+  return mt ? Number(mt[1]) : null;
+}
+/** Another live batch with the same machine + run name (0146 guard; spaces / dashes ignored), from this phone's floor copy. */
+export function runTaken(f: Pick<Floor, 'batches' | 'machines'> | null | undefined, code: string, run: string | null | undefined, self?: string | null): Batch | null {
+  const key = (mc: string | null | undefined, r: string | null | undefined) => {
+    const t = (r ?? '').trim().toUpperCase(); if (!t) return null; const i = t.lastIndexOf('/');
+    return `${(i >= 0 ? t.slice(0, i).trim() : mc ?? '').toUpperCase()}|${t.slice(i + 1).replace(/[^A-Z0-9]/g, '')}`;
+  };
+  const want = key(code, run); if (!want) return null;
+  const all = [...(f?.batches ?? []), ...(f?.machines ?? []).flatMap((x) => (x.batch ? [x.batch] : []))];
+  return all.find((b) => b.id !== self && !!b.ident_run && key(b.ident_machine, b.ident_run) === want) ?? null;
+}
+/** Standard run number, e.g. PE01/SEP01-26: run no. = the highest run no. used on that machine this month + 1 (0146; was a count). */
 export function suggestRunNo(code: string, runsThisMonth: number, d = new Date()) {
   const ist = new Date(d.getTime() + 5.5 * 3_600_000);
   return `${code}/${MON[ist.getUTCMonth()]}${String(runsThisMonth + 1).padStart(2, '0')}-${String(ist.getUTCFullYear()).slice(2)}`;

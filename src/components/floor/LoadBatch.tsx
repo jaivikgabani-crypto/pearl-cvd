@@ -3,6 +3,7 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { PhotoPeek } from '@/components/Thumb';
 import RunPicker from '@/components/RunPicker';
+import Link from 'next/link';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
@@ -13,7 +14,7 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
-import { act, autoArrange, type Cell, depositionArea, fitToGrid, type Floor, type GridCell, gridCells, type Machine, type PieceRow, type Pieces, suggestRunNo } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, fitToGrid, type Floor, type GridCell, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
@@ -55,6 +56,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [identMid, setIdentMid] = useDraftState(DK, 'identMid', m?.id ?? '');
   const [identRun, setIdentRun] = useDraftState(DK, 'identRun', m ? runFor(m.id) : '');
   const identCode = floor.machines.find((x) => x.id === identMid)?.code ?? '';
+  // one live batch per machine + run name (0146): the same name again is a duplicate, the existing batch is continued instead
+  const dupRun = identCode ? runTaken(floor, identCode, identRun, bid) : null;
   // trial run (owner 19-12-2026, PR #3): 'TR' in the name, searchable with "tr", left out of production stats
   const [trial, setTrial] = useDraftState(DK, 'trial', false);
   // next monthly run no. on that machine from the server's batch names (DEC01 → DEC02; 01 = run no. in the month, not the date); still editable
@@ -143,6 +146,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     setErr(null);
     if (!person) return;
     if (!identMid || !identRun.trim()) return setErr('Pick the machine and the run name: the batch is known by them (e.g. PE01 MAY01-26).');
+    if (dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
     if (!sizeOk) return setErr('Seed size must be smaller than the moly (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this moly: remove them or pick a bigger moly.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
@@ -198,6 +202,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} /></div>
             : <p className="mt-1 text-xs font-normal text-slate-500">Pick the machine first.</p>}</div>
         <p className="col-span-2 text-xs text-slate-500">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p>
+        {dupRun && <p className="col-span-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch <b>{dupRun.batch_no ?? 'saved'}</b>.{' '}
+          <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}
         <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
           Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></label>
         {identCode && identRun.trim() && <p className="col-span-2 text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
@@ -225,7 +231,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Molies<span className="text-red-600"> *</span></span>
+        <div className="mb-2 flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Molies <span className="font-normal text-slate-500">(optional · confirmed at Start cycle)</span></span>
           {last && !topId && !bottomId && <button type="button" onClick={() => { setTopId(last.t?.id ?? null); holdFrom(last.t?.id ?? null); setBottomId(last.b?.id ?? null); setStackEdited(null); setOpenSlot(null); }}
             className="text-sm font-semibold text-violet-700 underline">Same as last batch</button>}</div>
         <div className="space-y-2">
@@ -492,6 +498,12 @@ export function DepositionLine({ n, dep, diameter }: { n: number; dep: ReturnTyp
 }
 export function DepositionBar({ dep, diameter, approx, source = 'moly', seed }: { dep: ReturnType<typeof depositionArea>; diameter: number; approx?: boolean; source?: string; seed?: number }) {
   const pct = Math.min(100, dep.pct); const low = dep.pct < LOW_DEPOSITION;
+  // no L × W and no seed size: nothing to work out, so no fake 0.0 % and no false "below 60 %" (owner 21-12-2026)
+  if (dep.missing > 0 && dep.area === 0) return (
+    <div className="mb-3 rounded-xl bg-slate-50 p-3" aria-label="Deposition area">
+      <div className="flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Deposition area</span><span className="text-base font-semibold text-slate-600">Size not recorded</span></div>
+      <p className="mt-1 text-xs text-slate-500">{dep.missing} piece{dep.missing > 1 ? 's' : ''} without L × W and no seed size on the batch · Ø {diameter} mm {source}</p>
+    </div>);
   return (
     <div className="mb-3 rounded-xl bg-slate-50 p-3" aria-label="Deposition area">
       <div className="flex items-baseline justify-between gap-2">
