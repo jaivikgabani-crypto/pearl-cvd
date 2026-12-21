@@ -106,3 +106,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 21/12/26 PR #113: admin-by-role gates, daily sheet run/cycle cols + More link, continue picker + links, Urgent/Watch tiles, tile run pill, Separate heights paste; 0130_packet_goes_to_laser only on unmerged claude/live-log branch
 - 21/12/26 PR #113: 0130_packet file + db_apply twin; polish Initial H admin-only; polish_return avg height + weight (0143)
 - 21/12/26 nextCycleNo helper (P1084 → cycle 6), run name locked for cycle > 1, polish return = polish PIN only (Lab accepts the Back-from-polish card)
+- 21/12/26 0144: PJ/0008 (P1084) after_cycle 1→5, polish heights match by issued_at too, start numbers greatest(max, count)+1; applied by hand on Neon

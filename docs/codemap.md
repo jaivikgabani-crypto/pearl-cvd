@@ -143,3 +143,4 @@
 - Continue picker `lib/continuePick.ts` (search machine/run/batch/CH/PK, newest first, `contFind` for /batches?make=1&continue=P1084 or ?mode=same&batch=); `HeightsPaste` shared by ContinueBatch and laser Separate; desk tiles `alertSummary` (Alert.kind/item).
 - Polish receive (21-12-2026): Initial H editable by plain admin only (+ Set all); HeightEntry/go() use pre||before. Back from polish (polish_return) card: avg height + total weight + spot-check note → handovers.received_weight/received_note (0143)
 - Next cycle no.: `nextCycleNo(b)` in src/lib/floor.ts = max(cycles_done, last_cycle.cycle_no)+1 (backlog batches have fewer rows than cycle no.); server floor_cycle_start_core uses max completed cycle_no+1. Run name for cycle > 1 = last_cycle.run_no, read-only
+- Polish job ↔ cycle: batch_now_heights / batch_route match pj.after_cycle = lc.cycle_no OR pj.issued_at >= lc.end_at (0144; a corrected backlog cycle_no orphaned PJ/0008)
