@@ -6,7 +6,7 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, stoppedSince } from '@/lib/floor';
+import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import LeakHistory from './LeakHistory';
 import { batchTag } from '@/lib/batchName';
@@ -23,7 +23,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
-  const nextCycle = (m.batch?.cycles_done ?? 0) + 1;
+  const nextCycle = nextCycleNo(m.batch);
   // primary actions in the floor order: Cleaning → Load batch → Start → Readings → End
   const actions: { label: string; sub?: string; view: View; primary?: boolean; ic?: string }[] = [];
   if (m.state === 'prep_needed' && can('floor.checklist')) actions.push({ label: 'Cleaning checklist', sub: '5 steps · select & sign with PIN', view: 'checklist', ic: 'checklist', primary: true });

@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff, { usePinGate } from '@/components/SignOff';
-import { act, actMany, type Batch, type LeakRow, type Machine, type StageRow } from '@/lib/floor';
+import { act, actMany, type Batch, type LeakRow, type Machine, nextCycleNo, type StageRow } from '@/lib/floor';
 import { downText } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
@@ -317,7 +317,7 @@ export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; ch
   const s2Done = s2Ready || over;
   const methane: Task = { key: 'methane', label: 'Start methane recipe', info: !s2Done, why: 'After O₂ treatment · locks the start time' };
   return (<div className="space-y-2" aria-label="Cycle checklist">
-    <h2 className="text-lg font-bold">Start cycle {batch.cycles_done + 1} · checklist on {m.code}</h2>
+    <h2 className="text-lg font-bold">Start cycle {nextCycleNo(batch)} · checklist on {m.code}</h2>
     <Stage m={m} n={1} title="Pre-Growth Prep" tasks={s1} mode={s1Done || over ? 'done' : 'open'} />
     <Stage m={m} n={2} title="Vacuum & Start" tasks={s2Done ? s2 : [...s2, methane]} mode={s1Done || over ? (s2Done ? 'done' : 'open') : 'future'} />
     {(s1Done || over) && s2Done && <section className="space-y-2" aria-label="Start methane recipe"><p className="px-1 text-sm font-semibold">Start methane recipe · locks the start time; deposition hours count from here</p>{children(true)}</section>}

@@ -5,7 +5,7 @@ import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, type PieceRow, serverGridCells, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, nextCycleNo, type PieceRow, serverGridCells, suggestRunNo, useFloor } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
@@ -67,11 +67,11 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
 function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; batch: Batch; done: () => void; locked?: boolean }) {
   const m = { ...machine, batch };   // the form works on the picked batch
   const { person, boot } = useSession(); const { pieces } = useFloor();
-  const cycleNo = (m.batch?.cycles_done ?? 0) + 1;
+  const cycleNo = nextCycleNo(batch);
   const fromPieces = cycleNo > 1 && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
   const isChoc = cycleNo > 1 && !fromPieces; const regrow = cycleNo > 1;
-  // the batch's first cycle takes the batch's own run name (owner 10-12-2026: batch = machine + run name)
-  const fixedRun = cycleNo === 1 ? firstRunNo(batch, m.code) : null;
+  // the batch's run name never changes between cycles, only the cycle no. does (owner 21-12-2026; batch = machine + run name, 10-12-2026)
+  const fixedRun = (cycleNo > 1 ? batch.last_cycle?.run_no : null) || firstRunNo(batch, m.code);
   const [runNo, setRunNo] = useState(fixedRun ?? suggestRunNo(m.code, m.runs_this_month));
   const runHead = runNo.includes('/') ? runNo.slice(0, runNo.lastIndexOf('/') + 1) : `${m.code}/`; const runTail = runNo.slice(runHead.length);
   const [start, setStart] = useState(toLocalInput(new Date()));
@@ -121,7 +121,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             it was hidden under More details */}
         {/* picked, never typed (owner 12-12-2026: no spelling mistakes); cycle 1 keeps the batch's own name, set when the batch was made */}
         <div className="block rounded-xl bg-indigo-500/10 p-3 text-sm font-medium text-slate-800"><span className="flex min-w-0 items-center justify-between gap-2">Run name{runNo.trim() ? <BatchName machine={m.code} run={runNo.trim()} /> : null}</span>
-          {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">The batch&apos;s own name, set when it was made.</span>
+          {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">{cycleNo > 1 ? 'The batch\'s run name stays the same every cycle.' : <>The batch&apos;s own name, set when it was made.</>}</span>
             : <><div className="mt-2"><RunPicker value={runTail} onChange={(v) => setRunNo(runHead + v)} fallback={suggestRunNo(m.code, m.runs_this_month).replace(/^.*\//, '')} /></div>
               <span className="mt-1 block text-xs font-normal text-slate-600">Run no. is this machine&apos;s count this month. Change it only if the count is wrong.</span></>}</div>
         {locked ? <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900" aria-label="Start time"><b>Start time = the tap</b> · locked when the methane recipe starts; deposition hours count from here.</p>

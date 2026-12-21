@@ -155,7 +155,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
           for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
-        const cycNo = (m.batch?.cycles_done ?? 0) + 1;
+        const cycNo = nextCycleNo(m.batch);
         const fromPieces = cycNo > 1 && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
           weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0)
@@ -390,7 +390,7 @@ export async function actMany(list: { kind: string; payload: Record<string, unkn
 /** Where a waiting batch is and what comes next (owner 05-12-2026). `blocked` = it cannot start a cycle yet. */
 export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' | 'blue' | 'green'; blocked?: string } {
   if (!b.cycles_done) return { text: 'New', tone: 'violet' };
-  const r = b.route; const next = `Cycle ${b.cycles_done + 1}`;
+  const r = b.route; const next = `Cycle ${nextCycleNo(b)}`;
   if (r?.at === 'polish') return { text: 'At polish', tone: 'amber', blocked: 'The pieces are at polish. Receive them from polish first.' };
   const choc = b.last_cycle?.output !== 'pieces' ? b.last_cycle?.chocolate : null;
   if (r?.at === 'laser' || choc?.status === 'at_laser') return { text: 'At laser', tone: 'amber', blocked: 'The chocolate is at the laser. Receive it from the laser first.' };
@@ -443,6 +443,9 @@ export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (
 /** Run name for a batch's first cycle on machine `code`: the batch's own run, with its first machine in front when it starts elsewhere ("PE14/NOV01-26" on PE17). */
 export const firstRunNo = (b: Named | null | undefined, code: string) =>
   b?.ident_run ? `${b.ident_machine ?? code}/${b.ident_run}` : null;
+/** Next cycle number (owner 21-12-2026): backlog batches can have fewer cycle rows than their last cycle no. (P1084: one row, cycle 5). */
+export const nextCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
+  Math.max(b?.cycles_done ?? 0, b?.last_cycle?.cycle_no ?? 0) + 1;
 /** Standard run number, e.g. PE01/SEP01-26 (the nth run of that machine this month). */
 export function suggestRunNo(code: string, runsThisMonth: number, d = new Date()) {
   const ist = new Date(d.getTime() + 5.5 * 3_600_000);

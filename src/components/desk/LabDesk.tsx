@@ -3,7 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { Empty, List, Loading, Row, Section } from '@/components/ui';
-import { fmtHours, hoursSince, readingAge, useFloor } from '@/lib/floor';
+import { fmtHours, hoursSince, nextCycleNo, readingAge, useFloor } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { cleaningProgress } from '@/lib/sop';
@@ -58,7 +58,7 @@ export default function LabDesk({ now }: { now: number }) {
         <Chips items={clean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: m.state === 'cleaning' ? `${cleaningProgress(floor?.checklist_steps, m.checklist_done).done}/${cleaningProgress(floor?.checklist_steps, m.checklist_done).total} done` : 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
       {can('floor.start_cycle') && toStart.length > 0 && <Section title={`Ready to start (${toStart.length})`}>
-        <Chips items={toStart.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=start`, note: `cycle ${(m.batch?.cycles_done ?? 0) + 1}`, tone: 'bg-violet-50 ring-violet-200' }))} /></Section>}
+        <Chips items={toStart.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=start`, note: `cycle ${nextCycleNo(m.batch)}`, tone: 'bg-violet-50 ring-violet-200' }))} /></Section>}
 
       {can('floor.start_cycle') && toLoad.length > 0 && <Section title={`Free machines (${toLoad.length})`}>
         {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" tone="violet" title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}

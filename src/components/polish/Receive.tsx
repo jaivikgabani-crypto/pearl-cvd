@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import HeightEntry from '@/components/floor/HeightEntry';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
-import { TwoSignOff, usePinGate } from '@/components/SignOff';
+import SignOff, { TwoSignOff, usePinGate } from '@/components/SignOff';
 import { act, type Batch } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import type { PhotoRef } from '@/lib/photos';
@@ -106,8 +106,11 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
               </div>
             </div>)}
         </section>)}
-      {signing && <TwoSignOff first={{ title: 'Returned by (polish)', suggest: job.to }} second={{ title: 'Received by (lab)' }}
-        onCancel={() => setSigning(false)} onSigned={async (ret) => { setSigning(false); await save(ret); }} />}
+      {/* polish sends it back with only their own PIN (owner 21-12-2026): Lab takes custody when admin / shift head accepts the "Back from polish" card */}
+      {signing && (person.role === 'polish'
+        ? <SignOff title="Returned by (polish)" signer={person.personId} onCancel={() => setSigning(false)} onSigned={async (me) => { setSigning(false); await save(me); }} />
+        : <TwoSignOff first={{ title: 'Returned by (polish)', suggest: job.to }} second={{ title: 'Received by (lab)' }}
+            onCancel={() => setSigning(false)} onSigned={async (ret) => { setSigning(false); await save(ret); }} />)}
       {pinEl}
     </div>);
 }
