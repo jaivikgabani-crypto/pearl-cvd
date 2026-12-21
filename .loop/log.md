@@ -112,3 +112,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 0145 (applied by hand + _migrations): floor_snapshot weight_entering = stored start weight first (P1084 C6 label showed 168.74, now 135.11).
 - 2026-12-21 cutover prep (scripts/oneoff/2026-12-21_pe17_pe19_pe20_prep.sql): P1038 back from PJ/0014 ready C2 PE17; new P1148 PE19/DEC02-26 16 C559 slices; PE20/P00304 ready C4 (PE09/JUN01-26); 0 cycles started; archive schema stock_archive_20261221
 - 2026-12-21 PE20/P00304 backlog cycles 4-7 added as zero-length placeholders (paper sheet: next is Cycle 8); continuation after_cycle 3->7
+- 2026-12-21 onboarded PE08/P00344 NOV01-26 (Kodllin 353): C3 PMI/1604 completed, C4 running+shut down 3.583 h (reason Check Lot Condition) awaiting Resume; 54 active + 15 held blocks B23326-B23394 (scripts/oneoff/2026-12-21_onboard_pe08_nov01_26.sql)
