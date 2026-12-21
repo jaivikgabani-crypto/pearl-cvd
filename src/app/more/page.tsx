@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { List, Page, Row, Section, Tabs } from '@/components/ui';
 import { getTheme, setTheme, type ThemeChoice } from '@/lib/theme';
-import { DESK_PLACES, deskOf } from '@/lib/desk';
+import { DESK_PLACES, deskOf, isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 import { canLogOut, LogOutButton, useUnsent } from '@/components/AppShell';
 
@@ -61,6 +61,8 @@ export default function More() {
       {places.length > 0 && <Section title="Places"><List>{places.map((p) => <Row key={p.href} href={p.href} lead={<Ico k={p.ic} />} title={p.title} sub={p.sub} />)}</List></Section>}
       <Section><List>
         <Row href="/receive" lead={<Ico k="receive" />} title="To receive" sub="Confirm with your PIN the stock handed to you" />
+        {/* A4 daily running sheet (owner 21-12-2026): Admin and Owner by role, on any device (a shared Lab phone too) */}
+        {person && (person.role === 'admin' || isOwner(person, boot)) && <Row href="/machines/print" lead={<Ico k="machines" />} title="Print daily sheet (A4)" sub="PE01–PE30 running sheet on one A4 page" />}
         {can('reports.view') && <Row href="/dashboard" lead={<Ico k="dashboard" />} title="Dashboard" sub="Output, machines, downtime, stock" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/utilities" lead={<Ico k="utilities" />} title="Utilities" sub="Chiller, H2 generator, gas, water" />}
         {(can('utility.entry') || can('reports.view')) && <Row href="/cylinders" lead={<Ico k="cylinders" />} title="Gas cylinders" sub="Send for refilling with a challan, receive back" />}

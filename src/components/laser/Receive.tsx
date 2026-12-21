@@ -20,6 +20,7 @@ import { useSession } from '@/lib/session';
 import { PKT_COLS, pktTemplate } from '@/lib/templates';
 import { downloadTemplate, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import LeanOutput from '@/components/laser/LeanOutput';
+import HeightsPaste from '@/components/floor/HeightsPaste';
 import { SeedBadge } from '@/components/ui';
 
 type Dim = { weight: string; length: string; width: string; height: string };
@@ -232,6 +233,8 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       <DraftBar draft={DK} />
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no ?? batch?.batch_no ?? '—'} · issued {inp.weight} ct · {base.length} pcs</div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
+        {/* paste / upload all heights at once (owner 21-12-2026): 30 separated blocks in seconds; the "laser cannot add height" check still runs */}
+        <HeightsPaste className="mb-3" cellNos={going.map((c) => c.cell_no)} onFill={(v) => setH((s) => ({ ...s, ...v }))} />
         <HeightEntry cells={base} start={(n) => Number(prev[String(n)] ?? 0)} values={h} label="piece" what="Height after laser" noGrow="The laser"
           onChange={(n, v) => setH((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />

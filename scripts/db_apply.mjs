@@ -38,7 +38,10 @@ if ((process.argv[1] || '').endsWith('db_apply.mjs')) {
   const dry = process.argv.includes('--dry-run');
   const dir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'supabase', 'migrations');
   const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
-  const nums = files.map((f) => f.slice(0, 4)); const dup = nums.filter((n, i) => nums.indexOf(n) !== i);
+  // one known historic pair (21-12-2026): 0130_packet_goes_to_laser.sql was applied by hand on 20-12 next to 0130_cycle_stages_and_segments.sql and is
+  // recorded under that name in _migrations; it is in the repo so the repo matches Neon. Any other duplicate number still stops.
+  const TWIN_0130 = ['0130_cycle_stages_and_segments.sql', '0130_packet_goes_to_laser.sql'];
+  const nums = files.map((f) => (f === TWIN_0130[1] ? `${f.slice(0, 4)}b` : f.slice(0, 4))); const dup = nums.filter((n, i) => nums.indexOf(n) !== i);
   const bad = files.filter((f) => !/^\d{4}_[a-z0-9_]+\.sql$/.test(f));
   if (dup.length || bad.length) { console.error(`STOP: migration file names: ${dup.length ? `duplicate numbers ${[...new Set(dup)].join(', ')}` : ''} ${bad.length ? `bad names ${bad.join(', ')}` : ''}`); process.exit(2); }
   if (process.argv.includes('--check')) { console.log(`OK: ${files.length} migration files, numbers unique`); process.exit(0); }   // CI: names only, no database

@@ -5,7 +5,7 @@
 // height, moly, and the current cycle's latest defects / remark. Each row keeps room to write by pen.
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Loading } from '@/components/ui';
-import { deskOf } from '@/lib/desk';
+import { isOwner } from '@/lib/desk';
 import { batchTag } from '@/lib/batchName';
 import { depositionHours, hhmm, type Machine, useFloor } from '@/lib/floor';
 import { molyLine } from '@/lib/labels';
@@ -32,7 +32,8 @@ function defectText(m: Machine | undefined): string {
 
 export default function DailySheet() {
   const { floor } = useFloor(); const { person, boot } = useSession();
-  const desk = deskOf(person, boot); const allowed = desk === 'admin' || desk === 'owner';
+  // by role, not desk (owner 21-12-2026): an admin signed in on a shared Lab device gets the 'lab' desk but may still print
+  const allowed = !!person && (person.role === 'admin' || isOwner(person, boot));
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   const by = useMemo(() => new Map((floor?.machines ?? []).map((m) => [m.code.toUpperCase(), m])), [floor]);
@@ -72,14 +73,17 @@ export default function DailySheet() {
           <div className="text-right text-[9pt] font-bold">Running {count('Running')} · Startup/Prep {count('Startup')} · Idle {count('Idle')} · Down {count('Down')}</div>
         </div>
         <table className="w-full table-fixed border-collapse text-[7.6pt] leading-tight">
-          <colgroup><col className="w-[9mm]" /><col className="w-[25mm]" /><col className="w-[13mm]" /><col className="w-[8mm]" /><col className="w-[13mm]" /><col className="w-[11mm]" />
-            <col className="w-[13mm]" /><col className="w-[26mm]" /><col /></colgroup>
-          <thead><tr className="text-left text-[7pt] font-bold">{['M/C', 'Status', 'Run Hrs', 'Pcs', 'Start Ct', 'Start Ht', 'Power (W)', 'Moly', 'Remarks / Defects'].map((h) => <th key={h} className={`${cell} py-[0.8mm]`}>{h}</th>)}</tr></thead>
+          <colgroup><col className="w-[9mm]" /><col className="w-[16mm]" /><col className="w-[17mm]" /><col className="w-[7mm]" /><col className="w-[12mm]" /><col className="w-[7mm]" />
+            <col className="w-[12mm]" /><col className="w-[10mm]" /><col className="w-[12mm]" /><col className="w-[22mm]" /><col /></colgroup>
+          <thead><tr className="text-left text-[7pt] font-bold">{['M/C', 'Status', 'Run Name', 'Cyc #', 'Run Hrs', 'Pcs', 'Start Ct', 'Start Ht', 'Power (W)', 'Moly', 'Remarks / Defects'].map((h) => <th key={h} className={`${cell} py-[0.8mm]`}>{h}</th>)}</tr></thead>
           <tbody>{rows.map((r) => (
             <tr key={r.code} className="h-[8.1mm]">
               <td className={`${cell} font-black`}>{r.code}</td>
-              <td className={cell}><b>{r.shut ? 'Shut down' : r.st}</b>{r.st === 'Running' && (r.cycleNo || r.recipe) ? <span className="block truncate text-[6.4pt]">{[r.cycleNo ? `C${r.cycleNo}` : null, r.recipe, r.run].filter(Boolean).join(' · ')}</span> : null}
+              <td className={cell}><b>{r.shut ? 'Shut down' : r.st}</b>{r.st === 'Running' && r.recipe ? <span className="block truncate text-[6.4pt]">{r.recipe}</span> : null}
                 {r.st === 'Down' && r.m?.down_reason ? <span className="block truncate text-[6.4pt]">{r.m.down_reason}</span> : null}</td>
+              {/* Run Name and Cycle # in their own columns (owner 21-12-2026), not small text under Status */}
+              <td className={`${cell} font-bold`}><span className="line-clamp-2 break-all">{r.st !== 'Down' && r.st !== 'Idle' ? r.run ?? '' : ''}</span></td>
+              <td className={`${cell} text-center font-bold tabular-nums`}>{r.st === 'Running' && r.cycleNo ? r.cycleNo : ''}</td>
               <td className={`${cell} font-bold tabular-nums`}>{r.hours != null ? hhmm(r.hours) : ''}</td>
               <td className={`${cell} tabular-nums`}>{r.st === 'Running' && r.pcs ? r.pcs : ''}</td>
               <td className={`${cell} tabular-nums`}>{r.st === 'Running' && r.ct ? r.ct.toFixed(2) : ''}</td>

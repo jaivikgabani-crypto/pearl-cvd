@@ -12,7 +12,9 @@ export const LIMIT = { readingGapH: 6, idleH: 4, stationH: 48, handoverH: 3, rpA
 export const reactorKw = (code: string) => (code === 'PE01' || code === 'PE03' ? 6 : code === 'PE25' ? 10 : 12);
 
 export type Level = 'red' | 'amber';
-export interface Alert { level: Level; key: string; title: string; sub: string; href: string }
+/** kind + item (owner 21-12-2026): what an alert is about, so the desk tiles count by machine / job and say what they hold */
+export type AlertKind = 'down' | 'gap' | 'rp' | 'defect' | 'idle' | 'overdue' | 'handover';
+export interface Alert { level: Level; key: string; title: string; sub: string; href: string; kind?: AlertKind; item?: string }
 type Job = { id: string; issued_at: string; name: string };
 type Hand = { id: string; sent_at: string; ref_no: string | null; to: string | null; kind: string };
 
@@ -22,25 +24,37 @@ export function reactorAlerts(ms: Machine[], now: number, o: { laser?: Job[]; po
   const out: Alert[] = [];
   for (const m of ms) {
     const href = `/machine?code=${m.code}`;
-    if (m.state === 'down') { out.push({ level: 'red', key: `${m.code}-down`, title: `${m.code} down`, sub: m.down_reason ?? 'In maintenance', href }); continue; }
+    if (m.state === 'down') { out.push({ level: 'red', key: `${m.code}-down`, kind: 'down', item: m.code, title: `${m.code} down`, sub: m.down_reason ?? 'In maintenance', href }); continue; }
     if (m.state === 'operational' && !m.cycle?.shutdown_at) {
       const { h } = readingAge(m, now);
-      if (h == null || h > LIMIT.readingGapH) out.push({ level: h != null && h > 2 * LIMIT.readingGapH ? 'red' : 'amber', key: `${m.code}-gap`, title: `${m.code} no reading ${h == null ? 'yet' : `for ${h0(h)}`}`, sub: `Limit ${LIMIT.readingGapH} h`, href });
+      if (h == null || h > LIMIT.readingGapH) out.push({ level: h != null && h > 2 * LIMIT.readingGapH ? 'red' : 'amber', key: `${m.code}-gap`, kind: 'gap', item: m.code, title: `${m.code} no reading ${h == null ? 'yet' : `for ${h0(h)}`}`, sub: `Limit ${LIMIT.readingGapH} h`, href });
       const rp = rpPct(m.last_reading as never);
-      if (rp != null && rp > LIMIT.rpAmber) out.push({ level: rp > LIMIT.rpRed ? 'red' : 'amber', key: `${m.code}-rp`, title: `${m.code} reflected power ${rp.toFixed(1)}%`, sub: 'RP% of forward power', href });
+      if (rp != null && rp > LIMIT.rpAmber) out.push({ level: rp > LIMIT.rpRed ? 'red' : 'amber', key: `${m.code}-rp`, kind: 'rp', item: m.code, title: `${m.code} reflected power ${rp.toFixed(1)}%`, sub: 'RP% of forward power', href });
     }
     const def = m.cycle?.latest_defect; const n = def ? Object.values(def.defects ?? {}).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
     if (m.state === 'operational' && (n > 0 || def?.events?.length))
-      out.push({ level: 'red', key: `${m.code}-def`, title: `${m.code} ⚠ active defect`, sub: Object.entries(def!.defects ?? {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${v}`).concat(def!.events ?? []).join(' · ') || 'Defect reported', href });
+      out.push({ level: 'red', key: `${m.code}-def`, kind: 'defect', item: m.code, title: `${m.code} ⚠ active defect`, sub: Object.entries(def!.defects ?? {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k} ${v}`).concat(def!.events ?? []).join(' · ') || 'Defect reported', href });
     if (m.state !== 'operational') { const idle = hoursSince(m.since, now) ?? 0;
-      if (idle > LIMIT.idleH) out.push({ level: 'amber', key: `${m.code}-idle`, title: `${m.code} idle ${h0(idle)}`, sub: `Turnaround over ${LIMIT.idleH} h`, href }); }
+      if (idle > LIMIT.idleH) out.push({ level: 'amber', key: `${m.code}-idle`, kind: 'idle', item: m.code, title: `${m.code} idle ${h0(idle)}`, sub: `Turnaround over ${LIMIT.idleH} h`, href }); }
   }
   for (const [st, list] of [['Laser', o.laser], ['Polish', o.polish]] as const)
     for (const j of list ?? []) { const h = hoursSince(j.issued_at, now) ?? 0;
-      if (h > LIMIT.stationH) out.push({ level: 'red', key: `${st}-${j.id}`, title: `${st} overdue ${h0(h)}`, sub: j.name, href: `/${st.toLowerCase()}` }); }
+      if (h > LIMIT.stationH) out.push({ level: 'red', key: `${st}-${j.id}`, kind: 'overdue', item: `${st}-${j.id}`, title: `${st} overdue ${h0(h)}`, sub: j.name, href: `/${st.toLowerCase()}` }); }
   for (const x of o.handovers ?? []) { const h = hoursSince(x.sent_at, now) ?? 0;
-    if (h > LIMIT.handoverH) out.push({ level: 'amber', key: `h-${x.id}`, title: `Handover waiting ${h0(h)}`, sub: `${x.ref_no ?? x.kind} · for ${x.to ?? 'receiver'} PIN`, href: `/receive?h=${x.id}` }); }
+    if (h > LIMIT.handoverH) out.push({ level: 'amber', key: `h-${x.id}`, kind: 'handover', item: `h-${x.id}`, title: `Handover waiting ${h0(h)}`, sub: `${x.ref_no ?? x.kind} · for ${x.to ?? 'receiver'} PIN`, href: `/receive?h=${x.id}` }); }
   return out.sort((a, b) => Number(a.level === 'amber') - Number(b.level === 'amber'));
+}
+
+const KIND_WORD: Record<AlertKind, [string, string]> = { down: ['down', 'down'], overdue: ['overdue job', 'overdue jobs'], defect: ['defect', 'defects'],
+  rp: ['high RP', 'high RP'], gap: ['reading gap', 'reading gaps'], idle: ['idle', 'idle'], handover: ['handover', 'handovers'] };
+/** one desk tile (owner 21-12-2026): how many alerts of a level, on how many reactors / other items, and what they are ("3 down · 2 defects") */
+export function alertSummary(alerts: Alert[], level: Level): { n: number; reactors: number; others: number; parts: string } {
+  const a = alerts.filter((x) => x.level === level);
+  const items = new Set(a.map((x) => x.item ?? x.key));
+  const reactors = new Set(a.filter((x) => /^PE\d/i.test(x.item ?? '')).map((x) => x.item)).size;
+  const by = new Map<AlertKind, number>(); for (const x of a) if (x.kind) by.set(x.kind, (by.get(x.kind) ?? 0) + 1);
+  const parts = [...by].sort((p, q) => q[1] - p[1]).map(([k, v]) => `${v} ${KIND_WORD[k][v === 1 ? 0 : 1]}`).join(' · ');
+  return { n: a.length, reactors, others: items.size - reactors, parts };
 }
 
 /** a finished cycle as the economics and baselines read it */
@@ -92,3 +106,6 @@ export function useCycles(days = 30): CycleRow[] | null {
   }, [days]);
   return rows;
 }
+/** "4 reactors · 12 others" for a tile: unique reactors and other items (jobs, handovers) */
+export const alertWhere = (s: { reactors: number; others: number }) =>
+  [s.reactors ? `${s.reactors} reactor${s.reactors === 1 ? '' : 's'}` : null, s.others ? `${s.others} other${s.others === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');

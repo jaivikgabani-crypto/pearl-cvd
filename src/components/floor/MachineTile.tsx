@@ -47,7 +47,7 @@ export default function MachineTile({ m, now, href, onPick, steps }: { m: Machin
         <span className="flex min-w-0 items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
         {b?.total_pieces ? <span className="shrink-0 text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} /><RevealText text={state}>{state}</RevealText></span>
-      <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="md" /> : <span className="text-sm text-slate-500">No run</span>}</span>
+      <span className="flex h-6 min-w-0 items-center [&>span]:block [&>span]:max-w-full [&>span]:truncate">{runNo ? <BatchName run={runNo} size="tile" /> : <span className="text-sm text-slate-500">No run</span>}</span>
       <span className="h-4 min-w-0 text-xs leading-4 text-slate-600">{line && <RevealText text={line}>{m.state === 'operational' ? <><span className="font-medium text-slate-800">Cycle {m.cycle?.cycle_no}</span> · {hhmm(run)}</> : line}</RevealText>}</span>
       <span className="h-5 min-w-0">
         {rp !== null && rp > LIMIT.rpRed ? <span className={`${pill} bg-red-500/10 text-red-700`}>RP {rp.toFixed(1)}%</span>
