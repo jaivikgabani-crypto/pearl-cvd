@@ -68,11 +68,15 @@ self.addEventListener('fetch', (e) => {
   // Every screen is pre-built: its file is the same for every request of that page until the next version (checked: query string,
   // fetch-ahead and router headers give the same bytes). So answer from the saved copy at once and refresh it in the background.
   // After a new version the old copy makes Next.js load the page in full, which also works.
-  if (req.headers.get('RSC') === '1' && !req.headers.get('Next-Router-Segment-Prefetch')) {
+  // Screen files are sent with stale-while-revalidate=30 days, so the browser's own cache could answer a fetch-ahead with the file of an
+  // older version: Next.js drops it but its old code is already loaded into the new page, and the next tap mixes both (Sentry PEARL-CVD-N,
+  // 22-12-2026 "a?.replace is not a function"). 'no-cache' = always ask the server if it changed.
+  if (req.headers.get('RSC') === '1' && req.headers.get('Next-Router-Segment-Prefetch')) { e.respondWith(fetch(req, { cache: 'no-cache' })); return; }
+  if (req.headers.get('RSC') === '1') {
     const key = new Request(url.origin + url.pathname + '?rsc');
     e.respondWith(caches.open(RSC).then(async (c) => {
       const hit = await c.match(key);
-      const fromNet = fetch(req).then((res) => {
+      const fromNet = fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res.ok && (res.headers.get('content-type') || '').includes('text/x-component')) { const copy = res.clone(); c.put(key, copy); }
         return res;
       });

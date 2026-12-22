@@ -120,3 +120,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-22 PR E (0150 NOT applied to live): laser machines many-per-lot set by the laser; one Receive path per piece; Waiting to accept group; credit to who accepted; owner read-only on a job link.
 - 2026-12-22 CI: floor.test.ts layout test gets 20 s (5 s default was just too short on the GitHub runner; main red since PR #120).
 - 2026-12-22 speed steps 1-3 (nothing live): data Worker near Singapore + streaming (one-time Cloudflare deploy command change), tabs drawn from memory, saved page first in sw.js (v29).
+- 2026-12-23 nightly-fix: 3 Sentry issues; fixed N (old version's screen file from the browser cache mixed old code into the new page: sw.js asks with no-cache); K and M already fixed in open PR #119, not repeated. e2e not run (staging env missing). No migration.
