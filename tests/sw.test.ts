@@ -78,5 +78,10 @@ describe('service worker', () => {
   it('pages are always asked past the browser\'s own cache (30 days of stale-while-revalidate)', async () => {
     await open('/laser'); const pages = asked.filter((a) => !a.includes('.')); expect(pages.length).toBeGreaterThan(20); expect(pages.filter((a) => !a.endsWith(' no-store'))).toEqual([]);
   });
+  // Sentry PEARL-CVD-N (22-12-2026, "a?.replace is not a function"): a fetch-ahead answered with an older version's file loaded its code into the new page
+  it.each([['fetch-ahead', { RSC: '1', 'Next-Router-Segment-Prefetch': '/_tree' }], ['screen change', { RSC: '1' }]])('screen files are checked with the server too, not taken from the browser\'s own cache (%s)', async (_n, h) => {
+    asked = []; const { res, settled } = await send('fetch', { url: `${O}/machine?_rsc=x`, method: 'GET', mode: 'cors', headers: new Headers(h) }); await settled;
+    expect(res?.ok).toBe(true); expect(asked).toEqual(['/machine no-cache']);
+  });
   it('never touches the API', async () => { expect((await send('fetch', { url: `${O}/api/db/rest/v1/x`, method: 'GET', headers: new Headers() })).res).toBeUndefined(); });
 });
