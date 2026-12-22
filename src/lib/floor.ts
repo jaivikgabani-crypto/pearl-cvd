@@ -4,8 +4,8 @@ import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
-import { useCallback, useEffect, useState } from 'react';
-import { kvGet, kvSet, type OutboxItem } from './db';
+import { useEffect, useState } from 'react';
+import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { announceNumbers, entityKeys, itemsSince, resultNumbers, subscribe, uuid } from './outbox';
 import { db } from './db';
 import { ensurePhotosUploaded } from './photos';
@@ -261,49 +261,60 @@ export const refreshFloor = sharedRefresh(async (force): Promise<boolean> => {
   const wantPieces = force || Date.now() - piecesAt > PIECES_MS;
   // the machines/batches snapshot shows as soon as it arrives; it does not wait for the big stock list (owner 10-12-2026: phones slow)
   const snapDone = supabase().rpc('floor_snapshot').then(async ({ data: snap, error: e1 }) => {
-    if (!e1 && snap) { mem.floor = normFloor(snap as Floor); mem.asked = asked; await kvSet('floor', snap); await kvSet('floor_asked', asked); await notifyFloor(); }
+    if (!e1 && snap) { mem.floor = normFloor(snap as Floor); mem.asked = asked; fetched = true; await notifyFloor(); kvSaveSoon({ floor: snap, floor_asked: asked }); }
     return e1;
   });
   const piecesDone = wantPieces ? supabase().rpc('floor_pieces').then(async (pr) => {
-    if (!pr.error && pr.data) { mem.pieces = pr.data as Pieces; await kvSet('pieces', pr.data); piecesAt = Date.now(); }
+    if (!pr.error && pr.data) { mem.pieces = pr.data as Pieces; piecesAt = Date.now(); kvSaveSoon({ pieces: pr.data }); }
   }) : Promise.resolve();
   const [e1] = await Promise.all([snapDone, piecesDone]);
   await notifyFloor();   // lists re-read before the refresh counts as done
   return !e1;
 });
 
-const listeners = new Set<() => void | Promise<void>>();
-const notifyFloor = () => Promise.all([...listeners].map((f) => f()));
+// What the screens show: the server copy + the entries still on the phone. Worked out once for every screen and kept in memory, also while
+// no floor screen is open, so opening one draws at once and already holds the entries made elsewhere (owner 22-12-2026).
+let view: { floor: Floor | null; pieces: Pieces | null } = { floor: null, pieces: null };
+let fetched = false, saved: Promise<void> | null = null, latest: Promise<void> = Promise.resolve(), turn = 0, watching = false;
+const listeners = new Set<() => void>();
+const readSaved = () => (saved ??= Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]).then(([f, p, a]) => {
+  if (!mem.floor && f) { mem.floor = normFloor(f); mem.asked = a; }   // the server may have answered first: its copy and time stay
+  mem.pieces ??= p;
+}).catch((e) => { saved = null; throw e; }));
+function notifyFloor(): Promise<void> {
+  if (!watching) { watching = true; subscribe(() => { void notifyFloor(); }); }
+  const mine = ++turn;
+  return (latest = (async () => {
+    if (!mem.floor || !mem.pieces) await readSaved();
+    const base = mem.floor ?? null, pcs = mem.pieces ?? null;
+    const items = await itemsSince(mem.asked ?? Date.now());
+    if (mine !== turn) return latest;   // asked again meanwhile: that newer answer is the one to show
+    // online-only (owner 16-12-2026): the screens show the server copy as it is; old entries still on the phone are replayed over it
+    view = { floor: base && items.length ? project(base, items) : base, pieces: items.length ? availablePieces(pcs, items) : pcs };
+    listeners.forEach((f) => f());
+  })());
+}
+/** get the floor ready in memory before its screen is opened; asks the server only if nobody has since the app was opened */
+export const warmFloor = async () => { await notifyFloor(); if (!fetched) await refreshFloor(); };
 
 export function useFloor() {
-  const [floor, setFloor] = useState<Floor | null>(null);
-  const [pieces, setPieces] = useState<Pieces | null>(null);
+  const [{ floor, pieces }, setView] = useState(() => view);   // drawn from memory at once
   const [cached, setCached] = useState(false);
   const [fresh, setFresh] = useState(false);   // the first server refresh has finished (ok or offline)
-  const recompute = useCallback(async () => {
-    if (!mem.floor) { const [f, p, a] = await Promise.all([kvGet<Floor>('floor'), kvGet<Pieces>('pieces'), kvGet<number>('floor_asked')]);
-      mem.floor ??= f ? normFloor(f) : undefined; mem.pieces ??= p ?? undefined; mem.asked ??= a ?? undefined; }
-    const base = mem.floor ?? null, pcs = mem.pieces ?? null, asked = mem.asked ?? null;
-    const items = await itemsSince(asked ?? Date.now());
-    // online-only (owner 16-12-2026): the screens show the server copy as it is; old entries still on the phone are replayed over it
-    if (base) setFloor(items.length ? project(base, items) : base);
-    setPieces(items.length ? availablePieces(pcs ?? null, items) : pcs ?? null);
-  }, []);
   useEffect(() => {
-    void recompute();
+    const show = () => setView(view);
+    listeners.add(show); void notifyFloor();
     void refreshFloor().then((ok) => setCached(!ok)).finally(() => setFresh(true));
     let t2: ReturnType<typeof setTimeout> | undefined;
     // after anything is queued/sent, re-read the floor + pieces so lists don't go stale
     const un1 = subscribe(() => {
-      void recompute();
       clearTimeout(t2);
       // 2.5 s: past the 2 s margin in refreshFloor, so the just-sent entry is read from the server, not replayed (it showed no batch no.)
       t2 = setTimeout(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 2500);   // a sent save already forces a fresh copy (session sync)
     });
-    listeners.add(recompute);
     const stop = poll(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
-    return () => { un1(); listeners.delete(recompute); stop(); clearTimeout(t2); };
-  }, [recompute]);
+    return () => { un1(); listeners.delete(show); stop(); clearTimeout(t2); };
+  }, []);
   return { floor, pieces, cached, fresh, refresh: refreshFloor };
 }
 

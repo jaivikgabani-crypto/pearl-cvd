@@ -1,8 +1,8 @@
 'use client';
 // Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
 import { poll, sharedRefresh } from './shared';
-import { useCallback, useEffect, useState } from 'react';
-import { kvGet, kvSet, type OutboxItem } from './db';
+import { useEffect, useState } from 'react';
+import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
 import type { Roster } from './peCode';
@@ -88,28 +88,38 @@ export const refreshLaser = sharedRefresh(async () => {
   if (!navigator.onLine) return false;
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('laser_snapshot');
-  if (!error && data) { await kvSet('laser', data); await kvSet('laser_asked', asked); listeners.forEach((f) => f()); }
+  if (!error && data) { mem = { base: data as Laser, asked }; fetched = true; await notifyLaser(); kvSaveSoon({ laser: data, laser_asked: asked }); }
   return !error;
 });
 const listeners = new Set<() => void>();
+let mem: { base: Laser; asked?: number } | null = null;   // the server copy, as in the phone storage
+let fetched = false, watching = false, turn = 0, latest: Promise<void> = Promise.resolve();
+// the board every screen shows (server copy + entries still on the phone), kept up to date also while no laser screen is open (see floor.ts)
+function notifyLaser(): Promise<void> {
+  if (!watching) { watching = true; subscribe(() => { void notifyLaser(); }); }
+  const mine = ++turn;
+  return (latest = (async () => {
+    if (!mem) { const [base, asked] = await Promise.all([kvGet<Laser>('laser'), kvGet<number>('laser_asked')]); if (!mem && base) mem = { base, asked }; }
+    const now = mem; const items = await itemsSince(now?.asked ?? Date.now());
+    if (mine !== turn) return latest;
+    const issued = new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id)));
+    memLaser = { laser: now ? projectLaser(now.base, items) : null, issued };
+    listeners.forEach((f) => f());
+  })());
+}
+/** get the laser board ready in memory before its screen is opened (see warmFloor) */
+export const warmLaser = async () => { await notifyLaser(); if (!fetched) await refreshLaser(); };
 
 // the last projected board, kept in memory: switching Laser ⇄ Polish draws at once instead of flashing "Loading…"
-let memLaser: { laser: Laser; issued: Set<string> } | null = null;
+let memLaser: { laser: Laser | null; issued: Set<string> } = { laser: null, issued: new Set() };
 export function useLaser() {
-  const [laser, setLaser] = useState<Laser | null>(() => memLaser?.laser ?? null); const [issuedIds, setIssuedIds] = useState<Set<string>>(() => memLaser?.issued ?? new Set());
-  const recompute = useCallback(async () => {
-    const [base, asked] = await Promise.all([kvGet<Laser>('laser'), kvGet<number>('laser_asked')]);
-    const items = await itemsSince(asked ?? Date.now());
-    const issued = new Set(items.filter((i) => i.kind === 'laser.issue').flatMap((i) => (i.payload as { pieces: { piece_id: string }[] }).pieces.map((x) => x.piece_id)));
-    if (base) { const l = projectLaser(base, items); memLaser = { laser: l, issued }; setLaser(l); }
-    setIssuedIds(issued);
-  }, []);
+  const [{ laser, issued: issuedIds }, setView] = useState(() => memLaser);
   useEffect(() => {
-    void recompute(); void refreshLaser();
-    const un = subscribe(() => { void recompute(); }); listeners.add(recompute);
+    const show = () => setView(memLaser);
+    listeners.add(show); void notifyLaser(); void refreshLaser();
     const stop = poll(() => { void refreshLaser(); }, 60_000);
-    return () => { un(); listeners.delete(recompute); stop(); };
-  }, [recompute]);
+    return () => { listeners.delete(show); stop(); };
+  }, []);
   return { laser, issuedIds };
 }
 

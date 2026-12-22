@@ -33,3 +33,18 @@ export { PearlDB };
 
 export async function kvGet<T>(key: string): Promise<T | undefined> { return (await db().kv.get(key))?.value as T | undefined; }
 export async function kvSet(key: string, value: unknown) { await db().kv.put({ key, value }); }
+/** Save copies for offline after the screen has drawn them (owner 22-12-2026: 1 MB of floor data was written before it was shown).
+ *  All in one write, so a snapshot and the time it was asked for never part. */
+export function kvSaveSoon(values: Record<string, unknown>) {
+  setTimeout(() => { db().kv.bulkPut(Object.entries(values).map(([key, value]) => ({ key, value }))).catch((e: unknown) => console.warn('offline copy not saved', e)); }, 50);
+}
+
+// Last answers kept in memory (owner 22-12-2026: tabs open at once): a screen starts from here, then the phone storage, then the server.
+const held = new Map<string, unknown>();
+export const memGet = <T>(key: string) => held.get(key) as T | undefined;
+export const memSet = (key: string, value: unknown) => { held.set(key, value); };
+/** the memory copy, else the saved copy (which then stays in memory; never over a newer one that arrived meanwhile) */
+export async function memLoad<T>(key: string): Promise<T | undefined> {
+  if (!held.has(key)) { const v = await kvGet<T>(key); if (v !== undefined && !held.has(key)) held.set(key, v); }
+  return memGet<T>(key);
+}

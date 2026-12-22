@@ -11,7 +11,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Page, Row } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
@@ -52,16 +52,16 @@ const byMachine = (a: Item, b: Item) => (a.machine ?? '~').localeCompare(b.machi
 const title = (b: Box) => `${b.box_no}${b.name ? ` · ${b.name}` : ''}`;
 
 function useBoxes() {
-  const [boxes, setBoxes] = useState<Box[] | null>(null); const [err, setErr] = useState('');
+  const [boxes, setBoxes] = useState<Box[] | null>(() => memGet<Box[]>('boxes') ?? null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
-    const c = await kvGet<Box[]>('boxes'); if (c) setBoxes(c);
+    const c = await memLoad<Box[]>('boxes'); if (c) setBoxes(c);
     if (!navigator.onLine) { if (!c) setErr('Needs internet the first time.'); return; }
     const { data, error } = await supabase().rpc('box_board');
     if (error) { if (!c) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not load boxes: switch person once with internet.' : 'Could not load. Try again.'); return; }
-    setBoxes(data as Box[]); setErr(''); await kvSet('boxes', data);
+    memSet('boxes', data); setBoxes(data as Box[]); setErr(''); kvSaveSoon({ boxes: data });
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const local = useCallback((f: (b: Box[]) => Box[]) => { setBoxes((x) => f(x ?? [])); setTimeout(() => void load(), 4000); setTimeout(() => void load(), 12000); }, [load]);
+  const local = useCallback((f: (b: Box[]) => Box[]) => { const next = f(memGet<Box[]>('boxes') ?? []); memSet('boxes', next); setBoxes(next); setTimeout(() => void load(), 4000); setTimeout(() => void load(), 12000); }, [load]);
   return { boxes, err, local };
 }
 

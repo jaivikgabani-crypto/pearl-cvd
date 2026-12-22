@@ -9,6 +9,7 @@ import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
+import { memGet, memSet } from '@/lib/db';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
@@ -18,15 +19,19 @@ const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-I
 const t = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '');
 const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v).toFixed(2)}${unit}`);
 
+const lastRun = (r: any) => Math.max(0, (r?.cycles?.length ?? 1) - 1);
+
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
-  const q = useSearchParams().get('q') ?? ''; const { online } = useSession();
-  const [r, setR] = useState<any>(undefined);
-  const plots = usePlotUrls(((r as any)?.cycles ?? []).map((c: any) => c.cycle_id)); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(0); const [again, setAgain] = useState(0);
+  const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession();
+  // the sheet seen before opens at once and is refreshed behind it; kept per person, because the server decides who may read it
+  const key = `result:${person?.personId}:${q}`;
+  const [r, setR] = useState<any>(() => memGet(key));
+  const plots = usePlotUrls(((r as any)?.cycles ?? []).map((c: any) => c.cycle_id)); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(() => lastRun(memGet(key))); const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!online || !q) return;
-    void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { setR(data); if (!again) setSel(Math.max(0, ((data as any)?.cycles?.length ?? 1) - 1)); } });   // after an Admin edit the same run stays open
-  }, [q, online, again]);
+    void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { const was = memGet<any>(key); memSet(key, data); setR(data); if (!again && was?.cycles?.length !== (data as any)?.cycles?.length) setSel(lastRun(data)); } });   // after an Admin edit the same run stays open
+  }, [q, online, again, key]);
   if (!online) return <p className="p-6">The result sheet needs internet.</p>;
   if (err) return <p className="p-6 text-red-600">{err}</p>;
   if (r === undefined) return <Loading text={`Loading ${q}…`} />;
