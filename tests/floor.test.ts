@@ -179,7 +179,7 @@ describe('grid and labels', () => {
       for (let i = 1; i < g.cells.length; i++) expect(g.cells[i].row > g.cells[i - 1].row || (g.cells[i].row === g.cells[i - 1].row && g.cells[i].col > g.cells[i - 1].col)).toBe(true);
       expect(allInside(s, d)).toBe(true);
     }
-  });
+  }, 20_000);   // ~5.3 s on the GitHub runner, just over the 5 s default
   it('a layout change keeps pieces in place, else the nearest free cell', () => {
     const a = gridCells(10, 80).cells, b = gridCells(10, 64).cells;
     const kept = fitToGrid([a[0], a[5]], a); expect(kept).toEqual([a[0], a[5]]);
