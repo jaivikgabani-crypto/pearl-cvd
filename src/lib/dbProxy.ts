@@ -14,3 +14,17 @@ export function pickHeaders(from: Headers, names: string[], into = new Headers()
   for (const h of names) { const v = from.get(h); if (v) into.set(h, v); }
   return into;
 }
+
+/** Pass one request on to the Neon Data API and hand the answer back as it arrives (never held in memory: floor_snapshot is ~1 MB).
+ *  Used by the Worker next to Neon (workers/db) and by the app's own api/db route (local, test copies, fallback). */
+export async function forwardDb(req: Request, base: string, path: string[], body: BodyInit | null | undefined = req.body): Promise<Response> {
+  const url = dbUpstream(base, path, new URL(req.url).search);
+  if (!url) return Response.json({ error: 'Not found' }, { status: 404 });
+  const bare = req.method === 'GET' || req.method === 'HEAD';
+  let res: Response;
+  try {
+    res = await fetch(url, { method: req.method, headers: pickHeaders(req.headers, DB_REQ_HEADERS), body: bare ? undefined : body, redirect: 'manual',
+      ...(!bare && body instanceof ReadableStream ? { duplex: 'half' } : {}) } as RequestInit);
+  } catch { return Response.json({ message: 'The database could not be reached', code: 'UPSTREAM_UNREACHABLE' }, { status: 502, headers: { 'Cache-Control': 'no-store' } }); }
+  return new Response(req.method === 'HEAD' ? null : res.body, { status: res.status, headers: pickHeaders(res.headers, DB_RES_HEADERS, new Headers({ 'Cache-Control': 'no-store' })) });
+}

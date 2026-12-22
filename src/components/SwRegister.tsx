@@ -1,5 +1,6 @@
 'use client';
 import { useEffect } from 'react';
+import { openFreshNext } from '../lib/freshPage';
 
 // A phone keeps the app open in the background for days. After a deploy the old copy asks for screens that no longer
 // exist, so taps light up and nothing opens (owner 09-12-2026). Here: when the app comes back to the front (and every
@@ -71,7 +72,7 @@ export default function SwRegister() {
       try {
         const r = await fetch('/api/version', { cache: 'no-store' }); if (!r.ok) return;
         const { build } = await r.json() as { build?: string };
-        if (build && build !== MINE) { stale = true; if (!typing()) reloadOnce(); }
+        if (build && build !== MINE) { stale = true; await openFreshNext(build); if (!typing()) reloadOnce(); }
       } catch { /* offline: keep working on this copy */ }
     };
     // old copy and a tap on a link: open the page fresh instead of the in-app move that would hang.
@@ -85,7 +86,7 @@ export default function SwRegister() {
     // a screen's code failed to load (left over from an older version): reload
     const onErr = (ev: ErrorEvent | PromiseRejectionEvent) => {
       const m = String(('reason' in ev ? (ev.reason?.message ?? ev.reason) : ev.message) ?? '');
-      if (staleCode(m)) reloadOnce();
+      if (staleCode(m)) void openFreshNext().then(reloadOnce);
     };
     const onVis = () => {
       if (document.visibilityState !== 'visible') return;

@@ -119,3 +119,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-22 PR D (12 items, 0149 NOT applied to live): Admin Edit result; Final needs Admin PIN; Ended as; blank daily sheet; batch QR; defect pill; shared laser board; site staff pickers; stock.boxes + deny-by-default saves; Use % clip.
 - 2026-12-22 PR E (0150 NOT applied to live): laser machines many-per-lot set by the laser; one Receive path per piece; Waiting to accept group; credit to who accepted; owner read-only on a job link.
 - 2026-12-22 CI: floor.test.ts layout test gets 20 s (5 s default was just too short on the GitHub runner; main red since PR #120).
+- 2026-12-22 speed steps 1-3 (nothing live): data Worker near Singapore + streaming (one-time Cloudflare deploy command change), tabs drawn from memory, saved page first in sw.js (v29).

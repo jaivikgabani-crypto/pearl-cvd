@@ -1,8 +1,8 @@
 'use client';
 // Polish section (owner 05-12-2026): jobs at polish and the last received ones. Server copy cached for offline,
 // with not-yet-synced issues / receives applied on top so the list is right at once.
-import { useCallback, useEffect, useState } from 'react';
-import { kvGet, kvSet, type OutboxItem } from './db';
+import { useEffect, useState } from 'react';
+import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import type { Batch } from './floor';
 import { itemsSince, subscribe } from './outbox';
 import { poll, sharedRefresh } from './shared';
@@ -58,8 +58,9 @@ export const refreshPolish = sharedRefresh(async (): Promise<boolean> => {
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('polish_board');
   boardError = error ? error.message : null;   // shown on the polish page, so a refused read is not mistaken for "nothing at polish"
-  if (!error && data) { await kvSet('polish', data); await kvSet('polish_asked', asked); }
-  listeners.forEach((f) => f());
+  if (!error && data) { mem = { base: data as PolishBoard, asked }; fetched = true; }
+  await notifyPolish();
+  if (!error && data) kvSaveSoon({ polish: data, polish_asked: asked });
   return !error;
 });
 let boardError: string | null = null;
@@ -67,28 +68,38 @@ const listeners = new Set<() => void>();
 const reread = new Set<string>();
 
 // the last projected board, kept in memory: switching Laser ⇄ Polish draws at once instead of flashing "Loading…"
-let memBoard: PolishBoard | null | undefined;
-export function usePolish() {
-  const [board, setBoard] = useState<PolishBoard | null>(() => memBoard ?? null); const [loaded, setLoaded] = useState(memBoard !== undefined); const [error, setError] = useState<string | null>(null);
-  const recompute = useCallback(async () => {
-    setError(boardError);
-    const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]);
-    const items = await itemsSince(asked ?? Date.now());
-    const b = projectPolish(base ?? null, items); memBoard = b; setBoard(b); setLoaded(true);
+let memBoard: PolishBoard | undefined;
+let mem: { base: PolishBoard; asked?: number } | null = null;   // the server copy, as in the phone storage
+let fetched = false, watching = false, turn = 0, latest: Promise<void> = Promise.resolve();
+// the board every screen shows (server copy + entries still on the phone), kept up to date also while no polish screen is open (see floor.ts)
+function notifyPolish(): Promise<void> {
+  if (!watching) { watching = true; subscribe(() => { void notifyPolish(); }); }
+  const mine = ++turn;
+  return (latest = (async () => {
+    if (!mem) { const [base, asked] = await Promise.all([kvGet<PolishBoard>('polish'), kvGet<number>('polish_asked')]); if (!mem && base) mem = { base, asked }; }
+    const now = mem; const items = await itemsSince(now?.asked ?? Date.now());
+    if (mine !== turn) return latest;
+    memBoard = projectPolish(now?.base ?? null, items);
+    listeners.forEach((f) => f());
     // a job already sent to the server but missing from the saved copy: read the server now (once per job), so it is never
     // stuck as "still being sent" (the earlier 1.5 s re-read is lost when the screen is left)
-    const missing = items.filter((it) => it.status === 'sent' && it.kind === 'polish.issue' && !reread.has(it.client_id)
-      && !(base?.open ?? []).some((j) => j.id === (it.payload as { job_id?: string }).job_id) && !(base?.recent ?? []).some((j) => j.id === (it.payload as { job_id?: string }).job_id));
+    const has = (it: OutboxItem) => [...(now?.base.open ?? []), ...(now?.base.recent ?? [])].some((j) => j.id === (it.payload as { job_id?: string }).job_id);
+    const missing = items.filter((it) => it.status === 'sent' && it.kind === 'polish.issue' && !reread.has(it.client_id) && !has(it));
     if (missing.length) { missing.forEach((it) => reread.add(it.client_id)); void refreshPolish(true); }
-  }, []);
+  })());
+}
+/** get the polish board ready in memory before its screen is opened (see warmFloor) */
+export const warmPolish = async () => { await notifyPolish(); if (!fetched) await refreshPolish(); };
+export function usePolish() {
+  const [board, setBoard] = useState<PolishBoard | null>(() => memBoard ?? null); const [loaded, setLoaded] = useState(memBoard !== undefined); const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    void recompute(); void refreshPolish();
+    const show = () => { setError(boardError); setBoard(memBoard ?? null); setLoaded(memBoard !== undefined); };
+    listeners.add(show); void notifyPolish(); void refreshPolish();
     let t2: ReturnType<typeof setTimeout> | undefined;
-    const un = subscribe(() => { void recompute(); clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(true), 1500); });   // force: a just-synced job must not stay "still being sent" for the 15 s fresh window
-    listeners.add(recompute);
+    const un = subscribe(() => { clearTimeout(t2); t2 = setTimeout(() => void refreshPolish(true), 1500); });   // force: a just-synced job must not stay "still being sent" for the 15 s fresh window
     const stop = poll(() => void refreshPolish(), 60_000);
-    return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t2); };
-  }, [recompute]);
+    return () => { un(); listeners.delete(show); stop(); clearTimeout(t2); };
+  }, []);
   return { board, loaded, error, refresh: refreshPolish };
 }
 

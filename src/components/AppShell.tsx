@@ -9,6 +9,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
 import { focusNextField, watchKeyboard } from '@/lib/focus';
+import { openFreshNext } from '@/lib/freshPage';
+import { warmTabs } from '@/lib/warm';
 import { DESK_PLACES, deskOf, stationAllows, stationOf } from '@/lib/desk';
 import { counts, subscribe } from '@/lib/outbox';
 import { DEVICE_OFF, useSession } from '@/lib/session';
@@ -145,6 +147,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
     const w = window as unknown as { requestIdleCallback?: (cb: () => void) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(go); else setTimeout(go, 1500);
   }, []);
+  useEffect(() => { if (person) return warmTabs(can); }, [person?.personId]);   // eslint-disable-line react-hooks/exhaustive-deps -- once per person
   // the lens slides (and stretches) to the open place on a spring — transform only, run by the GPU
   const pill = useRef<HTMLDivElement>(null); const lens = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -254,7 +257,7 @@ function StartLoading() {
     <Loading text="Loading…" />
     {slow && <div className="mx-auto grid max-w-sm gap-2 px-6 pb-6" role="group" aria-label="Taking long">
       <p className="text-center text-sm text-slate-600">This is taking longer than usual.</p>
-      <button type="button" onClick={() => window.location.reload()} className="press h-12 rounded-2xl bg-slate-900 font-semibold text-white">Reload app</button>
+      <button type="button" onClick={() => void openFreshNext().then(() => window.location.reload())} className="press h-12 rounded-2xl bg-slate-900 font-semibold text-white">Reload app</button>
       <button type="button" onClick={() => window.location.replace('/setup')} className="press h-12 rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Go to sign in</button>
     </div>}
   </>);

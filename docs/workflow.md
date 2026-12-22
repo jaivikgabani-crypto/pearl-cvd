@@ -15,7 +15,8 @@ Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Su
 5. **Branches don't build** (owner 15-12-2026), so `main` never waits in a queue (~2 min push → live). For a test copy
    of a branch, add or change the file `.cf-preview` in a commit (`date > .cf-preview`) and push: Cloudflare builds it at
    `https://<branch-with-dashes>-pearl-cvd.pearllgd.workers.dev`. Phones pick up a new live version within a minute.
-6. "Is it live?": `bash scripts/ship.sh --verify`, or open https://pearllgd.com/api/version (the commit id). Don't wait on timers.
+6. The Cloudflare deploy command is `npm run cf:release` (data Worker, then app; one-time setup: `docs/cloudflare-setup.md` section 5).
+   "Is it live?": `bash scripts/ship.sh --verify`, or open https://pearllgd.com/api/version (the commit id). Don't wait on timers.
 
 ## Commands
 | Step | Command | Pass looks like |

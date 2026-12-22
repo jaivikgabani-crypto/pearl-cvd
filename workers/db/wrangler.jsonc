@@ -1,0 +1,18 @@
+// The data Worker next to Neon (see index.ts, docs/cloudflare-setup.md section 5). Deployed together with the app by
+// `npm run cf:release`, which passes NEXT_PUBLIC_DATA_API_URL from the build variables: no address or secret in this public file.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "pearl-cvd-db",
+  "main": "index.ts",
+  "compatibility_date": "2026-11-20",
+  // Neon's region. Not mode "smart": that only picks places the Worker already ran in, and every phone is in Gujarat (owner 22-12-2026)
+  "placement": { "region": "aws:ap-southeast-1" },
+  "workers_dev": false,
+  "preview_urls": false,
+  // a route wins over the app's custom domain for these paths only; removing it hands them back to the app's own api/db route
+  "routes": [
+    { "pattern": "pearllgd.com/api/db/*", "zone_name": "pearllgd.com" },
+    { "pattern": "www.pearllgd.com/api/db/*", "zone_name": "pearllgd.com" }
+  ],
+  "observability": { "enabled": true }
+}

@@ -3,8 +3,8 @@
 // confirms with their own PIN on their own phone (or says "Not received" with a reason). Server: 0111_handover_confirm.sql.
 // Two-stage (owner 19-12-2026, 0132): pending_receipt → accepted / rejected; issuer can Recall; returns (laser/polish → lab) and the
 // Lab Office Vault (laser busy) are handovers too; a plain admin can accept for a missing receiver (Admin PIN + reason).
-import { useCallback, useEffect, useState } from 'react';
-import { kvGet, kvSet } from './db';
+import { useEffect, useState } from 'react';
+import { kvSaveSoon, memGet, memLoad, memSet } from './db';
 import { itemsSince, subscribe } from './outbox';
 import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
@@ -42,7 +42,7 @@ export function refreshHandovers(personId: string, force = false) {
       if (!navigator.onLine) return false;
       const asked = Date.now() - 2000;
       const { data, error } = await supabase().rpc('my_handovers', { p_person: personId });
-      if (!error && data) { await kvSet(key(personId), data); await kvSet(askedKey(personId), asked); listeners.forEach((f) => f()); }
+      if (!error && data) { memSet(key(personId), data); memSet(askedKey(personId), asked); await notifyHandovers(personId); kvSaveSoon({ [key(personId)]: data, [askedKey(personId)]: asked }); }
       return !error;
     }, 10_000);
     refreshers.set(personId, r);
@@ -50,26 +50,33 @@ export function refreshHandovers(personId: string, force = false) {
   return r(force);
 }
 
+// what each person sees (server copy without the ones already confirmed on this phone), kept in memory so every screen draws it at once
+const views = new Map<string, Handovers>(); let turn = 0, latest: Promise<void> = Promise.resolve();
+function notifyHandovers(pid: string): Promise<void> {
+  const mine = ++turn;
+  return (latest = (async () => {
+    const [base, asked] = await Promise.all([memLoad<Handovers>(key(pid)), memLoad<number>(askedKey(pid))]);
+    const done = new Set((await itemsSince(asked ?? Date.now())).filter((i) => i.kind.startsWith('handover.')).map((i) => (i.payload as { id: string }).id));
+    if (mine !== turn) return latest;
+    if (base) views.set(pid, { ...base, pending: base.pending.filter((x) => !done.has(x.id)) });
+    listeners.forEach((f) => f());
+  })());
+}
+
 /** Pending hand-overs seen by the signed-in person; confirmations still waiting in the outbox are already hidden. */
 export function useHandovers() {
   const { person, boot } = useSession(); const pid = person?.personId ?? null; const owner = isOwner(person, boot);
-  const [h, setH] = useState<Handovers | null>(null);
-  const recompute = useCallback(() => Promise.all([kvGet<Handovers>(key(pid ?? '-')), kvGet<number>(askedKey(pid ?? '-'))]).then(async ([base, asked]) => {
-    if (!base || !pid) { setH(null); return; }
-    const done = new Set((await itemsSince(asked ?? Date.now())).filter((i) => i.kind.startsWith('handover.'))
-      .map((i) => (i.payload as { id: string }).id));
-    setH({ ...base, pending: base.pending.filter((x) => !done.has(x.id)) });
-  }), [pid]);
+  const [, redraw] = useState(0); const h = (pid && views.get(pid)) || null;   // from memory, and never the last person's list
   useEffect(() => {
     if (!pid) return;
-    void recompute(); void refreshHandovers(pid);
+    const show = () => redraw((n) => n + 1);
+    listeners.add(show); void notifyHandovers(pid); void refreshHandovers(pid);
     let t: ReturnType<typeof setTimeout> | undefined;
     // a save on this phone (an issue, a confirm) → ask again a moment later, once it has synced
-    const un = subscribe(() => { void recompute(); clearTimeout(t); t = setTimeout(() => { void refreshHandovers(pid, true); }, 2500); });
-    listeners.add(recompute);
+    const un = subscribe(() => { void notifyHandovers(pid); clearTimeout(t); t = setTimeout(() => { void refreshHandovers(pid, true); }, 2500); });
     const stop = poll(() => { void refreshHandovers(pid); }, 60_000);
-    return () => { un(); listeners.delete(recompute); stop(); clearTimeout(t); };
-  }, [pid, recompute]);
+    return () => { un(); listeners.delete(show); stop(); clearTimeout(t); };
+  }, [pid]);
   // mine = waiting for MY accept; sent = what I sent that waits (Recall) or came back rejected (Resend); others = the rest of the site
   // owner 20-12-2026: the owner (is_owner) is read-only here: only Final / Hold issues sent by an Admin to the owner wait for his PIN;
   // no Sent by me / Recall, no Lab / Laser / Polish issue or receive cards (the Owner desk still counts every pending handover from `handovers`)

@@ -4,10 +4,10 @@
 // the last answer is kept on the phone so it opens offline too.
 import { poll } from '@/lib/shared';
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { Card, Empty, Page, Section, Stat, Tabs } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { machineStatus, machineStatusLabel, STATE_LABEL, type MState, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -99,14 +99,17 @@ function HBars({ rows, unit }: { rows: { label: string; v: number; sub?: string 
 export default function Dashboard() {
   const { can, online } = useSession(); const { floor } = useFloor();
   const [days, setDays] = useKept<Days>('dashboard.days', '30');
-  const [d, setD] = useState<Dash | null>(null); const [err, setErr] = useState<string | null>(null); const [saved, setSaved] = useState(false);
+  const [d, setD] = useState<Dash | null>(() => memGet<Dash>(`dash_${days}`) ?? null); const shown = useRef(days); const [err, setErr] = useState<string | null>(null); const [saved, setSaved] = useState(false);
 
   const load = useCallback(async (k: Days) => {
-    const cached = await kvGet<Dash>(`dash_${k}`); if (cached) { setD(cached); setSaved(true); }
+    shown.current = k;   // an answer for 30 days that comes after tapping 90 is kept, not shown
+    const cached = await memLoad<Dash>(`dash_${k}`); if (shown.current !== k) return; if (cached) { setD(cached); setSaved(true); }
     if (!navigator.onLine) { if (!cached) setErr('Offline. The dashboard needs internet the first time.'); return; }
     const { data, error } = await supabase().rpc('dashboard', { p_days: Number(k) });
+    if (!error) { memSet(`dash_${k}`, data); kvSaveSoon({ [`dash_${k}`]: data }); }
+    if (shown.current !== k) return;
     if (error) { if (!cached) setErr(error.message.includes('NOT_ALLOWED') ? 'You do not have the right to see reports.' : error.message); return; }
-    setD(data as Dash); setSaved(false); setErr(null); await kvSet(`dash_${k}`, data);
+    setD(data as Dash); setSaved(false); setErr(null);
   }, []);
   useEffect(() => { void load(days); return poll(() => void load(days), 5 * 60_000); }, [days, load]);
 

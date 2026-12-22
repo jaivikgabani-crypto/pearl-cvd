@@ -27,7 +27,7 @@ so plain secret edits are refused until the first production deploy). Backup tok
 2. Project name: `pearl-cvd` (must match `wrangler.jsonc`).
 3. Build settings:
    - **Build command**: `npm run cf:build`
-   - **Deploy command**: `npx opennextjs-cloudflare deploy`
+   - **Deploy command**: `npm run cf:release` (section 5; before 22-12-2026 `npx opennextjs-cloudflare deploy`)
    - **Non-production branch deploy command**: `npx opennextjs-cloudflare upload`
    - **Production branch**: `main`. Tick **Builds for non-production branches**.
    - Root directory: leave empty.
@@ -73,6 +73,25 @@ The domain pearllgd.com is with Wix today (its addresses are run by Wix: ns8/ns9
    and the certificate. Vercel stays as a fallback for a week, then the project can be removed from Vercel.
 
 To go back at any time: in Cloudflare DNS, put the Vercel records from step 4 back and remove the custom domains.
+
+## 5. The data Worker near Singapore (one time, about 1 minute)
+Every data call goes phone → `pearllgd.com/api/db/*` → Neon in Singapore. A small second Worker, `pearl-cvd-db` (`workers/db/`),
+answers that path from a location near Singapore and passes the answer on while it still arrives.
+Do this **right before** this PR goes to `main` (that push starts the build; older code does not know the command, so its build would
+stop and leave the live app as it is):
+
+1. Cloudflare → Workers & Pages → **pearl-cvd** → **Settings** → **Build** → **Deploy command**: change
+   `npx opennextjs-cloudflare deploy` to `npm run cf:release`. Save. Leave the branch deploy command as it is.
+2. Ship as always. The first run creates the Worker and its two routes (`pearllgd.com/api/db/*`, `www.pearllgd.com/api/db/*`).
+   Nothing else to set: the address of the Data API is taken from the build variable `NEXT_PUBLIC_DATA_API_URL` (section 3).
+
+- Check: `bash scripts/ship.sh --verify` ends with a line about the data Worker, or open https://pearllgd.com/api/db/ping
+  (`{"worker":"pearl-cvd-db"}`; it does not wake Neon).
+- If the build says it may not create a Worker or a route: the build token (Settings → Build → API token) needs
+  "Workers Scripts: Edit" and "Workers Routes: Edit" for the zone pearllgd.com. The app then stays on its previous version.
+- Step not done: nothing breaks. The app's own `/api/db` route keeps answering, only from the phone's nearest location.
+- To undo at once: pearl-cvd-db → Settings → **Domains & Routes** → remove both routes, and put the old deploy command back.
+- Free plan: a data call counts as one request, the same as before (it no longer reaches the app's Worker).
 
 ## Free-plan limits (checked 13-12-2026)
 - App size: the Cloudflare build is 2.88 MB compressed; the free limit is 3 MB (10 MB on the $5/month plan).
