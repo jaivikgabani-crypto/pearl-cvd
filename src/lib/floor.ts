@@ -319,7 +319,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';

@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase';
 import { jobName } from '@/lib/batchName';
 
 interface G { operation: string; to: string; piece_type: string; pieces: number; in: number; out: number }
-interface J { job_no: string; operation: string; status: string; issued_at: string; to: string; outside: boolean; pieces: number; in: number | null; out: number | null; loss: number | null; loss_pct: number | null; charge: number | null; challan_no: string | null; names?: { machine: string | null; run: string | null }[] }
+interface J { job_no: string; operation: string; status: string; issued_at: string; to: string; outside: boolean; machines?: string[]; pieces: number; in: number | null; out: number | null; loss: number | null; loss_pct: number | null; charge: number | null; challan_no: string | null; names?: { machine: string | null; run: string | null }[] }
 const day = (d: Date) => d.toISOString().slice(0, 10);
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -15,8 +15,8 @@ export default function LossReport() {
   const [data, setData] = useState<{ jobs: J[]; by_group: G[] } | null>(null);
   useEffect(() => { if (online) void supabase().rpc('laser_loss_report', { p_from: from, p_to: to }).then(({ data: d }) => setData(d as typeof data)); }, [from, to, online]);
   if (!online) return <p>The loss report needs internet.</p>;
-  const csv = 'job,operation,status,issued,to,outside,pieces,in_ct,out_ct,loss_ct,loss_pct,charge,challan\n' + (data?.jobs ?? []).map((j) =>
-    [j.job_no, j.operation, j.status, t(j.issued_at), j.to, j.outside, j.pieces, j.in, j.out, j.loss, j.loss_pct, j.charge, j.challan_no].map((v) => `"${v ?? ''}"`).join(',')).join('\n');
+  const csv = 'job,operation,status,issued,to,outside,machines,pieces,in_ct,out_ct,loss_ct,loss_pct,charge,challan\n' + (data?.jobs ?? []).map((j) =>
+    [j.job_no, j.operation, j.status, t(j.issued_at), j.to, j.outside, (j.machines ?? []).join(' + '), j.pieces, j.in, j.out, j.loss, j.loss_pct, j.charge, j.challan_no].map((v) => `"${v ?? ''}"`).join(',')).join('\n');
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
@@ -30,7 +30,7 @@ export default function LossReport() {
           <td className="text-right">{g.in}</td><td className="text-right">{g.out}</td><td className="p-2 text-right font-semibold">{(g.in - g.out).toFixed(3)} ({g.in ? (((g.in - g.out) * 100) / g.in).toFixed(1) : 0}%)</td></tr>)}
           {!data?.by_group.length && <tr><td className="p-3 text-slate-500" colSpan={7}>No received laser work in this period.</td></tr>}</tbody></table></div>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{(data?.jobs ?? []).map((j) => (
-        <li key={j.job_no} className="flex flex-wrap justify-between gap-2 p-2"><span><b>{jobName(j.names, j.job_no)}</b>{j.names?.length ? <span className="text-xs text-slate-500"> · {j.job_no}</span> : null} · {j.operation} · {j.to} · {j.pieces} pcs · {t(j.issued_at)}</span>
+        <li key={j.job_no} className="flex flex-wrap justify-between gap-2 p-2"><span><b>{jobName(j.names, j.job_no)}</b>{j.names?.length ? <span className="text-xs text-slate-500"> · {j.job_no}</span> : null} · {j.operation} · {j.to}{j.machines?.length ? ` · ${j.machines.join(' + ')}` : ''} · {j.pieces} pcs · {t(j.issued_at)}</span>
           <span className="text-slate-600">{j.in ?? '—'} → {j.out ?? '—'} ct · loss {j.loss ?? '—'} ({j.loss_pct ?? '—'}%){j.charge ? ` · ₹${j.charge}` : ''} · {j.status}</span></li>))}</ul>
     </div>
   );

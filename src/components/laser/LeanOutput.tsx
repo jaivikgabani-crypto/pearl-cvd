@@ -112,7 +112,7 @@ export default function LeanOutput({ job, inp, done }: { job: LaserJob; inp: Las
         {inp.weight != null && total > 0 && <span className="block text-xs font-normal">Loss {lossText(Number(inp.weight), total)}</span>}</p>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Receive · sign with PIN</button>
-      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to }} second={{ title: 'Received by', allowedRoles: ['laser', 'admin', 'supervisor'] }}
+      {signing && <TwoSignOff first={job.outside ? undefined : { title: 'Returned by (laser)', suggest: job.to, allowedRoles: ['laser'] }} second={{ title: 'Received by', allowedRoles: ['laser', 'admin', 'supervisor'] }}
         onCancel={() => setSigning(false)} onSigned={async (ret) => { setSigning(false); await save(ret); }} />}
     </div>);
 }

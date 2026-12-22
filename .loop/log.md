@@ -117,3 +117,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 PR(floor relay, no migration): prep rail + one-task cards + cleaning signer; batch picker 2-line sheet; prep relay/stall on board + Lab Today; Shift activity; machine page instant shell + parallel SWR useRunData.
 - 2026-12-22 PR #118 round 2 (no migration): minimal 2-col tiles; Today relay cards; End cycle rail; one Work block; dl a11y fix; thumbnails lazy + 4 slots + cut-file retry, originals on open, previews 960/0.72.
 - 2026-12-22 PR D (12 items, 0149 NOT applied to live): Admin Edit result; Final needs Admin PIN; Ended as; blank daily sheet; batch QR; defect pill; shared laser board; site staff pickers; stock.boxes + deny-by-default saves; Use % clip.
+- 2026-12-22 PR E (0150 NOT applied to live): laser machines many-per-lot set by the laser; one Receive path per piece; Waiting to accept group; credit to who accepted; owner read-only on a job link.
