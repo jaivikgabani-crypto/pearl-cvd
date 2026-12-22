@@ -117,3 +117,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 PE08/P00344 C4: resumed methane from 18:50:05 IST (start was logged on P1121 by mistake), 18:58 load/condition check linked (scripts/oneoff/2026-12-21_resume_pe08_c4.sql)
 - 2026-12-21 Laser/Polish live sync: PJ/0006-0012 cancelled; LJ/0034, LJ/0047 received into polish; 6 in-house LJ to Jay with processes; new PJ/0015-0020 on Satyaban (8+7+7+52+31+26 = 131 pcs); P1033 restored; LJ/0037, LJ/0043 untouched (scripts/oneoff/2026-12-21_sync_laser_polish_live.sql)
 - 2026-12-21 Lot D P1071: 31 pre-slice blocks consumed (sliced via LJ/0034); PJ/0015-0020 handover sender set to Deenanath (scripts/oneoff/2026-12-21_fix_lot_d_blocks_and_polish_sender.sql)
+- 2026-12-22 P1120 PE07 DEC01-26: C1 un-finalized (is_final false, batch growing, 6 blocks in_batch) for Cycle 2 continuation; no C2 created (scripts/oneoff/2026-12-22_unfinalize_p1120_pe07_c2_ready.sql)
