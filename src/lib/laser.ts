@@ -25,7 +25,23 @@ export interface Laser { server_time: string; pending: LaserJob[]; operators: { 
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];
   /** Lab Office Vault (0132): per open job, pieces waiting for the admin / reserved there; admins who receive it */
   vault?: Record<string, { pending: number; in_vault: number }>; vault_admins?: { id: string; name: string }[];
-  /** who took each open job with their PIN (handovers.done_by, 0149) */ accepted?: Record<string, { by: string | null; at: string | null }> }
+  /** who took each open job with their PIN (handovers.done_by, 0149) */ accepted?: Record<string, { by: string | null; at: string | null }>;
+  /** the machines an in-house job is on now, put there by the laser (0150); a job on none is not in it */ job_machines?: Record<string, JobMachine[]> }
+export interface JobMachine { id: string; code: string; name: string; by?: string | null; at?: string | null }
+/** "L03 Gravitas" · "L02 + L05": the same label as the stock zones */
+export const machineLabel = (m: JobMachine[] | undefined) => (!m?.length ? null : m.length === 1 ? `${m[0].code} ${m[0].name}` : m.map((x) => x.code).join(' + '));
+/** what one person changed on the machine sheet, against what was on when it opened: only the changes are sent, so another phone's stay */
+export const machineDelta = (was: string[], now: string[]) => ({ add: now.filter((x) => !was.includes(x)), remove: was.filter((x) => !now.includes(x)) });
+/** open jobs on each machine, for "also on LJ/…" and the Machines tab (never outside jobs) */
+export function jobsOnMachine(l: Pick<Laser, 'pending' | 'job_machines'>, machineId: string): LaserJob[] {
+  return l.pending.filter((j) => !j.outside && l.job_machines?.[j.id]?.some((m) => m.id === machineId));
+}
+/** who brings the lot back: whoever accepted it when that is a laser person, else the person named at issue */
+export function returnerOf(l: Pick<Laser, 'accepted' | 'operators'>, j: Pick<LaserJob, 'id' | 'to'>): string {
+  const by = l.accepted?.[j.id]?.by; return by && l.operators.some((o) => o.name === by) ? by : j.to;
+}
+/** every open piece is in the Lab Office Vault: nothing of the lot is at the laser */
+export const allInVault = (l: Pick<Laser, 'vault'>, j: LaserJob) => (l.vault?.[j.id]?.in_vault ?? 0) >= j.inputs.filter((i) => i.status === 'pending').length;
 
 /** the one status line of a laser job: waiting for the laser (any laser person may accept), turned back, or accepted and by whom; an outside
  *  party signs no PIN, and a job from before hand-overs says nothing */
@@ -50,11 +66,15 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
           code: x.code ?? null, status: 'pending', weight: x.weight ?? null, length: x.length ?? null, width: x.width ?? null, height: x.height ?? null,
           has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });
-    } else if (it.kind.startsWith('laser.receive')) {
+    } else if (it.kind.startsWith('laser.receive') || it.kind === 'laser.output') {
       const job = l.pending.find((j) => j.id === p.job_id); if (!job) continue;
       const ids: string[] = it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
       for (const inp of job.inputs) if (ids.includes(inp.id)) inp.status = 'received';
       job.pending = true;
+    } else if (it.kind === 'laser.machines') {
+      const on = (l.job_machines?.[p.job_id] ?? []).filter((m) => !(p.remove ?? []).includes(m.id));
+      const add = (l.machines ?? []).filter((m) => (p.add ?? []).includes(m.id) && !on.some((x) => x.id === m.id)).map(({ id, code, name }) => ({ id, code, name }));
+      l.job_machines = { ...l.job_machines, [p.job_id]: [...on, ...add].sort((a, b) => a.code.localeCompare(b.code)) };
     } else if (it.kind === 'laser.cancel') {
       const job = l.pending.find((j) => j.id === p.job_id); if (job) job.inputs.forEach((i) => { if (i.status === 'pending') i.status = 'cancelled'; });
     }

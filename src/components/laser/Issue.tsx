@@ -16,8 +16,6 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
-import RosterPicker from '@/components/RosterPicker';
-import { sizeKey } from '@/lib/peCode';
 import PacketPicker from '@/components/PacketPicker';
 import { packetQr } from '@/lib/labels';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
@@ -70,7 +68,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     setFromPkt((f) => ({ ...f, [box.id]: { box, ids: [...new Set([...(f[box.id]?.ids ?? []), ...add.map((i) => i.id)])] } })); setQ('');
   };
   const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
-  const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', ''); const [machine, setMachine] = useDraftState(DK, 'machine', '');
+  const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');  // no machine here: the laser says where it runs (22-12-2026, 0150)
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
   const [allOps, setAllOps] = useState(false);
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
@@ -185,13 +183,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
               setFromPkt((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => id !== p.piece_id) }]))); }} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
       </section>
-      <section className="space-y-3" aria-label="Process and machine">
+      <section className="space-y-3" aria-label="Process">
         <h2 className="font-semibold">Process</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
           {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
             className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
-        <RosterPicker label="Laser machine" list={laser.machines ?? []} procs={procs} sizes={picked.map((p) => sizeKey(p.length, p.width))} value={machine} onChange={setMachine} />
       </section>
       {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
@@ -244,7 +241,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          machine_id: machine || null, pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
         const { splits, labels } = issueLabels(live, pcodes);

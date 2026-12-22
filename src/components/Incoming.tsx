@@ -6,9 +6,11 @@
 import { useState } from 'react';
 import { BatchName, Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
+import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
+import { useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
 
@@ -91,6 +93,22 @@ function PolishBack({ h, accept, reject }: { h: Handover; accept: (weight: numbe
     </div>);
 }
 
+/** A laser issue (0150): whoever accepts may say on which machines it goes, in the same save. Optional: a lot can wait on the table first. */
+function LaserAccept({ h, accept, reject }: { h: Handover; accept: (machines: string[]) => void; reject: () => void }) {
+  const { laser } = useLaser(); const [ids, setIds] = useState<string[]>([]); const [open, setOpen] = useState(false);
+  const codes = (laser?.machines ?? []).filter((m) => ids.includes(m.id)).map((m) => m.code);
+  return (
+    <div className="mt-3 grid gap-2">
+      {laser && !!laser.machines?.length && <>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left">
+          <span className="text-sm">Machine <b>{codes.length ? codes.join(' + ') : 'Not loaded yet'}</b></span><span className="text-sm font-semibold text-sky-700">{open ? 'Done' : 'Choose'}</span></button>
+        {open && <MachinePick laser={laser} jobId={h.id} {...pickFacts(laser.pending.find((j) => j.id === h.id))} value={ids} onChange={setIds} />}
+      </>}
+      <Button big onClick={() => accept(ids)}>Accept with PIN · {amount(h)}</Button>
+      <Button kind="secondary" onClick={reject}>Reject / Mismatch</Button>
+    </div>);
+}
+
 /** The incoming card list. `focus` (from /scan) puts that handover first and opens it; `compact` hides it when nothing waits. */
 /** `kinds`: only these hand-overs (DEPT_KINDS.laser on /laser, .polish on /polish); left out = all (Today, /receive) */
 export default function Incoming({ focus, compact, showOthers, kinds }: { focus?: string | null; compact?: boolean; showOthers?: boolean; kinds?: readonly HandoverKind[] }) {
@@ -117,6 +135,8 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
               onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no, reason: why })} />
           ) : (
             h.kind === 'polish_return' ? <PolishBack h={h} accept={(w, note) => run('handover.confirm', `Accept ${amount(h)} · ${w} ct`, { id: h.id, ref_no: h.ref_no, weight: w, note })}
+              reject={() => setMode({ id: h.id, m: 'reject' })} />
+            : h.kind === 'laser' ? <LaserAccept h={h} accept={(m) => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no, ...(m.length ? { machine_ids: m } : {}) })}
               reject={() => setMode({ id: h.id, m: 'reject' })} />
             : <div className="mt-3 grid gap-2">
               <Button big onClick={() => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no })}>Accept with PIN · {amount(h)}</Button>

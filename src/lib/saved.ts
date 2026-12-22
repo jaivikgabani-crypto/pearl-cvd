@@ -89,6 +89,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'repair.back': return { level: 'big', title: 'Repair received back', sub: String(p.repair_no ?? '') };
     case 'machine.photos': return { level: 'big', title: 'Photos saved', sub: `${n(p.photos)} photo${n(p.photos) === 1 ? '' : 's'}` };
     case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
+    case 'laser.machines': return { level: 'small', title: 'Machines saved', sub: String(p.job_no ?? '') };
     case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };
     case 'transfer.dept': return { level: 'big', title: 'Transferred', sub: pcs(n(p.pieces)) };
     case 'handover.confirm': return { level: 'big', title: 'Received', sub: `${String(p.ref_no ?? '')} · now with you`.replace(/^ · /, '') };

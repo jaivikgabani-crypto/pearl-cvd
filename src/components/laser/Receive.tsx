@@ -11,8 +11,10 @@ import PhotoInput from '@/components/PhotoInput';
 import { TwoSignOff, usePinGate } from '@/components/SignOff';
 import HeightEntry from '@/components/floor/HeightEntry';
 import { act, useFloor } from '@/lib/floor';
+import { isOwner, mayAct } from '@/lib/desk';
 import { useHandovers } from '@/lib/handover';
-import { bandFor, refreshLaser, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
+import { askWays, ASK_TEXT, otherText, receiveGroups, receivePlan, type RecvWay, wayText } from '@/lib/laserPath';
+import { bandFor, refreshLaser, returnerOf, machineLabel, type Laser, type LaserInput, type LaserJob, lossText, parsePasted, photoNumber } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
@@ -31,83 +33,72 @@ const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 export default function Receive({ job, laser, done }: { job: LaserJob; laser: Laser; done: () => void }) {
   const { person } = useSession();
-  // issued with "Separate" ticked (owner 05-12-2026): chocolates come back as blocks, so the per-piece entry opens straight away
-  const sepIssued = job.operation === 'facing' && !!job.processes?.includes('Separate');
   const pending = job.inputs.filter((i) => i.status === 'pending');
+  // one main way in per piece (22-12-2026, lib/laserPath); issued with "Separate" ticked, a single chocolate opens its pieces straight away
+  const sepIssued = job.operation === 'facing' && !!job.processes?.includes('Separate');
   const chocs = pending.filter((i) => i.piece_type === 'chocolate');
-  const [inputId, setInputId] = useState<string | null>(() => (sepIssued && chocs.length === 1 ? chocs[0].id : null));
-  const [whole, setWhole] = useState(false); const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
-  const sel = pending.find((i) => i.id === inputId);
-  const [leanId, setLeanId] = useState<string | null>(null); const lean = pending.find((i) => i.id === leanId);
-  // Slice / Seed Remove ticked (owner 06-12-2026): each block is cut (slices → new seeds) or has its seed removed, one at a time
-  const cutting = job.operation === 'facing' && !!job.processes?.some((x) => x === 'Slice' || x === 'Seed Remove');
-  const cutBlocks = cutting ? pending.filter((i) => i.piece_type === 'block') : [];
+  const [pick, setPick] = useState<{ way: RecvWay; ids: string[] } | null>(() => (sepIssued && chocs.length === 1 ? { way: 'separate', ids: [chocs[0].id] } : null));
+  const picked = pick ? pending.filter((i) => pick.ids.includes(i.id)) : []; const sel = picked[0]; const way = sel ? pick!.way : null;
+  const open = (w2: RecvWay, i: LaserInput) => { setPick({ way: w2, ids: [i.id] }); window.scrollTo({ top: 0 }); };
+  const groups = job.operation === 'facing' ? receiveGroups(job, pending) : [];
+  const plan = sel ? receivePlan(job, sel) : null;
+  // the person who accepted the lot brings it back (0150), else the one named at issue
+  const form: LaserJob = { ...job, to: returnerOf(laser, job) };
+  const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const { gate, pinEl } = usePinGate();
   // not yet confirmed by the laser person on their phone (owner 11-12-2026): nothing can come back before that
   const { waiting } = useHandovers(); const w = waiting(job.id);
-  const { can } = useSession(); const isSup = !!person && can('laser.supervise');
+  // the owner only looks, also when a job is opened by its link (22-12-2026)
+  const { can: canP, boot } = useSession(); const can = (k: string) => mayAct(person?.role, isOwner(person, boot), k) && canP(k); const isSup = !!person && can('laser.supervise');
   // laser busy (owner 19-12-2026, 0132): unused pieces wait in the Lab Office Vault ("Reserved for Laser"); the job stays open
   const vault = laser.vault?.[job.id]; const inVault = (vault?.in_vault ?? 0) > 0; const vaultWait = (vault?.pending ?? 0) > 0;
   const canRecv = can('laser.receive') && !w && !inVault && !vaultWait;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
-        <button onClick={() => (lean ? setLeanId(null) : sel ? setInputId(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
+        <button onClick={() => (sel ? setPick(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
         <div><h1 className="text-2xl font-bold tracking-tight"><BatchNames names={job.inputs} fallback={`Receive ${job.job_no ?? '(new job)'}`} /></h1>
-          <p className="text-sm text-slate-500">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''} · {pending.length} pending{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
+          <p className="text-sm text-slate-500">Receive · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {pending.length} pending{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
         <ResultFigure key={id} kind="chocolate" id={id} label={job.inputs.find((i) => i.piece_id === id)?.code ?? job.job_no ?? 'Chocolate'} />)}
-      {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the laser person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>
+      {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. Receive opens after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
         : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
             {can('laser.receive') && <button className="press h-12 rounded-xl bg-sky-700 font-semibold text-white" onClick={() => gate('Withdraw from Lab Office Vault', async () => {
               await act('laser.vault_withdraw', { job_id: job.id, job_no: job.job_no }, person!.id); void refreshLaser(true); })}>Withdraw from vault · Laser PIN</button>}</div>
         : !canRecv && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">You can see this job but not receive it.</p>}
-      {canRecv && lean && <LeanOutput job={job} inp={lean} done={() => setLeanId(null)} />}
-      {canRecv && !lean && !sel && job.operation === 'facing' && pending.length > 0 && (
-        // lean receive (owner 19-12-2026, PR #3): count + combined ct + one group photo per split; heights only for Facing
-        <section className="space-y-2" aria-label="Quick receive">
-          <p className="px-1 text-sm font-semibold text-slate-700">Quick receive (count + combined ct + group photo)</p>
-          {pending.map((i) => <button key={i.id} onClick={() => setLeanId(i.id)} className="flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3 text-left">
-            <span><b>{i.code}</b> {i.piece_no} <SeedBadge attached={i.piece_type === 'chocolate' ? true : i.has_seed} />
-              <span className="block text-xs text-slate-600">{i.weight ?? '—'} ct{i.cells?.length ? ` · ${i.cells.length} pcs` : ''} · split to Polish / Lab / Hold / Reject</span></span><span aria-hidden>→</span></button>)}
+      {canRecv && !sel && groups.map((g) => (g.main === 'table'
+        // several faced blocks: one table, one PIN
+        ? <section key="table" className="space-y-3" aria-label="Pieces back">
+            <Facing job={form} inputs={g.pieces} done={done} />
+            <details className="text-center"><summary className="min-h-11 cursor-pointer py-2.5 text-sm font-medium text-slate-600 underline">{otherText('table', 'quick')}</summary>
+              <div className="space-y-2 pt-1">{g.pieces.map((i) => <PieceCard key={i.id} i={i} title="Count and total ct" hint="With one group photo" onClick={() => open('quick', i)} />)}</div></details>
+          </section>
+        : <section key={`${g.main}-${g.pieces[0].piece_type}`} className="space-y-2" aria-label="Pieces to receive">
+            {g.pieces.length > 1 && <p className="px-1 text-sm font-semibold text-slate-700">Tap each piece as it comes back</p>}
+            {g.pieces.map((i) => { const t = wayText(g.main, job, i); return <PieceCard key={i.id} i={i} {...t} onClick={() => open(g.main, i)} />; })}
+          </section>))}
+      {canRecv && sel && way === 'ask' && (
+        <section className="space-y-2" aria-label="What came back?">
+          <h2 className="text-lg font-semibold">What came back? <span className="text-sm font-normal text-slate-600">{sel.code ?? sel.piece_no}</span></h2>
+          {askWays(sel).map((x) => <button key={x} onClick={() => open(x, sel)} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border border-slate-300 bg-white p-3 text-left font-semibold">{ASK_TEXT[x]}<span aria-hidden>→</span></button>)}
         </section>)}
-      {lean ? null : <>
-      {sepIssued && <p className="text-sm text-slate-600">Issued for: <b>{job.processes!.join(' · ')}</b></p>}
-      {canRecv && job.operation === 'facing' && !sel && chocs.length > 0 && (
-        <section className="space-y-2" aria-label="Separated chocolates">
-          {sepIssued && <p className="px-1 text-sm font-semibold text-slate-700">Tap each chocolate to receive its pieces as blocks</p>}
-          {chocs.map((i) => (
-            <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left">
-              <span><b>{i.code}</b> {i.piece_no} came back <b>separated into pieces</b>
-                <span className="block text-xs text-slate-600">Each seed becomes a new block (B…) · height per piece · {i.cells?.length ?? '?'} pcs · batch {i.batch_no ?? '—'}</span></span><span aria-hidden>→</span></button>))}
-          {!sepIssued && <p className="px-1 text-xs text-slate-500">Same chocolate back (faced, side DLC, not separated)? Enter it below.</p>}
-        </section>)}
-      {canRecv && job.operation === 'facing' && sel?.piece_type === 'chocolate' && <Separate job={job} inp={sel} done={() => setInputId(null)} />}
-      {canRecv && job.operation === 'facing' && !sel && (() => {
-        // with Separate ticked, a chocolate that came back whole is the exception: behind a link; loose blocks are entered as before
-        const rest = (sepIssued && !whole ? pending.filter((i) => i.piece_type !== 'chocolate') : pending).filter((i) => !cutBlocks.includes(i));
-        return <>
-          {cutBlocks.length > 0 && <section className="space-y-2" aria-label="Blocks to cut">
-            <p className="px-1 text-sm font-semibold text-slate-700">Tap each block: cut into slices (new seeds) or remove its seed</p>
-            {cutBlocks.map((i) => <button key={i.id} onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-amber-200 bg-amber-50 p-3 text-left">
-              <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-600">{i.has_seed ? 'Block with seed → remove seed or slice' : 'Block → slices become new seeds'} · {i.weight} ct</span></span><span aria-hidden>→</span></button>)}
-          </section>}
-          {rest.length > 0 && <Facing key={rest.length} job={job} inputs={rest} done={done} />}
-          {sepIssued && !whole && chocs.length > 0 && <button onClick={() => setWhole(true)} className="min-h-11 w-full text-sm font-medium text-slate-600 underline">Chocolate came back whole (not separated)?</button>}
-        </>;
-      })()}
+      {canRecv && sel && way === 'quick' && <LeanOutput key={sel.id} job={form} inp={sel} done={() => setPick(null)} />}
+      {canRecv && sel && way === 'table' && <Facing key={sel.id} job={form} inputs={[sel]} asIssued done={() => setPick(null)} />}
+      {canRecv && sel && way === 'separate' && job.operation === 'facing' && <Separate job={form} inp={sel} done={() => setPick(null)} />}
       {canRecv && job.operation === 'pkt' && !sel && (
         <ul className="space-y-2">{pending.map((i) => (
-          <li key={i.id}><button onClick={() => setInputId(i.id)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
+          <li key={i.id}><button onClick={() => open(i.piece_type === 'chocolate' ? 'separate' : 'cut', i)} className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
             <span><b>{i.code}</b> {i.piece_no}<span className="block text-xs text-slate-500">{i.piece_type === 'chocolate' ? `Chocolate → blocks · ${i.cells?.length ?? '?'} cells` : i.has_seed ? 'Block with seed → remove seed or cut' : i.has_seed === false ? 'Block → cut in 2 or slices' : 'Block'} · {i.weight} ct</span></span><span>→</span></button></li>))}</ul>)}
-      {sel && job.operation === 'pkt' && sel.piece_type === 'chocolate' && <PktChocolate job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
-      {sel && (job.operation === 'pkt' || cutting) && sel.piece_type === 'block' && <PktBlock job={job} inp={sel} laser={laser} done={() => setInputId(null)} />}
+      {sel && job.operation === 'pkt' && sel.piece_type === 'chocolate' && <PktChocolate job={form} inp={sel} laser={laser} done={() => setPick(null)} />}
+      {sel && way === 'cut' && <PktBlock key={sel.id} job={form} inp={sel} laser={laser} done={() => setPick(null)} />}
+      {canRecv && sel && job.operation === 'facing' && way !== 'ask' && plan?.other && way === plan.main && (
+        <button onClick={() => open(plan.other!, sel)} className="min-h-11 w-full text-sm font-medium text-slate-600 underline">{otherText(plan.main, plan.other)}</button>)}
       {canRecv && !sel && pending.length > 0 && (
-        <button className="h-12 w-full rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {
+        <button className="min-h-12 w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {
           await act('laser.vault_return', { id: uuid(), job_id: job.id, job_no: job.job_no, to_person: laser.vault_admins?.[0]?.id ?? null }, person!.id); void refreshLaser(true); })}>
           Return unused stock to Lab Office{laser.vault_admins?.[0] ? ` · ${laser.vault_admins[0].name} approves` : ''}</button>)}
       {isSup && !sel && pending.length > 0 && (askCancel
@@ -115,16 +106,26 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
               onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); })}>Cancel job</button></div>
         : <button onClick={() => setAskCancel(true)} className="h-12 w-full rounded-xl border border-red-300 text-red-700">Cancel pending pieces (supervisor)</button>)}
-      </>}
       {pinEl}
     </main>
   );
 }
 
-function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; done: () => void }) {
-  const DK = `laser-facing:${job.id}`;   // form draft on this phone (owner 16-12-2026)
+/** the one card of a piece: what to enter, on which piece */
+function PieceCard({ i, title, hint, onClick }: { i: LaserInput; title: string; hint: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
+      <span className="min-w-0"><span className="block text-base font-semibold">{title}</span>
+        <span className="block text-sm"><b>{i.code}</b> {i.piece_no} · {i.weight ?? '—'} ct{i.cells?.length ? ` · ${i.cells.length} pcs` : ''} <SeedBadge attached={i.piece_type === 'chocolate' ? true : i.has_seed} /></span>
+        <span className="block text-xs text-slate-600">{hint}</span></span><span aria-hidden>→</span></button>);
+}
+
+/** ct and size per piece. asIssued: one piece that came back as it was, so its issued numbers are filled in to check */
+function Facing({ job, inputs, done, asIssued }: { job: LaserJob; inputs: LaserInput[]; done: () => void; asIssued?: boolean }) {
+  const DK = asIssued ? `laser-facing:${job.id}:${inputs[0].id}` : `laser-facing:${job.id}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession();
-  const [rows, setRows] = useDraftState<Record<string, Dim>>(DK, 'rows', () => Object.fromEntries(inputs.map((i) => [i.id, { ...blank, length: String(i.length ?? ''), width: String(i.width ?? '') }])));
+  const start = (i: LaserInput): Dim => ({ length: String(i.length ?? ''), width: String(i.width ?? ''), weight: asIssued ? String(i.weight ?? '') : '', height: asIssued ? String(i.height ?? '') : '' });
+  const [rows, setRows] = useDraftState<Record<string, Dim>>(DK, 'rows', () => Object.fromEntries(inputs.map((i) => [i.id, start(i)])));
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const filled = inputs.filter((i) => rows[i.id]?.weight);
   // a piece can be issued with no weight of its own (separate pieces weighed only together at end cycle): no loss check for it
@@ -144,12 +145,12 @@ function Facing({ job, inputs, done }: { job: LaserJob; inputs: LaserInput[]; do
     <div className="space-y-3">
       <DraftBar draft={DK} />
       {inputs.map((i) => {
-        const r = rows[i.id]; const lw = (n(r.length) ?? 0) > Number(i.length ?? 0) || (n(r.width) ?? 0) > Number(i.width ?? 0);
+        const r = rows[i.id] ?? start(i); const lw = (n(r.length) ?? 0) > Number(i.length ?? 0) || (n(r.width) ?? 0) > Number(i.width ?? 0);
         return (
           <section key={i.id} className="rounded-2xl bg-white p-3 shadow-sm">
             <div className="mb-2 text-sm"><b>{i.code}</b> {i.piece_no} · issued {i.weight ?? '—'} ct · {i.length}×{i.width}×{i.height}</div>
             <div className="grid grid-cols-4 gap-2">
-              {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Ct' : k[0].toUpperCase()} ariaLabel={`${i.code ?? i.piece_no} ${k === 'weight' ? 'weight (ct)' : `${k} (mm)`}`} value={r[k]} onChange={(v) => setRows((s) => ({ ...s, [i.id]: { ...s[i.id], [k]: v } }))} />)}
+              {(['weight', 'length', 'width', 'height'] as const).map((k) => <Num key={k} label={k === 'weight' ? 'Ct' : k[0].toUpperCase()} ariaLabel={`${i.code ?? i.piece_no} ${k === 'weight' ? 'weight (ct)' : `${k} (mm)`}`} value={r[k]} onChange={(v) => setRows((s) => ({ ...s, [i.id]: { ...(s[i.id] ?? start(i)), [k]: v } }))} />)}
             </div>
             {r.weight && i.weight == null && <p className="mt-1 text-xs text-slate-600">No issued weight recorded for this piece{lw ? ' · L/W grew, please check' : ''}</p>}
             {r.weight && i.weight != null && <p className={`mt-1 text-xs ${Number(r.weight) > Number(i.weight) ? 'font-semibold text-red-600' : 'text-slate-600'}`}>Loss {lossText(Number(i.weight), Number(r.weight))}{lw ? ' · L/W grew, please check' : ''}</p>}
@@ -524,10 +525,9 @@ function PktBlock({ job, inp, laser, done }: { job: LaserJob; inp: LaserInput; l
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · {inW} ct · {inp.length}×{inp.width}×{inp.height}
         {inp.seed && <span className="block text-xs text-slate-500">Grew on mother seed <b>{inp.seed.seed_no}</b> ({inp.seed.weight} ct)</span>}</div>
       <p className="font-semibold">What was done?</p>
-      <button disabled={inp.has_seed === false} onClick={() => choose('seed_removal', 2)}
-        className="min-h-16 w-full rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm disabled:opacity-30">
-        <span className="block font-semibold">Remove seed</span><span className="text-xs text-slate-500">Mother seed comes off · block + seed</span></button>
-      {inp.has_seed === false && <p className="text-xs text-slate-500">No mother seed is attached to this block any more, so it can only be cut.</p>}
+      {inp.has_seed !== false && <button onClick={() => choose('seed_removal', 2)}
+        className="min-h-16 w-full rounded-2xl border border-slate-200 bg-white p-3 text-left shadow-sm">
+        <span className="block font-semibold">Remove seed</span><span className="text-xs text-slate-500">Mother seed comes off · block + seed</span></button>}
       <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
         <span className="block font-semibold">Cut into parts</span><span className="text-xs text-slate-500">How many pieces in total (the block + new slices)?</span>
         <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Number of parts">

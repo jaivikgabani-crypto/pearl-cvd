@@ -20,7 +20,7 @@ import { announce } from '@/lib/saved';
 
 type Piece = { job?: string; piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
 type Job = { id: string; job_no: string | null; challan_no: string | null; issued_at: string; status: string; process: string; outside: boolean;
-  to: { name: string; mobile?: string | null; address?: string | null; gstin?: string | null } | null; issued_by: string | null; taken_by: string | null;
+  to: { name: string; mobile?: string | null; address?: string | null; gstin?: string | null } | null; issued_by: string | null; taken_by: string | null; /** in-house laser only: every machine it ran on (0150) */ machines?: string[];
   rate: number | null; rate_basis: string | null; notes: string | null; batch_no: string | null; pieces: Piece[];
   vehicle_no?: string | null; expected_back?: string | null; cylinders?: { job?: string; type: string; qty: number; nos: string | null; back: number | null }[];
   parts?: { job?: string; part_name: string; serial: string | null; qty: number; problem: string | null; back_serial: string | null; back_ok: boolean | null }[] };
@@ -36,7 +36,7 @@ function combine(jobs: Job[]): Job {
   const last = [...jobs].sort((a, b) => b.issued_at.localeCompare(a.issued_at))[0];
   return { ...last, id: 'combined', job_no: null, challan_no: null, process: uniq(jobs.flatMap((j) => j.process.split(' · '))).join(' · '),
     batch_no: uniq(jobs.map((j) => j.batch_no)).join(', ') || null, issued_by: uniq(jobs.map((j) => j.issued_by)).join(', ') || null,
-    taken_by: uniq(jobs.map((j) => j.taken_by)).join(', ') || null, vehicle_no: uniq(jobs.map((j) => j.vehicle_no)).join(', ') || null,
+    taken_by: uniq(jobs.map((j) => j.taken_by)).join(', ') || null, machines: uniq(jobs.flatMap((j) => j.machines ?? [])), vehicle_no: uniq(jobs.map((j) => j.vehicle_no)).join(', ') || null,
     notes: uniq(jobs.map((j) => j.notes)).join(' · ') || null, rate: uniq(jobs.map((j) => j.rate?.toString())).length === 1 ? jobs[0].rate : null,
     status: jobs.every((j) => j.status === 'back') ? 'back' : jobs.every((j) => j.status === 'cancelled') ? 'cancelled' : 'out',
     pieces: jobs.flatMap((j) => j.pieces.map((p) => ({ ...p, job: no(j) }))),
@@ -160,7 +160,7 @@ function ChallanInner() {
               <div className="grid gap-3 text-sm sm:grid-cols-3">
                 <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside || d.type === 'transfer' ? '' : ' (in-house)'}</p>
                   {j.to?.mobile && <p>{j.to.mobile}</p>}{j.to?.address && <p>{j.to.address}</p>}{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>
-                <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch {j.batch_no}</p>}
+                <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch {j.batch_no}</p>}{!!j.machines?.length && <p>Machine {j.machines.join(' + ')}</p>}
                   {j.rate != null && <p>Rate {j.rate} {j.rate_basis === 'per_piece' ? 'per piece' : 'per ct'}</p>}{j.vehicle_no && <p>Vehicle {j.vehicle_no}</p>}{j.expected_back && <p>Expected back {new Date(j.expected_back).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>}</div>
                 <div><span className="text-slate-500">Given by · taken by</span><p className="font-semibold">{j.issued_by ?? '—'} · {j.taken_by ?? '—'}</p>
                   {j.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}{j.status === 'back' && <p className="font-semibold text-emerald-700">Received back</p>}</div>

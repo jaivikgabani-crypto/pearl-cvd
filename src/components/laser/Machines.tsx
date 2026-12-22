@@ -1,55 +1,42 @@
 'use client';
-// Laser machinery L01–L14 (0131 roster): what each machine can do and which jobs at the laser were given to it.
-// The machine of a job is guidance only (0131); a job with no machine shows under "No machine given".
-import { useEffect, useState } from 'react';
-import type { Laser as LaserData } from '@/lib/laser';
+// Laser machinery L01–L14 (0131 roster): what each machine can do and which lots it runs now. A lot on two machines shows under both (0150).
+// "No machine yet" = in-house lots the laser has accepted; outside lots never run on ours, and one not accepted or in the vault is not here.
+import { allInVault, jobsOnMachine, type Laser as LaserData, type LaserJob, machineLabel } from '@/lib/laser';
 import { capTags } from '@/lib/peCode';
-import { supabase } from '@/lib/supabase';
-import { BatchNames, Empty, List, Row } from '@/components/ui';
+import { BatchNames, Button, Empty, List, Row } from '@/components/ui';
 
-export default function Machines({ laser, open }: { laser: LaserData; open?: (jobId: string) => void }) {
+export default function Machines({ laser, open, waiting, load }: { laser: LaserData; open?: (jobId: string) => void; waiting: (jobId: string) => boolean;
+  /** opens the machine sheet, when this person may */ load: (j: LaserJob) => (() => void) | undefined }) {
   const roster = laser.machines ?? [];
-  const [of, setOf] = useState<Record<string, string | null> | null>(null);
-  const ids = laser.pending.map((j) => j.id).join(',');
-  useEffect(() => {
-    let live = true;
-    void (async () => {
-      if (!ids) { if (live) setOf({}); return; }
-      try {
-        const { data } = await supabase().from('laser_jobs').select('id, machine_id').in('id', ids.split(','));
-        if (live) setOf(Object.fromEntries((data ?? []).map((r: { id: string; machine_id: string | null }) => [r.id, r.machine_id])));
-      } catch { if (live) setOf({}); }
-    })();
-    return () => { live = false; };
-  }, [ids]);
   if (!roster.length) return <Empty>No laser machines set up.</Empty>;
-  const jobsOf = (mid: string | null) => laser.pending.filter((j) => (of?.[j.id] ?? null) === mid);
-  const none = of ? jobsOf(null) : [];
+  const none = laser.pending.filter((j) => !j.outside && !laser.job_machines?.[j.id]?.length && !waiting(j.id) && !allInVault(laser, j));
   const jobRow = (j: LaserData['pending'][number]) => {
+    const all = laser.job_machines?.[j.id]; const put = load(j);
     const left = j.inputs.filter((i) => i.status === 'pending');
-    return <Row key={j.id} onClick={open ? () => open(j.id) : undefined} tone="blue"
+    return <Row key={j.id} onClick={open ? () => open(j.id) : undefined} tone="blue" wrap
       title={<BatchNames names={left} fallback={j.job_no ?? 'Job'} />}
-      sub={`${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`} />;
+      sub={`${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}${all && all.length > 1 ? ` · on ${machineLabel(all)}` : ''}`}
+      foot={put && <div className="px-4 pb-3"><Button kind="secondary" full onClick={put}>{all?.length ? 'Machines' : '+ Machine'}</Button></div>} />;
   };
   return (
     <section aria-label="Laser machines" className="space-y-3">
+      {none.length > 0 && (
+        <div className="surface rounded-2xl p-3">
+          <h3 className="text-base font-semibold text-slate-900">No machine yet ({none.length})</h3>
+          <div className="mt-2"><List>{none.map(jobRow)}</List></div>
+        </div>)}
       {roster.map((m) => {
-        const jobs = of ? jobsOf(m.id) : [];
+        const jobs = jobsOnMachine(laser, m.id);
         return (
           <div key={m.id} className="surface rounded-2xl p-3">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-base font-semibold text-slate-900">{m.code}{m.name && m.name !== m.code ? ` · ${m.name}` : ''}</h3>
-              <span className={`text-sm font-semibold ${jobs.length ? 'text-sky-700' : 'text-slate-500'}`}>{of ? (jobs.length ? `${jobs.length} job${jobs.length === 1 ? '' : 's'}` : 'Free') : '…'}</span>
+              <span className={`text-sm font-semibold ${jobs.length ? 'text-sky-700' : 'text-slate-500'}`}>{jobs.length ? `${jobs.length} job${jobs.length === 1 ? '' : 's'}` : 'Free'}</span>
             </div>
             {capTags(m).length > 0 && <p className="mt-1 text-xs text-slate-600">{capTags(m).join(' · ')}</p>}
             {m.note && <p className="mt-1 text-xs text-slate-500">{m.note}</p>}
             {jobs.length > 0 && <div className="mt-2"><List>{jobs.map(jobRow)}</List></div>}
           </div>);
       })}
-      {none.length > 0 && (
-        <div className="surface rounded-2xl p-3">
-          <h3 className="text-base font-semibold text-slate-900">No machine given ({none.length})</h3>
-          <div className="mt-2"><List>{none.map(jobRow)}</List></div>
-        </div>)}
     </section>);
 }

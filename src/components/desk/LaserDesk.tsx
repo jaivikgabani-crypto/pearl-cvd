@@ -4,10 +4,11 @@
 import { useEffect, useState } from 'react';
 import { BatchName, Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
 import JobWho from '@/components/laser/JobWho';
+import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineSheet';
 import { OUTSIDE_EDGE } from '@/components/laser/Outside';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
-import { type LaserInput, useLaser } from '@/lib/laser';
+import { type LaserInput, type LaserJob, useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -23,6 +24,7 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 
 export default function LaserDesk({ now }: { now: number }) {
   const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
+  const mayLoad = useMayLoad(); const [sheet, setSheet] = useState<string | null>(null);
   // chocolates carry machine + run; blocks get theirs from the cycle they last grew in (same lookup as the Issue screen)
   const [info, setInfo] = useState<Record<string, Label>>({});
   const ask = [...new Set((laser?.pending ?? []).flatMap((j) => j.inputs).filter((i) => i.status === 'pending' && !i.machine && !i.run && !(i.piece_no in info)).map((i) => i.piece_no))].sort().join(',');
@@ -42,12 +44,26 @@ export default function LaserDesk({ now }: { now: number }) {
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   // one shared laser: day and night see the same jobs (22-12-2026, was own jobs only 20-12-2026); outside parties' jobs last, with their badge
   const jobs = [...laser.pending].sort((a, b) => Number(a.outside) - Number(b.outside) || a.issued_at.localeCompare(b.issued_at));
+  const at = jobs.filter((j) => !handWait(j.id));
+  // not accepted yet: nothing to receive or load; a laser person already has these as Accept cards on top of the page
+  const toAccept = jobs.filter((j) => { const h = handWait(j.id); return h && !(op && h.status !== 'rejected'); });
+  const onSheet = jobs.find((j) => j.id === sheet);
   const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
+  const jobRow = (j: LaserJob) => {
+    const age = hoursSince(j.issued_at, now) ?? 0; const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
+    const proc = j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing';
+    const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
+    return <Row key={j.id} href={href} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
+      title={<JobTitle names={namesOf(left)} fallback={`${j.job_no ?? 'New job'} · ${proc}`} />}
+      sub={<>{`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}<JobWho job={j} laser={laser} hand={hand} /></>} wrap
+      right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
+      foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} receive={href ? { href } : undefined} />} />;
+  };
   return (
     <>
       <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
         {!op && <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} />}
-        <Stat label="At laser" value={jobs.length} />
+        <Stat label="At laser" value={at.length} />
         <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -68,17 +84,11 @@ export default function LaserDesk({ now }: { now: number }) {
           </List>)}
       </Section>}
 
-      <Section title={`At the laser (${jobs.length})`}>
-        {jobs.length === 0 ? <Empty>Nothing at the laser.</Empty> : (
-          <List>{jobs.map((j) => {
-            const age = hoursSince(j.issued_at, now) ?? 0; const left = j.inputs.filter((i) => i.status === 'pending');
-            const proc = j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing';
-            return <Row key={j.id} href={can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
-              title={<JobTitle names={namesOf(left)} fallback={`${j.job_no ?? 'New job'} · ${proc}`} />}
-              sub={<>{`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}<JobWho job={j} laser={laser} hand={handWait(j.id)} /></>} wrap
-              right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
-          })}</List>)}
+      <Section title={`At the laser (${at.length})`}>
+        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <List>{at.map(jobRow)}</List>}
       </Section>
+      {toAccept.length > 0 && <Section title={`Waiting to accept (${toAccept.length})`}><List>{toAccept.map(jobRow)}</List></Section>}
+      {onSheet && <MachineSheet job={onSheet} laser={laser} close={() => setSheet(null)} />}
     </>
   );
 }
