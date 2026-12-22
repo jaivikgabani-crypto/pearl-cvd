@@ -2,6 +2,7 @@
 // Today (owner 02-12-2026 redesign): the home screen says what needs doing now, for this person's rights — each item is one tap to the action.
 // Working screen per person (owner 08-12-2026): laser desk, polish desk, lab (below), admin desk, owner desk. Admin and owner can look at any desk.
 import Link from 'next/link';
+import ShiftActivity from '@/components/desk/ShiftActivity';
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import AdminDesk, { ShiftDesk } from '@/components/desk/AdminDesk';
@@ -41,8 +42,11 @@ export default function Today() {
       {view === 'polish' && <PolishDesk now={now} />}
       {view === 'admin' && <AdminDesk now={now} />}
       {view === 'owner' && <OwnerDesk now={now} />}
-      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
+      {/* owner 22-12-2026: readings and the relay cards first, for the Shift Incharge too; the vault queue and alerts below */}
       {view === 'lab' && <LabDesk now={now} />}
+      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
+      {/* who signed what this shift: Today (LabDesk) has it below the relay cards; the Owner and Admin desks get it here */}
+      {(person?.role === 'admin' || mine === 'owner') && (view === 'owner' || view === 'admin') && <ShiftActivity now={now} />}
     </Page>
   );
 }

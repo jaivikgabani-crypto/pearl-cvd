@@ -11,7 +11,7 @@ import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
-import { PostCooldown, useNow } from './Sop';
+import { END_RAIL, PostCooldown, Rail, useNow } from './Sop';
 import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
@@ -106,7 +106,9 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
-      <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 2</p>
+      {/* owner 22-12-2026: the End cycle rail (Shut down · Chamber open · Back-side clean · Result), here at step 1 */}
+      <Rail label="End cycle steps" labels={END_RAIL} done={[false, false, false, false]} cur={1} view={1} />
+      <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 4</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
         <p className="text-sm text-slate-600">Mark it when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
       {admin && <label className="flex min-h-11 items-center gap-3 rounded-2xl bg-violet-500/10 px-4 py-2 text-sm font-medium text-violet-900">

@@ -41,7 +41,7 @@ export default function MachinesPage() {
           return <button key={k} type="button" aria-pressed={filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => setFilter(k)}
             className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${filter === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
-      <div className="grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         {shown.map((m) => <MachineTile key={m.id} m={m} now={now} steps={floor?.checklist_steps} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
       </div>
       {pick && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>

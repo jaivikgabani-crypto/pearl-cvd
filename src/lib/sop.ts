@@ -97,3 +97,11 @@ export function cleaningSteps(all: { step_no: number; title: string }[], done: n
  *  only choice is Make Result & close cycle (the server refuses cycle.reopen too, 0141). */
 export const SHORT_H = 40;
 export const shutdownChoices = (depositionH: number): ('resume' | 'result')[] => (depositionH < SHORT_H ? ['resume', 'result'] : ['result']);
+
+/** the cleaning checklist's signers for the Start cycle strip: names, newest first (two shown, "+n" for more), and the last sign time */
+export function cleaningSigners(rows: { done_by: string | null; done_at: string }[], people: { id: string; name: string }[]): { by: string | null; at: string } | null {
+  if (!rows.length) return null;
+  const sorted = [...rows].sort((a, b) => b.done_at.localeCompare(a.done_at));
+  const names = [...new Set(sorted.map((r) => people.find((p) => p.id === r.done_by)?.name).filter((x): x is string => !!x))];
+  return { by: names.length ? `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}` : null, at: sorted[0].done_at };
+}

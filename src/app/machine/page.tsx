@@ -42,7 +42,8 @@ function MachineInner() {
         <h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
         <Pill tone={STATUS_TONE[machineStatus(m)] ?? TONE[m.state]}>{machineStatusLabel(m)}</Pill>
       </div>
-      {view === 'overview' && m.batch && gallery?.length !== 0 && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={m.batch.batch_no ?? m.code} /></div>}
+      {/* owner 22-12-2026: no empty ~180 px grey box while the photos load or when there are none: the strip shows once there are photos */}
+      {view === 'overview' && m.batch && !!gallery?.length && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={m.batch.batch_no ?? m.code} /></div>}
       {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}
       {view === 'load' && <LoadBatch m={m} floor={floor} pieces={pieces} done={back} />}

@@ -72,12 +72,12 @@ export default function RunningData({ m }: { m: Machine }) {
   }, [cyc]);
 
   // signed links for every photo on screen (previews; a tap opens the original)
-  const [full, setFull] = useState<Record<string, string>>({});
+  const [full] = useState<Record<string, string>>({});   // originals: asked for on open (PhotoView path)
   useEffect(() => {
     const paths = [...new Set([...(d?.photos ?? []), ...machinePh].map((p) => p.storage_path))].filter((p) => !urls[p]);
     if (!paths.length) return;
     void photoLinks(paths).then((u) => setUrls((x) => ({ ...x, ...u })));
-    void photoLinks(paths, 'original').then((u) => setFull((x) => ({ ...x, ...u })));
+    // the full originals only when a photo is opened (PhotoView path), not for every thumbnail (owner 22-12-2026)
   }, [d, machinePh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const shown = useMemo(() => FIELDS.filter(([k]) => d?.readings.some((r) => num(r[k]) !== null)), [d]);
@@ -155,7 +155,7 @@ export default function RunningData({ m }: { m: Machine }) {
               {r.remark && <p className="mt-2 text-sm text-slate-700">{r.remark}</p>}
               {r.observation && <p className="mt-2 text-sm text-slate-700"><span className="text-slate-500">Observed:</span> “{r.observation}”</p>}
               {r.plan && <p className="mt-1 text-sm font-semibold text-sky-800">Plan: {planText(r.plan, r.plan_hours, r.taken_at)}</p>}
-              {ph.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{ph.map((x) => <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} alt={`Reading photo ${when(x.taken_at)}`} className="h-16 w-16" />)}</div>}
+              {ph.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{ph.map((x) => <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`Reading photo ${when(x.taken_at)}`} className="h-16 w-16" />)}</div>}
             </li>;
           })}
         </ol>}
@@ -163,7 +163,7 @@ export default function RunningData({ m }: { m: Machine }) {
 
       {d && (d.photos.some((p) => p.entity_type === 'cycle')) && <Section title="Plotting and result photos">
         <div className="flex flex-wrap gap-2">{d.photos.filter((p) => p.entity_type === 'cycle').map((x) =>
-          <div key={x.id} className="text-center"><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} alt={`${x.kind} photo`} className="h-20 w-20" /><span className="text-[11px] text-slate-500">{x.kind}</span></div>)}</div>
+          <div key={x.id} className="text-center"><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`${x.kind} photo`} className="h-20 w-20" /><span className="text-[11px] text-slate-500">{x.kind}</span></div>)}</div>
       </Section>}
 
       {growthRuns.length > 1 && <Section title="Growth rate, run by run">
@@ -177,7 +177,7 @@ export default function RunningData({ m }: { m: Machine }) {
 
       {machinePh.length > 0 && <Section title={`Machine photos (${machinePh.length})`}>
         <div className="grid grid-cols-4 gap-2">{machinePh.map((x) =>
-          <div key={x.id}><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} alt={`${x.kind} ${when(x.taken_at)}`} className="block aspect-square w-full" />
+          <div key={x.id}><PhotoView src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`${x.kind} ${when(x.taken_at)}`} className="block aspect-square w-full" />
             <span className="block truncate text-[11px] text-slate-500">{x.kind.replace('_', ' ')} · {when(x.taken_at).split(',')[0]}</span></div>)}</div>
       </Section>}
     </div>);

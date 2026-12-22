@@ -12,16 +12,18 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff, { usePinGate } from '@/components/SignOff';
-import { act, actMany, type Batch, type LeakRow, type Machine, nextCycleNo, type StageRow, useFloor } from '@/lib/floor';
+import { act, actMany, type Batch, depositionHours, hhmm, type LeakRow, type Machine, nextCycleNo, type StageRow, useFloor } from '@/lib/floor';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
 import { downText } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
-import { after, backlogOn, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
+import { after, backlogOn, cleaningSigners, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
   saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
 import { useNumKeys } from '@/lib/numkeys';
+import { RAIL, type RailStep, signText } from '@/lib/prepFlow';
+import { supabase } from '@/lib/supabase';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
 const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`;
@@ -35,7 +37,8 @@ type Item = { kind: string; payload: Record<string, unknown> };
 /** one checklist line. `signed` = locked; else it can be ticked once `ready`; `items` are saved when it is signed */
 export type Task = { key: string; label: string; signed?: { by?: string | null; at?: string; text?: string; bad?: boolean; pending?: boolean }; ready?: boolean; why?: string;
   body?: ReactNode; items?: () => Item[]; after?: () => void; skip?: string; info?: boolean;
-  /** can be ticked only once this other task is ticked or signed (O₂ round 2 after round 1) */ needs?: string };
+  /** can be ticked only once this other task is ticked or signed (O₂ round 2 after round 1) */ needs?: string;
+  /** a short name for the sign button ("Condition check") */ short?: string };
 
 /** admin (not the owner) skips a blocked step: one-line reason + PIN, saved in admin_overrides for the owner to see */
 export function AdminSkip({ m, step, cycleId, onDone, label = 'Admin override · skip' }: { m: Machine; step: string; cycleId?: string | null; onDone: () => void; label?: string }) {
@@ -167,10 +170,15 @@ const signedOf = (r: { by?: string | null; at: string }, text?: string, bad?: bo
 const leakText = (t: LeakRow) => { const n = leakNumbers(t);
   return `${t.result.toUpperCase()} · start ${torrU(t.start_torr)} · ${n.laps.length ? `${n.laps.map((s) => fmtSec(s)).join(' · ')}${n.rate != null ? ` · ≈ ${torr(n.rate)} Torr/min` : ''}` : n.timed ? `timed Δ ${torrU(n.delta)} · ${torr(n.rate)} Torr/min` : 'no lap / timed Δ'}`; };
 
-/** one stage: open = tick + batch-sign; done = one tap-to-view line; future = one grey line */
-function Stage({ m, n, title, tasks, mode, cycleId, children, onDone }: { m: Machine; n: number; title: string; tasks: Task[]; mode: 'open' | 'done' | 'future'; cycleId?: string | null; children?: ReactNode;
-  /** told the keys of tasks signed or skipped here, before the server copy reloads (owner 20-12-2026: Make Result opens at once) */ onDone?: (keys: string[]) => void }) {
-  const { person } = useSession(); const [view, setView] = useState(false); const [sel, setSel] = useState<Set<string>>(new Set()); const [signing, setSigning] = useState(false);
+/** one stage (owner 21-12-2026, "no wall of forms"): signed tasks are one-line strips (✓ task · who · time, tap for the detail), ONE task is
+ *  open with one button that signs it, the later ones are slim rows (tap to work out of order). "Sign several" brings back the ticks for
+ *  back-to-back tick-only tasks. Admin skips sit behind a quiet ⋯ (plain admin only, never the owner). */
+function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expanded = false }: { m: Machine; n: number; title: string; tasks: Task[]; mode: 'open' | 'done' | 'future'; cycleId?: string | null; children?: ReactNode;
+  /** told the keys of tasks signed or skipped here, before the server copy reloads (owner 20-12-2026: Make Result opens at once) */ onDone?: (keys: string[]) => void;
+  /** stage-wide admin overrides, behind the header's ⋯ */ menu?: ReactNode; /** a done stage opened from the rail shows its strips */ expanded?: boolean }) {
+  const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
+  const [view, setView] = useState(expanded); const [sel, setSel] = useState<Set<string>>(new Set()); const [signing, setSigning] = useState<Task[] | null>(null);
+  const [focus, setFocus] = useState<string | null>(null); const [multi, setMulti] = useState(false); const [menuOpen, setMenuOpen] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<Set<string>>(new Set()); const [signedNow, setSignedNow] = useState<Map<string, { by: string; at: string }>>(new Map());
   const [pending, setPending] = useState<Map<string, string>>(new Map());   // signed here, the save still on its way
   const lines = tasks.filter((t) => !t.info); const isDone = (t: Task) => !!t.signed || skipped.has(t.key) || signedNow.has(t.key) || pending.has(t.key);
@@ -178,52 +186,82 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone }: { m: Mac
   const lastSig = lines.map((t) => (t.signed?.at ? { by: t.signed.by, at: t.signed.at } : signedNow.get(t.key))).filter((x): x is { by: string; at: string } => !!x?.at)
     .sort((a, b) => b.at.localeCompare(a.at))[0];
   const summary = `${signedN} of ${lines.length} done${lastSig ? ` · Last: ${[lastSig.by, clock(lastSig.at)].filter(Boolean).join(' ')}` : ''}`;
+  const shown = (t: Task): Task => (t.signed ? t : skipped.has(t.key) ? { ...t, signed: { text: 'Skipped (admin override)' } }
+    : pending.has(t.key) ? { ...t, signed: { by: pending.get(t.key), pending: true } } : signedNow.has(t.key) ? { ...t, signed: signedNow.get(t.key) } : t);
   if (mode === 'future') return <p className="flex items-center gap-3 rounded-2xl px-4 py-2.5 text-sm text-slate-500 ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title} (later)`}>
     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-100 font-semibold">{n}</span>{title}</p>;
   if (mode === 'done') return (<section className="rounded-2xl ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title} (done)`}>
     <button type="button" aria-expanded={view} onClick={() => setView((x) => !x)} className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-sm font-semibold text-emerald-800">
       <span aria-hidden>✓</span><span className="flex-1">{title} · {summary}</span><span aria-hidden className="text-slate-500">{view ? '▴' : '▾'}</span></button>
-    {view && <ul className="divide-y divide-slate-100 border-t border-slate-100 px-4">{tasks.map((t) => <Line key={t.key} t={t} />)}</ul>}</section>);
+    {view && <ul className="space-y-1 border-t border-slate-100 p-2">{tasks.map((t) => (t.info ? <InfoLine key={t.key} t={t} /> : <Strip key={t.key} t={shown(t)} />))}</ul>}</section>);
   const depOk = (t: Task) => !t.needs || sel.has(t.needs) || lines.some((x) => x.key === t.needs && isDone(x)) || !lines.some((x) => x.key === t.needs);
   const can = (t: Task) => !!t.ready && depOk(t);
-  const picked = lines.filter((t) => !isDone(t) && sel.has(t.key)); const ready = picked.filter(can); const missing = picked.filter((t) => !can(t));
-  return (<section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title}`}>
-    <h3 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 items-center justify-center rounded-full bg-slate-900 text-sm text-white">{n}</span>
-      <span className="flex-1">{title}</span><span className="text-right text-xs font-medium text-slate-600">{summary}</span></h3>
-    <ul className="divide-y divide-slate-100">{tasks.map((t) => isDone(t) || t.info ? <Line key={t.key} t={t.signed ? t : skipped.has(t.key) ? { ...t, signed: { text: 'Skipped (admin override)' } }
-      : pending.has(t.key) ? { ...t, signed: { by: pending.get(t.key), pending: true } } : signedNow.has(t.key) ? { ...t, signed: signedNow.get(t.key) } : t} /> : (
-      <li key={t.key} className="space-y-2 py-2.5">
+  const open = lines.filter((t) => !isDone(t));
+  const active = open.find((t) => t.key === focus) ?? open[0];
+  const picked = open.filter((t) => sel.has(t.key)); const ready = picked.filter(can); const missing = picked.filter((t) => !can(t));
+  const hint = (t: Task) => (t.ready ? (t.needs ? `Sign ${lines.find((x) => x.key === t.needs)?.label ?? 'the step before'} first` : '') : t.why ?? '');
+  const skipEl = (t: Task) => t.skip ? <AdminSkip m={m} step={t.skip} cycleId={cycleId} label="Skip this step · admin override" onDone={() => { setSkipped((s) => new Set(s).add(t.key)); setMenuOpen(null); onDone?.([t.key]); }} /> : null;
+  const dots = (k: string, label: string) => <button type="button" aria-label={label} aria-expanded={menuOpen === k} onClick={() => setMenuOpen((x) => (x === k ? null : k))}
+    className="-my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-slate-500">⋯</button>;
+  return (<section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title}`}>
+    <h3 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm text-white">{n}</span>
+      <span className="min-w-0 flex-1">{title}<span className="block text-xs font-medium text-slate-600">{summary}</span></span>
+      {admin && menu && dots('stage', `Admin options for ${title}`)}</h3>
+    {admin && menu && menuOpen === 'stage' && <div className="rounded-xl bg-violet-500/5 p-2 ring-1 ring-violet-500/20">{menu}</div>}
+    <ul className="space-y-1">{tasks.map((t) => {
+      if (t.info) return <InfoLine key={t.key} t={t} />;
+      if (isDone(t)) return <Strip key={t.key} t={shown(t)} />;
+      if (multi) return <li key={t.key} className="space-y-2 rounded-xl px-2 py-1.5">
         <label className={`flex min-h-11 items-center gap-3 ${can(t) ? '' : 'opacity-60'}`}>
           <input type="checkbox" className="h-6 w-6 shrink-0" disabled={!can(t) && !sel.has(t.key)} checked={sel.has(t.key)} aria-label={`Done: ${t.label}`}
             onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(t.key); else { x.delete(t.key); lines.filter((y) => y.needs === t.key).forEach((y) => x.delete(y.key)); } return x; })} />
-          <span className="min-w-0 flex-1"><span className="block font-medium">{t.label}</span>{!can(t) && (t.why || t.needs) && <span className="block text-xs text-slate-600">{t.ready ? 'Tick the step before first' : t.why}</span>}</span></label>
-        {t.body && <div className="pl-9">{t.body}</div>}
-        {t.skip && <div className="pl-9"><AdminSkip m={m} step={t.skip} cycleId={cycleId} onDone={() => { setSkipped((s) => new Set(s).add(t.key)); onDone?.([t.key]); }} /></div>}
-      </li>))}</ul>
-    {picked.length > 0 && <div className="sticky bottom-3 space-y-1">
+          <span className="min-w-0 flex-1"><span className="block font-medium">{t.label}</span>{!can(t) && hint(t) && <span className="block text-xs text-slate-600">{hint(t)}</span>}</span></label>
+        {t.body && <div className="pl-9">{t.body}</div>}</li>;
+      if (t.key === active?.key) return <li key={t.key} className="space-y-2 rounded-xl bg-sky-500/5 p-3 ring-1 ring-sky-500/30" aria-label={`Now: ${t.label}`}>
+        <p className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" /><span className="min-w-0 flex-1 font-semibold">{t.label}</span>
+          {admin && t.skip && dots(t.key, `Admin options for ${t.label}`)}</p>
+        {admin && t.skip && menuOpen === t.key && <div className="rounded-xl bg-violet-500/5 p-2 ring-1 ring-violet-500/20">{skipEl(t)}</div>}
+        {t.body}
+        {!can(t) && hint(t) && <p className="text-sm text-slate-600">{hint(t)}</p>}
+        <button type="button" disabled={!can(t)} onClick={() => setSigning([t])} aria-label={`Sign ${t.label} with PIN`} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white`}>{signText(t)}</button></li>;
+      return <li key={t.key}><button type="button" onClick={() => setFocus(t.key)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-slate-700">
+        <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-2 ring-inset ring-slate-300" /><span className="min-w-0 flex-1 truncate">{t.label}</span>
+        <span aria-hidden className="text-xs text-slate-500">Open ›</span></button></li>;
+    })}</ul>
+    {open.length > 1 && <button type="button" aria-pressed={multi} onClick={() => { setMulti((x) => !x); setSel(new Set()); }} className="min-h-11 px-1 text-sm font-semibold text-sky-700">
+      {multi ? 'Back to one at a time' : 'Sign several at once'}</button>}
+    {multi && picked.length > 0 && <div className="sticky bottom-3 space-y-1">
       {missing.length > 0 && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Fill in first: {missing.map((t) => t.label).join(', ')}</p>}
-      <button type="button" disabled={!!missing.length || signing} onClick={() => setSigning(true)} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white shadow-lg`}>Sign {picked.length} selected · PIN</button></div>}
-    {signing && person && <SignOff title={`Sign ${ready.length} task${ready.length > 1 ? 's' : ''}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
-      const keys = ready.map((t) => t.key);
-      const list = ready.flatMap((t) => t.items?.() ?? []).map((x) => ({ ...x, payload: { ...x.payload, signed_by: who.id } }));
+      <button type="button" disabled={!!missing.length || !!signing} onClick={() => setSigning(ready)} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white shadow-lg`}>Sign {picked.length} selected · PIN</button></div>}
+    {signing && person && <SignOff title={signing.length === 1 ? signing[0].label : `Sign ${signing.length} tasks`} allowOther onCancel={() => setSigning(null)} onSigned={async (who) => {
+      const list0 = signing; const keys = list0.map((t) => t.key);
+      const list = list0.flatMap((t) => t.items?.() ?? []).map((x) => ({ ...x, payload: { ...x.payload, signed_by: who.id } }));
       setPending((x) => new Map([...x, ...keys.map((k) => [k, who.name] as const)]));
-      try { await actMany(list, person.id, `${ready.length} task${ready.length > 1 ? 's' : ''} signed · ${who.name}`); }
+      try { await actMany(list, person.id, `${list0.length} task${list0.length > 1 ? 's' : ''} signed · ${who.name}`); }
       finally { setPending((x) => { const y = new Map(x); keys.forEach((k) => y.delete(k)); return y; }); }
-      ready.forEach((t) => t.after?.()); setSel(new Set()); setSigning(false);
+      list0.forEach((t) => t.after?.()); setSel(new Set()); setSigning(null); setFocus(null); setMulti(false);
       const at = new Date().toISOString();
       setSignedNow((x) => { const y = new Map(x); keys.forEach((k) => y.set(k, { by: who.name, at })); return y; }); onDone?.(keys);
     }} />}
     {children}
   </section>);
 }
-function Line({ t }: { t: Task }) {
-  const s = t.signed;
-  // Done by <name> · <time> · <value> (21-12-2026); a save still on its way: Pending sync · <name>
-  const who = s?.pending ? `Pending sync${s.by ? ` · ${s.by}` : ''}` : s?.by ? `Done by ${s.by}${s.at ? ` · ${hm(s.at)}` : ''}` : s?.at ? hm(s.at) : null;
-  return <li className={`flex items-start gap-3 py-2 text-sm ${s && !t.info && !s.bad && !s.pending ? 'rounded-lg bg-emerald-500/10 px-2' : ''}`}>
-    <span aria-hidden className={`w-5 shrink-0 font-semibold ${s?.bad ? 'text-red-700' : s?.pending ? 'text-amber-700' : t.info ? 'text-slate-400' : 'text-emerald-700'}`}>{t.info ? '·' : s?.bad ? '✗' : s?.pending ? '…' : '✓'}</span>
-    <span className="min-w-0 flex-1"><span className="block font-medium text-slate-800">{t.label}</span>
-      <span className={`block text-xs ${s?.bad ? 'font-semibold text-red-700' : s?.pending ? 'font-semibold text-amber-800' : 'text-emerald-800'}`}>{[who, s?.pending ? null : s?.text].filter(Boolean).join(' · ') || (t.info ? <span className="text-slate-600">{t.why}</span> : '')}</span></span></li>;
+/** a signed task in one line: ✓ task · who · time [PASS], tap for the full detail (Done by … · date · values) */
+function Strip({ t }: { t: Task }) {
+  const [open, setOpen] = useState(false); const s = t.signed ?? {};
+  const verdict = /^(PASS|FAIL)\b/.exec(s.text ?? '')?.[1];
+  const who = s.pending ? `Pending sync${s.by ? ` · ${s.by}` : ''}` : [s.by, s.at ? clock(s.at) : null].filter(Boolean).join(' · ');
+  const detail = [s.pending ? null : s.by ? `Done by ${s.by}${s.at ? ` · ${hm(s.at)}` : ''}` : s.at ? hm(s.at) : null, s.pending ? null : s.text].filter(Boolean).join(' · ');
+  return <li className={`rounded-lg ${s.bad ? 'bg-red-500/10' : s.pending ? 'bg-amber-400/15' : 'bg-emerald-500/10'}`}>
+    <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="flex min-h-11 w-full items-center gap-2 px-2 text-left text-sm">
+      <span aria-hidden className={`w-4 shrink-0 font-semibold ${s.bad ? 'text-red-700' : s.pending ? 'text-amber-700' : 'text-emerald-700'}`}>{s.bad ? '✗' : s.pending ? '…' : '✓'}</span>
+      <span className="min-w-0 flex-1 truncate"><span className="font-medium text-slate-800">{t.label}</span>{who && <span className={s.pending ? 'font-semibold text-amber-800' : 'text-slate-600'}> · {who}</span>}</span>
+      {verdict && <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold ${verdict === 'PASS' ? 'bg-emerald-500/15 text-emerald-800' : 'bg-red-500/15 text-red-800'}`}>{verdict === 'PASS' ? 'Pass' : 'Fail'}</span>}</button>
+    {open && detail && <p className={`px-8 pb-2 text-xs ${s.bad ? 'font-semibold text-red-800' : 'text-slate-700'}`}>{detail}</p>}</li>;
+}
+function InfoLine({ t }: { t: Task }) {
+  return <li className="flex min-h-11 items-center gap-3 px-2 text-sm text-slate-600"><span aria-hidden className="w-4 shrink-0 text-center text-slate-400">·</span>
+    <span className="min-w-0 flex-1"><span className="font-medium text-slate-700">{t.label}</span>{t.why ? ` · ${t.why}` : ''}</span></li>;
 }
 
 const FIXES = [['change_moly', 'Change moly'], ['change_pieces', 'Change piece(s)'], ['interchange', 'Interchange piece positions']] as const;
@@ -269,6 +307,22 @@ function ChamberMoly({ own: ownIn, onChange }: { own: Batch['molies']; onChange:
   </div>);
 }
 
+/** who signed the machine's cleaning and when (owner 21-12-2026: the strip reads "✓ Machine cleaning · Rajesh · 8:15 PM", not "Checklist signed").
+ *  The floor snapshot keeps only the step numbers, so one small read of the run's steps; kept per run id for the app's life. */
+type CleanSign = { by: string | null; at: string } | null;
+const CLEAN = new Map<string, CleanSign>();
+function useCleaningSign(runId: string | null): CleanSign | undefined {
+  const { boot } = useSession(); const [got, setGot] = useState<{ id: string; v: CleanSign } | null>(null);
+  useEffect(() => {
+    if (!runId || CLEAN.has(runId)) return; let stop = false;
+    void supabase().from('checklist_run_steps').select('done_by, done_at').eq('run_id', runId).is('deleted_at', null).then(({ data, error }) => {
+      if (error || stop) return; const rows = (data ?? []) as { done_by: string | null; done_at: string }[];
+      const v = cleaningSigners(rows, boot?.people ?? []); CLEAN.set(runId, v); setGot({ id: runId, v }); });
+    return () => { stop = true; };
+  }, [runId, boot?.people]);
+  return !runId ? undefined : got?.id === runId ? got.v : CLEAN.get(runId);
+}
+
 function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: LeakRow[], live: boolean, stackBlank = false, ownMolies: Batch['molies'] = null) {
   // moly stacking left blank at Make a batch (owner 20-12-2026): Chamber Load asks for it (type it, or confirm as loaded)
   // owner 21-12-2026: no "loaded without a written stacking" waiver: blank moly is picked here (same pickers as Start cycle) or at Start cycle
@@ -279,7 +333,8 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const [o2Min, setO2Min] = useState([String(O2_MIN), String(O2_MIN)]);
   const by = (k: string) => st.filter((s) => s.stage === k);
   // ── stage 1
-  const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: { text: 'Checklist signed' } }];
+  const cs = useCleaningSign(m.checklist_run_id);
+  const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: cs ? { by: cs.by, at: cs.at, text: 'Cleaning checklist' } : { text: 'Checklist signed' } }];
   const load = lastOf(by('chamber_load'));
   s1.push(load ? { key: 'load', label: 'Chamber load', signed: signedOf(load) }
     : { key: 'load', label: 'Chamber load', ready: !stackBlank || chMoly.top || !!chMoly.stack.trim(), why: 'Moly stacking was left blank: pick the molies as loaded', skip: 'chamber_load',
@@ -302,7 +357,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
         {fixes.includes('interchange') && <PhotoInput label="Updated plotting photo" kind="plotting" value={fixPhotos} onChange={setFixPhotos} required />}</div>,
       items: () => fixes.map((k) => ({ kind: 'cycle.stage', payload: { stage_id: id(`fix:${k}`), machine_id: m.id, stage: k, result: 'done', batch_id: batchId, photos: k === 'interchange' ? fixPhotos : [] } })),
       after: () => { fixes.forEach((k) => done(`fix:${k}`)); setFixes([]); setFixPhotos([]); } });
-    s1.push({ key: 'check', label: failed ? 'Re-check condition & particles' : 'Condition & particle check', skip: 'condition_check',
+    s1.push({ key: 'check', label: failed ? 'Re-check condition & particles' : 'Condition & particle check', short: failed ? 'Re-check' : 'Condition check', skip: 'condition_check',
       // proof photo on Pass AND Fail (owner 21-12-2026); a re-check after rework needs a fresh one
       ready: !!check && checkPhotos.length > 0 && (!failed || reworked || reworkReady),
       why: !check ? 'Choose Pass or Fail' : !checkPhotos.length ? 'Take the condition check photo' : 'Log the rework first',
@@ -333,6 +388,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
       ready: leak.ready && !left.length, why: left.length ? 'Sign the escalation step first' : 'Run the test and mark Pass or Fail',
       body: left.length ? undefined : leak.body, items: () => [leak.item(null, batchId)], after: () => leak.reset() });
   }
+  const leakN = s2.length;   // the rail shows the leak steps and the O₂ rounds as their own steps
   const o2Rows = after(by('o2_treatment'), pass?.at ?? null).sort((a, b) => a.at.localeCompare(b.at));
   for (let r = 1; r <= 2; r++) {
     const row = o2Rows[r - 1]; const mins = Number(o2Min[r - 1]);
@@ -344,25 +400,56 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
         items: () => [{ kind: 'cycle.stage', payload: { stage_id: id(`o2:${r}`), machine_id: m.id, stage: 'o2_treatment', result: 'done', batch_id: batchId, data: { round: r, minutes: mins } } }],
         after: () => { done(`o2:${r}`); setMin(String(O2_MIN)); } });
   }
-  return { s1, s2, s1Done: s1.every((t) => t.signed), s2Ready: !!pass && o2Rows.length >= 2 };
+  return { s1, s2, sLeak: s2.slice(0, leakN), sO2: s2.slice(leakN), s1Done: s1.every((t) => t.signed), leakDone: !!pass, s2Ready: !!pass && o2Rows.length >= 2 };
 }
 
-/** Before growth: stages 1 + 2 open in turn; `children(locked)` is the Start methane form (start time = the tap) */
+/** the sticky 4-step rail of Start cycle and End cycle (owner 22-12-2026: the same calm layout for both): ✓ / number · name, and done /
+ *  x of y / now / later under it; a tap shows that step (onPick), the rail of a single-form step (Shut down) only shows where you are */
+export function Rail({ labels, done, cur, view, sub, onPick, label }: { labels: readonly string[]; done: boolean[]; cur: number; view: number; sub?: (k: number) => string; onPick?: (k: number) => void; label: string }) {
+  return <nav aria-label={label} className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
+    {labels.map((l, i) => { const k = i + 1; const on = view === k;
+      const cls = `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`;
+      const body = <><span className="text-[11px] tabular-nums">{done[i] ? '✓ done' : k === cur ? (sub?.(k) ? `${sub(k)} done` : 'now') : `${k} · later`}</span>
+        <span className="text-[12px] font-semibold">{l}</span></>;
+      return onPick ? <button key={l} type="button" aria-current={on ? 'step' : undefined} onClick={() => onPick(k)} className={cls}>{body}</button>
+        : <span key={l} aria-current={on ? 'step' : undefined} className={cls}>{body}</span>; })}
+  </nav>;
+}
+export const END_RAIL = ['Shut down', 'Chamber open', 'Back-side clean', 'Result'] as const;
+
+/** a later step seen from the rail: what comes, view only until the step before is signed */
+function Later({ title, after: prev, tasks }: { title: string; after: string; tasks: Task[] }) {
+  return <section className="space-y-1 rounded-2xl p-3 ring-1 ring-slate-900/5" aria-label={`${title} (later)`}>
+    <p className="text-sm font-semibold text-slate-700">{title}</p>
+    <p className="text-sm text-slate-600">Opens after {prev}. What comes:</p>
+    <ul className="text-sm text-slate-600">{tasks.filter((t) => !t.info).map((t) => <li key={t.key} className="flex min-h-9 items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full ring-2 ring-inset ring-slate-300" />{t.label}</li>)}
+      {!tasks.length && <li>The steps appear once the step before is signed.</li>}</ul></section>;
+}
+
+/** Before growth (owner 21-12-2026): a sticky 4-step rail (Prep · Leak · O₂ plasma · Start) and only the step in view below it; the rail jumps to
+ *  any step (a later one is view-only until the one before is signed). `children(locked)` is the Start methane form (start time = the tap). */
 export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; children: (locked: boolean) => ReactNode }) {
   const [backlog, setBl] = useState(() => typeof window !== 'undefined' && backlogOn(m.id));
   const st = (m.prep?.stages ?? []).filter((s) => !s.batch_id || s.batch_id === batch.id);
-  const { s1, s2, s1Done, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim(), batch.molies);
+  const { s1, sLeak, sO2, s1Done, leakDone, s2Ready } = useGrowthTasks(m, batch.id, st, m.prep?.leak_tests ?? [], true, !batch.moly_stacking_text?.trim(), batch.molies);
   const [over, setOver] = useState(false);   // admin skipped the rest of stage 1 / 2
+  const [pickStep, setPickStep] = useState<RailStep | null>(null);
   if (backlog) return <><p className="rounded-xl bg-violet-500/10 p-3 text-sm text-violet-900">Admin backlog mode: SOP steps skipped, start time can be set. Logged for the owner.</p>{children(false)}</>;
   const s2Done = s2Ready || over;
-  const methane: Task = { key: 'methane', label: 'Start methane recipe', info: !s2Done, why: 'After O₂ treatment · locks the start time' };
+  const done = [s1Done || over, leakDone || over, s2Done, false];
+  const cur = (done.findIndex((x) => !x) + 1) as RailStep; const view = pickStep ?? cur;
+  const steps: { title: string; tasks: Task[] }[] = [{ title: 'Pre-Growth Prep', tasks: s1 }, { title: 'Pre-leak test', tasks: sLeak }, { title: 'O₂ plasma treatment', tasks: sO2 }];
+  const menu = !s2Done ? <div className="space-y-1">
+    <AdminSkip m={m} step="pre_growth" label="Skip the remaining steps · admin override" onDone={() => { setOver(true); setPickStep(null); }} />
+    <AdminSkip m={m} step="backlog" label="Backlog mode · enter an old cycle" onDone={() => { setBacklog(m.id, true); setBl(true); }} /></div> : undefined;
+  const count = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
     <h2 className="text-lg font-bold">Start cycle {nextCycleNo(batch)} · checklist on {m.code}</h2>
-    <Stage m={m} n={1} title="Pre-Growth Prep" tasks={s1} mode={s1Done || over ? 'done' : 'open'} />
-    <Stage m={m} n={2} title="Vacuum & Start" tasks={s2Done ? s2 : [...s2, methane]} mode={s1Done || over ? (s2Done ? 'done' : 'open') : 'future'} />
-    {(s1Done || over) && s2Done && <section className="space-y-2" aria-label="Start methane recipe"><p className="px-1 text-sm font-semibold">Start methane recipe · locks the start time; deposition hours count from here</p>{children(true)}</section>}
-    {!s2Done && <AdminSkip m={m} step="pre_growth" label="Admin override · skip the remaining steps" onDone={() => setOver(true)} />}
-    {!s2Done && <AdminSkip m={m} step="backlog" label="Admin backlog mode · enter an old cycle" onDone={() => { setBacklog(m.id, true); setBl(true); }} />}
+    <Rail label="Checklist steps" labels={RAIL} done={done} cur={cur} view={view} sub={(k) => (k < 4 ? count(steps[k - 1].tasks) : '')} onPick={(k) => setPickStep(k === cur ? null : (k as RailStep))} />
+    {view < 4 && (view > cur ? <Later title={steps[view - 1].title} after={RAIL[cur - 1]} tasks={steps[view - 1].tasks} />
+      : <Stage key={view} m={m} n={view} title={steps[view - 1].title} tasks={steps[view - 1].tasks} mode={done[view - 1] ? 'done' : 'open'} expanded menu={menu} onDone={() => setPickStep(null)} />)}
+    {view === 4 && (s1Done || over) && s2Done ? <section className="space-y-2" aria-label="Start methane recipe"><p className="px-1 text-sm font-semibold">Start methane recipe · locks the start time; deposition hours count from here</p>{children(true)}</section>
+      : view === 4 && <p className="rounded-2xl p-3 text-sm text-slate-600 ring-1 ring-slate-900/5">Start methane opens after {RAIL[cur - 1]} · it locks the start time.</p>}
   </div>);
 }
 
@@ -372,31 +459,41 @@ export function PostCooldown({ m, children }: { m: Machine; children: ReactNode 
   const { s1, s2 } = useGrowthTasks(m, m.batch?.id ?? null, st, lt, false);
   const leak = useLeak(m, 'post', 'Post-leak'); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [over, setOver] = useState(false); const [mine, setMine] = useState<Set<string>>(new Set());   // signed / skipped here, server copy not reloaded yet
+  const [pickStep, setPickStep] = useState<number | null>(null);
   if (backlogOn(m.id)) return <>{children}</>;
   const id = (k: string) => stableId(`${m.id}:post:${k}`);
   const post = lt.filter((t) => t.phase === 'post'); const postFail = post.length > 0 && !post.some((t) => t.result === 'pass');
   const open = lastOf(st.filter((s) => s.stage === 'chamber_open')); const clean = lastOf(st.filter((s) => s.stage === 'backside_clean'));
-  const s3: Task[] = [
+  const leakTasks: Task[] = [
     ...post.map((t, i) => ({ key: t.id, label: `Post-leak test${i ? ` · try ${i + 1}` : ''}`, signed: signedOf(t, leakText(t), t.result === 'fail') })),
-    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, mark Pass or Fail',
-      body: leak.body, items: () => [leak.item(c.id, m.batch?.id)], after: () => leak.reset() } as Task]),
-    open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
-      : { key: 'open', label: 'Open chamber · lot condition photo', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
-        body: <PhotoInput label="Chamber open — lot condition (photos)" kind="chamber_open" value={photos} onChange={setPhotos} required />,
-        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('open'), machine_id: m.id, cycle_id: c.id, stage: 'chamber_open', result: 'done', photos } }], after: () => { IDS.delete(`${m.id}:post:open`); setPhotos([]); } },
-    clean ? { key: 'clean', label: 'Back-side carbon cleaning', signed: signedOf(clean) }
-      : { key: 'clean', label: 'Back-side carbon cleaning', skip: 'backside_clean', ready: true,
-        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('clean'), machine_id: m.id, cycle_id: c.id, stage: 'backside_clean', result: 'done' } }], after: () => { IDS.delete(`${m.id}:post:clean`); } },
-  ];
+    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', short: 'Post-leak test', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, mark Pass or Fail',
+      body: leak.body, items: () => [leak.item(c.id, m.batch?.id)], after: () => leak.reset() } as Task])];
+  const openTask: Task = open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
+    : { key: 'open', label: 'Open chamber · lot condition photo', short: 'Chamber open', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
+      body: <PhotoInput label="Chamber open — lot condition (photos)" kind="chamber_open" value={photos} onChange={setPhotos} required />,
+      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('open'), machine_id: m.id, cycle_id: c.id, stage: 'chamber_open', result: 'done', photos } }], after: () => { IDS.delete(`${m.id}:post:open`); setPhotos([]); } };
+  const cleanTask: Task = clean ? { key: 'clean', label: 'Back-side carbon cleaning', signed: signedOf(clean) }
+    : { key: 'clean', label: 'Back-side carbon cleaning', short: 'Back-side clean', skip: 'backside_clean', ready: true,
+      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('clean'), machine_id: m.id, cycle_id: c.id, stage: 'backside_clean', result: 'done' } }], after: () => { IDS.delete(`${m.id}:post:clean`); } };
   // owner 20-12-2026: Make Result opens as soon as post-leak, the lot photo and back-side cleaning are signed (live or back-dated shut down)
-  const s3Done = ((post.length > 0 || mine.has('post')) && (!!open || mine.has('open')) && (!!clean || mine.has('clean'))) || over;
-  const tail: Task[] = [{ key: 'result', label: 'Result entry', info: true, why: s3Done ? 'Below' : 'After the steps above' }, { key: 'heat', label: 'PE15 heat treatment', info: true, why: 'After the result · rounds until stress Pass' }];
+  // owner 22-12-2026: the same rail as Start cycle: 1 Shut down (done) · 2 Open (post-leak, lot photo) · 3 Clean · 4 Result
+  const d2 = ((post.length > 0 || mine.has('post')) && (!!open || mine.has('open'))) || over; const d3 = (!!clean || mine.has('clean')) || over;
+  const s3Done = d2 && d3;
+  const done = [true, d2, d3, false]; const cur = done.findIndex((x) => !x) + 1; const view = pickStep ?? cur;
+  const shutTask: Task = { key: 'shut', label: 'Shut down', signed: { at: c.shutdown_at ?? undefined, text: `${hhmm(depositionHours(c))} active methane` } };
+  const menu = !s3Done ? <AdminSkip m={m} step="post_cycle" cycleId={c.id} label="Skip to the result · admin override" onDone={() => { setOver(true); setPickStep(null); }} /> : undefined;
+  const onDone = (k: string[]) => { setMine((x) => new Set([...x, ...k])); setPickStep(null); };
+  const left = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed || mine.has(t.key)).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
     {postFail && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak FAILED: likely root cause of brown / NVH. It is flagged on the result and in history.</p>}
+    <Rail label="End cycle steps" labels={END_RAIL} done={done} cur={cur} view={view} sub={(k) => (k === 2 ? left([...leakTasks, openTask]) : k === 3 ? left([cleanTask]) : '')} onPick={(k) => setPickStep(k === cur ? null : k)} />
+    {view === 1 && <Stage m={m} n={1} title="Shut down" tasks={[shutTask]} mode="done" expanded />}
+    {view === 2 && <Stage key="open" m={m} n={2} title="Post-leak & chamber open" tasks={[...leakTasks, openTask]} mode={d2 ? 'done' : 'open'} expanded cycleId={c.id} menu={menu} onDone={onDone} />}
+    {view === 3 && (cur < 3 ? <Later title="Back-side carbon cleaning" after="the chamber is open" tasks={[cleanTask]} />
+      : <Stage key="clean" m={m} n={3} title="Back-side carbon cleaning" tasks={[cleanTask]} mode={d3 ? 'done' : 'open'} expanded cycleId={c.id} menu={menu} onDone={onDone} />)}
+    {view === 4 && (s3Done ? children : <p className="rounded-2xl p-3 text-sm text-slate-600 ring-1 ring-slate-900/5">The result opens after {END_RAIL[cur - 1].toLowerCase()} · then PE15 heat treatment.</p>)}
+    {/* the start-cycle steps of this run, folded */}
     <Stage m={m} n={1} title="Pre-Growth Prep" tasks={s1} mode="done" />
     <Stage m={m} n={2} title="Vacuum & Start" tasks={s2} mode="done" />
-    <Stage m={m} n={3} title="Post-Cycle" tasks={[...s3, ...tail]} mode="open" cycleId={c.id} onDone={(k) => setMine((x) => new Set([...x, ...k]))} />
-    {!s3Done && <AdminSkip m={m} step="post_cycle" cycleId={c.id} label="Admin override · skip to the result" onDone={() => setOver(true)} />}
-    {s3Done && children}
   </div>);
 }
