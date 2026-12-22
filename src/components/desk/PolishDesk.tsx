@@ -1,7 +1,7 @@
 'use client';
 // Polish desk (owner 08-12-2026): the polish person's home — what waits for polish (issue) and what is at polish (receive).
 import { Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
-import { batchTitle, fmtHours, hoursSince, sameName, useFloor } from '@/lib/floor';
+import { batchTitle, fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
@@ -13,8 +13,7 @@ export default function PolishDesk({ now }: { now: number }) {
   const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
-  const open = [...(board?.open ?? [])].filter((j) => !op || sameName(j.to, person?.name)).sort(   // the polish operator: own open jobs only (owner 20-12-2026)
-    (a, b) => a.issued_at.localeCompare(b.issued_at));
+  const open = [...(board?.open ?? [])].sort((a, b) => a.issued_at.localeCompare(b.issued_at));   // everyone at polish sees the same list (22-12-2026)
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS);
   const pcs = open.reduce((n, j) => n + j.pieces.filter((p) => !p.held).length, 0);
   return (

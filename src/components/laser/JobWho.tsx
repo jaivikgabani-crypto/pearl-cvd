@@ -1,0 +1,17 @@
+'use client';
+// Where a laser job stands, the same on the Laser desk and on /laser (22-12-2026, 0149): the laser is one shared station for the day and
+// the night person, so both see every job and either may accept it; the card says who did.
+import type { Handover } from '@/lib/handover';
+import { jobStand, type Laser, type LaserJob } from '@/lib/laser';
+import { OutsideBadge } from './Outside';
+
+const PILL = 'inline-block rounded-full px-2 py-0.5 text-xs font-semibold';
+const TONE = { wait: 'bg-amber-400/20 text-amber-900', ok: 'bg-emerald-500/15 text-emerald-800', no: 'bg-red-500/10 text-red-700' } as const;
+export default function JobWho({ job, laser, hand }: { job: LaserJob; laser: Laser; hand: Handover | null }) {
+  const st = jobStand(job, hand, laser.accepted?.[job.id]); const v = laser.vault?.[job.id];
+  return <span className="mt-1 flex flex-wrap gap-1">
+    {job.outside && <OutsideBadge party={job.to} />}
+    {st && <span className={`${PILL} ${TONE[st.tone]}`}>{st.text}</span>}
+    {v && <span className={`${PILL} bg-sky-500/10 text-sky-900`}>{v.in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}
+  </span>;
+}

@@ -1,7 +1,7 @@
 'use client';
 // Daily running sheet, A4 (owner 21-12-2026, Admin + Owner): all 30 machines PE01–PE30 on ONE portrait page, black on white with crisp
-// borders. Power (W) is typed just before printing (pre-filled from the last reading's forward power) and the remark can be edited; the
-// rest comes from the floor copy on the phone: status (+ recipe), exact run hours at the print moment (H:MM), pcs, start ct, start
+// borders. Power (W) and Remarks / Defects are blank (22-12-2026) so the round writes them by pen; both can be typed on screen, or filled
+// from the last reading with one tap. The rest comes from the floor copy on the phone: status (+ recipe), exact run hours at the print moment (H:MM), pcs, start ct, start
 // height, moly, and the current cycle's latest defects / remark. Each row keeps room to write by pen.
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Loading } from '@/components/ui';
@@ -37,6 +37,7 @@ export default function DailySheet() {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   const by = useMemo(() => new Map((floor?.machines ?? []).map((m) => [m.code.toUpperCase(), m])), [floor]);
+  const [fill, setFill] = useState(false);   // off each time the sheet opens: a stale value on paper reads as a fresh one
   const [power, setPower] = useState<Record<string, string>>({}); const [remark, setRemark] = useState<Record<string, string>>({});
   if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
   if (!allowed) return <main className="mx-auto max-w-3xl p-4"><Empty>The daily sheet is for Admin and Owner.</Empty></main>;
@@ -48,7 +49,7 @@ export default function DailySheet() {
     return { code, m, st, shut: !!c?.shutdown_at, recipe: b?.recipe ?? null, run, cycleNo: c?.cycle_no ?? null,
       hours: c ? depositionHours(c, now.getTime()) : null, pcs: b?.total_pieces ?? null, ct: c ? num(c.weight_entering) ?? num(b?.total_weight) : null,
       ht: hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null, moly: b ? molyLine(b.molies, b.moly_stacking_text) : null,
-      power: power[code] ?? (c && pw != null ? String(Math.round(pw)) : ''), remark: remark[code] ?? defectText(m) };
+      power: power[code] ?? (fill && c && pw != null ? String(Math.round(pw)) : ''), remark: remark[code] ?? (fill ? defectText(m) : '') };
   });
   const count = (s: St) => rows.filter((r) => r.st === s).length;
   const cell = 'border border-[#000] px-[1.2mm] align-middle';
@@ -62,10 +63,11 @@ export default function DailySheet() {
       <div className="no-print mb-3 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold text-slate-900">Daily running sheet</h1>
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
+        <button type="button" aria-pressed={fill} onClick={() => setFill(!fill)} className="press h-12 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">{fill ? 'Clear last-reading values' : 'Fill from last reading'}</button>
         <button onClick={() => { setNow(new Date()); setTimeout(() => void printDoc({ name: `Daily sheet ${now.toISOString().slice(0, 10)}`, w: 210, h: 297, margin: 8, pages: '.sheet' }), 50); }}
           className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print A4</button>
       </div>
-      <p className="no-print mb-2 text-sm text-slate-600">Type the current power (W) of each running machine and edit remarks, then print. Run hours are counted to the print moment.</p>
+      <p className="no-print mb-2 text-sm text-slate-600">Power (W) and Remarks print blank to write by pen, or type them here first. Run hours are counted to the print moment.</p>
       <div className="sheet bg-[#fff] p-1 text-[#000]">
         <div className="mb-[1.5mm] flex items-end justify-between gap-2 border-b-[0.5mm] border-[#000] pb-[1mm]">
           <div><div className="text-[14pt] font-black leading-tight">Pearl CVD · Daily Running Sheet</div>
@@ -94,7 +96,7 @@ export default function DailySheet() {
               <td className={cell}><input className={field} aria-label={`${r.code} remarks`} value={r.remark} onChange={(e) => setRemark((p) => ({ ...p, [r.code]: e.target.value }))} /></td>
             </tr>))}</tbody>
         </table>
-        <div className="mt-[1mm] flex justify-between text-[6.5pt]"><span>Run Hrs = active methane at {nowText(now).split(' · ')[1]} · Power typed at print time</span><span>Checked by: ____________________</span></div>
+        <div className="mt-[1mm] flex justify-between text-[6.5pt]"><span>Run Hrs = active methane at {nowText(now).split(' · ')[1]} {fill ? ' · Power and remarks from the last reading' : ''}</span><span>Checked by: ____________________</span></div>
       </div>
     </main>);
 }

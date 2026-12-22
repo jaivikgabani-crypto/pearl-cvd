@@ -12,6 +12,7 @@ import { lossText } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
+import { onlyOne, staffFor } from '@/lib/staff';
 
 type Dest = 'polish' | 'lab' | 'hold' | 'reject';
 interface Split { id: string; split: string; count: string; weight: string; dest: Dest; photos: PhotoRef[]; pre: string[]; post: string[]; target: string; note: string }
@@ -27,9 +28,9 @@ export default function LeanOutput({ job, inp, done }: { job: LaserJob; inp: Las
   const first = (letter: string, dest: Dest): Split => ({ id: uuid(), split: letter, count: preFill.length ? String(preFill.length) : '1', weight: '', dest, photos: [],
     pre: preFill.length ? preFill : [inp.height != null ? String(inp.height) : ''], post: [], target: '', note: '' });
   const [splits, setSplits] = useState<Split[]>(() => [first('A', facing ? 'polish' : 'lab')]);
-  const [polishTo, setPolishTo] = useState(''); const [reason, setReason] = useState(''); const [sliced, setSliced] = useState<PhotoRef[]>([]);
+  const [polishPick, setPolishTo] = useState<string | null>(null); const [reason, setReason] = useState(''); const [sliced, setSliced] = useState<PhotoRef[]>([]);
   const [err, setErr] = useState<string | null>(null); const [signing, setSigning] = useState(false);
-  const polishers = (boot?.people ?? []).filter((p) => p.role === 'polish' && !p.owner);
+  const polishers = staffFor(boot, ['polish']); const polishTo = polishPick ?? onlyOne(polishers);   // the whole site's polish people, whatever phone this is (0149)
   const plainAdmin = person?.role === 'admin' && !boot?.people.find((p) => p.id === person.personId)?.owner;
   const set = (k: number, patch: Partial<Split>) => setSplits((s) => s.map((x, i) => (i === k ? { ...x, ...patch } : x)));
   const total = splits.reduce((a, s) => a + (Number(s.weight) || 0), 0);

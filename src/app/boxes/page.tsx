@@ -180,7 +180,7 @@ function Boxes() {
   // the box's physical stock list (0135, owner 20-12-2026): print all its labels in Sr No. order
   const manifest = useManifest(box && box.purpose !== 'packet' ? box.id : null);
   // owner 20-12-2026: the owner only looks here (no new box / packet, no edits)
-  const edit = can('stock.view') && !isOwner(person, boot);
+  const edit = can('stock.boxes') && !isOwner(person, boot);   // 0149: its own right; seeing stock is not changing boxes (viewer)
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
   // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
   const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));

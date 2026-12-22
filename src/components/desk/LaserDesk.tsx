@@ -3,7 +3,9 @@
 // and the few actions they do all day. Every row is one tap to the action.
 import { useEffect, useState } from 'react';
 import { BatchName, Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
-import { fmtHours, hoursSince, sameName } from '@/lib/floor';
+import JobWho from '@/components/laser/JobWho';
+import { OUTSIDE_EDGE } from '@/components/laser/Outside';
+import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type LaserInput, useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
@@ -38,8 +40,8 @@ export default function LaserDesk({ now }: { now: number }) {
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
-  const jobs = [...laser.pending].filter((j) => !op || sameName(j.to, person?.name)).sort(   // the laser operator: own open jobs only (owner 20-12-2026)
-    (a, b) => a.issued_at.localeCompare(b.issued_at));
+  // one shared laser: day and night see the same jobs (22-12-2026, was own jobs only 20-12-2026); outside parties' jobs last, with their badge
+  const jobs = [...laser.pending].sort((a, b) => Number(a.outside) - Number(b.outside) || a.issued_at.localeCompare(b.issued_at));
   const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
   return (
     <>
@@ -71,9 +73,9 @@ export default function LaserDesk({ now }: { now: number }) {
           <List>{jobs.map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const left = j.inputs.filter((i) => i.status === 'pending');
             const proc = j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing';
-            return <Row key={j.id} href={can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined} tone={age > laser.alert_hours ? 'red' : 'blue'}
+            return <Row key={j.id} href={can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
               title={<JobTitle names={namesOf(left)} fallback={`${j.job_no ?? 'New job'} · ${proc}`} />}
-              sub={`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.to} · ${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`} wrap
+              sub={<>{`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}<JobWho job={j} laser={laser} hand={handWait(j.id)} /></>} wrap
               right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
           })}</List>)}
       </Section>

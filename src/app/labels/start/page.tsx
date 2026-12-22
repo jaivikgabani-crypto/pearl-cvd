@@ -32,7 +32,7 @@ function StartLabel({ m, origin }: { m: FloorMachine; origin: string }) {
     ['Start ct', ct > 0 ? `${ct.toFixed(2)} ct` : '—'], ['Avg Ht', avgH != null ? `${avgH.toFixed(2)} mm` : '—']];
   return (
     <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] px-[1mm] text-[#000]">
-      <div className="flex flex-col items-center"><Qr value={startQr(origin, m.code)} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
+      <div className="flex flex-col items-center"><Qr value={startQr(origin, m.code, b.batch_no)} /><div className="mt-[0.4mm] text-[11pt] font-black leading-none">{m.code}</div></div>
       <div className="min-w-0 flex-1 leading-none">
         <div className="grid grid-cols-[auto_1fr] gap-x-[1mm] gap-y-[0.35mm] text-[6.4pt]">{rows.map(([k, v]) => <div key={k} className="contents">
           <span>{k}</span><b className={`truncate ${k === 'Run' || k === 'Cycle' ? 'text-[7.4pt] font-black' : ''}`}>{v}</b></div>)}</div>

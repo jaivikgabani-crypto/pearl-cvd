@@ -60,7 +60,10 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
     case 'cycle.shutdown': return { level: 'big', title: 'Shut down', sub: 'Waiting for the result: open the chamber, take the lot out, then enter the heights' };
-    case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? ' · final cycle' : ''}` };
+    case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? (p.final_approved_by ? ' · Final, approved by Admin' : ' · Final waits for the Admin') : ''}` };
+    case 'result.edit': return { level: 'big', title: 'Result corrected', sub: `Logged for the owner · ${String(p.reason ?? '')}` };
+    case 'final.approve': return { level: 'big', title: 'Final approved', sub: 'The batch is finished' };
+    case 'final.keep': return { level: 'big', title: 'Kept for the next cycle', sub: 'It can be started now' };
     case 'reading.add': return { level: 'big', title: 'Reading saved' };
     case 'defect.report': return { level: 'big', title: 'Defect reported', sub: 'The owner and supervisor see it on the run page', head: 'Marked', lines: [...defectLines(p), ...planLine(p)], keep: true };
     case 'machine.down': return { level: 'big', title: 'Machine marked down', sub: String(p.reason ?? '') };
@@ -99,7 +102,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'final.details': return { level: 'big', title: 'Final details saved', sub: `${n(p.rows)} piece${n(p.rows) === 1 ? '' : 's'}` };
     case 'owner.issue': return { level: 'big', title: 'Issued to owner', sub: `${n(p.pieces)} pcs${p.weight ? ` · ${Number(p.weight).toFixed(2)} ct` : ''}${p.owner ? ` · ${String(p.owner)}` : ''}` };
     case 'owner.cancel': return { level: 'big', title: 'Issue cancelled', sub: `${String(p.issue_no ?? '')} · pieces ready to issue again` };
-    case 'batch.finish': return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
+    case 'batch.finish': if (p.final_pending) return { level: 'big', title: 'Sent to the Admin', sub: 'Final waits for their PIN; nothing is locked yet' };
+    return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
     case 'cylinder.issue': return { level: 'big', title: 'Cylinders sent for refilling', sub: `${(Array.isArray(p.lines) ? p.lines : []).reduce((a: number, l: { qty?: number }) => a + (Number(l.qty) || 0), 0)} cylinders${p.party_name ? ` · ${String(p.party_name)}` : ''}` };

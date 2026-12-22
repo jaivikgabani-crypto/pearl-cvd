@@ -3,6 +3,9 @@
 export interface ScanHit { type: 'seed' | 'block' | 'chocolate' | 'batch' | 'machine' | 'packet'; id: string; no: string; code?: string; batch_id?: string;
   handover_id?: string; laser_job_id?: string; polish_job_id?: string }
 
+/** a start label names its batch too: the machine page gets it, so Start cycle there has it picked */
+export const withBatch = (to: string, batch: string | null) => (batch && to.startsWith('/machine?') ? `${to}&batch=${encodeURIComponent(batch)}` : to);
+
 export function scanRoute(hit: ScanHit, role: string | null | undefined, owner: boolean): string {
   if (hit.handover_id) return `/receive?h=${hit.handover_id}`;
   if (hit.type === 'machine') return `/machine?code=${encodeURIComponent(hit.code ?? hit.no)}`;   // the machine page picks the owner view itself

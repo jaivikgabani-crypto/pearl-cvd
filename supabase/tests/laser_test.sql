@@ -3,7 +3,7 @@
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA');
-  u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; laser uuid; s_op uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_las uuid := gen_random_uuid();
+  u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; laser uuid; adm uuid; s_op uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_las uuid := gen_random_uuid();
   mach uuid := (select id from machines where code = 'PE07'); party uuid;
   s1 uuid; s2 uuid; bx blocks; bat uuid := gen_random_uuid(); bno text; cyc1 uuid := gen_random_uuid(); cyc2 uuid := gen_random_uuid();
   choc1 uuid; choc2 uuid; j uuid; r jsonb; b2 blocks; n int; inp uuid; loc uuid; c cycles; rid uuid; jo laser_jobs;
@@ -14,6 +14,7 @@ begin
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into op;
   insert into people(name, role, home_site_id) values ('TEST Sup', 'supervisor', masma) returning id into sup;
   insert into people(name, role, home_site_id) values ('TEST Laser', 'laser', masma) returning id into laser;
+  insert into people(name, role, home_site_id) values ('TEST Admin', 'admin', masma) returning id into adm;   -- a Final needs an Admin's PIN (0149)
   insert into parties(name, kind) values ('TEST Laser Party', 'laser_party') returning id into party;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values
     (s_op, op, dev, now() - interval '400 hours', now() + interval '1 hour'), (s_sup, sup, dev, now() - interval '400 hours', now() + interval '1 hour'),
@@ -99,7 +100,7 @@ begin
     jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', now() - interval '10 hours',
       'payload', jsonb_build_object('cycle_id', cyc2, 'end_at', now() - interval '10 hours', 'reason_id', (select id from closure_reasons where name = 'Duration Completed'),
         'heights', '[{"cell_no":1,"final":4.5},{"cell_no":2,"final":4.6},{"cell_no":3,"final":7.1}]'::jsonb,
-        'chocolate', '{"weight": 159.71, "length": 72, "width": 72, "height": 4.6}'::jsonb, 'is_final', true,
+        'chocolate', '{"weight": 159.71, "length": 72, "width": 72, "height": 4.6}'::jsonb, 'is_final', true, 'final_approved_by', adm,
         'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'x/4.jpg'))))));
   select output_chocolate_id into choc2 from cycles where id = cyc2;
   if (select min(start_height) = 2.92 and max(start_height) = 2.92 from cycle_cell_heights where cycle_id = cyc2) and choc2 is not null

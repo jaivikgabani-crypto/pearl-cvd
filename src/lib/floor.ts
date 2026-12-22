@@ -13,6 +13,7 @@ import { refreshLaser } from './laser';
 import { refreshUtility } from './utility';
 import { clearDraft } from './drafts';
 import { supabase } from './supabase';
+import type { FinalRequest } from './finalCheck';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
 export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string; barcode?: string | null;
@@ -24,7 +25,7 @@ export interface Batch { id: string; batch_no: string | null; /** completed, its
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
   /** what the batch weighs now (server batch_weight_now): loaded weight, else the last cycle's weight less laser losses since */ weight_now?: number | null;
   /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { /** 0146 */ id?: string; position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
-  last_cycle: null | { cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
+  last_cycle: null | { /** 0149 */ cycle_id?: string; /** marked Final by someone who is not an Admin: waits for the Admin's PIN (0149) */ final_pending?: boolean; avg_final?: number | null; cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
     final_heights: Record<string, number | null> | null; machine?: string | null;
     /** how the cycle came out (owner 04-12-2026): joined into one chocolate, or separate pieces (short cycle) */
     output?: 'chocolate' | 'pieces'; output_weight?: number | null };
@@ -45,16 +46,18 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null;
   // 0130 (owner 19-12-2026): active methane segments (stop / resume), deposition hours, SOP steps, leak tests, latest defect
   deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
-  latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null }
+  latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null;
+  /** defect remarks of the whole cycle, one per kind (0149): a newer clean reading does not erase an older Crack */ defect_remarks?: { at: string; remark: string }[] }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
 export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
 export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
+  /** who signed the cleaning checklist, newest first (0149) */ checklist_signed?: { step_no: number; at: string; by: string | null }[];
   batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number;
   /** pre-growth SOP steps and pre-leak tests done since the last cycle ended (no cycle yet, 0130) */ prep?: { stages: StageRow[]; leak_tests: LeakRow[] } | null }
-export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; recipes: { id: string; name: string }[];
+export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; /** Final marks waiting for an Admin (0149) */ final_requests?: FinalRequest[]; recipes: { id: string; name: string }[];
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
   molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
@@ -178,11 +181,12 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         break;
       }
       case 'reading.add': m.last_reading = { ...p, id: p.reading_id, taken_at: p.taken_at ?? it.device_time, record_type: p.record_type }; break;
-      case 'cycle.end':
+      case 'cycle.end': {
+        const fin = !!p.is_final && !!p.final_approved_by;   // without an Admin's PIN a Final is only a request (0149): the batch stays
         if (m.batch && m.cycle) {
           m.batch.cycles_done += 1;
           const pieces = p.result === 'pieces';
-          m.batch.last_cycle = { cycle_no: m.cycle.cycle_no, is_final: !!p.is_final, end_at: p.end_at, output: pieces ? 'pieces' : 'chocolate',
+          m.batch.last_cycle = { cycle_id: m.cycle.id, cycle_no: m.cycle.cycle_no, is_final: fin, final_pending: !!p.is_final && !fin, end_at: p.end_at, output: pieces ? 'pieces' : 'chocolate',
             output_weight: pieces ? p.pieces_weight ?? null : p.chocolate?.weight ?? null,
             chocolate: pieces ? null : { chocolate_no: null, weight: p.chocolate?.weight, length: p.chocolate?.length, width: p.chocolate?.width, height: p.chocolate?.height },
             final_heights: Object.fromEntries((p.heights ?? []).map((h: { cell_no: number; final: number }) => [String(h.cell_no), h.final])) };
@@ -191,9 +195,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         m.cycle = null; m.state = 'prep_needed'; m.since = p.end_at; m.checklist_run_id = null; m.checklist_done = []; m.checklist_complete = false;
         if (m.batch && m.batch.last_cycle) m.batch.last_cycle.machine = m.code;
         // the machine is freed: the batch waits for its next cycle on any machine
-        if (p.free_machine && !p.is_final && m.batch) f.batches.unshift({ ...m.batch, held_by: null });
-        if (p.is_final || p.free_machine) m.batch = null;
+        if (p.free_machine && !fin && m.batch) f.batches.unshift({ ...m.batch, held_by: null });
+        if (fin || p.free_machine) m.batch = null;
         break;
+      }
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
       case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;
@@ -313,6 +318,11 @@ export const SAVE_TIMEOUT_MS = 20_000;
 export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
+  // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY) \(([\s\S]+)\)$/.exec(reason.trim());
+  if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
+  if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
+  if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
   return reason.replace(/_/g, ' ');
 }
 /** every photo attached anywhere in a save (top level, rows, slices…) */
@@ -407,6 +417,8 @@ export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' |
   if (r?.at === 'polish') return { text: 'At polish', tone: 'amber', blocked: 'The pieces are at polish. Receive them from polish first.' };
   const choc = b.last_cycle?.output !== 'pieces' ? b.last_cycle?.chocolate : null;
   if (r?.at === 'laser' || choc?.status === 'at_laser') return { text: 'At laser', tone: 'amber', blocked: 'The chocolate is at the laser. Receive it from the laser first.' };
+  // marked Final by someone who is not an Admin (0149): the Admin approves it or gives it back for the next cycle
+  if (b.last_cycle?.final_pending) return { text: 'Final · waits for Admin', tone: 'amber', blocked: 'It is marked Final and waits for the Admin: approve it, or keep it for the next cycle.' };
   if (choc?.status && choc.status !== 'available') return { text: `Chocolate ${choc.status.replace('_', ' ')}`, tone: 'amber', blocked: `The chocolate is ${choc.status.replace('_', ' ')}.` };
   const done = (r?.steps ?? []).filter((x) => x.back_at);
   const last = done[done.length - 1];

@@ -11,7 +11,8 @@ import Incoming from '@/components/Incoming';
 import OneChallan from '@/components/OneChallan';
 import { ResultPeek } from '@/components/ResultThumb';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
-import { OUTSIDE_EDGE, OutsideBadge, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
+import JobWho from '@/components/laser/JobWho';
+import { OUTSIDE_EDGE, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { DEPT_KINDS, useHandovers } from '@/lib/handover';
@@ -105,9 +106,7 @@ function LaserInner() {
             // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
             title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
             sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}`}
-              {j.outside && <span className="ml-1"><OutsideBadge party={j.to} /></span>}
-              {handWait(j.id) && <span className="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900">Waiting for {handWait(j.id)!.to ?? 'receiver'} approval</span>}
-              {laser.vault?.[j.id] && <span className="ml-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">{laser.vault[j.id].in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}</>}
+              <JobWho job={j} laser={laser} hand={handWait(j.id)} /></>}
             right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>} />;
         })}</List>))}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (

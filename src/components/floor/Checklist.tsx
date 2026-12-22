@@ -8,6 +8,7 @@ import { actMany, type Floor, type Machine } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { announce } from '@/lib/saved';
 import { useSession } from '@/lib/session';
+import { staffName } from '@/lib/staff';
 import { cleaningSteps, sopDuplicate } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 
@@ -38,7 +39,7 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
   const open = steps.filter((s) => !doneNow.includes(s.step_no)).map((s) => s.step_no);
   const finish = !open.length && m.state === 'cleaning';   // a run begun before this change: only the SOP duplicates are left
   const allDone = !open.length && !finish; const all = open.length > 0 && open.every((n) => sel.includes(n));
-  const name = (id: string | null) => boot?.people.find((p) => p.id === id)?.name ?? '—';
+  const name = (id: string | null) => staffName(boot, id) ?? '—';
   return (
     <div className="space-y-3">
       <div className="px-1">

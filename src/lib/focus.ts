@@ -32,18 +32,37 @@ export function showAboveKeyboard(el: Element | null) {
   if (r.bottom > hi) scrollBy({ top: Math.min(r.bottom - hi, r.top - lo), behavior: 'smooth' });
   else if (r.top < lo) scrollBy({ top: r.top - lo, behavior: 'smooth' });
 }
+/** how much of the page the on-screen keyboard covers (px): the page keeps its height, only the visual viewport shrinks. Address-bar moves are not a keyboard */
+export const keyboardInset = (inner: number, vvHeight: number, vvTop: number) => { const px = Math.round(inner - vvHeight - vvTop); return px > 80 ? px : 0; };
+/** how far to scroll so a box sits in the middle of what is left between the top bar and the keyboard (its own slim bar included) */
+export const centreDelta = (box: { top: number; bottom: number }, view: { top: number; height: number }) =>
+  Math.round((box.top + box.bottom) / 2 - (view.top + TOP_GAP + (view.top + view.height - KB_BAR)) / 2);
+/** the "Cell #12 · Start 0.37 mm" bar above the keyboard */
+export const KB_BAR = 52;
+/** 22-12-2026: a height box (data-kb-center) is kept in the MIDDLE of the visible part, also inside a sheet. Worked out by hand:
+ *  scrollIntoView({block:'center'}) centres in the whole page, and on an iPhone the lower half of that is behind the keyboard. */
+export function centreAboveKeyboard(el: HTMLElement | null) {
+  const vv = window.visualViewport; if (!el?.isConnected || !vv || !keyboardInset(innerHeight, vv.height, vv.offsetTop)) return;
+  const by = centreDelta(el.getBoundingClientRect(), { top: vv.offsetTop, height: vv.height }); if (Math.abs(by) < 8) return;
+  let p = el.parentElement; while (p && p !== document.body && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+  (p && p !== document.body ? p : window).scrollBy({ top: by, behavior: 'smooth' });
+}
 const typing = (el: Element | null): el is HTMLElement => !!el && (el.matches('textarea, select, [contenteditable="true"]')
   || (el.tagName === 'INPUT' && !SKIP.has((el as HTMLInputElement).type)));
 /** whole app: keep the focused box above the keyboard while it opens, and mark the page as typing (the bottom bar steps aside) */
 export function watchKeyboard() {
   const vv = window.visualViewport; let t1 = 0, t2 = 0;
-  const place = () => { const a = document.activeElement; if (typing(a)) showAboveKeyboard(a); };
+  const root = document.documentElement;
+  // --kb-inset: the covered height, for sheets and forms that make room for it
+  const inset = () => { const k = vv && typing(document.activeElement) ? keyboardInset(innerHeight, vv.height, vv.offsetTop) : 0;
+    root.toggleAttribute('data-kb', k > 0); if (k) root.style.setProperty('--kb-inset', `${k}px`); else root.style.removeProperty('--kb-inset'); };
+  const place = () => { inset(); const a = document.activeElement; if (!typing(a)) return; if (a.hasAttribute('data-kb-center')) centreAboveKeyboard(a); else showAboveKeyboard(a); };
   const onIn = (e: FocusEvent) => {
     if (!typing(e.target as Element)) return;
     document.documentElement.setAttribute('data-typing', '');
     clearTimeout(t1); clearTimeout(t2); t1 = window.setTimeout(place, 120); t2 = window.setTimeout(place, 450);   // keyboard animation
   };
-  const onOut = () => setTimeout(() => { if (!typing(document.activeElement)) document.documentElement.removeAttribute('data-typing'); }, 60);
+  const onOut = () => setTimeout(() => { if (!typing(document.activeElement)) document.documentElement.removeAttribute('data-typing'); inset(); }, 60);
   document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut); vv?.addEventListener('resize', place);
   return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); vv?.removeEventListener('resize', place); clearTimeout(t1); clearTimeout(t2); };
 }

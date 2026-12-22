@@ -6,6 +6,8 @@
 // one question: This run (the facts and the latest from the floor) · Parameters (now, and every change) · Floor notes (what the
 // operators and supervisors wrote, by day, with their photos) · Photos (by day and by moment, with the time and who took them).
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
+import { ResultState } from '@/components/EditResult';
+import type { EditCell } from '@/lib/resultEdit';
 import Link from 'next/link';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
@@ -17,6 +19,7 @@ import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel } f
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
+import { staffOf } from '@/lib/staff';
 import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
@@ -151,7 +154,7 @@ const pickRun = (list: any[], pick?: string | null) => (pick && list.find((c) =>
 
 type Act = { label: string; sub?: string; view: View; ic?: string };
 type Tab = 'story' | 'params' | 'photos';
-type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean';
+type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit';
 type Entry = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: 'red' | 'amber' | 'sky' | 'quote' }[];
   changes: { k: string; from: number; to: number }[]; photos: Photo[]; quiet: boolean;
   /** Pass / Fail / Back-dated by Admin … next to the type (owner 20-12-2026: Run Feed cards) */ badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string };
@@ -168,7 +171,7 @@ const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: stri
   return g.reduce((h: number, x: any) => h + Math.max(0, Math.min(x.end_at ? Date.parse(x.end_at) : stop, stop) - Date.parse(x.start_at)), 0) / 3_600_000; };
 
 export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null }) {
-  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick, boot?.people);
+  const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick, staffOf(boot));
   const owner = isOwner(person, boot);   // owner 15-12-2026: the owner watches; readings, defects, shut down and photos are floor work
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
@@ -258,6 +261,9 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           ...(!laps.length && t.end_torr != null && t.start_torr != null && tot ? [{ t: `Δ +${(Number(t.end_torr) - Number(t.start_torr)).toFixed(4)} Torr in ${Math.round(tot / 6) / 10} min · ${((Number(t.end_torr) - Number(t.start_torr)) / (tot / 60)).toFixed(4)} Torr/min · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
           ...(tot && laps.length ? [{ t: `Leak rate ≈ ${((0.001 * laps.length) / (tot / 60)).toFixed(4)} Torr/min · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
           ...(t.note ? [{ t: String(t.note), tone: 'quote' as const }] : [])] }); }
+    // an Admin corrected the result or answered a Final request (0149): who, why
+    for (const o of feed?.overrides ?? []) if (o.kind === 'result_edit' || o.kind === 'final_approval') out.push({ id: `ov${o.id}`, at: o.at, type: 'edit', tag: o.kind === 'final_approval' ? 'Final approval' : undefined, by: o.by ?? null, changes: [], photos: [], quiet: false,
+      lines: [{ t: o.kind === 'result_edit' ? `Edited by Admin · ${o.reason}` : o.field === 'approve' ? 'Final approved by Admin' : 'Kept for the next cycle by Admin' }, ...(o.kind === 'result_edit' && o.field ? [{ t: `Changed: ${o.field}` }] : [])] });
     // chamber prep, O₂, escalations, chamber open … (SOP steps, 0130) with the signer
     for (const g of feed?.stages ?? []) { const bad = g.result === 'fail'; const esc = /^(h2_run|oring|plasma_on|plasma_off|maintenance_transfer)$/.test(g.stage);
       const round = g.stage === 'o2_treatment' && g.data?.round ? ` · round ${g.data.round}${g.data.minutes ? ` (${g.data.minutes} min)` : ''}` : '';
@@ -457,7 +463,7 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   shutdown: { t: 'Shut down', c: 'bg-amber-400/15 text-amber-900' }, recipe: { t: 'Recipe', c: 'bg-sky-500/10 text-sky-900' },
   leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' },
   stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
-  result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' } } as const;
+  result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
 const BADGE = { green: 'bg-emerald-500/10 text-emerald-800', red: 'bg-red-500/10 text-red-800', violet: 'bg-violet-500/10 text-violet-900', amber: 'bg-amber-400/15 text-amber-900' } as const;
 const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-sky-800', quote: 'text-slate-900' } as const;
 
@@ -560,13 +566,13 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
  *  Growth-side / Seed-side / Result photos (the first three result photos, in the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
 function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
-  const [c, setC] = useState<any>(undefined);
+  const [c, setC] = useState<any>(undefined); const [cells, setCells] = useState<EditCell[]>([]); const [again, setAgain] = useState(0);
   useEffect(() => {
     let stop = false; if (!batchNo) return;
     void supabase().rpc('batch_result', { p_q: batchNo }).then(({ data }) => {
-      if (!stop) setC(((data as any)?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); });
+      if (stop) return; setCells((data as any)?.cells ?? []); setC(((data as any)?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); });
     return () => { stop = true; };
-  }, [batchNo, cyc.id]);
+  }, [batchNo, cyc.id, again]);
   // keys are positions or piece / seed codes (alphanumeric): shown as they are, never Number(code) → NaN (owner 20-12-2026)
   const hs = Object.entries((c?.heights ?? {}) as Record<string, (number | null)[]>).map(([k, h]) => [k, num(h?.[1])] as const)
     .sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }));
@@ -577,6 +583,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
   const ctHr = gain !== null && hours ? gain / hours : null;
   const f = (x: number | null, d: number, u: string) => (x !== null ? `${x.toFixed(d)}${u}` : '—');
   return <div className="mt-3 space-y-3 rounded-xl bg-slate-500/10 p-3" aria-label="Result">
+    {c && <ResultState c={c} cells={cells} onSaved={() => setAgain((n) => n + 1)} />}
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
       <Fact k="Carats">{f(gain, 2, ' ct')} · {f(ctHr, 3, ' ct/hr')}</Fact>

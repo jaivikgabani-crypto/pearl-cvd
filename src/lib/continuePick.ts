@@ -1,5 +1,6 @@
 // Same-batch continuation picker (owner 21-12-2026): search by machine (PE23), run (MAY02, MAY-02-26), batch no (P1084),
 // chocolate (CH_1066) or packet code (PK PE23-MAY02 / CH · PE23-MAY02); newest-ended first; a link can pre-select a batch.
+import { labelBatch } from './shortcode';
 import { type Batch, batchMatches, batchTitle } from './floor';
 import { packetQr } from './labels';
 import { normalizeScan } from './shortcode';
@@ -26,8 +27,10 @@ export function contMatches(b: Batch, raw: string): boolean {
 /** newest-ended first */
 export const contSort = (list: Batch[]) => [...list].sort((a, b) => (b.last_cycle?.end_at ?? '').localeCompare(a.last_cycle?.end_at ?? ''));
 
-/** a link's ?continue= / ?batch= value → the batch: id, batch no, else the only search match */
+/** a link's ?continue= / ?batch= value → the batch: id, batch no, else the only search match. A start label's whole link names its batch:
+ *  that one or nothing, never "whatever else ran on that machine" */
 export function contFind(list: Batch[], key: string | null | undefined): Batch | null {
+  const named = labelBatch(key); if (named) return list.find((b) => b.id === named || flat(b.batch_no) === flat(named)) ?? null;
   const k = (key ?? '').trim(); if (!k) return null;
   const exact = list.find((b) => b.id === k || flat(b.batch_no) === flat(k));
   if (exact) return exact;
