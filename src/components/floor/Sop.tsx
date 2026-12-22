@@ -23,7 +23,6 @@ import { after, backlogOn, cleaningSigners, fmtSec, isPlainAdmin, lapSeconds, LA
   saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
 import { useNumKeys } from '@/lib/numkeys';
 import { RAIL, type RailStep, signText } from '@/lib/prepFlow';
-import { supabase } from '@/lib/supabase';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
 const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`;
