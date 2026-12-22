@@ -8,7 +8,7 @@ import { BatchName, Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
-import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers } from '@/lib/handover';
+import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
 
@@ -37,7 +37,7 @@ function PieceRow({ x }: { x: HandoverPiece }) {
 
 export function HandoverItem({ h, children, open = true }: { h: Handover; children?: React.ReactNode; open?: boolean }) {
   const p = h.pieces ?? [];
-  const head = h.mine ? `From ${h.from ?? 'someone'}` : h.status === 'rejected' ? `Rejected by ${h.to ?? '?'}` : `Waiting for ${h.to ?? 'receiver'} approval`;
+  const head = h.mine ? `From ${h.from ?? 'someone'}${h.to_me === false && h.to ? ` · issued to ${h.to}` : ''}` : h.status === 'rejected' ? `Rejected by ${h.to ?? '?'}` : `Waiting for ${waitsFor(h)} approval`;
   return (
     <Card>
       <div className="flex items-start justify-between gap-2">

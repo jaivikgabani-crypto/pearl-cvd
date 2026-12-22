@@ -76,9 +76,8 @@ describe('picker line and cleaning signers', () => {
     expect(pickerLine({ ...(b as object), route: null, last_cycle: { end_at: at(-60), machine: 'PE07' } } as never, 'PE01', T0)).toBe('34 pcs · 297.69 ct · 1h ago · last on PE07');
   });
   it('names the cleaning signers newest first', () => {
-    const people = [{ id: 'a', name: 'Rajesh' }, { id: 'b', name: 'Asha' }, { id: 'c', name: 'Vik' }];
-    expect(cleaningSigners([], people)).toBeNull();
-    expect(cleaningSigners([{ done_by: 'a', done_at: at(0) }, { done_by: 'b', done_at: at(5) }, { done_by: 'c', done_at: at(1) }, { done_by: 'a', done_at: at(2) }], people))
+    expect(cleaningSigners([])).toBeNull();
+    expect(cleaningSigners([{ by: 'Rajesh', at: at(0) }, { by: 'Asha', at: at(5) }, { by: 'Vik', at: at(1) }, { by: 'Rajesh', at: at(2) }, { by: null, at: at(3) }]))
       .toEqual({ by: 'Asha, Rajesh +1', at: at(5) });
   });
 });

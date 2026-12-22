@@ -19,6 +19,13 @@ export function unwrapScanUrl(raw: string): string {
   try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch { return raw; }
 }
 
+/** the batch in a start label's link: …/scan?c=PE23&batch=P1120 or …/machine?code=PE23&batch=P1120 (also without the site name); null when there is none */
+export function labelBatch(raw: string | null | undefined): string | null {
+  const m = (raw ?? '').trim().match(/^(?:https?:\/\/[^/]+)?\/(?:scan|machine)\/?\?(?:[^#]*&)?batch=([^&#]+)/i);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() || null; } catch { return null; }
+}
+
 export function normalizeScan(raw: string): string {
   const t = unwrapScanUrl(raw).trim(); const m = t.match(/^PEARL[^A-Za-z0-9]+([A-Za-z0-9_-]+)/i);
   return m ? m[1] : t;

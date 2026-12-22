@@ -7,6 +7,7 @@ import { Section } from '@/components/ui';
 import { useFloor } from '@/lib/floor';
 import { type ActivityItem, byOperator, shiftStart, snapshotActivity } from '@/lib/prepFlow';
 import { useSession } from '@/lib/session';
+import { staffName } from '@/lib/staff';
 import { currentShift, SHIFT_HOURS, SHIFT_LABEL } from '@/lib/shift';
 import { supabase } from '@/lib/supabase';
 
@@ -27,13 +28,13 @@ export default function ShiftActivity({ now, compact = false }: { now: number; c
       const mOf = Object.fromEntries((rs ?? []).map((r) => [r.id, r.machine_id]));
       // one line per person and cleaning run (code = the machine id until render): "PE03 · Cleaning · 5 steps"
       const g = new Map<string, { by: string; at: string; code: string; n: number }>();
-      for (const r of rows) { const by = boot?.people.find((p) => p.id === r.done_by)?.name; if (!by) continue;
+      for (const r of rows) { const by = staffName(boot, r.done_by); if (!by) continue;
         const code = mOf[r.run_id] ?? ''; const k = `${by}|${r.run_id}`; const x = g.get(k);
         g.set(k, { by, code, at: x && x.at > r.done_at ? x.at : r.done_at, n: (x?.n ?? 0) + 1 }); }
       setClean({ since, items: [...g.values()].map((x) => ({ by: x.by, at: x.at, code: x.code, what: `Cleaning · ${x.n} step${x.n > 1 ? 's' : ''}` })) });
     })().catch(() => undefined);
     return () => { stop = true; };
-  }, [since, boot?.people]);   // the machine codes are put in at render: a floor refresh does not read again
+  }, [since, boot]);   // the machine codes are put in at render: a floor refresh does not read again
   if (!floor) return null;
   const rows = byOperator([...snapshotActivity(floor.machines, since), ...(clean?.since === since ? clean.items.map((x) => ({ ...x, code: floor.machines.find((m) => m.id === x.code)?.code ?? '—' })) : [])]);
   const s = currentShift(now); const total = rows.reduce((n, r) => n + r.items.length, 0);

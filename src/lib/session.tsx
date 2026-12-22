@@ -15,7 +15,7 @@ export const BOOT_FAILED = 'Could not load the list of people from the server. C
 export const DEVICE_OFF = 'This phone or PC is switched off by the admin. Ask the admin to switch it on again.';
 export type Role = 'admin' | 'supervisor' | 'operator' | 'laser' | 'polish' | 'viewer';
 export interface BootPerson { id: string; name: string; role: Role; /** the owner: an admin with the owner screen (owner 08-12-2026) */ owner?: boolean; pin_hash: string | null; has_pin: boolean; locked_until: string | null; perms?: string[]; /** 0148 shift roster */ shift?: import('./shift').Shift | null }
-export interface Boot { device: { id: string; label: string; site_id: string; mode?: 'personal' | 'shared'; area?: 'lab' | 'laser' | 'polish' | 'admin' | 'owner' | null; person_id?: string | null; roles?: string[] }; site: { id: string; code: string; name: string }; people: BootPerson[]; server_time: string }
+export interface Boot { device: { id: string; label: string; site_id: string; mode?: 'personal' | 'shared'; area?: 'lab' | 'laser' | 'polish' | 'admin' | 'owner' | null; person_id?: string | null; roles?: string[] }; site: { id: string; code: string; name: string }; people: BootPerson[]; /** everyone active at the site (0149): names, roles, shift; no PIN, no rights. Read with staffOf() */ staff?: import('./staff').Staff[]; server_time: string }
 export interface PersonSession { id: string; personId: string; name: string; role: Role; expiresAt: string; offline: boolean; deviceId?: string }
 
 interface Ctx {

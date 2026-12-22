@@ -17,6 +17,7 @@ import { uuid } from '@/lib/outbox';
 import { type PhotoRef, savePhoto } from '@/lib/photos';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { pickedOr, staffFor, staffName } from '@/lib/staff';
 import { PKT_COLS, pktTemplate } from '@/lib/templates';
 import { downloadTemplate, readTableFile, rowsByHeader } from '@/lib/xlsx';
 import LeanOutput from '@/components/laser/LeanOutput';
@@ -173,11 +174,11 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   const { person, boot, can } = useSession(); const { floor, fresh } = useFloor();
   // owner 05-12-2026: after side DLC / separate + facing, the pieces often go straight from the laser to polish (growth side), then back to the lab
   const [next, setNext] = useDraftState<'lab' | 'polish'>(DK, 'next', 'lab'); const [side, setSide] = useDraftState<Side>(DK, 'side', 'growth');
-  const [pside, setPside] = useDraftState<Record<number, Side>>(DK, 'pside', {}); const [to, setTo] = useDraftState(DK, 'to', ''); const [other, setOther] = useDraftState(DK, 'other', false);
+  const [pside, setPside] = useDraftState<Record<number, Side>>(DK, 'pside', {}); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [other, setOther] = useDraftState(DK, 'other', false);
   // owner 15-12-2026: the separated blocks are kept together in one plastic packet (PKT-n), made with the receive
   const [pkt, setPkt] = useDraftState(DK, 'pkt', true); const [pktName, setPktName] = useDraftState(DK, 'pktName', ''); const [pktId] = useState(() => uuid());
   // owner 19-12-2026: pieces going on to polish are taken by a polish person only (the owner never)
-  const workers = (boot?.people ?? []).filter((p) => p.role === 'polish' && !p.owner).sort((a, b) => a.name.localeCompare(b.name));
+  const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);   // the whole site's, not only who may sign in on this phone (0149)
   const batch = floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === inp.piece_id) ?? null;
   const base = batch?.cells.length ? batch.cells : (inp.cells ?? []).map((c, k) => ({ cell_no: c.cell_no, row: Math.floor(k / 6), col: k % 6 }));
   // a final chocolate's batch is finished and not on the floor list: its cells carry the heights (were shown as 0.00 mm)
@@ -221,7 +222,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
   };
   const eff = (c: number) => pside[c] ?? side;
   const sendPolish = async () => {
-    const list = going; const toName = boot?.people.find((x) => x.id === to)?.name ?? null;
+    const list = going; const toName = staffName(boot, to);
     const view = { batch_no: inp.batch_no ?? batch?.batch_no ?? null, to: toName, pieces: list.map((c) => ({ cell_no: c.cell_no, type: 'block', piece_id: null, no: null, code: null,
       side: eff(c.cell_no), before: Number(h[String(c.cell_no)]) || null, after: null, held: false, reason: null })) };
     await act('polish.issue', { job_id: uuid(), side, issued_to: to, notes: 'Straight from the laser', count: list.length, summary: sidesText(list.map((c) => eff(c.cell_no))), view,
@@ -285,7 +286,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
                   className={`h-9 px-2 text-xs font-semibold ${eff(c.cell_no) === x.v ? (x.v === side ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                   {x.v === 'growth' ? 'Growth' : x.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span></li>))}</ul>}
           <select className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to (polish)">
-            <option value="">Given to (polish)…</option>
+            <option value="">{workers.length ? 'Given to (polish)…' : 'No active polish person: add one in Admin → People'}</option>
             {workers.map((o) => <option key={o.id} value={o.id}>{o.name}{o.role === 'polish' ? ' · polish' : ''}</option>)}
           </select>
           <p className="text-sm font-semibold" aria-live="polite">{going.length} pcs to polish · {sidesText(going.map((c) => eff(c.cell_no)))}{Object.keys(held).length ? ` · ${Object.keys(held).length} on hold stay in the lab` : ''}</p>

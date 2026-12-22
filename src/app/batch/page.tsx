@@ -1,4 +1,7 @@
 'use client';
+import { FinalDecide } from '@/components/FinalApproval';
+import { finalWarning } from '@/lib/finalCheck';
+import { isPlainAdmin } from '@/lib/sop';
 import Link from 'next/link';
 import KodllinRecord from '@/components/KodllinRecord';
 import LeakHistory from '@/components/floor/LeakHistory';
@@ -153,7 +156,7 @@ function BatchInner() {
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
         {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
-        {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
+        {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
       <LeakHistory batchId={id} title="Leak tests · this batch" />
       <KodllinRecord type="batch" id={id} />
@@ -207,6 +210,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
               <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
                 <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
           </ol></div>)}
+      {lc?.final_pending && lc.cycle_id && <FinalDecide cycleId={lc.cycle_id} avg={lc.avg_final} cycleNo={lc.cycle_no} />}
       {first && <Button full href={first.href}>{first.label}</Button>}
       {rest.map((a) => <Button key={a.href} full kind="secondary" href={a.href}>{a.label}</Button>)}
       {w?.text === 'At laser' && <p className="text-sm text-slate-600">Receive it in <a className="font-semibold underline" href="/laser">Laser</a>: each seed becomes a new block (B…).</p>}
@@ -220,15 +224,18 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
 /** The last cycle ended without the "Final" tick (owner 09-12-2026, Doc74): mark the batch finished afterwards.
  *  Separated pieces become finished pieces (final details → owner, or the laser to be cut); a chocolate becomes a final chocolate. */
 function FinishBatch({ b }: { b: Batch }) {
-  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false);
+  const { person, boot } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false);
   if (!person) return null;
+  const admin = isPlainAdmin(person, boot); const warn = finalWarning(b.last_cycle?.avg_final ?? b.last_cycle?.chocolate?.height, b.last_cycle?.cycle_no ?? b.cycles_done);
   if (!ask) return <button type="button" onClick={() => setAsk(true)} className="flex min-h-11 items-center text-sm font-medium text-slate-600 underline">Mark batch finished</button>;
   return (
     <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
       <p>Mark <b>{b.batch_no ?? 'this batch'}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
         {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
+      {warn && <p role="alert" className="mt-2 font-semibold">⚠ {warn}</p>}
+      {!admin && <p className="mt-2">Only an Admin locks it: this asks them, and nothing is locked until they approve.</p>}
       <div className="mt-2 flex gap-2">
-        <Button onClick={() => gate(`Mark ${b.batch_no ?? 'batch'} finished`, async () => { await act('batch.finish', { batch_id: b.id }, person.id); setAsk(false); })}>Mark finished · PIN</Button>
+        <Button onClick={() => gate(`Mark ${b.batch_no ?? 'batch'} finished`, async () => { await act('batch.finish', { batch_id: b.id, final_pending: !admin }, person.id); setAsk(false); })}>{admin ? 'Mark finished' : 'Ask the Admin'} · PIN</Button>
         <Button kind="secondary" onClick={() => setAsk(false)}>Cancel</Button>
       </div>
       {pinEl}

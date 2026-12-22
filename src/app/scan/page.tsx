@@ -4,10 +4,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
-import { challanHref, normalizeScan, parseChallan, parseLabel, unwrapScanUrl } from '@/lib/shortcode';
+import { challanHref, labelBatch, normalizeScan, parseChallan, parseLabel, unwrapScanUrl } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { isOwner } from '@/lib/desk';
-import { type ScanHit, scanRoute } from '@/lib/scanRoute';
+import { type ScanHit, scanRoute, withBatch } from '@/lib/scanRoute';
 import { useSession } from '@/lib/session';
 
 export default function Scan() {
@@ -16,7 +16,7 @@ export default function Scan() {
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
   const [msg, setMsg] = useState('');
-  const open = (code: string, scanned: string) => {
+  const open = (code: string, scanned: string, batch = labelBatch(scanned)) => {
     const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
     // a storage box label (PEARLBOX|id|BOX-3) or a typed box number: open the box and its list (owner 09-12-2026)
     const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i);
@@ -39,7 +39,7 @@ export default function Scan() {
       void supabase().rpc('scan_lookup', { p_code: code }).then(({ data }) => {
         const hit = data as ScanHit | null; const to = hit ? scanRoute(hit, person?.role, isOwner(person, boot)) : null;
         // a plain piece keeps the label's own number / ct / size on the piece page (shown at once)
-        if (to && !to.startsWith('/piece')) router.push(to); else toPiece(code, raw);
+        if (to && !to.startsWith('/piece')) router.push(withBatch(to, batch)); else toPiece(code, raw);
       });
       return;
     }
@@ -54,7 +54,7 @@ export default function Scan() {
   const linked = useRef(false);
   useEffect(() => {
     if (linked.current || !person) return; const c = new URLSearchParams(location.search).get('c'); if (!c) return;
-    const t = setTimeout(() => { linked.current = true; open(normalizeScan(c), c); }, 0);
+    const t = setTimeout(() => { linked.current = true; open(normalizeScan(c), c, labelBatch(location.pathname + location.search)); }, 0);
     return () => clearTimeout(t);
   });
   return (

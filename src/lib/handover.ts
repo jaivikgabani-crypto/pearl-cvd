@@ -15,7 +15,7 @@ export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner' | 'laser_re
 /** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
 export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
   machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null }
-export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; mine: boolean; what: string | null;
+export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; /** I may accept it: sent to me, or a laser issue when I am a laser person (0149) */ mine: boolean; /** sent to me by name */ to_me?: boolean; what: string | null;
   pieces: HandoverPiece[] | null; count: number; total_ct: number | null;
   status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
@@ -25,6 +25,8 @@ export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', 
 /** handovers per department page (21-12-2026): /laser shows only laser hand-overs, /polish only polish ones; Today and /receive show all */
 export const DEPT_KINDS: Record<'laser' | 'polish', HandoverKind[]> = { laser: ['laser', 'laser_return', 'vault'], polish: ['polish', 'polish_return'] };
 export const ofKinds = <T extends { kind: HandoverKind }>(list: T[], kinds?: readonly HandoverKind[]) => (kinds ? list.filter((h) => kinds.includes(h.kind)) : list);
+/** whose approval it waits for: a laser issue is accepted by whoever is at the laser (0149), everything else by the person named */
+export const waitsFor = (h: Pick<Handover, 'kind' | 'to'>) => (h.kind === 'laser' ? 'Laser' : h.to ?? 'receiver');
 /** the sender of these can take them back while they wait (returns are accepted or rejected only) */
 export const recallable = (h: Handover) => h.status !== 'rejected' && h.kind !== 'laser_return' && h.kind !== 'polish_return';
 

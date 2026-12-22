@@ -111,6 +111,21 @@ export function remarkIssues(remark?: string | null): { key: IssueKey; label: st
 }
 const pcsIn = (s: string) => { const m = s.match(/(\d+)\s*(pcs|pc'?s|pc|pieces?)?/); return m ? Number(m[1]) : null; };
 
+/** every defect of the running cycle for the board tile (22-12-2026): the latest defect report + the cycle's defect remarks (0149), so a newer
+ *  clean reading never hides an older Crack. Serious = the red ones; a remark that says there is none ("no crack") does not count. */
+export function cycleDefects(c: { latest_defect?: { defects: Record<string, number>; events: string[]; note: string | null } | null; defect_remarks?: { remark: string }[] } | null | undefined,
+  lastRemark?: string | null): { serious: string[]; routine: string[] } {
+  const s = new Set<string>(), r = new Set<string>(); const ld = c?.latest_defect;
+  for (const i of ISSUES) if ((ld?.defects?.[i.key] ?? 0) > 0) (i.serious ? s : r).add(i.label);
+  for (const e of EVENTS) if (ld?.events?.includes(e.key)) (e.key === 'arc' || e.key === 'trip' ? s : r).add(e.label);
+  for (const raw of [ld?.note, ...(c?.defect_remarks ?? []).map((x) => x.remark), lastRemark]) {
+    const t = (raw ?? '').toLowerCase().replace(/\b(no|not|without)\s+(new |more |any )?[a-z]+/g, ' ');
+    for (const x of remarkIssues(t)) (ISSUES.find((i) => i.key === x.key)!.serious ? s : r).add(x.label);
+    if (EVENTS.find((e) => e.key === 'arc')!.re.test(t)) s.add('Arcing');
+  }
+  return { serious: [...s], routine: [...r] };
+}
+
 /** the piece-health picture of a run: the latest count per issue and whether it grew since it was first written */
 export function pieceHealth(run: Reading[]) {
   const seen = new Map<IssueKey, { label: string; first: number | null; last: number | null; at: string; firstAt: string; times: number }>();

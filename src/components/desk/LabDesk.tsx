@@ -2,13 +2,11 @@
 // Lab desk (owner 08-12-2026): inside the lab — readings round, cleaning, start, free machines, laser, utilities.
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
 import { BatchName, Empty, List, Loading, Row, Section } from '@/components/ui';
 import { bareRun, batchTag } from '@/lib/batchName';
 import { isOwner } from '@/lib/desk';
 import { fmtHours, hoursSince, type Machine, machineStatus, nextCycleNo, readingAge, sameName, useFloor } from '@/lib/floor';
 import { agoShort, machinePrep, postOf, type Signed, STALL_MIN } from '@/lib/prepFlow';
-import { supabase } from '@/lib/supabase';
 import ShiftActivity from './ShiftActivity';
 import { useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
@@ -49,23 +47,11 @@ function RelayCard({ r, me, owner, now }: { r: Relay; me: string | null; owner: 
   </Link>;
 }
 
-/** the last cleaning step signed on each machine being cleaned (the snapshot keeps only step numbers): one read for all of them */
-function useCleanLast(ms: Machine[], steps: { step_no: number; title: string }[] | undefined) {
-  const { boot } = useSession(); const runs = ms.filter((m) => m.state === 'cleaning' && m.checklist_run_id);
-  const key = runs.map((m) => `${m.checklist_run_id}:${m.checklist_done.length}`).sort().join(',');
-  const [got, setGot] = useState<{ key: string; v: Record<string, Signed> }>({ key: '', v: {} });
-  useEffect(() => {
-    if (!key) return; let stop = false; const ids = key.split(',').map((x) => x.split(':')[0]);
-    void supabase().from('checklist_run_steps').select('run_id, step_no, done_by, done_at').in('run_id', ids).is('deleted_at', null).order('done_at', { ascending: false }).limit(300)
-      .then(({ data }) => { if (stop || !data) return; const v: Record<string, Signed> = {};
-        for (const r of data as { run_id: string; step_no: number; done_by: string | null; done_at: string }[]) {
-          const t = steps?.find((x) => x.step_no === r.step_no)?.title; if (v[r.run_id] || (t && sopDuplicate(t))) continue;
-          v[r.run_id] = { by: boot?.people.find((p) => p.id === r.done_by)?.name ?? null, at: r.done_at, what: t ?? 'Cleaning step' }; }
-        setGot({ key, v }); });
-    return () => { stop = true; };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- the step titles and names only label the result
-  return got.key === key ? got.v : {};
-}
+/** the last cleaning step signed (in the floor snapshot since 0149), without the steps the SOP signs elsewhere */
+const cleanLast = (m: Machine, steps: { step_no: number; title: string }[] | undefined): Signed | null => {
+  const title = (n: number) => steps?.find((x) => x.step_no === n)?.title;
+  const r = (m.checklist_signed ?? []).find((x) => { const t = title(x.step_no); return !t || !sopDuplicate(t); });
+  return r ? { by: r.by, at: r.at, what: title(r.step_no) ?? 'Cleaning step' } : null; };
 
 /** Lab (inside the lab: operators, supervisors): readings round, cleaning, start, free machines, laser, utilities */
 export default function LabDesk({ now }: { now: number }) {
@@ -78,13 +64,13 @@ export default function LabDesk({ now }: { now: number }) {
     .sort((a, b) => (readingAge(b, now).h ?? 1e9) - (readingAge(a, now).h ?? 1e9));
   const post = ms.filter((m) => m.state === 'operational' && m.cycle?.shutdown_at);   // post-cycle checklist: leak, photo, carbon, result
   const toClean = ms.filter((m) => m.state === 'prep_needed');   // nobody has started: a chip at the bottom
-  const steps = floor?.checklist_steps; const cleanLast = useCleanLast(ms, steps);
+  const steps = floor?.checklist_steps;
   // half-done work (owner 22-12-2026): post-cycle, cleaning begun, prep / start — full cards, stalled first, then the longest quiet
   const relay: Relay[] = [
     ...(can('floor.end_cycle') ? post.map((m): Relay => { const p = postOf(m.cycle!); const from = p.last ? Date.parse(p.last.at) : now; const idle = (now - from) / 60_000;
       return { m, href: `/machine?code=${m.code}&do=end`, label: p.label, done: p.done, next: p.next, last: p.last, idleMin: idle, stalled: idle > STALL_MIN, tone: 'post' }; }) : []),
     ...ms.flatMap((m): Relay[] => {
-      if (m.state === 'cleaning' && can('floor.checklist')) { const p = machinePrep(m, steps, now)!; const last = (m.checklist_run_id && cleanLast[m.checklist_run_id]) || null;
+      if (m.state === 'cleaning' && can('floor.checklist')) { const p = machinePrep(m, steps, now)!; const last = cleanLast(m, steps);
         const idle = (now - Math.max(last ? Date.parse(last.at) : 0, Date.parse(m.since))) / 60_000;
         return [{ m, href: `/machine?code=${m.code}&do=checklist`, label: p.label, done: p.done, next: p.next, last, idleMin: idle, stalled: idle > STALL_MIN, tone: 'clean' }]; }
       if ((m.state === 'loaded' || m.state === 'available') && can('floor.start_cycle')) { const p = machinePrep(m, steps, now);

@@ -4,15 +4,16 @@
 import { useState } from 'react';
 import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
+import { type Staff, staffOf } from '@/lib/staff';
 import PinPad from './PinPad';
 import { roleLabel } from './PersonPicker';
 import { currentShift, onShift, SHIFT_LABEL } from '@/lib/shift';
 
 /** who may be picked to sign (owner 19-12-2026): the roles given, and never the owner (the owner watches, does no floor work) */
-const mayPick = (p: BootPerson, roles?: string[]) => !p.owner && (!roles || roles.includes(p.role));
+const mayPick = (p: Pick<Staff, 'owner' | 'role'>, roles?: string[]) => !p.owner && (!roles || roles.includes(p.role));
 
 /** Quick-Sign chips (0148): staff on the current IST shift first; "All staff" shows the others (other shift, on leave) */
-function SignerChips({ list, me, sug, onPick }: { list: BootPerson[]; me?: string | null; sug?: string; onPick: (p: BootPerson) => void }) {
+function SignerChips<P extends Staff>({ list, me, sug, onPick }: { list: P[]; me?: string | null; sug?: string; onPick: (p: P) => void }) {
   const [all, setAll] = useState(false); const s = currentShift();
   const now = list.filter((p) => onShift(p, s) || p.id === me || (!!sug && p.name.toLowerCase() === sug));
   const shown = all || now.length === 0 ? list : now; const hidden = list.length - now.length;
@@ -59,17 +60,17 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
 }
 
 /** Hand-over between two people with ONE PIN (owner 05-12-2026): the other person (who takes / returns the pieces) is chosen by name,
- *  only the signed-in person enters their PIN. `first.signer` already known (e.g. the operator chosen on the form) → no extra step.
+ *  only the signed-in person enters their PIN, so the other one is picked from the whole site's staff (0149), not from who may sign in here. `first.signer` already known (e.g. the operator chosen on the form) → no extra step.
  *  Leave `first` out when there is no other person (an outside party). */
 export function TwoSignOff({ first, second, onSigned, onCancel }: {
   first?: { title: string; signer?: string | null; suggest?: string | null; allowedRoles?: string[] }; second: { title: string; signer?: string | null; allowOther?: boolean; allowedRoles?: string[] };
-  onSigned: (first: BootPerson | null, second: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+  onSigned: (first: Staff | null, second: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person } = useSession();
-  const known = first?.signer ? boot?.people.find((p) => p.id === first.signer) ?? ({ id: first.signer, name: '' } as BootPerson) : null;
-  const [a, setA] = useState<BootPerson | null | undefined>(!first ? null : known ?? undefined);
+  const known = first?.signer ? staffOf(boot).find((p) => p.id === first.signer) ?? ({ id: first.signer, name: '', role: '' } satisfies Staff) : null;
+  const [a, setA] = useState<Staff | null | undefined>(!first ? null : known ?? undefined);
   if (a === undefined && boot) {
     const sug = (first?.suggest ?? '').trim().toLowerCase();
-    const list = boot.people.filter((p) => mayPick(p, first?.allowedRoles)).sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
+    const list = [...staffOf(boot)].filter((p) => mayPick(p, first?.allowedRoles)).sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
     return (
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
         <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">

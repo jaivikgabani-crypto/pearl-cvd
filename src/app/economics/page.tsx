@@ -3,7 +3,7 @@
 // Reactor leaderboard (ct/hr, µm/h, deposition utilisation, turnaround, kWh/ct and ₹/ct from the reactor's kW × active deposition hours ×
 // the ₹/kWh tariff), saleable yield, DEF vs Brown mix, seed recovery and the CVD → Laser → Polish loss waterfall. Trial (TR) runs are left
 // out unless "Include Trial runs" is ticked.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { Empty, Loading, Page, Section, Stat } from '@/components/ui';
 import { colourMix, gainCt, leaderboard, reactorKw, useCycles } from '@/lib/command';
@@ -20,8 +20,8 @@ const f = (v: number | null | undefined, d = 1, u = '') => (v == null || !Number
 export default function Economics() {
   const { person } = useSession(); const { floor } = useFloor(); const trial = useTrialIds();
   const [days, setDays] = useKept('economics.days', 30); const [withTrial, setWithTrial] = useKept('economics.withTrial', false);
-  const [tariff, setTariff] = useState(() => (typeof localStorage === 'undefined' ? 8 : Number(localStorage.getItem(TARIFF_KEY)) || 8));
-  const cycles = useCycles(days); const [x, setX] = useState<Extra | null>(null); const [now] = useState(() => Date.now());
+  const [tariff, setTariff] = useState(() => { const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(TARIFF_KEY); return v == null ? 8 : Number(v) || 0; });
+  const rate = useRef<HTMLInputElement>(null); const cycles = useCycles(days); const [x, setX] = useState<Extra | null>(null); const [now] = useState(() => Date.now());
   useEffect(() => {
     const sb = supabase(); const since = new Date(now - days * 864e5).toISOString(); let live = true;
     void Promise.all([
@@ -57,14 +57,17 @@ export default function Economics() {
         <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-300 bg-white px-2">
           {[7, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select>
         <label className="flex h-10 items-center gap-1 rounded-xl border border-slate-300 bg-white px-2">₹/kWh
-          <input aria-label="Tariff ₹ per kWh" type="number" step="0.1" min="0" value={tariff} onChange={(e) => { const v = Number(e.target.value) || 0; setTariff(v); localStorage.setItem(TARIFF_KEY, String(v)); }}
+          <input ref={rate} aria-label="Tariff ₹ per kWh" type="number" step="0.1" min="0" value={tariff} onChange={(e) => { const v = Number(e.target.value) || 0; setTariff(v); localStorage.setItem(TARIFF_KEY, String(v)); }}
             className="w-16 bg-transparent text-right tabular-nums" /></label>
         <label className="flex h-10 items-center gap-2 px-1"><input type="checkbox" checked={withTrial} onChange={(e) => setWithTrial(e.target.checked)} className="h-5 w-5" />Include Trial runs</label>
       </div>
+      {/* a zero rate is "not set", never ₹0/ct (22-12-2026) */}
+      {!(tariff > 0) && <p role="status" className="flex items-center justify-between gap-2 rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900"><span><b>Cost rates not set.</b> ₹/ct is hidden until the ₹/kWh tariff is entered.</span>
+        <button type="button" onClick={() => { rate.current?.focus(); rate.current?.select(); }} className="min-h-11 shrink-0 px-2 font-semibold underline">Set rate</button></p>}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Grown" value={f(grown, 2, ' ct')} sub={`${f(tot?.depH, 0, ' h')} deposition`} />
         <Stat label="Saleable yield" value={grown > 0 && x ? f((finalCt / grown) * 100, 1, '%') : '—'} sub={`${f(finalCt, 2, ' ct')} final`} tone="green" />
-        <Stat label="Energy" value={tot && tot.ct > 0 ? f(tot.kwh / tot.ct, 1, ' kWh/ct') : '—'} sub={tot && tot.ct > 0 ? `₹${f((tot.kwh / tot.ct) * tariff, 0)}/ct` : undefined} />
+        <Stat label="Energy" value={tot && tot.ct > 0 ? f(tot.kwh / tot.ct, 1, ' kWh/ct') : '—'} sub={tot && tot.ct > 0 ? (tariff > 0 ? `₹${f((tot.kwh / tot.ct) * tariff, 0)}/ct` : 'Cost rates not set') : undefined} />
         <Stat label="DEF vs Brown" value={mixAll ? `${f((mix.def / mixAll) * 100, 0, '%')} / ${f((mix.brown / mixAll) * 100, 0, '%')}` : '—'} sub={mixAll ? `${f(mix.other / mixAll * 100, 0, '%')} other` : 'no final pieces'} />
       </div>
       <Section title="Reactor leaderboard">
@@ -72,7 +75,7 @@ export default function Economics() {
           <div className="surface overflow-x-auto rounded-2xl p-3"><table className="w-full min-w-[640px] text-left text-sm tabular-nums">
             <thead className="text-xs text-slate-600"><tr><th className="py-1">Reactor</th><th>Runs</th><th>ct/hr</th><th>µm/h</th><th>Util.</th><th>Turnaround</th><th>kWh/ct</th><th>₹/ct</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{board.map((r) => <tr key={r.code}><td className="py-1.5 font-semibold">{r.code}</td><td>{r.runs}</td><td>{f(r.ctHr, 3)}</td>
-              <td>{f(r.umH, 1)}</td><td>{f(r.util, 0, '%')}</td><td>{f(r.turnH, 1, ' h')}</td><td>{f(r.kwhCt, 1)}</td><td>{f(r.rsCt, 0)}</td></tr>)}</tbody></table>
+              <td>{f(r.umH, 1)}</td><td>{f(r.util, 0, '%')}</td><td>{f(r.turnH, 1, ' h')}</td><td>{f(r.kwhCt, 1)}</td><td>{tariff > 0 ? f(r.rsCt, 0) : '—'}</td></tr>)}</tbody></table>
             <p className="mt-2 text-xs text-slate-600">kW rating: 6 kW PE01/PE03, 10 kW PE25, 12 kW others × active deposition hours. Utilisation = deposition hours ÷ hours in the period.</p></div>)}
       </Section>
       <Section title="CVD → Laser → Polish loss waterfall">

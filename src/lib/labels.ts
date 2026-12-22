@@ -41,8 +41,10 @@ export const slipDate = (iso: string | null | undefined) => {
 };
 
 // ── Cycle start label (owner 21-12-2026): pasted on the paper Main Sheet header ──
-/** the QR opens the machine: a phone camera goes to /scan?c=PE23, the in-app scanner reads PE23 (unwrapScanUrl) */
-export const startQr = (origin: string, machine: string) => `${origin}/scan?c=${encodeURIComponent(machine)}`;
+/** the QR opens the machine: a phone camera goes to /scan?c=PE23, the in-app scanner reads PE23 (unwrapScanUrl). `batch` (22-12-2026): the
+ *  batch it was printed for, so scanning the sheet in Start cycle picks exactly that batch (labelBatch), whichever machine it last ran on */
+export const startQr = (origin: string, machine: string, batchNo?: string | null) =>
+  `${origin}/scan?c=${encodeURIComponent(machine)}${batchNo ? `&batch=${encodeURIComponent(batchNo)}` : ''}`;
 /** "21/12/26 · 01:30 AM" in factory time */
 export function startWhen(iso: string | null | undefined): string {
   if (!iso) return '—';

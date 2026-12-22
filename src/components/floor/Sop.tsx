@@ -307,22 +307,6 @@ function ChamberMoly({ own: ownIn, onChange }: { own: Batch['molies']; onChange:
   </div>);
 }
 
-/** who signed the machine's cleaning and when (owner 21-12-2026: the strip reads "✓ Machine cleaning · Rajesh · 8:15 PM", not "Checklist signed").
- *  The floor snapshot keeps only the step numbers, so one small read of the run's steps; kept per run id for the app's life. */
-type CleanSign = { by: string | null; at: string } | null;
-const CLEAN = new Map<string, CleanSign>();
-function useCleaningSign(runId: string | null): CleanSign | undefined {
-  const { boot } = useSession(); const [got, setGot] = useState<{ id: string; v: CleanSign } | null>(null);
-  useEffect(() => {
-    if (!runId || CLEAN.has(runId)) return; let stop = false;
-    void supabase().from('checklist_run_steps').select('done_by, done_at').eq('run_id', runId).is('deleted_at', null).then(({ data, error }) => {
-      if (error || stop) return; const rows = (data ?? []) as { done_by: string | null; done_at: string }[];
-      const v = cleaningSigners(rows, boot?.people ?? []); CLEAN.set(runId, v); setGot({ id: runId, v }); });
-    return () => { stop = true; };
-  }, [runId, boot?.people]);
-  return !runId ? undefined : got?.id === runId ? got.v : CLEAN.get(runId);
-}
-
 function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: LeakRow[], live: boolean, stackBlank = false, ownMolies: Batch['molies'] = null) {
   // moly stacking left blank at Make a batch (owner 20-12-2026): Chamber Load asks for it (type it, or confirm as loaded)
   // owner 21-12-2026: no "loaded without a written stacking" waiver: blank moly is picked here (same pickers as Start cycle) or at Start cycle
@@ -333,7 +317,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   const [o2Min, setO2Min] = useState([String(O2_MIN), String(O2_MIN)]);
   const by = (k: string) => st.filter((s) => s.stage === k);
   // ── stage 1
-  const cs = useCleaningSign(m.checklist_run_id);
+  const cs = cleaningSigners(m.checklist_signed ?? []);   // names and time from the floor snapshot (0149), no read of its own
   const s1: Task[] = [{ key: 'cleaning', label: 'Machine cleaning', signed: cs ? { by: cs.by, at: cs.at, text: 'Cleaning checklist' } : { text: 'Checklist signed' } }];
   const load = lastOf(by('chamber_load'));
   s1.push(load ? { key: 'load', label: 'Chamber load', signed: signedOf(load) }

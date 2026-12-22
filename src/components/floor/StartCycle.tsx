@@ -1,6 +1,7 @@
 'use client';
+import { FinalDecide } from '@/components/FinalApproval';
 import RunPicker from '@/components/RunPicker';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
@@ -8,6 +9,7 @@ import Link from 'next/link';
 import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, nextCycleNo, type PieceRow, runTaken, serverGridCells, suggestRunNo, useFloor } from '@/lib/floor';
 import { contFind, contMatches, contSort } from '@/lib/continuePick';
 import Scanner from '@/components/Scanner';
+import { labelBatch } from '@/lib/shortcode';
 import MolyPicker from './MolyPicker';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import { batchTag } from '@/lib/batchName';
@@ -17,6 +19,7 @@ import type { PhotoRef } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { staffOf } from '@/lib/staff';
 import { fromLocalInput, toLocalInput } from './time';
 import { PreGrowth } from './Sop';
 import { setBacklog } from '@/lib/sop';
@@ -34,6 +37,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
   const [chosen, setBid] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const search = useRef<HTMLInputElement>(null); const hideKeys = () => { if (document.activeElement === search.current) search.current?.blur(); };   // a finger scrolling the list closes the keyboard (22-12-2026); not onScroll: that also fires when typing shortens the list
   const [showBlocked, setShowBlocked] = useState(false); const [askSwitch, setAskSwitch] = useState<string | null>(null);
   // the batch being prepped here (owner 21-12-2026): its signed prep steps keep it picked after the app is closed and opened again
   const prepRows = [...(m.prep?.stages ?? []), ...(m.prep?.leak_tests ?? [])].filter((x) => !!x.batch_id);
@@ -42,7 +46,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
   const ready = (b: Batch) => !batchWhere(b).blocked;
   const here = (b: Batch) => b.id === m.batch?.id || b.last_cycle?.machine === m.code;
   // explicit pick → this machine's batch → the batch being prepped here → ready & last run here → first ready → first
-  const batch = choices.find((b) => b.id === chosen) ?? choices.find((b) => b.id === pick) ?? choices.find((b) => b.id === m.batch?.id)
+  const batch = choices.find((b) => b.id === chosen) ?? contFind(choices, pick) ?? choices.find((b) => b.id === m.batch?.id)
     ?? choices.find((b) => b.id === prepBatchId) ?? choices.find((b) => ready(b) && b.last_cycle?.machine === m.code) ?? choices.find(ready) ?? choices[0] ?? null;
   const bid = batch?.id ?? null;
   if (!choices.length) return (
@@ -92,16 +96,18 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
           {/* the list opens as a bottom sheet (owner 21-12-2026) so the checklist below stays where it is; search and scan on top */}
           {open && <div className="fixed inset-0 z-[60] flex items-end bg-black/60" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }}>
            <div role="dialog" aria-modal="true" aria-label={`Which batch goes in ${m.code}?`} onClick={(e) => e.stopPropagation()}
+            style={{ maxHeight: 'min(85dvh, calc(100dvh - var(--kb-inset, 0px) - 1rem))', marginBottom: 'var(--kb-inset, 0px)' }}
             className="flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-xl">
             <div className="flex items-center gap-2"><h2 className="flex-1 font-semibold">Batch for {m.code} · {choices.length}</h2>
               <button type="button" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }} className="press flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
             <div className="flex gap-2">
-              <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
+              <input ref={search} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
                 placeholder="Search PE23, P1084, CH/PK…" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
                 className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button></div>
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
-              onCode={(c) => { const h = contFind(choices, c); if (h) choose(h.id); else { setQ(c); setScan(false); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
+              onCode={(c, raw) => { const named = labelBatch(raw); const h = contFind(choices, named ? raw : c);
+                if (h) choose(h.id); else { setQ(named ? '' : c); setScan(false); setScanMsg(named ? `${named} is not waiting to start (running, Final or finished). Pick another batch below.` : `${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
             {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
             {prepBatch && bid === prepBatch.id && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900" role="note">
               Prep is signed on {m.code} for {batchTitle(prepBatch)} ({prepCount(prepBatch.id)} step{prepCount(prepBatch.id) > 1 ? 's' : ''}). Pick another batch only if that batch is not going in.</p>}
@@ -111,17 +117,18 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => setAskSwitch(null)} className="press h-12 rounded-xl bg-white font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Keep {batchTitle(prepBatch)}</button>
                 <button type="button" onClick={() => choose(askSwitch, true)} className="press h-12 rounded-xl bg-amber-700 font-semibold text-white">Switch anyway</button></div></div>}
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1" onTouchMove={hideKeys}>
               {group(`Ready for ${m.code}`, readyHere)}
               {group('Other ready', otherReady)}
-              {/* blocked lots (at laser / polish) stay folded unless searched or scanned for */}
-              {blocked.length > 0 && (searching || showBlocked ? group('At laser / polish · cannot start yet', blocked)
-                : <button type="button" onClick={() => setShowBlocked(true)} className="min-h-10 px-1 text-sm font-medium text-amber-800 underline">Show {blocked.length} at laser / polish</button>)}
+              {/* blocked lots (at laser / polish, or Final waiting for the Admin) stay folded unless searched or scanned for */}
+              {blocked.length > 0 && (searching || showBlocked ? group('Cannot start yet', blocked)
+                : <button type="button" onClick={() => setShowBlocked(true)} className="min-h-10 px-1 text-sm font-medium text-amber-800 underline">Show {blocked.length} that cannot start yet</button>)}
               {!hits.length && <p className="px-1 text-sm text-slate-600">No batch matches “{q}”.</p>}
             </div></div></div>}
         </section>)}
       {batch && batchWhere(batch).blocked
         ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchTitle(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
+            {batch.last_cycle?.final_pending && batch.last_cycle.cycle_id && <FinalDecide cycleId={batch.last_cycle.cycle_id} avg={batch.last_cycle.avg_final} cycleNo={batch.last_cycle.cycle_no} />}
             <Link href={`/batch?id=${batch.id}`} className="mt-3 flex h-12 items-center justify-center rounded-xl bg-white font-semibold text-amber-900 ring-1 ring-amber-300">Open batch</Link></div>
         : batch && <PreGrowth key={batch.id} m={m} batch={batch}>{(locked) => <StartForm m={m} batch={batch} done={done} locked={locked} />}</PreGrowth>}
     </div>);
@@ -248,7 +255,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           <div className="mt-2 space-y-3">
             <label className="block text-sm font-medium">Microscope checked by
               <select className={input} value={micro} onChange={(e) => setMicro(e.target.value)} aria-label="Microscope checked by">
-                <option value="">—</option>{(boot?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                <option value="">—</option>{staffOf(boot).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <label className="block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
           </div>
         </details>

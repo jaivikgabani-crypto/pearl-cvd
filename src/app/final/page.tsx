@@ -11,6 +11,8 @@ import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { staffName, staffOf } from '@/lib/staff';
+import { roleLabel } from '@/components/PersonPicker';
 import { supabase } from '@/lib/supabase';
 
 type FPiece = { cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
@@ -186,7 +188,7 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
     if (!recv) return setMsg('Choose who takes the pieces.');
     const id = uuid();
     gate(`Issue ${chosen.length} pcs · ${f2(ct)} ct to ${ownerName}`, async () => {
-      await act('owner.issue', { issue_id: id, party_id: newOwner ? null : owner, owner_name: newOwner ? ownerName : null, to_person: recv, received_by: boot?.people.find((x) => x.id === recv)?.name ?? null, notes: notes.trim() || null,
+      await act('owner.issue', { issue_id: id, party_id: newOwner ? null : owner, owner_name: newOwner ? ownerName : null, to_person: recv, received_by: staffName(boot, recv), notes: notes.trim() || null,
         pieces: chosen.map((p) => ({ piece_type: p.piece_type, piece_id: p.piece_id })), weight: ct, owner: ownerName }, person.id);
       done(id);
     });
@@ -222,7 +224,7 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
         })}</div>
       </section>
       <label className="block text-sm font-medium">Received by (confirms with their PIN on their phone)<select value={recv} onChange={(e) => setRecv(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3">
-        <option value="">Who takes the pieces…</option>{(boot?.people ?? []).map((x) => <option key={x.id} value={x.id}>{x.name}{x.id === person.personId ? ' (me)' : ''}</option>)}</select></label>
+        <option value="">Who takes the pieces…</option>{staffOf(boot).map((x) => <option key={x.id} value={x.id}>{x.name} · {x.owner ? 'Owner' : roleLabel[x.role] ?? x.role}{x.id === person.personId ? ' (me)' : ''}</option>)}</select></label>
       <label className="block text-sm font-medium">Note (optional)<input value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" /></label>
       {/* totals, large (owner 19-12-2026, PR #3): what goes to the owner, checked before the PIN */}
       <div className="grid grid-cols-2 gap-2" aria-label="Issue totals" aria-live="polite">

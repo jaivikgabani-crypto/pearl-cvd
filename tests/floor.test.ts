@@ -53,10 +53,10 @@ describe('offline projection of a full cycle', () => {
     const lab = floor(machine({ batch: { ...m.batch!, last_cycle: { ...m.batch!.last_cycle!, output: 'pieces', output_weight: 1.8, chocolate: null }, weight_now: 1.53 } }));
     expect(project(lab, [item('cycle.start', { cycle_id: 'c3', machine_id: 'm1', start_at: '2026-12-02T02:00:00Z' })]).machines[0].cycle?.weight_entering).toBe(1.53);
   });
-  it('a final chocolate clears the batch', () => {
+  it('a final chocolate approved by an Admin clears the batch', () => {
     const m = machine({ state: 'operational', cycle: { id: 'c1', cycle_no: 1, run_no: null, start_at: '', input_type: 'batch', start_heights: {}, weight_entering: 1 },
       batch: { id: 'b', batch_no: 'PE05/P00336', seed_size: 10, holder_size: 80, recipe: null, moly_stacking_text: null, status: 'growing', total_pieces: 1, total_weight: 1, cells: [], cycles_done: 0, last_cycle: null } });
-    const f = project(floor(m), [item('cycle.end', { cycle_id: 'c1', machine_id: 'm1', end_at: '2026-12-01T00:00:00Z', is_final: true, chocolate: { weight: 5 } })]);
+    const f = project(floor(m), [item('cycle.end', { cycle_id: 'c1', machine_id: 'm1', end_at: '2026-12-01T00:00:00Z', is_final: true, final_approved_by: 'admin', chocolate: { weight: 5 } })]);
     expect(f.machines[0].batch).toBeNull();
   });
   it('pieces used by a queued batch disappear from the available list', () => {

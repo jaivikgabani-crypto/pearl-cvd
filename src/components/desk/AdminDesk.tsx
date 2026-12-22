@@ -3,6 +3,8 @@
 // what needs the admin's attention (people without a PIN, machines down, entries that need review).
 // Owner 09-12-2026: "admin also can issue, take readings and do all tasks in process" — so the admin desk also holds
 // all the work: the lab (readings, cleaning, start), the laser and the polish, one tap to each action.
+import FinalApprovals from '@/components/FinalApproval';
+import { staffOf } from '@/lib/staff';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { List, Row, Section } from '@/components/ui';
@@ -41,9 +43,10 @@ export default function AdminDesk({ now }: { now: number }) {
   useEffect(() => { const load = () => { void counts().then(setC); }; load(); return subscribe(load); }, []);
   const noPin = (boot?.people ?? []).filter((p) => !p.has_pin);
   const down = (floor?.machines ?? []).filter((m) => m.state === 'down');
-  const owner = (boot?.people ?? []).find((p) => p.owner);
+  const owner = staffOf(boot).find((p) => p.owner);
   return (
     <>
+      <FinalApprovals />
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" tone="red" title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}
@@ -51,7 +54,7 @@ export default function AdminDesk({ now }: { now: number }) {
           {noPin.length > 0 && <Row href="/admin?tab=people" tone="amber" title={`${noPin.length} ${noPin.length === 1 ? 'person has' : 'people have'} no PIN yet`} sub={noPin.slice(0, 4).map((p) => p.name).join(', ')} />}
           {!owner && <Row href="/admin?tab=people" tone="amber" title="No owner marked" sub="Mark the owner (an admin) on People: they get the owner screen" />}
           {c.pending > 0 && <Row href="/sync" tone="blue" title={`${c.pending} entr${c.pending === 1 ? 'y' : 'ies'} waiting to sync`} sub="Sent when the phone is online" />}
-          {!c.conflict && !down.length && !noPin.length && owner && !c.pending && <Row tone="green" title="All in order" sub="Nothing needs the admin right now" />}
+          {!c.conflict && !floor?.final_requests?.length && !down.length && !noPin.length && owner && !c.pending && <Row tone="green" title="All in order" sub="Nothing needs the admin right now" />}
         </List>
       </Section>
       <ShiftDesk now={now} />

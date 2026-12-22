@@ -3,6 +3,8 @@
 // A big box for the current cell (its start height and the growth shown live), Next / Enter moves on,
 // and a small holder map shows which cells are done; tap any cell on the map to jump to it.
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { centreAboveKeyboard, KB_BAR } from '@/lib/focus';
 import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 import { heightTone, trayAverage } from '@/lib/heightCheck';
@@ -21,14 +23,14 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
   const firstEmpty = order.findIndex((c) => !isDone(c));
   const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty); const nk = useNumKeys();
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<HTMLInputElement>(null); const [typing, setTyping] = useState(false);
   // the "taken" note after each Next: stays until the next value is saved, so the operator sees it was taken and a new piece is up
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
   const cur = order[Math.min(i, order.length - 1)];
   const done = order.filter(isDone).length;
   const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState('');
   const allDone = done === order.length;
-  useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); }, [i]);
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); centreAboveKeyboard(ref.current); }, [i]);
   if (!cur) return null;
   const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
   const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
@@ -47,7 +49,15 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const higher = !noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]), st = start(c.cell_no); return x > 0 && st > 0 && x > st && !held?.[c.cell_no]; });
 
   return (
-    <div className="space-y-3" aria-label="Final heights" data-no-ack>
+    <div className="space-y-3" aria-label="Final heights" data-no-ack style={typing ? { paddingBottom: 'var(--kb-inset, 0px)' } : undefined}>
+      {/* while typing (22-12-2026): which cell this is, just above the keyboard, with the two moves within reach of the thumb */}
+      {typing && createPortal(
+        <div data-kb-bar className="fixed inset-x-0 z-[70] items-center gap-2 border-t border-slate-200 bg-white px-2 text-slate-900" style={{ bottom: 'var(--kb-inset, 0px)', height: KB_BAR }}
+          onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
+          <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} aria-label={`Previous ${label}`} className="h-11 w-11 shrink-0 rounded-xl text-lg font-semibold ring-1 ring-inset ring-slate-300 disabled:opacity-40">←</button>
+          <span className="min-w-0 flex-1 truncate text-center text-sm tabular-nums"><b className="capitalize">{label} #{cur.cell_no}</b> · Start {f2(s)} mm <span className="text-slate-600">· {done}/{order.length}</span></span>
+          <button type="button" onClick={next} className="h-11 shrink-0 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">{i === order.length - 1 ? 'Done' : 'Next →'}</button>
+        </div>, document.body)}
       <div className="flex items-baseline justify-between text-sm font-medium">
         <span>{what} per {label}</span>
         <span className={allDone ? 'font-semibold text-emerald-700' : 'text-slate-600'}>{done} of {order.length} done</span>
@@ -57,14 +67,15 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
       <div className="flex h-8 items-center">{saved && <StepSaved k={saved.k} text={`${label === 'piece' ? 'Piece' : 'Cell'} ${saved.n} saved · ${saved.v} mm`} />}</div>
 
       {/* the one box to type in */}
-      <div key={cur.cell_no} className="animate-[slidein_.25s_ease-out] rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
-        <div className="flex items-baseline justify-between">
+      {/* only the title slides in; the box itself stays, or an iPhone closes the keyboard between two cells (22-12-2026) */}
+      <div className="rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-200">
+        <div key={cur.cell_no} className="flex animate-[slidein_.25s_ease-out] items-baseline justify-between">
           <span className="text-lg font-bold"><span className="text-sm font-medium text-slate-500">Entering </span>{label} {cur.cell_no}</span>
           <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
         </div>
         {note?.(cur.cell_no) && <p className="text-sm font-medium text-sky-800">{note(cur.cell_no)}</p>}
         <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
-          <input ref={ref} data-own-enter {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
+          <input ref={ref} data-own-enter data-kb-center onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
             value={v} onChange={(e) => onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />

@@ -15,6 +15,7 @@ import { act, type Batch, batchTitle, type Pieces } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
+import { pickedOr, staffFor, staffName } from '@/lib/staff';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch } from '@/lib/batchName';
@@ -42,7 +43,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
-  const [q, setQ] = useState(''); const [to, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
+  const [q, setQ] = useState(''); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
   const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', '');
   const eff = (p: Pick): Side => p.side ?? jobSide;
@@ -79,7 +80,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
 
   const groups = [...new Set(picked.map((p) => p.batch_id ?? ''))];
   // owner 19-12-2026: only polish people take pieces to polish (the owner never)
-  const workers = boot.people.filter((p) => p.role === 'polish' && !p.owner).sort((a, b) => a.name.localeCompare(b.name));
+  const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
   const plainAdmin = person.role === 'admin' && !boot.people.find((p) => p.id === person.personId)?.owner;
   const go = () => {
@@ -89,7 +90,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     setSigning(true);
   };
   const send = async (taker: string | null) => {
-    const toName = boot.people.find((p) => p.id === taker)?.name ?? null; const ids: string[] = [];
+    const toName = staffName(boot, taker); const ids: string[] = [];
     for (const g of groups) {   // one polish job per batch, and one for the stock pieces
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
@@ -110,7 +111,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
     dropPacketCodes(splits.map((x) => x.box_id));
     setSigning(false);
-    setIssued({ labels, ids, what: `${picked.length} pcs to ${boot.people.find((p) => p.id === to)?.name ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
+    setIssued({ labels, ids, what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
   if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} labels={issued.labels} />;
@@ -163,7 +164,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
         <input className={`${input} mt-2`} placeholder="Override reason" aria-label="Override reason" value={override} onChange={(e) => setOverride(e.target.value)} /></details>}
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to">
-          <option value="">Given to (polish)…</option>
+          <option value="">{workers.length ? 'Given to (polish)…' : 'No active polish person: add one in Admin → People'}</option>
           {workers.map((o) => <option key={o.id} value={o.id}>{o.name}{o.role === 'polish' ? ' · polish' : ''}</option>)}
         </select>
         <input className={input} placeholder="Note (optional)" aria-label="Note" value={notes} onChange={(e) => setNotes(e.target.value)} />

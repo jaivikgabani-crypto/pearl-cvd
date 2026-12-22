@@ -3,6 +3,7 @@ import { useState } from 'react';
 import BulkImages from '@/components/BulkImages';
 import HeightsPaste from '@/components/floor/HeightsPaste';
 import Scanner from '@/components/Scanner';
+import { labelBatch } from '@/lib/shortcode';
 import { contFind, contMatches, contSort, endedAgo } from '@/lib/continuePick';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
@@ -82,7 +83,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
                 className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button>
             </div>
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
-              onCode={(c) => { const h = contFind(list, c); if (h) pick(h.id); else { setQ(c); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
+              onCode={(c, raw) => { const h = contFind(list, labelBatch(raw) ? raw : c); if (h) pick(h.id); else { setQ(c); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
             {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
             <ul className="max-h-[50dvh] space-y-2 overflow-y-auto overscroll-contain" aria-label="Batches to continue">
               {hits.map((x) => <li key={x.id}><button type="button" onClick={() => pick(x.id)}

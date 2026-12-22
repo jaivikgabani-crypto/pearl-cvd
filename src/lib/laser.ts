@@ -24,7 +24,16 @@ export interface Band { id: string; label: string; length: number; width: number
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string; /** 0148 */ shift?: import('./shift').Shift | null }[]; parties: { id: string; name: string }[];
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];
   /** Lab Office Vault (0132): per open job, pieces waiting for the admin / reserved there; admins who receive it */
-  vault?: Record<string, { pending: number; in_vault: number }>; vault_admins?: { id: string; name: string }[] }
+  vault?: Record<string, { pending: number; in_vault: number }>; vault_admins?: { id: string; name: string }[];
+  /** who took each open job with their PIN (handovers.done_by, 0149) */ accepted?: Record<string, { by: string | null; at: string | null }> }
+
+/** the one status line of a laser job: waiting for the laser (any laser person may accept), turned back, or accepted and by whom; an outside
+ *  party signs no PIN, and a job from before hand-overs says nothing */
+export function jobStand(j: Pick<LaserJob, 'outside'>, hand: { status?: string; to?: string | null } | null | undefined, acc: { by: string | null } | undefined): { text: string; tone: 'wait' | 'ok' | 'no' } | null {
+  if (hand?.status === 'rejected') return { text: 'Not accepted: sent back', tone: 'no' };
+  if (hand) return { text: j.outside ? `Waiting for ${hand.to ?? 'receiver'} approval` : 'Waiting for Laser approval', tone: 'wait' };
+  return acc?.by ? { text: `Accepted by ${acc.by}`, tone: 'ok' } : null;
+}
 
 export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
   const l: Laser = structuredClone(base);

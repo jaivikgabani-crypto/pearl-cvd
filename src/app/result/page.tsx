@@ -1,4 +1,6 @@
 'use client';
+import { ResultState } from '@/components/EditResult';
+import { endedAs } from '@/lib/resultEdit';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
@@ -20,11 +22,11 @@ const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v)
 function ResultInner() {
   const q = useSearchParams().get('q') ?? ''; const { online } = useSession();
   const [r, setR] = useState<any>(undefined);
-  const plots = usePlotUrls(((r as any)?.cycles ?? []).map((c: any) => c.cycle_id)); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(0);
+  const plots = usePlotUrls(((r as any)?.cycles ?? []).map((c: any) => c.cycle_id)); const [err, setErr] = useState<string | null>(null); const [sel, setSel] = useState(0); const [again, setAgain] = useState(0);
   useEffect(() => {
     if (!online || !q) return;
-    void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { setR(data); setSel(Math.max(0, ((data as any)?.cycles?.length ?? 1) - 1)); } });
-  }, [q, online]);
+    void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { setR(data); if (!again) setSel(Math.max(0, ((data as any)?.cycles?.length ?? 1) - 1)); } });   // after an Admin edit the same run stays open
+  }, [q, online, again]);
   if (!online) return <p className="p-6">The result sheet needs internet.</p>;
   if (err) return <p className="p-6 text-red-600">{err}</p>;
   if (r === undefined) return <Loading text={`Loading ${q}…`} />;
@@ -41,7 +43,7 @@ function ResultInner() {
     ['Initial wt.', (c) => n2(c.initial_wt, ' ct')], ['Avg initial Hg', (c) => n2(c.avg_initial_hg)], ['Avg final Hg', (c) => n2(c.avg_final_hg)],
     ['Avg growth Hg', (c) => n2(c.avg_growth_hg)], ['Total run hrs', (c) => (c.run_hours != null ? hhmm(Number(c.run_hours)) : '')],
     ['Growth rate', (c) => n2(c.growth_rate) + (differs(c) ? ` (Kodllin; heights give ${n2(c.rate_from_heights)})` : '')], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
-    ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, c.chocolate_no].filter(Boolean).join(' · ')],
+    ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, endedAs(c) ?? c.chocolate_no, c.is_final && 'Final'].filter(Boolean).join(' · ')],
   ];
   const c = cyc[sel]; const cells: any[] = r.cells;
   const maxR = Math.max(...cells.map((x) => x.row), 1), maxC = Math.max(...cells.map((x) => x.col), 1), minR = Math.min(...cells.map((x) => x.row)), minC = Math.min(...cells.map((x) => x.col));
@@ -65,9 +67,10 @@ function ResultInner() {
           <Card className="text-sm">
             <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
             <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
-            {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no ? ` · ${c.chocolate_no}` : ''}</p>}
+            {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? ` · ${c.chocolate_no}` : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
+            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} onSaved={() => setAgain((n) => n + 1)} /></div>}
           </Card>
         </>}
       </div>
