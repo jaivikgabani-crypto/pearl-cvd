@@ -32,11 +32,20 @@ preflight() {
   echo "OK: preflight passed for $br ($(git rev-parse --short HEAD))"
 }
 
+# /api/db must be answered by the data Worker next to Neon (workers/db). A note, not a failure: without it the app's own route answers, only slower.
+db_check() {
+  local out; out=$(curl -sS -m 10 -D - "$LIVE/api/db/ping" 2>/dev/null | tr -d '\r')
+  case "$out" in
+    *pearl-cvd-db*) echo "OK: the data Worker answers /api/db (placement: $(sed -n 's/^cf-placement: *//Ip' <<<"$out" | grep . || echo 'not reported'))" ;;
+    *) echo "note: /api/db is still answered by the app, not the data Worker next to Neon: set the deploy command once (docs/cloudflare-setup.md section 5)" ;;
+  esac
+}
+
 # the live site itself: /api/version must name this commit (a few seconds after the build). Not reachable = say so, not fail.
 live_check() {
   local live="" i; for i in 1 2 3 4 5 6; do
     live=$(curl -sS -m 10 "$LIVE/api/version" 2>/dev/null | python3 -c "import json,sys;print(json.load(sys.stdin).get('build',''))" 2>/dev/null)
-    [ "$live" = "$1" ] && { echo "OK: $LIVE now serves ${1:0:7}"; return 0; }; [ -z "$live" ] && break; sleep 10
+    [ "$live" = "$1" ] && { echo "OK: $LIVE now serves ${1:0:7}"; db_check; return 0; }; [ -z "$live" ] && break; sleep 10
   done
   [ -z "$live" ] && echo "note: $LIVE not reachable from here; the build is live per Cloudflare" || echo "note: $LIVE still shows ${live:0:7}; it switches within a minute"
 }
@@ -68,7 +77,7 @@ for l in (json.load(sys.stdin).get('result') or {}).get('lines',[])[-40:]: print
       esac
     else
       local live; live=$(curl -sS -m 10 "$LIVE/api/version" | python3 -c "import json,sys;print(json.load(sys.stdin).get('build',''))" 2>/dev/null)
-      [ "$live" = "$sha" ] && { echo "OK: $LIVE serves ${sha:0:7}"; return 0; }
+      [ "$live" = "$sha" ] && { echo "OK: $LIVE serves ${sha:0:7}"; db_check; return 0; }
     fi
     sleep 20
   done

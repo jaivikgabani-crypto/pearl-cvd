@@ -59,4 +59,5 @@ e2e/.auth/
 # Cloudflare Workers build (OpenNext) and local wrangler state
 /.open-next/
 /.wrangler/
+/workers/*/.wrangler/
 .dev.vars*

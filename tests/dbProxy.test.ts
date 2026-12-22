@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { DB_REQ_HEADERS, DB_RES_HEADERS, dbUpstream, pickHeaders } from '../src/lib/dbProxy';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { DB_REQ_HEADERS, DB_RES_HEADERS, dbUpstream, forwardDb, pickHeaders } from '../src/lib/dbProxy';
 
 const BASE = 'https://ep-x.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb';
 describe('dbUpstream', () => {
@@ -23,4 +23,21 @@ describe('pickHeaders', () => {
     const out = pickHeaders(new Headers({ 'content-type': 'application/json', 'content-range': '0-9/42', 'set-cookie': 'x' }), DB_RES_HEADERS, new Headers({ 'Cache-Control': 'no-store' }));
     expect(out.get('content-range')).toBe('0-9/42'); expect(out.get('cache-control')).toBe('no-store'); expect(out.get('set-cookie')).toBeNull();
   });
+});
+
+describe('forwardDb', () => {
+  const real = globalThis.fetch; afterEach(() => { globalThis.fetch = real; });
+  const ask = (init?: RequestInit) => new Request('https://pearllgd.com/api/db/rest/v1/rpc/x?a=1', init);
+  it('hands the answer over as it arrives, before it is complete', async () => {
+    let finish!: () => void; const e = new TextEncoder();
+    globalThis.fetch = vi.fn(async () => new Response(new ReadableStream({ start(c) { c.enqueue(e.encode('first')); finish = () => { c.enqueue(e.encode('last')); c.close(); }; } }), { headers: { 'content-type': 'application/json', 'set-cookie': 'x' } }));
+    const res = await forwardDb(ask({ method: 'POST', body: '{}' }), BASE, ['rest', 'v1', 'rpc', 'x']); const r = res.body!.getReader();
+    expect(new TextDecoder().decode((await r.read()).value)).toBe('first'); finish(); expect(new TextDecoder().decode((await r.read()).value)).toBe('last');
+    expect(res.headers.get('cache-control')).toBe('no-store'); expect(res.headers.get('set-cookie')).toBeNull();
+  });
+  it('sends the body and query on, and keeps the status', async () => {
+    let got = ''; globalThis.fetch = vi.fn(async (u, i) => { got = `${u} ${await new Response(i!.body as ReadableStream).text()}`; return new Response('{}', { status: 403 }); });
+    expect((await forwardDb(ask({ method: 'POST', body: '{"p":1}' }), BASE, ['rest', 'v1', 'rpc', 'x'])).status).toBe(403); expect(got).toBe(`${BASE}/rest/v1/rpc/x?a=1 {"p":1}`);
+  });
+  it('database not reachable: a plain 502', async () => { globalThis.fetch = vi.fn(async () => { throw new TypeError('x'); }); expect((await forwardDb(ask(), BASE, ['rest', 'v1', 'x'])).status).toBe(502); });
 });
