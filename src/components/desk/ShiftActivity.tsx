@@ -12,9 +12,10 @@ import { supabase } from '@/lib/supabase';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
 
-export default function ShiftActivity({ now }: { now: number }) {
+/** compact (operators): one folded line "This shift · 14 tasks by 4 people" that opens the same list */
+export default function ShiftActivity({ now, compact = false }: { now: number; compact?: boolean }) {
   const { floor } = useFloor(); const { boot } = useSession();
-  const since = shiftStart(now); const [clean, setClean] = useState<{ since: number; items: ActivityItem[] } | null>(null); const [open, setOpen] = useState<string | null>(null);
+  const since = shiftStart(now); const [clean, setClean] = useState<{ since: number; items: ActivityItem[] } | null>(null); const [open, setOpen] = useState<string | null>(null); const [unfold, setUnfold] = useState(false);
   useEffect(() => {
     let stop = false; const sb = supabase();
     void (async () => {
@@ -35,7 +36,10 @@ export default function ShiftActivity({ now }: { now: number }) {
   }, [since, boot?.people]);   // the machine codes are put in at render: a floor refresh does not read again
   if (!floor) return null;
   const rows = byOperator([...snapshotActivity(floor.machines, since), ...(clean?.since === since ? clean.items.map((x) => ({ ...x, code: floor.machines.find((m) => m.id === x.code)?.code ?? '—' })) : [])]);
-  const s = currentShift(now);
+  const s = currentShift(now); const total = rows.reduce((n, r) => n + r.items.length, 0);
+  if (compact && !unfold) return rows.length ? <button type="button" onClick={() => setUnfold(true)} aria-expanded={false}
+    className="press surface flex min-h-12 w-full items-center gap-2 rounded-2xl px-3 text-left text-sm">
+    <span className="min-w-0 flex-1"><b>This shift</b> · {total} task{total > 1 ? 's' : ''} signed by {rows.length} {rows.length > 1 ? 'people' : 'person'}</span><span aria-hidden className="text-slate-500">▾</span></button> : null;
   return <Section title="Shift activity" action={<span className="text-xs text-slate-600">{SHIFT_LABEL[s]} · {SHIFT_HOURS[s]}</span>}>
     {!rows.length ? <p className="surface p-3 text-sm text-slate-600">No floor task signed in this shift yet.</p>
       : <ul className="surface divide-y divide-slate-500/10">{rows.map((r) => <li key={r.by}>

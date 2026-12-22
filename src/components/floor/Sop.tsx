@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff, { usePinGate } from '@/components/SignOff';
-import { act, actMany, type Batch, type LeakRow, type Machine, nextCycleNo, type StageRow, useFloor } from '@/lib/floor';
+import { act, actMany, type Batch, depositionHours, hhmm, type LeakRow, type Machine, nextCycleNo, type StageRow, useFloor } from '@/lib/floor';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
 import { downText } from '@/lib/maintenance';
@@ -22,7 +22,7 @@ import { useSession } from '@/lib/session';
 import { after, backlogOn, cleaningSigners, fmtSec, isPlainAdmin, lapSeconds, LAPS, lastOf, leakNumbers, leakRate, leakTargets, loadLeakMode, loadTimed, loadWatch, parseTorr, saveLeakMode, saveTimed,
   saveWatch, setBacklog, TIMED_DEFAULT_MIN, torr, torrU, type TimedWatch, type Watch } from '@/lib/sop';
 import { useNumKeys } from '@/lib/numkeys';
-import { RAIL, type RailStep } from '@/lib/prepFlow';
+import { RAIL, type RailStep, signText } from '@/lib/prepFlow';
 import { supabase } from '@/lib/supabase';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
@@ -37,7 +37,8 @@ type Item = { kind: string; payload: Record<string, unknown> };
 /** one checklist line. `signed` = locked; else it can be ticked once `ready`; `items` are saved when it is signed */
 export type Task = { key: string; label: string; signed?: { by?: string | null; at?: string; text?: string; bad?: boolean; pending?: boolean }; ready?: boolean; why?: string;
   body?: ReactNode; items?: () => Item[]; after?: () => void; skip?: string; info?: boolean;
-  /** can be ticked only once this other task is ticked or signed (O₂ round 2 after round 1) */ needs?: string };
+  /** can be ticked only once this other task is ticked or signed (O₂ round 2 after round 1) */ needs?: string;
+  /** a short name for the sign button ("Condition check") */ short?: string };
 
 /** admin (not the owner) skips a blocked step: one-line reason + PIN, saved in admin_overrides for the owner to see */
 export function AdminSkip({ m, step, cycleId, onDone, label = 'Admin override · skip' }: { m: Machine; step: string; cycleId?: string | null; onDone: () => void; label?: string }) {
@@ -222,7 +223,7 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
         {admin && t.skip && menuOpen === t.key && <div className="rounded-xl bg-violet-500/5 p-2 ring-1 ring-violet-500/20">{skipEl(t)}</div>}
         {t.body}
         {!can(t) && hint(t) && <p className="text-sm text-slate-600">{hint(t)}</p>}
-        <button type="button" disabled={!can(t)} onClick={() => setSigning([t])} className={`${btn} h-auto min-h-14 w-full bg-emerald-700 py-2 text-lg leading-tight text-white`}>Sign {t.label} · PIN</button></li>;
+        <button type="button" disabled={!can(t)} onClick={() => setSigning([t])} aria-label={`Sign ${t.label} with PIN`} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white`}>{signText(t)}</button></li>;
       return <li key={t.key}><button type="button" onClick={() => setFocus(t.key)} className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left text-sm text-slate-700">
         <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-2 ring-inset ring-slate-300" /><span className="min-w-0 flex-1 truncate">{t.label}</span>
         <span aria-hidden className="text-xs text-slate-500">Open ›</span></button></li>;
@@ -356,7 +357,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
         {fixes.includes('interchange') && <PhotoInput label="Updated plotting photo" kind="plotting" value={fixPhotos} onChange={setFixPhotos} required />}</div>,
       items: () => fixes.map((k) => ({ kind: 'cycle.stage', payload: { stage_id: id(`fix:${k}`), machine_id: m.id, stage: k, result: 'done', batch_id: batchId, photos: k === 'interchange' ? fixPhotos : [] } })),
       after: () => { fixes.forEach((k) => done(`fix:${k}`)); setFixes([]); setFixPhotos([]); } });
-    s1.push({ key: 'check', label: failed ? 'Re-check condition & particles' : 'Condition & particle check', skip: 'condition_check',
+    s1.push({ key: 'check', label: failed ? 'Re-check condition & particles' : 'Condition & particle check', short: failed ? 'Re-check' : 'Condition check', skip: 'condition_check',
       // proof photo on Pass AND Fail (owner 21-12-2026); a re-check after rework needs a fresh one
       ready: !!check && checkPhotos.length > 0 && (!failed || reworked || reworkReady),
       why: !check ? 'Choose Pass or Fail' : !checkPhotos.length ? 'Take the condition check photo' : 'Log the rework first',
@@ -402,6 +403,29 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
   return { s1, s2, sLeak: s2.slice(0, leakN), sO2: s2.slice(leakN), s1Done: s1.every((t) => t.signed), leakDone: !!pass, s2Ready: !!pass && o2Rows.length >= 2 };
 }
 
+/** the sticky 4-step rail of Start cycle and End cycle (owner 22-12-2026: the same calm layout for both): ✓ / number · name, and done /
+ *  x of y / now / later under it; a tap shows that step (onPick), the rail of a single-form step (Shut down) only shows where you are */
+export function Rail({ labels, done, cur, view, sub, onPick, label }: { labels: readonly string[]; done: boolean[]; cur: number; view: number; sub?: (k: number) => string; onPick?: (k: number) => void; label: string }) {
+  return <nav aria-label={label} className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
+    {labels.map((l, i) => { const k = i + 1; const on = view === k;
+      const cls = `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`;
+      const body = <><span className="text-[11px] tabular-nums">{done[i] ? '✓ done' : k === cur ? (sub?.(k) ? `${sub(k)} done` : 'now') : `${k} · later`}</span>
+        <span className="text-[12px] font-semibold">{l}</span></>;
+      return onPick ? <button key={l} type="button" aria-current={on ? 'step' : undefined} onClick={() => onPick(k)} className={cls}>{body}</button>
+        : <span key={l} aria-current={on ? 'step' : undefined} className={cls}>{body}</span>; })}
+  </nav>;
+}
+export const END_RAIL = ['Shut down', 'Chamber open', 'Back-side clean', 'Result'] as const;
+
+/** a later step seen from the rail: what comes, view only until the step before is signed */
+function Later({ title, after: prev, tasks }: { title: string; after: string; tasks: Task[] }) {
+  return <section className="space-y-1 rounded-2xl p-3 ring-1 ring-slate-900/5" aria-label={`${title} (later)`}>
+    <p className="text-sm font-semibold text-slate-700">{title}</p>
+    <p className="text-sm text-slate-600">Opens after {prev}. What comes:</p>
+    <ul className="text-sm text-slate-600">{tasks.filter((t) => !t.info).map((t) => <li key={t.key} className="flex min-h-9 items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full ring-2 ring-inset ring-slate-300" />{t.label}</li>)}
+      {!tasks.length && <li>The steps appear once the step before is signed.</li>}</ul></section>;
+}
+
 /** Before growth (owner 21-12-2026): a sticky 4-step rail (Prep · Leak · O₂ plasma · Start) and only the step in view below it; the rail jumps to
  *  any step (a later one is view-only until the one before is signed). `children(locked)` is the Start methane form (start time = the tap). */
 export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; children: (locked: boolean) => ReactNode }) {
@@ -421,19 +445,8 @@ export function PreGrowth({ m, batch, children }: { m: Machine; batch: Batch; ch
   const count = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
     <h2 className="text-lg font-bold">Start cycle {nextCycleNo(batch)} · checklist on {m.code}</h2>
-    <nav aria-label="Checklist steps" className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
-      {RAIL.map((label, i) => { const k = (i + 1) as RailStep; const on = view === k;
-        return <button key={label} type="button" aria-current={on ? 'step' : undefined} onClick={() => setPickStep(k === cur ? null : k)}
-          className={`flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`}>
-          <span className="text-[12px] font-semibold">{done[i] ? '✓' : k} · {label}</span>
-          <span className="text-[11px] tabular-nums">{done[i] ? 'done' : k === cur ? (k < 4 ? count(steps[i].tasks) : 'now') : k < cur ? '' : 'later'}</span></button>; })}
-    </nav>
-    {view < 4 && (view > cur
-      ? <section className="space-y-1 rounded-2xl p-3 ring-1 ring-slate-900/5" aria-label={`${steps[view - 1].title} (later)`}>
-          <p className="text-sm font-semibold text-slate-700">{steps[view - 1].title}</p>
-          <p className="text-sm text-slate-600">Opens after {RAIL[cur - 1]}. What comes:</p>
-          <ul className="text-sm text-slate-600">{steps[view - 1].tasks.filter((t) => !t.info).map((t) => <li key={t.key} className="flex min-h-9 items-center gap-2"><span aria-hidden className="h-3 w-3 rounded-full ring-2 ring-inset ring-slate-300" />{t.label}</li>)}
-            {!steps[view - 1].tasks.length && <li>The steps appear once the step before is signed.</li>}</ul></section>
+    <Rail label="Checklist steps" labels={RAIL} done={done} cur={cur} view={view} sub={(k) => (k < 4 ? count(steps[k - 1].tasks) : '')} onPick={(k) => setPickStep(k === cur ? null : (k as RailStep))} />
+    {view < 4 && (view > cur ? <Later title={steps[view - 1].title} after={RAIL[cur - 1]} tasks={steps[view - 1].tasks} />
       : <Stage key={view} m={m} n={view} title={steps[view - 1].title} tasks={steps[view - 1].tasks} mode={done[view - 1] ? 'done' : 'open'} expanded menu={menu} onDone={() => setPickStep(null)} />)}
     {view === 4 && (s1Done || over) && s2Done ? <section className="space-y-2" aria-label="Start methane recipe"><p className="px-1 text-sm font-semibold">Start methane recipe · locks the start time; deposition hours count from here</p>{children(true)}</section>
       : view === 4 && <p className="rounded-2xl p-3 text-sm text-slate-600 ring-1 ring-slate-900/5">Start methane opens after {RAIL[cur - 1]} · it locks the start time.</p>}
@@ -446,31 +459,41 @@ export function PostCooldown({ m, children }: { m: Machine; children: ReactNode 
   const { s1, s2 } = useGrowthTasks(m, m.batch?.id ?? null, st, lt, false);
   const leak = useLeak(m, 'post', 'Post-leak'); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [over, setOver] = useState(false); const [mine, setMine] = useState<Set<string>>(new Set());   // signed / skipped here, server copy not reloaded yet
+  const [pickStep, setPickStep] = useState<number | null>(null);
   if (backlogOn(m.id)) return <>{children}</>;
   const id = (k: string) => stableId(`${m.id}:post:${k}`);
   const post = lt.filter((t) => t.phase === 'post'); const postFail = post.length > 0 && !post.some((t) => t.result === 'pass');
   const open = lastOf(st.filter((s) => s.stage === 'chamber_open')); const clean = lastOf(st.filter((s) => s.stage === 'backside_clean'));
-  const s3: Task[] = [
+  const leakTasks: Task[] = [
     ...post.map((t, i) => ({ key: t.id, label: `Post-leak test${i ? ` · try ${i + 1}` : ''}`, signed: signedOf(t, leakText(t), t.result === 'fail') })),
-    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, mark Pass or Fail',
-      body: leak.body, items: () => [leak.item(c.id, m.batch?.id)], after: () => leak.reset() } as Task]),
-    open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
-      : { key: 'open', label: 'Open chamber · lot condition photo', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
-        body: <PhotoInput label="Chamber open — lot condition (photos)" kind="chamber_open" value={photos} onChange={setPhotos} required />,
-        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('open'), machine_id: m.id, cycle_id: c.id, stage: 'chamber_open', result: 'done', photos } }], after: () => { IDS.delete(`${m.id}:post:open`); setPhotos([]); } },
-    clean ? { key: 'clean', label: 'Back-side carbon cleaning', signed: signedOf(clean) }
-      : { key: 'clean', label: 'Back-side carbon cleaning', skip: 'backside_clean', ready: true,
-        items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('clean'), machine_id: m.id, cycle_id: c.id, stage: 'backside_clean', result: 'done' } }], after: () => { IDS.delete(`${m.id}:post:clean`); } },
-  ];
+    ...(post.length ? [] : [{ key: 'post', label: 'Post-leak test · before opening', short: 'Post-leak test', skip: 'post_leak', ready: leak.ready, why: 'Chamber still closed: run the test, mark Pass or Fail',
+      body: leak.body, items: () => [leak.item(c.id, m.batch?.id)], after: () => leak.reset() } as Task])];
+  const openTask: Task = open ? { key: 'open', label: 'Open chamber · lot condition photo', signed: signedOf(open) }
+    : { key: 'open', label: 'Open chamber · lot condition photo', short: 'Chamber open', skip: 'chamber_open', ready: photos.length > 0, why: 'Take the lot condition photo(s)',
+      body: <PhotoInput label="Chamber open — lot condition (photos)" kind="chamber_open" value={photos} onChange={setPhotos} required />,
+      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('open'), machine_id: m.id, cycle_id: c.id, stage: 'chamber_open', result: 'done', photos } }], after: () => { IDS.delete(`${m.id}:post:open`); setPhotos([]); } };
+  const cleanTask: Task = clean ? { key: 'clean', label: 'Back-side carbon cleaning', signed: signedOf(clean) }
+    : { key: 'clean', label: 'Back-side carbon cleaning', short: 'Back-side clean', skip: 'backside_clean', ready: true,
+      items: () => [{ kind: 'cycle.stage', payload: { stage_id: id('clean'), machine_id: m.id, cycle_id: c.id, stage: 'backside_clean', result: 'done' } }], after: () => { IDS.delete(`${m.id}:post:clean`); } };
   // owner 20-12-2026: Make Result opens as soon as post-leak, the lot photo and back-side cleaning are signed (live or back-dated shut down)
-  const s3Done = ((post.length > 0 || mine.has('post')) && (!!open || mine.has('open')) && (!!clean || mine.has('clean'))) || over;
-  const tail: Task[] = [{ key: 'result', label: 'Result entry', info: true, why: s3Done ? 'Below' : 'After the steps above' }, { key: 'heat', label: 'PE15 heat treatment', info: true, why: 'After the result · rounds until stress Pass' }];
+  // owner 22-12-2026: the same rail as Start cycle: 1 Shut down (done) · 2 Open (post-leak, lot photo) · 3 Clean · 4 Result
+  const d2 = ((post.length > 0 || mine.has('post')) && (!!open || mine.has('open'))) || over; const d3 = (!!clean || mine.has('clean')) || over;
+  const s3Done = d2 && d3;
+  const done = [true, d2, d3, false]; const cur = done.findIndex((x) => !x) + 1; const view = pickStep ?? cur;
+  const shutTask: Task = { key: 'shut', label: 'Shut down', signed: { at: c.shutdown_at ?? undefined, text: `${hhmm(depositionHours(c))} active methane` } };
+  const menu = !s3Done ? <AdminSkip m={m} step="post_cycle" cycleId={c.id} label="Skip to the result · admin override" onDone={() => { setOver(true); setPickStep(null); }} /> : undefined;
+  const onDone = (k: string[]) => { setMine((x) => new Set([...x, ...k])); setPickStep(null); };
+  const left = (ts: Task[]) => { const l = ts.filter((t) => !t.info); return `${l.filter((t) => t.signed || mine.has(t.key)).length}/${l.length}`; };
   return (<div className="space-y-2" aria-label="Cycle checklist">
     {postFail && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak FAILED: likely root cause of brown / NVH. It is flagged on the result and in history.</p>}
+    <Rail label="End cycle steps" labels={END_RAIL} done={done} cur={cur} view={view} sub={(k) => (k === 2 ? left([...leakTasks, openTask]) : k === 3 ? left([cleanTask]) : '')} onPick={(k) => setPickStep(k === cur ? null : k)} />
+    {view === 1 && <Stage m={m} n={1} title="Shut down" tasks={[shutTask]} mode="done" expanded />}
+    {view === 2 && <Stage key="open" m={m} n={2} title="Post-leak & chamber open" tasks={[...leakTasks, openTask]} mode={d2 ? 'done' : 'open'} expanded cycleId={c.id} menu={menu} onDone={onDone} />}
+    {view === 3 && (cur < 3 ? <Later title="Back-side carbon cleaning" after="the chamber is open" tasks={[cleanTask]} />
+      : <Stage key="clean" m={m} n={3} title="Back-side carbon cleaning" tasks={[cleanTask]} mode={d3 ? 'done' : 'open'} expanded cycleId={c.id} menu={menu} onDone={onDone} />)}
+    {view === 4 && (s3Done ? children : <p className="rounded-2xl p-3 text-sm text-slate-600 ring-1 ring-slate-900/5">The result opens after {END_RAIL[cur - 1].toLowerCase()} · then PE15 heat treatment.</p>)}
+    {/* the start-cycle steps of this run, folded */}
     <Stage m={m} n={1} title="Pre-Growth Prep" tasks={s1} mode="done" />
     <Stage m={m} n={2} title="Vacuum & Start" tasks={s2} mode="done" />
-    <Stage m={m} n={3} title="Post-Cycle" tasks={[...s3, ...tail]} mode="open" cycleId={c.id} onDone={(k) => setMine((x) => new Set([...x, ...k]))}
-      menu={!s3Done ? <AdminSkip m={m} step="post_cycle" cycleId={c.id} label="Skip to the result · admin override" onDone={() => setOver(true)} /> : undefined} />
-    {s3Done && children}
   </div>);
 }

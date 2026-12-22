@@ -136,7 +136,8 @@ export function useRunData(m: Machine, pick?: string | null, people?: { id: stri
       if (past.length) void sb.from('readings').select('id, taken_at, temp, moly_temp, power, ref_power, chamber, plenum, m_torr, h2, ch4, n2, o2, ar').in('cycle_id', past).is('deleted_at', null).limit(3000)
         .then(({ data: hr }) => { if (!stop && hr) patch({ hist: hr as Reading[] }); });
       const paths = [...new Set(raw.ph.map((p) => p.storage_path))];
-      if (paths.length) { void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); }); void photoLinks(paths, 'original').then((full) => { if (!stop) patch({ full }); }); }
+      // previews only (owner 22-12-2026, iPhone half-drawn thumbnails): the full original is asked for when a photo is opened (PhotoView `path`)
+      if (paths.length) void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); });
     })().catch(() => undefined);
     return () => { stop = true; };
   }, [m.id, pick]); // eslint-disable-line react-hooks/exhaustive-deps -- the snapshot's cycle and the people list seed the first read only
@@ -174,8 +175,8 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m
   const actions: Act[] = [];
   if (!owner && shut && can('floor.end_cycle')) actions.push({ label: 'Resume or make the result', sub: 'Resume same cycle (no result) · or Result & close cycle', view: 'end', ic: 'result' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
-  if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, inclusion, cloud, crack, over heat …', view: 'defect', ic: 'defect' });
-  if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Step 1 of End cycle · time, reason, photo', view: 'end', ic: 'end' });
+  if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, cloud, crack, over heat', view: 'defect', ic: 'defect' });
+  if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Time, reason and photo', view: 'end', ic: 'end' });
   if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   // owner 21-12-2026: no more "Loading PE01's run…" — the work, the quick links and the run header come from the floor snapshot at once; only the feed waits
   if (d === undefined) return <RunShell m={m} actions={pick ? [] : actions} go={go} onFloor={onFloor} />;
@@ -308,8 +309,6 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
 
   return (
     <div className="space-y-4">
-      {/* floor roles keep their one primary action on top (owner 20-12-2026); the owner gets none (read only) */}
-      {actions[0] && <Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button>}
       {/* quick buttons on top (owner 20-12-2026): the result sheet and the maintenance history without scrolling past the last-10 chart */}
       <QuickLinks m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} />
       {/* the pinned run card: what is running, how far it is, is it healthy, what the floor plans; an ended run shows its result */}
@@ -324,7 +323,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
           <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
           <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-          <Fact k="Started">{startTime ?? when(cyc.start_at)}</Fact>
+          <Fact k="Started" wide={!!startTime}>{startTime ?? when(cyc.start_at)}</Fact>
           <Fact k="Recipe">{recipe ?? m.batch?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
@@ -339,8 +338,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
-      {/* owner 21-12-2026: the admin's work sits right under the run card, not below the last-10 chart; the big button above is the first action */}
-      <Work m={m} actions={actions.slice(1)} go={go} onFloor={onFloor} />
+      {/* owner 22-12-2026: all the floor work in one block right under the run card: the first action big, the rest as rows (owner: none) */}
+      <Work m={m} actions={actions} go={go} onFloor={onFloor} />
 
       <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
         {([['story', 'Run Feed', notes.length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
@@ -383,10 +382,10 @@ export function OwnerRun({ m, d, actions, go, onFloor, startTime, pick }: { m: M
         </Section>
 
         {a.pr.rate !== null && <Section title="Growth (estimate)">
-          <div className="surface grid grid-cols-3 gap-2 p-3">
+          <dl className="surface grid grid-cols-3 gap-2 p-3">
             <Fig k="Grown so far" v={a.pr.grown !== null ? `${a.pr.grown.toFixed(2)} mm` : '—'} />
             <Fig k="Height now" v={a.pr.heightNow !== null ? `${a.pr.heightNow.toFixed(2)} mm` : '—'} />
-            <Fig k="At usual end" v={a.pr.heightEnd !== null ? `${a.pr.heightEnd.toFixed(2)} mm` : '—'} /></div>
+            <Fig k="At usual end" v={a.pr.heightEnd !== null ? `${a.pr.heightEnd.toFixed(2)} mm` : '—'} /></dl>
           <p className="mt-1 px-1 text-xs text-slate-600">At {m.code}&apos;s usual {a.pr.rate.toFixed(1)} µm an hour. The real heights are measured at the result.</p>
         </Section>}
 
@@ -471,7 +470,7 @@ function EntryCard({ e, urls, full, code, now }: { e: Entry; urls: Record<string
     {e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
     {e.changes.length > 0 && <div className="flex flex-wrap gap-1.5">{e.changes.map((c) => <Chip key={c.k}>{keyLabel(c.k)} {fmtN(c.from)} → <b>{fmtN(c.to)}</b></Chip>)}</div>}
     {e.photos.length > 0 && e.photoLabel && <p className="pt-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
-    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{e.photos.slice(0, e.photoLabel ? 6 : 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${code} ${TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>}
+    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{e.photos.slice(0, e.photoLabel ? 6 : 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>}
   </div>;
 }
 
@@ -496,7 +495,7 @@ function Notes({ entries, quiet, all, urls, full, code, now }: { entries: Entry[
 function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
   const days = withPh.reduce<{ k: string; at: string; e: Entry[] }[]>((o, e) => { const k = dayKey(e.at); const g = o.find((x) => x.k === k); if (g) g.e.push(e); else o.push({ k, at: e.at, e: [e] }); return o; }, []);
-  const grid = (ps: Photo[], label: string) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${code} ${label} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>;
+  const grid = (ps: Photo[], label: string) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${label} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>;
   if (!withPh.length && !machPh.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
   return <>
     {days.map((g) => <section key={g.k} aria-label={`Photos ${dayName(g.at, now)}`} className="space-y-2">
@@ -519,7 +518,8 @@ function Work({ actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: Vi
   const { person, boot } = useSession();
   if (isOwner(person, boot)) return null;
   return <Section title="Work on this machine">
-    <List>{actions.map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
+    {actions[0] && <div className="mb-2"><Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button></div>}
+    <List>{actions.slice(1).map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
       <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
   </Section>;
 }
@@ -529,7 +529,6 @@ function RunShell({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go:
   const [now] = useState(() => Date.now());   // the shell shows for a moment: one clock read
   const run = batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? null; const h = m.cycle ? depositionHours(m.cycle, now) : null;
   return <div className="space-y-4">
-    {actions[0] && <Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button>}
     <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
     <Card>
       <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
@@ -537,12 +536,12 @@ function RunShell({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go:
       <p className={`mt-1 text-base font-semibold ${m.cycle?.shutdown_at ? 'text-amber-800' : ''}`}>{m.cycle?.shutdown_at ? `Shut down ${when(m.cycle.shutdown_at)} · waiting for result` : machineStatusLabel(m)}
         {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}</span> : null}</p>
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
-        <Fact k="Started"><StartTime m={m} /></Fact>
+        <Fact k="Started" wide><StartTime m={m} /></Fact>
         <Fact k="Recipe">{m.batch?.recipe ?? '—'}</Fact>
         <Fact k="Pieces">{m.batch?.total_pieces ?? '—'}{m.cycle.weight_entering ? ` · ${Number(m.cycle.weight_entering).toFixed(2)} ct` : ''}</Fact>
         <Fact k="Last reading">{m.last_reading ? ago(m.last_reading.taken_at, now) : 'none yet'}</Fact></dl>}
     </Card>
-    <Work m={m} actions={actions.slice(1)} go={go} onFloor={onFloor} />
+    <Work m={m} actions={actions} go={go} onFloor={onFloor} />
     <div role="status" aria-live="polite" className="surface flex items-center gap-3 p-3 text-sm text-slate-600">
       <span aria-hidden className="h-2 w-16 animate-pulse rounded-full bg-slate-500/20" />Loading the Run Feed…</div>
   </div>;
@@ -585,7 +584,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
       <Fact k="Moly height spread">{f(spread, 2, ' mm')}</Fact>
     </dl>
     {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.slice(0, 3).map((p, i) => <figure key={p.id}>
-      <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} alt={`${m.code} ${['Growth side', 'Seed side', 'Result'][i]}`} className="block aspect-square w-full" />
+      <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${['Growth side', 'Seed side', 'Result'][i]}`} className="block aspect-square w-full" />
       <figcaption className="text-center text-[11px] text-slate-600">{['Growth side', 'Seed side', 'Result'][i]}</figcaption></figure>)}</div>}
     {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(([k, h]) =>
       <span key={k} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{k}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
@@ -601,8 +600,8 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
 function Chip({ children, tone }: { children: React.ReactNode; tone?: 'sky' }) {
   return <span className={`rounded-lg px-2 py-1 text-xs tabular-nums ${tone === 'sky' ? 'bg-sky-500/10 text-sky-900' : 'bg-slate-500/10 text-slate-800'}`}>{children}</span>;
 }
-function Fact({ k, children }: { k: string; children: React.ReactNode }) {
-  return <div className="min-w-0"><dt className="text-xs text-slate-600">{k}</dt><dd className="font-semibold leading-snug">{children}</dd></div>;
+function Fact({ k, children, wide = false }: { k: string; children: React.ReactNode; /** the whole row (the start time and its Admin edit) */ wide?: boolean }) {
+  return <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}><dt className="text-xs text-slate-600">{k}</dt><dd className="font-semibold leading-snug">{children}</dd></div>;
 }
 function Line({ k, children }: { k: string; children: React.ReactNode }) {
   return <div className="grid grid-cols-[8.5rem_1fr] gap-2 px-3 py-2.5"><dt className="text-slate-600">{k}</dt><dd className="font-medium text-slate-900">{children}</dd></div>;

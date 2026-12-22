@@ -32,6 +32,8 @@ export function batchTag(b: { ident_machine?: string | null; ident_run?: string 
   const first = b.ident_machine ?? null; const now = here ?? first;
   return { machine: now, run: first && now && first !== now ? `${first}/${b.ident_run}` : b.ident_run };
 }
+/** the run without machine codes ("PE01/DEC04-26" → "DEC04-26"): board tiles and relay cards, where the machine is already the title (22-12-2026) */
+export const bareRun = (run?: string | null) => run?.replace(/^\s*(?:[A-Za-z]{1,3}\d{1,3}\s*[/·]\s*)+/, '') ?? null;
 /** Does a typed search find this batch name? Every word must match; "P09" also finds PE09; "0126" finds "01 ’26"; "september" finds Sep. */
 export function nameMatch(q: string, ...texts: (string | null | undefined)[]): boolean {
   // Pearl Exim codes (owner 19-12-2026, PR #3): a leading shortcut (ch, pk, fin, s20, hold, tr, mix…) narrows; "pe4 dec1" = "PE04 · Dec 01"

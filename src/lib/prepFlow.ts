@@ -2,7 +2,7 @@
 // what is next. Worked out from the floor snapshot only (m.prep rows carry the signer's name since 0130), so the Machines board,
 // Lab Today, the batch picker and the checklist rail all read the same progress without another query.
 import type { Batch, LeakRow, Machine, StageRow } from './floor';
-import { after, cleaningProgress, lastOf } from './sop';
+import { after, cleaningProgress, lastOf, sopDuplicate } from './sop';
 
 /** the 4 steps of the progress rail on Start cycle */
 export const RAIL = ['Prep', 'Leak', 'O₂ plasma', 'Start'] as const;
@@ -15,7 +15,7 @@ export const STAGE_NAME: Record<string, string> = { chamber_load: 'Chamber load'
   plasma_on: 'Plasma on', plasma_off: 'Plasma off', maintenance_transfer: 'Sent to maintenance', chamber_open: 'Chamber open', backside_clean: 'Back-side cleaning',
   submit_vault: 'Submitted to vault', submit_laser: 'Submitted to laser' };
 
-export type Signed = { by: string | null; at: string };
+export type Signed = { by: string | null; at: string; /** the task signed, e.g. "Chamber load" (Left off: …) */ what?: string };
 export interface PrepProgress { rail: RailStep; label: string; done: number; total: number; next: string; last: Signed | null }
 
 /** where a batch is in pre-growth from its signed SOP rows (stage 1 counts the cleaning as done: the machine is available) */
@@ -35,7 +35,20 @@ export function prepOf(st: StageRow[], lt: LeakRow[]): PrepProgress {
   return { rail: 4, label: 'Ready to start', done: 1, total: 1, last, next: 'Start methane' };
 }
 
-const latest = (rows: { by?: string | null; at: string }[]): Signed | null => { const r = lastOf(rows); return r ? { by: r.by ?? null, at: r.at } : null; };
+type AnyRow = { by?: string | null; at: string; stage?: string; phase?: string; result?: string | null };
+const rowName = (r: AnyRow) => (r.stage ? `${STAGE_NAME[r.stage] ?? r.stage}${r.stage === 'condition_check' && r.result ? ` ${r.result === 'pass' ? 'Pass' : 'Fail'}` : ''}`
+  : `${r.phase === 'post' ? 'Post' : 'Pre'}-leak ${r.result === 'pass' ? 'Pass' : 'Fail'}`);
+const latest = (rows: AnyRow[]): Signed | null => { const r = lastOf(rows); return r ? { by: r.by ?? null, at: r.at, what: rowName(r) } : null; };
+
+/** after Mark Shut down (owner 21-12-2026, End cycle rail): post-leak → chamber open photo → back-side cleaning → result */
+export function postOf(c: { shutdown_at?: string | null; stages?: StageRow[]; leak_tests?: LeakRow[] }): PrepProgress & { rail: RailStep } {
+  const st = c.stages ?? []; const lt = (c.leak_tests ?? []).filter((t) => t.phase === 'post');
+  const leak = lt.length > 0; const open = st.some((s) => s.stage === 'chamber_open'); const clean = st.some((s) => s.stage === 'backside_clean');
+  const done = (leak ? 1 : 0) + (open ? 1 : 0) + (clean ? 1 : 0);
+  const last = latest([...st.filter((s) => !c.shutdown_at || s.at >= c.shutdown_at), ...lt]) ?? (c.shutdown_at ? { by: null, at: c.shutdown_at, what: 'Shut down' } : null);
+  const next = !leak ? 'Post-leak test' : !open ? 'Chamber open photo' : !clean ? 'Back-side cleaning' : 'Result entry';
+  return { rail: !leak || !open ? 2 : !clean ? 3 : 4, label: `Post-cycle ${done}/3`, done, total: 3, last, next };
+}
 
 /** the relay of a machine in prep (cleaning → loaded), else null: progress, next task, last signer and how long it has been quiet */
 export function machinePrep(m: Pick<Machine, 'state' | 'since' | 'prep' | 'batch' | 'checklist_done'>, steps?: { step_no: number; title: string }[], now = Date.now()):
@@ -43,7 +56,8 @@ export function machinePrep(m: Pick<Machine, 'state' | 'since' | 'prep' | 'batch
   let p: PrepProgress;
   if (m.state === 'prep_needed' || m.state === 'cleaning') {
     const c = cleaningProgress(steps, m.state === 'cleaning' ? m.checklist_done : []);
-    p = { rail: 1, label: c.total ? `Cleaning ${c.done}/${c.total}` : 'Cleaning', done: c.done, total: c.total, last: null, next: 'Machine cleaning' };
+    const left = (steps ?? []).find((x) => !sopDuplicate(x.title) && !(m.state === 'cleaning' && m.checklist_done.includes(x.step_no)));
+    p = { rail: 1, label: c.total ? `Cleaning ${c.done}/${c.total}` : 'Cleaning', done: c.done, total: c.total, last: null, next: left?.title ?? 'Machine cleaning' };
   } else if (m.state === 'available' || m.state === 'loaded') {
     const bid = m.batch?.id; const mine = <T extends { batch_id?: string | null }>(rows: T[] | undefined) => (rows ?? []).filter((r) => !bid || !r.batch_id || r.batch_id === bid);
     const st = mine(m.prep?.stages), lt = mine(m.prep?.leak_tests);
@@ -103,3 +117,6 @@ export function pickerLine(b: Pick<Batch, 'total_pieces' | 'weight_now' | 'total
   return [`${b.total_pieces} pcs`, ct > 0 ? `${ct.toFixed(2)} ct` : null, when, b.last_cycle?.machine && b.last_cycle.machine !== code ? `last on ${b.last_cycle.machine}` : null, since]
     .filter(Boolean).join(' · ');
 }
+
+/** the sign button never truncates (owner 22-12-2026): "Sign Chamber load · PIN", or "Sign · PIN" when the name is long (the card's title says it) */
+export const signText = (t: { label: string; short?: string }) => { const x = `Sign ${t.short ?? t.label} · PIN`; return x.length <= 26 ? x : 'Sign · PIN'; };

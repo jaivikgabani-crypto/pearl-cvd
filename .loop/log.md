@@ -115,3 +115,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-21 PR(8 items): 0148 shift roster + laser operators + signed_by; Issue chips/sticky bar; optimistic checklist; photo fallback; shutdown photo required; Sentry: K audio resume unhandled, J old-release render crash
 - 2026-12-21 PR(8 floor items, no migration): shift-filtered picker; iOS PWA boot timeouts + SW v28/rsc-v2; nav pill truncation; station desk + STATION_ROUTES; polish Issue fold; Incoming kinds; machineStatus(); growth preview matched set.
 - 2026-12-21 PR(floor relay, no migration): prep rail + one-task cards + cleaning signer; batch picker 2-line sheet; prep relay/stall on board + Lab Today; Shift activity; machine page instant shell + parallel SWR useRunData.
+- 2026-12-22 PR #118 round 2 (no migration): minimal 2-col tiles; Today relay cards; End cycle rail; one Work block; dl a11y fix; thumbnails lazy + 4 slots + cut-file retry, originals on open, previews 960/0.72.

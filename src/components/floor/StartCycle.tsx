@@ -90,14 +90,14 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
               : null}</div>
           {batch && row(batch)}
           {/* the list opens as a bottom sheet (owner 21-12-2026) so the checklist below stays where it is; search and scan on top */}
-          {open && <div className="fixed inset-0 z-[60] flex items-end bg-slate-900/50" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }}>
+          {open && <div className="fixed inset-0 z-[60] flex items-end bg-black/60" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }}>
            <div role="dialog" aria-modal="true" aria-label={`Which batch goes in ${m.code}?`} onClick={(e) => e.stopPropagation()}
             className="flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-xl">
             <div className="flex items-center gap-2"><h2 className="flex-1 font-semibold">Batch for {m.code} · {choices.length}</h2>
               <button type="button" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }} className="press flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
             <div className="flex gap-2">
               <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
-                placeholder="PE23, MAY02, P1084, CH / PK code" />
+                placeholder="Search PE23, P1084, CH/PK…" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
                 className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button></div>
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}

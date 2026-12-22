@@ -42,10 +42,11 @@ export default function Today() {
       {view === 'polish' && <PolishDesk now={now} />}
       {view === 'admin' && <AdminDesk now={now} />}
       {view === 'owner' && <OwnerDesk now={now} />}
-      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
+      {/* owner 22-12-2026: readings and the relay cards first, for the Shift Incharge too; the vault queue and alerts below */}
       {view === 'lab' && <LabDesk now={now} />}
-      {/* owner 21-12-2026: who signed what this shift, for the Shift Incharge, Admin and Owner */}
-      {(person?.role === 'supervisor' || person?.role === 'admin' || mine === 'owner') && (view === 'lab' || view === 'owner' || view === 'admin') && <ShiftActivity now={now} />}
+      {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
+      {/* who signed what this shift: Today (LabDesk) has it below the relay cards; the Owner and Admin desks get it here */}
+      {(person?.role === 'admin' || mine === 'owner') && (view === 'owner' || view === 'admin') && <ShiftActivity now={now} />}
     </Page>
   );
 }

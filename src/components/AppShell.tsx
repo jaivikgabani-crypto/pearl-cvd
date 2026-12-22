@@ -156,7 +156,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   if (!ready || !signedIn) return <StartLoading />;
 
   // every place this person may open; the bottom bar shows the ones of their working screen (owner 08-12-2026), the rest are under More
-  const all: { href: string; label: string; icon: string; on: boolean }[] = [
+  const all: { href: string; label: string; icon: string; on: boolean; aria?: string }[] = [
     { href: '/', label: 'Today', icon: I.today, on: path === '/' },
     ...(can('machines.view') ? [{ href: '/machines', label: 'Machines', icon: I.machines, on: path.startsWith('/machine') || path === '/result' }] : []),
     ...(can('machines.view') ? [{ href: '/batches', label: 'Batches', icon: I.batches, on: path.startsWith('/batch') }] : []),
@@ -169,11 +169,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // Laser and Polish share one place in the bottom bar (owner 09-12-2026); it opens the one used last, the page has a switch
   const desk = DESK_PLACES[deskOf(person, boot)].map((h) => all.find((n) => n.href === h)).filter((n): n is (typeof all)[number] => !!n)
     .filter((n) => !station || stationAllows(station, n.href));   // a station person's bar never shows a place that would send them back
-  // owner 14-12-2026: anyone who can open both shares one Laser·Polish place, whatever their working screen (Polish is not left in More)
+  // owner 14-12-2026: anyone who can open both shares one Laser·Polish place (label "Laser/P", 22-12-2026: "Laser·Poli…" clipped at 360–390 px), whatever their working screen (Polish is not left in More)
   const both = desk.some((n) => n.href === '/laser') && all.some((n) => n.href === '/polish');
   const procHref = path.startsWith('/polish') || (!path.startsWith('/laser') && lastProc === 'polish') ? '/polish' : '/laser';
   const places = (both ? desk.filter((n) => n.href !== '/polish').map((n) => (n.href === '/laser'
-      ? { href: procHref, label: 'Laser·Polish', icon: I.laser, on: path.startsWith('/laser') || path.startsWith('/polish') } : n)) : desk)
+      ? { href: procHref, label: 'Laser/P', aria: 'Laser and Polish', icon: I.laser, on: path.startsWith('/laser') || path.startsWith('/polish') } : n)) : desk)
     .map((n) => (going ? { ...n, on: n.href === going } : n));
   const onIdx = places.findIndex((n) => n.on);
   // Scan has its own button, it is not a More page (plan 16-12-2026: /scan lit up More)
@@ -221,7 +221,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               {/* the bubble slides to the open place (liquid motion) */}
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
-                <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
+                <Link key={n.href} href={n.href} aria-label={n.aria} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
                   className={`relative z-10 flex min-h-[3.5rem] min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] shrink-0 transition-transform duration-300 max-[380px]:h-5 max-[380px]:w-5 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="block max-w-full truncate">{n.label}</span></Link>))}
             </div>

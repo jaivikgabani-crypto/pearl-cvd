@@ -1,5 +1,5 @@
 'use client';
-// Photos: a preview (longest side ≤ 1600 px, JPEG) and the full original (owner 12-12-2026) are kept in IndexedDB and uploaded
+// Photos: a preview (longest side ≤ 960 px, JPEG; 1600 px before 22-12-2026) and the full original (owner 12-12-2026) are kept in IndexedDB and uploaded
 // to AWS S3 through signed links from /api/photos when online. After upload the original leaves the phone; the preview stays.
 // Floor actions reference photos by id + path; sync waits until those photos are uploaded.
 import { db, type PhotoItem } from './db';
@@ -26,7 +26,10 @@ async function encodedOk(b: Blob, w: number, h: number): Promise<boolean> {
   try { const bm = await createImageBitmap(b); const ok = bm.width === w && bm.height === h; bm.close?.(); return ok; } catch { return false; }
 }
 
-export async function compress(file: File, maxPx = 1600, quality = 0.8): Promise<Blob> {
+// owner 22-12-2026: previews 960 px at 0.72 (about a quarter of the 1600 px / 0.8 bytes) — the thumbnails in a 3-column grid on a phone are
+// ~120 px wide and the viewer opens the full original for zoom; photos already taken keep their 1600 px preview
+export const PREVIEW_PX = 960; export const PREVIEW_Q = 0.72;
+export async function compress(file: File, maxPx = PREVIEW_PX, quality = PREVIEW_Q): Promise<Blob> {
   let bmp: ImageBitmap;
   try { bmp = await createImageBitmap(file); } catch { return file; }   // a type this browser cannot draw: keep the file as it is
   const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
@@ -75,9 +78,10 @@ async function photoApi<T>(body: unknown): Promise<T | null> {
 /** Signed view links (1 hour) by photo path. 'preview' for lists and thumbnails, 'original' to open the full photo. */
 // signed links are valid for an hour: reuse one for 50 minutes, so the same link (and the phone's cached copy) serves every screen
 const linkCache = new Map<string, { url: string; at: number }>(); const LINK_MS = 50 * 60_000;
-export async function photoLinks(paths: string[], variant: 'preview' | 'original' = 'preview'): Promise<Record<string, string>> {
+/** fresh: new links (a new URL, so a cut copy the browser cached is not used again; a thumbnail retry) */
+export async function photoLinks(paths: string[], variant: 'preview' | 'original' = 'preview', fresh = false): Promise<Record<string, string>> {
   const out: Record<string, string> = {}; const need: string[] = []; const now = Date.now();
-  for (const p of paths) { const c = linkCache.get(`${variant}|${p}`); if (c && now - c.at < LINK_MS) out[p] = c.url; else need.push(p); }
+  for (const p of paths) { const c = linkCache.get(`${variant}|${p}`); if (!fresh && c && now - c.at < LINK_MS) out[p] = c.url; else need.push(p); }
   for (let i = 0; i < need.length; i += 200) {
     const r = await photoApi<{ urls: Record<string, string> }>({ op: 'get', paths: need.slice(i, i + 200), variant });
     for (const [p, url] of Object.entries(r?.urls ?? {})) { out[p] = url; linkCache.set(`${variant}|${p}`, { url, at: now }); }

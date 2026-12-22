@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agoShort, byOperator, machinePrep, pickerLine, prepOf, relayText, shiftStart, snapshotActivity } from '../src/lib/prepFlow';
+import { agoShort, byOperator, machinePrep, pickerLine, postOf, prepOf, relayText, shiftStart, snapshotActivity } from '../src/lib/prepFlow';
 import { cleaningSigners } from '../src/lib/sop';
 import type { LeakRow, Machine, StageRow } from '../src/lib/floor';
 
@@ -80,5 +80,30 @@ describe('picker line and cleaning signers', () => {
     expect(cleaningSigners([], people)).toBeNull();
     expect(cleaningSigners([{ done_by: 'a', done_at: at(0) }, { done_by: 'b', done_at: at(5) }, { done_by: 'c', done_at: at(1) }, { done_by: 'a', done_at: at(2) }], people))
       .toEqual({ by: 'Asha, Rajesh +1', at: at(5) });
+  });
+});
+
+describe('End cycle relay (postOf)', () => {
+  const shut = at(0);
+  it('walks post-leak → chamber open → back-side clean → result, left off at the shut down', () => {
+    expect(postOf({ shutdown_at: shut, stages: [], leak_tests: [] })).toMatchObject({ rail: 2, label: 'Post-cycle 0/3', next: 'Post-leak test', last: { what: 'Shut down', at: shut } });
+    const post: LeakRow = { ...lk(10, 'pass', 'Asha'), phase: 'post' };
+    expect(postOf({ shutdown_at: shut, stages: [], leak_tests: [post] })).toMatchObject({ rail: 2, next: 'Chamber open photo', last: { by: 'Asha', what: 'Post-leak Pass' } });
+    expect(postOf({ shutdown_at: shut, stages: [st('chamber_open', 20)], leak_tests: [post] })).toMatchObject({ rail: 3, label: 'Post-cycle 2/3', next: 'Back-side cleaning', last: { what: 'Chamber open' } });
+    expect(postOf({ shutdown_at: shut, stages: [st('chamber_open', 20), st('backside_clean', 30)], leak_tests: [post] })).toMatchObject({ rail: 4, next: 'Result entry' });
+  });
+  it('ignores the pre-growth rows of the cycle', () => {
+    expect(postOf({ shutdown_at: shut, stages: [st('chamber_load', -900)], leak_tests: [lk(-800, 'pass')] }).last?.what).toBe('Shut down');
+  });
+});
+
+describe('cleaning next step and left-off names', () => {
+  it('names the first cleaning step not signed yet', () => {
+    const steps = [{ step_no: 1, title: 'Wipe chamber' }, { step_no: 2, title: 'Pre-leak check' }, { step_no: 3, title: 'Clean viewport' }];
+    const m = { state: 'cleaning', since: at(0), batch: null, prep: null, checklist_done: [1] } as unknown as Machine;
+    expect(machinePrep(m, steps, T0)?.next).toBe('Clean viewport');
+  });
+  it('carries what was signed last', () => {
+    expect(prepOf([st('chamber_load', 0), st('condition_check', 5, 'Asha', 'fail')], []).last).toMatchObject({ by: 'Asha', what: 'Condition check Fail' });
   });
 });
