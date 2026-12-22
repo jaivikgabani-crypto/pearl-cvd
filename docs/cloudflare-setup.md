@@ -89,6 +89,9 @@ stop and leave the live app as it is):
   (`{"worker":"pearl-cvd-db"}`; it does not wake Neon).
 - If the build says it may not create a Worker or a route: the build token (Settings → Build → API token) needs
   "Workers Scripts: Edit" and "Workers Routes: Edit" for the zone pearllgd.com. The app then stays on its previous version.
+- If the build says "Can't deploy routes that are assigned to another worker": pearl-cvd → **Domains** → remove the two routes ending in
+  `/api/db/*` (never the custom domains pearllgd.com / www), then retry the build. The first try on 22-12-2026 left them there.
+- If Cloudflare opens a pull request that renames `pearl-cvd-db` to `pearl-cvd`: close it, never merge it.
 - Step not done: nothing breaks. The app's own `/api/db` route keeps answering, only from the phone's nearest location.
 - To undo at once: pearl-cvd-db → Settings → **Domains & Routes** → remove both routes, and put the old deploy command back.
 - Free plan: a data call counts as one request, the same as before (it no longer reaches the app's Worker).
