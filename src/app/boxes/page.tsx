@@ -5,6 +5,8 @@
 // Packets (owner 15-12-2026): a plastic packet holding the blocks separated from one chocolate (PKT-1 …) is a box with purpose
 // 'packet': only blocks go in it, its label lists nothing but scanning it shows every block with weight and height.
 // ?box=<id> or ?no=BOX-3 / PKT-2 opens one box · &print=label | list prints the box label (50 × 30 mm) or the contents sheet (A4).
+import { peShown, usePeNames } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -117,7 +119,7 @@ const tagged = (kind: 'CH' | 'PK', c: string) => (/^(CH|PK)\s*·/.test(c) ? c : 
 /** chocolates + packets in the box's stock-list order (0135 box_manifest Sr No., e.g. BOX-1), the rest after it by machine. The run falls
  *  back to the stock list's lot: old Kodllin chocolates (e.g. CH_476 · PE24) have no run on their cycle, so the column printed blank. */
 function sheetRows(b: Box, packets: Box[], manifest: ManifestRow[] | null, info: Record<string, PacketInfo>): SheetRow[] {
-  const chRow = (i: Item, m?: ManifestRow): SheetRow => ({ key: i.id, kind: 'CH', code: tagged('CH', m?.code ?? i.code ?? i.no), machine: i.machine ?? m?.machine ?? null, run: i.run ?? m?.lot ?? null,
+  const chRow = (i: Item, m?: ManifestRow): SheetRow => ({ key: i.id, kind: 'CH', code: tagged('CH', m?.code ?? peShown(i.no, i).code), machine: i.machine ?? m?.machine ?? null, run: i.run ?? m?.lot ?? null,
     pcs: i.pcs ?? m?.pcs ?? 0, ct: Number(i.weight ?? 0), h: i.height != null ? Number(i.height) : null, color: i.color && i.color !== 'WHITE' ? i.color : null });
   const pkRow = (p: Box, m?: ManifestRow): SheetRow => { const hs = p.items.map((x) => Number(x.height)).filter((x) => x > 0); const pi = info[p.id];
     const code = m?.code ?? packetTitle(pi, p.box_no);
@@ -150,7 +152,7 @@ function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box
         <thead><tr className="border-b border-black">{['#', 'Block', 'Batch', 'Weight ct', 'H mm'].map((h) => <th key={h} className="py-1 pr-2">{h}</th>)}</tr></thead>
         <tbody>{b.items.map((i, k) => (
           <tr key={i.id} className="border-b border-slate-300">
-            <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold">{i.no}</td><td className="pr-2">{i.run ?? ''}</td>
+            <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold"><PeCode no={i.no} hint={{ machine: i.machine, run: i.run }} /></td><td className="pr-2">{i.run ?? ''}</td>
             <td className="pr-2">{i.weight != null ? Number(i.weight).toFixed(2) : ''}</td><td>{i.height != null ? Number(i.height).toFixed(2) : ''}</td></tr>))}
           <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={3}>Total {b.items.length} blocks</td><td>{ct(b.items).toFixed(2)}</td><td /></tr></tbody>
       </table> : <table className="w-full border-collapse text-left">
@@ -184,7 +186,8 @@ function Boxes() {
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
   // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
   const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));
-  const pktTitle = (b: Box) => packetTitle(codes[b.id], b.box_no);
+  const pname = usePeNames((boxes ?? []).filter(isPkt).map((b) => b.box_no));
+  const pktTitle = (b: Box) => (codes[b.id]?.machine || codes[b.id]?.run ? packetTitle(codes[b.id], b.box_no) : pname(b.box_no).code);
   const [pq, setPq] = useKept('boxes.pq', '');
   useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); }, [box?.id]);
 
@@ -226,7 +229,7 @@ function Boxes() {
       : { ...b, items: b.items.filter((i) => !moved.has(i.id)) })));
     setAdding([]);
   });
-  const take = (i: Item) => box && person && gate(`Take ${i.code ?? i.no} out of ${box.box_no}`, async () => {
+  const take = (i: Item) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
     await act('box.take', { chocolate_ids: [i.id] }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: b.items.filter((x) => x.id !== i.id) } : b)));
   });
@@ -249,7 +252,7 @@ function Boxes() {
   const itemRow = (i: Item) => (
     <Row key={i.id} href={`/piece?q=${encodeURIComponent(i.no)}`} tone={i.misfit ? 'red' : undefined}
       lead={<span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{serial.get(i.id)}.</span>}
-      title={`${i.code ?? i.no} · ${i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : ''}`}
+      title={<><PeCode no={i.no} hint={{ machine: i.machine, run: i.run }} />{i.weight != null ? ` · ${Number(i.weight).toFixed(2)} ct` : ''}</>}
       sub={[i.misfit && `⚠ does not fit: ${i.misfit}`, i.run, i.pcs != null && `${i.pcs} pcs`, i.color && i.color !== 'WHITE' && i.color].filter(Boolean).join(' · ')}
       right={edit ? <button className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); take(i); }}>Take out</button> : undefined} />);
 
@@ -267,7 +270,7 @@ function Boxes() {
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: [...b.items, ...blk.map(foundItem)] } : { ...b, items: b.items.filter((i) => !moved.has(i.id)) })));
     setBlk([]);
   });
-  const takeBlock = (i: Item) => box && person && gate(`Take ${i.no} out of ${box.box_no}`, async () => {
+  const takeBlock = (i: Item) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
     await act('box.take', { block_ids: [i.id] }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: b.items.filter((x) => x.id !== i.id) } : b)));
   });
@@ -314,7 +317,7 @@ function Boxes() {
           <Button type="submit" disabled={busy}>Add</Button></form>
         {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
         {blk.length > 0 && <>
-          <List>{blk.map((f) => <Row key={f.id} chevron={false} title={`${f.no}${f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}`}
+          <List>{blk.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={{ run: f.run }} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}</>}
             sub={[f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run, f.box_no && `now in ${f.box_no}: will move here`].filter(Boolean).join(' · ')}
             right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setBlk((a) => a.filter((x) => x.id !== f.id))}>Remove</button>} />)}</List>
           <Button big full onClick={putBlocks}>Put {blk.length} in {box.box_no} · sign with PIN</Button></>}
@@ -322,7 +325,7 @@ function Boxes() {
       {box.items.length === 0 ? <Empty>Packet is empty.</Empty> : <List>{box.items.map((i, k) => (
         <Row key={i.id} href={`/piece?q=${encodeURIComponent(i.no)}`}
           lead={<span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-slate-500" aria-label="Serial number">{k + 1}.</span>}
-          title={`${i.no} · ${i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : 'not weighed'}`}
+          title={<><PeCode no={i.no} hint={{ machine: i.machine, run: i.run }} /> · {i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : 'not weighed'}</>}
           sub={[i.height != null && `H ${Number(i.height).toFixed(2)} mm`, i.run].filter(Boolean).join(' · ')}
           right={edit ? <button className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); takeBlock(i); }}>Take out</button> : undefined} />))}</List>}
       {pinEl}
@@ -364,7 +367,7 @@ function Boxes() {
         {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
         {adding.length > 0 && <>
           <List>{adding.map((id) => { const c = chocOf(id); const from = where.get(id);
-            return <Row key={id} chevron={false} title={`${c?.[9] ?? c?.[1] ?? id}${c?.[3] != null ? ` · ${Number(c[3]).toFixed(2)} ct` : ''}`} sub={from ? `now in ${from.box_no}: will move here` : c?.[11] ?? ''}
+            return <Row key={id} chevron={false} title={<><PeCode no={c?.[1] ?? id} hint={{ machine: c?.[11], run: c?.[14] }} />{c?.[3] != null ? ` · ${Number(c[3]).toFixed(2)} ct` : ''}</>} sub={from ? `now in ${from.box_no}: will move here` : c?.[11] ?? ''}
               right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setAdding((a) => a.filter((x) => x !== id))}>Remove</button>} />; })}</List>
           <Button big full onClick={save}>Put {adding.length} in {box.box_no} · sign with PIN</Button></>}
       </section>}

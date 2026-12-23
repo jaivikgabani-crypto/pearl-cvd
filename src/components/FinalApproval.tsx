@@ -1,6 +1,7 @@
 'use client';
 // Final needs an Admin (0149, 22-12-2026). Anyone at Result can mark Final; unless an Admin enters their PIN there, it is saved as a request:
 // the batch is not locked, and an Admin answers here with one tap + PIN. Shown on Today, on the batch, in Start cycle and on the result.
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import { Section } from './ui';
 import SignOff from './SignOff';
@@ -34,7 +35,7 @@ export default function FinalApprovals() {
   return <Section title={`Final approval needed (${list.length})`}><div className="space-y-2">{list.map((r) => (
     <div key={r.cycle_id} className="rounded-2xl bg-amber-50 p-3 shadow-sm ring-1 ring-amber-300">
       <p className="text-[15px] font-semibold text-slate-900">{finalRequestLine(r)}</p>
-      <p className="text-sm text-slate-700">{r.output === 'pieces' ? 'Separate pieces' : `Chocolate${r.chocolate_no ? ` ${r.chocolate_no}` : ''}`}{r.weight != null ? ` · ${Number(r.weight).toFixed(2)} ct` : ''}</p>
+      <p className="text-sm text-slate-700">{r.output === 'pieces' ? 'Separate pieces' : r.chocolate_no ? <PeCode no={r.chocolate_no} /> : 'Chocolate'}{r.weight != null ? ` · ${Number(r.weight).toFixed(2)} ct` : ''}</p>
       <FinalDecide cycleId={r.cycle_id} avg={r.avg_final} cycleNo={r.cycle_no} />
     </div>))}</div></Section>;
 }

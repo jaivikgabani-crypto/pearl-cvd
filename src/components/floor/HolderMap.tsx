@@ -2,6 +2,7 @@
 // The holder on the machine page (owner 23-12-2026): every piece on its place with its number, start height and what was reported on it in
 // this cycle. Tap a piece for its size, weight and history. Everyone sees the same map; the owner only looks (no buttons at all).
 // Shift Incharge / Admin: take a wrong defect off the map ("not there", it stays in the history) and correct the layout, both with PIN.
+import { PeCode, PeCodes } from '@/components/PeCode';
 import { useState } from 'react';
 import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
 import PhotoView from '@/components/PhotoView';
@@ -58,7 +59,7 @@ function Piece({ c, h, s, may, first, close, code }: { c: Cell; h: number | null
     await act('defect.clear', { clear_id: uuid(), cell_id: c.id, defects: [k], note: note.trim() || null }, person!.id); setAsk(null); setNote(''); });
   return (
     <div className="rounded-xl bg-slate-500/5 p-3 text-sm" role="region" aria-label={`Piece ${c.cell_no}`}>
-      <div className="flex items-start gap-2"><p className="min-w-0 flex-1 text-base font-semibold">{c.cell_no} · {c.piece_no}</p>
+      <div className="flex items-start gap-2"><p className="min-w-0 flex-1 text-base font-semibold">{c.cell_no} · <PeCode no={c.piece_no} /></p>
         <button type="button" onClick={close} className="press -mr-1 -mt-1 min-h-11 px-3 font-semibold text-slate-700">Close</button></div>
       <p className="tabular-nums text-slate-800">{mm(c.start_length)} × {mm(c.start_width)} × {mm(h)} mm · {mm(c.start_weight)} ct<span className="block text-xs text-slate-600">{first ? 'L × W × H and weight at the start' : 'H at the start of this cycle · L × W and weight when it went on the holder'}</span></p>
       {!!s?.now.length && <ul className="mt-2 space-y-2">{s.now.map((k) => <li key={k} className={`rounded-lg px-3 py-1.5 ${isSerious(k) ? 'bg-red-500/10 text-red-800' : 'bg-amber-400/15 text-amber-900'}`}>
@@ -106,7 +107,7 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
         <p className="text-sm text-slate-700">Set the pieces in each row as on the plotting photo, then move any piece that is on the wrong place. Heights and defects move with their piece.</p>
         {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-28 w-28" />}
         <HolderEditor<P> D={D} layout={layout} cells={cells} onChange={(c, l) => { setErr(null); setCells(c); if (l) setLayout(l); }} undo={undo} setUndo={setUndo} rowsOpen label="Layout to correct" look={(c) => look(c.id ? states.get(c.id) : undefined)} />
-        {overflow.length > 0 && <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800">No place for {overflow.map((c) => c.piece_no).join(', ')}: add places to a row.</p>}
+        {overflow.length > 0 && <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800">No place for <PeCodes nos={overflow.map((c) => c.piece_no)} />: add places to a row.</p>}
         <p className="text-sm text-slate-700" role="status">{renum.length ? <><b>{renum.length} number{renum.length === 1 ? '' : 's'} change:</b> {renum.slice(0, 8).map((c) => `${wasNo.get(c.id)} → ${c.cell_no}`).join(', ')}{renum.length > 8 ? ' …' : ''}</> : 'No piece number changes.'}</p>
         {err && <p role="alert" className="text-sm font-medium text-red-700">{err}</p>}
         <div className="flex gap-2"><button type="button" onClick={done} className="press min-h-12 flex-1 rounded-xl font-semibold ring-1 ring-inset ring-slate-300">Cancel</button>

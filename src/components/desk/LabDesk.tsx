@@ -3,7 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { BatchName, Empty, List, Loading, Row, Section } from '@/components/ui';
-import { bareRun, batchTag } from '@/lib/batchName';
+import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { isOwner } from '@/lib/desk';
 import { fmtHours, hoursSince, type Machine, machineStatus, nextCycleNo, readingAge, sameName, useFloor } from '@/lib/floor';
 import { agoShort, machinePrep, postOf, type Signed, STALL_MIN } from '@/lib/prepFlow';
@@ -31,7 +31,7 @@ function RelayCard({ r, me, owner, now }: { r: Relay; me: string | null; owner: 
   // prep can be signed before the batch is on the machine: its rows name the batch
   const pid = [...(r.m.prep?.stages ?? []), ...(r.m.prep?.leak_tests ?? [])].find((x) => x.batch_id)?.batch_id;
   const b = r.m.batch ?? (r.tone === 'prep' && pid ? floor?.batches?.find((x) => x.id === pid) : null) ?? null;
-  const run = bareRun(batchTag(b, r.m.code)?.run); const c = r.m.cycle?.cycle_no ?? (b ? nextCycleNo(b) : null); const begun = !!r.last || (r.tone !== 'prep' && r.done > 0);
+  const full = batchTag(b, r.m.code)?.run; const run = nowOn(r.m.code, full) ? full : bareRun(full); const c = r.m.cycle?.cycle_no ?? (b ? nextCycleNo(b) : null); const begun = !!r.last || (r.tone !== 'prep' && r.done > 0);
   const who = r.last?.by ? (sameName(r.last.by, me) ? 'You' : r.last.by) : null;
   return <Link href={owner ? `/machine?code=${r.m.code}` : r.href} aria-label={`${r.m.code}: ${r.label}, next ${r.next}${r.last ? `, left off ${r.last.what ?? ''} ${who ?? ''} ${agoShort(r.last.at, now)}` : ''}`}
     className={`press block rounded-2xl p-3 shadow-sm ring-1 ${r.stalled ? 'bg-amber-50 ring-amber-300' : 'bg-white ring-slate-900/5'}`}>

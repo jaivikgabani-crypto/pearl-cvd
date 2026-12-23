@@ -1,11 +1,13 @@
 'use client';
+import { PeCode, PeCodes } from '@/components/PeCode';
+import { batchText } from '@/lib/batchName';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { PhotoPeek } from '@/components/Thumb';
 import RunPicker from '@/components/RunPicker';
 import Link from 'next/link';
 import { usePinGate } from '@/components/SignOff';
-import { BatchName, batchName, nameMatch } from '@/components/ui';
+import { BatchName, nameMatch } from '@/components/ui';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
@@ -285,8 +287,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
               <li key={x.row[0]}><label className="flex min-h-12 items-center gap-3 px-3 py-1.5">
                 <input type="checkbox" className="h-6 w-6" checked={!!tick[x.row[0]]} onChange={(e) => setTick((t) => { const nt = { ...t }; if (e.target.checked) nt[x.row[0]] = x; else delete nt[x.row[0]]; return nt; })} />
                 <span className="w-14 text-lg font-bold">{x.row[6]}</span>
-                <span className="min-w-0 flex-1"><b>{shortCode(x.type, x.row[2])}</b> <span className="text-xs">{x.row[1]}</span>
-                  {(x.row[8] || x.row[9]) && <span className="block text-sm"><BatchName machine={x.row[8]} run={x.row[9]} /></span>}
+                <span className="min-w-0 flex-1"><PeCode no={x.row[1]} hint={{ machine: x.row[8], run: x.row[9], size: x.row[4] }} />
                   <span className="block text-xs text-slate-500">{x.type} · {x.row[3] ?? '—'} ct · {x.row[4] ?? '—'} × {x.row[5] ?? '—'} mm</span></span>
               </label></li>))}
             {!inRange.length && <li className="p-3 text-sm text-slate-500">No available pieces match these filters.</li>}
@@ -307,7 +308,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             <b>{lab} lab seed{lab === 1 ? '' : 's'}</b> in this layout (sliced or seed removed): face at the laser and polish both sides before cycle 1. Purchased seeds come ready.</p>;
         })()}
         {overflow.length > 0 && <div role="alert" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
-          This layout holds <b>{slots.length}</b> pieces: <b>{overflow.length}</b> placed piece{overflow.length === 1 ? ' does' : 's do'} not fit ({overflow.map((c) => c.piece_no).join(', ')}).
+          This layout holds <b>{slots.length}</b> pieces: <b>{overflow.length}</b> placed piece{overflow.length === 1 ? ' does' : 's do'} not fit (<PeCodes nos={overflow.map((c) => c.piece_no)} />).
           <span className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" onClick={() => setCells((cs) => cs.filter((c) => !overflow.includes(c)))} className="min-h-10 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take out the {overflow.length} extra</button>
             <button type="button" onClick={() => { if (window.confirm(`Clear all ${cells.length} pieces from the grid?`)) setCells([]); }} className="min-h-10 rounded-full px-3 font-semibold text-amber-900 underline">Clear grid</button>
@@ -339,7 +340,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
               const len = c.start_length ?? lenOf.get(c.piece_id) ?? null;
               const v = (x: number | null | undefined) => (x != null && Number(x) > 0 ? Number(x).toFixed(2) : '–');
               const miss = ([['L', len], ['W', c.start_width], ['H', c.start_height], ['ct', c.start_weight]] as const).filter(([, x]) => !(Number(x) > 0)).map(([l]) => l);
-              return <li key={c.piece_id} className="flex flex-wrap items-baseline justify-between gap-x-2 py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> {c.piece_no}</span>
+              return <li key={c.piece_id} className="flex flex-wrap items-baseline justify-between gap-x-2 py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> <PeCode no={c.piece_no} /></span>
                 <span className="tabular-nums text-slate-700">{v(len)} × {v(c.start_width)} × {v(c.start_height)} mm · {v(c.start_weight)} ct
                   {miss.length > 0 && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">missing {miss.join(', ')}</span>}</span></li>;
             })}
@@ -399,7 +400,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
     // an exact search (S20243, PUR/201226/1002, PS1002) finds the piece at any size (bug 20-12-2026)
     const ok = pieceFilter({ hMin, hMax, size: fitSeed && seedSize && !exactQuery(q) ? seedSize : null, q: '' });
     const text = (r: PieceRow) => lot ? lotMatch(r, lot) : ql.length < 2 || r[1].toLowerCase().includes(ql) || r[2] === q.trim() || r[2] === code
-      || (/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchName(r[8], r[9])))   // "PE04 May 01" (redesign phase 2)
+      || (/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchText(r[8], r[9])))   // "PE04 May 01" (redesign phase 2)
       || (sz ? sizeFits(r, sz[0], sz[1]) : numMatch(q, r[3], r[6], r[4], r[5]));
     const match = (r: PieceRow) => !used.has(r[0]) && ok(r) && text(r);
     const all = [...(kind !== 'seed' ? pieces.blocks.filter(match).map((r) => ['block', r] as const) : []), ...(kind !== 'block' ? pieces.seeds.filter(match).map((r) => ['seed', r] as const) : [])];
@@ -457,8 +458,8 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
               <li key={r[0]} className="flex items-center gap-2"><button onClick={() => pick(t, r)} className="flex min-h-14 min-w-0 flex-1 items-center py-2 text-left">
                 <span className="min-w-0 flex-1">
                 <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-700' : 'bg-violet-700'}`}>{t}</span>
-                <b className="mr-1">{shortCode(t, r[2])}</b><span className="font-semibold">{r[1]}</span>
-                {(r[8] || r[9]) && <span className="block text-sm"><BatchName machine={r[8]} run={r[9]} /></span>}
+                <PeCode no={r[1]} hint={{ machine: r[8], run: r[9], size: r[4] }} />
+
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</span></button>
                 <PhotoPeek kind={t} id={r[0]} label={shortCode(t, r[2]) ?? r[1]} /></li>))}

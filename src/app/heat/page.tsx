@@ -4,6 +4,7 @@
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
+import { batchName } from '@/lib/batchName';
 import { Busy, Card, Empty, Loading, Page, Pill } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -35,7 +36,7 @@ function HeatInner() {
     if (stage === 'submit_laser') router.push(d.batch_no ? `/laser?batch=${encodeURIComponent(d.batch_no)}` : '/laser'); else await load();
   });
   return (
-    <Page title="Heat treatment" sub={`${d.machine} · ${d.run_no ?? d.batch_no ?? ''} · cycle ${d.cycle_no}`} back>
+    <Page title="Heat treatment" sub={`${d.machine} · ${d.run_no ? batchName(null, d.run_no) : d.batch_no ?? ''} · cycle ${d.cycle_no}`} back>
       <div className="space-y-4">
         {d.post_leak?.result === 'fail' && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak failed on this cycle · check for brown / NVH</p>}
         <Card><h2 className="mb-2 font-semibold">Rounds</h2>

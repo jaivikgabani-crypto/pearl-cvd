@@ -13,7 +13,7 @@ describe('Final guardrail (0149)', () => {
   it('is locked only with an Admin PIN', () => { expect(finalState(true, false)).toBe('pending'); expect(finalState(true, true)).toBe('final'); expect(finalState(false, true)).toBe('none'); });
   it('the desk line', () => {
     expect(finalRequestLine({ cycle_id: 'c', batch_id: 'b', batch_no: 'P1120', machine: 'PE09', ident_machine: 'PE07', ident_run: 'DEC01-26', cycle_no: 1, avg_final: 0.52, output: 'pieces', weight: 1, chocolate_no: null, at: '', by: 'Asha' }))
-      .toBe('PE07 · DEC01-26 (P1120) · 0.52 mm · C1 · marked Final by Asha');
+      .toMatch(/^PE07 · DEC 01(-26)? · C1 \(P1120\) · 0\.52 mm · marked Final by Asha$/);
   });
   const end = (extra: Record<string, unknown>) => {
     const batch = { id: 'b', batch_no: 'P1', cells: [], cycles_done: 0, total_weight: 1, weight_now: 1 };

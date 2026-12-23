@@ -1,4 +1,6 @@
 'use client';
+import { peShown, peText } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import Issued from '@/components/Issued';
 import { usePinGate } from '@/components/SignOff';
 import { useMemo, useState } from 'react';
@@ -33,8 +35,8 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
     const r: P | null = c ? { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3] } : b ? { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3] }
       : sd ? { piece_type: 'seed', piece_id: sd[0], piece_no: sd[1], code: shortCode('seed', sd[2]), weight: sd[3] } : null;
     if (!r) return { ok: false, text: `${v}: not found` };
-    if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${r.code ?? r.piece_no} is already in the list` };
-    setPicked((p) => [...p, r]); return { ok: true, text: `Added ${r.code ?? ''} ${r.piece_no}` };
+    if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${peShown(r.piece_no).code} is already in the list` };
+    setPicked((p) => [...p, r]); return { ok: true, text: `Added ${peText(peShown(r.piece_no))}` };
   };
   if (!person) return null;
   if (sent) return <Issued type="transfer" title="Transferred" ids={[sent.id]} what={sent.what} done={done} />;
@@ -48,8 +50,8 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
       </div>
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {results.length > 0 && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white">
-        {results.map((r) => <li key={r.piece_id}><button className="min-h-12 w-full px-3 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}><b>{r.code}</b> {r.piece_no} · {r.weight} ct</button></li>)}</ul>}
-      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{picked.map((p) => <li key={p.piece_id} className="flex justify-between p-2 text-sm"><span><b>{p.code}</b> {p.piece_no}</span>
+        {results.map((r) => <li key={r.piece_id}><button className="min-h-12 w-full px-3 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}><PeCode no={r.piece_no} /> · {r.weight} ct</button></li>)}</ul>}
+      <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{picked.map((p) => <li key={p.piece_id} className="flex justify-between p-2 text-sm"><span><PeCode no={p.piece_no} /></span>
         <button className="px-2 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id))} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}</ul>
       <select className="h-12 w-full rounded-xl border border-slate-300 px-3" value={loc} onChange={(e) => setLoc(e.target.value)} aria-label="To department">
         <option value="">Move to…</option>{laser.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>

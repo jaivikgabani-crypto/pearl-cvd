@@ -1,5 +1,5 @@
 'use client';
-import { batchName, batchTag, nameMatch } from './batchName';
+import { batchName, nowOn, batchTag, nameMatch } from './batchName';
 import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
@@ -507,17 +507,25 @@ type Named = { batch_no?: string | null; ident_machine?: string | null; ident_ru
 export const canContinue = (b: Batch) => b.cycles_done > 0 && !!b.last_cycle && !b.last_cycle.is_final && !b.final && (b.route?.at ?? 'lab') === 'lab'
   && Array.isArray(b.cells) && b.cells.length > 0;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
-  const t = batchTag(b, here); return t ? batchName(t.machine, t.run) : b?.batch_no ?? fallback;
+  const t = batchTag(b, here); const on = t && nowOn(t.machine, t.run);
+  return t ? `${batchName(t.machine, t.run)}${on ? ` (now on ${on})` : ''}` : b?.batch_no ? batchName(null, b.batch_no) : fallback;
 };
 /** Search a batch by its name ("pe01 may01", "P01 may 0126"), batch no. or an earlier no. */
 export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (string | null | undefined)[]) =>
-  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, ...(b?.former_nos ?? []).map((f) => f.no), ...extra);
+  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, b?.ident_run, ...(b?.former_nos ?? []).map((f) => f.no), ...extra);
 /** Run name for a batch's first cycle on machine `code`: the batch's own run, with its first machine in front when it starts elsewhere ("PE14/NOV01-26" on PE17). */
 export const firstRunNo = (b: Named | null | undefined, code: string) =>
   b?.ident_run ? `${b.ident_machine ?? code}/${b.ident_run}` : null;
+/** what this phone's board knows of a batch's name, for <PeCode no={b.batch_no} hint={batchHint(b)} now />: its first machine + run, the last (or
+ *  running) cycle and the machine it is on now */
+export const batchHint = (b: Batch, m?: Pick<Machine, 'code' | 'cycle'> | null) => ({ kind: 'batch' as const, machine: b.ident_machine ?? (b.ident_run ? null : b.last_cycle?.machine ?? m?.code),
+  run: b.ident_run ?? b.last_cycle?.run_no ?? m?.cycle?.run_no ?? b.batch_no, cycle: m?.cycle?.cycle_no ?? (lastCycleNo(b) || null), on: m?.code ?? b.last_cycle?.machine ?? null });
 /** Next cycle number (owner 21-12-2026): backlog batches can have fewer cycle rows than their last cycle no. (P1084: one row, cycle 5). */
 export const nextCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
-  Math.max(b?.cycles_done ?? 0, b?.last_cycle?.cycle_no ?? 0) + 1;
+  lastCycleNo(b) + 1;
+/** The last cycle a batch finished, by its own number (23-12-2026): what "after cycle N" says; cycles_done only counts the rows (P1080: one row, cycle 6). */
+export const lastCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
+  Math.max(b?.cycles_done ?? 0, b?.last_cycle?.cycle_no ?? 0);
 /** Run no. of a run name on machine `code` in d's month (IST), e.g. DEC02-26 → 2; null for another month or a run named after another machine. */
 export function runSeq(code: string, run: string | null | undefined, d = new Date()): number | null {
   const s = (run ?? '').trim().toUpperCase(); if (!s) return null;

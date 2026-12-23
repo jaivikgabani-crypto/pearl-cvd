@@ -1,6 +1,8 @@
 // Universal scan (owner 19-12-2026, 0132 scan_lookup): a scanned label opens the exact screen for the signed-in role.
 // A handover waiting for MY accept wins (→ the Accept with PIN card); the owner always lands on read-only views.
-export interface ScanHit { type: 'seed' | 'block' | 'chocolate' | 'batch' | 'machine' | 'packet'; id: string; no: string; code?: string; batch_id?: string;
+import type { PeInfo } from './peCode';
+/** 'choose' (0158): a Pearl Exim code that several pieces share (plates of one block, two batches of one name): `options`, the person picks one */
+export interface ScanHit { type: 'seed' | 'block' | 'chocolate' | 'batch' | 'machine' | 'packet' | 'choose'; options?: PeInfo[]; id: string; no: string; code?: string; batch_id?: string;
   handover_id?: string; laser_job_id?: string; polish_job_id?: string }
 
 /** a start label names its batch too: the machine page gets it, so Start cycle there has it picked */

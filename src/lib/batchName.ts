@@ -1,4 +1,4 @@
-import { codeSearch, splitShortcut } from './peCode';
+import { batchCode, codeSearch, machineCode, originMachine, splitShortcut } from './peCode';
 /** The name a batch or chocolate goes by in the company: machine / run, e.g. "PE09 / May 01 ’26" (owner 10-12-2026:
  *  "any chocolate or batch is identified and communicated by its machine number and the run name only" — one name, one badge). */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,10 +21,13 @@ function runLabelOf(r: string): { name: string; year: string | null } | null {
   if (!m || mi < 0) return { name: r.trim(), year: null };
   return { name: `${MONTHS[mi]} ${m[2].padStart(2, '0')}`, year: m[3] ? m[3].slice(-2) : null };
 }
-export function batchName(machine?: string | null, run?: string | null): string {
-  const l = runLabel(run, machine);
-  return [machine, l && `${l.from ? `${l.from} ` : ''}${l.name}${l.year ? ` ’${l.year}` : ''}`].filter(Boolean).join(' / ');
-}
+/** Pearl Exim standard (owner 23-12-2026, one name on every screen): "PE09 · MAY 01"; a moved batch keeps its first machine
+ *  (PE24 + "PE27/JUL01-26" → "PE27 · JUL 01"), see nowOn for the machine it is on. */
+export const batchName = (machine?: string | null, run?: string | null): string => batchCode(machine, run);
+/** the machine it is on now, when that is not the one in its name */
+export const nowOn = (machine?: string | null, run?: string | null) => { const m = machineCode(machine); return m && run && originMachine(machine, run) !== m ? m : null; };
+/** everything a batch name can be searched by: the code, the machine it is on, the run with its year as saved */
+export const batchText = (machine?: string | null, run?: string | null) => [batchName(machine, run), machine, run].filter(Boolean).join(' ');
 /** Machine + run to show for a batch (owner 10-12-2026): its own name for life = the machine it first ran on + that run, with the machine
  *  it is on now in front when that is another one (PE07 · PE01 May 01). `here` = machine it is on / came from now. Null: no name saved. */
 export function batchTag(b: { ident_machine?: string | null; ident_run?: string | null } | null | undefined, here?: string | null): { machine: string | null; run: string } | null {
@@ -35,7 +38,9 @@ export function batchTag(b: { ident_machine?: string | null; ident_run?: string 
 /** the run without machine codes ("PE01/DEC04-26" → "DEC04-26"): board tiles and relay cards, where the machine is already the title (22-12-2026) */
 export const bareRun = (run?: string | null) => run?.replace(/^\s*(?:[A-Za-z]{1,3}\d{1,3}\s*[/·]\s*)+/, '') ?? null;
 /** Does a typed search find this batch name? Every word must match; "P09" also finds PE09; "0126" finds "01 ’26"; "september" finds Sep. */
-export function nameMatch(q: string, ...texts: (string | null | undefined)[]): boolean {
+export function nameMatch(q0: string, ...texts: (string | null | undefined)[]): boolean {
+  // a whole code ("PE27 · JUL 01 · C6", "B · PE27-JUL01 · 07/2"): its cycle and cell are not part of a batch's name, so they do not narrow here
+  let q = q0.replace(/(\bPE\d+\s*[-·]\s*[A-Z]{3}\s?\d{2}(?:-\d{2})?)(?:\s*·\s*(?:C\d+(?:-[A-Z-]+)?|\d{1,4}(?:\/[\d/-]+)?|MIX|TR))+\s*$/i, '$1');
   // Pearl Exim codes (owner 19-12-2026, PR #3): a leading shortcut (ch, pk, fin, s20, hold, tr, mix…) narrows; "pe4 dec1" = "PE04 · Dec 01"
   const sc = splitShortcut(q);
   if (sc.tag) {

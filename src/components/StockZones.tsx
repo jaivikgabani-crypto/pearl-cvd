@@ -4,6 +4,7 @@
 // Pieces in a handover nobody has accepted yet stay with the sender ("Sent · waiting for …", "Return · waiting for …").
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { PeCode } from '@/components/PeCode';
 import { Loading } from '@/components/ui';
 import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
@@ -53,7 +54,8 @@ export default function StockZones() {
                     <span className="min-w-0 text-sm text-slate-600">
                       <b className="tabular-nums text-slate-900">{n2(x.ct)}</b> ct{x.height != null && <> · H <b className="tabular-nums text-slate-900">{n2(x.height)}</b> mm</>}
                       {(x.type === 'batch' || x.type === 'chocolate') && <> · {x.type === 'chocolate' ? 'CH · ' : ''}{x.pcs} pcs</>}
-                      <span className="block truncate text-xs text-slate-500">{x.no}{x.note ? ` · ${x.note}` : ''}{!sub ? ` · ${x.sub}` : ''}</span>
+                      <span className="block"><PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} /></span>
+                      <span className="block truncate text-xs text-slate-500">{[x.note, !sub && x.sub].filter(Boolean).join(' · ')}</span>
                     </span>
                     <span aria-hidden className="text-slate-400">›</span>
                   </Link>

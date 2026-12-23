@@ -3,6 +3,8 @@
 // bordered grid: QR (CH · PE##-MMMNN), M/C No, SD Date, Run No, Run Hrs (H:MM), Pcs Qty, Avg Ht, Growth Rate, WT, the planned laser
 // processes (✓ when chosen, an empty box when not) and Remarks. Brother 62 × 28.9 mm by default; a larger slip and an A4 grid print
 // every field without clipping. The laser plan can be changed here until the laser issue (operator / shift incharge / admin, PIN).
+import { usePeNames } from '@/lib/peNames';
+import { chocolateCode } from '@/lib/peCode';
 import QRCode from 'qrcode';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
@@ -17,7 +19,7 @@ import { supabase } from '@/lib/supabase';
 type Size = 'brother' | 'slip' | 'a4';
 const SIZES: Record<Size, { label: string; w: number; h: number }> = {
   brother: { label: 'Brother 62 × 28.9 mm', w: 62, h: 28.9 }, slip: { label: 'Slip 100 × 70 mm', w: 100, h: 70 }, a4: { label: 'A4 grid', w: 210, h: 297 } };
-type Slip = { cycleId: string; machine: string; run: string; sd: string | null; hours: number | null; pcs: number | null; avgH: number | null; rate: number | null; wt: number | null;
+type Slip = { cycleId: string; cycle: number | null; machine: string; run: string; sd: string | null; hours: number | null; pcs: number | null; avgH: number | null; rate: number | null; wt: number | null;
   plan: string[]; remark: string; chocolate: string | null; issued: boolean };
 const n = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
 const f = (v: number | null, d: number) => (v == null ? '—' : v.toFixed(d));
@@ -44,7 +46,7 @@ async function fetchSlip(key: string): Promise<Slip | null> {
     c.output_chocolate_id ? sb.from('laser_job_inputs').select('id').eq('piece_id', c.output_chocolate_id).limit(1) : Promise.resolve({ data: [] })]);
   const sd = c.shutdown_at ?? c.end_at;
   const hours = n(c.run_hours) ?? (sd && c.start_at ? (Date.parse(sd) - Date.parse(c.start_at)) / 3_600_000 : null);
-  return { cycleId: c.id, machine: mc?.code ?? '', run: b?.ident_run ?? c.run_no ?? c.kodllin_job_no ?? '', sd, hours, pcs: n(ch?.total_pieces) ?? n(b?.total_pieces),
+  return { cycleId: c.id, cycle: c.cycle_no, machine: mc?.code ?? '', run: b?.ident_run ?? c.run_no ?? c.kodllin_job_no ?? '', sd, hours, pcs: n(ch?.total_pieces) ?? n(b?.total_pieces),
     avgH: n(c.avg_batch_height), rate: n(c.avg_growth_rate), wt: n(ch?.weight ?? ch?.current_weight) ?? n(c.output_weight), plan: c.laser_plan ?? [], remark: c.laser_remark ?? '',
     chocolate: ch?.chocolate_no ?? null, issued: !!(li as unknown[] | null)?.length };
 }
@@ -60,13 +62,14 @@ function useSlip(cycleId: string) {
 }
 
 function Label({ s, size }: { s: Slip; size: Size }) {
+  const code = usePeNames([s.chocolate])(s.chocolate, { machine: s.machine, run: s.run, cycle: s.cycle }).code; const words = s.chocolate ? code : chocolateCode(s.machine, s.run, { cycle: s.cycle });   // what people read (with the cycle); the QR text stays as it was
   const qr = packetQr(s.machine, s.run);
   const runNo = s.run.replace(/^PE\d{2}\//, '');
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runNo || '—'], ['Run Hrs', hhmm(s.hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.avgH, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.wt, 2)} ct`]];
   if (size === 'brother') return (
     <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-stretch gap-[1mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] p-[0.8mm] text-[#000]">
-      <div className="flex flex-col items-center justify-center"><Qr value={qr} mm={17} /><div className="mt-[0.3mm] max-w-[17mm] truncate text-[5pt] font-black leading-none">{qr.replace('CH · ', 'CH ')}</div></div>
+      <div className="flex flex-col items-center justify-center"><Qr value={qr} mm={17} /><div className="mt-[0.3mm] max-w-[17mm] text-center text-[5pt] font-black leading-[1.05]">{words}</div></div>
       <div className="flex min-w-0 flex-1 flex-col justify-between leading-none">
         <div className="grid grid-cols-2 border-l-[0.2mm] border-t-[0.2mm] border-[#000] text-[5.2pt]">{cells.map(([k, v]) => (
           <div key={k} className="flex min-w-0 justify-between gap-[0.5mm] border-b-[0.2mm] border-r-[0.2mm] border-[#000] px-[0.5mm] py-[0.35mm]"><span className="shrink-0">{k === 'Growth Rate' ? 'GR' : k}</span><b className="truncate">{v}</b></div>))}</div>
@@ -79,7 +82,7 @@ function Label({ s, size }: { s: Slip; size: Size }) {
     <div className={`label mx-auto bg-[#fff] text-[#000] ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-[#000]`}>
       <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
         <Qr value={qr} mm={big ? 34 : 20} />
-        <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{qr}</div>
+        <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{words}</div>
           <div className="font-bold">Pearl CVD · packet{s.chocolate ? ` · ${s.chocolate}` : ''}</div></div>
       </div>
       <div className="grid grid-cols-4">{cells.map(([k, v]) => (

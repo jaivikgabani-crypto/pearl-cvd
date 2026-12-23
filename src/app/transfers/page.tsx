@@ -1,6 +1,7 @@
 'use client';
 // History of dept transfers and issues to the owner, newest first (owner 09-12-2026). Read only.
 // Old Kodllin dept transfers and process issues (laser cutting, PKT, polishing) are shown too, as they were imported.
+import { PeCode, PeCodes } from '@/components/PeCode';
 import { useEffect, useMemo, useState } from 'react';
 import { List, Loading, Page, Row, Section } from '@/components/ui';
 import { useAnswer } from '@/lib/answer';
@@ -91,12 +92,12 @@ export default function Transfers() {
         <Section title={`${shown.length} ${shown.length === 1 ? 'slip' : 'slips'} · ${pcs(shown.filter((i) => !i.cancelled).reduce((s, i) => s + i.pcs, 0))}${ctx(shown.some((i) => i.ct != null) ? shown.filter((i) => !i.cancelled).reduce((s, i) => s + (i.ct ?? 0), 0) : null)}`}>
           {shown.length === 0 ? <p className="text-slate-600">{q ? 'No slip has this piece in this period.' : 'Nothing transferred or issued in this period.'}</p> : (
             <List>{shown.map((i) => {
-              const hit = n ? i.lines.filter((l) => keys(l).some((k) => k.includes(n))).map((l) => l.code ?? l.no.replace(/^CH_/i, 'C')) : [];
+              const hit = n ? i.lines.filter((l) => keys(l).some((k) => k.includes(n))).map((l) => l.no) : [];
               const tag = i.kind === 'owner' ? ['To owner', 'bg-amber-100 text-amber-800'] : i.kind === 'old' ? [`Kodllin · ${i.label}`, 'bg-slate-200 text-slate-700'] : ['Dept transfer', 'bg-sky-100 text-sky-800'];
               const isOpen = open.has(i.id);
               const title = <span><span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${tag[1]}`}>{tag[0]}</span><b>{i.no}</b>{i.cancelled && <span className="ml-2 text-xs font-semibold text-red-700">cancelled</span>}{i.kind === 'old' && i.status && <span className="ml-2 text-xs text-slate-500">{i.status === 'Completed' ? 'came back' : i.status === 'In Process' ? 'not received in Kodllin' : i.status.toLowerCase()}</span>}</span>;
-              const sub = <>{when(i.at)} · {i.from ? `${i.from} → ` : ''}{i.to}{i.batch ? ` · ${i.batch}` : ''}<br />{pcs(i.pcs)}{ctx(i.ct)}{i.by ? ` · by ${i.by}` : ''}{hit.length ? <><br /><b>Has {hit.join(', ')}</b></> : null}
-                {isOpen && <span className="mt-2 block rounded-xl bg-slate-50 p-2 text-xs text-slate-700">{i.lines.length ? i.lines.map((l) => <span key={l.no} className="block">{l.no.replace(/^CH_/i, 'C')}{l.no.startsWith('CH_') ? ` (${l.no})` : ''}{l.weight != null ? ` · ${l.weight.toFixed(2)} ct` : ''}</span>) : 'No piece list in Kodllin.'}</span>}</>;
+              const sub = <>{when(i.at)} · {i.from ? `${i.from} → ` : ''}{i.to}{i.batch ? <> · <PeCode no={i.batch} hint={{ kind: 'batch' }} /></> : null}<br />{pcs(i.pcs)}{ctx(i.ct)}{i.by ? ` · by ${i.by}` : ''}{hit.length ? <><br /><b>Has <PeCodes nos={hit} /></b></> : null}
+                {isOpen && <span className="mt-2 block rounded-xl bg-slate-50 p-2 text-xs text-slate-700">{i.lines.length ? i.lines.map((l) => <span key={l.no} className="block"><PeCode no={l.no} />{l.weight != null ? ` · ${l.weight.toFixed(2)} ct` : ''}</span>) : 'No piece list in Kodllin.'}</span>}</>;
               return i.href
                 ? <Row key={i.kind + i.id} href={i.href} wrap title={title} sub={sub} />
                 : <Row key={i.kind + i.id} wrap title={title} sub={sub} chevron={false} ariaLabel={`${i.no}: ${isOpen ? 'hide' : 'show'} pieces`}

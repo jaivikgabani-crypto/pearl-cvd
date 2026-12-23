@@ -2,6 +2,8 @@
 // Issue to polish (owner 05-12-2026), laid out like the laser: pick pieces (a batch waiting after its cycle, or scan seeds / blocks from stock),
 // choose the side for the whole job, change it per piece where it differs (e.g. 9 × growth side, 1 × both sides), who takes it, one PIN.
 // Growth side is the usual after a cycle; thin seed plates from stock default to both sides; seed side when the seed side is dull.
+import { peShown, peText } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useMemo, useState } from 'react';
@@ -19,7 +21,7 @@ import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
-import { batchName, nameMatch } from '@/lib/batchName';
+import { batchName, nameMatch, batchText } from '@/lib/batchName';
 import PacketPicker from '@/components/PacketPicker';
 import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
@@ -60,7 +62,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q).toLowerCase();
     const cells = waiting.flatMap(batchPicks).filter((p) => !taken.has(p.key) && (p.no.toLowerCase().includes(t) || (p.batch_no ?? '').toLowerCase().includes(t) || (p.name ?? '').toLowerCase().replace(/[\s/-]+/g, ' ').includes(t.replace(/[\s/-]+/g, ' ')) || (p.code ?? '').toLowerCase() === t || numMatch(q, p.before))).slice(0, 15);
-    const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && ((/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchName(r[8], r[9]))) || r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
+    const st = stock.filter(({ r }) => !taken.has(`s:${r[0]}`) && ((/[a-z]/i.test(q) && !!(r[8] || r[9]) && nameMatch(q, batchText(r[8], r[9]))) || r[1].toLowerCase().includes(t) || r[2] === q.trim() || r[1].toLowerCase() === code
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
   }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,8 +78,8 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     const st = stock.find(({ r }) => r[2] === v || r[1].toUpperCase() === up || r[1] === code || (shortCode(stock.find((s) => s.r === r)!.type, r[2]) ?? '').toUpperCase() === up);
     const p = cell ?? (st ? stockPick(st.type, st.r) : null);
     if (!p) return { ok: false, text: `${raw}: not in stock or in a batch waiting for polish` };
-    if (taken.has(p.key)) return { ok: false, text: `${p.code ?? p.no} is already in the list` };
-    add(p); return { ok: true, text: `Added ${p.code ?? p.no}` };
+    if (taken.has(p.key)) return { ok: false, text: `${peShown(p.no).code} is already in the list` };
+    add(p); return { ok: true, text: `Added ${peText(peShown(p.no))}` };
   };
   if (!person || !boot) return null;
 
@@ -140,14 +142,14 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>
-            <b>{r.code ?? r.no}</b> {r.code ? r.no : ''}<span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
+            <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
         <WaitingBatches list={waiting.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex items-center gap-2 py-2">
-            <span className="min-w-0 flex-1 text-sm"><b className="break-all">{p.code ?? p.no}</b>
+            <span className="min-w-0 flex-1 text-sm"><PeCode no={p.no} />
               <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `${p.name ? `${p.name} · ` : ''}stock ${p.type}`} · {f2(p.before)} mm</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${p.code ?? p.no}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}

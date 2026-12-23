@@ -2,11 +2,12 @@
 // Final pieces (owner 05-12-2026): after the final cycle (about 6–7 mm) the chocolate is separated at the laser (remove DLC, sometimes facing).
 // Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (colour,
 // stress, grade, note; weight and L × W × H are read-only, from cycle end or the laser, owner 16-12-2026), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
+import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
-import { BatchName, Button, Card, Empty, List, Loading, Page, Pill, Row, Section } from '@/components/ui';
+import { Button, Card, Empty, List, Loading, Page, Pill, Row, Section } from '@/components/ui';
 import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
@@ -19,6 +20,7 @@ import { supabase } from '@/lib/supabase';
 type FPiece = { cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; color_id: string | null; stress_id: string | null;
   grade: string | null; note: string | null; final_at: string | null; start_height: number | null; issue_no: string | null };
+const bh = (b: FBatch) => ({ kind: 'batch' as const, machine: b.machine, run: b.run, cycle: b.cycle_no });
 type FBatch = { batch_id: string; batch_no: string | null; layout_version?: number; cycle_no: number; end_at: string; output: string; machine: string | null; run?: string | null;
   chocolate: null | { id: string; no: string; code: string | null; status: string; weight: number | null }; pieces: FPiece[] };
 type Opt = { id: string; name: string };
@@ -54,7 +56,7 @@ function FinalInner() {
   const batch = board.batches.find((b) => b.batch_id === bid) ?? null;
 
   if (view === 'details' && batch) return (
-    <Page title={`Final details · ${batch.batch_no}`} action={<Button kind="ghost" onClick={() => go('')}>Close</Button>}>
+    <Page title={<>Final details · <PeCode no={batch.batch_no} hint={bh(batch)} /></>} action={<Button kind="ghost" onClick={() => go('')}>Close</Button>}>
       <FinalDetails batch={batch} board={board} done={back} />
     </Page>);
   if (view === 'issue') return (
@@ -76,14 +78,14 @@ function FinalInner() {
           return (
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">{b.machine || b.run ? <span className="flex min-w-0 text-lg"><BatchName machine={b.machine} run={b.run} asTitle /></span> : null}
+                <div className="min-w-0"><span className="flex min-w-0 text-lg"><PeCode no={b.batch_no} hint={bh(b)} serial={false} now /></span>
                   <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-sky-800 underline">{b.batch_no}</Link> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}
               </div>
               {chocOpen ? (
-                <p className="text-sm text-slate-600">{ch!.code ?? ch!.no} · {f2(ch!.weight)} ct. {ch!.status === 'at_laser' ? 'When it comes back, receive it at the laser as “separated into pieces”: each seed becomes a new block (B…).' : 'Send it to the laser: Separate, Side DLC (and Same Ht Facing if needed).'}</p>
+                <p className="text-sm text-slate-600"><PeCode no={ch!.no} hint={{ machine: b.machine, run: b.run, cycle: b.cycle_no }} /> · {f2(ch!.weight)} ct. {ch!.status === 'at_laser' ? 'When it comes back, receive it at the laser as “separated into pieces”: each seed becomes a new block (B…).' : 'Send it to the laser: Separate, Side DLC (and Same Ht Facing if needed).'}</p>
               ) : (
                 <p className="text-sm text-slate-600">{b.pieces.length} pcs{fin.length ? ` · ${fin.length} finished` : ''}{iss ? ` · ${iss} issued` : ''}
                   {det ? ` · ${f2(fin.filter(ready).reduce((s, p) => s + Number(p.weight ?? 0), 0))} ct ready` : ''}</p>)}
@@ -150,7 +152,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
       <div className="flex min-h-8 flex-wrap items-center gap-2"><p className="text-sm text-slate-600">{ok.size} of {pieces.length} done</p>
         {last != null && last !== p.cell_no && <StepSaved k={last} text={`Piece ${last} saved`} />}</div>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500">{p.code ? `${p.code} · ` : ''}{p.piece_no}{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
+        <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500"><PeCode no={p.piece_no} />{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
         <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3" aria-label="Weight and size (read-only)">
           {([['Weight', p.weight, 'ct'], ['Height', p.height, 'mm'], ['Length', p.length, 'mm'], ['Width', p.width, 'mm']] as const).map(([l, v, u]) => (
             <div key={l}><dt className="text-xs text-slate-600">{l}</dt><dd className="tabular-nums text-lg font-semibold text-slate-900">{v != null ? `${f2(v)} ${u}` : '–'}</dd></div>))}
@@ -216,12 +218,12 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
           const ids = g.ps.map((p) => p.piece_id); const allOn = ids.every((i) => pick.has(i));
           return (
             <div key={g.b.batch_id}>
-              <div className="mb-1 flex items-center justify-between"><b className="text-sm">{g.b.batch_no}</b>
+              <div className="mb-1 flex items-center justify-between"><span className="text-sm"><PeCode no={g.b.batch_no} hint={bh(g.b)} /></span>
                 <button type="button" className="text-sm text-sky-700 underline" onClick={() => setPick((x) => { const n = new Set(x); for (const i of ids) { if (allOn) n.delete(i); else n.add(i); } return n; })}>{allOn ? 'None' : 'All'}</button></div>
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">{g.ps.map((p) => (
                 <li key={p.piece_id}><label className="flex min-h-12 items-center gap-3 px-3 py-2">
                   <input type="checkbox" className="h-5 w-5" checked={pick.has(p.piece_id)} onChange={() => toggle(p.piece_id)} aria-label={`Piece ${p.cell_no} ${p.piece_no}`} />
-                  <span className="min-w-0 flex-1 text-sm"><b>{p.cell_no}</b> · {p.code ?? p.piece_no}<span className="block text-xs text-slate-500">{f2(p.length)} × {f2(p.width)} × {f2(p.height)} mm{colour(p.color_id) ? ` · ${colour(p.color_id)}` : ''}{p.grade ? ` · ${p.grade}` : ''}</span></span>
+                  <span className="min-w-0 flex-1 text-sm"><b>{p.cell_no}</b> · <PeCode no={p.piece_no} /><span className="block text-xs text-slate-500">{f2(p.length)} × {f2(p.width)} × {f2(p.height)} mm{colour(p.color_id) ? ` · ${colour(p.color_id)}` : ''}{p.grade ? ` · ${p.grade}` : ''}</span></span>
                   <b className="tabular-nums">{f2(p.weight)} ct</b></label></li>))}</ul>
             </div>);
         })}</div>

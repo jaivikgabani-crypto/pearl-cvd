@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
 import RunPicker from '@/components/RunPicker';
 import { useMemo, useRef, useState } from 'react';
@@ -6,13 +7,12 @@ import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, nextCycleNo, type PieceRow, runTaken, serverGridCells, suggestRunNo, useFloor } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, nextCycleNo, type PieceRow, runTaken, serverGridCells, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
 import { contFind, contMatches, contSort } from '@/lib/continuePick';
 import Scanner from '@/components/Scanner';
 import { labelBatch } from '@/lib/shortcode';
 import MolyPicker from './MolyPicker';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
-import { batchTag } from '@/lib/batchName';
 import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
@@ -69,7 +69,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
   // a batch card (owner 21-12-2026): line 1 the name (no "PExx ·" when it is this machine), its cycle pill and the prep it has here;
   // line 2 pieces · carats · when, and where it was only when that is news. The whole card is the button: no radio, no repeated words.
   const row = (b: Batch) => {
-    const where = batchWhere(b); const tag = batchTag(b); const on = bid === b.id;
+    const where = batchWhere(b); const on = bid === b.id;
     const rows = { st: (m.prep?.stages ?? []).filter((x) => x.batch_id === b.id), lt: (m.prep?.leak_tests ?? []).filter((x) => x.batch_id === b.id) };
     const prep = rows.st.length || rows.lt.length ? prepOf(rows.st, rows.lt) : null;
     return (
@@ -77,8 +77,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
         aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '')}` : ''} · cycle ${nextCycleNo(b)}${prep ? ` · ${prep.label}` : ''}`}
         className={`press block min-h-14 w-full rounded-xl px-3 py-2 text-left ring-1 ring-inset ${on ? 'bg-sky-500/5 ring-2 ring-sky-600' : 'bg-white ring-slate-200'}`}>
         <span className="flex min-w-0 items-center gap-2">
-          <span className="flex min-w-0 items-baseline gap-2">{tag ? <BatchName machine={tag.machine === m.code ? null : tag.machine} run={tag.run} asTitle /> : <span className="truncate font-semibold">{b.batch_no ?? 'New batch (number on sync)'}</span>}
-            {tag && b.batch_no && <span className="shrink-0 text-xs text-slate-500">{b.batch_no}</span>}</span>
+          <span className="flex min-w-0 items-baseline gap-2"><PeCode no={b.batch_no ?? 'New batch (number on sync)'} hint={batchHint(b)} now /></span>
           <span className="shrink-0 rounded-md bg-slate-500/10 px-1.5 py-0.5 text-xs font-semibold text-slate-800">C{nextCycleNo(b)}</span>
           {where.blocked ? <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-semibold text-amber-900">{where.text}</span>
             : prep && <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-800">{prep.rail === 1 ? prep.label : RAIL[prep.rail - 1]}</span>}</span>
@@ -219,7 +218,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   };
   return (
     <div className="space-y-4" data-kb-context={`${m.code} · Start ${batchTitle(batch)}`}>
-      <h2 className="text-lg font-bold">Start cycle {cycleNo} · {fromPieces ? 'separate pieces' : isChoc ? `chocolate ${m.batch.last_cycle?.chocolate?.chocolate_no ?? ''}` : 'batch'}</h2>
+      <h2 className="text-lg font-bold">Start cycle {cycleNo} · {fromPieces ? 'separate pieces' : isChoc ? <PeCode no={m.batch.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} hint={{ machine: m.batch.ident_machine, run: m.batch.ident_run, cycle: m.batch.last_cycle?.cycle_no }} /> : 'batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* run name at the top, highlighted and filled in (owner 10-12-2026: "the batch always has the run name ... with the machine number");
             it was hidden under More details */}

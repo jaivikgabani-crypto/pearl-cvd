@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { useSession } from '@/lib/session';
@@ -36,7 +37,7 @@ export default function Register() {
             <li key={j.id} className={`rounded-2xl bg-white p-3 text-sm shadow-sm ${j.outside ? OUTSIDE_EDGE : ''}`}>
               <div className="flex items-baseline justify-between gap-2"><b>{proc}{j.outside && <span className="ml-2 align-middle"><OutsideBadge party={j.laser_in ?? j.to} /></span>}</b><span className="text-xs text-slate-500">{dt(j.issued_at)} · {j.job_no}</span></div>
               {(j.names ?? []).length > 0 && <div className="mt-0.5"><BatchNames names={j.names} fallback={null} /></div>}
-              <div className="mt-0.5 font-semibold">{lots.map((l) => (l.lot ? `${l.lot}${l.lot_pcs ? ` (${l.lot_pcs} pcs)` : ''}` : l.piece_no)).join(', ')}</div>
+              <div className="mt-0.5 font-semibold">{lots.map((l, k) => <span key={k}>{k > 0 && ', '}<PeCode no={l.lot ?? l.piece_no} />{l.lot && l.lot_pcs ? ` · ${l.lot_pcs} pcs` : ''}</span>)}</div>
               <div className="mt-1 text-slate-600">→ Laser: <b>{j.laser_in ?? j.to}</b>{j.lab_out ? ` · given by ${j.lab_out}` : ''}{!j.outside && j.machines?.length ? ` · on ${j.machines.join(' + ')}` : ''}</div>
               {back.length > 0 && <div className="text-slate-600">← Back: <b>{back[back.length - 1].lab_in ?? '—'}</b>{back[back.length - 1].laser_out ? ` · from ${back[back.length - 1].laser_out}` : ''} · {dt(back[back.length - 1].received_at)}</div>}
               {open > 0 && <div className={`mt-1 text-xs font-semibold ${j.status === 'cancelled' ? 'text-slate-500' : 'text-amber-700'}`}>{j.status === 'cancelled' ? 'Cancelled' : back.length ? `${back.length} of ${lots.length} back` : 'At laser'}</div>}

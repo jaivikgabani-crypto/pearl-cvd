@@ -1,4 +1,7 @@
 'use client';
+import { batchCode } from '@/lib/peCode';
+import { usePeNames } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
@@ -29,16 +32,15 @@ function MachineBadge({ m, run }: { m?: string | null; run?: string | null }) {
   return m || run ? <span className="mx-1 align-middle"><BatchName machine={m} run={run} /></span> : null;
 }
 function LineageRow({ s, here }: { s: any; here?: boolean }) {
-  const where = [s.batch_no, s.lot].filter(Boolean).join(' · ');   // machine: its own badge (owner 09-12-2026)
+  const where = s.batch_no ?? s.lot;   // the code says the machine and run; the batch no. stays small (owner 23-12-2026)
   const how = s.type === 'seed' ? (s.kind === 'slice' ? 'sliced seed' : s.kind === 'purchased' ? s.text : s.kind === 'seed_removal' ? 'recovered seed' : 'seed')
     : s.type === 'chocolate' ? 'chocolate' : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
   const nm = s.name?.machine || s.name?.run ? s.name : { machine: s.machine, run: s.run ?? s.run_no };   // 0123: the batch it grew in, both ways
   return (<span className="flex min-h-11 items-center justify-between gap-2">
     <span><Pill tone={s.type === 'seed' ? 'blue' : s.type === 'block' ? 'violet' : 'amber'}>{s.type}</Pill>{' '}
-      {(nm.machine || nm.run) && <span className="mr-1"><BatchName machine={nm.machine} run={nm.run} /></span>}
-      {here ? <b>{s.code ?? s.no}</b> : <Link href={link(s.code ?? s.no)} className="font-semibold text-sky-700 underline">{s.code ?? s.no}</Link>}
+      {here ? <PeCode no={s.no} hint={nm} /> : <Link href={link(s.code ?? s.no)} className="underline decoration-sky-700"><PeCode no={s.no} hint={nm} /></Link>}
       <span className="block text-xs text-slate-600">{[how, where, s.height != null && `h ${Number(s.height)} mm`].filter(Boolean).join(' · ')}</span>
-      {s.packet?.id && <Link href={`/boxes?box=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in {s.packet.no}</Link>}</span>
+      {s.packet?.id && <Link href={`/boxes?box=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in <PeCode no={s.packet.no} /></Link>}</span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
 }
 
@@ -47,18 +49,18 @@ const STATUS_TONE: Record<string, 'green' | 'red' | 'blue' | 'neutral'> = { avai
  *  holding them as links to the packet. */
 function Separated({ rows }: { rows: any[] }) {
   const packets = [...new Map(rows.filter((r) => r.packet?.id).map((r) => [r.packet.id, r.packet])).values()];
+  const name = usePeNames(packets.map((k: any) => k.no));
   const inPkt = (id: string) => rows.filter((r) => r.packet?.id === id).length;
   return (<section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Separated blocks">
     <h2 className="font-bold">Separated into {rows.length} block{rows.length === 1 ? '' : 's'}</h2>
     {packets.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="Packets">{packets.map((k: any) => (
       <Link key={k.id} href={`/boxes?box=${k.id}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-violet-50 px-3 text-sm font-semibold text-violet-800 ring-1 ring-inset ring-violet-200">
-        {k.no}<span className="font-normal text-violet-700">· {inPkt(k.id)} block{inPkt(k.id) === 1 ? '' : 's'}</span></Link>))}</div>}
+        {name(k.no).code}<span className="font-normal text-violet-700">· {inPkt(k.id)} block{inPkt(k.id) === 1 ? '' : 's'}</span></Link>))}</div>}
     <ul className="mt-2 divide-y divide-slate-100 text-sm">{rows.map((r) => (
       <li key={r.id} className="flex min-h-12 items-center justify-between gap-2 py-1.5">
-        <span className="min-w-0"><Link href={link(r.no)} className="font-semibold text-sky-700 underline">{r.code ?? r.no}</Link>
-          {r.code && r.code !== r.no && <span className="ml-1.5 text-xs text-slate-500">{r.no}</span>}
+        <span className="min-w-0"><Link href={link(r.no)} className="underline decoration-sky-700"><PeCode no={r.no} /></Link>
           <span className="block text-xs text-slate-600">{r.weight != null ? `${Number(r.weight)} ct` : '— ct'} · h {r.height != null ? `${Number(r.height)} mm` : '—'}
-            {r.packet?.id && <> · <Link href={`/boxes?box=${r.packet.id}`} className="font-semibold text-sky-700 underline">{r.packet.no}</Link></>}</span></span>
+            {r.packet?.id && <> · <Link href={`/boxes?box=${r.packet.id}`} className="font-semibold text-sky-700 underline">{name(r.packet.no).code}</Link></>}</span></span>
         <Pill tone={STATUS_TONE[r.status] ?? 'neutral'}>{String(r.status ?? '').replace(/_/g, ' ')}</Pill></li>))}</ul>
   </section>);
 }
@@ -82,6 +84,7 @@ function PieceInner() {
   const who = person?.id ?? ''; const row = useMemo(() => seenRow(q), [q]);   // the list row it was tapped on, and the last answer for it
   const [data, setData] = useState<any>(() => keptPage<any>(who, q)?.data); const [urls, setUrls] = useState<Record<string, string>>(() => keptPage<any>(who, q)?.urls ?? {}); const [full, setFull] = useState<Record<string, string>>({});
   const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
+  const pname = usePeNames([]);
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
@@ -127,9 +130,8 @@ function PieceInner() {
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4" aria-busy="true">
       <div className="surface px-3.5 py-2.5"><div className="flex items-center gap-2"><Pill tone={row.type === 'seed' ? 'blue' : row.type === 'block' ? 'violet' : 'amber'}>{row.type}</Pill>
           <Pill tone={row.status === 'available' ? 'green' : row.status === 'scrap' ? 'red' : 'neutral'}>{row.status}</Pill></div>
-        {row.machine || row.run ? <><h1 className="mt-1.5 flex text-2xl tracking-tight"><BatchName machine={row.machine} run={row.run} asTitle /></h1>
-          <p className="mt-1 break-all"><b className="mr-2 text-xl tracking-tight">{row.code}</b><span className="font-semibold text-slate-700">{row.no}</span></p></>
-          : <><h1 className="mt-1.5 text-2xl font-bold tracking-tight">{row.code ?? row.no}</h1><p className="break-all font-semibold">{row.no}</p></>}
+        <h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={row.no} hint={{ machine: row.machine, run: row.run, size: row.length }} serial={false} now /></h1>
+        <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([row.code, row.no])].filter(Boolean).join(' · ')}</p>
         <p className="text-sm text-slate-600">{[row.barcode, row.weight != null && dims(row), row.color].filter(Boolean).join(' · ')}</p></div>
       <PhotoStrip photos={undefined} label={row.code ?? row.no} />
     </main>) : <p className="p-6 text-slate-500">Looking up {q}…</p>;
@@ -146,13 +148,10 @@ function PieceInner() {
         <div className="min-w-0">
         <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
           <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>
-        {/* the batch name (machine / run) is the title: that is how the company knows a piece (owner 10-12-2026) */}
+        {/* the Pearl Exim code is the title, the DB numbers small under it (owner 23-12-2026) */}
         {(() => { const bn = grown?.machine || grown?.run ? grown : p.batch ? { machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no } : null;
-          return bn && (bn.machine || bn.run) ? <>
-            <h1 className="mt-1.5 flex text-2xl tracking-tight"><BatchName machine={bn.machine} run={bn.run} asTitle /></h1>
-            <p className="mt-1 break-all"><b className="mr-2 text-xl tracking-tight">{p.short_code}</b><span className="font-semibold text-slate-700">{no}</span></p></>
-          : <><h1 className="mt-1.5 text-2xl font-bold tracking-tight">{p.short_code}</h1>
-            <p className="break-all font-semibold">{no}</p></>; })()}
+          return <><h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={no} hint={{ machine: bn?.machine, run: bn?.run, size: p.length }} serial={false} now /></h1>
+            <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([p.short_code, no])].filter(Boolean).join(' · ')}</p></>; })()}
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
         </div>
       </div>
@@ -164,19 +163,19 @@ function PieceInner() {
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
-          ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}>{p.origin.block_no}</Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
+          ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}><PeCode no={p.origin.block_no} /></Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
           : p.origin.text}</div>}
-        {grown?.machine && <div>Grown on: <MachineBadge m={grown.machine} run={grown.run} /></div>}
+        {grown?.machine && <div>{data.type === 'seed' ? 'Grown on' : pname(no).info?.now ? 'Now in' : 'Grown on'}: <MachineBadge m={grown.machine} run={grown.run} /></div>}
         {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {data.type === 'chocolate' && <BoxLine no={no} />}
-        {p.batch && <div>Batch: <MachineBadge m={p.batch.machine} run={p.batch.run ?? p.batch.run_no} /><b>{p.batch.batch_no}</b> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
-        {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}>{p.parent.no}</Link></div>}
-        {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}>{p.seed.no}</Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
-        {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}>{p.chocolate.no}</Link></div>}
+        {p.batch && <div>Batch: <PeCode no={p.batch.batch_no} hint={{ kind: 'batch', machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no }} /> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
+        {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}><PeCode no={p.parent.no} /></Link></div>}
+        {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}><PeCode no={p.seed.no} /></Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
+        {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}><PeCode no={p.chocolate.no} /></Link></div>}
         {p.grow_count != null && data.type !== 'chocolate' && <div>Grown {p.grow_count} time{p.grow_count === 1 ? '' : 's'}</div>}
         {p.scrap_reason && <div className="text-red-700">Scrap reason: {p.scrap_reason}</div>}
         {(data.children ?? []).length > 0 && <div>{data.type === 'seed' ? 'Blocks grown on it' : 'Child pieces'}: {data.children.map((c: any) => (
-          <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline">{c.no}</Link>))}</div>}
+          <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline"><PeCode no={c.no} /></Link>))}</div>}
         <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, pcs: data.type === 'chocolate' ? p.total_pieces ?? null : null, color: p.color ?? null, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
@@ -186,20 +185,20 @@ function PieceInner() {
 
       {(data.batches ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Batches</h2>
-        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><MachineBadge m={b.machine} run={b.run ?? b.run_no} /><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="text-sky-700 underline">{b.batch_no}</Link> · cell {b.cell_no} · {b.status}</li>)}</ul>
+        <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="underline decoration-sky-700"><PeCode no={b.batch_no} hint={{ kind: 'batch', machine: b.machine, run: b.run ?? b.run_no }} /></Link> · cell {b.cell_no} · {b.status}</li>)}</ul>
       </section>}
 
       {(data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Cycles</h2>
         <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (
-          <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {c.run_no ?? ''} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
+          <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {batchCode(null, c.run_no)} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
       </section>}
 
       {growth.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Growth per cycle</h2>
         <ul className="divide-y divide-slate-100 text-sm">{growth.map((g: any, i: number) => (
           <li key={i} className="flex items-baseline justify-between gap-2 py-1.5">
-            <span><MachineBadge m={g.machine} run={g.run ?? g.run_no} /><Link href={`/batch?id=${g.batch_id}`} className="font-semibold text-sky-700 underline">{g.batch_no}</Link> · C{g.cycle_no} · cell {g.cell_no}<span className="block text-xs text-slate-500">{g.hours ? `${Number(g.hours).toFixed(0)} h` : ''}{g.status === 'running' ? ' · growing' : ''}{g.is_final ? ' · final' : ''}</span></span>
+            <span><Link href={`/batch?id=${g.batch_id}`} className="underline decoration-sky-700"><PeCode no={g.batch_no} hint={{ kind: 'batch', machine: g.machine, run: g.run ?? g.run_no, cycle: g.cycle_no }} /></Link> · cell {g.cell_no}<span className="block text-xs text-slate-500">{g.hours ? `${Number(g.hours).toFixed(0)} h` : ''}{g.status === 'running' ? ' · growing' : ''}{g.is_final ? ' · final' : ''}</span></span>
             <span className="text-right tabular-nums">{g.start != null ? Number(g.start).toFixed(2) : '—'} → <b>{g.final != null ? Number(g.final).toFixed(2) : '—'}</b> mm<span className="block text-xs text-slate-500">{g.rate != null ? `${Number(g.rate).toFixed(2)} µm/h` : ''}</span></span>
           </li>))}</ul>
       </section>}

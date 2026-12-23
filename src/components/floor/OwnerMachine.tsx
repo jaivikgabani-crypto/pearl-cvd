@@ -6,6 +6,7 @@
 // one question: This run (the facts and the latest from the floor) · Parameters (now, and every change) · Floor notes (what the
 // operators and supervisors wrote, by day, with their photos) · Photos (by day and by moment, with the time and who took them).
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
+import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
 import { type EditCell, heightGrid } from '@/lib/resultEdit';
 import Link from 'next/link';
@@ -14,9 +15,9 @@ import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
-import { batchTag } from '@/lib/batchName';
+import { batchName, batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
-import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel } from '@/lib/floor';
+import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel, batchHint } from '@/lib/floor';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
@@ -117,7 +118,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   const [chart, setChart] = useState<(typeof FLOOR_PARAMS)[number] | null>(null);
   const [tab, setTab] = useState<Tab>('story');
   const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? mc?.shutdown_at ?? null;
-  const run = batchTag(mb, m.code)?.run ?? batch?.ident_run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
+  const run = batchTag(mb, m.code)?.run ?? batchTag(batch, m.code)?.run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
   // the machine's runs before this one: the last-10 baseline (owner 20-12-2026: µm/h vs the reactor's last 10 runs)
   const done = useMemo(() => runs.filter((c) => c.id !== cyc.id && c.status !== 'running' && (!cyc.start_at || !c.start_at || c.start_at < cyc.start_at)).slice(0, 10), [runs, cyc]);
   const base = avg(done.map((c) => num(c.avg_growth_rate)));
@@ -235,11 +236,11 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
       <QuickLinks m={m} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} />
       {/* the pinned run card: what is running, how far it is, is it healthy, what the floor plans; an ended run shows its result */}
       <Card>
-        <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
+        <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl">{batch?.batch_no ?? mb?.batch_no ? <PeCode no={batch?.batch_no ?? mb?.batch_no} hint={{ kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no }} serial={false} /> : <BatchName machine={m.code} run={run} asTitle />}</span>
           <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {cyc.cycle_no}</span>
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
-              {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{c.run_no || c.kodllin_job_no || day(c.start_at)} · c{c.cycle_no}</option>)}</select></label>}</p>
+              {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(null, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</p>
         <p className={`mt-1 text-base font-semibold ${shutAt && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}</span> : null}</p>
         {a.hours !== null && a.pr.typical && running && <div className="mt-2">
           <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
@@ -291,7 +292,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
-            <Line k="Batch">{batch?.batch_no ?? mb?.batch_no ?? '—'}</Line>
+            <Line k="Batch"><PeCode no={batch?.batch_no ?? mb?.batch_no} hint={{ kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no }} /></Line>
             <Line k="Growth">{cyc.cycle_no > 1 ? `Regrowth no. ${cyc.cycle_no - 1} (cycle ${cyc.cycle_no})` : 'First growth (cycle 1)'}</Line>
             <Line k="Pieces in machine">{pieces ?? '—'}{cells?.n && cells.inMachine !== cells.n ? ` (${cells.n - cells.inMachine} taken out of ${cells.n})` : ''}</Line>
             <Line k="Carats in">{ctIn ? `${ctIn.toFixed(2)} ct${pieces ? ` · ${(ctIn / pieces).toFixed(3)} ct a piece` : ''}` : '—'}</Line>
@@ -316,7 +317,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <div className="surface p-3">
             <ul className="space-y-1.5">{done.map((c) => { const max = Math.max(1, ...done.map((x) => num(x.avg_growth_rate) ?? 0));
               return <li key={c.id} className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-xs">
-                <span className="truncate">{c.run_no || c.kodllin_job_no || day(c.start_at)} · c{c.cycle_no}</span>
+                <span className="truncate">{(c.run_no && batchName(null, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</span>
                 <span className="min-w-0"><span className="block h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${((num(c.avg_growth_rate) ?? 0) / max) * 100}%` }} /></span>
                   <span className="block truncate text-slate-600">{num(c.run_hours) ? hhmm(num(c.run_hours)) : '—:—'} · {reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
                 <span className="text-right tabular-nums">{num(c.avg_growth_rate) !== null ? Number(c.avg_growth_rate).toFixed(1) : '—'}</span></li>; })}</ul>
@@ -459,7 +460,7 @@ function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: Re
   return <div className="space-y-4">
     <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
     <Card>
-      <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
+      <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl">{m.batch?.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} serial={false} now /> : <BatchName machine={m.code} run={run} asTitle />}</span>
         {m.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span>}</p>
       <p className={`mt-1 text-base font-semibold ${m.cycle?.shutdown_at ? 'text-amber-800' : ''}`}>{m.cycle?.shutdown_at ? `Shut down ${when(m.cycle.shutdown_at)} · waiting for result` : machineStatusLabel(m)}
         {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}</span> : null}</p>
@@ -569,7 +570,7 @@ function PastRuns({ m, open }: { m: Machine; open: (id: string) => void }) {
     <div className="surface space-y-2 p-3">
       <label className="flex items-center gap-2 text-sm text-slate-600">Last 10 runs
         <select value={c.id} onChange={(e) => setSel(e.target.value)} aria-label="Last 10 runs" className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm text-slate-900">
-          {runs.slice(0, 10).map((x) => <option key={x.id} value={x.id}>{x.run_no || x.kodllin_job_no || day(x.start_at)} · c{x.cycle_no}{x.status === 'running' ? ' · running' : ''}</option>)}</select></label>
+          {runs.slice(0, 10).map((x) => <option key={x.id} value={x.id}>{(x.run_no && batchName(null, x.run_no)) || x.kodllin_job_no || day(x.start_at)} · C{x.cycle_no}{x.status === 'running' ? ' · running' : ''}</option>)}</select></label>
       <p className="text-xs text-slate-600">{when(c.start_at)} → {c.end_at ? when(c.end_at) : 'not ended'}{num(c.avg_growth_rate) !== null ? ` · ${Number(c.avg_growth_rate).toFixed(1)} µm/h` : ''}</p>
       <div className="flex gap-2">
         <button type="button" onClick={() => open(c.id)} className="press min-h-11 flex-1 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">Open run</button>

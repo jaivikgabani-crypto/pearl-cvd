@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { LIMIT } from '@/lib/command';
 import { depositionHours, hhmm, hoursSince, type Machine, machineStatus, machineStatusLabel, nextCycleNo, readingAge, type MState } from '@/lib/floor';
-import { bareRun, batchTag } from '@/lib/batchName';
+import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { cycleDefects, rpPct } from '@/lib/runInsight';
 
 
@@ -36,9 +36,9 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const state = shut ? 'Shut down' : machineStatusLabel(m);
   const cyc = status === 'running' || status === 'shut';
   // owner 22-12-2026: the board is the reactors only; checklist progress, next steps and signers live on Today. Line 3 = the batch's run
-  // without a machine code ("Dec 04 · C2", never "PE02 · PE01 …") and the cycle it is on (or goes into next); line 4 = H:MM when growing
+  // without a machine code ("DEC 04 · C2"; a batch that started elsewhere keeps its own first machine, "PE01 · DEC 04", owner 23-12-2026) and the cycle it is on (or goes into next); line 4 = H:MM when growing
   const cycNo = cyc ? m.cycle?.cycle_no : b ? nextCycleNo(b) : null;
-  const tag = bareRun(runNo);   // the machine it started on stays in the aria-label and on the machine page
+  const tag = nowOn(m.code, runNo) ? runNo : bareRun(runNo);
   // only urgent alerts (owner 22-12-2026): RP, an alarm or a serious defect, a reading due, the maintenance reason; written in full (2 lines at most)
   const pill = 'block max-w-full rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 line-clamp-2';
   const red = [rp !== null && rp > LIMIT.rpRed ? `RP ${rp.toFixed(1)}%` : null, def.serious.length ? `⚠ ${def.serious.join(', ')}` : null].filter(Boolean).join(' · ');

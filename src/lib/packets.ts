@@ -3,15 +3,12 @@
 // (storage_boxes.split_seq counts the splits, 0134 packet.split). Never an unrelated PKT-2. The DB serial (PKT-1) stays underneath for
 // QR labels and lookups, and old numbers (PKT-1, C1073, B22408) keep working in every search.
 import { useEffect, useState } from 'react';
-import { codeSearch, packetCode } from './peCode';
+import { codeSearch, keptLetter, packetCode, splitLetter } from './peCode';
 import { supabase } from './supabase';
 
 export type PacketInfo = { box_no: string; split_seq: number; name: string | null; machine: string | null; run: string | null; cycle: number | null; trial: boolean; chocolate: string | null };
 
-/** 0 → A, 1 → B … 25 → Z, 26 → AA */
-export const splitLetter = (n: number): string => (n < 26 ? String.fromCharCode(65 + n) : splitLetter(Math.floor(n / 26) - 1) + String.fromCharCode(65 + (n % 26)));
-/** the letter the packet itself carries now (after its splits): none, B, D, F … */
-export const keptLetter = (seq: number) => (seq > 0 ? splitLetter(2 * seq - 1) : null);
+export { keptLetter, splitLetter };
 /** the letters of the next split: issued pieces / what stays in the packet */
 export const nextSplit = (seq: number) => ({ issued: splitLetter(2 * seq), kept: splitLetter(2 * seq + 1) });
 

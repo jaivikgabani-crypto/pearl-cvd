@@ -6,6 +6,7 @@
 // Each challan carries its number as a QR code and a Code 128 barcode: scanned in the app (Scan) it opens the receive
 // screen of that job (owner 09-12-2026). Department transfers and gas cylinders for refilling too.
 // Just issued on this phone: waits until the job reaches the server, like the owner issue slip.
+import { PeCode, PeCodes } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
@@ -160,7 +161,7 @@ function ChallanInner() {
               <div className="grid gap-3 text-sm sm:grid-cols-3">
                 <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside || d.type === 'transfer' ? '' : ' (in-house)'}</p>
                   {j.to?.mobile && <p>{j.to.mobile}</p>}{j.to?.address && <p>{j.to.address}</p>}{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>
-                <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch {j.batch_no}</p>}{!!j.machines?.length && <p>Machine {j.machines.join(' + ')}</p>}
+                <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch <PeCodes nos={j.batch_no.split(', ')} /></p>}{!!j.machines?.length && <p>Machine {j.machines.join(' + ')}</p>}
                   {j.rate != null && <p>Rate {j.rate} {j.rate_basis === 'per_piece' ? 'per piece' : 'per ct'}</p>}{j.vehicle_no && <p>Vehicle {j.vehicle_no}</p>}{j.expected_back && <p>Expected back {new Date(j.expected_back).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>}</div>
                 <div><span className="text-slate-500">Given by · taken by</span><p className="font-semibold">{j.issued_by ?? '—'} · {j.taken_by ?? '—'}</p>
                   {j.status === 'cancelled' && <p className="font-bold text-red-700">CANCELLED</p>}{j.status === 'back' && <p className="font-semibold text-emerald-700">Received back</p>}</div>
@@ -188,7 +189,7 @@ function ChallanInner() {
                     <th className="pr-2 text-right">Weight ct</th><th className="text-right">L×W×H mm</th></tr></thead>
                   <tbody>{j.pieces.map((p, k) => (
                     <tr key={`${p.piece_no}-${k}`} className="border-b border-slate-100">
-                      <td className="py-1.5 pr-2 tabular-nums">{k + 1}</td>{many && <td className="pr-2 font-mono text-xs">{p.job}</td>}<td className="pr-2"><b>{p.piece_no}</b> <span className="text-xs text-slate-500">{p.type}</span></td>
+                      <td className="py-1.5 pr-2 tabular-nums">{k + 1}</td>{many && <td className="pr-2 font-mono text-xs">{p.job}</td>}<td className="pr-2"><PeCode no={p.piece_no} /> <span className="text-xs text-slate-500">{p.type}</span></td>
                       {d.type === 'polish' && <td className="pr-2">{p.cell_no ?? '—'} · {p.side === 'both' ? 'both' : p.side === 'seed' ? 'seed' : 'growth'}</td>}
                       <td className="pr-2 text-right tabular-nums">{f2(p.weight)}</td><td className="whitespace-nowrap text-right text-xs tabular-nums sm:text-sm">{dims(p)}</td></tr>))}</tbody>
                   <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={(d.type === 'polish' ? 3 : 2) + (many ? 1 : 0)}>{j.pieces.length} piece{j.pieces.length === 1 ? '' : 's'}</td>

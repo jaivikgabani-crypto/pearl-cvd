@@ -2,6 +2,7 @@
 // Packets in the issue search of /laser and /polish (owner 20-12-2026): a search by packet code (PK, PKT-1), run / batch (PE04 MAY01-26),
 // parent chocolate (C1073) or a block (B22408) lists the matching PACKETS. Pick all N pcs (whole packet, no split), or open it and tick
 // single blocks: a partial issue splits the packet into -A (issued) / -B (stays) when it is signed.
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import { BatchName } from '@/components/ui';
 import { type PacketInfo, type PBox, type PItem, packetMatch, packetTitle } from '@/lib/packets';
@@ -31,7 +32,7 @@ export default function PacketPicker({ q, packets, codes, taken, onPick }: { q: 
       {isOpen && <div className="mt-2 space-y-1" aria-label={`Pieces in ${packetTitle(info, b.box_no)}`}>
         {free.map((i) => <label key={i.id} className="flex min-h-11 items-center gap-3 text-sm">
           <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(i.id)} onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(i.id); else x.delete(i.id); return x; })} />
-          <span className="min-w-0 flex-1"><b>{i.code ?? i.no}</b> {i.code ? <span className="text-slate-600">{i.no}</span> : null}
+          <span className="min-w-0 flex-1"><PeCode no={i.no} hint={{ machine: i.machine, run: i.run }} />
             <span className="block text-xs text-slate-600">{i.weight != null ? `${Number(i.weight).toFixed(2)} ct` : 'not weighed'}{i.height != null ? ` · H ${Number(i.height).toFixed(2)} mm` : ''}</span></span></label>)}
         <button type="button" disabled={!chosen.length} onClick={() => { onPick(b, chosen); setOpen(null); setSel(new Set()); }}
           className="press min-h-11 w-full rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-40">

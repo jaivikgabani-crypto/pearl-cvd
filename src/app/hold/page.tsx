@@ -2,6 +2,8 @@
 // Hold pieces box (owner 03/05-12-2026): pieces taken out of a batch (defect, or height not suited) at cycle start, at the laser or at polish.
 // A wrong height is not a defect: such a piece usually goes back to stock and can be used in another batch. From here a piece goes
 // back to stock (with its latest height), is scrapped (reason), or goes back into its own batch while that batch waits between cycles.
+import { peShown } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
@@ -30,7 +32,7 @@ export default function HoldPage() {
   useEffect(() => { if (online) void load(); }, [online, person?.id, load]);
   const may = !!person && can('hold.manage');
   const send = (h: Held, to: 'stock' | 'scrap' | 'batch', extra: Record<string, unknown> = {}) =>
-    gate(`${to === 'stock' ? 'Back to stock' : to === 'scrap' ? 'Scrap' : 'Back into batch'}: ${h.code ?? h.piece_no}`, async () => {
+    gate(`${to === 'stock' ? 'Back to stock' : to === 'scrap' ? 'Scrap' : 'Back into batch'}: ${peShown(h.piece_no).code}`, async () => {
       await act('hold.release', { cell_id: h.cell_id, to, ...extra }, person!.id);
       setList((l) => (l ?? []).filter((x) => x.cell_id !== h.cell_id)); setOpen(null); setVal('');
       setTimeout(() => { void load(); }, 2500);
@@ -47,14 +49,13 @@ export default function HoldPage() {
         <Card key={h.cell_id} className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="text-lg font-bold text-sky-800 underline">{h.code ?? h.piece_no}</Link>
-              <p className="break-all text-xs text-slate-500">{h.piece_no}</p>
+              <Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="text-lg underline decoration-sky-800"><PeCode no={h.piece_no} /></Link>
             </div>
             <Pill tone="amber">{h.reason ?? 'On hold'}</Pill>
           </div>
           <p className="text-sm">
             <b className="tabular-nums">{f2(h.height)}</b> mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}
-            <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline">{h.batch_no ?? 'batch'}</Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
+            <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline"><PeCode no={h.batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
           </p>
           {may && (open?.id === h.cell_id ? (
             <div className="flex gap-2" data-kb-context={`Hold · ${h.code ?? h.piece_no}`}>

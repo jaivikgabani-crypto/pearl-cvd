@@ -1,7 +1,8 @@
 'use client';
 // Polish desk (owner 08-12-2026): the polish person's home — what waits for polish (issue) and what is at polish (receive).
+import { PeCode } from '@/components/PeCode';
 import { Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
-import { batchTitle, fmtHours, hoursSince, useFloor } from '@/lib/floor';
+import { fmtHours, hoursSince, useFloor, batchHint, lastCycleNo } from '@/lib/floor';
 import { usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
@@ -31,8 +32,8 @@ export default function PolishDesk({ now }: { now: number }) {
       {!op && <Section title={`Waiting for polish (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting for polish.</Empty> : (
           <List>{waiting.map((b) => (
-            <Row key={b.id} href={can('polish.work') ? `/polish?batch=${b.id}` : undefined} tone="amber" title={`${batchTitle(b, 'Batch')} · ${b.cells.length} pcs`}
-              sub={`After cycle ${b.cycles_done}${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
+            <Row key={b.id} href={can('polish.work') ? `/polish?batch=${b.id}` : undefined} tone="amber" title={<><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /> · {b.cells.length} pcs</>}
+              sub={`After cycle ${lastCycleNo(b)}${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}
               right={can('polish.work') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>)}
       </Section>}
 
@@ -42,7 +43,7 @@ export default function PolishDesk({ now }: { now: number }) {
             const age = hoursSince(j.issued_at, now) ?? 0;
             return <Row key={j.id} href={can('polish.work') ? `/polish?job=${j.id}` : undefined} tone={age > LATE_HOURS ? 'red' : 'blue'}
               // machine + run name as the title (owner 12-12-2026); job no. only at the end of the sub line
-              title={(() => { const b = (floor.batches ?? []).find((x) => x.id === j.batch_id); return b?.ident_run ? batchTitle(b) : (j.batch_no ?? 'Stock pieces'); })()}
+              title={(() => { const b = (floor.batches ?? []).find((x) => x.id === j.batch_id); return b || j.batch_no ? <PeCode no={b?.batch_no ?? j.batch_no} hint={b ? batchHint(b) : { kind: 'batch' }} now /> : 'Stock pieces'; })()}
               sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}${j.job_no ? ` · ${j.job_no}` : ''}`}
               right={<span className={age > LATE_HOURS ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
           })}</List>)}

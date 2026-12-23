@@ -1,10 +1,11 @@
 'use client';
 // Pearl CVD UI kit (owner 02-12-2026: usability first — how people interact with the data and how it is shown).
 // One page header, sections, list rows (key facts only, details on tap), status pills, buttons. Use these everywhere.
+import { batchCode } from '@/lib/peCode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
-import { batchName, runLabel } from '@/lib/batchName';
+import { nowOn } from '@/lib/batchName';
 import RevealText from '@/components/RevealText';
 export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
@@ -108,31 +109,29 @@ export function Loading({ text = 'Loading…', hint, inline = false }: { text?: 
 /** Title for a job or list item: its batches by machine + run name (owner 12-12-2026: no one works with LJ/B/C numbers),
  *  one or more joined by +. Without any name it shows the fallback. */
 export function BatchNames({ names, fallback }: { names: { machine?: string | null; run?: string | null }[]; fallback: ReactNode }) {
-  const uniq = [...new Map(names.filter((n) => n.machine || n.run).map((n) => [`${n.machine}|${n.run}`, n])).values()];
+  const uniq = [...new Map(names.filter((n) => n.machine || n.run).map((n) => [batchCode(n.machine, n.run), n])).values()];
   if (!uniq.length) return <>{fallback}</>;
   return <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{uniq.map((n, k) => (
-    <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
+    <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle plain /></span>))}</span>;
 }
-export function BatchName({ machine, run, big, size, asTitle }: { machine?: string | null; run?: string | null; big?: boolean; size?: 'sm' | 'md' | 'lg' | 'tile'; asTitle?: boolean }) {
-  const l = runLabel(run, machine); if (!machine && !l) return null;
+/** Pearl Exim standard (owner 23-12-2026): "PE27 · JUL 01 · C6", the first machine for life; "now on PE24" beside it when it moved.
+ *  `run` alone (a machine tile) shows only the run; `plain`: a piece's batch, which is not "on" a machine. */
+export function BatchName({ machine, run, cycle, big, size, asTitle, plain }: { machine?: string | null; run?: string | null; cycle?: number | null; big?: boolean; size?: 'sm' | 'md' | 'lg' | 'tile'; asTitle?: boolean; plain?: boolean }) {
+  const code = batchCode(machine, run, { cycle }); if (!code) return null; const now = plain ? null : nowOn(machine, run);
+  const label = `Batch ${code}${now ? `, now on ${now}` : ''}`;
   // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
   // title's own size, the batch or chocolate number goes on the line under it
   if (asTitle) return (
-    <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
-      {machine}{machine && l && <span aria-hidden className="mx-1.5 font-normal text-slate-500">·</span>}{l && <>{l.from && <span className="mr-1">{l.from}</span>}{l.name}{l.year && <span className="ml-0.5 text-[0.8em] font-medium text-slate-500">’{l.year}</span>}</>}
+    <span aria-label={label} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
+      {code}{now && <span className="ml-1.5 text-xs font-medium text-slate-500">now on {now}</span>}
     </span>);
   const z = size ?? (big ? 'lg' : 'sm');
-  // tile (owner 21-12-2026): the 3-column machine cards on a 390 px phone; a run from another machine ("PE10 Nov 01") drops its year there so
-  // the month and number never clip (the full run stays in the title / aria-label)
   const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm'
     : z === 'tile' ? 'gap-1 rounded-md px-1 py-0.5 text-[11px] tracking-tight sm:px-2 sm:text-sm sm:tracking-normal' : 'gap-1 rounded-md px-1.5 py-0.5 text-xs';
-  const year = l?.year && !(z === 'tile' && l.from) ? l.year : null;
   return (
-    <span aria-label={`Batch ${batchName(machine, run)}`} title={run ?? undefined}
+    <span aria-label={label} title={run ?? undefined}
       className={`inline-flex min-w-0 max-w-full shrink-0 items-baseline whitespace-nowrap bg-indigo-500/10 align-middle leading-tight text-indigo-950 ${cls}`}>
-      {machine && <span className="font-semibold">{machine}</span>}
-      {machine && l && <span aria-hidden className="text-indigo-600">·</span>}
-      {l && <span className="min-w-0 truncate font-medium">{l.from && <span className={`${z === 'tile' ? 'mr-0.5 text-[0.9em]' : 'mr-1'} font-semibold`}>{l.from}</span>}{l.name}{year && <span className="ml-0.5 text-[0.85em] text-indigo-700">’{year}</span>}</span>}
+      <span className="min-w-0 truncate font-semibold">{code}</span>{now && <span className="text-[0.85em] font-medium text-indigo-700">now on {now}</span>}
     </span>);
 }
 

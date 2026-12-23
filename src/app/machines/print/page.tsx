@@ -6,7 +6,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Empty, Loading } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
-import { batchTag } from '@/lib/batchName';
+import { batchTag, nowOn } from '@/lib/batchName';
+import { batchKey, runCode } from '@/lib/peCode';
 import { depositionHours, hhmm, type Machine, useFloor } from '@/lib/floor';
 import { molyLine } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
@@ -45,7 +46,7 @@ export default function DailySheet() {
     const m = by.get(code); const st = sheetStatus(m); const c = m?.state === 'operational' ? m.cycle : null; const b = m && m.state !== 'down' ? m.batch : null;
     const hs = c && b ? b.cells.map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0) : [];
     const pw = num(m?.last_reading?.power);
-    const run = batchTag(b, code)?.run?.replace(/^PE\d{2}\//, '') ?? c?.run_no ?? null;
+    const full = batchTag(b, code)?.run ?? c?.run_no ?? null; const run = full && (nowOn(code, full) ? batchKey(code, full) : runCode(full));   // a batch that started on another machine keeps that machine: PE27-JUL01 (owner 23-12-2026)
     return { code, m, st, shut: !!c?.shutdown_at, recipe: b?.recipe ?? null, run, cycleNo: c?.cycle_no ?? null,
       hours: c ? depositionHours(c, now.getTime()) : null, pcs: b?.total_pieces ?? null, ct: c ? num(c.weight_entering) ?? num(b?.total_weight) : null,
       ht: hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null, moly: b ? molyLine(b.molies, b.moly_stacking_text) : null,

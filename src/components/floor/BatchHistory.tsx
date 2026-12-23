@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
@@ -35,7 +36,7 @@ export default function BatchHistory({ code }: { code: string }) {
       {open && rows && rows.length > 0 && (
         <ul className="divide-y divide-slate-100">{rows.map((b) => (
           <li key={b.batch_no}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
-            <span className="min-w-0"><b>{b.batch_no}</b>{b.run_no ? <span className="text-slate-500"> · {b.run_no}</span> : ''}
+            <span className="min-w-0"><PeCode no={b.batch_no} hint={{ kind: 'batch', run: b.run_no }} />
               <span className="block text-xs text-slate-500">{d(b.first_start ?? b.loaded_at)}{b.last_end ? ` → ${d(b.last_end)}` : ''} · {b.pcs} pcs · {b.cycles} cycle{b.cycles === 1 ? '' : 's'}{b.hours ? ` · ${hhmm(Number(b.hours))}` : ''}{b.avg_rate ? ` · ${b.avg_rate} µm/h` : ''}</span>
               {b.last && <span className="block truncate text-xs text-slate-500">{b.last.chocolate}{b.last.weight ? ` ${Number(b.last.weight).toFixed(2)} ct` : ''}{b.last.reason ? ` · ${b.last.reason}` : ''}</span>}</span>
             {(() => { const fb = floor?.batches?.find((x) => x.batch_no === b.batch_no); const st = historyStatus(b, fb ? batchWhere(fb).text : null);

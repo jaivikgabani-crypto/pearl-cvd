@@ -1,6 +1,7 @@
 // Flow board (owner 05-12-2026): every batch sits in one stage of the company's loop, with how long it has waited there
 // and the one next step. Layout → Ready → Growing → Ended → Laser → Polish → Next cycle (back to Ready), and Final after the last cycle.
 // Every step stays optional (many exceptions): the next step is a suggestion; the batch page keeps all choices.
+import { chocolateCode } from './peCode';
 import { type Batch, type Floor, type Machine, nextCycleNo } from './floor';
 import { batchTag } from './batchName';
 
@@ -41,6 +42,8 @@ export function stageOf(b: Batch): Stage {
   return !back ? 'ended' : back.dept === 'polish' ? 'polished' : 'lasered';
 }
 
+/** its last chocolate by its Pearl Exim code (CH · PE04-DEC01 · C2), or its number when the batch has no name */
+const chocName = (b: Batch) => { const lc = b.last_cycle; const run = b.ident_run ?? lc?.run_no; return run ? chocolateCode(b.ident_machine ?? lc?.machine, run, { cycle: lc?.cycle_no }) : lc?.chocolate?.chocolate_no ?? 'chocolate'; };
 export function flowCards(floor: Floor): Card[] {
   const out: Card[] = [];
   for (const m of floor.machines) {
@@ -66,8 +69,8 @@ export function flowCards(floor: Floor): Card[] {
     if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)}${Number(b.total_weight) ? ` · ${Number(b.total_weight).toFixed(2)} ct` : ''}${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
       action: { label: 'Start on a machine →', href: `/batch?id=${b.id}` } });
     else if (s === 'ended' || s === 'final') {
-      const what = choc ? `${choc.chocolate_no ?? 'chocolate'} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
-      const action = choc?.status === 'available' && choc.id ? { label: `Send ${choc.chocolate_no ?? 'chocolate'} to laser →`, href: `/laser?issue=${choc.id}` }
+      const what = choc ? `${chocName(b)}${choc.chocolate_no ? ` (${choc.chocolate_no})` : ''} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
+      const action = choc?.status === 'available' && choc.id ? { label: `Send ${chocName(b)} to laser →`, href: `/laser?issue=${choc.id}` }
         : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : !choc ? { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` } : { label: 'Next step →', href: `/batch?id=${b.id}` };
       // short cycle (loose pieces): usually straight back in; the laser is optional (owner 06-12-2026)
       const alt = !choc && s === 'ended' ? { label: 'or send pieces to laser', href: `/laser?pieces=${b.id}` } : undefined;
@@ -85,8 +88,8 @@ export function flowCards(floor: Floor): Card[] {
       // only separate pieces go to polish (server: SEPARATE_FIRST); a chocolate back whole (side DLC, facing) goes to the laser to separate first
       const toPolish = st?.dept === 'laser' && lc?.output === 'pieces';
       const toSeparate = st?.dept === 'laser' && !toPolish && choc?.status === 'available' && choc.id
-        ? { label: `Separate ${choc.chocolate_no ?? 'chocolate'} at laser (before polish) →`, href: `/laser?issue=${choc.id}` } : null;
-      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${choc ? `${choc.chocolate_no ?? 'chocolate'} (not separated)` : pcs(b.cells.length)} · cycle ${nextCycleNo(b)} next`, since: st?.back_at ?? null,
+        ? { label: `Separate ${chocName(b)} at laser (before polish) →`, href: `/laser?issue=${choc.id}` } : null;
+      out.push({ ...base, sub: `${st?.what ? `${st.what} · ` : ''}${choc ? `${chocName(b)} (not separated)` : pcs(b.cells.length)} · cycle ${nextCycleNo(b)} next`, since: st?.back_at ?? null,
         action: toPolish ? { label: 'Send to polish →', href: `/polish?batch=${b.id}` } : toSeparate ?? start,
         alt: toPolish || toSeparate ? { label: `or start cycle ${nextCycleNo(b)}`, href: start.href } : undefined });
     }

@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
 import { endedAs } from '@/lib/resultEdit';
 import { useSearchParams } from 'next/navigation';
@@ -20,6 +21,7 @@ const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-I
 const t = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '');
 const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v).toFixed(2)}${unit}`);
 
+const rh = (r: any) => { const l = r?.cycles?.[r.cycles.length - 1]; return { kind: 'batch' as const, machine: r.ident_machine ?? r.machine, run: r.ident_run ?? l?.run_no ?? null, cycle: l?.cycle_no ?? null }; };
 const lastRun = (r: any) => Math.max(0, (r?.cycles?.length ?? 1) - 1);
 
 /** every photo of the batch above its sheet: growth side, seed side, sheet, plotting (owner 23-12-2026) */
@@ -68,7 +70,7 @@ function ResultInner() {
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
   return (
-    <Page back title={r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run}` : r.batch_no} sub={`${r.ident_run ? `${r.batch_no} · ` : ''}${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}${cyc[0]?.run_no ? ` · ${cyc[0].run_no}` : ''}`}
+    <Page back title={<PeCode no={r.batch_no} hint={rh(r)} serial={false} />} sub={`${r.batch_no} · ${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}`}
       action={<span className="no-print"><Button kind="secondary" onClick={() => void printDoc({ name: `Result ${r.batch_no}`, w: 297, h: 210, margin: 8 })}>Print</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
@@ -85,7 +87,7 @@ function ResultInner() {
           <Card className="text-sm">
             <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
             <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
-            {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? ` · ${c.chocolate_no}` : ''}</p>}
+            {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? <> · <PeCode no={c.chocolate_no} /></> : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
             {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
@@ -122,7 +124,7 @@ function ResultInner() {
       {/* paper copy: the full table only when printing */}
       <div className="mb-2 hidden items-center gap-3 border-b border-slate-300 pb-2 print:flex">
         <img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-14 w-auto" />
-        <div><p className="text-base font-bold">Growth result · {r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run} · ` : ''}{r.batch_no}</p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
+        <div><p className="text-base font-bold">Growth result · <PeCode no={r.batch_no} hint={rh(r)} /></p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
       </div>
       <table className="result-print hidden w-full border-collapse text-[11px] print:table">
         <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
@@ -148,11 +150,11 @@ function NewLayout({ r }: { r: any }) {
   const hs = list.map((p) => p.height ?? p.start_height).filter((x) => x != null).map(Number);
   const wt = list.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
   const colours = [...list.reduce((m, p) => m.set(p.color ?? 'Not set', (m.get(p.color ?? 'Not set') ?? 0) + 1), new Map<string, number>())].filter(([c]) => c !== 'Not set');
-  const name = r.ident_run ? `${r.ident_machine ?? ''} ${r.ident_run}`.trim() : r.batch_no;
+  const name = <PeCode no={r.batch_no} hint={rh(r)} serial={false} />;
   return (
-    <Page back title={name} sub={[r.ident_run ? r.batch_no : null, r.machine].filter(Boolean).join(' · ') || undefined}
+    <Page back title={name} sub={[r.batch_no, r.machine].filter(Boolean).join(' · ') || undefined}
       meta={<div className="mt-1"><Pill tone="violet">New · not started</Pill></div>}>
-      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={name} />
+      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={r.batch_no} />
       <Card className="space-y-3">
         <div role="status"><p className="text-lg font-semibold text-slate-900">Newly made layout — no cycle results yet</p>
           <p className="text-sm text-slate-600">The result sheet fills in once cycle 1 starts and ends on a machine.</p></div>

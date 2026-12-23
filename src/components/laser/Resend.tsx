@@ -1,5 +1,7 @@
 'use client';
 // A lot that was turned back (0157): the laser corrects the ct or a height, adds a new photo if needed, and sends it again, to either place.
+import { peShown } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import Dest from '@/components/laser/Dest';
 import Num from '@/components/Num';
@@ -33,7 +35,7 @@ export default function Resend({ h, gate, done }: { h: Handover; gate: (title: s
   const no = items.some((x) => x.type === 'chocolate' && !x.rest) ? 'A whole chocolate cannot be polished: separate it first.' : null;
   const go = () => {
     const up = items.find((x) => Number(val(x, 'before')) > 0 && Number(val(x, 'height')) > Number(val(x, 'before')));
-    const bad = up ? `${up.no}: height after is more than before.` : !dest ? 'Choose where it goes: Polish or Lab Office Vault.' : dest === 'polish' && !to ? 'Choose who takes it to polish.' : null;
+    const bad = up ? `${peShown(up.no).code}: height after is more than before.` : !dest ? 'Choose where it goes: Polish or Lab Office Vault.' : dest === 'polish' && !to ? 'Choose who takes it to polish.' : null;
     setErr(bad); if (bad) return;
     const where = dest === 'polish' ? staffName(boot, to) ?? 'Polish' : 'Lab Office Vault';
     gate(`Send ${h.ref_no ?? 'it'} again to ${where}`, async () => {
@@ -42,7 +44,7 @@ export default function Resend({ h, gate, done }: { h: Handover; gate: (title: s
   return (
     <div className="mt-3 space-y-3">
       <ul className="space-y-3" aria-label="Correct the pieces">{items.map((x) => (
-        <li key={x.id} className="space-y-1 border-t border-slate-100 pt-2"><b className="text-sm">{x.rest ? 'All pieces weighed together' : `${x.cell_no ? `#${x.cell_no} · ` : ''}${x.no}`}</b>
+        <li key={x.id} className="space-y-1 border-t border-slate-100 pt-2"><b className="text-sm">{x.rest ? 'All pieces weighed together' : <>{x.cell_no ? `#${x.cell_no} · ` : ''}<PeCode no={x.no} /></>}</b>
           <div className="grid grid-cols-3 gap-2">
             {(x.rest || x.weight != null) && <Num label="Ct" ariaLabel={`${x.no} ct`} value={val(x, 'weight')} onChange={(v) => set(x, 'weight', v)} />}
             {!x.rest && <><Num label="H before" ariaLabel={`${x.no} height before (mm)`} value={val(x, 'before')} onChange={(v) => set(x, 'before', v)} /><Num label="H after" ariaLabel={`${x.no} height after (mm)`} value={val(x, 'height')} onChange={(v) => set(x, 'height', v)} /></>}

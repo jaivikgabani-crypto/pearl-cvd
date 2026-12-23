@@ -1,9 +1,9 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useState } from 'react';
-import { BatchName, Pill } from '@/components/ui';
-import { type Cell, fmtHours, hoursSince, type Machine, readingAge } from '@/lib/floor';
-import { batchTag } from '@/lib/batchName';
+import { Pill } from '@/components/ui';
+import { type Cell, fmtHours, hoursSince, type Machine, readingAge, batchHint, lastCycleNo } from '@/lib/floor';
 import { usePlotUrls } from '@/lib/plots';
 import { useKept } from '@/lib/keep';
 
@@ -55,10 +55,10 @@ export default function GrowingBatches({ machines, now }: { machines: Machine[];
             <span className="absolute right-2 top-2"><Pill tone={run ? 'green' : m.state === 'loaded' ? 'violet' : 'neutral'}>{run ? `Cycle ${m.cycle!.cycle_no}` : m.state === 'loaded' ? 'Loaded' : 'Between cycles'}</Pill></span>
           </div>
           <div className="space-y-0.5 p-3">
-            <p className="flex min-w-0 items-baseline gap-2"><BatchName machine={m.code} run={batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? m.batch!.last_cycle?.run_no} asTitle /><span className="truncate text-xs text-slate-500">{m.batch!.batch_no ?? 'New batch'}</span></p>
+            <p className="flex min-w-0 items-baseline gap-2"><PeCode no={m.batch!.batch_no ?? 'New batch'} hint={batchHint(m.batch!, m)} now /></p>
             <p className="text-sm text-slate-600"><b className="text-slate-900">{m.batch!.total_pieces || m.batch!.cells.length}</b> pcs{h != null && <> · <b className="text-slate-900">{h.toFixed(2)}</b> mm</>}</p>
             <p className={`truncate text-xs ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>
-              {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${none ? 'no reading yet' : `read ${fmtHours(read)} ago`}` : `${m.batch!.cycles_done} cycle${m.batch!.cycles_done === 1 ? '' : 's'} done`}</p>
+              {run ? `${fmtHours(hoursSince(m.cycle!.start_at, now))} growing · ${none ? 'no reading yet' : `read ${fmtHours(read)} ago`}` : lastCycleNo(m.batch) ? `After cycle ${lastCycleNo(m.batch)}` : 'No cycle yet'}</p>
           </div>
         </Link>
       </li>);

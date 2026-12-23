@@ -36,7 +36,7 @@ export function startParts(kind: WorkKind, i: LaserInput, n = 2): Part[] {
 }
 export const emptySep: SepWork = { total: '', before: {}, height: {}, wts: {}, held: {}, seeds: {}, cuts: {} };
 export const startWork = (job: Pick<LaserJob, 'processes'>, i: LaserInput): Work => { const kind = workKinds(job, i)[0]; return { kind, parts: startParts(kind, i), sep: emptySep }; };
-export const partName = (w: Work, k: number, i: Pick<LaserInput, 'piece_no' | 'seed'>) => (k === 0 ? (w.kind === 'whole' ? i.piece_no : `Block ${i.piece_no}`)
+export const partName = (w: Work, k: number, i: Pick<LaserInput, 'piece_no' | 'seed'>) => (k === 0 ? (w.kind === 'whole' || /^(B|FIN) ·/.test(i.piece_no) ? i.piece_no : `Block ${i.piece_no}`)
   : w.kind === 'seed' ? `Seed ${i.seed?.seed_no ?? ''}`.trim() : `Part ${k + 1} · new ${w.parts[k].kind === 'block' ? 'block' : 'seed'}`);
 
 /** separated: ct is taken piece by piece only when something is cut off each one; else ONE total is enough (owner 23-12-2026) */

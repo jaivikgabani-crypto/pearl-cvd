@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
 import BulkImages from '@/components/BulkImages';
@@ -11,7 +12,7 @@ import PhotoInput from '@/components/PhotoInput';
 import { standardName } from '@/lib/bulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
-import { act, type Batch, batchTitle, canContinue, type Floor } from '@/lib/floor';
+import { act, type Batch, batchTitle, canContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -48,10 +49,10 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
   };
   const hits = list.filter((x) => contMatches(x, q));
   const card = (x: Batch) => {
-    const t = batchTitle(x); const cn = x.last_cycle?.cycle_no ?? x.cycles_done;
-    return <><span className="block font-semibold text-slate-900">{t}</span>
+    const cn = lastCycleNo(x);
+    return <><span className="block"><PeCode no={x.batch_no ?? 'New batch'} hint={batchHint(x)} now /></span>
       <span className="block text-sm text-slate-700">After cycle {cn} → {cn + 1} · {x.cells.length} pcs{x.last_cycle?.end_at ? ` · ended ${endedAgo(x.last_cycle.end_at)}` : ''}</span>
-      {x.batch_no && x.batch_no !== t && <span className="block text-xs text-slate-500">{x.batch_no}{x.last_cycle?.chocolate?.chocolate_no ? ` · ${x.last_cycle.chocolate.chocolate_no}` : ''}</span>}</>;
+      {x.last_cycle?.chocolate?.chocolate_no && <span className="block text-xs text-slate-500">{x.last_cycle.chocolate.chocolate_no}</span>}</>;
   };
   const cells = b?.cells ?? []; const active = cells.filter((c) => hold[c.cell_no] == null);
   const mayPhoto = online && can('stock.purchase') && cells.some((c) => c.piece_id);   // piece_add_photos needs stock.purchase (same as the batch page)
@@ -104,7 +105,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
             <ul className="mt-2 space-y-2">
               {cells.map((c) => { const held = hold[c.cell_no] != null; return (
                 <li key={c.cell_no} className="flex items-center gap-2">
-                  <span className="w-20 shrink-0 text-sm"><b>#{c.cell_no}</b> <span className="text-slate-500">{c.piece_no}</span></span>
+                  <span className="w-28 shrink-0 text-sm"><b>#{c.cell_no}</b> <PeCode no={c.piece_no} className="text-xs" /></span>
                   {held ? <input className={input} placeholder="Reason for holding" value={hold[c.cell_no]} aria-label={`Hold reason piece ${c.cell_no}`}
                       onChange={(e) => setHold({ ...hold, [c.cell_no]: e.target.value })} />
                     : <input className={input} {...nk} value={hs[String(c.cell_no)] ?? ''} aria-label={`Height piece ${c.cell_no} (mm)`}

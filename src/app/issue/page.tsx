@@ -1,5 +1,6 @@
 'use client';
 // Issue slip (owner 05-12-2026): what was given to the owner, piece by piece with all its details. Print it or save it as PDF.
+import { PeCode } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
@@ -61,8 +62,8 @@ function SlipInner() {
             <tbody>{slip.pieces.map((p, k) => (
               <tr key={k} className="border-b border-slate-100 align-top">
                 <td className="py-1.5 pr-2 tabular-nums">{k + 1}</td>
-                <td className="pr-2"><b>{p.code ?? ''}</b><span className="block break-all text-xs text-slate-500">{p.piece_no}</span></td>
-                <td className="pr-2">{p.batch_no ?? '—'}{p.cell_no != null ? ` · ${p.cell_no}` : ''}<span className="block text-xs text-slate-500">{p.cycles ? `${p.cycles} cycle${p.cycles > 1 ? 's' : ''}` : ''}{p.start_height != null ? ` · from ${f2(p.start_height)} mm` : ''}</span></td>
+                <td className="pr-2"><PeCode no={p.piece_no} /></td>
+                <td className="pr-2"><PeCode no={p.batch_no} hint={{ kind: 'batch' }} />{p.cell_no != null ? ` · ${p.cell_no}` : ''}<span className="block text-xs text-slate-500">{p.cycles ? `${p.cycles} cycle${p.cycles > 1 ? 's' : ''}` : ''}{p.start_height != null ? ` · from ${f2(p.start_height)} mm` : ''}</span></td>
                 <td className="pr-2 text-right font-semibold tabular-nums">{f2(p.weight)}</td>
                 <td className="pr-2 text-right tabular-nums">{f2(p.length)} × {f2(p.width)} × {f2(p.height)}</td>
                 <td className="pr-2">{p.color ?? '—'}</td><td className="pr-2">{p.stress ?? '—'}</td><td className="pr-2">{p.grade ?? '—'}</td><td>{p.note ?? ''}</td>

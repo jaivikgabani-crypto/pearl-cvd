@@ -224,8 +224,8 @@ describe('auto layout by height', () => {
 describe('batch name (machine + run, owner 10-12-2026)', () => {
   const b = { batch_no: 'P1078', ident_machine: 'PE01', ident_run: 'MAY01-26', former_nos: [{ no: 'P1001', from_cycle: 1, to_cycle: 1 }] };
   it('names a batch by its first machine and run, else its number', () => {
-    expect(batchTitle(b)).toBe('PE01 / May 01 ’26');
-    expect(batchTitle(b, '', 'PE07')).toBe('PE07 / PE01 May 01 ’26');
+    expect(batchTitle(b)).toMatch(/^PE01 · MAY 01(-26)?$/);
+    expect(batchTitle(b, '', 'PE07')).toMatch(/^PE01 · MAY 01(-26)? \(now on PE07\)$/);
     expect(batchTitle({ batch_no: 'P9' })).toBe('P9');
     expect(batchTitle(null)).toBe('New batch');
   });

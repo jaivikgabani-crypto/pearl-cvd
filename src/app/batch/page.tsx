@@ -1,4 +1,6 @@
 'use client';
+import { usePeNames } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
 import { finalWarning } from '@/lib/finalCheck';
 import { isPlainAdmin } from '@/lib/sop';
@@ -10,10 +12,10 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import { PhotoStrip } from '@/components/Thumb';
 import { ResultFigure } from '@/components/ResultThumb';
-import { BatchName, Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
+import { Button, Card, Empty, Loading, Page, Pill, SeedBadge } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, depositionHours, type FormerNo, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -67,7 +69,7 @@ function BatchInner() {
   // pieces: from the server when online (with colour and latest height), else from the board copy on this phone
   const pieces: Piece[] = useMemo(() => d?.pieces ?? (bat?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
     start_height: c.start_height, height: m?.cycle?.start_heights?.[String(c.cell_no)] ?? bat?.last_cycle?.final_heights?.[String(c.cell_no)] ?? c.start_height, held: false })), [d, m, bat]);
-  const inMachine = pieces.filter((p) => !p.held);
+  const inMachine = pieces.filter((p) => !p.held); const pname = usePeNames(pieces.map((p) => p.from_seed));
   // seed badge per piece (owner 19-12-2026, PR #3): a seed that has grown carries it; a block from the server (seed_state)
   const cellId = useMemo(() => new Map((bat?.cells ?? []).map((c) => [c.cell_no, c.piece_id ?? null])), [bat]);
   const seeds = useSeedState([...cellId.values()]);
@@ -97,7 +99,7 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={mc || runNo ? <BatchName machine={mc} run={runNo} asTitle /> : batchNo} sub={[mc || runNo ? batchNo : null, wasText].filter(Boolean).join(' · ')}
+    <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : mc || runNo ? <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} /> : batchNo} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
       meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, weight > 0 && `${weight.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
@@ -114,7 +116,7 @@ function BatchInner() {
           <Mini label="Pieces" value={inMachine.length || bat?.total_pieces || '—'} sub={pieces.length > inMachine.length ? `${pieces.length - inMachine.length} held` : 'pcs'} />
           {h != null && <Mini label="Height" value={h.toFixed(2)} sub={hs.length > 1 ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)}` : 'mm avg'} />}
           {weight > 0 && <Mini label="Weight" value={weight.toFixed(2)} sub="ct loaded" />}
-          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Cycles'} value={run ? hhmm(depositionHours(m!.cycle)) : String(bat?.cycles_done ?? '—')} sub={run ? 'growing' : 'done'} />
+          <Mini label={run ? `Cycle ${m!.cycle!.cycle_no}` : 'Last cycle'} value={run ? hhmm(depositionHours(m!.cycle)) : bat ? String(lastCycleNo(bat)) : '—'} sub={run ? 'growing' : 'done'} />
         </div>
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
@@ -150,8 +152,8 @@ function BatchInner() {
           <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
             <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
               <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>
-              <span className="min-w-0 flex-1"><span className="flex items-center gap-2"><span className="truncate font-mono text-sm">{p.no ?? '—'}</span>{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span>
-                <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${p.from_seed}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
+              <span className="min-w-0 flex-1"><span className="flex items-center gap-2">{p.no ? <PeCode no={p.no} className="text-sm" /> : '—'}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span>
+                <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${pname(p.from_seed).code}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
               <span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></li>))}</ul>
         </details>)}
 
@@ -175,11 +177,13 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN'
 
 /** The top card: where the batch is now, what was done since the last cycle, and one clear next step (others as small links). */
 function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null; m: Machine | null; wait: Batch | null; card: FlowCard | null; waitH: number | null; free: Machine[]; id: string; can: (c: string) => boolean }) {
+  const lc = wait?.last_cycle; const pieces = lc?.output === 'pieces'; const choc = !pieces ? lc?.chocolate : null;
+  const chocNo = choc?.chocolate_no ?? lc?.chocolate?.chocolate_no ?? null; const cname = usePeNames([chocNo]);
   if (!b) return null;
   const run = m?.state === 'operational' && m.cycle;
   const fin = !!(b.final || wait?.final);   // Final (status completed, 0130): no next cycle (owner 19-12-2026)
-  const w = fin ? { tone: 'violet' as const, text: 'Final · ready for Laser / Issue' } : wait && wait.cycles_done > 0 ? batchWhere(wait) : null; const r = wait?.route; const lc = wait?.last_cycle;
-  const pieces = lc?.output === 'pieces'; const choc = !pieces ? lc?.chocolate : null;
+  const w = fin ? { tone: 'violet' as const, text: 'Final · ready for Laser / Issue' } : wait && wait.cycles_done > 0 ? batchWhere(wait) : null; const r = wait?.route;
+  const chint = { machine: b.ident_machine ?? lc?.machine, run: b.ident_run ?? lc?.run_no, cycle: lc?.cycle_no }; const chocName = chocNo ? cname(chocNo, chint).code : 'chocolate';
   const laserBack = !!r?.steps.some((x) => x.dept === 'laser' && x.back_at); const polishBack = !!r?.steps.some((x) => x.dept === 'polish' && x.back_at);
   // the next steps, most likely first
   const acts: { label: string; href: string }[] = [];
@@ -188,7 +192,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
   if (wait) {
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
-      ? `Send ${choc.chocolate_no ?? 'chocolate'} to laser to separate` : `Send ${choc.chocolate_no ?? 'chocolate'} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
+      ? `Send ${chocName} to laser to separate` : `Send ${chocName} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
     if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: '/laser' });
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
@@ -208,9 +212,9 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
         {waitH != null && card && !card.running && <span className={`ml-auto text-xs tabular-nums ${late ? 'font-semibold text-red-700' : 'text-slate-500'}`}>waiting {waitText(waitH)}</span>}
       </div>
       {wait && wait.cycles_done > 0 && (
-        <div><p className="mb-1 text-xs font-medium text-slate-600">After cycle {wait.cycles_done}</p>
+        <div><p className="mb-1 text-xs font-medium text-slate-600">After cycle {lastCycleNo(wait)}</p>
           <ol className="space-y-1 text-sm">
-            <li className="flex justify-between gap-2"><span>✓ Cycle {wait.cycles_done} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : `chocolate ${choc?.chocolate_no ?? lc?.chocolate?.chocolate_no ?? (pieces ? '' : '(no. on sync)')}`.trim()}</span><span className="shrink-0 text-slate-500">{when(lc?.end_at ?? null)}</span></li>
+            <li className="flex justify-between gap-2"><span>✓ Cycle {lastCycleNo(wait)} ended · {pieces && !r?.steps.some((x) => x.mode === 'separate') ? 'separate pieces' : chocNo ? <PeCode no={chocNo} hint={chint} /> : pieces ? 'chocolate' : 'chocolate (no. on sync)'}</span><span className="shrink-0 text-slate-500">{when(lc?.end_at ?? null)}</span></li>
             {(r?.steps ?? []).map((x, k) => (
               <li key={k} className="flex justify-between gap-2"><span>{x.back_at ? '✓' : '…'} {x.dept === 'laser' ? `Laser · ${x.what}${x.mode === 'separate' ? ' · seeds became new blocks' : ''}` : `Polish · ${x.what}`}{x.back_at ? '' : ' · not back yet'}</span>
                 <span className="shrink-0 text-slate-500">{when(x.back_at ?? x.out_at)}</span></li>))}
@@ -231,11 +235,11 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
 function FinishBatch({ b }: { b: Batch }) {
   const { person, boot } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false);
   if (!person) return null;
-  const admin = isPlainAdmin(person, boot); const warn = finalWarning(b.last_cycle?.avg_final ?? b.last_cycle?.chocolate?.height, b.last_cycle?.cycle_no ?? b.cycles_done);
+  const admin = isPlainAdmin(person, boot); const warn = finalWarning(b.last_cycle?.avg_final ?? b.last_cycle?.chocolate?.height, lastCycleNo(b));
   if (!ask) return <button type="button" onClick={() => setAsk(true)} className="flex min-h-11 items-center text-sm font-medium text-slate-600 underline">Mark batch finished</button>;
   return (
     <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-      <p>Mark <b>{b.batch_no ?? 'this batch'}</b> finished after cycle {b.cycles_done}? No more cycles can be started on it.
+      <p>Mark <b>{batchTitle(b, 'this batch')}</b>{b.batch_no ? ` (${b.batch_no})` : ''} finished after cycle {lastCycleNo(b)}? No more cycles can be started on it.
         {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
       {warn && <p role="alert" className="mt-2 font-semibold">⚠ {warn}</p>}
       {!admin && <p className="mt-2">Only an Admin locks it: this asks them, and nothing is locked until they approve.</p>}

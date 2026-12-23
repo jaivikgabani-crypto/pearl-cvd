@@ -2,49 +2,102 @@
 // stay underneath for QR labels and lookups; these codes are what people read on cards, pickers and the Brother 62 × 28.9 mm labels.
 //   Batch PE04 · DEC 01 · C2 (mixed: · MIX, trial: · TR) · Chocolate CH · PE04-DEC01 · C2 · Packet PK · PE04-DEC01 · C2-A
 //   Block B · PE04-DEC01 · 07 · Final rough FIN · PE04-DEC01 · Seed S10-0123 · harvested seed SR10 · PE04-DEC01 · 03
-import { parseRun } from '../components/RunPicker';
-
+// Locked 23-12-2026: a moved batch keeps its FIRST machine for life ("PE27/JUL01-26" on PE24 is PE27-JUL01, "now on PE24" beside it); a block is
+//   named by the batch it was GROWN in; the year is added only when it is not this year (JAN01-27); a seed's size is 08 / 10 / 20 and its serial
+//   is never cut (S10-20140). 0158 pe_run_parts / pe_size in SQL follow the same rules.
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const pad2 = (n: number | string) => String(n).padStart(2, '0');
 
 /** "PE4" → "PE04"; null stays null */
 export const machineCode = (m?: string | null) => (m ? m.toUpperCase().replace(/^([A-Z]+)0*(\d+)$/, (_, a: string, d: string) => `${a}${pad2(d)}`) : null);
-/** "DEC01-26" / "Dec 01 ’26" → "DEC01"; other run names are kept upper-case without spaces */
-export function runCode(run?: string | null): string | null {
-  if (!run) return null; const r = run.replace(/^[A-Z]{1,3}\d{1,3}\s*[/·]\s*/i, '');
-  const p = parseRun(r) ?? parseRun(r.replace(/[’']/g, '').replace(/\s+(\d{2})$/, '-$1'));
-  return p ? `${MON[p.mon]}${pad2(p.no)}` : r.toUpperCase().replace(/\s+/g, '');
+const MON_RX = MON.join('|');
+const PREFIX = new RegExp(`^(?!(?:${MON_RX})\\d)([A-Z]{1,3}\\d{1,3})\\s*[-/·]\\s*(.+)$`);
+/** "PE27/JUL01-26" → first machine PE27, key JUL01, year 26; "Dec 01 ’26" → DEC01 / 26; other run names stay as they are, without spaces */
+export function parseRunCode(run?: string | null): { origin: string | null; key: string | null; yy: string | null } {
+  let r = (run ?? '').trim().toUpperCase(); let origin: string | null = null; let m: RegExpMatchArray | null;
+  while ((m = r.match(PREFIX))) { origin ??= machineCode(m[1]); r = m[2]; }
+  m = r.match(new RegExp(`^(${MON_RX})[A-Z]*[\\s._/-]*(\\d{1,2})(?:[\\s._/'’-]*(\\d{4}|\\d{2}))?(?!\\d)`));
+  if (!m) return { origin, key: r.replace(/\s+/g, '') || null, yy: null };
+  let [no, yy] = [m[2], m[3] ?? null];
+  if (yy?.length === 2 && Number(yy) < 20 && Number(no) >= 24) [no, yy] = [yy, no];   // Kodllin wrote some the other way round: NOV-26-02
+  return { origin, key: `${m[1]}${pad2(no)}`, yy: yy ? yy.slice(-2) : null };
 }
+/** the factory's year (IST), two digits */
+const yearNow = () => String(new Date(Date.now() + 5.5 * 3_600_000).getUTCFullYear()).slice(-2);
+/** "DEC01-26" / "Dec 01 ’26" → "DEC01"; another year keeps it: "JAN01-27" */
+export function runCode(run?: string | null): string | null {
+  const p = parseRunCode(run); return p.key && p.yy && p.yy !== yearNow() ? `${p.key}-${p.yy}` : p.key;
+}
+/** the machine in a batch's permanent name: the one in front of its run, else `machine` */
+export const originMachine = (machine?: string | null, run?: string | null) => parseRunCode(run).origin ?? machineCode(machine);
 /** "PE04-DEC01": the batch's own name in one token */
-export function batchKey(machine?: string | null, run?: string | null) { return [machineCode(machine), runCode(run)].filter(Boolean).join('-'); }
+export function batchKey(machine?: string | null, run?: string | null) { return [originMachine(machine, run), runCode(run)].filter(Boolean).join('-'); }
 
 export interface CodeOpts { cycle?: number | null; mixed?: boolean; trial?: boolean }
 const tail = (o: CodeOpts) => `${o.cycle ? ` · C${o.cycle}` : ''}${o.trial ? ' · TR' : ''}`;
 /** PE04 · DEC 01 · C2 · MIX · TR */
 export function batchCode(machine?: string | null, run?: string | null, o: CodeOpts = {}) {
-  const r = runCode(run); const rr = r && /^[A-Z]{3}\d{2}$/.test(r) ? `${r.slice(0, 3)} ${r.slice(3)}` : r;
-  return [machineCode(machine), rr].filter(Boolean).join(' · ') + (o.cycle ? ` · C${o.cycle}` : '') + (o.mixed ? ' · MIX' : '') + (o.trial ? ' · TR' : '');
+  const r = runCode(run); const rr = r && /^[A-Z]{3}\d{2}(-\d{2})?$/.test(r) ? `${r.slice(0, 3)} ${r.slice(3)}` : r;
+  return [originMachine(machine, run), rr].filter(Boolean).join(' · ') + (o.cycle ? ` · C${o.cycle}` : '') + (o.mixed ? ' · MIX' : '') + (o.trial ? ' · TR' : '');
 }
 export const chocolateCode = (machine?: string | null, run?: string | null, o: CodeOpts = {}) => `CH · ${batchKey(machine, run)}${tail(o)}`;
 /** split: 'A' / 'B' / 'HOLD' */
 export const packetCode = (machine?: string | null, run?: string | null, o: CodeOpts & { split?: string | null } = {}) =>
   `PK · ${batchKey(machine, run)}${o.cycle ? ` · C${o.cycle}${o.split ? `-${o.split}` : ''}` : o.split ? ` · ${o.split}` : ''}${o.trial ? ' · TR' : ''}`;
-export const blockCode = (machine?: string | null, run?: string | null, no?: number | null) => `B · ${batchKey(machine, run)}${no != null ? ` · ${pad2(no)}` : ''}`;
+export const blockCode = (machine?: string | null, run?: string | null, no?: number | null, child?: string | null) =>
+  `B · ${batchKey(machine, run)}${no != null ? ` · ${pad2(no)}` : ''}${child ? `${no != null ? '' : ' · '}/${child}` : ''}`;
 export const finalCode = (machine?: string | null, run?: string | null) => `FIN · ${batchKey(machine, run)}`;
-/** permanent size-coded seed: S10-0123 (size from L/W, rounded) */
+/** a seed is one of 08 / 10 / 20 mm, whatever its L / W measures now (18.7 → 20, 8.9 → 08) */
+export const seedSize = (mm?: number | string | null) => { const n = Number(mm); return !n || n < 0 ? null : n < 9 ? 8 : n < 15 ? 10 : 20; };
+/** permanent size-coded seed: S10-0123, S10-20140 (the whole serial) */
 export function seedCode(size: number | null | undefined, serial: number | string) {
-  const s = size ? pad2(Math.round(Number(size))) : '00'; return `S${s}-${String(serial).replace(/\D/g, '').padStart(4, '0')}`;
+  const s = seedSize(size); return `S${s ? pad2(s) : '00'}-${String(serial).replace(/\D/g, '').padStart(4, '0')}`;
 }
 export const harvestedSeedCode = (size: number | null | undefined, machine?: string | null, run?: string | null, no?: number | null) =>
-  `SR${size ? pad2(Math.round(Number(size))) : ''} · ${batchKey(machine, run)}${no != null ? ` · ${pad2(no)}` : ''}`;
+  `SR${seedSize(size) ? pad2(seedSize(size)!) : ''} · ${batchKey(machine, run)}${no != null ? ` · ${pad2(no)}` : ''}`;
+
+/** 0 → A, 1 → B … 25 → Z, 26 → AA */
+export const splitLetter = (n: number): string => (n < 26 ? String.fromCharCode(65 + n) : splitLetter(Math.floor(n / 26) - 1) + String.fromCharCode(65 + (n % 26)));
+/** the letter a packet itself carries now (after its splits): none, B, D, F … */
+export const keptLetter = (seq: number) => (seq > 0 ? splitLetter(2 * seq - 1) : null);
+
+/** What a code is made of, as piece_codes (0158) gives it. `serial` = the DB number shown small beside it, `no` = the number it is opened by */
+export interface PeInfo {
+  kind: 'batch' | 'chocolate' | 'packet' | 'block' | 'seed'; id?: string; no: string; serial?: string | null; status?: string | null; machine?: string | null; run?: string | null; cycle?: number | null;
+  cell?: number | null; child?: string | null; size?: number | null; harvested?: boolean; final?: boolean; trial?: boolean; mixed?: boolean; batch_id?: string; batch_no?: string | null;
+  now?: { batch_id?: string; batch_no?: string | null; machine?: string | null; run?: string | null; cell?: number | null }; now_machine?: string | null; split_seq?: number; name?: string | null;
+}
+/** THE name of a batch / chocolate / packet / block / seed on every screen and label (owner 23-12-2026). Null: nothing is known beyond its own
+ *  number (a Kodllin block with no batch, a seed with no serial) → show that number. */
+export function peName(i: PeInfo | null | undefined): string | null {
+  if (!i) return null; const known = !!(i.machine || i.run); const o = { cycle: i.cycle, trial: i.trial, mixed: i.mixed };
+  if (i.kind === 'seed') return i.harvested && known ? harvestedSeedCode(i.size, i.machine, i.run, i.cell) : i.size && /^S\d+$/i.test(i.serial ?? '') ? seedCode(i.size, i.serial!) : null;
+  if (!known) return null;
+  if (i.kind === 'batch') return batchCode(i.machine, i.run, o);
+  if (i.kind === 'chocolate') return chocolateCode(i.machine, i.run, o);
+  if (i.kind === 'packet') return packetCode(i.machine, i.run, { ...o, split: [keptLetter(i.split_seq ?? 0), /\bhold\b/i.test(i.name ?? '') ? 'HOLD' : null].filter(Boolean).join('-') || null });
+  return i.final ? finalCode(i.machine, i.run) : blockCode(i.machine, i.run, i.cell, i.child);
+}
+/** what a list row alone can say (offline, or before piece_codes answers): kind from its number, batch from its machine + run; no cell yet */
+export function peGuess(no: string, r: { machine?: string | null; run?: string | null; size?: number | string | null; cycle?: number | null; cell?: number | null; trial?: boolean; /** a batch, and the machine it is on now */ kind?: 'batch'; on?: string | null } = {}): PeInfo | null {
+  const t = no.trim();
+  if (r.kind === 'batch') { const now = machineCode(r.on); return { kind: 'batch', no: t, serial: t, machine: r.machine, run: r.run, cycle: r.cycle, trial: r.trial, now_machine: now && now !== originMachine(r.machine, r.run) ? now : null }; }
+  if (/^CH[_-]?\d/i.test(t)) return { kind: 'chocolate', no: t, serial: t, machine: r.machine, run: r.run, cycle: r.cycle };
+  if (/^PKT-?\d/i.test(t)) return { kind: 'packet', no: t, serial: t, machine: r.machine, run: r.run, cycle: r.cycle };
+  if (/^S\d+$/i.test(t)) return { kind: 'seed', no: t, serial: t, size: seedSize(r.size) };
+  if (/^B\d+$/i.test(t) || /\/B\d+(\/|-|$)/i.test(t)) return { kind: 'block', no: t, serial: t, machine: r.machine, run: r.run, cell: r.cell };
+  return null;
+}
 
 /** Normalised text for search: lower case, no spaces / dashes / dots / middots / quotes, no leading zeros in numbers ("PE04 · Dec 01" → "pe4dec1") */
 export const normCode = (s: string) => s.toLowerCase().replace(/[\s\-._·/’'|]+/g, '').replace(/(^|[a-z])0+(\d)/g, '$1$2');
 
-/** prefix shortcuts at the start of a search: ch, pk, b, s10 / s20 / s08, sr, fin, hold, tr, mix */
-export const SHORTCUTS = ['ch', 'pk', 'fin', 'hold', 'tr', 'mix', 'sr', 's08', 's10', 's20'] as const;
+/** prefix shortcuts at the start of a search: ch, pk, b (B · PE04…, not B3462), s10 / s20 / s08, sr, fin, hold, tr, mix */
+export const SHORTCUTS = ['ch', 'pk', 'fin', 'hold', 'tr', 'mix', 'sr', 's08', 's10', 's20', 'b'] as const;
 export function splitShortcut(q: string): { tag: string | null; rest: string } {
   const m = q.trim().toLowerCase().match(/^(ch|pk|fin|hold|tr|mix|sr\d{0,2}|s0?8|s10|s20)(?:\s+|$|(?=\s*[·:-]))(.*)$/);
+  const b = q.trim().toLowerCase().match(/^b(?:\s*[·:-]\s*|\s+)(.*)$/);   // "B · PE04-DEC01 · 07"; "B3462" stays a number
+  if (b) return { tag: 'b', rest: b[1].trim() };
   return m ? { tag: m[1].replace(/^s0?8$/, 's08'), rest: m[2].trim() } : { tag: null, rest: q.trim() };
 }
 
@@ -95,17 +148,7 @@ export function originBreakdown(rows: { machine?: string | null; run?: string | 
   const m = new Map<string, number>();
   for (const r of rows) {
     const rc = runCode(r.run); const mon = rc && /^[A-Z]{3}\d/.test(rc) ? rc.slice(0, 1) + rc.slice(1, 3).toLowerCase() : rc;
-    const k = [machineCode(r.machine), mon].filter(Boolean).join(' · ') || 'stock (no batch)'; m.set(k, (m.get(k) ?? 0) + 1);
+    const k = [originMachine(r.machine, r.run), mon].filter(Boolean).join(' · ') || 'stock (no batch)'; m.set(k, (m.get(k) ?? 0) + 1);
   }
   return [...m].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} pc${n === 1 ? '' : 's'} from ${k}`).join(' · ');
-}
-
-/** the code printed on a label / card from a piece number and its machine + run: CH_1074 → CH · PE04-DEC01, B3462 → B · PE04-DEC01, a packet → PK · … */
-export function labelCode(it: { no: string; machine?: string | null; run?: string | null; packet?: string | null; height?: number | string | null; length?: number | string | null; width?: number | string | null }): string | null {
-  if (!it.machine && !it.run) return null;
-  if (it.packet) return packetCode(it.machine, it.run);
-  if (/^CH[_-]?\d/i.test(it.no)) return chocolateCode(it.machine, it.run);
-  if (/^B\d/i.test(it.no)) return blockCode(it.machine, it.run);
-  if (/^S\d/i.test(it.no)) return harvestedSeedCode(Math.max(Number(it.length) || 0, Number(it.width) || 0) || null, it.machine, it.run);
-  return batchKey(it.machine, it.run);
 }

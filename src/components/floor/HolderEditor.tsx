@@ -2,6 +2,7 @@
 // Fill the holder place by place (owner 23-12-2026): set the pieces per row (4-6-6-6-6-4), switch places on / off, drag a piece to another
 // place (mouse at once, finger after a short press) or tap the piece and then the place; a taken place swaps. The number stays on the
 // place, the piece carries its height and size along. Used by Make a batch and Correct layout: one set of rules on both.
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
 import { fillHolder } from '@/lib/floor';
@@ -64,7 +65,7 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
         : tight.length > 0 && <p role="status" className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Row {tight.join(', ')} reaches over the rim of the Ø {D} mm moly. Check that it really fits.</p>}
       <HolderGrid D={D} size={size} cells={shown} label={label} onTap={tap} onMove={(a, b) => move(a, b)} className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" />
       <div className="min-h-11" aria-live="polite">{chosen ? <div className="flex items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-1 text-sm text-sky-900">
-          <p className="min-w-0 flex-1"><b>{chosen.cell_no} · {chosen.piece_no}</b> · {mm(chosen.start_height)} mm. Tap where it goes; a taken place swaps.</p>
+          <p className="min-w-0 flex-1"><b>{chosen.cell_no} · <PeCode no={chosen.piece_no} /></b> · {mm(chosen.start_height)} mm. Tap where it goes; a taken place swaps.</p>
           {onEmpty && <button type="button" onClick={() => { keep(); onChange([...(placed as T[]).filter((c) => c !== chosen), ...overflow]); setSel(null); }} className="press min-h-11 shrink-0 px-2 font-semibold text-red-700">Take out</button>}
           <button type="button" onClick={() => setSel(null)} className="press min-h-11 shrink-0 px-2 font-semibold">Cancel</button></div>
         : placed.length > 0 && <p className="py-2 text-center text-xs text-slate-600"><span className="pointer-coarse:hidden">Drag a piece to move or swap it, or tap it first.</span><span className="hidden pointer-coarse:inline">Hold and drag a piece to move or swap it, or tap it first.</span></p>}</div>

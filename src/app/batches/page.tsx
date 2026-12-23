@@ -4,6 +4,7 @@
 // Batches (owner 03-12-2026): batches are made here, without a machine. A machine runs one batch at a time;
 // when a cycle ends the machine is freed and the batch waits here for its next cycle on any cleaned machine.
 // At its first start the batch gets the machine code in its number (P00337 → PE20/P00337) and keeps it.
+import { PeCode } from '@/components/PeCode';
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -15,8 +16,8 @@ import { CoverPeek, PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/comp
 
 /** the state a batch's cover photo depends on: it is asked again when a cycle starts or ends */
 const coverRev = (c: Card) => `${c.stage}:${c.batch.cycles_done}`;
-import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
-import { batchTitle, floorNow, hhmm, hoursSince, useFloor } from '@/lib/floor';
+import { Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
+import { batchTitle, floorNow, hhmm, hoursSince, useFloor, batchHint } from '@/lib/floor';
 import { warmGalleries } from '@/lib/thumbs';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -62,7 +63,7 @@ function BatchesInner() {
     <main className="mx-auto w-full max-w-2xl px-4 pb-6 pt-4">
       <div className="mb-3 flex items-center gap-3">
         <button onClick={stop} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
-        <p className="text-sm text-slate-500">Pick the machine and run name: the batch is known by them (e.g. PE01 · May 01 ’26).</p>
+        <p className="text-sm text-slate-500">Pick the machine and run name: the batch is known by them (e.g. PE01 · MAY 01).</p>
       </div>
       {/* two modes (owner 19-12-2026, PR #3): a new / mixed batch, or the same batch back in after a cycle (weight + heights + photo only) */}
       <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Make a batch">
@@ -94,11 +95,10 @@ function BatchesInner() {
         <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
           <span className="min-w-0 flex-1">
             {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
-            <span className="flex items-center gap-2">{mc || runOf(c) ? <span className="flex min-w-0 text-[15px]"><BatchName machine={mc} run={runOf(c)} asTitle /></span> : <span className="truncate text-[15px] font-semibold text-slate-900">{c.title}</span>}
+            <span className="flex items-center gap-2"><span className="flex min-w-0 text-[15px]"><PeCode no={c.batch.batch_no ?? c.title} hint={{ ...batchHint(c.batch, c.machine), trial: trialIds.has(c.batch.id) }} now serial={false} /></span>
               {c.batch.final && <span className="shrink-0 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">Final</span>}
-              {trialIds.has(c.batch.id) && <span className="shrink-0 rounded-md bg-amber-400/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900">TR</span>}
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? hhmm(h) : waitText(h)}</span>}</span>
-            <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
+            <RevealText className="text-xs text-slate-500"><span className="text-slate-600">{c.title} · </span>{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>
         {/* its cover, the same as in Photos view (owner 23-12-2026): the plotting photo while it grows, the growth side once a cycle ended */}
         <CoverPeek id={c.batch.id} label={c.title} rev={coverRev(c)} />
@@ -112,7 +112,7 @@ function BatchesInner() {
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
     return <PhotoCard key={c.id} kind="batch" id={b.id} rev={coverRev(c)} href={`/batch?id=${b.id}`} label={c.title}
-      title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
+      title={<PeCode no={b.batch_no ?? c.title} hint={{ ...batchHint(b, c.machine), trial: trialIds.has(b.id) }} now />}
       line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };

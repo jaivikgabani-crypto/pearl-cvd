@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -10,7 +11,7 @@ import RevealText from '@/components/RevealText';
 import StockZones from '@/components/StockZones';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 import { isOwner } from '@/lib/desk';
-import { BatchName, Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
+import { Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
@@ -34,6 +35,8 @@ function whereText(w: Where): string {
 }
 const num = (v: number | null | undefined, d = 2) => (v == null ? '—' : String(Number(Number(v).toFixed(d))));
 
+/** what the row itself knows of its name, until piece_codes answers */
+const hintOf = (r: Row) => ({ machine: r.machine, run: r.run, size: Math.max(Number(r.length) || 0, Number(r.width) || 0) || null });
 /** One stock line, kept simple (owner 10-12-2026: "simple, easily understandable, good looking"): batch name (machine · run),
  *  code and carat on the first line; height, pieces and size as plain text on the second; where it is only when not in stock. */
 function PieceRow({ r, tab, seed }: { r: Row; tab: 'seed' | 'block' | 'chocolate'; seed?: boolean }) {
@@ -45,17 +48,16 @@ function PieceRow({ r, tab, seed }: { r: Row; tab: 'seed' | 'block' | 'chocolate
     <span className="tabular-nums">{num(r.length)} × {num(r.width)} mm</span>
     {r.color && <span>{r.color}</span>}
     {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}</>;
-  const named = !!(r.machine || r.run);
   return (
     <span className="block min-w-0">
       <span className="flex items-center gap-2">
-        {named ? <span className="flex min-w-0 flex-1"><BatchName machine={r.machine} run={r.run} asTitle /></span> : <b className="min-w-0 flex-1 truncate text-slate-900">{code}</b>}
+        <span className="flex min-w-0 flex-1"><PeCode no={r.no} hint={hintOf(r)} now /></span>
         {away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
         {seed != null && <span className="shrink-0"><SeedBadge attached={seed} /></span>}
       </span>
       <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
         {specs}
-        {named && <span className="min-w-0 max-w-full"><RevealText className="text-xs text-slate-500">{code}</RevealText></span>}
+        {code !== r.no && !/^(CH_|[BS])\d/.test(r.no) && <span className="min-w-0 max-w-full"><RevealText className="text-xs text-slate-500">{r.no}</RevealText></span>}
       </span>
     </span>);
 }
@@ -150,9 +152,11 @@ export default function Stock() {
     // owner 10-12-2026 "after issuing C1074 I could not print it from Stock": a typed number is looked up in every status
     // (an issued chocolate is "at laser", not "available"), and the label code C1074 means chocolate CH_1074
     // prefix shortcuts (owner 19-12-2026, PR #3): "ch …" chocolates, "s10 / s20 / s08 / sr …" seeds; the prefix itself is not searched
-    const sc = splitShortcut(q); const want: Tab | null = sc.tag === 'ch' ? 'chocolate' : sc.tag && /^s/.test(sc.tag) ? 'seed' : null;
+    const sc = splitShortcut(q); const want: Tab | null = sc.tag === 'ch' ? 'chocolate' : sc.tag === 'b' || sc.tag === 'fin' ? 'block' : sc.tag && /^s/.test(sc.tag) ? 'seed' : null;
     if (want && want !== tab) { setTab(want); return; }
-    const raw = want ? sc.rest : q.trim();
+    // a whole code (B · PE04-DEC01 · 07, S10-0123) goes to the server as it is (0158); "ch 1062", "s10 pe04" search the rest as before
+    const whole = /\bPE\d+\s*[-·/ ]\s*\S/i.test(sc.rest) || /^s\d{1,2}\s*-\s*\d{3,}$/i.test(q.trim());
+    const raw = want && !whole ? sc.rest : q.trim();
     const qq = tab === 'chocolate' ? raw.replace(/^c(\d+)$/i, 'CH_$1') : raw;
     const st = qq && status === 'available' ? 'all' : status;
     const { data, error } = await supabase().rpc('stock_search_f', { p_type: tab, p_q: qq, p_status: st, p_band: band || null, p_f: pf, p_limit: PAGE, p_offset: page * PAGE });
@@ -271,9 +275,9 @@ export default function Stock() {
           cards={rows.map((r) => { const t = tab as 'seed' | 'block' | 'chocolate'; const code = shortCode(t, r.barcode, r.no) ?? r.no;
             const away = r.where ? whereText(r.where) : r.status !== 'available' ? r.status.replace(/_/g, ' ') : null;
             return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
-              title={r.machine || r.run ? <BatchName machine={r.machine} run={r.run} asTitle /> : <b className="truncate text-slate-900">{code}</b>}
+              title={<PeCode no={r.no} hint={hintOf(r)} now />}
               line={<><b className="text-slate-900">{num(r.weight)}</b> ct · H {num(r.height)} mm · {num(r.length)} × {num(r.width)}{r.color ? ` · ${r.color}` : ''}</>}
-              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{(r.machine || r.run) && <Pill tone="neutral">{code}</Pill>}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}

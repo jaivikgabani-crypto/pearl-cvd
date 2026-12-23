@@ -3,9 +3,10 @@
 // /receive. The receiver checks the pieces and carats, then Accept with PIN, or Reject / Mismatch with a 1-line reason (stock back to the
 // sender). The sender sees "Waiting for <receiver> approval" with Recall; a rejected return can be resent. A plain admin (never the owner)
 // can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
-import { BatchName, Button, Card, Pill } from '@/components/ui';
+import { Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import LotFacts from '@/components/laser/LotFacts';
 import Resend from '@/components/laser/Resend';
@@ -29,13 +30,10 @@ export const amount = (h: Handover) => [countText(h), ct(h.total_ct)].filter(Boo
 
 // one row per piece: what the receiver checks against what is in their hand (owner 11-12-2026)
 function PieceRow({ x }: { x: HandoverPiece }) {
-  const titled = !!(x.machine || x.run);
-  const no = <>{x.no}{x.code && x.code !== x.no ? <span className="ml-1 font-mono">{x.code}</span> : null}</>;
   return (
     <li className="flex items-start justify-between gap-3 py-2">
       <div className="min-w-0">
-        <div className="font-semibold">{titled ? <BatchName machine={x.machine} run={x.run} asTitle /> : no}</div>
-        {titled && <div className="text-sm text-slate-700">{no}</div>}
+        <div className="font-semibold"><PeCode no={x.no} hint={{ machine: x.machine, run: x.run }} /></div>
         <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, x.before && x.height ? `H ${x.before} → ${x.height} mm` : size(x), x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ')}</div>
       </div>
       <div className="shrink-0 text-right font-semibold tabular-nums">{ct(x.weight) ?? <span className="text-sm font-normal text-slate-500">not weighed</span>}</div>

@@ -5,7 +5,7 @@ import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { batchName } from '@/components/ui';
-import { labelCode } from '@/lib/peCode';
+import { loadPeNames, usePeNames } from '@/lib/peNames';
 
 type Size = 'brother' | 'thermal' | 'a4';
 
@@ -18,13 +18,15 @@ function QR({ value, mm = 26 }: { value: string; mm?: number }) {
 
 export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<Size>('brother');   // owner 19-12-2026: the Brother 62 × 28.9 mm roll is the default
-  const [msg, setMsg] = useState('');
+  const [msg, setMsg] = useState(''); const name = usePeNames(items.map((i) => i.no));   // the Pearl Exim codes (owner 23-12-2026)
+  const [named, setNamed] = useState(false);   // Print waits for them (4 s at most, at once offline)
   useEffect(() => {
     // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
     const put = (list: LabelItem[]) => {
       setItems(list);
       const keys = [...new Set(list.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
       if (!keys.length) return;
+      void Promise.race([loadPeNames(list.map((i) => i.no)), new Promise((r) => setTimeout(r, 4000))]).finally(() => setNamed(true));
       void supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
         const info = (data ?? {}) as Record<string, { machine: string | null; run: string | null }>;
         setItems(list.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); return x ? { ...i, machine: i.machine ?? x.machine, run: i.run ?? x.run } : i; }));
@@ -84,12 +86,12 @@ export default function Labels() {
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
           <option value="brother">Brother 62 × 28.9 mm</option><option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper {size === 'brother' ? '62 × 28.9' : '50 × 30'} mm · margins None · scale 100%</span>
-        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
+        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
       </div>
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); const bro = size === 'brother'; return (
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; return (
           <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
             <QR value={qrPayload(it)} mm={bro ? 24 : 26} />
             <div className="min-w-0 flex-1 leading-tight">
@@ -97,15 +99,17 @@ export default function Labels() {
                 <img src="/logo-mark-print.svg" alt="" width={673} height={867} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
               </div>
-              <div className={`${t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-none`}>{it.code ?? ''}</div>
+              {/* the code leads; the DB number it is saved under (and that the QR holds) stays small under it */}
+              <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? pe.code.split(' · ').map((x, k) => <span key={k}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{k < pe.code.split(' · ').length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
+              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
                 const extra = [it.packet ?? null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
-                const name = batchName(it.machine, it.run);
+                // only when the code does not say it already (a purchased seed that has grown)
+                const name = pe.serial && !/^S\d/.test(pe.code) ? '' : batchName(it.machine, it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
                 return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="ink inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
-              {labelCode(it) && <div className="mt-[0.4mm] truncate text-[6.5pt] font-bold leading-none" aria-label="Code">{labelCode(it)}</div>}
             </div>
           </div>); })}
       </div>

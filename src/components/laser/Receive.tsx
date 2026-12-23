@@ -1,6 +1,8 @@
 'use client';
 // One laser job (owner 23-12-2026, 0157). The laser enters its work here and sends it out (Send.tsx); Admin and Shift Incharge look, load
 // machines, print the challan, cancel, and send unused stock back to the vault.
+import { peShown } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { BatchNames, Button } from '@/components/ui';
 import Link from 'next/link';
 import { ResultFigure } from '@/components/ResultThumb';
@@ -45,7 +47,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
-        <ResultFigure key={id} kind="chocolate" id={id} label={job.inputs.find((i) => i.piece_id === id)?.code ?? job.job_no ?? 'Chocolate'} />)}
+        <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? job.job_no ?? 'Chocolate').code} />)}
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
         : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
@@ -55,7 +57,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for the laser.</b> Reason: {reason}</p>}
       {enter && !lot && lots.map((l) => (
         <button key={l[0].id} onClick={() => { setPick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
-          <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? l[0].code ?? l[0].piece_no : 'Blocks'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">Its own group photo and destination</span></span><span aria-hidden>→</span></button>))}
+          <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? <PeCode no={l[0].piece_no} hint={l[0]} /> : 'Blocks'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">Its own group photo and destination</span></span><span aria-hidden>→</span></button>))}
       {enter && lot && <Send key={lot[0].id} job={job} laser={laser} pieces={lot} reason={reason || undefined} done={() => (lots.length > 1 || lot.length > 1 ? setPick(null) : done())} />}
       {ready && can('laser.receive') && pending.length > 0 && (
         <button className="min-h-12 w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {

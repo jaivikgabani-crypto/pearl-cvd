@@ -1,6 +1,8 @@
 'use client';
 // Receive from polish (owner 05-12-2026): the height after polish one piece at a time (with the side that was polished shown),
 // hold a damaged piece, optional photos, one PIN. Stock pieces go back to stock with the new height.
+import { usePeNames } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useEffect, useRef, useState } from 'react';
@@ -35,6 +37,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can come back before that
   const { waiting } = useHandovers(); const w = waiting(job.id);
   useEffect(() => { if (queued && !job.pending) { setQueued(false); goRef.current(); } }, [queued, job.pending]);
+  const pname = usePeNames(job.pieces.map((x) => x.no));
   if (!person) return null;
   // Initial H (owner 21-12-2026): only a plain admin may change it (e.g. Kodllin's 1.00 mm placeholder on B22236–B22257); everyone else reads it
   const editPre = person.role === 'admin' && !isOwner(person, boot);
@@ -65,11 +68,11 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   return (
     <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Polish'} · ${job.batch_no ?? 'Stock pieces'}`}>
       <DraftBar draft={DK} />
-      <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
+      <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ? <PeCode no={job.batch_no} hint={{ kind: 'batch' }} /> : 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
         <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <HeightEntry cells={cells} start={(n) => { const x = pc(n); return x ? start(x) : 0; }} values={after} label="piece" what="Height after polish" noGrow="Polish"
-          note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.code ?? x.no ?? ''}` : null; }}
+          note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.no ? pname(x.no).code : ''}` : null; }}
           onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
           held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
       </section>

@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { clearDraft, useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { announce } from '@/lib/saved';
@@ -172,7 +173,7 @@ export default function Purchase() {
       <h1 className="text-xl font-bold">Saved {result.purchase_no}</h1>
       <p className="text-sm text-slate-600">{result.items.length} item(s) numbered.</p>
       <ul className="max-h-[50dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
-        {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><b className="mr-2">{shortCode(kind === 'block' ? 'block' : 'seed', it.barcode) ?? ''}</b><span className="break-all">{it.no}</span></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
+        {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><PeCode no={it.no} /></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
       {pieceKind && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode(kind === 'block' ? 'block' : 'seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
         className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
       {/* one tap to a batch of these pieces (owner 20-12-2026): /batches opens Make a batch with them ticked, ready for Auto-arrange */}

@@ -1,4 +1,5 @@
-import { batchName, nameMatch } from './batchName';
+import { batchText } from './batchName';
+import { nameMatch } from './batchName';
 import type { PieceRow } from './floor';
 import { numMatch } from './numMatch';
 import { fromShortCode } from './shortcode';
@@ -31,7 +32,7 @@ export function pieceFilter({ hMin, hMax, size, q }: { hMin: string; hMax: strin
     if (!t) return true;
     if (lot) return lotMatch(r, lot);
     return r[1].toLowerCase().includes(tl) || r[2] === t || r[2] === code || r[1] === code
-      || (/[a-z]/i.test(t) && !!(r[8] || r[9]) && nameMatch(t, batchName(r[8], r[9])))
+      || (/[a-z]/i.test(t) && !!(r[8] || r[9]) && nameMatch(t, batchText(r[8], r[9])))
       || (sz ? sizeFits(r, sz[0], sz[1]) : !/[a-z]/i.test(t) && numMatch(t, r[3]));
   };
 }

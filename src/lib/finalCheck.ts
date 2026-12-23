@@ -1,5 +1,6 @@
 // Final guardrail (0149, 22-12-2026; P1120 was marked Final after cycle 1 at 0.52 mm and vanished from the Cycle 2 list).
 // A Final batch cannot run another cycle, so a thin or first-cycle Final asks twice, and it is locked only by an Admin's PIN.
+import { batchCode } from './peCode';
 export const FINAL_MIN_MM = 3;
 /** the amber warning beside the Final tick; null = nothing unusual. Cycle 1 always asks, whatever the height */
 export function finalWarning(avgMm: number | null | undefined, cycleNo: number): string | null {
@@ -11,6 +12,6 @@ export function finalWarning(avgMm: number | null | undefined, cycleNo: number):
 export const finalState = (ticked: boolean, adminSigned: boolean): 'none' | 'final' | 'pending' => (!ticked ? 'none' : adminSigned ? 'final' : 'pending');
 export type FinalRequest = { cycle_id: string; batch_id: string; batch_no: string | null; machine: string; ident_machine: string | null; ident_run: string | null; cycle_no: number;
   avg_final: number | null; output: 'chocolate' | 'pieces'; weight: number | null; chocolate_no: string | null; at: string; by: string | null };
-/** "PE07 · DEC01-26 (P1120) · 0.52 mm · C1 · marked Final by Ramesh" */
-export const finalRequestLine = (r: FinalRequest) => [`${r.ident_machine ?? r.machine} · ${r.ident_run ?? '—'}${r.batch_no ? ` (${r.batch_no})` : ''}`,
-  r.avg_final != null ? `${Number(r.avg_final).toFixed(2)} mm` : null, `C${r.cycle_no}`, `marked Final by ${r.by ?? 'unknown'}`].filter(Boolean).join(' · ');
+/** "PE07 · DEC 01 · C1 (P1120) · 0.52 mm · marked Final by Ramesh" */
+export const finalRequestLine = (r: FinalRequest) => [`${batchCode(r.ident_machine ?? r.machine, r.ident_run, { cycle: r.cycle_no })}${r.batch_no ? ` (${r.batch_no})` : ''}`,
+  r.avg_final != null ? `${Number(r.avg_final).toFixed(2)} mm` : null, `marked Final by ${r.by ?? 'unknown'}`].filter(Boolean).join(' · ');

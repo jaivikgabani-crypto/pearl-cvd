@@ -1,4 +1,5 @@
 'use client';
+import { PeCode } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import Issue from '@/components/laser/Issue';
@@ -14,13 +15,12 @@ import OwnerEfficiency from '@/components/OwnerEfficiency';
 import JobWho from '@/components/laser/JobWho';
 import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineSheet';
 import { OUTSIDE_EDGE, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
-import { chocolateCode } from '@/lib/peCode';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { DEPT_KINDS, useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
 import { ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
 import { usePacketBoard } from '@/lib/packets';
-import { BatchName, BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
+import { BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import { keep, kept, useKept } from '@/lib/keep';
@@ -85,8 +85,8 @@ function LaserInner() {
   const hold = laser.chocolates.filter((c) => c[12] === 'BOX-1' && !issuedIds.has(c[0])).length;
   const chocRow = (c: (typeof waiting)[number]) => (
     <Row reveal key={c[0]} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} tone="amber"
-      title={c[11] || c[14] ? <BatchName machine={c[11]} run={c[14]} asTitle /> : (c[9] ?? c[1])}
-      sub={`${c[11] || c[14] ? `${chocolateCode(c[11], c[14])} · ${c[9] ?? c[1]} · ` : ''}${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+      title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />}
+      sub={`${c[8] ? `${c[8]} · ` : ''}${c[12] ? `📦 ${c[12]} · ` : ''}${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
       right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />);
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   const inOrder = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
@@ -127,8 +127,8 @@ function LaserInner() {
           <h2 className="mb-1 text-[15px] font-semibold text-slate-700">{LASER_BOX_LABEL[ISSUE_FIRST_BOX]} ({first.length + firstPkts.length})</h2>
           <p className="mb-2 text-sm text-slate-600">Issue these first{hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in BOX-1 · Hold for laser` : ''}.</p>
           <List>{first.map(chocRow)}{firstPkts.map((b) => (
-            <Row key={b.id} tone="amber" title={b.name ?? b.box_no}
-              sub={`📦 ${b.box_no} in ${ISSUE_FIRST_BOX} · ${b.items.length} block${b.items.length === 1 ? '' : 's'} · ${b.items.reduce((t, i) => t + Number(i.weight ?? 0), 0).toFixed(2)} ct · scan the packet label to issue`}
+            <Row key={b.id} tone="amber" title={<PeCode no={b.box_no} />}
+              sub={`${b.name ? `${b.name} · ` : ''}📦 in ${ISSUE_FIRST_BOX} · ${b.items.length} block${b.items.length === 1 ? '' : 's'} · ${b.items.reduce((t, i) => t + Number(i.weight ?? 0), 0).toFixed(2)} ct · scan the packet label to issue`}
               onClick={can('laser.issue') ? () => { setPre(null); setTab('issue'); } : undefined}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
         </section>)}

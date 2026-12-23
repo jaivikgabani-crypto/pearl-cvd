@@ -1,10 +1,13 @@
 'use client';
 // Final Blocks (owner 23-12-2026): the owner's private master packets and quick labels. Only is_owner: anyone else gets the ordinary "not found" page, and the
 // server refuses every call on its own (0156). Nothing here is kept on the phone (no useAnswer / kv): floor phones are shared. Needs internet, except a quick label.
+import { peShown } from '@/lib/peNames';
+import { batchText, nameMatch } from '@/lib/batchName';
+import { PeCode } from '@/components/PeCode';
 import { notFound, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { LABEL_MM, LABEL_PRINT_CSS, PacketLabel } from '@/components/finalblocks/PacketLabel';
-import { BatchName, Button, Card, Empty, List, Loading, Page, Pill, Row, Section, type Tone } from '@/components/ui';
+import { Button, Card, Empty, List, Loading, Page, Pill, Row, Section, type Tone } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
 import { byBatch, DEFAULT_TITLE, FLAG_TEXT, packetError, packetStop, sumCarats, typedCarats, typedPcs, type FreeBlock, type Group, type Packet, type PacketEvent, type PacketRow, type PacketStatus } from '@/lib/finalBlocks';
 import { printDoc } from '@/lib/print';
@@ -33,13 +36,13 @@ function useRead<T>(fn: string, id?: string) {
   return { ...s, reload };
 }
 const Err = ({ text }: { text: string }) => (text ? <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{text}</p> : null);
-const Batch = ({ g }: { g: Group<FreeBlock> }) => (g.run || g.machine ? <BatchName machine={g.machine} run={g.run} size="md" /> : <span className="font-semibold">{g.batch_no ?? 'No batch'}</span>);
+const Batch = ({ g }: { g: Group<FreeBlock> }) => (g.batch_no || g.run ? <PeCode no={g.batch_no} hint={{ kind: 'batch', machine: g.machine, run: g.run }} /> : <span className="font-semibold">No batch</span>);
 const size = (b: FreeBlock) => [b.length, b.width, b.height].every((x) => x != null) ? `${Number(b.length)} × ${Number(b.width)} × ${Number(b.height)} mm` : b.height != null ? `${Number(b.height)} mm high` : '';
 const ct = (w: string | null) => (Number(w ?? 0) > 0 ? `${sumCarats([w])} ct` : 'no weight');
 
 function BlockLine({ b }: { b: FreeBlock }) {
-  return (<span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-slate-900">{b.cell_no != null ? `${b.cell_no} · ` : ''}{b.code ?? b.block_no}{b.status === 'issued' ? ' · issued' : ''}</span>
-    <span className="block truncate text-xs text-slate-600">{[b.code ? b.block_no : '', size(b), b.color].filter(Boolean).join(' · ')}</span></span>);
+  return (<span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-slate-900">{b.cell_no != null ? `${b.cell_no} · ` : ''}<PeCode no={b.block_no} hint={{ machine: b.machine, run: b.run }} />{b.status === 'issued' ? ' · issued' : ''}</span>
+    <span className="block truncate text-xs text-slate-600">{[size(b), b.color].filter(Boolean).join(' · ')}</span></span>);
 }
 
 // ── packets ──
@@ -124,7 +127,7 @@ function OnePacket({ id }: { id: string }) {
 // ── add blocks ──
 function AddBlocks({ id }: { id: string }) {
   const router = useRouter(); const { data, err, reload } = useRead<FreeBlock[]>('owner_packet_stock'); const [pick, setPick] = useState<Set<string>>(new Set()); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false); const [fail, setFail] = useState('');
-  const s = q.trim().toLowerCase(); const rows = (data ?? []).filter((b) => !s || [b.batch_no, b.machine, b.run, b.block_no, b.code].some((x) => x?.toLowerCase().includes(s)));
+  const s = q.trim().toLowerCase(); const rows = (data ?? []).filter((b) => !s || [b.batch_no, b.machine, b.run, b.block_no, b.code].some((x) => x?.toLowerCase().includes(s)) || nameMatch(s, batchText(b.machine, b.run), peShown(b.block_no).code));
   const chosen = (data ?? []).filter((b) => pick.has(b.block_id));
   const put = (ids: string[], on: boolean) => setPick((o) => { const n = new Set(o); for (const x of ids) if (on) n.add(x); else n.delete(x); return n; });
   const add = async () => { setBusy(true); setFail(''); try { await call('owner_packet_add', { p_id: id, p_blocks: chosen.map((b) => b.block_id) }); router.replace(`${HOME}?id=${id}`); } catch (e) { setFail((e as Error).message); setBusy(false); reload(); } };

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { batchCode, blockCode, chocolateCode, codeSearch, finalCode, harvestedSeedCode, normCode, originBreakdown, packetCode, rosterFit, seedCode, sizeKey, sortRoster, splitShortcut, type Roster } from '../src/lib/peCode';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { batchKey, parseRunCode, peGuess, peName, type PeInfo, runCode, seedSize, batchCode, blockCode, chocolateCode, codeSearch, finalCode, harvestedSeedCode, normCode, originBreakdown, packetCode, rosterFit, seedCode, sizeKey, sortRoster, splitShortcut, type Roster } from '../src/lib/peCode';
 
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T06:00:00Z') }); }); afterAll(() => { vi.useRealTimers(); });
 describe('Pearl Exim codes', () => {
   it('builds the self-decoding codes', () => {
     expect(batchCode('PE4', 'DEC01-26', { cycle: 2 })).toBe('PE04 · DEC 01 · C2');
@@ -37,5 +38,50 @@ describe('Pearl Exim codes', () => {
   it('tells where the pieces came from', () => {
     expect(originBreakdown([...Array(6)].map(() => ({ machine: 'PE25', run: 'MAY02-26' })).concat([...Array(12)].map(() => ({ machine: 'PE23', run: 'AUG01-26' })))))
       .toBe('12 pcs from PE23 · Aug · 6 pcs from PE25 · May');
+  });
+});
+
+describe('locked rules (owner 23-12-2026)', () => {
+  it('a moved batch keeps its first machine for life', () => {
+    expect(batchCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('PE27 · JUL 01 · C6');
+    expect(chocolateCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('CH · PE27-JUL01 · C6');
+    expect(batchKey('PE12', 'PE12-NOV01-26')).toBe('PE12-NOV01');
+    expect(batchKey('PE07', 'PE09/PE02/Jun03-26')).toBe('PE09-JUN03');   // several: the first one
+  });
+  it('reads every run name in the data the way 0158 pe_run_parts does', () => {
+    const t: [string, string | null, string, string | null][] = [['PE27/JUL01-26', 'PE27', 'JUL01', '26'], ['JULY-01-26', null, 'JUL01', '26'], ['NOV-26-02', null, 'NOV02', '26'], ['PE05/P00352', 'PE05', 'P00352', null],
+      ['PE28-PE02/SEP01-26', 'PE28', 'SEP01', '26'], ['MAY 01-26', null, 'MAY01', '26'], ['MAY01-26 CYCLE4', null, 'MAY01', '26'], ['SEPT 3', null, 'SEP03', null], ['EXP', null, 'EXP', null], ['P1002', null, 'P1002', null],
+      ['PE10/ APR01-26', 'PE10', 'APR01', '26'], ['PE20 / R123', 'PE20', 'R123', null], ['JAN01-27', null, 'JAN01', '27']];
+    for (const [run, origin, key, yy] of t) expect(parseRunCode(run), run).toEqual({ origin, key, yy });
+  });
+  it('adds the year only when it is not this one (factory time)', () => {
+    expect(runCode('JAN01-27')).toBe('JAN01-27'); expect(batchCode('PE04', 'JAN01-27')).toBe('PE04 · JAN 01-27'); expect(runCode('DEC01-26')).toBe('DEC01');
+    vi.setSystemTime(new Date('2026-12-31T19:00:00Z'));   // 00:30 on 1 January in Surat
+    expect(runCode('DEC01-26')).toBe('DEC01-26'); expect(runCode('JAN01-27')).toBe('JAN01'); vi.setSystemTime(new Date('2026-12-23T06:00:00Z'));
+  });
+  it('a seed is 08 / 10 / 20 and keeps its whole serial', () => {
+    expect([18.7, 8.89, 17.35, 7.6, 10.2, 0, null].map(seedSize)).toEqual([20, 8, 20, 8, 10, null, null]);
+    expect(seedCode(10, 'S20140')).toBe('S10-20140'); expect(seedCode(8, 123)).toBe('S08-0123');
+  });
+  const p = (x: Partial<PeInfo> & Pick<PeInfo, 'kind'>) => peName({ no: 'X', ...x });
+  it('names every kind; plates of one block stay apart', () => {
+    const b = { machine: 'PE05', run: 'P00352', cell: 25 };
+    expect(p({ kind: 'block', ...b })).toBe('B · PE05-P00352 · 25'); expect(p({ kind: 'block', ...b, child: '2' })).toBe('B · PE05-P00352 · 25/2'); expect(p({ kind: 'block', ...b, child: '2/1' })).toBe('B · PE05-P00352 · 25/2/1');
+    expect(p({ kind: 'block', ...b, final: true })).toBe('FIN · PE05-P00352');
+    expect(p({ kind: 'packet', machine: 'PE04', run: 'DEC01-26', cycle: 2, split_seq: 1 })).toBe('PK · PE04-DEC01 · C2-B');
+    expect(p({ kind: 'seed', harvested: true, size: 10, machine: 'PE04', run: 'DEC01-26', cell: 3 })).toBe('SR10 · PE04-DEC01 · 03');
+    expect(p({ kind: 'batch', machine: 'PE04', run: 'DEC01-26', cycle: 2, mixed: true, trial: true })).toBe('PE04 · DEC 01 · C2 · MIX · TR');
+  });
+  it('nothing known → null, so the old number is shown', () => {
+    expect(p({ kind: 'block', serial: 'B3462' })).toBeNull(); expect(p({ kind: 'chocolate' })).toBeNull(); expect(p({ kind: 'packet' })).toBeNull();
+    expect(p({ kind: 'seed', size: 15, no: '201226/15/15/x' })).toBeNull(); expect(p({ kind: 'seed', serial: 'S20299' })).toBeNull();
+  });
+  it('a list row alone gives a name before the server answers', () => {
+    expect(peName(peGuess('CH_1062', { machine: 'PE24', run: 'PE27/JUL01-26' }))).toBe('CH · PE27-JUL01'); expect(peName(peGuess('B22095', {}))).toBeNull();
+    expect(peName(peGuess('S20140', { size: 9.6 }))).toBe('S10-20140');
+    expect(peGuess('P1080', { kind: 'batch', machine: 'PE27', run: 'JUL01-26', on: 'PE24' })?.now_machine).toBe('PE24');
+  });
+  it('B · is a prefix, B3462 stays a number', () => {
+    expect(splitShortcut('B · PE04-DEC01 · 07')).toEqual({ tag: 'b', rest: 'pe04-dec01 · 07' }); expect(splitShortcut('B3462').tag).toBeNull();
   });
 });

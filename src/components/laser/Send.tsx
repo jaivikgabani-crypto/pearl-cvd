@@ -1,6 +1,8 @@
 'use client';
 // "Enter work & send" (owner 23-12-2026, 0157): the laser enters what it did (ct, height before → after), takes one group photo and sends
 // the lot to Polish or the Lab Office Vault, all in one save with its own PIN. An admin can do it for the laser with a reason.
+import { peShown, usePeNames } from '@/lib/peNames';
+import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import DraftBar from '@/components/DraftBar';
 import Dest from '@/components/laser/Dest';
@@ -45,16 +47,16 @@ function PartRow({ title, p, set, size, onRemove, kind }: { title: string; p: Pa
 function PieceWork({ job, i, w, set }: { job: LaserJob; i: LaserInput; w: Work; set: (w: Work) => void }) {
   const [size, setSize] = useState(false); const kinds = workKinds(job, i);
   const part = (k: number, v: Partial<Part>) => set({ ...w, parts: w.parts.map((p, x) => (x === k ? { ...p, ...v } : p)) });
-  const out = workWeight(job, w, []);
+  const out = workWeight(job, w, []); const name = usePeNames([i.piece_no, i.seed?.seed_no]); const shown = { piece_no: name(i.piece_no, i).code, seed: i.seed && { ...i.seed, seed_no: name(i.seed.seed_no).code } };
   return (
-    <section className={`${card} space-y-3`} aria-label={i.code ?? i.piece_no}>
-      <p className="text-sm"><b>{i.code}</b> {i.piece_no} · issued {i.weight ?? '—'} ct · {i.length ?? '—'}×{i.width ?? '—'}×{i.height ?? '—'} <SeedBadge attached={i.piece_type === 'chocolate' ? true : i.has_seed} /></p>
+    <section className={`${card} space-y-3`} aria-label={shown.piece_no}>
+      <p className="text-sm"><PeCode no={i.piece_no} hint={i} /> · issued {i.weight ?? '—'} ct · {i.length ?? '—'}×{i.width ?? '—'}×{i.height ?? '—'} <SeedBadge attached={i.piece_type === 'chocolate' ? true : i.has_seed} /></p>
       {i.piece_type === 'block' && <div className="flex flex-wrap gap-2" role="group" aria-label="What was done">{kinds.map((k) => (
         <button key={k} type="button" aria-pressed={w.kind === k} onClick={() => w.kind !== k && set({ ...w, kind: k, parts: startParts(k, i) })} className={chip(w.kind === k)}>{KIND_TEXT[k]}</button>))}</div>}
       {w.kind === 'slice' && <div className="flex items-center justify-between gap-2"><span className="text-sm font-medium">Sliced into <b>{w.parts.length}</b> parts</span>
         <span className="flex gap-2"><button type="button" aria-label="One part less" disabled={w.parts.length <= 2} onClick={() => set({ ...w, parts: w.parts.slice(0, -1) })} className="h-11 w-12 rounded-xl border border-slate-300 bg-white text-lg disabled:opacity-40">−</button>
           <button type="button" aria-label="One part more" onClick={() => set({ ...w, parts: [...w.parts, startParts('slice', i)[1]] })} className="h-11 w-12 rounded-xl border border-slate-300 bg-white text-lg">+</button></span></div>}
-      {w.parts.map((p, k) => <PartRow key={k} title={partName(w, k, i)} p={p} set={(v) => part(k, v)} size={size} kind={w.kind === 'slice' && k > 0} />)}
+      {w.parts.map((p, k) => <PartRow key={k} title={partName(w, k, shown)} p={p} set={(v) => part(k, v)} size={size} kind={w.kind === 'slice' && k > 0} />)}
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className={out && i.weight != null && out > Number(i.weight) ? 'font-semibold text-red-700' : 'text-slate-600'}>{out ? <>{out.toFixed(3)} ct{i.weight != null ? ` · loss ${lossText(Number(i.weight), out)}` : ''}</> : i.piece_type === 'chocolate' ? '' : 'Not in this lot until you type its ct'}</span>
         <button type="button" onClick={() => setSize(!size)} aria-expanded={size} className="min-h-11 font-medium text-sky-700 underline">{size ? 'Hide L / W' : 'L / W changed?'}</button></div>
@@ -131,7 +133,7 @@ export default function Send({ job, laser, pieces, done, reason }: { job: LaserJ
   const count = sepNow ? cells.length : lot.reduce((a, x) => a + Math.max(1, x.w.parts.length), 0);
   const admin = laser.vault_admins?.[0]?.name ?? null;
   const send = () => {
-    const bad = !lot.length ? 'Enter at least one piece.' : lot.map((x) => workProblem(job, x.i, x.w, cells)).find(Boolean) ?? (!photos.length ? 'Take the group photo: every piece clearly in it.'
+    const bad = !lot.length ? 'Enter at least one piece.' : lot.map((x) => workProblem(job, { ...x.i, code: peShown(x.i.piece_no, x.i).code }, x.w, cells)).find(Boolean) ?? (!photos.length ? 'Take the group photo: every piece clearly in it.'
       : !to2 ? 'Choose where it goes: Polish or Lab Office Vault.' : to2 === 'polish' && !to ? 'Choose who takes it to polish.' : null);
     setErr(bad); if (bad) return;
     const where = to2 === 'polish' ? staffName(boot, to) ?? 'Polish' : 'Lab Office Vault';
@@ -147,7 +149,7 @@ export default function Send({ job, laser, pieces, done, reason }: { job: LaserJ
     <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Laser'} · Enter work`}>
       <DraftBar draft={DK} />
       {choc && cw && <div className={`${card} space-y-2`}>
-        <p className="text-sm"><b>{choc.code}</b> {choc.piece_no} · issued {choc.weight ?? '—'} ct · {piecesText([choc])}</p>
+        <p className="text-sm"><PeCode no={choc.piece_no} hint={choc} /> · issued {choc.weight ?? '—'} ct · {piecesText([choc])}</p>
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="What came back">{(['separate', 'whole'] as const).map((k) => (
           <button key={k} type="button" aria-pressed={cw.kind === k} onClick={() => cw.kind !== k && setW(choc, { ...cw, kind: k, parts: startParts(k, choc) })} className={chip(cw.kind === k)}>{k === 'separate' ? 'Separated' : 'Whole chocolate'}</button>))}</div></div>}
       {pieces.length > 1 && <p className="px-1 text-sm text-slate-600">Fill in the pieces that go in this lot. The rest stay at the laser.</p>}

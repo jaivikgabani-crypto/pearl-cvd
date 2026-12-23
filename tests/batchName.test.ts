@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { batchName, batchTag, nameMatch, runLabel } from '../src/lib/batchName';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { batchName, batchTag, batchText, nameMatch, nowOn, runLabel } from '../src/lib/batchName';
 
+beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T06:00:00Z') }); }); afterAll(() => { vi.useRealTimers(); });   // the year shows only when it is not this year
 describe('batch name: machine / run (owner 10-12-2026)', () => {
   it('reads the run as month + day', () => {
     expect(runLabel('MAY-01-26')).toEqual({ name: 'May 01', year: '26' });
@@ -12,21 +13,23 @@ describe('batch name: machine / run (owner 10-12-2026)', () => {
     expect(runLabel('PE20 / R123', 'PE20')).toEqual({ name: 'R123', year: null });
     expect(runLabel(null)).toBeNull();
   });
-  it('joins machine and run', () => {
-    expect(batchName('PE09', 'MAY-01-26')).toBe('PE09 / May 01 ’26');
+  it('joins machine and run: the Pearl Exim standard (owner 23-12-2026)', () => {
+    expect(batchName('PE09', 'MAY-01-26')).toBe('PE09 · MAY 01');
     expect(batchName('PE09', null)).toBe('PE09');
-    expect(batchName(null, 'DEC01-26')).toBe('Dec 01 ’26');
+    expect(batchName(null, 'DEC01-26')).toBe('DEC 01');
     expect(batchName(null, null)).toBe('');
-    expect(batchName('PE17', 'PE14/Nov01-26')).toBe('PE17 / PE14 Nov 01 ’26');   // started on PE14, now on PE17
+    expect(batchName('PE17', 'PE14/Nov01-26')).toBe('PE14 · NOV 01');   // started on PE14, now on PE17: its first machine for life
+    expect(nowOn('PE17', 'PE14/Nov01-26')).toBe('PE17');
+    expect(nowOn('PE14', 'PE14/Nov01-26')).toBeNull(); expect(nowOn('PE14', 'Nov01-26')).toBeNull(); expect(nowOn('PE14', null)).toBeNull();
   });
   it('finds a batch the way people say it', () => {
-    const n = batchName('PE09', 'MAY-01-26');
-    expect(nameMatch('P09 May', n)).toBe(true);
-    expect(nameMatch('p9 may', n)).toBe(true);
-    expect(nameMatch('PE09 may 0126', n)).toBe(true);
+    const n = batchText('PE09', 'MAY-01-26');
+    for (const q of ['P09 May', 'p9 may', 'PE09 may 0126', 'PE09 · MAY 01', 'PE09 · MAY 01 · C6', 'CH · PE09-MAY01 · C6', 'B · PE09-MAY01 · 07/2']) expect(nameMatch(q, n), q).toBe(true);
     expect(nameMatch('P11 May', n)).toBe(false);
     expect(nameMatch('P09 sep', n)).toBe(false);
-    expect(nameMatch('P09 september', batchName('PE09', 'SEP-03-26'))).toBe(true);
+    expect(nameMatch('B · PE09-MAY02 · 07', n)).toBe(false);
+    expect(nameMatch('P09 september', batchText('PE09', 'SEP-03-26'))).toBe(true);
+    expect(nameMatch('PE17 nov', batchText('PE17', 'PE14/Nov01-26'))).toBe(true);   // also by the machine it is on now
   });
   it('a batch keeps its first machine + run; the machine it is on now goes in front', () => {
     const b = { ident_machine: 'PE01', ident_run: 'MAY01-26' };
