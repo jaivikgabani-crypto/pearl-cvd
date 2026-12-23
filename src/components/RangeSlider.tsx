@@ -2,6 +2,7 @@
 // From–to slider (owner 02-12-2026): two handles on one track; the picked values are shown above and can also be typed for an exact number.
 // The track moves through the stock evenly (stops = values at each percentile), so the common sizes are not squeezed by a few very big pieces.
 import { useEffect, useMemo, useState } from 'react';
+import { useNumKeys } from '@/lib/numkeys';
 
 export default function RangeSlider({ label, unit, stops: raw, from, to, onChange }:
   { label: string; unit: string; stops: number[]; from: string; to: string; onChange: (from: string, to: string) => void }) {
@@ -11,6 +12,7 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
   // value → slider position (0..n), between stops by straight line
   const pos = (v: number) => { if (v <= min) return 0; if (v >= max) return n; let i = 0; while (stops[i + 1] < v) i++; const a = stops[i], b = stops[i + 1]; return i + (b > a ? (v - a) / (b - a) : 0); };
   const pct = (v: number) => (n > 0 ? (pos(v) / n) * 100 : 0);
+  const nk = useNumKeys();
   const [tf, setTf] = useState(from); const [tt, setTt] = useState(to);
   useEffect(() => setTf(from), [from]); useEffect(() => setTt(to), [to]);
   // a handle at the very end means "no limit on that side"
@@ -21,12 +23,12 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
   if (n < 1) return <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">All pieces here are {min.toFixed(2)} {unit}.</p>;
   const iLo = Math.round(pos(lo)), iHi = Math.round(pos(hi));
   return (
-    <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+    <div data-kb-nobar className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <input className={box} inputMode="decimal" aria-label={`${label} from`} value={tf === '' ? min.toFixed(2) : tf} onFocus={(e) => e.target.select()}
+        <input className={box} {...nk} aria-label={`${label} from`} value={tf === '' ? min.toFixed(2) : tf} onFocus={(e) => e.target.select()}
           onChange={(e) => setTf(clean(e.target.value))} onBlur={() => set(tf === '' ? min : Math.min(Number(tf), hi), hi)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
         <span className="text-sm text-slate-500">to · {unit}</span>
-        <input className={box} inputMode="decimal" aria-label={`${label} to`} value={tt === '' ? max.toFixed(2) : tt} onFocus={(e) => e.target.select()}
+        <input className={box} {...nk} aria-label={`${label} to`} value={tt === '' ? max.toFixed(2) : tt} onFocus={(e) => e.target.select()}
           onChange={(e) => setTt(clean(e.target.value))} onBlur={() => set(lo, tt === '' ? max : Math.max(Number(tt), lo))} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
       </div>
       <div className="relative mx-3.5 h-7">

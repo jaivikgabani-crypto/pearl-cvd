@@ -142,7 +142,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
       <button key={o.id} type="button" aria-pressed={r[k] === o.id} onClick={() => set(k, r[k] === o.id ? '' : o.id)}
         className={`min-h-10 rounded-full border px-3 text-sm ${r[k] === o.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>{o.name}</button>))}</div></div>);
   return (
-    <div className="space-y-4" data-no-ack>
+    <div className="space-y-4" data-no-ack data-kb-context={`${batch.batch_no ?? 'Final'} · piece ${p.cell_no}`}>
       <div className="flex flex-wrap gap-1.5" aria-label="Pieces">{pieces.map((x) => (
         <button key={x.cell_no} type="button" onClick={() => { setMsg(null); setAt(x.cell_no); }} aria-current={x.cell_no === p.cell_no}
           aria-label={`Piece ${x.cell_no}${ok.has(x.cell_no) ? ' done' : ''}`}

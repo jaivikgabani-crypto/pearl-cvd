@@ -1,5 +1,6 @@
 'use client';
 import { useDraftState } from '@/lib/drafts';
+import { useNumKeys } from '@/lib/numkeys';
 import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -42,6 +43,7 @@ function batchPicks(b: Batch): Pick[] {
 }
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
+  const nk = useNumKeys();
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
@@ -224,7 +226,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {outside && <div className="grid grid-cols-3 gap-2">
           <input className={input} placeholder="Challan no" value={challan} onChange={(e) => setChallan(e.target.value)} />
           <select className={input} value={basis} onChange={(e) => setBasis(e.target.value as typeof basis)}><option value="per_ct">Rate per ct</option><option value="per_piece">Rate per piece</option></select>
-          <input className={input} inputMode="decimal" placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} />
+          <input className={input} {...nk} placeholder="Rate" value={rate} onChange={(e) => setRate(e.target.value)} />
         </div>}
         <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
@@ -232,7 +234,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026) */}
-      <div className="solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+      <div className="kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
         <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}{to ? ` · to ${(outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? ''}` : ''}</p>
         <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>

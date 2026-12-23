@@ -4,7 +4,7 @@ import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { BatchName, Busy, Spinner } from '@/components/ui';
 import { announce, readingAck } from '@/lib/saved';
-import { act, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
+import { act, batchTitle, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
@@ -113,7 +113,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       lastField={order[order.length - 1] === f.key} missing={need.keys.includes(f.key) && (v[f.key] === '' || Number.isNaN(Number(v[f.key])))} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => focusNext(f.key)} />);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={[batchTitle(m.batch, '', m.code) || m.code, type === 'hourly' ? 'Reading' : 'Before start'].join(' · ')}>
       <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <div className="min-w-0 flex-1 text-sm">
           {/* owner 10-12-2026: the run name stands out, with the pieces, moly and batch that are running */}

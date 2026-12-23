@@ -1,5 +1,6 @@
 'use client';
 import { loginProblem, isMobile } from '@/lib/login';
+import { useNumKeys } from '@/lib/numkeys';
 import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
@@ -160,6 +161,7 @@ function ShiftLog({ people }: { people: Person[] }) {
 }
 
 function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: Site[]; areas: Area[]; machines: Machine[]; siteName: (id: string | null) => string; done: Done; setMsg: (m: string) => void }) {
+  const nk = useNumKeys();
   const [site, setSite] = useState(''); const [code, setCode] = useState(''); const [kw, setKw] = useState('12'); const [area, setArea] = useState('');
   useEffect(() => { if (!site && sites[0]) setSite(sites[0].id); }, [sites, site]);
   useEffect(() => { if (site) void supabase().rpc('suggest_machine_code', { p_site_id: site }).then(({ data }) => setCode((data as string) ?? '')); }, [site, machines.length]);
@@ -178,7 +180,7 @@ function Machines({ sites, areas, machines, siteName, done, setMsg }: { sites: S
             <option value="">No area</option>{areas.filter((a) => a.site_id === site).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
           <input className={input} required value={code} onChange={(e) => setCode(e.target.value)} aria-label="Machine code" />
-          <input className={input} inputMode="decimal" value={kw} onChange={(e) => setKw(e.target.value)} aria-label="Capacity kW" placeholder="kW" />
+          <input className={input} {...nk} value={kw} onChange={(e) => setKw(e.target.value)} aria-label="Capacity kW" placeholder="kW" />
         </div>
         <p className="text-xs text-slate-500">Code is suggested from the site&apos;s prefix (Sachin prefix still to be decided; can be changed per site).</p>
         <button disabled={!site || !code} className={btn}>Add machine</button>
@@ -346,12 +348,13 @@ function Company({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) 
 }
 
 function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; done: Done; setMsg: (m: string) => void }) {
+  const nk = useNumKeys();
   const [kw, setKw] = useState(m.capacity_kw == null ? '' : String(m.capacity_kw)); const [area, setArea] = useState(m.area_id ?? '');
   const dirty = kw !== (m.capacity_kw == null ? '' : String(m.capacity_kw)) || area !== (m.area_id ?? '');
   return (
     <li className="flex items-center gap-2 p-2">
       <span className="w-14 font-semibold">{m.code}</span>
-      <input className="h-11 w-20 rounded-lg border border-slate-300 px-2" inputMode="decimal" placeholder="kW" value={kw} onChange={(e) => setKw(e.target.value)} aria-label={`${m.code} kW`} />
+      <input className="h-11 w-20 rounded-lg border border-slate-300 px-2" {...nk} placeholder="kW" value={kw} onChange={(e) => setKw(e.target.value)} aria-label={`${m.code} kW`} />
       <select className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-2" value={area} onChange={(e) => setArea(e.target.value)} aria-label={`${m.code} area`}>
         <option value="">No area</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
       <button disabled={!dirty} className="h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-30" onClick={async () => {

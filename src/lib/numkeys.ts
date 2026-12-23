@@ -8,8 +8,8 @@ const isIOS = () => typeof navigator !== 'undefined'
   && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const never = () => () => {};
 
-/** Props for a number box: spread on the <input>. */
-export function useNumKeys(): { inputMode?: 'decimal'; type?: 'number'; step?: string } {
+/** Props for a number box: spread on the <input>. 'numeric' = whole numbers (pieces, cylinders). */
+export function useNumKeys(mode: 'decimal' | 'numeric' = 'decimal'): { inputMode?: 'decimal' | 'numeric'; type?: 'number'; step?: string } {
   const ios = useSyncExternalStore(never, isIOS, () => false);
-  return ios ? { type: 'number', step: 'any' } : { inputMode: 'decimal' };
+  return ios ? { type: 'number', step: 'any' } : { inputMode: mode };
 }

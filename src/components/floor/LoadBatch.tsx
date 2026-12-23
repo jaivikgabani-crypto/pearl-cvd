@@ -9,6 +9,7 @@ import { BatchName, batchName, nameMatch } from '@/components/ui';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
+import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -194,7 +195,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     picked.current = true; setTick(Object.fromEntries(inRange.slice(0, cellsLeft).map((x) => [x.row[0], x])));
   }, [pick, pieces, q1, sizeF, inRange, cellsLeft]);
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={['Batch', identCode, identRun.trim()].filter(Boolean).join(' · ')}>
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
@@ -372,7 +373,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
   const { hMin, setHMin, hMax, setHMax, kind, setKind } = filters ?? { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
     setHMax: (v: string) => setOwn((o) => ({ ...o, hMax: v })), setKind: (v: Kind) => setOwn((o) => ({ ...o, kind: v })) };
-  const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null);
+  const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null); const nk = useNumKeys();
   const [mode, setModeRaw] = useState<'type' | 'scan'>(() => { try { return localStorage.getItem(PICK_MODE) === 'scan' ? 'scan' : 'type'; } catch { return 'type'; } });
   const setMode = (v: 'type' | 'scan') => { setModeRaw(v); try { localStorage.setItem(PICK_MODE, v); } catch { /* storage blocked */ } };
   const [fitSeed, setFitSeed] = useState(!!seedSize); const [scanMsg, setScanMsg] = useState<string | null>(null);
@@ -416,15 +417,15 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
       <div className="flex w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-3 sm:rounded-3xl" style={{ height: Math.min(Math.round(box.h * 0.94), 780), background: 'var(--color-white)' }}>{/* solid: the busy grid behind never shows through */}
         <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3>
           <button onClick={onClose} className="min-h-12 px-3 font-semibold text-slate-700">{note ? 'Done' : 'Cancel'}</button></div>
-        {cover}
+        <div className="kb-hide">{cover}</div>
         <div className="mb-2 flex items-center gap-3">
-          {map}
+          <div className="kb-hide shrink-0">{map}</div>
           <div className="min-w-0 flex-1 text-sm">
             {note ? <p role="status" className="rounded-lg bg-emerald-50 px-2.5 py-1.5 font-medium text-emerald-900">{note}</p>
-              : <p className="text-slate-600">Amber = this cell.</p>}
-            <p className="mt-1 text-xs text-slate-500">Tap an empty cell on the grid to fill that one instead.</p></div>
+              : <p className="kb-hide text-slate-600">Amber = this cell.</p>}
+            <p className="kb-hide mt-1 text-xs text-slate-500">Tap an empty cell on the grid to fill that one instead.</p></div>
         </div>
-        <div className="mb-2 flex gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="How to pick">
+        <div className="kb-hide mb-2 flex gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="How to pick">
           <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')} className={tab(mode === 'type')}>Type / Search</button>
           <button type="button" aria-pressed={mode === 'scan'} onClick={() => setMode('scan')} className={tab(mode === 'scan')}>Scan QR</button>
         </div>
@@ -437,11 +438,11 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
             onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq);
               const hit = byCode(qq) ?? (results.length === 1 ? results[0] : undefined);
               if (hit) pick(hit[0], hit[1]); }} />
-          <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter pieces">
+          <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter pieces" data-kb-nobar>
             {!!seedSize && <button type="button" aria-pressed={fitSeed} onClick={() => setFitSeed((v) => !v)} className={chip(fitSeed)}>{seedSize}×{seedSize}</button>}
-            <input className={hBox} inputMode="decimal" placeholder="h min" aria-label="Height from (mm)" value={hMin} onChange={(e) => setHMin(e.target.value)} />
+            <input className={hBox} {...nk} placeholder="h min" aria-label="Height from (mm)" value={hMin} onChange={(e) => setHMin(e.target.value)} />
             <span aria-hidden className="text-slate-500">–</span>
-            <input className={hBox} inputMode="decimal" placeholder="max" aria-label="Height to (mm)" value={hMax} onChange={(e) => setHMax(e.target.value)} />
+            <input className={hBox} {...nk} placeholder="max" aria-label="Height to (mm)" value={hMax} onChange={(e) => setHMax(e.target.value)} />
             {(['all', 'seed', 'block'] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={chip(kind === k)}>
               {k === 'all' ? 'All' : k === 'seed' ? 'Seed' : 'Block'}</button>)}
           </div>

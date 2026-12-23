@@ -5,6 +5,7 @@
 // Parts register (owner 11-12-2026, 0105): every part's serial per machine, kept up to date by part replaced and repairs.
 // ?machine=<code> one machine · ?part=<code> log a part · ?repair=<code> send for repair · ?receive=<repair id>
 import Link from 'next/link';
+import { useNumKeys } from '@/lib/numkeys';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
@@ -180,6 +181,7 @@ function PartForm({ b, parts, machine, done }: { b: Board; parts: RegPart[]; mac
 
 /** machine parts sent outside for repair: one returnable challan */
 function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; machine: string; done: (x: { id: string; what: string; repair: Repair } | null) => void }) {
+  const nk = useNumKeys('numeric');
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [m, setM] = useState(machine); const [party, setParty] = useState(b.parties.length === 1 ? b.parties[0].id : ''); const [other, setOther] = useState('');
   const [rows, setRows] = useState([{ part: '', serial: '', qty: '1', problem: '' }]);
@@ -224,7 +226,7 @@ function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; m
         {rows.map((r, i) => (
           <div key={i} className="grid grid-cols-[1fr_5rem] gap-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
             <input className={input} list="common-parts" value={r.part} onChange={(e) => set(i, 'part', e.target.value)} aria-label={`Part ${i + 1}`} placeholder="Part" />
-            <input className={input} inputMode="numeric" value={r.qty} onChange={(e) => set(i, 'qty', e.target.value.replace(/\D/g, ''))} aria-label={`Quantity ${i + 1}`} />
+            <input className={input} {...nk} value={r.qty} onChange={(e) => set(i, 'qty', e.target.value.replace(/\D/g, ''))} aria-label={`Quantity ${i + 1}`} />
             <input className={input} list="reg-serials" value={r.serial} aria-label={`Serial no ${i + 1}`} placeholder="Serial no"
               onChange={(e) => { const v = e.target.value; set(i, 'serial', v); const p = reg.find((x) => x.serial?.toLowerCase() === v.trim().toLowerCase()); if (p && !r.part.trim()) set(i, 'part', p.slot); }} />
             <span />
@@ -247,6 +249,7 @@ function RepairSend({ b, parts, machine, done }: { b: Board; parts: RegPart[]; m
 }
 
 function RepairBack({ r, done }: { r: Repair; done: () => void }) {
+  const nk = useNumKeys();
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [ls, setLs] = useState<Record<string, { serial: string; ok: boolean }>>(() => Object.fromEntries(r.lines.map((l) => [l.id, { serial: l.serial ?? '', ok: true }])));
   const [cost, setCost] = useState(''); const [note, setNote] = useState('');
@@ -263,7 +266,7 @@ function RepairBack({ r, done }: { r: Repair; done: () => void }) {
             </div>
           </div>))}
         <div className="grid grid-cols-2 gap-2">
-          <input className={input} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Repair cost" placeholder="Cost ₹ (optional)" />
+          <input className={input} {...nk} value={cost} onChange={(e) => setCost(e.target.value.replace(/[^\d.]/g, ''))} aria-label="Repair cost" placeholder="Cost ₹ (optional)" />
           <input className={input} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Remarks" placeholder="Remarks" />
         </div>
       </section>

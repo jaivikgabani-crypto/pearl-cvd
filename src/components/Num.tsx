@@ -9,7 +9,7 @@ const Num = forwardRef<HTMLInputElement, Props>(function Num({ label, value, onC
   return (
     <label className={`block text-sm font-medium ${className}`}>{label}
       <span className="mt-1 flex items-center rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-sky-500">
-        <input ref={ref} {...nk} enterKeyHint="next" value={value} placeholder={placeholder} aria-label={ariaLabel}
+        <input ref={ref} {...nk} enterKeyHint={onEnter ? 'next' : undefined} data-kb-unit={unit} value={value} placeholder={placeholder} aria-label={ariaLabel}
                onChange={(e) => onChange(e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (onEnter) onEnter(); else focusNextField(e.currentTarget); } }}
                className="h-12 w-full min-w-0 rounded-xl px-3 text-lg outline-none" />

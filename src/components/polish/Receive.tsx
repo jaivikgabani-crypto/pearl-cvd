@@ -63,7 +63,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   };
   goRef.current = go;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Polish'} · ${job.batch_no ?? 'Stock pieces'}`}>
       <DraftBar draft={DK} />
       <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ?? 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
         <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>

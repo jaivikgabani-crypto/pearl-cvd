@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useNumKeys } from '@/lib/numkeys';
 import BulkImages from '@/components/BulkImages';
 import HeightsPaste from '@/components/floor/HeightsPaste';
 import Scanner from '@/components/Scanner';
@@ -30,6 +31,7 @@ const prefill = (nb: Batch | null) => {
 
 /** initial: a batch no / id from the link (/batches?make=1&continue=P1084) to pre-select */
 export default function ContinueBatch({ floor, done, initial }: { floor: Floor; done: () => void; initial?: string | null }) {
+  const nk = useNumKeys();
   const { person, online, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const list = contSort((floor.batches ?? []).filter(canContinue));
   const [first] = useState(() => contFind(list, initial));
@@ -69,7 +71,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
     });
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={b ? `Continue ${batchTitle(b)}` : undefined}>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* picker (owner 21-12-2026): search or scan, newest-ended first; once picked it folds behind Change batch */}
         <p className="text-sm font-medium">Batch (after its last cycle)</p>
@@ -95,7 +97,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
         {!list.length && <p className="text-sm text-slate-500">No batch is back in the lab after a cycle.</p>}
         {b && <>
           <label className="block text-sm font-medium">Total weight (ct)
-            <input className={input} inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} aria-label="Total weight (ct)" /></label>
+            <input className={input} {...nk} value={weight} onChange={(e) => setWeight(e.target.value)} aria-label="Total weight (ct)" /></label>
           <div>
             <p className="text-sm font-medium">Height per piece (mm) · {active.length} of {cells.length} go in</p>
             <HeightsPaste className="mt-2" cellNos={active.map((c) => c.cell_no)} onFill={(h) => setHs((x) => ({ ...x, ...h }))} />
@@ -105,7 +107,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
                   <span className="w-20 shrink-0 text-sm"><b>#{c.cell_no}</b> <span className="text-slate-500">{c.piece_no}</span></span>
                   {held ? <input className={input} placeholder="Reason for holding" value={hold[c.cell_no]} aria-label={`Hold reason piece ${c.cell_no}`}
                       onChange={(e) => setHold({ ...hold, [c.cell_no]: e.target.value })} />
-                    : <input className={input} inputMode="decimal" value={hs[String(c.cell_no)] ?? ''} aria-label={`Height piece ${c.cell_no} (mm)`}
+                    : <input className={input} {...nk} value={hs[String(c.cell_no)] ?? ''} aria-label={`Height piece ${c.cell_no} (mm)`}
                       onChange={(e) => setHs({ ...hs, [String(c.cell_no)]: e.target.value })} />}
                   <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300"
                     onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>

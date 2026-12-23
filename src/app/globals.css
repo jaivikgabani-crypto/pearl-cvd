@@ -4,7 +4,7 @@
 @theme { --font-weight-bold: 600; --font-weight-extrabold: 650; --font-weight-black: 700; }
 html { -webkit-tap-highlight-color: transparent; }
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--color-slate-800); -webkit-font-smoothing: antialiased; letter-spacing: -0.005em; }
-input, select, button { font-size: 16px; } /* no zoom-on-focus on phones */
+input, select, button, textarea { font-size: 16px; } /* no zoom-on-focus on phones */
 
 @keyframes slidein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
@@ -274,7 +274,18 @@ html[data-theme="dark"] img[src^="/logo"] { filter: invert(1) hue-rotate(180deg)
 /* a button that is saving keeps its full colour while its ring turns: it is working, not switched off (owner 13-12-2026) */
 button:disabled:has(.animate-spin) { opacity: 1; cursor: progress; }
 
-/* while typing on a phone the bottom bar steps aside, so it never covers the box above the keyboard (owner 14-12-2026) */
-@media (max-width: 1023px) { html[data-typing] nav[aria-label="Main"] { display: none; } }
-/* the slim "Cell #12 · Start 0.37 mm" bar shows only while the on-screen keyboard is up (22-12-2026, focus.ts) */
+/* focus area (owner 23-12-2026, focus.ts): while the phone keyboard is up the top bar, step rail and bottom bar step aside, and the page
+   end gets room so its last box and Save scroll above the keyboard. All of it goes back when the keyboard closes. */
+:root { --sat: env(safe-area-inset-top, 0px); }
+@media (max-width: 1023px) {
+  html[data-kb] nav[aria-label="Main"], html[data-kb] .kb-hide { display: none; }
+  html[data-kb] header[data-app-bar] { translate: 0 -100%; }
+  html[data-kb] .under-bar { top: env(safe-area-inset-top); }
+  html[data-kb] .kb-unstick { position: static; }
+  html[data-kb] .kb-room { padding-bottom: calc(var(--kb-h, 0px) + var(--kb-bar, 0px) + 7rem); }
+}
+/* the part of the screen a sheet may use: above the keyboard and its slim bar (Sheet.tsx) */
+.kb-sheet { top: var(--vv-top, 0px); height: calc(var(--vv-h, 100dvh) - var(--kb-bar, 0px)); }
+html[data-kb] .kb-foot { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+/* the slim bar ("Cell #12 · Start 0.37 mm", FocusBar.tsx) shows only while the on-screen keyboard is up */
 [data-kb-bar] { display: none; } html[data-kb] [data-kb-bar] { display: flex; } @media print { html[data-kb] [data-kb-bar] { display: none; } }
