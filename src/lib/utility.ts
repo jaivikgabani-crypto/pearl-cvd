@@ -32,13 +32,13 @@ export const refreshUtility = sharedRefresh(async () => {
   if (!error && data) { await kvSet('utility', data); listeners.forEach((f) => f()); }
   return !error;
 });
-const listeners = new Set<() => void>();
+const listeners = new Set<() => void>(); let shown: Utility | null = null;
 
 export function useUtility() {
-  const [util, setUtil] = useState<Utility | null>(null);
+  const [util, setUtil] = useState<Utility | null>(() => shown);   // the last one at once (owner 23-12-2026)
   const recompute = useCallback(async () => {
     const [base, items] = await Promise.all([kvGet<Utility>('utility'), pendingItems()]);
-    if (base) setUtil(projectUtility(base, items));
+    if (base) setUtil(shown = projectUtility(base, items));
   }, []);
   useEffect(() => {
     void recompute(); void refreshUtility();

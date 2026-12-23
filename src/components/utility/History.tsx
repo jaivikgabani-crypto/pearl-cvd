@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { fmtVal, type UForm } from '@/lib/utility';
 import { Loading } from '@/components/ui';
@@ -11,11 +12,8 @@ const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'As
 /** Last N days of one utility form as a table (online), with CSV download. */
 export default function History({ form, back }: { form: UForm; back: () => void }) {
   const { online } = useSession();
-  const [days, setDays] = useState(7); const [unit, setUnit] = useState<string>(''); const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!online) return; setRows(null);
-    void supabase().rpc('utility_history', { p_form: form.id, p_unit: unit || null, p_days: days }).then(({ data, error }) => { if (error) setErr(error.message); else setRows(data as Row[]); });
-  }, [form.id, unit, days, online]);
+  const [days, setDays] = useState(7); const [unit, setUnit] = useState<string>('');
+  const { data: rows, err } = useAnswer<Row[]>(online ? `utility_history:${form.id}:${unit}:${days}` : null, () => supabase().rpc('utility_history', { p_form: form.id, p_unit: unit || null, p_days: days }), false);
   const csv = () => {
     const head = ['Date time', 'Shift', ...(form.unit_label ? [form.unit_label] : []), ...form.fields.map((f) => f.label + (f.unit ? ` (${f.unit})` : '')), 'Remark', 'By'];
     const lines = (rows ?? []).map((r) => [t(r.taken_at), r.shift ?? '', ...(form.unit_label ? [r.unit ?? ''] : []), ...form.fields.map((f) => String(r.vals[f.key] ?? '')), r.remark ?? '', r.by ?? '']);

@@ -4,13 +4,15 @@
 // the changes in parameters, images uploaded in a reading, who made the reading, details about the run like pcs, moly etc;
 // operator and supervisor on the machine can log readings and also see this running analysis". Read only, needs machines.view
 // (all floor roles have it). Each reading shows what changed since the one before it (amber), its photos and who took it.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
 import { Empty, Loading, Section, Stat } from '@/components/ui';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { planText } from '@/lib/runInsight';
 import { defectLines } from '@/lib/saved';
+import { memItem } from '@/lib/answer';
+import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 import LeakHistory from './LeakHistory';
 
@@ -32,8 +34,9 @@ export function Spark({ values }: { values: number[] }) {
 }
 
 export default function RunningData({ m }: { m: Machine }) {
-  const [cycles, setCycles] = useState<any[] | null>(null); const [pick, setPick] = useState<string>('');
-  const [d, setD] = useState<{ batch: any; recipe: string | null; readings: any[]; reports: any[]; who: Record<string, string>; dev: Record<string, string>; photos: any[] } | null>(null);
+  const picked = useRef(false); const [kept0] = useState<string>(() => memGet<any[]>(`run_list:${m.id}`)?.[0]?.id ?? '');
+  const [cycles, setCycles] = useState<any[] | null>(() => memGet<any[]>(`run_list:${m.id}`) ?? null); const [pick, setPick] = useState<string>(kept0);
+  const [d, setD] = useState<{ batch: any; recipe: string | null; readings: any[]; reports: any[]; who: Record<string, string>; dev: Record<string, string>; photos: any[] } | null>(() => memGet<any>(`run_data:${pick}`) ?? null);
   const [machinePh, setMachinePh] = useState<any[]>([]); const [urls, setUrls] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string | null>(null);
 
@@ -41,14 +44,16 @@ export default function RunningData({ m }: { m: Machine }) {
     const sb = supabase();
     void sb.from('cycles').select('id, batch_id, cycle_no, run_no, kodllin_job_no, status, start_at, end_at, run_hours, avg_growth_rate, started_by_name, ended_by_name')
       .eq('machine_id', m.id).is('deleted_at', null).order('start_at', { ascending: false, nullsFirst: false }).limit(30)
-      .then(({ data, error }) => { if (error) return setErr(error.message); setCycles(data ?? []); setPick((p) => p || data?.[0]?.id || ''); });
+      .then(({ data, error }) => { if (error) return setErr(error.message); memItem(`run_list:${m.id}`, data ?? []); setCycles(data ?? []);
+        // opened from the kept list: move on to the newest run, unless another one was picked by hand
+        const newest = data?.[0]?.id ?? ''; if (kept0 && kept0 !== newest) setD((x) => (picked.current ? x : memGet<any>(`run_data:${newest}`) ?? null)); if (!picked.current) setPick(newest); });
     void sb.from('photos').select('id, storage_path, kind, taken_at').eq('entity_type', 'machine').eq('entity_id', m.id).is('deleted_at', null)
       .order('taken_at', { ascending: false }).limit(36).then(({ data }) => setMachinePh(data ?? []));
   }, [m.id]);
 
   const cyc = cycles?.find((c) => c.id === pick);
   useEffect(() => {
-    if (!cyc) return;
+    if (!cyc) return; let gone = false;
     void (async () => {
       const sb = supabase();
       const [{ data: b }, { data: rd, error }, { data: cp }, { data: dr }] = await Promise.all([
@@ -66,9 +71,11 @@ export default function RunningData({ m }: { m: Machine }) {
         people.length ? sb.from('people').select('id, name').in('id', people) : Promise.resolve({ data: [] as any[] }),
         devs.length ? sb.from('devices').select('id, label').in('id', devs) : Promise.resolve({ data: [] as any[] }),
         b?.recipe_id ? sb.from('recipes').select('name').eq('id', b.recipe_id).maybeSingle() : Promise.resolve({ data: null as any })]);
-      setD({ batch: b, recipe: rc?.name ?? null, readings, reports, photos: [...(cp ?? []), ...(rp ?? [])],
-        who: Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])), dev: Object.fromEntries((dv ?? []).map((x: any) => [x.id, x.label])) });
+      const got = { batch: b, recipe: rc?.name ?? null, readings, reports, photos: [...(cp ?? []), ...(rp ?? [])],
+        who: Object.fromEntries((pp ?? []).map((p: any) => [p.id, p.name])), dev: Object.fromEntries((dv ?? []).map((x: any) => [x.id, x.label])) };
+      memItem(`run_data:${cyc.id}`, got); if (!gone) setD(got);
     })();
+    return () => { gone = true; };
   }, [cyc]);
 
   // signed links for every photo on screen (previews; a tap opens the original)
@@ -95,7 +102,7 @@ export default function RunningData({ m }: { m: Machine }) {
     <div className="space-y-4 p-4">
       <LeakHistory machineId={m.id} title={`Pre-leak & post-leak · ${m.code}`} open />
       <label className="block text-sm font-medium">Run
-        <select className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={pick} onChange={(e) => { setD(null); setPick(e.target.value); }} aria-label="Pick a run">
+        <select className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={pick} onChange={(e) => { picked.current = true; setD(memGet<any>(`run_data:${e.target.value}`) ?? null); setPick(e.target.value); }} aria-label="Pick a run">
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.status === 'running' ? 'Now · ' : ''}{c.run_no || c.kodllin_job_no || 'Run'} · cycle {c.cycle_no} · {when(c.start_at)}</option>)}
         </select></label>
 

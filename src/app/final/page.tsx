@@ -13,6 +13,7 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { staffName, staffOf } from '@/lib/staff';
 import { roleLabel } from '@/components/PersonPicker';
+import { memGet, memSet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 type FPiece = { cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
@@ -30,19 +31,20 @@ const ready = (p: FPiece) => p.status === 'finished' && !!p.final_at;
 
 function FinalInner() {
   const { online, person, can } = useSession(); const sp = useSearchParams(); const router = useRouter();
-  const [board, setBoard] = useState<Board | null>(null); const [err, setErr] = useState<string | null>(null);
+  const kept = `final_board:${person?.personId ?? ''}`;   // the last board at once (owner 23-12-2026), refreshed behind it
+  const [board, setShown] = useState<Board | null>(() => memGet<Board>(kept) ?? null); const setBoard = useCallback((b: Board) => { memSet(kept, b); setShown(b); }, [kept]); const [err, setErr] = useState<string | null>(null);
   const view = sp.get('do'); const bid = sp.get('batch');
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('final_board');
     if (error) { setErr(error.message.replace(/_/g, ' ')); return; }
-    const b = data as Board; setErr(null); setBoard(b);
+    const b = data as Board; setErr(null); if (!memGet(kept)) setBoard(b);
     // run name of the final cycle, as a badge by the machine (owner 10-12-2026); the board shows without it if this fails
-    const ids = b.batches.map((x) => x.batch_id); if (!ids.length) return;
+    const ids = b.batches.map((x) => x.batch_id); if (!ids.length) return setBoard(b);
     const { data: cy } = await supabase().from('cycles').select('batch_id, cycle_no, run_no, kodllin_job_no').in('batch_id', ids).is('deleted_at', null);
-    if (!cy?.length) return;
+    if (!cy?.length) return setBoard(b);
     const run = new Map(cy.map((c) => [`${c.batch_id}:${c.cycle_no}`, (c.run_no ?? c.kodllin_job_no) as string | null]));
     setBoard({ ...b, batches: b.batches.map((x) => ({ ...x, run: run.get(`${x.batch_id}:${x.cycle_no}`) ?? null })) });
-  }, []);
+  }, [kept, setBoard]);
   useEffect(() => { if (online) void load(); }, [online, load]);
   const go = (q: string) => router.push(`/final${q}`);
   const back = () => { router.push('/final'); setTimeout(() => { void load(); }, 2500); };

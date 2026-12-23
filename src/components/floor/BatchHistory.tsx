@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { Loading } from '@/components/ui';
 import { batchWhere, hhmm, useFloor } from '@/lib/floor';
@@ -21,8 +22,8 @@ const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-I
 
 /** Batch history of one machine (newest first, also Kodllin history); each row opens the Result sheet. */
 export default function BatchHistory({ code }: { code: string }) {
-  const { online } = useSession(); const { floor } = useFloor(); const [open, setOpen] = useState(false); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!open || !online || rows) return; void supabase().rpc('machine_history', { p_code: code, p_limit: 100 }).then(({ data, error }) => (error ? setErr(error.message) : setRows(data as any[]))); }, [open, online, code, rows]);
+  const { online } = useSession(); const { floor } = useFloor(); const [open, setOpen] = useState(false);
+  const { data: rows, err } = useAnswer<any[]>(open && online ? `machine_history:${code}` : null, () => supabase().rpc('machine_history', { p_code: code, p_limit: 100 }), false);
   return (
     <section className="rounded-2xl bg-white p-3 shadow-sm">
       <button onClick={() => setOpen((x) => !x)} className="flex min-h-12 w-full items-center justify-between text-left font-semibold" aria-expanded={open}>

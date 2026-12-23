@@ -19,6 +19,7 @@ import { type SizeBand, sizeBandForHeight } from '@/lib/ids';
 import { openLabels } from '@/lib/labels';
 import { shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
+import { kvSaveSoon, memLoad, memSet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 /** imp = came from Upload Excel / Paste (shown compact on a big lot); edit = opened for editing (owner 20-12-2026) */
@@ -37,8 +38,9 @@ export default function Purchase() {
   const [kind, setKind] = useDraftState<'seed' | 'block' | 'moly' | 'consumable'>(DK, 'kind', 'seed');
   const pieceKind = kind === 'seed' || kind === 'block';
   const [date, setDate] = useDraftState(DK, 'date', today()); const [party, setParty] = useDraftState(DK, 'party', ''); const [price, setPrice] = useDraftState(DK, 'price', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
-  const [masters, setMasters] = useState<{ bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
-    molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] } | null>(null);
+  type Masters = { bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; parties: { id: string; name: string }[];
+    molyTypes: { id: string; code: string }[]; sites: { id: string; name: string }[] };
+  const [masters, setMasters] = useState<Masters | null>(null);
   const [site, setSite] = useDraftState(DK, 'site', ''); const [family, setFamily] = useDraftState(DK, 'family', '10/10');
   const [rows, setRows] = useDraftState<SeedRow[]>(DK, 'rows', []); const [paste, setPaste] = useState('');
   // default colour / stress for new and imported rows (owner 20-12-2026); '' = WHITE / T2. editAll opens every compact row; photoRow = the row whose photos are open
@@ -53,16 +55,22 @@ export default function Purchase() {
 
   useEffect(() => {
     if (!online) return;
+    let gone = false;
     (async () => {
+      const show = (x: Masters, first: boolean) => { if (gone) return; setMasters(x); if (first) { setSite(boot?.site.id ?? x.sites[0]?.id ?? ''); setParty(x.parties[0]?.id ?? ''); } };
+      // the lists of the last time at once (owner 23-12-2026); the fresh ones never change a supplier or site already picked
+      const kept = await memLoad<Masters>('purchase_lists').catch(() => undefined); if (kept) show(kept, true);
       const sb = supabase();
       const [b, c, s, p, m, si] = await Promise.all([
         sb.from('size_bands').select('id, label, length, width, thickness_min, thickness_max').eq('active', true).order('label'),
         sb.from('colors').select('id, code').order('sort_order'), sb.from('stress_types').select('id, code').order('sort_order'),
         sb.from('parties').select('id, name').eq('kind', 'supplier').eq('active', true).order('name'),
         sb.from('moly_types').select('id, code').eq('active', true).order('code'), sb.from('sites').select('id, name').eq('active', true).order('code')]);
-      setMasters({ bands: (b.data ?? []) as Band[], colors: c.data ?? [], stress: s.data ?? [], parties: p.data ?? [], molyTypes: m.data ?? [], sites: si.data ?? [] });
-      setSite(boot?.site.id ?? si.data?.[0]?.id ?? ''); setParty(p.data?.[0]?.id ?? '');
+      const bad = [b, c, s, p, m, si].some((r) => r.error); if (bad && kept) return;
+      const x: Masters = { bands: (b.data ?? []) as Band[], colors: c.data ?? [], stress: s.data ?? [], parties: p.data ?? [], molyTypes: m.data ?? [], sites: si.data ?? [] };
+      show(x, !kept); if (!bad) { memSet('purchase_lists', x); kvSaveSoon({ purchase_lists: x }); }
     })();
+    return () => { gone = true; };
   }, [online, boot?.site.id]);
 
   const blank = useMemo<SeedRow>(() => ({ size_band_id: '', color_id: defColor || (masters?.colors.find((c) => c.code === 'WHITE')?.id ?? ''),

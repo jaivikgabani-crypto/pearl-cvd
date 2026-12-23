@@ -20,8 +20,10 @@ import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/pho
 import BulkImages from '@/components/BulkImages';
 import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
-import { photoCaption } from '@/lib/thumbs';
+import { galleryNow, photoCaption } from '@/lib/thumbs';
 import { useSession } from '@/lib/session';
+import { memItem } from '@/lib/answer';
+import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
@@ -32,6 +34,8 @@ type Detail = { batch_no: string | null; ident_machine?: string | null; ident_ru
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 
 /** Batch details (owner 02-12-2026): total pieces, height, colour and the photos of the batch. Opened from Growing batches. */
+/** links used again only for 10 minutes: they live an hour and may come from the 50-minute link memory in photos.ts */
+const keptUrls = (id: string | null) => { const k = memGet<{ at: number; out: Record<string, string> }>(`batch_urls:${id}`); return k && Date.now() - k.at < 10 * 60_000 ? k.out : undefined; };
 function BatchInner() {
   const id = useSearchParams().get('id') ?? '';
   const { floor } = useFloor(); const { online, boot } = useSession();
@@ -40,20 +44,21 @@ function BatchInner() {
   const bat = m?.batch ?? wait;
   const { can } = useSession(); const { made } = useBatchMade(id || null);
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
-  const [d, setD] = useState<Detail | null | undefined>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [all, setAll] = useState(false);
-  const [signed, setSigned] = useState(false);
+  const [d, setD] = useState<Detail | null | undefined>(() => memGet<Detail>(`batch_detail:${id}`)); const [urls, setUrls] = useState<Record<string, string>>(() => keptUrls(id) ?? {}); const [all, setAll] = useState(false);
+  const [signed, setSigned] = useState(() => !!keptUrls(id)); const ready = galleryNow(`batch:${id}`);   // the photos read ahead on the Batches / Machines board
 
   useEffect(() => {
     if (!online || !id) return;
     let stop = false;
     void supabase().rpc('batch_detail', { p_batch_id: id }).then(async ({ data }) => {
-      if (stop) return; const det = (data ?? null) as Detail | null; setD(det);
+      if (stop) return; const det = (data ?? null) as Detail | null; setD(det); if (det) memItem(`batch_detail:${id}`, det);
       const ph = det?.photos ?? []; const out: Record<string, string> = {}; const remote: Photo[] = [];
       for (const p of ph) { const local = await photoUrl(p.id); if (local) out[p.id] = local; else remote.push(p); }
       if (remote.length) {
         const signed = await photoLinks(remote.map((p) => p.path));
         for (const p of remote) if (signed[p.path]) out[p.id] = signed[p.path];
       }
+      if (!Object.values(out).some((u) => u.startsWith('blob:'))) memItem(`batch_urls:${id}`, { at: Date.now(), out });
       if (!stop) { setUrls(out); setSigned(true); }
     });
     return () => { stop = true; };
@@ -73,8 +78,8 @@ function BatchInner() {
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
   const held = pieces.length - inMachine.length;
   // top photo strip (owner 16-12-2026, photo-first): newest first, whole photos; undefined while the server copy loads
-  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? undefined : (d?.photos ?? []).filter((p) => urls[p.id])
-    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls]);
+  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? ready?.map((g) => ({ src: g.src, caption: g.caption })) : (d?.photos ?? []).filter((p) => urls[p.id])
+    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls, ready]);
 
   if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;

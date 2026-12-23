@@ -23,9 +23,9 @@ const listeners = new Map<string, Set<() => void>>();
 let queue = new Set<string>(); let timer: ReturnType<typeof setTimeout> | null = null;
 
 /** the photos of many items at once (pure: queries only what is not known yet) */
-export async function resolvePhotos(items: { kind: ThumbKind; id: string }[]): Promise<Map<string, PhotoRow[]>> {
+export async function resolvePhotos(items: { kind: ThumbKind; id: string }[], fresh = false): Promise<Map<string, PhotoRow[]>> {
   const sb = supabase(); const out = new Map<string, PhotoRow[]>();
-  const need = items.filter((x) => x.id && !rowsCache.has(`${x.kind}:${x.id}`));
+  const need = items.filter((x) => x.id && (fresh || !rowsCache.has(`${x.kind}:${x.id}`)));
   if (need.length) {
     // chocolates → the cycle that made them and their batch
     const chocIds = [...new Set(need.filter((x) => x.kind === 'chocolate').map((x) => x.id))];
@@ -118,28 +118,43 @@ export function photoCaption(p: { kind: string; entity_type?: string | null; cyc
     ?? p.kind.charAt(0).toUpperCase() + p.kind.slice(1).replace(/_/g, ' ');
   return p.cycle_no != null ? `${k} · Cycle ${p.cycle_no}` : k;
 }
+const galleries = new Map<string, { at: number; g: Gallery[] }>();   // the last strip of an item, drawn at once when it is opened (owner 23-12-2026)
+export const galleryNow = (key: string) => { const c = galleries.get(key); return c && Date.now() - c.at < 50 * 60_000 ? c.g : undefined; };   // signed links live an hour
+const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => rows.filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
+  return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at }; });
+/** the strips of many items before they are opened: one read of the photos, one signing call, then the newest picture of each, two at a time
+ *  (pictures false: a long list, only the links) */
+export async function warmGalleries(kind: ThumbKind, ids: string[], pictures = true): Promise<void> {
+  const want = [...new Set(ids)].filter((id) => !galleryNow(`${kind}:${id}`)); if (!want.length || !navigator.onLine) return;
+  const rows = await resolvePhotos(want.map((id) => ({ kind, id })), true);
+  const small = await photoLinks([...new Set([...rows.values()].flat().map((r) => r.storage_path))]);
+  for (const [key, r] of rows) galleries.set(key, { at: Date.now(), g: toGallery(r, small, {}) });
+  if (!pictures || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData || typeof Image === 'undefined') return;
+  const srcs = want.map((id) => galleryNow(`${kind}:${id}`)?.[0]?.src).filter((x): x is string => !!x);
+  const one = async () => { for (let u = srcs.shift(); u && !document.hidden; u = srcs.shift()) { const url = u; await new Promise<void>((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = url; }); } };
+  await Promise.all([one(), one()]);
+}
 export function useGallery(kind: ThumbKind, id: string | null | undefined): Gallery[] | undefined {
   const key = id ? `${kind}:${id}` : '';
   const [st, setSt] = useState<{ key: string; g: Gallery[] } | null>(null);
   useEffect(() => {
     if (!key || !navigator.onLine) return;
     let stop = false;
+    const show = (g: Gallery[]) => { galleries.set(key, { at: Date.now(), g }); if (!stop) setSt({ key, g }); };
     void (async () => {
-      let g: Gallery[] = [];
       try {
-        const rows = (await resolvePhotos([{ kind, id: id! }])).get(key) ?? [];
-        const paths = rows.map((r) => r.storage_path);
-        const [small, big] = paths.length ? await Promise.all([photoLinks(paths), photoLinks(paths, 'original')]) : [{}, {}] as Record<string, string>[];
-        g = rows.filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
-          return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at }; });
-      } catch { /* no photos shown: the type badge */ }
-      if (!stop) setSt({ key, g });
+        const rows = (await resolvePhotos([{ kind, id: id! }], true)).get(key) ?? [];   // asked again: a photo may have been added since
+        const paths = rows.map((r) => r.storage_path); if (!paths.length) { show([]); return; }
+        // the previews do not wait for the links of the originals
+        const small = await photoLinks(paths); show(toGallery(rows, small, {}));
+        show(toGallery(rows, small, await photoLinks(paths, 'original')));
+      } catch { if (!stop) setSt((s) => (s?.key === key ? s : { key, g: galleryNow(key) ?? [] })); /* no photos shown: the type badge */ }
     })();
     return () => { stop = true; };
   }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- key holds kind and id
   if (!key || (typeof navigator !== 'undefined' && !navigator.onLine)) return [];
-  return st?.key === key ? st.g : undefined;
+  return st?.key === key ? st.g : galleryNow(key);
 }
 
 /** tests only */
-export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); listeners.clear(); queue = new Set(); timer = null; }
+export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); listeners.clear(); galleries.clear(); queue = new Set(); timer = null; }

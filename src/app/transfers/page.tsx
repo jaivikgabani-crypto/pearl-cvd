@@ -3,6 +3,7 @@
 // Old Kodllin dept transfers and process issues (laser cutting, PKT, polishing) are shown too, as they were imported.
 import { useEffect, useMemo, useState } from 'react';
 import { List, Loading, Page, Row, Section } from '@/components/ui';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
 import { useKept } from '@/lib/keep';
@@ -21,23 +22,19 @@ const keys = (l: Line) => [l.no, l.code ?? '', l.no.replace(/^CH_/i, 'C')].map(n
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function Transfers() {
-  const { can } = useSession();
+  const { can, person } = useSession();
   const [days, setDays] = useKept('transfers.days', 30); const [kind, setKind] = useKept<Kind>('transfers.kind', 'all'); const [q, setQ] = useKept('transfers.q', '');   // kept for Back (owner 14-12-2026)
-  const [items, setItems] = useState<Item[] | null>(null); const [err, setErr] = useState(''); const [open, setOpen] = useState<Set<string>>(new Set());
+  const [open, setOpen] = useState<Set<string>>(new Set());
   const allowed = can('reports.view') || can('admin.manage');
 
-  useEffect(() => {
-    if (!allowed) return;
-    let gone = false;
-    (async () => {
-      setItems(null); setErr('');
+  const { data: items, err: failed } = useAnswer<Item[]>(allowed && person ? `transfers:${days}:${person.personId}` : null, async () => {
       const sb = supabase(); const since = new Date(Date.now() - days * 86_400_000).toISOString();
       const [dt, oi, ko] = await Promise.all([
         sb.from('dept_transfers').select('id, transfer_no, at, to_person, created_by, from_location_id, to_location_id').is('deleted_at', null).gte('at', since).order('at', { ascending: false }).limit(300),
         sb.from('owner_issues').select('id, issue_no, issued_at, status, party_id, issued_by, received_by, total_pieces, total_weight').gte('issued_at', since).order('issued_at', { ascending: false }).limit(300),
         sb.rpc('kodllin_transfer_history', { p_since: since }),
       ]);
-      if (dt.error || oi.error) { if (!gone) setErr((dt.error ?? oi.error)!.message); return; }
+      if (dt.error || oi.error) return { data: null, error: (dt.error ?? oi.error)! };
       const T = dt.data ?? [], O = oi.data ?? [];
       const peopleIds = [...new Set([...T.flatMap((t) => [t.to_person, t.created_by]), ...O.map((o) => o.issued_by)].filter(Boolean) as string[])];
       const locIds = [...new Set(T.flatMap((t) => [t.from_location_id, t.to_location_id]).filter(Boolean) as string[])];
@@ -66,10 +63,8 @@ export default function Transfers() {
           return { kind: 'old' as const, label: k.kind === 'transfer' ? 'Dept transfer' : k.process ?? 'Process issue', status: k.status, batch: k.batch, id: `k${k.id}`, no: k.no, at: k.at,
             to: k.to ?? '—', from: null, by: k.by, pcs: k.pcs ?? ls.length, ct: k.ct != null ? Number(k.ct) : sum(ls), cancelled: false, lines: ls }; }),
       ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
-      if (!gone) setItems(out);
-    })();
-    return () => { gone = true; };
-  }, [days, allowed]);
+      return { data: out, error: null };
+  }, days === 30); const err = items ? '' : failed;
 
   const shown = useMemo(() => {
     const n = norm(q);

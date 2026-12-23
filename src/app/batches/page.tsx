@@ -19,7 +19,8 @@ function ResultOrPeek({ id, label }: { id: string; label: string }) {
   return r ? <ResultPeek kind="batch" id={id} label={label} /> : <PhotoPeek kind="batch" id={id} label={label} />;
 }
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
-import { batchTitle, hhmm, hoursSince, useFloor } from '@/lib/floor';
+import { batchTitle, floorNow, hhmm, hoursSince, useFloor } from '@/lib/floor';
+import { warmGalleries } from '@/lib/thumbs';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { useKept } from '@/lib/keep';
@@ -55,6 +56,8 @@ function BatchesInner() {
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   useEffect(() => { setMaking(wantMake); if (wantMake && (contKey != null || params.get('mode') === 'same')) setMode('same'); }, [params, wantMake, contKey]);
+  // photo links of every batch behind the board, so a batch opens with its photos in place (owner 23-12-2026)
+  const any = !!floor; useEffect(() => { if (!any) return; const t = setTimeout(() => void warmGalleries('batch', flowCards(floorNow()!).map((c) => c.batch.id), false).catch(() => {}), 1000); return () => clearTimeout(t); }, [any]);
   if (!floor) return <Loading text="Loading batches…" hint="First time needs internet" />;
   const stop = () => { setMaking(false); router.replace('/batches'); window.scrollTo(0, 0); };
 

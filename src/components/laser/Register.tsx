@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { useSession } from '@/lib/session';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { BatchNames, Loading } from '@/components/ui';
@@ -12,9 +13,9 @@ const dt = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN',
 
 /** Lab ↔ Laser register (owner 02-12-2026): the same columns as the book, filled from the PIN signatures. */
 export default function Register() {
-  const { online } = useSession(); const [days, setDays] = useKept('laser.register.days', 7); const [rows, setRows] = useState<any[] | null>(null); const [err, setErr] = useState<string | null>(null);
+  const { online } = useSession(); const [days, setDays] = useKept('laser.register.days', 7);
   const [who, setWho] = useKept<Who>('laser.register.who', 'all');
-  useEffect(() => { if (!online) return; setRows(null); void supabase().rpc('laser_register', { p_days: days }).then(({ data, error }) => (error ? setErr(error.message) : setRows(data as any[]))); }, [days, online]);
+  const { data: rows, err } = useAnswer<any[]>(online ? `laser_register:${days}` : null, () => supabase().rpc('laser_register', { p_days: days }), days <= 7);
   if (!online) return <p className="text-slate-600">The register needs internet.</p>;
   return (
     <div className="space-y-3">

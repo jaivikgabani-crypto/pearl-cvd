@@ -16,6 +16,8 @@ import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { lotCode } from '@/lib/pieceSearch';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
+import { sawRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
 import { splitShortcut } from '@/lib/peCode';
 
@@ -100,14 +102,16 @@ export default function Stock() {
   const [colors, setColors] = useState<{ id: string; code: string }[]>([]); const [mtypes, setMtypes] = useState<{ id: string; code: string }[]>([]);
   const [bands, setBands] = useState<{ id: string; label: string }[]>([]); const listKey = JSON.stringify([tab, q.trim(), status, band, f]);
   // owner 14-12-2026: coming Back from a piece the list must be there at once, as it was (no empty list, no reload flash)
-  const [rows, setRows] = useState<Row[]>(() => (memo.get(memoKey(listKey, kept('stock.page', 0)))?.rows ?? []) as Row[]);
+  const plain = !q.trim() && status === 'available' && !band && !Object.values(f).some(Boolean);
+  const start = () => memo.get(memoKey(listKey, kept('stock.page', 0))) ?? (online && plain && !kept('stock.page', 0) ? memGet<{ rows: unknown[]; total: number }>(`stock_first:${tab}`) : undefined);   // the plain first list also from the phone (owner 23-12-2026)
+  const [rows, setRows] = useState<Row[]>(() => (start()?.rows ?? []) as Row[]);
   // seed badge on block / chocolate cards (owner 19-12-2026, PR #3): chocolates carry their seeds; blocks from the server
   const seeds = useSeedState(tab === 'block' ? rows.map((r) => r.id) : []);
   const seedOf = (r: Row): boolean | undefined => (tab === 'chocolate' ? true : tab === 'block' ? seeds.get(r.id) : undefined);
-  const [total, setTotal] = useState(() => memo.get(memoKey(listKey, kept('stock.page', 0)))?.total ?? 0);
+  const [total, setTotal] = useState(() => start()?.total ?? 0);
   const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   const searching = tab !== 'moly' && !!q.trim();   // owner 19-12-2026: plain text list by default; photos only while searching
-  const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? null);
+  const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? memGet<Summary>('stock_sum') ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
 
   useEffect(() => {
@@ -115,7 +119,7 @@ export default function Stock() {
     if (masters.bands) { setBands(masters.bands); setColors(masters.colors ?? []); setMtypes(masters.mtypes ?? []); }
     if (masters.sum) setSum(masters.sum.v as Summary);
     if (!online) return;
-    const getSum = (n: number) => void supabase().rpc('stock_summary').then(({ data, error }) => { if (data && !error) { setSum(data as Summary); masters.sum = { v: data, at: Date.now() }; } else if (n < 2) setTimeout(() => getSum(n + 1), 2000); });
+    const getSum = (n: number) => void supabase().rpc('stock_summary').then(({ data, error }) => { if (data && !error) { setSum(data as Summary); masters.sum = { v: data, at: Date.now() }; memSet('stock_sum', data); kvSaveSoon({ stock_sum: data }); } else if (n < 2) setTimeout(() => getSum(n + 1), 2000); });
     if (!masters.sum || Date.now() - masters.sum.at > 30_000) getSum(0);
     if (masters.bands) return;
     void Promise.all([supabase().from('size_bands').select('id, label').eq('active', true).order('label'), supabase().from('colors').select('id, code').order('sort_order'),
@@ -169,10 +173,15 @@ export default function Stock() {
     const withM = (d.rows ?? []).map((r) => (by[r.no] ? { ...r, machine: by[r.no].machine, run: by[r.no].run } : r));
     if (JSON.stringify(withM) === JSON.stringify(memo.get(key)?.rows)) return;
     setRows(withM); memo.set(key, { rows: withM, total: d.total ?? 0 });
+    if (plain && page === 0) { const first = { rows: withM, total: d.total ?? 0 }; memSet(`stock_first:${tab}`, first); kvSaveSoon({ [`stock_first:${tab}`]: first }); }
   }, [tab, q, status, band, f, page, online, retry]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {   // a list seen before shows at once (no blank wait), the fresh answer replaces it
     const m = tab === 'purchases' ? null : memo.get(memoKey(listKey, page));
-    if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); }
+    if (m) { setRows(m.rows as Row[]); setTotal(m.total); setLoading(false); return; }
+    if (!online || !plain || page || tab === 'moly' || tab === 'purchases') return;
+    let gone = false; const k = memoKey(listKey, page);
+    void memLoad<{ rows: unknown[]; total: number }>(`stock_first:${tab}`).then((c) => { if (c && !gone && !memo.has(k)) { setRows(c.rows as Row[]); setTotal(c.total); } }).catch(() => {});
+    return () => { gone = true; };
   }, [tab, q, status, band, f, page]);
   useEffect(() => { const t = setTimeout(() => void load(), 250); return () => clearTimeout(t); }, [load]);
   const lastList = useRef(JSON.stringify([tab, q, status, band, f]));   // only when the list really changes: opening keeps the kept page
@@ -270,7 +279,7 @@ export default function Stock() {
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} /></Link></>}
+                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} onClick={() => sawRow({ ...r, type: tab as 'seed' | 'block' | 'chocolate', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) })} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} /></Link></>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>}

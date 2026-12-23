@@ -5,10 +5,11 @@ import KodllinRecord from '@/components/KodllinRecord';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
+import { keepPage, keptPage, seenRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
 import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
@@ -78,7 +79,9 @@ function PieceInner() {
   const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const [data, setData] = useState<any>(undefined); const [urls, setUrls] = useState<Record<string, string>>({}); const [full, setFull] = useState<Record<string, string>>({});
+  const who = person?.id ?? ''; const row = useMemo(() => seenRow(q), [q]);   // the list row it was tapped on, and the last answer for it
+  const [data, setData] = useState<any>(() => keptPage<any>(who, q)?.data); const [urls, setUrls] = useState<Record<string, string>>(() => keptPage<any>(who, q)?.urls ?? {}); const [full, setFull] = useState<Record<string, string>>({});
+  const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
   const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
@@ -86,15 +89,20 @@ function PieceInner() {
   // a chocolate has no photos of its own: its cycle's result / its batch's layout photo heads the page (owner 16-12-2026)
   const chocGallery = useGallery('chocolate', data?.type === 'chocolate' && !(data?.photos ?? []).length ? data?.piece?.id : null);
   const load = useCallback(async () => {
+    // the list row gives type and id: the purchase photo is then asked for side by side with the history, not after it
+    const row = seenRow(q); const purchase = (type: string, id: string) => supabase().rpc('piece_purchase_photos', { p_type: type, p_id: id }).then(({ data: pp }) => (pp as any[]) ?? []);
+    const early = row && row.type !== 'chocolate' ? purchase(row.type, row.id) : null;
+    if (early) void Promise.resolve(early).then((pp) => photoLinks(pp.map((x) => x.path))).catch(() => {});   // its links are ready (kept in memory) when the history is
     const { data: d0, error } = await supabase().rpc('piece_history', { p_query: q }); let d = d0;
     if (error) { setMsg(error.message); setData(null); return; }
     // photo of the purchase this piece (or the piece its line started from) came in (owner 08-12-2026)
     if (d?.piece?.id && (d?.type === 'seed' || d?.type === 'block')) {
-      const { data: pp } = await supabase().rpc('piece_purchase_photos', { p_type: d.type, p_id: d.piece.id });
+      if (!keptPage(who, q)) { setLooking(true); setData(d); }   // the page now, its photo when that is found
+      const pp = await (early && row!.id === d.piece.id ? early : purchase(d.type, d.piece.id));
       const have = new Set((d.photos ?? []).map((x: any) => x.path));
-      d = { ...d, photos: [...((pp as any[]) ?? []).filter((x) => !have.has(x.path)).map((x) => ({ ...x, purchase: true })), ...(d.photos ?? [])] };
+      d = { ...d, photos: [...pp.filter((x) => !have.has(x.path)).map((x) => ({ ...x, purchase: true })), ...(d.photos ?? [])] };
     }
-    setData(d);
+    setLooking(false); setData(d); keepPage(who, q, { data: d, urls: keptPage<any>(who, q)?.urls ?? {} });
     // the machine it grew on, the same way the label finds it (chocolates have no batch line of their own)
     const key = d?.piece?.chocolate_no ?? d?.piece?.block_no ?? d?.piece?.seed_no ?? d?.piece?.no;
     if (key) void supabase().rpc('piece_label_info', { p_keys: [key] }).then(({ data: m }) => setGrown(((m as any) ?? {})[key] ?? null));
@@ -102,10 +110,10 @@ function PieceInner() {
     if (d?.type === 'seed' || d?.type === 'block' || d?.type === 'chocolate') void supabase().rpc('piece_lineage', { p_query: q }).then(({ data: l }) => setLin((l as any) ?? null));
     const paths: string[] = (d?.photos ?? []).map((p: any) => p.path);
     if (paths.length) {
-      const [small, full] = await Promise.all([photoLinks(paths), photoLinks(paths, 'original')]);
-      setUrls(small); setFull(full);
+      const small = await photoLinks(paths); setUrls(small); keepPage(who, q, { data: d, urls: small });   // previews do not wait for the originals' links
+      setFull(await photoLinks(paths, 'original'));
     }
-  }, [q]);
+  }, [q, who]);
   useEffect(() => { if (online) void load(); }, [load, online, person?.id]);   // again after a person switch (a refused lookup can now succeed)
 
   if (!online && !quick.no) return <p className="p-6">Piece history needs internet.</p>;
@@ -115,6 +123,15 @@ function PieceInner() {
         <h1 className="mt-2 break-all text-2xl font-bold tracking-tight">{quick.no}</h1>
         <p className="mt-1 text-lg font-semibold tabular-nums">{[quick.ct && `${quick.ct} ct`, quick.d && `${quick.d.replace(/x/g, ' × ')} mm`].filter(Boolean).join(' · ')}</p>
         <p className="text-sm text-slate-500">{q} · {online ? 'loading status and history…' : 'status and history need internet'}</p></div>
+    </main>) : row ? (
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4" aria-busy="true">
+      <div className="surface px-3.5 py-2.5"><div className="flex items-center gap-2"><Pill tone={row.type === 'seed' ? 'blue' : row.type === 'block' ? 'violet' : 'amber'}>{row.type}</Pill>
+          <Pill tone={row.status === 'available' ? 'green' : row.status === 'scrap' ? 'red' : 'neutral'}>{row.status}</Pill></div>
+        {row.machine || row.run ? <><h1 className="mt-1.5 flex text-2xl tracking-tight"><BatchName machine={row.machine} run={row.run} asTitle /></h1>
+          <p className="mt-1 break-all"><b className="mr-2 text-xl tracking-tight">{row.code}</b><span className="font-semibold text-slate-700">{row.no}</span></p></>
+          : <><h1 className="mt-1.5 text-2xl font-bold tracking-tight">{row.code ?? row.no}</h1><p className="break-all font-semibold">{row.no}</p></>}
+        <p className="text-sm text-slate-600">{[row.barcode, row.weight != null && dims(row), row.color].filter(Boolean).join(' · ')}</p></div>
+      <PhotoStrip photos={undefined} label={row.code ?? row.no} />
     </main>) : <p className="p-6 text-slate-500">Looking up {q}…</p>;
   // a refused or failed lookup is not "nothing found" (replay Doc74 09-12-2026: a person signed in without internet saw "Nothing found")
   if (data === null) return <main className="p-6">{msg
@@ -142,7 +159,7 @@ function PieceInner() {
       {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
       {(() => { const own = [...(data.photos ?? [])].filter((ph: any) => urls[ph.path]).sort((x: any, y: any) => String(y.taken_at ?? '').localeCompare(String(x.taken_at ?? '')))
           .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
-        const loading = (data.photos ?? []).length > 0 && !Object.keys(urls).length;
+        const loading = looking || (data.photos ?? []).length > 0 && !Object.keys(urls).length;
         return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={p.short_code ?? no} />; })()}
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
@@ -239,4 +256,6 @@ function BoxLine({ no }: { no: string }) {
   return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline">{b.box_no}{b.name ? ` · ${b.name}` : ''}</Link></div>;
 }
 
-export default function PiecePage() { return <Suspense fallback={<Loading text="Loading…" />}><PieceInner /></Suspense>; }
+/** one page per piece: a link to another piece starts from that piece's own copy, not from the last one's */
+function PieceOf() { return <PieceInner key={useSearchParams().get('q') ?? ''} />; }
+export default function PiecePage() { return <Suspense fallback={<Loading text="Loading…" />}><PieceOf /></Suspense>; }

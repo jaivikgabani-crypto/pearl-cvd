@@ -9,6 +9,7 @@ import { Empty, Loading, Page, Section, Stat } from '@/components/ui';
 import { colourMix, gainCt, leaderboard, reactorKw, useCycles } from '@/lib/command';
 import { useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { useTrialIds } from '@/lib/trial';
 
@@ -21,21 +22,20 @@ export default function Economics() {
   const { person } = useSession(); const { floor } = useFloor(); const trial = useTrialIds();
   const [days, setDays] = useKept('economics.days', 30); const [withTrial, setWithTrial] = useKept('economics.withTrial', false);
   const [tariff, setTariff] = useState(() => { const v = typeof localStorage === 'undefined' ? null : localStorage.getItem(TARIFF_KEY); return v == null ? 8 : Number(v) || 0; });
-  const rate = useRef<HTMLInputElement>(null); const cycles = useCycles(days); const [x, setX] = useState<Extra | null>(null); const [now] = useState(() => Date.now());
-  useEffect(() => {
-    const sb = supabase(); const since = new Date(now - days * 864e5).toISOString(); let live = true;
-    void Promise.all([
+  const rate = useRef<HTMLInputElement>(null); const cycles = useCycles(days); const [now] = useState(() => Date.now());
+  const { data: x } = useAnswer<Extra>(person ? `economics:${days}:${person.personId}` : null, () => {
+    const sb = supabase(); const since = new Date(now - days * 864e5).toISOString();
+    return Promise.all([
       sb.from('laser_jobs').select('batch_id, input_weight, loss_weight').gte('received_at', since).is('deleted_at', null).limit(3000),
       sb.from('blocks').select('weight, color_id').gte('final_at', since).is('deleted_at', null).limit(5000),
       sb.from('seeds').select('weight, status, from_batch_id').not('from_batch_id', 'is', null).gte('created_at', since).is('deleted_at', null).limit(5000),
       sb.from('polish_jobs').select('batch_id, polish_job_pieces(held, height_before, height_after)').gte('received_at', since).is('deleted_at', null).limit(2000),
     ]).then(([l, b, s, p]) => {
-      if (!live) return;
+      const error = l.error ?? b.error ?? s.error ?? p.error; if (error) return { data: null, error };
       const polish = ((p.data ?? []) as { batch_id: string | null; polish_job_pieces: Omit<Extra['polish'][number], 'batch_id'>[] }[]).flatMap((j) => (j.polish_job_pieces ?? []).map((pp) => ({ ...pp, batch_id: j.batch_id })));
-      setX({ laser: (l.data ?? []) as Extra['laser'], final: (b.data ?? []) as Extra['final'], seeds: (s.data ?? []) as Extra['seeds'], polish });
+      return { error: null, data: { laser: (l.data ?? []) as Extra['laser'], final: (b.data ?? []) as Extra['final'], seeds: (s.data ?? []) as Extra['seeds'], polish } };
     });
-    return () => { live = false; };
-  }, [days, now]);
+  }, days === 30);
   const skip = withTrial ? undefined : trial;
   const code = (id: string) => floor?.machines.find((m) => m.id === id)?.code;
   const board = useMemo(() => (cycles ? leaderboard(cycles, code, { days, tariff, now, skip }) : null), [cycles, floor, days, tariff, now, skip]); // eslint-disable-line react-hooks/exhaustive-deps

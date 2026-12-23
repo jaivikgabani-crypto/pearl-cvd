@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Loading } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import { fmtSec, leakNumbers, torr } from '@/lib/sop';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 
 type Row = { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; end_torr: number | null; laps: number[] | null; total_s: number | null;
@@ -11,12 +12,9 @@ type Row = { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_t
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 export default function LeakHistory({ machineId, batchId, title = 'Leak tests', open: start = false }: { machineId?: string; batchId?: string; title?: string; open?: boolean }) {
-  const { online } = useSession(); const [open, setOpen] = useState(start); const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    if (!open || !online || rows) return;
-    void supabase().rpc('leak_history', { p_machine: machineId ?? null, p_batch: batchId ?? null, p_limit: 50 })
-      .then(({ data, error }) => (error ? setErr(error.message) : setRows((data ?? []) as Row[])));
-  }, [open, online, rows, machineId, batchId]);
+  const { online } = useSession(); const [open, setOpen] = useState(start);
+  const { data: rows, err } = useAnswer<Row[]>(open && online ? `leaks:${machineId ?? ''}:${batchId ?? ''}` : null,
+    () => supabase().rpc('leak_history', { p_machine: machineId ?? null, p_batch: batchId ?? null, p_limit: 50 }), false);
   return (
     <section className="rounded-2xl bg-white p-3 shadow-sm" aria-label={title}>
       <button onClick={() => setOpen((x) => !x)} className="flex min-h-12 w-full items-center justify-between text-left font-semibold" aria-expanded={open}>
