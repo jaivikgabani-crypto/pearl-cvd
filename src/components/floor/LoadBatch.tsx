@@ -313,7 +313,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
             <HolderEditor D={D} layout={layout} best={best} cells={cells} onChange={setHolder} undo={undo} setUndo={setUndo} label="Batch grid" picking={picking}
               look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
-            {placed.length > 1 && <button type="button" onClick={() => arrange([])} className="press mx-auto block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
+            {placed.length > 1 && <button type="button" onClick={() => arrange([])} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
             {/* summary strip (owner 20-12-2026): pieces, carats and average height of the layout, live as pieces go in */}
             {(() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
               const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;

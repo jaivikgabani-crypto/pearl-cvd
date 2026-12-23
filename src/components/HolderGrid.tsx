@@ -52,8 +52,8 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
       <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.035} strokeDasharray={c.look === 'off' ? `${s * 0.1} ${s * 0.1}` : undefined} className={box} style={st} />
       {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
       {c.no != null && <text x={x} y={two ? y - s * (c.tag ? 0.12 : 0.02) : y + s * (c.tag && !mini ? 0 : 0.14)} textAnchor="middle" fontSize={s * (two ? 0.34 : 0.4)} fontWeight={700} className={ink} style={st?.color ? { fill: st.color } : undefined}>{c.no}</text>}
-      {two && <text x={x} y={y + s * (c.tag ? 0.13 : 0.27)} textAnchor="middle" fontSize={s * 0.24} className={ink} style={st?.color ? { fill: st.color } : undefined}>{c.main}</text>}
-      {two && c.sub && !c.tag && <text x={x} y={y + s * 0.42} textAnchor="middle" fontSize={s * 0.13} className={`hidden sm:block ${ink}`} style={st?.color ? { fill: st.color } : undefined}>{c.sub}</text>}
+      {two && <text x={x} y={y + s * (c.tag ? 0.13 : 0.24)} textAnchor="middle" fontSize={s * 0.24} className={ink} style={st?.color ? { fill: st.color } : undefined}>{c.main}</text>}
+      {two && c.sub && !c.tag && <text x={x} y={y + s * 0.43} textAnchor="middle" fontSize={s * 0.17} className={`hidden sm:block ${ink}`} style={st?.color ? { fill: st.color } : undefined}>{c.sub}</text>}
       {c.tag && !mini && <text x={x} y={y + s * 0.39} textAnchor="middle" fontSize={s * 0.25} fontWeight={800} className={c.look === 'red' ? 'fill-red-800' : c.look === 'amber' ? 'fill-amber-900' : ink}>{c.tag}</text>}
     </>; };
   const edge = 'text-center text-xs font-bold tracking-wide text-slate-600';

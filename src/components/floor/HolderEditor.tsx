@@ -36,7 +36,7 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
     const no = slots.find((x) => x.row === s.row && x.col === s.col)?.cell_no ?? null; const c = at(s);
     if (off.has(slotKey(s, rows))) return { ...s, no: null, look: 'off', aria: `Row ${s.row}: place switched off` };
     if (!c) return { ...s, no, look: chosen || (picking?.row === s.row && picking.col === s.col) ? 'target' : 'empty', aria: `Empty place ${no}` };
-    return { ...s, no, main: mm(c.start_height), sub: `${mm(c.start_length)}×${mm(c.start_width)}`, ...look(c), sel: c === chosen, grab: true, aria: `Place ${no}: ${c.piece_no}, ${mm(c.start_height)} mm` };
+    return { ...s, no, main: Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : null, sub: `${mm(c.start_length)}×${mm(c.start_width)}`, ...look(c), sel: c === chosen, grab: true, aria: `Place ${no}: ${c.piece_no}, ${mm(c.start_height)} mm` };
   });
   const tight = tightRows(rows, size, D); const wide = rows.flatMap((n, r) => (n > rowRoom(r, rows.length, size, D).max ? [r + 1] : []));
   const step = 'press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl font-semibold ring-1 ring-inset ring-slate-300 disabled:opacity-30';
