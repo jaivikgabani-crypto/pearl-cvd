@@ -299,6 +299,11 @@ select _m0153_patch('public.floor_snapshot()', '''defect_log''', '              
                      'start_heights',$n$);
 select _m0153_patch('public.batch_result(text)', '''layout_version''', '''seed_size'', b.seed_size,', '''seed_size'', b.seed_size, ''holder_size'', b.holder_size, ''layout'', b.layout, ''layout_version'', b.layout_version,');
 select _m0153_patch('public.batch_result(text)', '''x'', bc.x_mm', '''row'', bc.row, ''col'', bc.col)', '''row'', bc.row, ''col'', bc.col, ''x'', bc.x_mm, ''y'', bc.y_mm)');
+select _m0153_patch('public.polish_job_json(uuid)', '''layout_version''', '''batch_no'', b.batch_no, ''after_cycle''', '''batch_no'', b.batch_no, ''layout_version'', b.layout_version, ''after_cycle''');
+select _m0153_patch('public.final_board()', '''layout_version''', '''batch_no'', b.batch_no, ''cycle_no''', '''batch_no'', b.batch_no, ''layout_version'', b.layout_version, ''cycle_no''');
+select _m0153_patch('public.laser_snapshot_core()', '''layout_version''', $o$                     'batch_no', (select bt.batch_no from chocolates ch join batches bt on bt.id = ch.batch_id where ch.id = i.piece_id),$o$,
+  $n$                     'batch_no', (select bt.batch_no from chocolates ch join batches bt on bt.id = ch.batch_id where ch.id = i.piece_id),
+                     'layout_version', (select bt.layout_version from chocolates ch join batches bt on bt.id = ch.batch_id where ch.id = i.piece_id),$n$);
 
 drop function public._m0153_patch(regprocedure, text, text, text);
 
@@ -330,8 +335,7 @@ AS $function$
     when 'handover.confirm' then '*' when 'handover.reject' then '*' when 'handover.recall' then '*' when 'handover.override' then '*' when 'handover.resend' then '*'
     when 'laser.vault_return' then '*' when 'laser.vault_withdraw' then '*' when 'acid.boil' then '*'
     when 'defect.clear' then '*' when 'layout.correct' then '*'   -- 0153: shift incharge or plain admin, checked in the action
-    when 'result.edit' then 'admin.manage' when 'final.approve' then '*' when 'final.keep' then '*' end $function$
-;
+    when 'result.edit' then 'admin.manage' when 'final.approve' then '*' when 'final.keep' then '*' end $function$;
 CREATE OR REPLACE FUNCTION public.sync_apply(p_kind text, p jsonb, p_at timestamp with time zone)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -393,5 +397,4 @@ begin
      where final_requested_at is not null and batch_id = (select batch_id from cycles where id = nullif(p->>'cycle_id', '')::uuid);
   end if;
   return r;
-end $function$
-;
+end $function$;

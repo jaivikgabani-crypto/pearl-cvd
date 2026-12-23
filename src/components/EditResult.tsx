@@ -17,7 +17,7 @@ import { isPlainAdmin } from '@/lib/sop';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 /** how it ended, whether it is Final, and every Admin correction; with the Edit button for a plain Admin */
-export function ResultState({ c, cells, onSaved }: { c: EditableCycle; cells: EditCell[]; onSaved: () => void }) {
+export function ResultState({ c, cells, ver, onSaved }: { c: EditableCycle; cells: EditCell[]; /** layout_version of the numbers shown (0153) */ ver?: number; onSaved: () => void }) {
   const { person, boot } = useSession(); const [open, setOpen] = useState(false);
   const as = endedAs(c); const may = isPlainAdmin(person, boot) && c.status === 'completed' && c.locks !== undefined;   // locks come with 0149
   return <div className="space-y-2">
@@ -28,11 +28,11 @@ export function ResultState({ c, cells, onSaved }: { c: EditableCycle; cells: Ed
       <FinalDecide cycleId={c.cycle_id} avg={avgOf(editForm(c, cells, String).heights)} cycleNo={c.cycle_no} onDone={onSaved} /></div>}
     {(c.edits ?? []).map((e) => <p key={e.id} className="text-sm text-violet-800"><b>Edited by Admin</b> · {e.reason}<span className="block text-xs text-slate-600">{[e.by, when(e.at), e.field].filter(Boolean).join(' · ')}</span></p>)}
     {may && <button type="button" onClick={() => setOpen(true)} className="press min-h-11 rounded-xl bg-white px-4 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300 print:hidden">Edit result (Admin)</button>}
-    {open && <EditSheet c={c} cells={cells} close={() => setOpen(false)} saved={() => { setOpen(false); onSaved(); }} />}
+    {open && <EditSheet c={c} cells={cells} ver={ver} close={() => setOpen(false)} saved={() => { setOpen(false); onSaved(); }} />}
   </div>;
 }
 
-function EditSheet({ c, cells: all, close, saved }: { c: EditableCycle; cells: EditCell[]; close: () => void; saved: () => void }) {
+function EditSheet({ c, cells: all, ver = 0, close, saved }: { c: EditableCycle; cells: EditCell[]; ver?: number; close: () => void; saved: () => void }) {
   const { person } = useSession(); const { floor } = useFloor(); const { gate, pinEl } = usePinGate();
   const cells = useMemo(() => editCells(c, all), [c, all]); const [was] = useState(() => editForm(c, all, (iso) => toLocalInput(new Date(iso))));
   const [f, setF] = useState(was); const [reason, setReason] = useState(''); const [err, setErr] = useState<string | null>(null); const [id] = useState(() => uuid());
@@ -50,7 +50,7 @@ function EditSheet({ c, cells: all, close, saved }: { c: EditableCycle; cells: E
     if (!d.words.length) return setErr('Nothing is changed yet.');
     if (hours != null && hours <= 0) return setErr('The end time is before the start.');
     if (!reason.trim()) return setErr('Write why, in one line. The owner reads it.');
-    gate('Edit result (Admin)', async () => { await act('result.edit', { override_id: id, cycle_id: c.cycle_id, reason: reason.trim(), ...d.patch }, person!.id); saved(); });
+    gate('Edit result (Admin)', async () => { await act('result.edit', { override_id: id, cycle_id: c.cycle_id, layout_version: ver, reason: reason.trim(), ...d.patch }, person!.id); saved(); });
   };
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 print:hidden sm:items-center" onClick={close}>
     <div role="dialog" aria-modal="true" aria-label={`Edit result of cycle ${c.cycle_no}`} onClick={(e) => e.stopPropagation()} className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-slate-900 sm:rounded-3xl">

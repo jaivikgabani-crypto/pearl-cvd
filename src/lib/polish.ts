@@ -27,7 +27,7 @@ export function sidesText(sides: Side[]) {
 
 export interface PolishPiece { cell_no: number; type: 'seed' | 'block'; piece_id: string | null; no: string | null; code: string | null; side: Side;
   before: number | null; after: number | null; held: boolean; reason: string | null }
-export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; after_cycle: number | null; side: Side; sides_text: string;
+export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; layout_version?: number; after_cycle: number | null; side: Side; sides_text: string;
   status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean;
   /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[] }
 export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
