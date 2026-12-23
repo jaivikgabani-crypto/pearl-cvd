@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
+import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
@@ -200,7 +201,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
         { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(liveSegs ?? feed?.segments, cyc.start_at, shutAt, now))}` }] });
     // cycle result (stage 2 done): the summary and the result photos
     if (!running && cyc.end_at) { const gw = num(cyc.output_weight), wi = num(cyc.weight_entering);
-      out.push({ id: 'result', at: cyc.end_at, type: 'result', by: null, changes: [], photos: runPh.filter((p) => p.kind === 'result'), quiet: false,
+      out.push({ id: 'result', at: cyc.end_at, type: 'result', by: null, changes: [], photos: resultOrder(runPh), quiet: false,
         lines: [{ t: `Cycle result · ${reasons[cyc.end_reason_id] ?? 'ended'}`, tone: 'sky' },
           { t: [num(cyc.avg_growth_rate) !== null ? `${Number(cyc.avg_growth_rate).toFixed(1)} µm/h` : null, num(cyc.net_height) !== null ? `net ${Number(cyc.net_height).toFixed(2)} mm` : null,
             num(cyc.avg_batch_height) !== null ? `avg height ${Number(cyc.avg_batch_height).toFixed(2)} mm` : null].filter(Boolean).join(' · ') || 'Heights on the result sheet' },
@@ -247,7 +248,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} photos={runPh.filter((p) => p.kind === 'result')} urls={urls} full={full} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} />}
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -384,8 +385,13 @@ function EntryCard({ e, urls, full, code, now }: { e: Entry; urls: Record<string
     {e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
     {e.changes.length > 0 && <div className="flex flex-wrap gap-1.5">{e.changes.map((c) => <Chip key={c.k}>{keyLabel(c.k)} {fmtN(c.from)} → <b>{fmtN(c.to)}</b></Chip>)}</div>}
     {e.photos.length > 0 && e.photoLabel && <p className="pt-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
-    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{e.photos.slice(0, e.photoLabel ? 6 : 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>}
+    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{(e.type === 'result' ? e.photos : e.photos.slice(0, e.photoLabel ? 6 : 3)).map((p) => <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption(p) : TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>}
   </div>;
+}
+
+/** a result photo with its side under it (Growth side, Seed side, Sheet); any other photo as it is */
+function Shot({ p, children }: { p: { kind: string }; children: React.ReactNode }) {
+  return isResult(p.kind) ? <figure className="min-w-0">{children}<figcaption className="text-center text-[11px] text-slate-600">{photoCaption({ kind: p.kind })}</figcaption></figure> : <>{children}</>;
 }
 
 /** the run's feed, oldest first like a chat; readings with nothing written are folded away */
@@ -409,7 +415,7 @@ function Notes({ entries, quiet, all, urls, full, code, now }: { entries: Entry[
 function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
   const days = withPh.reduce<{ k: string; at: string; e: Entry[] }[]>((o, e) => { const k = dayKey(e.at); const g = o.find((x) => x.k === k); if (g) g.e.push(e); else o.push({ k, at: e.at, e: [e] }); return o; }, []);
-  const grid = (ps: Photo[], label: string) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${label} ${when(p.taken_at)}`} className="block aspect-square w-full" />)}</div>;
+  const grid = (ps: Photo[], label: string) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption({ kind: p.kind }) : label} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>;
   if (!withPh.length && !machPh.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
   return <>
     {days.map((g) => <section key={g.k} aria-label={`Photos ${dayName(g.at, now)}`} className="space-y-2">
@@ -472,7 +478,7 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
 }
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
- *  Growth-side / Seed-side / Result photos (the first three result photos, in the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
+ *  Growth-side / Seed-side / Sheet photos (photos saved before the slots of 23-12-2026: by the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
 function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
   const mine = (r: any) => (r === undefined ? undefined : (r?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); const seen = memGet<any>(`batch_result:${batchNo}`);   // heights at once when seen before
@@ -500,9 +506,9 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
       <Fact k="Deposition">{hours !== null ? `${hhmm(hours)} active` : '—'}</Fact>
       <Fact k="Moly height spread">{f(spread, 2, ' mm')}</Fact>
     </dl>
-    {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.slice(0, 3).map((p, i) => <figure key={p.id}>
-      <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${['Growth side', 'Seed side', 'Result'][i]}`} className="block aspect-square w-full" />
-      <figcaption className="text-center text-[11px] text-slate-600">{['Growth side', 'Seed side', 'Result'][i]}</figcaption></figure>)}</div>}
+    {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.map((p, i) => { const side = p.kind !== 'result' ? photoCaption({ kind: p.kind }) : ['Growth side', 'Seed side'][i] ?? 'Result'; return <figure key={p.id}>
+      <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${side}`} className="block aspect-square w-full" />
+      <figcaption className="text-center text-[11px] text-slate-600">{side}</figcaption></figure>; })}</div>}
     {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(([k, h]) =>
       <span key={k} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{k}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
     {c === undefined && batchNo && <p className="text-xs text-slate-600">Loading heights…</p>}

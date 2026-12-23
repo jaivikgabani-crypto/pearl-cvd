@@ -11,13 +11,10 @@ import LoadBatch from '@/components/floor/LoadBatch';
 import ContinueBatch from '@/components/floor/ContinueBatch';
 import { isOwner } from '@/lib/desk';
 import RevealText from '@/components/RevealText';
-import { PhotoCard, PhotoGrid, PhotoPeek, useListView, ViewToggle } from '@/components/Thumb';
-import { ResultPeek, useResultThumb } from '@/components/ResultThumb';
+import { CoverPeek, PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 
-function ResultOrPeek({ id, label }: { id: string; label: string }) {
-  const r = useResultThumb('batch', id);
-  return r ? <ResultPeek kind="batch" id={id} label={label} /> : <PhotoPeek kind="batch" id={id} label={label} />;
-}
+/** the state a batch's cover photo depends on: it is asked again when a cycle starts or ends */
+const coverRev = (c: Card) => `${c.stage}:${c.batch.cycles_done}`;
 import { BatchName, Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
 import { batchTitle, floorNow, hhmm, hoursSince, useFloor } from '@/lib/floor';
 import { warmGalleries } from '@/lib/thumbs';
@@ -103,8 +100,8 @@ function BatchesInner() {
               {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? hhmm(h) : waitText(h)}</span>}</span>
             <RevealText className="text-xs text-slate-500">{(mc || runOf(c)) && <span className="text-slate-600">{c.title} · </span>}{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
         </Link>
-        {/* the latest cycle result photo of the lot first (owner 20-12-2026); else the 📷 of its newest photo */}
-        {c.batch.cycles_done > 0 ? <ResultOrPeek id={c.batch.id} label={c.title} /> : <PhotoPeek kind="batch" id={c.batch.id} label={c.title} />}
+        {/* its cover, the same as in Photos view (owner 23-12-2026): the plotting photo while it grows, the growth side once a cycle ended */}
+        <CoverPeek id={c.batch.id} label={c.title} rev={coverRev(c)} />
         {c.action && !owner && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
       </li>);
   };
@@ -114,7 +111,7 @@ function BatchesInner() {
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
-    return <PhotoCard key={c.id} kind="batch" id={b.id} href={`/batch?id=${b.id}`} label={c.title}
+    return <PhotoCard key={c.id} kind="batch" id={b.id} rev={coverRev(c)} href={`/batch?id=${b.id}`} label={c.title}
       title={mc || runOf(c) ? <BatchName machine={mc} run={runOf(c)} asTitle /> : <span className="truncate font-semibold text-slate-900">{c.title}</span>}
       line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;

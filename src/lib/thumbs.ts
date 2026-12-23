@@ -1,6 +1,6 @@
 'use client';
 // Photos of pieces and batches (owner 16-12-2026, photo-first).
-//  · useThumb: the newest photo of a list row / grid card. Rows ask one at a time; the asks of one render are collected for 30 ms and
+//  · useThumb: the cover photo of a list row / grid card (0155: plotting while growing, growth side once a cycle ended). Rows ask one at a time; the asks of one render are collected for 30 ms and
 //    answered with one piece_thumbs() call (0128) + one photoLinks() signing call.
 //  · useGallery: every photo of one item for a detail page's photo strip (photos table, index photos(entity_type, entity_id)).
 //  · seed / block: its own photos
@@ -19,6 +19,8 @@ const newestFirst = (a: PhotoRow, b: PhotoRow) => String(b.taken_at).localeCompa
 
 const rowsCache = new Map<string, PhotoRow[]>();          // `${kind}:${id}` → its photos, newest first
 const urlCache = new Map<string, string | null>();        // `${kind}:${id}` → signed preview of the newest, or null (no photo)
+const coverCache = new Map<string, { path: string; kind: string; cycle_no: number | null }>();   // `batch:${id}` → what its cover shows
+const revs = new Map<string, string>();                   // `batch:${id}` → the state (stage, cycles) its cover was asked for
 const listeners = new Map<string, Set<() => void>>();
 let queue = new Set<string>(); let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -82,7 +84,8 @@ async function flush() {
   try {
     const { data, error } = await supabase().rpc('piece_thumbs', { p_seeds: ids('seed'), p_blocks: ids('block'), p_chocolates: ids('chocolate'), p_batches: ids('batch') });
     if (error) throw error;
-    const path = (data ?? {}) as Record<string, string>;
+    const { _covers, ...path } = (data ?? {}) as Record<string, string> & { _covers?: Record<string, { kind: string; cycle_no: number | null }> };
+    for (const [id, c] of Object.entries(_covers ?? {})) if (path[id]) coverCache.set(`batch:${id}`, { ...c, path: path[id] });
     const first = new Map(keys.map((k) => [k, path[k.slice(k.indexOf(':') + 1)] ?? null]));
     const signed = await photoLinks([...new Set([...first.values()].filter((p): p is string => !!p))]);
     for (const k of keys) { const p = first.get(k); urlCache.set(k, p ? signed[p] ?? null : null); }
@@ -93,8 +96,16 @@ async function flush() {
   for (const k of keys) listeners.get(k)?.forEach((f) => f());
 }
 
-/** the signed preview of an item's newest photo: undefined while asking, null when it has none (or offline) */
-export function useThumb(kind: ThumbKind, id: string | null | undefined): string | null | undefined {
+/** what the cover of a batch shows: the words under it (Plotting, Growth C2) and its store path, known once its useThumb has answered */
+export function coverOf(id: string): { words: string; path: string | null } {
+  const c = coverCache.get(`batch:${id}`); if (!c) return { words: 'Photo', path: null };
+  const k = c.kind === 'result_growth' ? 'Growth' : c.kind === 'plotting' ? 'Plotting' : photoCaption({ kind: c.kind });
+  return { words: isResult(c.kind) && c.cycle_no ? `${k} C${c.cycle_no}` : k, path: c.path };
+}
+
+/** the signed preview of an item's cover photo: undefined while asking, null when it has none (or offline).
+ *  rev: the state of the batch; when it changes (a cycle started or ended) the cover is asked again */
+export function useThumb(kind: ThumbKind, id: string | null | undefined, rev?: string): string | null | undefined {
   const key = id ? `${kind}:${id}` : '';
   const [, bump] = useState(0);
   useEffect(() => {
@@ -102,9 +113,10 @@ export function useThumb(kind: ThumbKind, id: string | null | undefined): string
     const f = () => bump((n) => n + 1);
     if (!listeners.has(key)) listeners.set(key, new Set());
     listeners.get(key)!.add(f);
+    if (rev !== undefined && navigator.onLine) { if (revs.has(key) && revs.get(key) !== rev) urlCache.delete(key); revs.set(key, rev); }
     if (!urlCache.has(key) && navigator.onLine) { queue.add(key); timer ??= setTimeout(() => void flush(), 30); }
     return () => { listeners.get(key)?.delete(f); };
-  }, [key]);
+  }, [key, rev]);
   if (!key) return null;
   if (urlCache.has(key)) return urlCache.get(key);
   return typeof navigator !== 'undefined' && !navigator.onLine ? null : undefined;
@@ -114,13 +126,26 @@ export interface Gallery { src: string; full: string | null; alt: string; captio
 /** the short caption under a photo in a strip (owner 16-12-2026): Plotting · Layout, Result · Cycle 1, Laser, Polish, Purchase */
 export function photoCaption(p: { kind: string; entity_type?: string | null; cycle_no?: number | null }): string {
   if (p.entity_type === 'batch' || (p.kind === 'plotting' && p.cycle_no == null)) return 'Plotting · Layout';
-  const k = ({ plotting: 'Plotting', result: 'Result', laser: 'Laser', polish: 'Polish', purchase: 'Purchase', piece: 'Piece', shutdown: 'Shut down', defect: 'Defect', condition: 'Condition check' } as Record<string, string>)[p.kind]
+  const k = ({ plotting: 'Plotting', result: 'Result', result_growth: 'Growth side', result_seed: 'Seed side', result_sheet: 'Sheet', laser: 'Laser', polish: 'Polish', purchase: 'Purchase', piece: 'Piece', shutdown: 'Shut down', defect: 'Defect', condition: 'Condition check' } as Record<string, string>)[p.kind]
     ?? p.kind.charAt(0).toUpperCase() + p.kind.slice(1).replace(/_/g, ' ');
   return p.cycle_no != null ? `${k} · Cycle ${p.cycle_no}` : k;
 }
+/** result photos of a cycle: growth side, seed side, sheet (owner 23-12-2026); kind 'result' = saved before the slots */
+export const isResult = (kind: string) => kind === 'result' || kind.startsWith('result_');
+const SLOT = ['result_growth', 'result', 'result_seed', 'result_sheet'];
+/** one cycle's result photos: growth side, (older) result, seed side, sheet; in the order taken inside a slot */
+export const resultOrder = <T extends { kind: string; taken_at: string }>(ps: T[]) => ps.filter((p) => isResult(p.kind))
+  .sort((a, b) => SLOT.indexOf(a.kind) - SLOT.indexOf(b.kind) || String(a.taken_at).localeCompare(String(b.taken_at)));
+/** a newest-first strip in which the labelled result photos of a cycle stand growth side → seed side → sheet (the sheet is saved last, so it came first) */
+export function stripOrder<T extends { kind: string; taken_at: string; cycle_no?: number | null }>(ps: T[]): T[] {
+  const newest = [...ps].sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))); const slot = (p: T) => p.kind.startsWith('result_');
+  const left = new Map<number | null, T[]>();
+  for (const p of newest) if (slot(p)) { const c = p.cycle_no ?? null; if (!left.has(c)) left.set(c, resultOrder(newest.filter((x) => slot(x) && (x.cycle_no ?? null) === c))); }
+  return newest.map((p) => (slot(p) ? left.get(p.cycle_no ?? null)!.shift()! : p));
+}
 const galleries = new Map<string, { at: number; g: Gallery[] }>();   // the last strip of an item, drawn at once when it is opened (owner 23-12-2026)
 export const galleryNow = (key: string) => { const c = galleries.get(key); return c && Date.now() - c.at < 50 * 60_000 ? c.g : undefined; };   // signed links live an hour
-const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => rows.filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
+const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => stripOrder(rows).filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
   return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at }; });
 /** the strips of many items before they are opened: one read of the photos, one signing call, then the newest picture of each, two at a time
  *  (pictures false: a long list, only the links) */
@@ -157,4 +182,4 @@ export function useGallery(kind: ThumbKind, id: string | null | undefined): Gall
 }
 
 /** tests only */
-export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); listeners.clear(); galleries.clear(); queue = new Set(); timer = null; }
+export function _resetThumbsForTests() { rowsCache.clear(); urlCache.clear(); coverCache.clear(); revs.clear(); listeners.clear(); galleries.clear(); queue = new Set(); timer = null; }
