@@ -19,12 +19,9 @@ const href = (x: Item) => (x.type === 'batch' ? `/batch?id=${x.id}` : `/piece?q=
 
 export default function StockZones() {
   const { data, err: zErr } = useAnswer<{ zones: Zone[] }>('stock_zones', () => supabase().rpc('stock_zones')); const zones = data?.zones ?? null; const [open, setOpen] = useState<number | null>(null);
-  const [sub, setSub] = useState<string | null>(null); const [items, setItems] = useState<Item[] | null>(null); const [err, setErr] = useState('');
-  useEffect(() => {
-    if (open == null) return;
-    void supabase().rpc('stock_zones', { p_zone: open }).then(({ data, error }) => { if (error) setErr(error.message); else setItems((data as { items: Item[] }).items); });
-  }, [open]);
-  if (err || (zErr && !zones)) return <p className="text-sm text-red-700">Zones: {err || zErr}</p>;
+  const [sub, setSub] = useState<string | null>(null);
+  const { data: inZone, err } = useAnswer<{ items: Item[] }>(open == null ? null : `zone_items:${open}`, () => supabase().rpc('stock_zones', { p_zone: open }), false); const items = inZone?.items ?? null;
+  if ((err && !items) || (zErr && !zones)) return <p className="text-sm text-red-700">Zones: {err || zErr}</p>;
   if (!zones) return <Loading text="Counting zones…" inline />;
   const z = zones.find((x) => x.zone === open);
   const list = (items ?? []).filter((x) => !sub || x.sub === sub);
@@ -32,7 +29,7 @@ export default function StockZones() {
     <section aria-label="Custody by zone" className="grid gap-2">
       <div className="grid grid-cols-2 gap-2">
         {zones.map((x) => (
-          <button key={x.zone} onClick={() => { setItems(null); setSub(null); setOpen(open === x.zone ? null : x.zone); }} aria-pressed={open === x.zone}
+          <button key={x.zone} onClick={() => { setSub(null); setOpen(open === x.zone ? null : x.zone); }} aria-pressed={open === x.zone}
             className={`press surface rounded-2xl p-3 text-left ${open === x.zone ? 'ring-2 ring-sky-500' : ''}`}>
             <span className="block text-sm font-semibold text-slate-700">{x.zone}. {x.name}</span>
             <span className="block text-lg font-semibold tabular-nums text-slate-900">{n2(x.ct)} ct</span>

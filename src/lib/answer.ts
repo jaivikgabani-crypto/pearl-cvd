@@ -1,29 +1,37 @@
 'use client';
 // One server answer that a screen draws from memory, then from the phone storage, then fresh from the server (owner 23-12-2026: "it can be
-// faster"). For the small read-only parts of Today and Stock; the floor, laser and polish boards have their own copies with the outbox on top.
+// faster", then "check the whole app"). For the read-only lists and reports; the floor, laser and polish boards have their own copies with the outbox on top.
 import { useEffect, useState } from 'react';
-import { kvSaveSoon, memGet, memLoad, memSet } from './db';
+import { kvSaveSoon, memDrop, memGet, memLoad, memSet } from './db';
 
 type Ask = () => PromiseLike<{ data: unknown; error: { message: string } | null }>;
-export async function refreshAnswer(key: string, ask: Ask): Promise<string | null> {
+// answers of one item (a batch, a machine's history): in memory only, the last 60, so neither the memory nor the phone storage grows without end
+const loose: string[] = [];
+export function memItem(key: string, data: unknown) {
+  memSet(key, data); const i = loose.indexOf(key); if (i >= 0) loose.splice(i, 1);
+  loose.push(key); if (loose.length > 60) memDrop(loose.shift()!);
+}
+export async function refreshAnswer(key: string, ask: Ask, store = true): Promise<string | null> {
   const { data, error } = await ask();
   if (error) return error.message;
-  if (data != null) { memSet(key, data); kvSaveSoon({ [key]: data }); }
+  if (data != null) { if (store) { memSet(key, data); kvSaveSoon({ [key]: data }); } else memItem(key, data); }
   return null;
 }
 /** ready before its screen is opened; asks the server only when this phone has no copy at all */
 export async function warmAnswer(key: string, ask: Ask): Promise<void> {
   if (await memLoad(key) === undefined && navigator.onLine) await refreshAnswer(key, ask);
 }
-/** `ask` is read once per key */
-export function useAnswer<T>(key: string, ask: Ask): { data: T | null; err: string } {
-  const [s, setS] = useState<{ data: T | null; err: string }>(() => ({ data: memGet<T>(key) ?? null, err: '' }));
+/** `ask` is read once per key; key null = not asked (offline, section closed). store false = memory only (one item, a rare period).
+ *  A list only some may read has the person's id in its key: phones are shared. */
+export function useAnswer<T>(key: string | null, ask: Ask, store = true): { data: T | null; err: string } {
+  const [s, setS] = useState<{ key: string | null; data: T | null; err: string }>({ key: null, data: null, err: '' });
   useEffect(() => {
+    if (!key) return;
     let live = true; let done = false;
-    const show = (err = '') => { if (live) setS({ data: memGet<T>(key) ?? null, err }); };
-    void memLoad(key).then(() => { if (!done) show(); }).catch(() => {});
-    void refreshAnswer(key, ask).then((e) => { done = true; show(e ?? ''); }, () => {});
+    const show = (err = '') => { if (live) setS({ key, data: memGet<T>(key) ?? null, err }); };
+    if (store) void memLoad(key).then(() => { if (!done) show(); }).catch(() => {});
+    void refreshAnswer(key, ask, store).then((e) => { done = true; show(e ?? ''); }, () => {});
     return () => { live = false; };
   }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- see above
-  return s;
+  return s.key === key ? s : { data: (key && memGet<T>(key)) || null, err: '' };   // another key (a new period): its own copy, never the last one's
 }

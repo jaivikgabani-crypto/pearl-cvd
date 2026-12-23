@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Card, Empty, Page, Pill } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -18,15 +18,15 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en
 
 export default function HoldPage() {
   const { online, person, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const [list, setList] = useState<Held[] | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [list, setList] = useState<Held[] | null>(() => memGet<Held[]>('hold_box') ?? null); const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; to: 'stock' | 'scrap' } | null>(null); const [val, setVal] = useState('');
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('hold_box');
     // refused (e.g. the person signed in without internet) or failed: keep showing the last copy (replay Doc66 09-12-2026)
     if (error) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not refresh the hold box: switch person once with internet to see the latest. Showing the last saved list.' : `Could not refresh the hold box (${error.message.replace(/_/g, ' ')}). Showing the last saved list.`);
-    else { setErr(null); setList((data ?? []) as Held[]); await kvSet('hold_box', data ?? []); }
+    else { setErr(null); setList((data ?? []) as Held[]); memSet('hold_box', data ?? []); kvSaveSoon({ hold_box: data ?? [] }); }
   }, []);
-  useEffect(() => { void kvGet<Held[]>('hold_box').then((c) => { if (c) setList((l) => l ?? c); }); }, []);   // the last copy at once, also offline
+  useEffect(() => { void memLoad<Held[]>('hold_box').then((c) => { if (c) setList((l) => l ?? c); }); }, []);   // the last copy at once, also offline
   useEffect(() => { if (online) void load(); }, [online, person?.id, load]);
   const may = !!person && can('hold.manage');
   const send = (h: Held, to: 'stock' | 'scrap' | 'batch', extra: Record<string, unknown> = {}) =>

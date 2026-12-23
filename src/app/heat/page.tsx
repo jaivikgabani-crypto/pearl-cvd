@@ -8,6 +8,8 @@ import { Busy, Card, Empty, Loading, Page, Pill } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { memItem } from '@/lib/answer';
+import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
 type Status = { cycle_id: string; cycle_no: number; status: string; machine: string; batch_id: string | null; batch_no: string | null; run_no: string | null;
@@ -18,8 +20,8 @@ const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 
 function HeatInner() {
   const cid = useSearchParams().get('cycle') ?? ''; const router = useRouter();
   const { person, can } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // any operator signs a round with their own PIN (21-12-2026)
-  const [d, setD] = useState<Status | null | undefined>(undefined); const [furnace, setFurnace] = useState('PE15'); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
-  const load = useCallback(() => supabase().rpc('heat_status', { p_cycle: cid }).then(({ data }) => setD((data as Status) ?? null)), [cid]);
+  const [d, setD] = useState<Status | null | undefined>(() => memGet<Status>(`heat:${cid}`)); const [furnace, setFurnace] = useState('PE15'); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const load = useCallback(() => supabase().rpc('heat_status', { p_cycle: cid }).then(({ data }) => { if (data) memItem(`heat:${cid}`, data); setD((data as Status) ?? null); }), [cid]);
   useEffect(() => { if (cid) void load(); }, [cid, load]);
   if (!cid) return <Page title="Heat treatment" back><Empty>Open it from a cycle result.</Empty></Page>;
   if (d === undefined) return <Loading text="Loading…" />;

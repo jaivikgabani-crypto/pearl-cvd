@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { Loading } from '@/components/ui';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { OUTSIDE_EDGE, OutsideBadge, WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 
@@ -69,14 +70,9 @@ function OperatorCard({ c, station }: { c: Card; station: 'laser' | 'polish' }) 
 }
 
 export default function OwnerEfficiency({ station }: { station: 'laser' | 'polish' }) {
-  const [days, setDays] = useKept(`eff.${station}.days`, 30); const [eff, setEff] = useState<Eff | null>(null); const [err, setErr] = useState<string | null>(null);
+  const [days, setDays] = useKept(`eff.${station}.days`, 30);
+  const { data: eff, err: failed } = useAnswer<Eff>(`eff:${station}:${days}`, () => supabase().rpc('station_efficiency', { p_station: station, p_days: days }), days === 30); const err = eff ? '' : failed;
   const [who, setWho] = useKept<Who>(`eff.${station}.who`, 'all'); const [past, setPast] = useKept(`eff.${station}.past`, false);
-  useEffect(() => {
-    let live = true;
-    void supabase().rpc('station_efficiency', { p_station: station, p_days: days }).then(({ data, error }) => {
-      if (!live) return; if (error) setErr(error.message); else { setErr(null); setEff((data as Eff) ?? {}); } });
-    return () => { live = false; };
-  }, [station, days]);
   const rows = eff?.rows ?? []; const roster = eff?.roster ?? [];
   const by = new Map<string, EffRow[]>(); for (const r of rows) by.set(r.operator, [...(by.get(r.operator) ?? []), r]);
   const rosterOf = (name: string) => roster.find((p) => p.name.toLowerCase() === name.toLowerCase());
@@ -93,7 +89,7 @@ export default function OwnerEfficiency({ station }: { station: 'laser' | 'polis
   return (
     <section aria-label="Efficiency" className="surface space-y-3 rounded-2xl p-4">
       <div className="flex items-center justify-between gap-2"><h2 className="text-[15px] font-semibold">Efficiency & loss · read only</h2>
-        <select aria-label="Period" value={days} onChange={(e) => { setEff(null); setDays(Number(e.target.value)); }} className="h-10 rounded-xl border border-slate-300 bg-white px-2 text-sm">
+        <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="h-10 rounded-xl border border-slate-300 bg-white px-2 text-sm">
           {[7, 30, 90].map((d) => <option key={d} value={d}>{d} days</option>)}</select></div>
       {err ? <p className="text-sm text-red-600" role="alert">{err}</p> : !eff ? <Loading inline text="Loading…" /> : <>
         <div className="grid grid-cols-2 gap-2">

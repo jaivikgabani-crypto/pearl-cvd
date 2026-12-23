@@ -27,4 +27,12 @@ describe('answers kept on the phone', () => {
     vi.stubGlobal('navigator', { onLine: false }); await lib.warmAnswer('y', ask); expect(ask).not.toHaveBeenCalled();
     vi.stubGlobal('navigator', { onLine: true }); await lib.warmAnswer('y', ask); expect(ask).toHaveBeenCalledTimes(1); expect(first('y')).toEqual([2]);
   });
+  it('a new period or person starts from its own copy, never from the last one\'s', async () => {
+    await lib.refreshAnswer('eff:30', ok([30])); expect(first('eff:30')).toEqual([30]); expect(first('eff:90')).toBeNull();
+  });
+  it('answers of single items stay in memory only, the newest 60', async () => {
+    for (let i = 0; i < 70; i++) lib.memItem(`item:${i}`, i);
+    expect(db.memGet('item:9')).toBeUndefined(); expect(db.memGet('item:10')).toBe(10); expect(db.memGet('item:69')).toBe(69);
+    await lib.refreshAnswer('one', ok([1]), false); await new Promise((r) => setTimeout(r, 80)); expect(await db.kvGet('one')).toBeUndefined();
+  });
 });

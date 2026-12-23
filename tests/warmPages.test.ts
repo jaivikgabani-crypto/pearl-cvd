@@ -40,4 +40,12 @@ describe('pieceSeen', () => {
     expect(seenRow('N1')?.id).toBe('x'); expect(seenRow('PEARL-1')?.id).toBe('x'); expect(seenRow('N2')).toBeUndefined();
     keepPage('p1', 'N1', { data: 1 }); expect(keptPage('p1', 'N1')).toEqual({ data: 1 }); expect(keptPage('p2', 'N1')).toBeUndefined();
   });
+  it('a scan or a link from another list: the piece as the floor copy knows it, by number, barcode or short code', async () => {
+    vi.doMock('../src/lib/floor', () => ({ floorNow: () => ({ batches: [{ ident_machine: 'PE01', ident_run: 'MAY01-26', cells: [{ piece_id: 'b1', piece_type: 'block', piece_no: 'BL-1', barcode: '3000003462' }] }] }),
+      piecesNow: () => ({ seeds: [['s1', 'SD-1', '1000003684', 0.5, 10, 10, 0.3]], blocks: [] }) }));
+    const { seenRow } = await import('../src/lib/pieceSeen');
+    expect(seenRow('B3462')).toMatchObject({ id: 'b1', status: 'in_batch', machine: 'PE01' }); expect(seenRow('B3462')?.weight).toBeUndefined();
+    expect(seenRow('S3684')).toMatchObject({ id: 's1', status: 'available', weight: 0.5 }); expect(seenRow('SD-1')?.id).toBe('s1');
+    vi.doUnmock('../src/lib/floor');
+  });
 });

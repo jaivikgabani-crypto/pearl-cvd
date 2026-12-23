@@ -5,7 +5,7 @@ import KodllinRecord from '@/components/KodllinRecord';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { openLabels } from '@/lib/labels';
 import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -79,7 +79,7 @@ function PieceInner() {
   const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
   const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const who = person?.id ?? ''; const row = seenRow(q);   // the list row it was tapped on, and the last answer for it
+  const who = person?.id ?? ''; const row = useMemo(() => seenRow(q), [q]);   // the list row it was tapped on, and the last answer for it
   const [data, setData] = useState<any>(() => keptPage<any>(who, q)?.data); const [urls, setUrls] = useState<Record<string, string>>(() => keptPage<any>(who, q)?.urls ?? {}); const [full, setFull] = useState<Record<string, string>>({});
   const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
@@ -130,7 +130,7 @@ function PieceInner() {
         {row.machine || row.run ? <><h1 className="mt-1.5 flex text-2xl tracking-tight"><BatchName machine={row.machine} run={row.run} asTitle /></h1>
           <p className="mt-1 break-all"><b className="mr-2 text-xl tracking-tight">{row.code}</b><span className="font-semibold text-slate-700">{row.no}</span></p></>
           : <><h1 className="mt-1.5 text-2xl font-bold tracking-tight">{row.code ?? row.no}</h1><p className="break-all font-semibold">{row.no}</p></>}
-        <p className="text-sm text-slate-600">{[row.barcode, dims(row), row.color].filter(Boolean).join(' · ')}</p></div>
+        <p className="text-sm text-slate-600">{[row.barcode, row.weight != null && dims(row), row.color].filter(Boolean).join(' · ')}</p></div>
       <PhotoStrip photos={undefined} label={row.code ?? row.no} />
     </main>) : <p className="p-6 text-slate-500">Looking up {q}…</p>;
   // a refused or failed lookup is not "nothing found" (replay Doc74 09-12-2026: a person signed in without internet saw "Nothing found")

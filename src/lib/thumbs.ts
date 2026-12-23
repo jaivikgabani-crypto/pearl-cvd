@@ -119,16 +119,17 @@ export function photoCaption(p: { kind: string; entity_type?: string | null; cyc
   return p.cycle_no != null ? `${k} · Cycle ${p.cycle_no}` : k;
 }
 const galleries = new Map<string, { at: number; g: Gallery[] }>();   // the last strip of an item, drawn at once when it is opened (owner 23-12-2026)
-const galleryNow = (key: string) => { const c = galleries.get(key); return c && Date.now() - c.at < 50 * 60_000 ? c.g : undefined; };   // signed links live an hour
+export const galleryNow = (key: string) => { const c = galleries.get(key); return c && Date.now() - c.at < 50 * 60_000 ? c.g : undefined; };   // signed links live an hour
 const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => rows.filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
   return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at }; });
-/** the strips of many items before they are opened: one read of the photos, one signing call, then the newest picture of each, two at a time */
-export async function warmGalleries(kind: ThumbKind, ids: string[]): Promise<void> {
+/** the strips of many items before they are opened: one read of the photos, one signing call, then the newest picture of each, two at a time
+ *  (pictures false: a long list, only the links) */
+export async function warmGalleries(kind: ThumbKind, ids: string[], pictures = true): Promise<void> {
   const want = [...new Set(ids)].filter((id) => !galleryNow(`${kind}:${id}`)); if (!want.length || !navigator.onLine) return;
   const rows = await resolvePhotos(want.map((id) => ({ kind, id })), true);
   const small = await photoLinks([...new Set([...rows.values()].flat().map((r) => r.storage_path))]);
   for (const [key, r] of rows) galleries.set(key, { at: Date.now(), g: toGallery(r, small, {}) });
-  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData || typeof Image === 'undefined') return;
+  if (!pictures || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData || typeof Image === 'undefined') return;
   const srcs = want.map((id) => galleryNow(`${kind}:${id}`)?.[0]?.src).filter((x): x is string => !!x);
   const one = async () => { for (let u = srcs.shift(); u && !document.hidden; u = srcs.shift()) { const url = u; await new Promise<void>((ok) => { const i = new Image(); i.onload = i.onerror = () => ok(); i.src = url; }); } };
   await Promise.all([one(), one()]);

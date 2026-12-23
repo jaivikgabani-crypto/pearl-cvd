@@ -9,7 +9,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import Issued from '@/components/Issued';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Loading, Page, Row, Section } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -23,13 +23,13 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'n
 const count = (r: Refill) => r.lines.reduce((a, l) => a + l.qty, 0);
 
 function useBoard() {
-  const [b, setB] = useState<Board | null>(null); const [err, setErr] = useState('');
+  const [b, setB] = useState<Board | null>(() => memGet<Board>('cylinders') ?? null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
-    const c = await kvGet<Board>('cylinders'); if (c) setB(c);
+    const c = await memLoad<Board>('cylinders'); if (c) setB(c);
     if (!navigator.onLine) { if (!c) setErr('Needs internet the first time.'); return; }
     const { data, error } = await supabase().rpc('cylinder_board');
     if (error) { if (!c) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not load the cylinders: switch person once with internet (or you do not have the utilities right).' : 'Could not load. Try again.'); return; }
-    setB(data as Board); setErr(''); await kvSet('cylinders', data);
+    setB(data as Board); setErr(''); memSet('cylinders', data); kvSaveSoon({ cylinders: data });
   }, []);
   useEffect(() => { void load(); }, [load]);
   /** show the change at once, before the server has it; then refresh from the server a little later */

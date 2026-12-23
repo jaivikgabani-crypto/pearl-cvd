@@ -299,6 +299,7 @@ export const warmFloor = async () => { await notifyFloor(); if (!fetched) await 
 
 /** what the machine screens show now, without a hook */
 export const floorNow = () => view.floor;
+export const piecesNow = () => view.pieces;
 
 export function useFloor() {
   const [{ floor, pieces }, setView] = useState(() => view);   // drawn from memory at once

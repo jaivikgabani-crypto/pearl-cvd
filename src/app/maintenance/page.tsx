@@ -12,7 +12,7 @@ import Issued from '@/components/Issued';
 import OneChallan from '@/components/OneChallan';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, List, Loading, Page, Row, Section, Tabs } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvGet, kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act, type Floor, type Machine, machineStatus } from '@/lib/floor';
 import { COMMON_PARTS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
@@ -48,13 +48,13 @@ async function withCycles(b: Board): Promise<Board> {
 /** machineStatus for a maintenance row; without the floor copy an operational machine counts as running (as before) */
 const rowStatus = (m: MRow) => (m.cycle === undefined ? (m.state === 'down' ? 'down' : m.state === 'operational' ? 'running' : 'idle') : machineStatus({ state: m.state as Machine['state'], cycle: m.cycle }));
 function useBoard(days: Days) {
-  const [b, setB] = useState<Board | null>(null); const [err, setErr] = useState('');
+  const [b, setB] = useState<Board | null>(() => memGet<Board>(`maintenance-${days}`) ?? null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
-    const key = `maintenance-${days}`; const c0 = await kvGet<Board>(key); const c = c0 ? await withCycles(c0) : c0; if (c) setB(c);
+    const key = `maintenance-${days}`; const c0 = await memLoad<Board>(key); const c = c0 ? await withCycles(c0) : c0; if (c) setB(c);
     if (!navigator.onLine) { if (!c) setErr('Needs internet the first time.'); return; }
     const { data, error } = await supabase().rpc('maintenance_board', { p_days: Number(days) });
     if (error) { if (!c) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not load maintenance: switch person once with internet.' : 'Could not load. Try again.'); return; }
-    setB(await withCycles(data as Board)); setErr(''); await kvSet(key, data);
+    setB(await withCycles(data as Board)); setErr(''); memSet(key, data); kvSaveSoon({ [key]: data });
   }, [days]);
   useEffect(() => { void load(); }, [load]);
   const local = useCallback((f: (b: Board) => Board) => { setB((x) => (x ? f(x) : x)); setTimeout(() => void load(), 4000); setTimeout(() => void load(), 12000); }, [load]);
@@ -62,12 +62,12 @@ function useBoard(days: Days) {
 }
 
 function useParts() {
-  const [parts, setParts] = useState<RegPart[]>([]);
+  const [parts, setParts] = useState<RegPart[]>(() => memGet<RegPart[]>('machine-parts') ?? []);
   const load = useCallback(async () => {
-    const c = await kvGet<RegPart[]>('machine-parts'); if (c) setParts(c);
+    const c = await memLoad<RegPart[]>('machine-parts'); if (c) setParts(c);
     if (!navigator.onLine) return;
     const { data, error } = await supabase().rpc('machine_parts_list');
-    if (!error && Array.isArray(data)) { setParts(data as RegPart[]); await kvSet('machine-parts', data); }
+    if (!error && Array.isArray(data)) { setParts(data as RegPart[]); memSet('machine-parts', data); kvSaveSoon({ 'machine-parts': data }); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   return { parts, loadParts: load };

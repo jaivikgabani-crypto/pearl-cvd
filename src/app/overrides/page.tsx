@@ -1,9 +1,9 @@
 'use client';
 // Admin override log (owner 19-12-2026): every locked time changed, blocked step skipped and backlog entry, with the admin's reason.
 // Saved for good (the table cannot be changed); the owner and admins see it here.
-import { useEffect, useState } from 'react';
 import { Empty, Loading, Page } from '@/components/ui';
 import { useSession } from '@/lib/session';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 
 type Row = { id: string; kind: string; field: string | null; old: unknown; new: unknown; reason: string; at: string; machine: string | null; cycle_no: number | null; run_no: string | null; by: string | null };
@@ -17,8 +17,7 @@ const changed = (a: unknown, b: unknown) => { const x = (a ?? {}) as Record<stri
   return Object.keys(LABEL).filter((k) => show(k, x[k]) !== show(k, y[k])).map((k) => `${LABEL[k]} ${show(k, x[k])} → ${show(k, y[k])}`); };
 
 export default function Overrides() {
-  const { person, online } = useSession(); const [rows, setRows] = useState<Row[] | null>(null); const [err, setErr] = useState<string | null>(null);
-  useEffect(() => { if (!online || !person) return; void supabase().rpc('admin_overrides_list', { p_limit: 300 }).then(({ data, error }) => (error ? setErr(error.message) : setRows((data ?? []) as Row[]))); }, [online, person]);
+  const { person, online } = useSession(); const { data: rows, err } = useAnswer<Row[]>(online && person ? `overrides_300:${person.personId}` : null, () => supabase().rpc('admin_overrides_list', { p_limit: 300 }));
   return (
     <Page title="Admin overrides" sub="Reason, who and when · cannot be changed" back>
       {err && <p className="text-sm text-red-700">{err}</p>}

@@ -43,6 +43,7 @@ export function kvSaveSoon(values: Record<string, unknown>) {
 const held = new Map<string, unknown>();
 export const memGet = <T>(key: string) => held.get(key) as T | undefined;
 export const memSet = (key: string, value: unknown) => { held.set(key, value); };
+export const memDrop = (key: string) => { held.delete(key); };
 /** the memory copy, else the saved copy (which then stays in memory; never over a newer one that arrived meanwhile) */
 export async function memLoad<T>(key: string): Promise<T | undefined> {
   if (!held.has(key)) { const v = await kvGet<T>(key); if (v !== undefined && !held.has(key)) held.set(key, v); }

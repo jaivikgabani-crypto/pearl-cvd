@@ -16,6 +16,8 @@ import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
 import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel } from '@/lib/floor';
+import { memItem } from '@/lib/answer';
+import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 import { type Photo, type RunData, useRunData } from '@/lib/runData';
 import { useSession } from '@/lib/session';
@@ -469,11 +471,12 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
  *  Growth-side / Seed-side / Result photos (the first three result photos, in the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
 function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
-  const [c, setC] = useState<any>(undefined); const [cells, setCells] = useState<EditCell[]>([]); const [again, setAgain] = useState(0);
+  const mine = (r: any) => (r === undefined ? undefined : (r?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); const seen = memGet<any>(`batch_result:${batchNo}`);   // heights at once when seen before
+  const [c, setC] = useState<any>(() => mine(seen) ?? undefined); const [cells, setCells] = useState<EditCell[]>(() => seen?.cells ?? []); const [again, setAgain] = useState(0);
   useEffect(() => {
     let stop = false; if (!batchNo) return;
     void supabase().rpc('batch_result', { p_q: batchNo }).then(({ data }) => {
-      if (stop) return; setCells((data as any)?.cells ?? []); setC(((data as any)?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); });
+      if (stop) return; if (data) memItem(`batch_result:${batchNo}`, data); setCells((data as any)?.cells ?? []); setC(mine(data ?? null)); });
     return () => { stop = true; };
   }, [batchNo, cyc.id, again]);
   // keys are positions or piece / seed codes (alphanumeric): shown as they are, never Number(code) → NaN (owner 20-12-2026)
