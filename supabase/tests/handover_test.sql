@@ -77,11 +77,11 @@ begin
          'payload', jsonb_build_object('id', t1, 'reason', 'not in the tray'))))->0;
   if r->>'status' = 'applied' and (select location_id from blocks where id = k3.id) = loc0 then passed := passed + 1; else failed := failed || ('T6 ' || r::text); end if;
 
-  -- T7 issued to yourself = confirmed at once; polish return records who returned it
+  -- T7 issued to yourself = confirmed at once; polish return records who returned it (0159: entered by the polish role only)
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.issue', 'person_session_id', s_lab, 'device_time', now() - interval '60 minutes',
          'payload', jsonb_build_object('job_id', j3, 'side', 'growth', 'issued_to', lab, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', k4.id))))))->0;
   if (select status from handovers where id = j3) = 'confirmed' then passed := passed + 1; else failed := failed || ('T7a ' || r::text); end if;
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_lab, 'device_time', now() - interval '30 minutes',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_pol, 'device_time', now() - interval '30 minutes',
          'payload', jsonb_build_object('job_id', j3, 'returned_by', pol, 'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'after', 3.0))))))->0;
   if r->>'status' = 'applied' and (select returned_by from polish_jobs where id = j3) = pol then passed := passed + 1;
   else failed := failed || ('T7 ' || r::text || ' ' || coalesce((select status from polish_jobs where id = j3), '?')); end if;

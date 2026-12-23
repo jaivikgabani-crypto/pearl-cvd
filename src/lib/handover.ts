@@ -19,9 +19,12 @@ export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate
 export interface SendItem { id: string; no: string; type: 'seed' | 'block' | 'chocolate'; role: string; cell_no?: number | null; weight?: number | null; before?: number | null; after?: number | null; rest?: boolean }
 /** what the laser entered with its lot (0157): shown to the receiver before the PIN. weight = this lot, weight_in / weight_out = the whole send */
 export interface LaserSend { id: string; job_id: string; by: string | null; outside?: boolean; processes: string[] | null; weight: number | null; weight_in: number | null; weight_out: number | null; photos: string[]; items: SendItem[] }
+/** what polish entered with its lot (0159): the Lab Office checks it before the PIN. weight_in = ct that went to polish, null when not known; dia_no only for the polish role */
+export interface PolishItem { id: string; no: string; type: 'seed' | 'block' | 'chocolate'; cell_no?: number | null; before?: number | null; after?: number | null; held?: boolean | null; reason?: string | null; dia_no?: string | null }
+export interface PolishSent { id: string; job_id: string; by: string | null; admin_entry?: boolean; weight: number; weight_in: number | null; photos: string[]; items: PolishItem[] }
 export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; /** I may accept it: sent to me, or a laser issue when I am a laser person (0149) */ mine: boolean; /** sent to me by name */ to_me?: boolean; what: string | null;
   pieces: HandoverPiece[] | null; count: number; total_ct: number | null;
-  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null; /** who turned it down */ by?: string | null; send?: LaserSend }
+  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null; /** who turned it down */ by?: string | null; send?: LaserSend; polish_send?: PolishSent }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
 
 export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue',
@@ -88,8 +91,11 @@ export function useHandovers() {
   const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected' && (!owner || (x.kind === 'owner' && byAdmin(x)))) ?? [];
   // one shared laser: a lot of the laser that was turned back is there for whoever is at the laser now, not only for who sent it (0157)
   const forLaser = (x: Handover) => person?.role === 'laser' && x.status === 'rejected' && !!x.send && !x.send.outside;
-  const sent = owner ? [] : h?.pending.filter((x) => (!x.mine && x.from_id === pid) || forLaser(x)) ?? [];
-  const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid && !forLaser(x)) ?? [];
+  // the same for polish: a lot the Lab Office turned back is there for the polish operator; a plain admin can correct it for them (0159)
+  const isBack = (x: Handover) => x.status === 'rejected' && !!x.polish_send;
+  const back = !owner && (person?.role === 'polish' || person?.role === 'admin') ? h?.pending.filter(isBack) ?? [] : [];
+  const sent = owner ? [] : h?.pending.filter((x) => !isBack(x) && ((!x.mine && x.from_id === pid) || forLaser(x))) ?? [];
+  const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid && !forLaser(x) && !isBack(x)) ?? [];
   const byId = new Map((h?.pending ?? []).map((x) => [x.id, x]));
-  return { handovers: h, mine, sent, others, reload: () => (pid ? refreshHandovers(pid, true) : Promise.resolve(false)), waiting: (id: string) => byId.get(id) ?? null };
+  return { handovers: h, mine, back, sent, others, reload: () => (pid ? refreshHandovers(pid, true) : Promise.resolve(false)), waiting: (id: string) => byId.get(id) ?? null };
 }

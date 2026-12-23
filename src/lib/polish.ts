@@ -26,9 +26,10 @@ export function sidesText(sides: Side[]) {
 }
 
 export interface PolishPiece { cell_no: number; type: 'seed' | 'block'; piece_id: string | null; no: string | null; code: string | null; side: Side;
-  before: number | null; after: number | null; held: boolean; reason: string | null }
+  before: number | null; /** Initial H as polish measured it, once sent (0159) */ pre?: number | null; after: number | null; /** ct of the piece, when it has one (open jobs, 0159) */ weight?: number | null; held: boolean; reason: string | null }
 export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; layout_version?: number; after_cycle: number | null; side: Side; sides_text: string;
   status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean;
+  /** ct that went to polish, when it is known; ct polish sent back (0159) */ weight_in?: number | null; weight_out?: number | null;
   /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[] }
 export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
 export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[];
@@ -45,9 +46,10 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
         status: 'issued', issued_at: it.device_time, received_at: null, to: p.view.to ?? null, by: null, notes: p.notes ?? null, pieces: p.view.pieces ?? [], pending: true });
     } else if (it.kind === 'polish.cancel') {
       b.open = b.open.filter((j) => j.id !== p.job_id);
-    } else if (it.kind === 'polish.receive') {
+    } else if (it.kind === 'polish.receive' || it.kind === 'polish.send') {
       const k = b.open.findIndex((j) => j.id === p.job_id);
-      if (k >= 0) { const j = b.open.splice(k, 1)[0]; b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true }); }
+      if (k >= 0) { const j = b.open.splice(k, 1)[0]; b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true, ...(p.total_weight ? { weight_out: p.total_weight } : {}),
+        pieces: j.pieces.map((x) => { const r = (p.rows ?? []).find((y: { cell_no: number }) => y.cell_no === x.cell_no); return r ? { ...x, pre: r.before ?? r.pre_polish_h ?? x.before, after: r.hold ? null : r.after, held: !!r.hold, reason: r.reason ?? null } : x; }) }); }
     }
   }
   return b;

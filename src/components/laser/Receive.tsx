@@ -1,6 +1,6 @@
 'use client';
-// One laser job (owner 23-12-2026, 0157). The laser enters its work here and sends it out (Send.tsx); Admin and Shift Incharge look, load
-// machines, print the challan, cancel, and send unused stock back to the vault.
+// One laser job (owner 23-12-2026, 0157). The laser enters its work here and sends it out (Send.tsx); Admin and Shift Incharge look,
+// print the challan, cancel, and send unused stock back to the vault; the machines are the laser's too (0159).
 import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { BatchNames, Button } from '@/components/ui';

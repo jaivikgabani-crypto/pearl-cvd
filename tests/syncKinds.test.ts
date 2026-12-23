@@ -26,7 +26,8 @@ describe('sync_required_permission', () => {
   });
   it('boxes and packet splits need their own right', () => { for (const k of ['box.create', 'box.put', 'box.take', 'box.edit', 'packet.split']) expect(mapped.get(k), k).toBe('stock.boxes'); });
   it('sync_apply refuses an unknown kind and keeps the owner read-only, before anything else runs', () => {
-    const s = newest.t.slice(newest.t.search(/function public\.sync_apply\(/i));
+    const full = [...sql].reverse().find((x) => /function public\.sync_apply\(/i.test(x.t))!;   // the newest one written out in full (0159 only adds lines to it)
+    const s = full.t.slice(full.t.search(/function public\.sync_apply\(/i));
     expect(s.indexOf('UNKNOWN_KIND')).toBeGreaterThan(0); expect(s.indexOf('OWNER_READ_ONLY')).toBeGreaterThan(0);
     expect(s.indexOf('OWNER_READ_ONLY')).toBeLessThan(s.indexOf('station_guard(')); expect(s.indexOf('UNKNOWN_KIND')).toBeLessThan(s.indexOf('station_guard('));
   });

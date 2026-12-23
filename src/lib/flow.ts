@@ -81,7 +81,7 @@ export function flowCards(floor: Floor): Card[] {
     } else if (s === 'polish') {
       const pj = b.route?.polish_job;
       out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
-        action: { label: 'Receive from polish →', href: `/polish?job=${pj?.id ?? ''}` } });
+        action: { label: 'At polish: open →', href: `/polish?job=${pj?.id ?? ''}` } });
     } else {
       const st = lastBack(b); const start = { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` };
       // back from the laser, not polished yet: polish is the usual next step (growth side / both sides); starting the cycle stays possible

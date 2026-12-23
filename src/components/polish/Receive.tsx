@@ -1,104 +1,63 @@
 'use client';
-// Receive from polish (owner 05-12-2026): the height after polish one piece at a time (with the side that was polished shown),
-// hold a damaged piece, optional photos, one PIN. Stock pieces go back to stock with the new height.
-import { usePeNames } from '@/lib/peNames';
+// One polish job (owner 23-12-2026, 0159). Only the polish operator enters its work here and sends it to the Lab Office Vault (Send.tsx).
+// Everybody else reads it: where it is, the pieces with heights and ct, the challan; Admin and Shift Incharge can cancel it.
+import { useState } from 'react';
+import AdminEntry from '@/components/AdminEntry';
 import { PeCode } from '@/components/PeCode';
-import { useDraftState } from '@/lib/drafts';
-import DraftBar from '@/components/DraftBar';
-import { useEffect, useRef, useState } from 'react';
-import HeightEntry from '@/components/floor/HeightEntry';
-import Num from '@/components/Num';
-import PhotoInput from '@/components/PhotoInput';
-import SignOff, { TwoSignOff, usePinGate } from '@/components/SignOff';
+import { usePinGate } from '@/components/SignOff';
+import PolishSend from '@/components/polish/Send';
+import { isOwner, mayAct } from '@/lib/desk';
 import { act, type Batch } from '@/lib/floor';
-import { layoutVer, verKey } from '@/lib/layout';
 import { useHandovers } from '@/lib/handover';
-import type { PhotoRef } from '@/lib/photos';
-import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
-import { isOwner } from '@/lib/desk';
+import { type PolishJob, sideLabel } from '@/lib/polish';
+import { type HRange, jobHeights } from '@/lib/polishSend';
 import { useSession } from '@/lib/session';
 
-export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
-  const [ver] = useState(() => layoutVer(job));   // the piece numbers this form was opened with (0153)
-  const DK = verKey(`polish-receive:${job.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
-  const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
-  const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
-  const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
-  // Pre-Polish H (vernier, default = the laser's post-facing H) and the polish-only Dia # helper (owner 19-12-2026, PR #3)
-  const [pre, setPre] = useDraftState<Record<string, string>>(DK, 'pre', {}); const [dia, setDia] = useDraftState<Record<string, string>>(DK, 'dia', {}); const [byDia, setByDia] = useState(false);
-  const [allPre, setAllPre] = useState('');   // admin: one Initial H for every piece
-  const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []); const [err, setErr] = useState<string | null>(null);
-  // owner 20-12-2026: Dia # is the polish operator's own helper while polishing: shown and entered only on the polish operator's screen
-  const diaOn = person?.role === 'polish'; const cols = diaOn ? 'grid-cols-[2.2rem_1fr_1fr_1fr_3.5rem]' : 'grid-cols-[2.2rem_1fr_1fr_3.5rem]';
-  // tapped while the job was still being confirmed: wait for it, then carry on to the PIN by itself (no second tap)
-  const [queued, setQueued] = useState(false); const goRef = useRef<() => void>(() => {});
-  // two people on the return too (owner 11-12-2026): who brings it back (polish) is named, the lab person who takes it enters the PIN
-  const [signing, setSigning] = useState(false);
-  // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can come back before that
-  const { waiting } = useHandovers(); const w = waiting(job.id);
-  useEffect(() => { if (queued && !job.pending) { setQueued(false); goRef.current(); } }, [queued, job.pending]);
-  const pname = usePeNames(job.pieces.map((x) => x.no));
-  if (!person) return null;
-  // Initial H (owner 21-12-2026): only a plain admin may change it (e.g. Kodllin's 1.00 mm placeholder on B22236–B22257); everyone else reads it
-  const editPre = person.role === 'admin' && !isOwner(person, boot);
-  const start = (x: { cell_no: number; before?: number | null }) => Number(pre[String(x.cell_no)] || x.before || 0);
-  const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
-  const cells = job.pieces.map((x, k) => byNo.get(x.cell_no) ?? { cell_no: x.cell_no, row: Math.floor(k / 6), col: k % 6 });
-  const pc = (n: number) => job.pieces.find((x) => x.cell_no === n);
-  const missing = job.pieces.filter((x) => !held[x.cell_no] && !(Number(after[String(x.cell_no)]) > 0));
-  const go = () => {
-    setErr(null);
-    if (job.pending && !navigator.onLine) return setErr('This job is still being sent (no internet). Receive it once it is saved on the server.');
-    if (job.pending) { setQueued(true); void refreshPolish(true); return; }
-    if (missing.length) return setErr(`Enter the height after polish for piece ${missing.map((x) => x.cell_no).join(', ')}, or hold it.`);
-    // polish only takes material off (owner 07-12-2026)
-    const up = job.pieces.filter((x) => !held[x.cell_no] && start(x) > 0 && Number(after[String(x.cell_no)]) > start(x));
-    if (up.length) return setErr(`Piece ${up.map((x) => x.cell_no).join(', ')}: height after polish is more than before. Polish cannot add height: measure again.`);
-    setSigning(true);
-  };
-  const save = async (ret: { id: string } | null) => {
-      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, photos, returned_by: ret?.id ?? null,
-        rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]), pre_polish_h: pre[String(x.cell_no)] ? Number(pre[String(x.cell_no)]) : x.before, dia_no: dia[String(x.cell_no)]?.trim() || null })) }, person.id, new Date(),
-        // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
-        job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },
-          ...(Object.keys(held).length && can('admin.manage') ? [{ label: `Hold box (${Object.keys(held).length} held)`, href: '/hold' }] : [])] } : undefined, { draft: DK });
-      done();
-  };
-  goRef.current = go;
+const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+const mm = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(3)); const ct = (v: number | null | undefined) => (v == null ? '—' : `${Number(v).toFixed(3)} ct`);
+const avg = (r: HRange | null) => (r ? `avg ${r.avg.toFixed(3)} mm${r.max - r.min > 0.0005 ? ` (${r.min.toFixed(2)}–${r.max.toFixed(2)})` : ''}` : '—');
+
+function JobView({ job, status }: { job: PolishJob; status: string }) {
+  const h = jobHeights(job); const back = job.status === 'received'; const each = job.pieces.some((x) => x.weight != null);
+  const cols = back ? 'grid-cols-[1.8rem_1fr_3.6rem_3.6rem]' : each ? 'grid-cols-[1.8rem_1fr_3.6rem_5rem]' : 'grid-cols-[1.8rem_1fr_3.6rem]';
+  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="text-right font-semibold tabular-nums">{v}</dd></div>;
   return (
-    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Polish'} · ${job.batch_no ?? 'Stock pieces'}`}>
-      <DraftBar draft={DK} />
-      <p className="rounded-2xl bg-white p-3 text-sm shadow-sm">{job.batch_no ? <PeCode no={job.batch_no} hint={{ kind: 'batch' }} /> : 'Stock pieces'} · {job.pieces.length} pcs · {job.sides_text}{job.to ? ` · with ${job.to}` : ''}
-        <span className="block text-slate-500">sent {new Date(job.issued_at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></p>
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={cells} start={(n) => { const x = pc(n); return x ? start(x) : 0; }} values={after} label="piece" what="Height after polish" noGrow="Polish"
-          note={(n) => { const x = pc(n); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)} · ${x.no ? pname(x.no).code : ''}` : null; }}
-          onChange={(n, v) => setAfter((s) => ({ ...s, [String(n)]: v }))}
-          held={held} onHold={(n, r) => setHeld((s) => { const c = { ...s }; if (r) c[n] = r; else delete c[n]; return c; })} />
+    <>
+      <dl className="space-y-1 rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Polish job">
+        {row('Status', status)}{row('Operator', job.to ?? '—')}{row('Side', job.sides_text)}{row('Sent to polish', when(job.issued_at))}{back && job.received_at && row('Sent back', when(job.received_at))}
+        {row('Pieces', job.pieces.length)}{row('Ct to polish', job.weight_in == null ? 'not weighed' : ct(job.weight_in))}{job.weight_out != null && row('Ct after polish', ct(job.weight_out))}
+        {row(back ? 'Initial H' : 'Height', avg(h.before))}{back && row('Post-polish H', avg(h.after))}
+      </dl>
+      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces">
+        <div className={`grid ${cols} gap-2 pb-1 text-xs font-medium text-slate-600`}><span>Pc</span><span>Piece</span><span className="text-right">{back ? 'Initial' : 'H mm'}</span>{back ? <span className="text-right">After</span> : each && <span className="text-right">Ct</span>}</div>
+        <ul className="divide-y divide-slate-100">{job.pieces.map((x) => (
+          <li key={x.cell_no} className={`grid ${cols} items-center gap-2 py-2 text-sm`}><span className="font-semibold">{x.cell_no}</span>
+            <span className="min-w-0"><span className="block font-semibold"><PeCode no={x.no} /></span>{(x.side !== job.side || x.held) && <span className="block text-slate-600">{x.held ? `on hold · ${x.reason ?? ''}` : sideLabel(x.side)}</span>}</span>
+            <span className="text-right tabular-nums">{mm(x.pre ?? x.before)}</span>{back ? <span className="text-right font-semibold tabular-nums">{mm(x.after)}</span> : each && <span className="text-right tabular-nums">{x.weight == null ? '—' : Number(x.weight).toFixed(3)}</span>}</li>))}</ul>
       </section>
-      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Heights before polish">
-        <div className="mb-2 flex items-center justify-between gap-2"><h3 className="font-semibold">Initial (pre-polish) H{diaOn ? ' · Die #' : ''}</h3>
-          {diaOn && <button type="button" onClick={() => setByDia((v) => !v)} aria-pressed={byDia} className="h-10 rounded-full border border-slate-200 px-3 text-sm font-semibold">{byDia ? 'In piece order' : 'Sort by Die #'}</button>}</div>
-        <div className={`grid ${cols} gap-2 text-xs font-medium text-slate-600`}><span>Pc</span><span>Laser post-facing H</span><span>{editPre ? 'Initial H (editable)' : 'Initial H'}</span>{diaOn && <span>Die # (only you see it)</span>}<span>Δ mm</span></div>
-        {[...job.pieces].sort((a, b) => (byDia ? (Number(dia[String(a.cell_no)]) || 1e9) - (Number(dia[String(b.cell_no)]) || 1e9) : 0) || a.cell_no - b.cell_no).map((x) => {
-          const k = String(x.cell_no); const p0 = Number(pre[k] || x.before || 0); const fin = Number(after[k] || 0);
-          return <div key={k} className={`mt-1 grid ${cols} items-center gap-2`}>
-            <span className="text-sm font-semibold">{x.cell_no}</span><span className="text-sm tabular-nums text-slate-600">{x.before != null ? Number(x.before).toFixed(3) : '—'}</span>
-            {editPre ? <Num label="" ariaLabel={`Piece ${x.cell_no} pre-polish height (mm)`} value={pre[k] ?? (x.before != null ? String(x.before) : '')} onChange={(v) => setPre((s) => ({ ...s, [k]: v }))} />
-              : <span className="text-sm font-semibold tabular-nums" aria-label={`Piece ${x.cell_no} pre-polish height`}>{p0 > 0 ? p0.toFixed(3) : '—'}</span>}
-            {diaOn && <input aria-label={`Piece ${x.cell_no} Dia number`} className="h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3" value={dia[k] ?? ''} onChange={(e) => setDia((s) => ({ ...s, [k]: e.target.value }))} />}
-            <span className="text-sm tabular-nums text-slate-600">{p0 > 0 && fin > 0 ? (p0 - fin).toFixed(3) : '—'}</span></div>; })}
-        {editPre && <div className="mt-3 flex items-end gap-2">
-          <span className="min-w-0 flex-1"><Num label="Set all Initial H (mm)" ariaLabel="Set all Initial H (mm)" value={allPre} onChange={setAllPre} /></span>
-          <button type="button" disabled={!(Number(allPre) > 0)} onClick={() => { setPre(Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre]))); setAllPre(''); }}
-            className="h-12 shrink-0 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold disabled:opacity-50">Set all {job.pieces.length}</button></div>}
-        <p className="mt-2 text-xs text-slate-500">Final H = the height after polish above; Δ = Pre-polish H − Final H. After receiving, the pieces go to acid boiling before the lab vault.</p>
-      </section>
-      <PhotoInput label="Photos (optional)" kind="polish" value={photos} onChange={setPhotos} />
-      {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for {w.to ?? 'the polish person'} to confirm</b> on their phone that they have these pieces. Receive opens after that.</p>}
-      <button onClick={go} disabled={queued || !!w} className="btn-liquid press h-14 w-full rounded-2xl text-lg font-semibold text-white disabled:opacity-70">{queued ? 'Confirming the job with the server…' : `Receive ${job.pieces.length - Object.keys(held).length} pcs from polish · PIN`}</button>
-      {can('polish.supervise') && !job.pending && (
+    </>);
+}
+
+export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
+  const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const [asking, setAsking] = useState(false); const [why, setWhy] = useState(''); const [reason, setReason] = useState('');
+  // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
+  const { waiting, handovers } = useHandovers(); const w = waiting(job.id);
+  if (!person) return null;
+  const owner = isOwner(person, boot); const may = (k: string) => mayAct(person.role, owner, k) && can(k);
+  const open = job.status === 'issued'; const ready = open && !w && !job.pending && may('polish.work');
+  const op = person.role === 'polish'; const plainAdmin = person.role === 'admin' && !owner;
+  const enter = ready && (op || (plainAdmin && !!reason));
+  const back = handovers?.pending.find((x) => x.kind === 'polish_return' && x.polish_send?.job_id === job.id);
+  const status = w ? `Waiting for ${w.to ?? 'polish'} to accept` : job.pending ? 'Being saved' : open ? 'At polish' : back?.status === 'rejected' ? 'Turned back to polish' : back ? `Waiting for ${back.to ?? 'Lab Office'} to accept` : 'Back in the lab';
+  return (
+    <div className="space-y-4">
+      {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{op ? <><b>Accept this lot first</b> (on top of Polish). You can enter the work after that.</> : <><b>Waiting for {w.to ?? 'the polish person'} to accept</b> on their phone. The work can be entered after that.</>}</p>}
+      {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
+      {enter ? <PolishSend job={job} batch={batch} reason={reason || undefined} done={done} /> : <>
+        {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
+        <JobView job={job} status={status} /></>}
+      {open && may('polish.supervise') && !op && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (
             <div className="space-y-2">
@@ -111,11 +70,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
               </div>
             </div>)}
         </section>)}
-      {/* polish sends it back with only their own PIN (owner 21-12-2026): Lab takes custody when admin / shift head accepts the "Back from polish" card */}
-      {signing && (person.role === 'polish'
-        ? <SignOff title="Returned by (polish)" signer={person.personId} onCancel={() => setSigning(false)} onSigned={async (me) => { setSigning(false); await save(me); }} />
-        : <TwoSignOff first={{ title: 'Returned by (polish)', suggest: job.to }} second={{ title: 'Received by (lab)' }}
-            onCancel={() => setSigning(false)} onSigned={async (ret) => { setSigning(false); await save(ret); }} />)}
+      {plainAdmin && ready && !reason && <AdminEntry who="polish" link="Polish cannot enter it? Admin entry" onReason={(r) => { setReason(r); window.scrollTo({ top: 0 }); }} />}
       {pinEl}
     </div>);
 }

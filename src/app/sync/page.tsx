@@ -11,7 +11,7 @@ const KIND: Record<string, string> = { 'checklist.start': 'Checklist started', '
   'reading.add': 'Reading', 'cycle.shutdown': 'Shut down', 'cycle.end': 'Cycle ended', 'machine.down': 'Machine down', 'machine.up': 'Machine up', 'maintenance.start': 'Maintenance start', 'maintenance.end': 'Back from maintenance', 'maintenance.part': 'Part / change', 'repair.send': 'Sent for repair', 'repair.back': 'Repair back', 'stock.old_chocolate': 'Old chocolate', 'box.create': 'New box', 'box.put': 'Put in box', 'box.take': 'Out of box', 'box.edit': 'Box rules', 'machine.photos': 'Machine photos',
   'person_session.open_offline': 'Sign-in (offline)', 'laser.issue': 'Issued to laser', 'laser.cancel': 'Laser job cancelled', 'laser.receive_separate': 'Laser received (separated)',
   'laser.send': 'Laser work sent', 'laser.resend': 'Laser work sent again', 'laser.receive_facing': 'Laser received (facing)', 'laser.receive_pkt_block': 'Laser received (block)', 'laser.receive_pkt_chocolate': 'Laser received (chocolate)', 'polish.issue': 'Issued to polish',
-  'polish.receive': 'Polish received', 'polish.cancel': 'Polish cancelled', 'transfer.dept': 'Transfer', 'owner.issue': 'Issued to owner', 'final.details': 'Final details', 'hold.release': 'From hold box' };
+  'polish.receive': 'Polish received', 'polish.send': 'Polish work sent', 'polish.resend': 'Polish work sent again', 'polish.cancel': 'Polish cancelled', 'transfer.dept': 'Transfer', 'owner.issue': 'Issued to owner', 'final.details': 'Final details', 'hold.release': 'From hold box' };
 const t = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export default function SyncPage() {

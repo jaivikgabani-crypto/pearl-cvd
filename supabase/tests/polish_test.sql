@@ -3,13 +3,16 @@
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA');
-  u uuid := gen_random_uuid(); dev uuid; op uuid; s_op uuid := gen_random_uuid();
+  u uuid := gen_random_uuid(); dev uuid; op uuid; s_op uuid := gen_random_uuid(); pol uuid; s_pol uuid := gen_random_uuid();
   k1 blocks; k2 blocks; sd seeds; jid uuid := gen_random_uuid(); r jsonb; bd jsonb;
   passed int := 0; failed text[] := '{}';
 begin
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST polish phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Polish', 'supervisor', masma) returning id into op;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '1 hour', now() + interval '1 hour');
+  -- 0159: only the polish role enters polish work
+  insert into people(name, role, home_site_id) values ('TEST Polisher', 'polish', masma) returning id into pol;
+  insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_pol, pol, dev, now() - interval '1 hour', now() + interval '1 hour');
   select * into k1 from blocks where status = 'available' and site_id = masma and height is not null order by block_no limit 1;
   select * into k2 from blocks where status = 'available' and site_id = masma and height is not null and id <> k1.id order by block_no limit 1;
   select * into sd from seeds where status = 'available' and site_id = masma order by seed_no limit 1;
@@ -43,9 +46,11 @@ begin
   if r->>'status' <> 'applied' and r::text like '%PIECE_NOT_IN_STOCK%' then passed := passed + 1; else failed := failed || ('T3 ' || r::text); end if;
 
   -- T4 receive: block 1 → 1.50, block 2 held (chip), seed → 0.90; pieces back in stock
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_op, 'device_time', now() - interval '5 minutes',
+  perform set_config('request.headers', json_build_object('x-person-session', s_pol)::text, true);
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_pol, 'device_time', now() - interval '5 minutes',
          'payload', jsonb_build_object('job_id', jid, 'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'after', 1.5),
             jsonb_build_object('cell_no', 2, 'hold', true, 'reason', 'chip'), jsonb_build_object('cell_no', 3, 'after', 0.9))))))->0;
+  perform set_config('request.headers', json_build_object('x-person-session', s_op)::text, true);
   reset role;
   if r->>'status' = 'applied' and (select status || ' ' || height from blocks where id = k1.id) = 'available 1.50'
      and (select status from blocks where id = k2.id) = 'available' and (select height from blocks where id = k2.id) = k2.height

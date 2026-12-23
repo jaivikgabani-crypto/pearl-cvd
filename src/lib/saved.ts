@@ -101,6 +101,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     return { level: 'big', title: 'Sent to polish', sub: p.summary ? `${pcs(Number(p.count ?? 0))} · ${String(p.summary)}` : `${n(p.cells) ? pcs(n(p.cells)) : 'All pieces'} · ${sides} side${sides > 1 ? 's' : ''}` };
     case 'polish.cancel': return { level: 'big', title: 'Polish job cancelled', sub: `${String(p.job_no ?? '')} · pieces back`.replace(/^ · /, '') };
     case 'polish.receive': return { level: 'big', title: 'Received from polish', sub: `${rows.filter((r) => !r.hold).length} heights saved${rows.some((r) => r.hold) ? ' · some on hold' : ''}` };
+    case 'polish.send': return { level: 'big', title: 'Sent to Lab Office Vault', sub: `${pcs(Number(p.count ?? 0))} · ${Number(p.total_weight ?? 0).toFixed(2)} ct${p.override_reason ? '' : ' · waits for their PIN'}` };
+    case 'polish.resend': return { level: 'big', title: 'Sent again to Lab Office Vault', sub: `${String(p.ref_no ?? '')}${p.override_reason ? '' : ' · waits for their PIN'}` };
     case 'laser.send': return { level: 'big', title: `Sent to ${String(p.to_name ?? (p.dest === 'polish' ? 'Polish' : 'Lab Office Vault'))}`, sub: `${pcs(Number(p.count ?? 0))} · ${Number(p.total ?? 0).toFixed(2)} ct · waits for their PIN` };
     case 'laser.resend': return { level: 'big', title: `Sent again to ${String(p.to_name ?? 'the receiver')}`, sub: `${String(p.ref_no ?? '')} · waits for their PIN` };
     case 'laser.receive_separate': return { level: 'big', title: 'Received · separate pieces', sub: `${pcs(rows.filter((r) => !r.hold).length)} · ${p.total_weight} ct · seeds become new blocks${p.packet ? ' · kept in a new packet' : ''}` };

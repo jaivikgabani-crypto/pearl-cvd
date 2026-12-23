@@ -190,7 +190,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
   if (run) acts.push({ label: `Open machine ${m!.code}`, href: `/machine?code=${m!.code}` });
   else if (m && card?.action) acts.push(card.action);
   if (wait) {
-    if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
+    if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Open the polish job', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
       ? `Send ${chocName} to laser to separate` : `Send ${chocName} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
     if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: '/laser' });

@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui';
 import { act } from '@/lib/floor';
-import { isOwner, mayAct } from '@/lib/desk';
+import { isOwner } from '@/lib/desk';
 import { allInVault, jobsOnMachine, type Laser, type LaserJob, machineDelta } from '@/lib/laser';
 import { sizeKey, sortRoster } from '@/lib/peCode';
 import { useSession } from '@/lib/session';
@@ -28,9 +28,9 @@ export function MachinePick({ laser, jobId, procs, sizes, value, onChange }: { l
 }
 export const pickFacts = (job: LaserJob | undefined) => ({ procs: job?.processes ?? [], sizes: (job?.inputs ?? []).map((i) => sizeKey(i.length, i.width)) });
 
-/** may this person set machines on this lot now? never the owner, an outside lot, one not accepted yet or one that is all in the vault */
+/** may this person set machines on this lot now? the laser only (owner 23-12-2026, 0159); never an outside lot, one not accepted yet or one that is all in the vault */
 export function useMayLoad() {
-  const { person, boot, can } = useSession(); const ok = !!person && mayAct(person.role, isOwner(person, boot), 'laser.receive') && can('laser.receive');
+  const { person, boot, can } = useSession(); const ok = person?.role === 'laser' && !isOwner(person, boot) && can('laser.receive');
   return (laser: Laser, j: LaserJob, waiting: boolean) => ok && !!laser.machines?.length && !j.outside && !waiting && !allInVault(laser, j);
 }
 

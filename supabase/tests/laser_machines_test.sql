@@ -7,7 +7,7 @@ declare
   s_day uuid := gen_random_uuid(); s_night uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_adm uuid := gen_random_uuid(); s_own uuid := gen_random_uuid(); s_op uuid := gen_random_uuid(); s_pol uuid := gen_random_uuid();
   a jsonb[]; b uuid[]; l2 uuid := (select id from laser_machines where code = 'L02'); l5 uuid := (select id from laser_machines where code = 'L05'); l8 uuid := (select id from laser_machines where code = 'L08');
   j1 uuid := gen_random_uuid(); j2 uuid := gen_random_uuid(); j3 uuid := gen_random_uuid(); j4 uuid := gen_random_uuid(); j5 uuid := gen_random_uuid(); j6 uuid := gen_random_uuid();
-  inp uuid; r jsonb; n int; ct0 numeric; ct1 numeric; passed int := 0; failed text[] := '{}';
+  j7 uuid := gen_random_uuid(); inp uuid; r jsonb; n int; ct0 numeric; ct1 numeric; passed int := 0; failed text[] := '{}';
 begin
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST laser machines') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Day', 'laser', masma) returning id into p_day;
@@ -21,7 +21,7 @@ begin
   insert into person_sessions(id, person_id, device_id, started_at, expires_at)
     select x.s, x.p, dev, now() - interval '9 hours', now() + interval '1 hour' from (values (s_day, p_day), (s_night, p_night), (s_sup, p_sup), (s_adm, p_adm), (s_own, p_own), (s_op, p_op), (s_pol, p_pol)) x(s, p);
   with x as (insert into blocks(block_no, barcode, site_id, weight, length, width, height, status)
-    select 'TEST/M/B' || g, '39999980' || lpad(g::text, 2, '0'), masma, 10, 10, 10, 4, 'available' from generate_series(1, 7) g returning id, block_no) select array_agg(id order by block_no) into b from x;
+    select 'TEST/M/B' || g, '39999980' || lpad(g::text, 2, '0'), masma, 10, 10, 10, 4, 'available' from generate_series(1, 8) g returning id, block_no) select array_agg(id order by block_no) into b from x;
   perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true); perform set_config('request.jwt.claim.sub', u::text, true);
 
   create or replace function pg_temp.send(s uuid, k text, p jsonb) returns jsonb language plpgsql as $f$
@@ -58,15 +58,16 @@ begin
   if laser_job_machine_codes(j1) = '["L02", "L08"]' and laser_job_machine_label(j1) = 'L08 Hallmark' and (select machine_id from laser_jobs where id = j1) = l8
      and (select removed_by from laser_job_machines where job_id = j1 and machine_id = l2) = p_night then passed := passed + 1; else failed := failed || ('M5 ' || laser_job_machine_codes(j1)::text); end if;
 
-  -- M6 who may: Shift Incharge and Admin yes; owner, lab operator, polish no
+  -- M6 who may: the laser only (0159). Shift Incharge, Admin, owner, lab operator and polish are refused and change nothing
   -- (each save in its own statement: a check in the same expression would still see the rows from before it)
   a := array[pg_temp.send(s_sup, 'laser.machines', jsonb_build_object('job_id', j1, 'add', jsonb_build_array(l2))),
-             pg_temp.send(s_adm, 'laser.machines', jsonb_build_object('job_id', j1, 'add', jsonb_build_array(l5))),
-             pg_temp.send(s_own, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l5))),
-             pg_temp.send(s_op, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l5))),
-             pg_temp.send(s_pol, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l5)))];
-  if a[1]->>'status' = 'applied' and a[2]->>'status' = 'applied' and a[3]->>'error' like 'OWNER_READ_ONLY%' and a[4]->>'error' like 'NOT_ALLOWED%' and a[5]->>'error' like 'NOT_ALLOWED%'
-     and laser_job_machine_label(j1) = 'L02 + L05 + L08' then passed := passed + 1; else failed := failed || ('M6 ' || coalesce(laser_job_machine_label(j1), '-')); end if;
+             pg_temp.send(s_adm, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l8))),
+             pg_temp.send(s_own, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l8))),
+             pg_temp.send(s_op, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l8))),
+             pg_temp.send(s_pol, 'laser.machines', jsonb_build_object('job_id', j1, 'remove', jsonb_build_array(l8)))];
+  if a[1]->>'error' like 'LASER_ONLY%' and a[2]->>'error' like 'LASER_ONLY%' and a[3]->>'error' like 'OWNER_READ_ONLY%' and a[4]->>'error' like 'NOT_ALLOWED%' and a[5]->>'error' like 'NOT_ALLOWED%'
+     and laser_job_machine_label(j1) = 'L08 Hallmark' then passed := passed + 1; else failed := failed || ('M6 ' || a::text || coalesce(laser_job_machine_label(j1), '-')); end if;
+  perform pg_temp.send(s_day, 'laser.machines', jsonb_build_object('job_id', j1, 'add', jsonb_build_array(l2, l5)));
 
   -- M7 every change is in the audit log with the person and the phone
   select count(*) into n from audit_log a join laser_job_machines x on x.id = a.row_id where a.table_name = 'laser_job_machines' and x.job_id = j1 and a.person_id in (p_day, p_night, p_sup, p_adm) and a.device_id = dev;
@@ -100,10 +101,12 @@ begin
   if r->>'status' = 'applied' and (select machine_id is null from laser_jobs where id = j3) and laser_job_machine_codes(j3) = '[]' and laser_job_operator(j3) is null
      and pg_temp.send(s_day, 'laser.machines', jsonb_build_object('job_id', j3, 'add', jsonb_build_array(l2)))->>'error' like 'OUTSIDE_LASER_JOB%' then passed := passed + 1; else failed := failed || ('M12 ' || r::text); end if;
 
-  -- M13 an in-house issue from an old phone with a machine is kept as its first machine; a retry adds nothing
-  perform pg_temp.send(s_adm, 'laser.issue', pg_temp.issue(j4, array[b[5]], '["Same Ht Facing"]', p_day, null, jsonb_build_object('machine_id', l5)));
-  perform pr3_after('laser.issue', jsonb_build_object('job_id', j4, 'machine_id', l8), '{}');
-  if laser_job_machine_label(j4) = 'L05 Super Nine 1' and (select machine_id from laser_jobs where id = j4) = l5 then passed := passed + 1; else failed := failed || ('M13 ' || coalesce(laser_job_machine_label(j4), '-')); end if;
+  -- M13 an old phone that sends a machine with somebody else's Issue or Accept (0159): the issue and the accept are saved, the machine is not
+  r := pg_temp.send(s_adm, 'laser.issue', pg_temp.issue(j4, array[b[5]], '["Same Ht Facing"]', p_day, null, jsonb_build_object('machine_id', l5)));
+  perform pg_temp.send(s_sup, 'laser.issue', pg_temp.issue(j7, array[b[8]], '["Same Ht Facing"]', p_adm, null));
+  a := array[pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', j7, 'machine_ids', jsonb_build_array(l5)))];
+  if r->>'status' = 'applied' and laser_job_machine_label(j4) is null and (select machine_id is null from laser_jobs where id = j4) and a[1]->>'status' = 'applied' and laser_job_machine_label(j7) is null
+     then passed := passed + 1; else failed := failed || ('M13 ' || r::text || a::text || coalesce(laser_job_machine_label(j4), '-')); end if;
 
   -- M14 Quick receive of a block issued for Slice is refused and changes nothing; the whole block back uncut is saved
   select id into inp from laser_job_inputs where job_id = j3;
@@ -125,7 +128,7 @@ begin
      and pg_temp.send(s_day, 'laser.machines', jsonb_build_object('job_id', j2, 'add', jsonb_build_array(l8)))->>'error' like 'LASER_JOB_CLOSED%' then passed := passed + 1; else failed := failed || ('M16 ' || r::text); end if;
 
   -- M17 all pieces back in the Lab Office Vault: the lot is off its machines, and none can be added until it is taken back
-  perform pg_temp.send(s_day, 'handover.confirm', jsonb_build_object('id', j4)); inp := gen_random_uuid();
+  perform pg_temp.send(s_day, 'handover.confirm', jsonb_build_object('id', j4, 'machine_ids', jsonb_build_array(l5))); inp := gen_random_uuid();
   perform pg_temp.send(s_day, 'laser.vault_return', jsonb_build_object('id', inp, 'job_id', j4, 'to_person', p_adm));
   r := pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', inp));
   if r->>'status' = 'applied' and laser_job_machine_label(j4) is null and (select machine_id is null from laser_jobs where id = j4)

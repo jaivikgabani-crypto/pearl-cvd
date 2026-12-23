@@ -1,8 +1,10 @@
 'use client';
-// Polish desk (owner 08-12-2026): the polish person's home — what waits for polish (issue) and what is at polish (receive).
+// Polish desk (owner 08-12-2026): the polish person's home — what is at polish now, to enter and send to the Lab Office (0159).
+// Lots to accept and lots turned back are above it (Incoming, src/app/page.tsx). Admin and Shift Incharge see what waits for polish too.
 import { PeCode } from '@/components/PeCode';
 import { Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor, batchHint, lastCycleNo } from '@/lib/floor';
+import { useHandovers } from '@/lib/handover';
 import { usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
@@ -11,7 +13,7 @@ const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${
 
 export default function PolishDesk({ now }: { now: number }) {
   const { floor } = useFloor(); const { board, loaded } = usePolish(); const { can, person } = useSession();
-  const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
+  const { waiting: handWait } = useHandovers(); const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
   const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
   const open = [...(board?.open ?? [])].sort((a, b) => a.issued_at.localeCompare(b.issued_at));   // everyone at polish sees the same list (22-12-2026)
@@ -24,8 +26,8 @@ export default function PolishDesk({ now }: { now: number }) {
         <Stat label="At polish" value={open.length} sub={`${pcs} pcs`} />
         <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${LATE_HOURS} h`} />
       </div>
-      <div className="grid grid-cols-2 gap-2">
-        {can('polish.work') && <Button big full href="/polish?issue">Issue to polish</Button>}
+      <div className={`grid gap-2 ${op ? '' : 'grid-cols-2'}`}>
+        {!op && can('polish.work') && <Button big full href="/polish?issue">Issue to polish</Button>}
         {can('stock.view') && <Button big full kind="secondary" href="/scan">Scan a piece</Button>}
       </div>
 
@@ -40,12 +42,13 @@ export default function PolishDesk({ now }: { now: number }) {
       <Section title={`At polish (${open.length})`}>
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
           <List>{open.map((j) => {
-            const age = hoursSince(j.issued_at, now) ?? 0;
-            return <Row key={j.id} href={can('polish.work') ? `/polish?job=${j.id}` : undefined} tone={age > LATE_HOURS ? 'red' : 'blue'}
+            const age = hoursSince(j.issued_at, now) ?? 0; const hand = handWait(j.id);
+            return <Row key={j.id} href={`/polish?job=${j.id}`} tone={age > LATE_HOURS ? 'red' : 'blue'}
               // machine + run name as the title (owner 12-12-2026); job no. only at the end of the sub line
               title={(() => { const b = (floor.batches ?? []).find((x) => x.id === j.batch_id); return b || j.batch_no ? <PeCode no={b?.batch_no ?? j.batch_no} hint={b ? batchHint(b) : { kind: 'batch' }} now /> : 'Stock pieces'; })()}
-              sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}${j.job_no ? ` · ${j.job_no}` : ''}`}
-              right={<span className={age > LATE_HOURS ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}<br /><span className="font-semibold text-sky-700">Receive</span></span>} />;
+              sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}${j.job_no ? ` · ${j.job_no}` : ''}${hand ? ` · waiting for ${hand.to ?? 'polish'} to accept` : ''}`}
+              right={<span className={age > LATE_HOURS ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
+              foot={op && !hand && !j.pending && <div className="px-4 pb-3"><Button full href={`/polish?job=${j.id}`}>Enter work & send to Lab</Button></div>} />;
           })}</List>)}
       </Section>
     </>
