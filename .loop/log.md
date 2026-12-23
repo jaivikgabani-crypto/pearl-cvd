@@ -122,3 +122,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-22 speed steps 1-3 (nothing live): data Worker near Singapore + streaming (one-time Cloudflare deploy command change), tabs drawn from memory, saved page first in sw.js (v29).
 - 2026-12-22 fix: cf_release.sh deployed the data Worker over the app for ~15 s (Workers Builds forces the Worker name by env); now unset for the data Worker, with a test.
 - 2026-12-23 speed step 4 (0151 NOT applied to live): heights once per batch (same answer on 503 live + 2000 random batches), Today's queue / results / insights and the first Boxes + Dashboard visit from the phone's copy. No phone timings from the 22-12 build yet.
+- 2026-12-23 speed step 5 (0152 NOT applied to live): from the owner's two screen recordings: machine pages and their photo read ahead in one call, /piece drawn from the tapped row; test with 1 s server delay: machine 4.2 s -> 0.1 s, piece 2.1 s -> 0.03 s.

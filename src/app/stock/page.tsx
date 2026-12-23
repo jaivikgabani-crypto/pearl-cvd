@@ -16,6 +16,7 @@ import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
 import { useSession } from '@/lib/session';
 import { lotCode } from '@/lib/pieceSearch';
+import { sawRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
 import { splitShortcut } from '@/lib/peCode';
 
@@ -270,7 +271,7 @@ export default function Stock() {
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}
                 onChange={(e) => setSel((s) => { const n = { ...s }; if (e.target.checked) n[r.id] = r; else delete n[r.id]; return n; })} />}
               {tab === 'moly' ? <span className="min-w-0 flex-1 py-1.5 pr-1"><MolyRow r={r} /></span>
-                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} /></Link></>}
+                : <><Link href={`/piece?q=${encodeURIComponent(r.no)}`} onClick={() => sawRow({ ...r, type: tab as 'seed' | 'block' | 'chocolate', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no) })} className="min-w-0 flex-1 py-1.5 pr-1"><PieceRow r={r} tab={tab as 'seed' | 'block' | 'chocolate'} seed={seedOf(r)} /></Link></>}
             </li>))}
           {!rows.length && !loading && !err && <li className="p-3 text-slate-500">Nothing found.</li>}
         </ul>}

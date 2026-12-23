@@ -10,6 +10,7 @@ import { Loading, Page } from '@/components/ui';
 import { fmtHours, hoursSince, type Machine, machineStatus, useFloor } from '@/lib/floor';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { warmMachines } from '@/lib/warm';
 
 // owner 20-12-2026: one clean board for every role, PE01–PE30 in order, same-height cards, optional status filter pills
 type Filter = 'all' | 'running' | 'shut' | 'idle' | 'down';
@@ -27,6 +28,7 @@ export default function MachinesPage() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
+  useEffect(() => { const t = setTimeout(() => void warmMachines().catch(() => {}), 600); return () => clearTimeout(t); }, []);   // the board first, then every machine behind it
   const [filter, setFilter] = useKept<Filter>('machines.filter', 'all');
   if (!floor) return <Loading text="Loading machines…" hint="First time needs internet" />;
   const all = [...floor.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));

@@ -297,6 +297,9 @@ function notifyFloor(): Promise<void> {
 /** get the floor ready in memory before its screen is opened; asks the server only if nobody has since the app was opened */
 export const warmFloor = async () => { await notifyFloor(); if (!fetched) await refreshFloor(); };
 
+/** what the machine screens show now, without a hook */
+export const floorNow = () => view.floor;
+
 export function useFloor() {
   const [{ floor, pieces }, setView] = useState(() => view);   // drawn from memory at once
   const [cached, setCached] = useState(false);
