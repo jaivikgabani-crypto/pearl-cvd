@@ -20,7 +20,7 @@ import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/pho
 import BulkImages from '@/components/BulkImages';
 import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
-import { galleryNow, photoCaption } from '@/lib/thumbs';
+import { galleryNow, photoCaption, stripOrder } from '@/lib/thumbs';
 import { useSession } from '@/lib/session';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
@@ -77,9 +77,9 @@ function BatchInner() {
   const colours = useMemo(() => { const c = new Map<string, number>(); for (const p of inMachine) c.set(p.color ?? 'Not set', (c.get(p.color ?? 'Not set') ?? 0) + 1); return [...c.entries()].sort((a, b) => b[1] - a[1]); }, [inMachine]);
   const weight = inMachine.reduce((s, p) => s + (p.weight != null ? Number(p.weight) : 0), 0);
   const held = pieces.length - inMachine.length;
-  // top photo strip (owner 16-12-2026, photo-first): newest first, whole photos; undefined while the server copy loads
-  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? ready?.map((g) => ({ src: g.src, caption: g.caption })) : (d?.photos ?? []).filter((p) => urls[p.id])
-    .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls, ready]);
+  // top photo strip (owner 16-12-2026, photo-first): newest first (a cycle's growth side, seed side, sheet in that order), whole photos; undefined while the server copy loads
+  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? ready?.map((g) => ({ src: g.src, caption: g.caption })) : stripOrder((d?.photos ?? []).filter((p) => urls[p.id]))
+    .map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls, ready]);
 
   if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;
