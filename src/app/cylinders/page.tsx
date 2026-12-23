@@ -3,6 +3,7 @@
 // gas supplier with a printed challan, and mark them received back. Sending works offline (outbox, like every entry);
 // the list of what is out needs internet once and is then kept on the phone.
 import Link from 'next/link';
+import { useNumKeys } from '@/lib/numkeys';
 import OneChallan from '@/components/OneChallan';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
@@ -38,6 +39,7 @@ function useBoard() {
 }
 
 function Send({ board, done }: { board: Board; done: (sent: { id: string; what: string; refill: Refill } | null) => void }) {
+  const nk = useNumKeys('numeric');
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [party, setParty] = useState(board.parties.length === 1 ? board.parties[0].id : '');
   const [rows, setRows] = useState([{ t: '', qty: '1', nos: '' }]);
@@ -74,7 +76,7 @@ function Send({ board, done }: { board: Board; done: (sent: { id: string; what: 
           <div key={i} className="grid grid-cols-[1fr_5rem] gap-2 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
             <select className={input} value={r.t} onChange={(e) => set(i, 't', e.target.value)} aria-label={`Cylinder ${i + 1}`}>
               <option value="">Cylinder…</option>{board.types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-            <input className={input} inputMode="numeric" value={r.qty} onChange={(e) => set(i, 'qty', e.target.value.replace(/\D/g, ''))} aria-label={`Quantity ${i + 1}`} />
+            <input className={input} {...nk} value={r.qty} onChange={(e) => set(i, 'qty', e.target.value.replace(/\D/g, ''))} aria-label={`Quantity ${i + 1}`} />
             <input className={`${input} col-span-2`} placeholder="Cylinder numbers (optional)" value={r.nos} onChange={(e) => set(i, 'nos', e.target.value)} aria-label={`Cylinder numbers ${i + 1}`} />
           </div>))}
         <button type="button" onClick={() => setRows((x) => [...x, { t: '', qty: '1', nos: '' }])} className="min-h-11 text-sm font-semibold text-sky-700">+ Another cylinder type</button>
@@ -91,6 +93,7 @@ function Send({ board, done }: { board: Board; done: (sent: { id: string; what: 
 }
 
 function Receive({ r, done }: { r: Refill; done: (back: Record<string, number>) => void }) {
+  const nk = useNumKeys('numeric');
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [back, setBack] = useState<Record<string, string>>(() => Object.fromEntries(r.lines.map((l) => [l.id, String(l.qty)])));
   const [notes, setNotes] = useState('');
@@ -101,7 +104,7 @@ function Receive({ r, done }: { r: Refill; done: (back: Record<string, number>) 
         {r.lines.map((l) => (
           <label key={l.id} className="flex items-center gap-3"><span className="min-w-0 flex-1"><b>{l.type}</b> <span className="text-sm text-slate-500">sent {l.qty}{l.nos ? ` · ${l.nos}` : ''}</span></span>
             <span className="text-sm text-slate-500">back</span>
-            <input className="h-12 w-20 rounded-xl border border-slate-300 px-3 text-right" inputMode="numeric" value={back[l.id] ?? ''} aria-label={`${l.type} back`}
+            <input className="h-12 w-20 rounded-xl border border-slate-300 px-3 text-right" {...nk} value={back[l.id] ?? ''} aria-label={`${l.type} back`}
               onChange={(e) => setBack((b) => ({ ...b, [l.id]: e.target.value.replace(/\D/g, '') }))} /></label>))}
         <input className={input} placeholder="Remarks (e.g. 1 cylinder kept for repair)" value={notes} onChange={(e) => setNotes(e.target.value)} aria-label="Remarks" />
       </section>

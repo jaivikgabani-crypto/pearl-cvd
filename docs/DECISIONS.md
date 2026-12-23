@@ -144,3 +144,8 @@
 - Stock: the "available seeds by size band" and "molies by type" summaries are removed. One "Filters" button opens a clean panel: status, size, carat / length / width / height from–to, colour (seeds/blocks), moly type (moly). Active filters show as chips (✕ to remove, Clear all). Server: stock_search_f with a filter object (migration 0032).
 - Purchases: "+ Purchase seeds / blocks / moly" on Stock; the purchase screen starts with four big choices (Seeds, Blocks, Moly, Other items). Blocks are entered like seeds and numbered <purchase code>/B<n> with block barcodes and size from height (migration 0031); labels print after saving.
 - Fixed (owner's office PC): some barcode guns type the QR separator "|" as "~" (keyboard layout) → any separator after PEARL is accepted; the piece page also cleans the query.
+
+## 23-12-2026 · Focus area while the phone keyboard is up
+- Owner approved after an audit: every entry form shows a slim bar on the keyboard (machine / lot, box, last value, ← Next / Done); not on search, scan, PIN and filter boxes. Final heights keep their own bar.
+- The box being filled sits in the middle of the free part with its label and hint; the top bar, step rail, sticky Save and bottom bar step aside and return when the keyboard closes (also with Android Back, where the box keeps the focus).
+- After the person scrolls by hand the page is not pulled back. The page behind a sheet never moves (16-12-2026 rule kept).

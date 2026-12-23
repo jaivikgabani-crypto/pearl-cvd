@@ -142,7 +142,7 @@ function Facing({ job, inputs, done, asIssued }: { job: LaserJob; inputs: LaserI
     setSigning(true);
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-kb-context={`${job.job_no ?? 'Laser'} · Receive`}>
       <DraftBar draft={DK} />
       {inputs.map((i) => {
         const r = rows[i.id] ?? start(i); const lw = (n(r.length) ?? 0) > Number(i.length ?? 0) || (n(r.width) ?? 0) > Number(i.width ?? 0);
@@ -231,7 +231,7 @@ function Separate({ job, inp, done }: { job: LaserJob; inp: LaserInput; done: ()
       piece_sides: Object.fromEntries(list.filter((c) => eff(c.cell_no) !== side).map((c) => [String(c.cell_no), eff(c.cell_no)])) }, person!.id);
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Laser'} · ${inp.code ?? inp.piece_no}`}>
       <DraftBar draft={DK} />
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · batch {inp.batch_no ?? batch?.batch_no ?? '—'} · issued {inp.weight} ct · {base.length} pcs</div>
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -433,7 +433,7 @@ function PktChocolate({ job, inp, laser, done }: { job: LaserJob; inp: LaserInpu
         <div className="flex items-center justify-between text-sm"><button onClick={() => setStep('start')} className="font-medium text-slate-600 underline">{inp.piece_no}</button>
           <span className="text-slate-500">{inW} ct</span></div>
         {strip}
-        <section className={`rounded-2xl p-4 shadow-sm ${r.scrap ? 'bg-red-50' : 'bg-white'}`}>
+        <section data-kb-context={`${title(r)} · ${step + 1} of ${rows.length}`} className={`rounded-2xl p-4 shadow-sm ${r.scrap ? 'bg-red-50' : 'bg-white'}`}>
           <p className="text-xs font-medium text-slate-600">Piece {step + 1} of {rows.length}</p>
           <div className="flex items-start justify-between gap-2">
             <div><h2 className="text-xl font-bold">{title(r)}</h2><p className="mb-3 text-sm text-slate-500">{what(r)}</p></div>

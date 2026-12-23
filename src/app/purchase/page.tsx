@@ -33,7 +33,7 @@ const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0
 
 export default function Purchase() {
   const DK = 'purchase';   // form draft on this phone (owner 16-12-2026)
-  const nk = useNumKeys();
+  const nk = useNumKeys(); const nkInt = useNumKeys('numeric');
   const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
   const [kind, setKind] = useDraftState<'seed' | 'block' | 'moly' | 'consumable'>(DK, 'kind', 'seed');
   const pieceKind = kind === 'seed' || kind === 'block';
@@ -287,7 +287,7 @@ export default function Purchase() {
         <input className={input} placeholder="Search moly type" value={molyQ} onChange={(e) => setMolyQ(e.target.value)} />
         <select className={input} size={6} value={molyType} onChange={(e) => setMolyType(e.target.value)} aria-label="Moly type">
           {masters.molyTypes.filter((m) => m.code.toLowerCase().includes(molyQ.toLowerCase())).map((m) => <option key={m.id} value={m.id}>{m.code}</option>)}</select>
-        <label className="block text-sm font-medium">Quantity<input className={`${input} mt-1`} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></label>
+        <label className="block text-sm font-medium">Quantity<input className={`${input} mt-1`} {...nkInt} value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, ''))} /></label>
       </section>}
 
       {kind === 'consumable' && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm">
@@ -301,7 +301,7 @@ export default function Purchase() {
       </section>}
 
       {/* sticky Save bar (owner 20-12-2026): live summary + what is still missing, no scrolling past the list */}
-      <div className="solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+      <div className="kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
         {pieceKind && <p className="flex flex-wrap gap-x-3 px-1 text-sm tabular-nums text-slate-700" aria-label="Save summary"><b>{filledRows.length} {noun}{filledRows.length === 1 ? '' : 's'} · {totalW.toFixed(3)} ct</b>
           {noBand > 0 && <span className="font-semibold text-amber-800">{noBand} missing size band</span>}
           {noPhoto > 0 && <span className="font-semibold text-amber-800">{noPhoto} without photo{photos.length ? '' : ' (or add one purchase photo)'}</span>}</p>}

@@ -64,7 +64,7 @@ export default function LeanOutput({ job, inp, done }: { job: LaserJob; inp: Las
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Laser'} · ${inp.code ?? inp.piece_no}`}>
       <div className="rounded-2xl bg-white p-3 text-sm shadow-sm"><b>{inp.code}</b> {inp.piece_no} · issued {inp.weight ?? '—'} ct{inp.cells?.length ? ` · ${inp.cells.length} pcs` : ''}
         <span className="block text-xs text-slate-500">Quick receive: count + combined ct + one group photo per split{facing ? ' · heights per piece (Facing)' : ''}</span></div>
       {splits.map((s, k) => {

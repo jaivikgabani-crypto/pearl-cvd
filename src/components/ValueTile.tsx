@@ -15,7 +15,7 @@ const ValueTile = forwardRef<HTMLInputElement, Props>(function ValueTile({ label
       <span className="block text-sm font-medium text-slate-600">{label}</span>
       <span className="flex items-baseline gap-1">
         <input ref={ref} aria-label={label} value={value} placeholder="—"
-          {...(text ? { inputMode: 'text' as const } : nk)} enterKeyHint={lastField ? 'done' : 'next'} autoComplete="off"
+          {...(text ? { inputMode: 'text' as const } : nk)} enterKeyHint={lastField ? 'done' : 'next'} autoComplete="off" data-kb-last={last || undefined} data-kb-unit={unit}
           onFocus={(e) => e.target.select()}
           onChange={(e) => onChange(text ? e.target.value.replace(',', '.') : e.target.value.replace(',', '.').replace(/[^0-9.\-]/g, ''))}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (onEnter) onEnter(); else focusNextField(e.currentTarget); } }}

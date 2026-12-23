@@ -4,6 +4,7 @@
 // sender). The sender sees "Waiting for <receiver> approval" with Recall; a rejected return can be resent. A plain admin (never the owner)
 // can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
 import { useState } from 'react';
+import { useNumKeys } from '@/lib/numkeys';
 import { BatchName, Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
@@ -53,7 +54,7 @@ export function HandoverItem({ h, children, open = true }: { h: Handover; childr
       </div>
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} />)}</ul>}
       <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><span className="tabular-nums">{amount(h)}</span></div>
-      {children}
+      <div data-kb-context={`${KIND_LABEL[h.kind] ?? h.kind}${h.ref_no ? ` · ${h.ref_no}` : ''}`}>{children}</div>
     </Card>);
 }
 
@@ -76,6 +77,7 @@ function ReasonBox({ id, label, placeholder, button, danger, onBack, onGo }: { i
 /** Back from polish (owner 21-12-2026): the polish person already entered each height after polish; the lab receiver sees the average,
  *  confirms the total weight and may note a spot-check, then accepts with their PIN (no second round of heights) */
 function PolishBack({ h, accept, reject }: { h: Handover; accept: (weight: number, note: string | null) => void; reject: () => void }) {
+  const nk = useNumKeys();
   const [w, setW] = useState(h.total_ct != null ? String(h.total_ct) : ''); const [note, setNote] = useState('');
   const avg = returnAvgHeight(h.pieces ?? []);
   return (
@@ -83,7 +85,7 @@ function PolishBack({ h, accept, reject }: { h: Handover; accept: (weight: numbe
       <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">Average height after polish <b className="tabular-nums text-slate-900">{avg.avg != null ? `${avg.avg.toFixed(3)} mm` : '—'}</b>
         {avg.n ? ` · ${avg.n} pcs measured by polish` : ''}{avg.min != null && avg.max != null && avg.n > 1 ? ` · ${avg.min.toFixed(2)}–${avg.max.toFixed(2)} mm` : ''}</p>
       <label className="text-sm font-medium" htmlFor={`w-${h.id}`}>Total weight now (ct)</label>
-      <input id={`w-${h.id}`} inputMode="decimal" value={w} onChange={(e) => setW(e.target.value.replace(',', '.'))} placeholder="e.g. 131.10"
+      <input id={`w-${h.id}`} {...nk} value={w} onChange={(e) => setW(e.target.value.replace(',', '.'))} placeholder="e.g. 131.10"
         className="min-h-12 rounded-xl border border-slate-300 bg-white px-3 tabular-nums" />
       <label className="text-sm font-medium" htmlFor={`n-${h.id}`}>Spot-check (optional)</label>
       <input id={`n-${h.id}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder="e.g. #3 4.41 ok, #12 4.38 ok"

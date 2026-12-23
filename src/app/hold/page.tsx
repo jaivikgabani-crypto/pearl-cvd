@@ -57,7 +57,7 @@ export default function HoldPage() {
             <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline">{h.batch_no ?? 'batch'}</Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
           </p>
           {may && (open?.id === h.cell_id ? (
-            <div className="flex gap-2">
+            <div className="flex gap-2" data-kb-context={`Hold · ${h.code ?? h.piece_no}`}>
               <input autoFocus value={val} onChange={(e) => setVal(e.target.value)}
                 aria-label="Scrap reason" placeholder="Why scrap?"
                 className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />

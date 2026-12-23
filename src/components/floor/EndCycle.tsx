@@ -106,7 +106,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
     setSigning(true);
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${m.code} C${m.cycle.cycle_no} · Shut down`}>
       <DraftBar draft={DK} />
       {/* owner 22-12-2026: the End cycle rail (Shut down · Chamber open · Back-side clean · Result), here at step 1 */}
       <Rail label="End cycle steps" labels={END_RAIL} done={[false, false, false, false]} cur={1} view={1} />
@@ -203,7 +203,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
     setFinalBy(null); setSigning(true);
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${m.code} C${m.cycle.cycle_no} · Result`}>
       <DraftBar draft={DK} />
       <div>{m.cycle.shutdown_at && <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 2 of 2</p>}
         <h2 className="text-lg font-bold">{m.cycle.shutdown_at ? 'Result' : 'End cycle'} {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2></div>

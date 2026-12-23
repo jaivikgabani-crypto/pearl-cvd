@@ -8,7 +8,8 @@ import { usePageTitle } from '@/lib/usePageTitle';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
-import { focusNextField, watchKeyboard } from '@/lib/focus';
+import { fieldBeside, focusNextField, plainBox, watchKeyboard } from '@/lib/focus';
+import FocusBar from './FocusBar';
 import { openFreshNext } from '@/lib/freshPage';
 import { warmTabs } from '@/lib/warm';
 import { DESK_PLACES, deskOf, stationAllows, stationOf } from '@/lib/desk';
@@ -85,17 +86,21 @@ export default function AppShell({ children }: { children: ReactNode }) {
     if (last && last !== person.personId && window.location.pathname !== '/') router.replace('/');
   }, [person?.personId]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => watchKeyboard(), []);   // the box being filled stays above the phone keyboard (owner 14-12-2026)
-  // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026)
+  // Enter in a number box (weight, size, rate, qty…) moves to the next box, on every screen (owner 03-12-2026); a text box too, outside a <form> that sends itself (23-12-2026)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLInputElement | null;
       if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || !t || t.tagName !== 'INPUT' || t.hasAttribute('data-own-enter')) return;
-      const mode = t.getAttribute('inputmode'); if (mode !== 'decimal' && mode !== 'numeric' && t.type !== 'number') return;
+      const mode = t.getAttribute('inputmode'); const num = mode === 'decimal' || mode === 'numeric' || t.type === 'number';
+      if (!num && (t.type !== 'text' || !!t.closest('form') || plainBox(t))) return;
       e.preventDefault(); focusNextField(t);
     };
-    // phone keyboards show "Next" on the Enter key for these boxes
+    // phone keyboards show "Next" ("Done" on the last box) on the Enter key, and no list of old answers over the form
     const onFocus = (e: FocusEvent) => { const t = e.target as HTMLInputElement | null;
-      if (t?.tagName === 'INPUT' && !t.hasAttribute('enterkeyhint') && !t.hasAttribute('data-own-enter') && (/^(decimal|numeric)$/.test(t.getAttribute('inputmode') ?? '') || t.type === 'number')) t.setAttribute('enterkeyhint', 'next'); };
+      if (t?.tagName !== 'INPUT') return;
+      if (!t.hasAttribute('autocomplete') && !t.hasAttribute('list') && !/^(password|email)$/.test(t.type)) t.setAttribute('autocomplete', 'off');
+      if (plainBox(t) || t.closest('form') || (t.hasAttribute('enterkeyhint') && !t.hasAttribute('data-kb-hint'))) return;
+      t.setAttribute('data-kb-hint', ''); t.setAttribute('enterkeyhint', fieldBeside(t, 1) ? 'next' : 'done'); };
     document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocus);
     return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocus); };
   }, []);
@@ -184,7 +189,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
   const more = { href: '/more', label: 'More', icon: I.more, on: onIdx < 0 && path !== '/' && !path.startsWith('/scan') };
   return (
     <div className="min-h-dvh lg:pl-60 print:pl-0">
-      <header className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
+      <header data-app-bar className={`sticky top-0 z-40 flex h-[calc(4rem+env(safe-area-inset-top))] items-center pt-[env(safe-area-inset-top)] gap-2 lg-bar px-4 transition-transform duration-300 ease-out motion-reduce:transition-none lg:translate-y-0 ${barHidden ? '-translate-y-full' : 'translate-y-0'}`}>
         <Link href="/" aria-label="Pearl CVD · home" className="mr-auto flex min-w-0 items-center gap-2 leading-tight">
           <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-10 w-auto shrink-0" />
           <span className="hidden min-w-0 sm:block"><span className="block truncate font-semibold">Pearl CVD</span>
@@ -210,11 +215,12 @@ export default function AppShell({ children }: { children: ReactNode }) {
         </main>
       ) : !person ? <PersonPicker /> : (
         <>
-          <div className="pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">
+          <div className="kb-room pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">
             {bounced && station && <p role="status" className="mx-4 mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300 print:hidden">
               {pageName(bounced)} is not open for the {station === 'laser' ? 'Laser' : 'Polish'} desk, so {station === 'laser' ? 'Laser' : 'Polish'} is shown.</p>}
             <ReceiveBanner />{children}</div>
           <SavedAck />
+          <FocusBar />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}
           <nav aria-label="Main" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex items-end gap-2 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[calc(env(safe-area-inset-bottom)+0.625rem)] max-[380px]:gap-1.5 lg:hidden print:hidden">

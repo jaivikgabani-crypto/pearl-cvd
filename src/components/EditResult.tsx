@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import HeightEntry from './floor/HeightEntry';
 import { fromLocalInput, toLocalInput } from './floor/time';
 import Num from './Num';
+import Sheet from './Sheet';
 import { usePinGate } from './SignOff';
 import { FinalDecide } from './FinalApproval';
 import { finalWarning } from '@/lib/finalCheck';
@@ -52,10 +53,10 @@ function EditSheet({ c, cells: all, close, saved }: { c: EditableCycle; cells: E
     if (!reason.trim()) return setErr('Write why, in one line. The owner reads it.');
     gate('Edit result (Admin)', async () => { await act('result.edit', { override_id: id, cycle_id: c.cycle_id, reason: reason.trim(), ...d.patch }, person!.id); saved(); });
   };
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 print:hidden sm:items-center" onClick={close}>
-    <div role="dialog" aria-modal="true" aria-label={`Edit result of cycle ${c.cycle_no}`} onClick={(e) => e.stopPropagation()} className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] text-slate-900 sm:rounded-3xl">
-      <div className="flex items-center gap-2"><h2 className="flex-1 text-lg font-bold">Edit result · {c.machine ? `${c.machine} ` : ''}C{c.cycle_no}</h2>
-        <button type="button" onClick={close} className="press min-h-11 rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
+  return <>
+    <Sheet label={`Edit result of cycle ${c.cycle_no}`} title={`Edit result · ${c.machine ? `${c.machine} ` : ''}C${c.cycle_no}`} close={close} footer={<>
+      {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
+      <button type="button" onClick={go} className="press h-14 w-full rounded-2xl bg-slate-900 text-base font-semibold text-white">Save correction · PIN</button></>}>
       <fieldset><legend className="mb-1 text-sm font-medium">Ended as</legend>
         <div className="grid grid-cols-2 gap-2">{([['chocolate', 'Chocolate'], ['pieces', 'Separate pieces']] as const).map(([v, t]) =>
           <button key={v} type="button" disabled={!!lk.output} aria-pressed={f.output === v} onClick={() => set({ output: v })} className={seg(f.output === v)}>{t}</button>)}</div>{lock(lk.output)}</fieldset>
@@ -77,8 +78,7 @@ function EditSheet({ c, cells: all, close, saved }: { c: EditableCycle; cells: E
         {showH && <div className="mt-3"><HeightEntry cells={cells} start={startOf} values={f.heights} outliers onChange={(n, v) => setF((x) => ({ ...x, heights: { ...x.heights, [String(n)]: v } }))} /></div>}</div>}
       <label className="block text-sm font-medium">Reason (needed)<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Marked Final by mistake, needs Cycle 2" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3" /></label>
       {d.words.length > 0 && <ul aria-label="What changes" className="space-y-1 rounded-xl bg-slate-500/10 p-3 text-sm">{d.words.map((w) => <li key={w}>• {w}</li>)}</ul>}
-      {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
-      <button type="button" onClick={go} className="press h-14 w-full rounded-2xl bg-slate-900 text-base font-semibold text-white">Save correction · PIN</button>
-      {pinEl}
-    </div></div>;
+    </Sheet>
+    {pinEl}
+  </>;
 }

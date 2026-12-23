@@ -229,7 +229,7 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
     })}</ul>
     {open.length > 1 && <button type="button" aria-pressed={multi} onClick={() => { setMulti((x) => !x); setSel(new Set()); }} className="min-h-11 px-1 text-sm font-semibold text-sky-700">
       {multi ? 'Back to one at a time' : 'Sign several at once'}</button>}
-    {multi && picked.length > 0 && <div className="sticky bottom-3 space-y-1">
+    {multi && picked.length > 0 && <div className="kb-unstick sticky bottom-3 space-y-1">
       {missing.length > 0 && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Fill in first: {missing.map((t) => t.label).join(', ')}</p>}
       <button type="button" disabled={!!missing.length || !!signing} onClick={() => setSigning(ready)} className={`${btn} h-14 w-full bg-emerald-700 text-lg text-white shadow-lg`}>Sign {picked.length} selected · PIN</button></div>}
     {signing && person && <SignOff title={signing.length === 1 ? signing[0].label : `Sign ${signing.length} tasks`} allowOther onCancel={() => setSigning(null)} onSigned={async (who) => {
@@ -389,7 +389,7 @@ function useGrowthTasks(m: Machine, batchId: string | null, st: StageRow[], lt: 
 /** the sticky 4-step rail of Start cycle and End cycle (owner 22-12-2026: the same calm layout for both): ✓ / number · name, and done /
  *  x of y / now / later under it; a tap shows that step (onPick), the rail of a single-form step (Shut down) only shows where you are */
 export function Rail({ labels, done, cur, view, sub, onPick, label }: { labels: readonly string[]; done: boolean[]; cur: number; view: number; sub?: (k: number) => string; onPick?: (k: number) => void; label: string }) {
-  return <nav aria-label={label} className="sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
+  return <nav aria-label={label} className="kb-unstick sticky top-0 z-10 grid grid-cols-4 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5">
     {labels.map((l, i) => { const k = i + 1; const on = view === k;
       const cls = `flex min-h-12 flex-col items-center justify-center rounded-xl px-0.5 text-center leading-tight ${on ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : done[i] ? 'text-emerald-800' : k === cur ? 'text-slate-900' : 'text-slate-500'}`;
       const body = <><span className="text-[11px] tabular-nums">{done[i] ? '✓ done' : k === cur ? (sub?.(k) ? `${sub(k)} done` : 'now') : `${k} · later`}</span>

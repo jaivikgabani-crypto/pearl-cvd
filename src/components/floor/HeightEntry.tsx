@@ -49,10 +49,10 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const higher = !noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]), st = start(c.cell_no); return x > 0 && st > 0 && x > st && !held?.[c.cell_no]; });
 
   return (
-    <div className="space-y-3" aria-label="Final heights" data-no-ack style={typing ? { paddingBottom: 'var(--kb-inset, 0px)' } : undefined}>
+    <div className="space-y-3" aria-label="Final heights" data-no-ack>
       {/* while typing (22-12-2026): which cell this is, just above the keyboard, with the two moves within reach of the thumb */}
       {typing && createPortal(
-        <div data-kb-bar className="fixed inset-x-0 z-[70] items-center gap-2 border-t border-slate-200 bg-white px-2 text-slate-900" style={{ bottom: 'var(--kb-inset, 0px)', height: KB_BAR }}
+        <div data-kb-bar role="group" aria-label="Keyboard bar" className="fixed inset-x-0 z-[70] items-center gap-2 border-t border-slate-200 bg-white px-2 text-slate-900" style={{ bottom: 'var(--kb-inset, 0px)', height: KB_BAR }}
           onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
           <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} aria-label={`Previous ${label}`} className="h-11 w-11 shrink-0 rounded-xl text-lg font-semibold ring-1 ring-inset ring-slate-300 disabled:opacity-40">←</button>
           <span className="min-w-0 flex-1 truncate text-center text-sm tabular-nums"><b className="capitalize">{label} #{cur.cell_no}</b> · Start {f2(s)} mm <span className="text-slate-600">· {done}/{order.length}</span></span>

@@ -3,6 +3,7 @@
 // box). It goes in as if its cycle had just ended: a batch with one numbered piece per piece, the cycle on its machine
 // on the date it ended, and the chocolate waiting for the laser. Works offline (outbox) like every entry.
 import { useDraftState } from '@/lib/drafts';
+import { useNumKeys } from '@/lib/numkeys';
 import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -18,6 +19,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function OldStock() {
+  const nk = useNumKeys(); const nkInt = useNumKeys('numeric');
   const DK = 'oldstock';   // form draft on this phone (owner 16-12-2026)
   const { person, can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
   const lab = laser?.locations.find((l) => /growing lab/i.test(l.name))?.id ?? '';
@@ -71,11 +73,11 @@ export default function OldStock() {
           <label className="block"><span className="mb-1 block text-sm font-semibold">Old batch name</span>
             <input className={input} value={f.old} onChange={(e) => set('old', e.target.value)} aria-label="Old batch name" placeholder="e.g. SEP01-26" /></label>
           <label className="block"><span className="mb-1 block text-sm font-semibold">Pieces</span>
-            <input className={input} inputMode="numeric" value={f.pieces} onChange={(e) => set('pieces', e.target.value.replace(/\D/g, ''))} aria-label="Pieces" /></label>
+            <input className={input} {...nkInt} value={f.pieces} onChange={(e) => set('pieces', e.target.value.replace(/\D/g, ''))} aria-label="Pieces" /></label>
           <label className="block"><span className="mb-1 block text-sm font-semibold">Weight ct</span>
-            <input className={input} inputMode="decimal" value={f.weight} onChange={(e) => set('weight', e.target.value.replace(/[^\d.]/g, ''))} aria-label="Weight ct" /></label>
+            <input className={input} {...nk} value={f.weight} onChange={(e) => set('weight', e.target.value.replace(/[^\d.]/g, ''))} aria-label="Weight ct" /></label>
           <label className="block"><span className="mb-1 block text-sm font-semibold">Height mm</span>
-            <input className={input} inputMode="decimal" value={f.height} onChange={(e) => set('height', e.target.value.replace(/[^\d.]/g, ''))} aria-label="Height mm" /></label>
+            <input className={input} {...nk} value={f.height} onChange={(e) => set('height', e.target.value.replace(/[^\d.]/g, ''))} aria-label="Height mm" /></label>
           <label className="block"><span className="mb-1 block text-sm font-semibold">Cycle ended on</span>
             <input type="date" max={today()} className={input} value={f.ended} onChange={(e) => set('ended', e.target.value)} aria-label="Cycle ended on" /></label>
           <label className="block"><span className="mb-1 block text-sm font-semibold">Seed size</span>

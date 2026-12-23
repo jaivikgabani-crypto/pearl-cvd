@@ -1,5 +1,6 @@
 'use client';
 import { announce } from '@/lib/saved';
+import { useNumKeys } from '@/lib/numkeys';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { refreshUtility, type FieldType, type UField, type UForm, useUtility } from '@/lib/utility';
@@ -13,6 +14,7 @@ const blankField = (): Draft['fields'][number] => ({ key: '', label: '', unit: '
 
 /** Admin → Utilities: add a new reading form (e.g. Compressor, UPS, DG set) or change fields / units of an existing one. */
 export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) => void }) {
+  const nk = useNumKeys();
   const util = useUtility(); const [d, setD] = useState<Draft | null>(null); const [busy, setBusy] = useState(false);
   const edit = (f?: UForm) => setD(f ? { id: f.id, name: f.name, icon: f.icon ?? '', unit_label: f.unit_label ?? '', units: f.units.map((u) => u.name).join('\n'), every_hours: String(f.every_hours),
     fields: f.fields.map((x) => ({ ...x, optionsText: (x.options ?? []).join(', ') })) } : { name: '', icon: '', unit_label: '', units: '', every_hours: '12', fields: [blankField()] });
@@ -51,7 +53,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
           <input className={input} placeholder="Form name, e.g. Compressor" value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} aria-label="Form name" />
         </div>
         <label className="block text-sm font-medium">Reminder: due again after (hours, 0 = no reminder)
-          <input className={input} inputMode="numeric" value={d.every_hours} onChange={(e) => setD({ ...d, every_hours: e.target.value.replace(/[^0-9.]/g, '') })} /></label>
+          <input className={input} {...nk} value={d.every_hours} onChange={(e) => setD({ ...d, every_hours: e.target.value.replace(/[^0-9.]/g, '') })} /></label>
         <label className="block text-sm font-medium">Several machines of this kind? Name them (e.g. Compressor) — leave empty if there is only one
           <input className={input} placeholder="e.g. Compressor" value={d.unit_label} onChange={(e) => setD({ ...d, unit_label: e.target.value })} aria-label="Unit name" /></label>
         {d.unit_label.trim() && <label className="block text-sm font-medium">Their names, one per line

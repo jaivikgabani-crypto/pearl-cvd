@@ -49,7 +49,7 @@ export default function DefectReport({ m, done }: { m: Machine; done: () => void
     });
   };
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-kb-context={`${m.code} · Defect report`}>
       <p className="text-sm text-slate-600">Report what you see on {m.code}. The owner and supervisor see it on the machine&apos;s run page.</p>
       <DefectFields m={m} value={d} onChange={setD} />
       <PlanPicker value={plan} onChange={setPlan} />
