@@ -9,6 +9,15 @@ export interface EditableCycle { cycle_id: string; cycle_no: number; status?: st
 export interface EditCell { id: string; cell_no: number; row: number; col: number; x?: number | null; y?: number | null }
 export interface EditForm { output: Output; weight: string; isFinal: boolean; reasonId: string; end: string; heights: Record<string, string> }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/i;
+/** final heights in number order. The server keys them by cell id: shown as the number of the place (1, 2, 3 …), never the id (owner 23-12-2026).
+ *  Any other key (a position or a piece code) is shown as it is. */
+export function heightGrid(heights: Record<string, (number | string | null)[] | null> | null | undefined, cells: Pick<EditCell, 'id' | 'cell_no'>[] | null | undefined): { key: string; no: string; h: number | null }[] {
+  const no = new Map((cells ?? []).map((c) => [c.id, String(c.cell_no)]));
+  return Object.entries(heights ?? {}).map(([key, v]) => { const h = v?.[1]; return { key, no: no.get(key) ?? (UUID.test(key) ? '?' : key), h: h == null || h === '' || !Number.isFinite(Number(h)) ? null : Number(h) }; })
+    .sort((a, b) => Number(a.no === '?') - Number(b.no === '?') || a.no.localeCompare(b.no, undefined, { numeric: true }));
+}
+
 const s = (v: number | null | undefined) => (v == null ? '' : String(Number(v)));
 /** the cells measured in this cycle (a held piece was not in it) */
 export const editCells = (c: EditableCycle, cells: EditCell[]) => cells.filter((x) => c.heights[x.id]);

@@ -9,12 +9,14 @@ type Store = Map<string, Response>;
 let caches: Map<string, Store>; let live: string; let net: 'ok' | 'down' | 'hang'; let asked: string[]; let on: Record<string, (e: unknown) => void>; let slow: number; let skipped: boolean;
 const urlOf = (r: string | { url: string }) => new URL(typeof r === 'string' ? r : r.url, O).href;
 const html = (b: string) => `<html><head><meta name="pearl-build" content="${b}"/></head><script src="/_next/static/chunks/${b}.js"></script><script>self.x=["/_next/static/chunks/shared.js\\"]</script></html>`;
+const rsc = (b: string) => `0:{"P":null}\n1:["$","meta","0",{"name":"pearl-build","content":"${b}"}]`;
 /** the site: serves only the live version's code, like Cloudflare after a deploy */
 const fetchSite = async (r: string | { url: string; cache?: string }, init?: { cache?: string }): Promise<Response> => {
   const u = new URL(urlOf(r)); asked.push(`${u.pathname} ${init?.cache ?? (typeof r === 'string' ? '' : r.cache) ?? ''}`);
   if (net === 'hang') return new Promise(() => {});
   if (net === 'down') throw new TypeError('Load failed');
   if (u.pathname.startsWith('/_next/static/')) return new RegExp(`/(${live}|shared)\\.js$`).test(u.pathname) ? new Response('code') : new Response('no', { status: 404 });
+  if (typeof r !== 'string' && (r as { headers?: Headers }).headers?.get?.('RSC')) return new Response(rsc(live), { headers: { 'content-type': 'text/x-component' } });
   return new Response(html(live), { headers: { 'content-type': 'text/html', 'content-encoding': 'gzip' } });
 };
 const cache = (name: string) => {
@@ -77,6 +79,20 @@ describe('service worker', () => {
   it('weak signal: the saved old page opens after the 2.5 s wait', async () => { await cache(PAGES_CACHE).put(LIVE_KEY, new Response('v2')); net = 'hang'; expect(await open('/')).toBe('v1'); expect(slow).toBeGreaterThanOrEqual(20); });
   it('pages are always asked past the browser\'s own cache (30 days of stale-while-revalidate)', async () => {
     await open('/laser'); const pages = asked.filter((a) => !a.includes('.')); expect(pages.length).toBeGreaterThan(20); expect(pages.filter((a) => !a.endsWith(' no-store'))).toEqual([]);
+  });
+  // PEARL-CVD-S (23-12-2026): reading an old screen file loads old code into the new app, so an old one is never handed over
+  const screen = async (path: string, extra: Record<string, string> = {}) => { const { res, settled } = await send('fetch', { url: `${O}${path}?_rsc=1`, method: 'GET', mode: 'cors', headers: new Headers({ RSC: '1', ...extra }) }); const t = await res!.text().catch(() => ''); await settled; return /"content":"([^"]+)"/.exec(t)?.[1]; };
+  it('a saved screen file of the live version opens without the network', async () => { await open('/'); expect(await screen('/machines')).toBe('v1'); net = 'hang'; expect(await screen('/machines')).toBe('v1'); });
+  it('a saved screen file of an older version is never given to the new app', async () => {
+    await open('/'); await screen('/machines'); live = 'v2'; await open('/'); expect(await open('/')).toBe('v2');
+    expect(await screen('/machines')).toBe('v2');
+    // also when it was saved again late by a request of the old app
+    await cache('pearl-rsc-v3').put('/machines?rsc', new Response(rsc('v1'), { headers: { 'content-type': 'text/x-component' } }));
+    expect(await screen('/machines')).toBe('v2');
+    await cache('pearl-rsc-v3').put('/machines?rsc', new Response(rsc('v1'))); net = 'down'; await expect(screen('/machines')).rejects.toThrow();   // Next.js then opens the saved page in full
+  });
+  it('screen files are always checked with the site, not taken from the browser\'s own 30-day copy', async () => {
+    asked = []; await screen('/machines'); await screen('/machines', { 'Next-Router-Segment-Prefetch': '/_tree' }); expect(asked).toEqual(['/machines no-cache', '/machines no-cache']);
   });
   it('never touches the API', async () => { expect((await send('fetch', { url: `${O}/api/db/rest/v1/x`, method: 'GET', headers: new Headers() })).res).toBeUndefined(); });
 });

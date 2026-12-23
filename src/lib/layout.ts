@@ -16,12 +16,13 @@ export const numberCells = <T extends { row: number; col: number }>(cs: T[]): (T
 
 /** the places of a layout: every row centred on the moly, so a row of 4 between rows of 5 sits half a place in */
 export function rowSlots(rows: number[], size: number, gap = GAP): Slot[] {
+  if (!Array.isArray(rows)) return [];   // a saved copy without rows (before 0153)
   const p = size + gap, wide = Math.max(0, ...rows);
   return rows.flatMap((n, r) => Array.from({ length: n }, (_, k) => ({ row: r + 1, col: Math.floor((wide - n) / 2) + k + 1, x: (k - (n - 1) / 2) * p, y: (r - (rows.length - 1) / 2) * p })));
 }
 /** "row-place" of each slot, the place counted from 1 in its own row */
 export const slotKey = (s: { row: number; col: number }, rows: number[]) => `${s.row}-${s.col - Math.floor((Math.max(0, ...rows) - rows[s.row - 1]) / 2)}`;
-export const activeSlots = (l: Layout) => { const off = new Set(l.off ?? []); return rowSlots(l.rows, l.size).filter((s) => !off.has(slotKey(s, l.rows))); };
+export const activeSlots = (l: Layout | null | undefined) => { if (!Array.isArray(l?.rows)) return []; const off = new Set(l.off ?? []); return rowSlots(l.rows, l.size).filter((s) => !off.has(slotKey(s, l.rows))); };
 
 /** how many seeds a row can take: `fit` = whole seeds inside the free rim, `max` = every centre still on the moly (tight, allowed with a warning) */
 export function rowRoom(r: number, rowCount: number, size: number, D: number): { fit: number; max: number } {
@@ -94,14 +95,14 @@ export interface PieceState { /** defects on the piece now, serious first */ now
 /** cell id → its defects, from every report of the cycle. A "not there" takes out what was reported before it; a later report counts again. */
 export function pieceStates(c: { defect_log?: DefectRow[] | null; defect_clears?: DefectClear[] | null } | null | undefined): Map<string, PieceState> {
   const out = new Map<string, PieceState>();
-  for (const r of c?.defect_log ?? []) for (const [key, ids] of Object.entries(r.cells ?? {})) for (const id of ids) {
+  for (const r of c?.defect_log ?? []) for (const [key, ids] of Object.entries(r?.cells ?? {})) for (const id of Array.isArray(ids) ? ids : []) {   // a saved copy may hold another shape
     const cleared = (c?.defect_clears ?? []).find((x) => x.cell_id === id && x.defect === key && Date.parse(x.at) >= Date.parse(r.at));
     const s = out.get(id) ?? { now: [], tone: null, seen: [] }; out.set(id, s);
     s.seen.push({ key, at: r.at, by: r.by, note: r.note, waiting: r.waiting, cleared });
     if (!cleared && !s.now.includes(key)) s.now.push(key);
   }
   for (const s of out.values()) {
-    s.seen.sort((a, b) => b.at.localeCompare(a.at)); s.now.sort((a, b) => Number(isSerious(b)) - Number(isSerious(a)));
+    s.seen.sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? ''))); s.now.sort((a, b) => Number(isSerious(b)) - Number(isSerious(a)));
     if (s.now.length > 1) s.now = s.now.filter((k) => k !== 'any');   // "marked" says nothing once a defect is named
     s.tone = !s.now.length ? null : s.now.some(isSerious) ? 'red' : 'amber';
   }
@@ -109,7 +110,7 @@ export function pieceStates(c: { defect_log?: DefectRow[] | null; defect_clears?
 }
 /** reported with a number of pieces but on no piece of the map: "2 Dots" */
 export const unplaced = (c: { defect_log?: DefectRow[] | null } | null | undefined) =>
-  (c?.defect_log ?? []).flatMap((r) => Object.entries(r.defects ?? {}).filter(([k, n]) => Number(n) > 0 && !(r.cells?.[k]?.length)).map(([k, n]) => ({ id: `${r.id}-${k}`, text: `${n} ${defectLabel(k)}`, at: r.at, by: r.by })));
+  (c?.defect_log ?? []).flatMap((r) => Object.entries(r?.defects ?? {}).filter(([k, n]) => Number(n) > 0 && !(r.cells?.[k]?.length)).map(([k, n]) => ({ id: `${r.id}-${k}`, text: `${n} ${defectLabel(k)}`, at: r.at, by: r.by })));
 /** what is written in a cell: "CR", or "CR+2" when there is more */
 export const tagText = (keys: string[]) => (keys.length ? `${TAG[keys[0]] ?? keys[0].slice(0, 2).toUpperCase()}${keys.length > 1 ? `+${keys.length - 1}` : ''}` : '');
 

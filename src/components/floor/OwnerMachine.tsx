@@ -7,7 +7,7 @@
 // operators and supervisors wrote, by day, with their photos) · Photos (by day and by moment, with the time and who took them).
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
 import { ResultState } from '@/components/EditResult';
-import type { EditCell } from '@/lib/resultEdit';
+import { type EditCell, heightGrid } from '@/lib/resultEdit';
 import Link from 'next/link';
 import { useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
@@ -77,9 +77,14 @@ const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: stri
   const stop = stopIso ? Date.parse(stopIso) : now; const g = segs?.length ? segs : startAt ? [{ start_at: startAt, end_at: null }] : [];
   return g.reduce((h: number, x: any) => h + Math.max(0, Math.min(x.end_at ? Date.parse(x.end_at) : stop, stop) - Date.parse(x.start_at)), 0) / 3_600_000; };
 
-export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null }) {
+/** the batch of the past run that is open: its photos go on top of the page. id null = still loading. null = the batch on the machine now */
+export type PastBatch = { id: string | null; no: string | null } | null;
+export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPast }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null; onPast?: (b: PastBatch) => void }) {
   const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick, staffOf(boot));
   const hui = useState<HolderUi>({ pick: null, fixing: false });
+  const past = !!pick && pick !== m.cycle?.id; const pastId: string | null = (past && d?.cyc.batch_id) || null, pastNo: string | null = (past && d?.batch?.batch_no) || null;
+  useEffect(() => { onPast?.(past && !(pastId && pastId === m.batch?.id) ? { id: pastId, no: pastNo } : null); }, [past, pastId, pastNo, m.batch?.id, onPast]);
+  useEffect(() => () => onPast?.(null), [onPast]);
   const owner = isOwner(person, boot);   // owner 15-12-2026: the owner watches; readings, defects, shut down and photos are floor work
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
@@ -90,6 +95,7 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null }: { m
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Time, reason and photo', view: 'end', ic: 'end' });
   if (!owner && can('floor.photos')) actions.push({ label: 'Machine photos', sub: 'Take a photo of the machine', view: 'photos', ic: 'photos' });
   // owner 21-12-2026: no more "Loading PE01's run…" — the work, the quick links and the run header come from the floor snapshot at once; only the feed waits
+  if (d === undefined && past) return <div role="status" aria-live="polite" className="surface p-3 text-sm text-slate-600">Loading this run…</div>;   // never the running batch's name over a past run
   if (d === undefined) return <RunShell m={m} holder={pick ? null : <HolderMap m={m} ui={hui} />} actions={pick ? [] : actions} go={go} onFloor={onFloor} />;
   if (d === null) return <div className="space-y-4"><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {machineStatusLabel(m)}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
     <Work m={m} actions={actions} go={go} onFloor={onFloor} /></div>;
@@ -105,11 +111,13 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   // segments from the live copy, and every hour on this page comes from one depositionHours() call.
   const live = cyc0?.status === 'running' && m.cycle?.id === cyc0.id ? m.cycle : null;
   const cyc = useMemo(() => (live ? { ...cyc0, start_at: live.start_at ?? cyc0.start_at, shutdown_at: live.shutdown_at ?? cyc0.shutdown_at } : cyc0), [cyc0, live]);
+  // the batch on the machine now says something about this run only when it is this run's batch; a past run shows its own (owner 23-12-2026)
+  const mb = cyc.batch_id && cyc.batch_id === m.batch?.id ? m.batch : null; const mc = m.cycle?.id === cyc.id ? m.cycle : null;
   const liveSegs = live?.segments?.length ? live.segments : null;
   const [chart, setChart] = useState<(typeof FLOOR_PARAMS)[number] | null>(null);
   const [tab, setTab] = useState<Tab>('story');
-  const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? m.cycle?.shutdown_at ?? null;
-  const run = batchTag(m.batch, m.code)?.run ?? batch?.ident_run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
+  const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? mc?.shutdown_at ?? null;
+  const run = batchTag(mb, m.code)?.run ?? batch?.ident_run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
   // the machine's runs before this one: the last-10 baseline (owner 20-12-2026: µm/h vs the reactor's last 10 runs)
   const done = useMemo(() => runs.filter((c) => c.id !== cyc.id && c.status !== 'running' && (!cyc.start_at || !c.start_at || c.start_at < cyc.start_at)).slice(0, 10), [runs, cyc]);
   const base = avg(done.map((c) => num(c.avg_growth_rate)));
@@ -155,7 +163,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
       const photos = phOf(r.id);
       out.push({ id: r.id, at: r.taken_at, type: isRep ? 'defect' : 'reading', by: byOf(r), lines, changes, photos, quiet: !isRep && !lines.length && !changes.length });
     }
-    for (const c of m.batch?.recipe_changes ?? []) if (c.at >= (cyc.start_at ?? '')) out.push({ id: `rc${c.at}`, at: c.at, type: 'recipe', by: c.by, changes: [], photos: [], quiet: false,
+    for (const c of mb?.recipe_changes ?? []) if (c.at >= (cyc.start_at ?? '')) out.push({ id: `rc${c.at}`, at: c.at, type: 'recipe', by: c.by, changes: [], photos: [], quiet: false,
       lines: [{ t: `Recipe ${c.from ?? '—'} → ${c.to ?? '—'}`, tone: 'sky' }, ...(c.note ? [{ t: c.note, tone: 'quote' as const }] : [])] });
     // vacuum / leak tests (owner 20-12-2026): Pass / Fail, the 3 laps of +0.0010 Torr, leak rate; feed rows (0134) first, else leak_history
     const lt = feed?.leaks?.length ? feed.leaks : leaks;
@@ -197,7 +205,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
     const back = (feed?.overrides ?? []).some((o) => o.field === 'shutdown_backdated' || o.kind === 'shutdown_at');
     if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), photoLabel: 'Shutdown — inside chamber', quiet: false,
       badges: back ? [{ t: 'Back-dated by Admin', tone: 'violet' }] : undefined,
-      lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? m.cycle?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),
+      lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? mc?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),
         { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(liveSegs ?? feed?.segments, cyc.start_at, shutAt, now))}` }] });
     // cycle result (stage 2 done): the summary and the result photos
     if (!running && cyc.end_at) { const gw = num(cyc.output_weight), wi = num(cyc.weight_entering);
@@ -208,14 +216,14 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           { t: [wi !== null ? `in ${wi.toFixed(2)} ct` : null, gw !== null ? `out ${gw.toFixed(2)} ct` : null, (cells?.n ?? batch?.total_pieces) ? `${cells?.n || batch?.total_pieces} pcs` : null,
             num(cyc.run_hours) !== null ? `${hhmm(Number(cyc.run_hours))} run` : null].filter(Boolean).join(' · ') || '—' }] }); }
     return out.sort((x, y) => x.at.localeCompare(y.at));
-  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, m.batch?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, mb?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the shared verdict calls a first, non-serious defect "normal"; on this page anything the floor reported is a reason to look
   const v = a.v.level === 'good' && a.health.length ? { level: 'watch' as const, reasons: a.health.map((h) => `${h.label}: ${h.last ?? '?'} pcs (last written ${ago(h.at, now)})`) } : a.v;
   const L = LEVEL[v.level];
   const notes = entries.filter((e) => !e.quiet); const quiet = entries.length - notes.length;
   const lastBy = a.last ? byOf(a.last) : null;
-  const pieces = cells?.n ? cells.inMachine : batch?.total_pieces ?? m.batch?.total_pieces ?? null;
+  const pieces = cells?.n ? cells.inMachine : batch?.total_pieces ?? mb?.total_pieces ?? null;
   const ctIn = num(cyc.weight_entering) ?? num(batch?.total_weight);
   const startH = cells?.startH ?? num(cyc.avg_batch_height);
   const status = !running ? `Ended ${when(cyc.end_at)}${reasons[cyc.end_reason_id] ? ` · ${reasons[cyc.end_reason_id]}` : ''}` : shutAt ? `Shut down ${when(shutAt)} · waiting for result` : 'Growing';
@@ -224,7 +232,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   return (
     <div className="space-y-4">
       {/* quick buttons on top (owner 20-12-2026): the result sheet and the maintenance history without scrolling past the last-10 chart */}
-      <QuickLinks m={m} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} />
+      <QuickLinks m={m} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} />
       {/* the pinned run card: what is running, how far it is, is it healthy, what the floor plans; an ended run shows its result */}
       <Card>
         <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><BatchName machine={m.code} run={run ?? '—'} asTitle /></span>
@@ -238,7 +246,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Started" wide={!!startTime}>{startTime ?? when(cyc.start_at)}</Fact>
-          <Fact k="Recipe">{recipe ?? m.batch?.recipe ?? '—'}</Fact>
+          <Fact k="Recipe">{recipe ?? mb?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
           {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
@@ -248,7 +256,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? m.batch?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} />}
         {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -283,13 +291,13 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
-            <Line k="Batch">{batch?.batch_no ?? m.batch?.batch_no ?? '—'}</Line>
+            <Line k="Batch">{batch?.batch_no ?? mb?.batch_no ?? '—'}</Line>
             <Line k="Growth">{cyc.cycle_no > 1 ? `Regrowth no. ${cyc.cycle_no - 1} (cycle ${cyc.cycle_no})` : 'First growth (cycle 1)'}</Line>
             <Line k="Pieces in machine">{pieces ?? '—'}{cells?.n && cells.inMachine !== cells.n ? ` (${cells.n - cells.inMachine} taken out of ${cells.n})` : ''}</Line>
             <Line k="Carats in">{ctIn ? `${ctIn.toFixed(2)} ct${pieces ? ` · ${(ctIn / pieces).toFixed(3)} ct a piece` : ''}` : '—'}</Line>
             <Line k="Start height">{startH !== null ? `${startH.toFixed(2)} mm (average)` : '—'}</Line>
             <Line k="Seed">{batch?.seed_size ? `${batch.seed_size} mm${batch.seed_make ? ` · ${batch.seed_make}` : ''}` : '—'}</Line>
-            <Line k="Recipe">{recipe ?? m.batch?.recipe ?? '—'}{(m.batch?.recipe_changes?.length ?? 0) > 0 ? ` · changed ${m.batch!.recipe_changes!.length}×` : ''}</Line>
+            <Line k="Recipe">{recipe ?? mb?.recipe ?? '—'}{(mb?.recipe_changes?.length ?? 0) > 0 ? ` · changed ${mb!.recipe_changes!.length}×` : ''}</Line>
             <Line k="Moly">{[batch?.no_of_moly, batch?.moly_stacking_text].filter(Boolean).join(' · ') || '—'}</Line>
             {(batch?.holder_size || batch?.deposition_area_pct) && <Line k="Holder">{[batch?.holder_size, batch?.deposition_area_pct ? `area ${batch.deposition_area_pct}%` : null].filter(Boolean).join(' · ')}</Line>}
             <Line k="Started">{when(cyc.start_at)}{cyc.started_by_name ? ` · ${cyc.started_by_name}` : ''}</Line>
@@ -489,10 +497,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
       if (stop) return; if (data) memItem(`batch_result:${batchNo}`, data); setCells((data as any)?.cells ?? []); setC(mine(data ?? null)); });
     return () => { stop = true; };
   }, [batchNo, cyc.id, again]);
-  // keys are positions or piece / seed codes (alphanumeric): shown as they are, never Number(code) → NaN (owner 20-12-2026)
-  const hs = Object.entries((c?.heights ?? {}) as Record<string, (number | null)[]>).map(([k, h]) => [k, num(h?.[1])] as const)
-    .sort((x, y) => x[0].localeCompare(y[0], undefined, { numeric: true }));
-  const fin = hs.map(([, h]) => h).filter((x): x is number => x !== null);
+  const hs = heightGrid(c?.heights, cells); const fin = hs.map((x) => x.h).filter((x): x is number => x !== null);
   const spread = fin.length > 1 ? Math.max(...fin) - Math.min(...fin) : null;
   const hours = num(c?.run_hours) ?? num(cyc.run_hours); const um = num(c?.growth_rate) ?? num(cyc.avg_growth_rate);
   const gain = gainCt(cyc) ?? (num(c?.final_wt) !== null && num(c?.initial_wt) !== null ? num(c.final_wt)! - num(c.initial_wt)! : null);
@@ -509,8 +514,8 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
     {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.map((p, i) => { const side = p.kind !== 'result' ? photoCaption({ kind: p.kind }) : ['Growth side', 'Seed side'][i] ?? 'Result'; return <figure key={p.id}>
       <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${side}`} className="block aspect-square w-full" />
       <figcaption className="text-center text-[11px] text-slate-600">{side}</figcaption></figure>; })}</div>}
-    {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(([k, h]) =>
-      <span key={k} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{k}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
+    {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(({ key, no, h }) =>
+      <span key={key} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{no}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}
     {c === undefined && batchNo && <p className="text-xs text-slate-600">Loading heights…</p>}
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
@@ -534,14 +539,14 @@ function Fig({ k, v }: { k: string; v: React.ReactNode }) {
 }
 
 /** the machine page's first screen: the owner and admin desks get the run view, the floor gets the next job (owner 14-12-2026) */
-export function MachineHome({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
+export function MachineHome({ m, floor, go, onPast }: { m: Machine; floor: Floor; go: (v: View) => void; onPast?: (b: PastBatch) => void }) {
   const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false); const [hist, setHist] = useState<string | null>(null);
   // Phase 6 (owner 20-12-2026): one run story for owner, admin, shift incharge and operator; the floor gets it while a run is on the machine
   const owner = person?.role === 'admin' || isOwner(person, boot) || m.state === 'operational';   // by role (21-12-2026), not the device's desk
   // a past run opened from "Last 10 runs" on a machine in Prep needed / Idle / Maintenance (owner 20-12-2026)
   if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-sky-700">← Back to {m.code} now</button>
-    <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} /></div>;
-  return owner && !floorScreen ? <OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} />
+    <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} onPast={onPast} /></div>;
+  return owner && !floorScreen ? <OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} onPast={onPast} />
     : <div className="space-y-4"><Overview m={m} floor={floor} go={go} /><PastRuns m={m} open={setHist} /></div>;
 }
 

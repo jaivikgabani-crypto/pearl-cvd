@@ -99,3 +99,16 @@ describe('what this phone shows before the server answers', () => {
     const m = f.machines[0]; expect(m.batch!.cells.map((c) => [c.cell_no, c.piece_no, m.cycle!.start_heights![String(c.cell_no)]])).toEqual([[1, 'NEW', 9], [2, 'S1', 3.1], [3, 'S2', 3.2]]);
   });
 });
+
+describe('saved copies from before 0153, or half filled (PEARL-CVD-S, 23-12-2026)', () => {
+  const bad = <T,>(x: unknown) => x as T;
+  it('a layout without rows gives no places instead of a crash', () => {
+    for (const l of [null, undefined, {}, { rows: null, size: 10 }, { size: 10, off: null }, 1766475416283]) { expect(activeSlots(bad(l))).toEqual([]); expect(fillHolder([{ row: 1, col: 1, x: 0, y: 0 }], bad(l))).toMatchObject({ slots: [], placed: [], overflow: [{ row: 1 }] }); }
+    expect(rowSlots(bad(undefined), 10)).toEqual([]); expect(freeSlots([], { seed_size: 10, layout: bad({ rows: null, size: 10 }) }, [{ row: 1, col: 1 }])).toEqual([{ row: 1, col: 1 }]);
+    expect(placeCells([{ row: 1, col: 1 }], { seed_size: null, holder_size: null }).cells).toHaveLength(1); expect(placeCells([], { seed_size: 10, holder_size: 80, layout: bad({}) }).cells).toEqual([]);
+  });
+  it('defects missing, null or of another shape show nothing instead of a crash', () => {
+    for (const c of [null, undefined, {}, { defect_log: null, defect_clears: null }, { defect_log: [null] }, { defect_log: [{ id: 'a', at: null, cells: null, defects: null }] }, { defect_log: [{ id: 'a', at: null, cells: { dots: null, crack: 3 } }] }, { defect_log: [{ id: 'a', cells: [1, 2] }] }]) { expect(pieceStates(bad(c)).size).toBe(0); expect(unplaced(bad(c))).toEqual([]); }
+    expect(pieceStates(bad({ defect_log: [{ id: 'a', cells: { dots: ['x'] } }, { id: 'b', at: '2026-12-23T00:00:00Z', cells: { crack: ['x'] } }] })).get('x')?.now).toEqual(['crack', 'dots']);
+  });
+});

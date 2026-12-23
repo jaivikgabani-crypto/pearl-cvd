@@ -9,7 +9,7 @@ import LoadBatch from '@/components/floor/LoadBatch';
 import MachinePhotos from '@/components/floor/MachinePhotos';
 import { type View } from '@/components/floor/Overview';
 import DefectReport from '@/components/floor/DefectReport';
-import { MachineHome } from '@/components/floor/OwnerMachine';
+import { MachineHome, type PastBatch } from '@/components/floor/OwnerMachine';
 import RunningData from '@/components/floor/RunningData';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
@@ -29,8 +29,10 @@ function MachineInner() {
   const [view, setView] = useState<View>(doParam ?? 'overview');
   useEffect(() => { setView(doParam ?? 'overview'); window.scrollTo(0, 0); }, [code, doParam]);
   const m = floor?.machines.find((x) => x.code === code);
+  const [past, setPast] = useState<PastBatch>(null);   // a past run is open: its photos, not the running batch's (owner 23-12-2026)
+  const top = past ?? (m?.batch ? { id: m.batch.id, no: m.batch.batch_no } : null);
   // the photos of the batch on it, right under the title (owner 16-12-2026, photo-first): overview only, forms keep the room
-  const gallery = useGallery('batch', view === 'overview' ? m?.batch?.id : null);
+  const gallery = useGallery('batch', view === 'overview' ? top?.id : null);
   if (!floor) return <Loading text="Loading…" />;
   if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
@@ -43,8 +45,8 @@ function MachineInner() {
         <Pill tone={STATUS_TONE[machineStatus(m)] ?? TONE[m.state]}>{machineStatusLabel(m)}</Pill>
       </div>
       {/* owner 22-12-2026: no empty ~180 px grey box while the photos load or when there are none: the strip shows once there are photos */}
-      {view === 'overview' && m.batch && !!gallery?.length && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={m.batch.batch_no ?? m.code} /></div>}
-      {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} />}
+      {view === 'overview' && top?.id && !!gallery?.length && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={top.no ?? m.code} /></div>}
+      {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} onPast={setPast} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}
       {view === 'load' && <LoadBatch m={m} floor={floor} pieces={pieces} done={back} />}
       {view === 'start' && <StartCycle m={m} done={back} pick={params.get('batch') ?? params.get('pick')} />}

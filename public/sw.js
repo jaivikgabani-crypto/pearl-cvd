@@ -8,7 +8,8 @@ const PAGES = 'pearl-pages-v1';
 const LIVE = '/__pearl-live';   // in PAGES: the build last seen live; '?' = unknown, ask the network first
 // screen files (React Server Component payloads) for the in-app move between screens, one per page (owner 10-12-2026)
 // v2 (21-12-2026): v1 was never dropped across versions; activate below removes every other pearl-shell-* / pearl-rsc-* cache
-const RSC = 'pearl-rsc-v2';
+// v3 (23-12-2026): only a screen file of the live version is given to the app, see the fetch handler
+const RSC = 'pearl-rsc-v3';
 // a screen file with no saved copy waits at most this long (iPhone Home Screen app: a hung connection kept the move to /setup waiting for
 // ever, floor 21-12-2026). On the error Next.js opens the page in full instead, which has its own 2.5 s fallback below.
 const RSC_WAIT_MS = 8000;
@@ -21,6 +22,8 @@ const TABS = ['/', '/machines', '/batches', '/laser', '/polish', '/stock', '/mor
 const find = (cache, key) => caches.open(cache).then((c) => c.match(key, { ignoreVary: true }));
 const setLive = (build) => caches.open(PAGES).then((c) => c.put(LIVE, new Response(build)));
 const buildOf = (html) => (/<meta name="pearl-build" content="([^"]+)"/.exec(html) || [])[1] || '';
+const screenBuild = (rsc) => (/"pearl-build","content":"([^"]+)"/.exec(rsc) || [])[1] || '';   // the same mark inside a screen file
+const liveBuild = () => find(PAGES, LIVE).then((r) => (r ? r.text() : ''));
 const codeOf = (html) => [...new Set(html.match(/\/_next\/static\/[^"'\\\s<>()?#]+/g) || [])];
 /** a saved page, and whether it can be opened without the network */
 async function savedPage(path) {
@@ -32,6 +35,7 @@ async function savedPage(path) {
 /** save a page that came from the network: first every code file it names, then the page itself, so a half-saved version is never opened */
 async function keepPage(path, res) {
   const html = await res.text(); const build = buildOf(html); if (!build) return;
+  if (build !== await liveBuild()) await caches.delete(RSC);   // a new version: its app must not meet the old screen files
   const c = await caches.open(CACHE);
   await Promise.all(codeOf(html).map(async (u) => { if (await c.match(u, { ignoreVary: true })) return; const r = await fetch(u); if (!r.ok) throw new Error(`${u} ${r.status}`); await c.put(u, r); }));
   const headers = new Headers(res.headers); headers.delete('content-encoding'); headers.delete('content-length');
@@ -67,12 +71,16 @@ self.addEventListener('fetch', (e) => {
   // after the app is opened (Phone check 10-12-2026: screen + server "no answer", saved copies 3 ms), so taps did nothing.
   // Every screen is pre-built: its file is the same for every request of that page until the next version (checked: query string,
   // fetch-ahead and router headers give the same bytes). So answer from the saved copy at once and refresh it in the background.
-  // After a new version the old copy makes Next.js load the page in full, which also works.
-  if (req.headers.get('RSC') === '1' && !req.headers.get('Next-Router-Segment-Prefetch')) {
+  // Only a copy of the live version (owner 23-12-2026, PEARL-CVD-S "a is not iterable", also -N -P -Q -R): Next.js refuses an old screen file
+  // only after reading it, and reading it already loads the old code. Turbopack keeps the first copy of each module, so the old machine tile
+  // then ran inside the new app and called the wrong functions until a full reload. 'no-cache' = always ask if it changed (a small 304): the
+  // files are sent with stale-while-revalidate=30 days, so the browser's own cache gave the old ones too, also for the fetch-ahead parts.
+  if (req.headers.get('RSC') === '1' && req.headers.get('Next-Router-Segment-Prefetch')) { e.respondWith(fetch(req, { cache: 'no-cache' })); return; }
+  if (req.headers.get('RSC') === '1') {
     const key = new Request(url.origin + url.pathname + '?rsc');
     e.respondWith(caches.open(RSC).then(async (c) => {
-      const hit = await c.match(key);
-      const fromNet = fetch(req).then((res) => {
+      const saved = await c.match(key); const build = saved && screenBuild(await saved.clone().text()); const hit = build && build === await liveBuild() ? saved : null;
+      const fromNet = fetch(req, { cache: 'no-cache' }).then((res) => {
         if (res.ok && (res.headers.get('content-type') || '').includes('text/x-component')) { const copy = res.clone(); c.put(key, copy); }
         return res;
       });
