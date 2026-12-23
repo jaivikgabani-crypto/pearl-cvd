@@ -73,6 +73,8 @@ export default function More() {
         {ok('/maintenance') && (can('machine.maintenance') || can('floor.machine_status') || can('reports.view')) && <Row href="/maintenance" lead={<Ico k="maintenance" />} title="Maintenance" sub="Machines in maintenance, hours, parts changed, repairs" />}
         {ok('/scan') && can('stock.view') && <Row href="/scan" lead={<Ico k="scan" />} title="Scan a piece" sub="Camera or barcode gun" />}
         {ok('/final') && (can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Ico k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
+        {/* owner 23-12-2026: the owner only (is_owner); no admin, operator, laser or polish person sees it, here or by its address */}
+        {isOwner(person, boot) && <Row href="/final-blocks" lead={<Ico k="final" />} title="Final Blocks" sub="Your private master packets and labels" />}
         {ok('/transfers') && (can('reports.view') || can('admin.manage')) && <Row href="/transfers" lead={<Ico k="transfers" />} title="Transfers & issues" sub="History: dept transfers and final issued to owner" />}
         {ok('/hold') && can('admin.manage') && <Row href="/hold" lead={<Ico k="hold" />} title="Hold pieces" sub="Pieces taken out of a batch: back to stock, scrap or back in" />}
         {ok('/economics') && person?.role === 'admin' && <Row href="/economics" lead={<Ico k="dashboard" />} title="Yield, energy & loss" sub="Reactor leaderboard, ₹/ct, colour mix, loss waterfall" />}
