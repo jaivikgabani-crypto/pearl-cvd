@@ -65,10 +65,11 @@ export default function MachineSheet({ job, laser, close }: { job: LaserJob; las
 }
 
 /** the two buttons under a job card; the card itself still opens the job */
-export function JobFoot({ job, laser, load, receive }: { job: LaserJob; laser: Laser; load?: () => void; receive?: { href?: string; onClick?: () => void } }) {
-  if (!load && !receive) return null; const on = laser.job_machines?.[job.id]?.length;
-  return <div className={`grid gap-2 px-4 pb-3 ${load && receive ? 'grid-cols-2' : ''}`}>
+/** `enter`: only for who enters the work (the laser; the lab for an outside party's lot), never a Receive button for the admin (0157) */
+export function JobFoot({ job, laser, load, enter }: { job: LaserJob; laser: Laser; load?: () => void; enter?: { href?: string; onClick?: () => void } }) {
+  if (!load && !enter) return null; const on = laser.job_machines?.[job.id]?.length;
+  return <div className={`grid gap-2 px-4 pb-3 ${load && enter ? 'grid-cols-2' : ''}`}>
     {load && <Button kind="secondary" full onClick={load}>{on ? 'Machines' : '+ Machine'}</Button>}
-    {receive && <Button full {...receive}>Receive</Button>}
+    {enter && <Button full {...enter}>Enter & send</Button>}
   </div>;
 }

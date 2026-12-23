@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
+import type { Batch } from './floor';
 import type { Roster } from './peCode';
 
-export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null; /** final height of the cycle that made the chocolate */ height?: number | null }
+export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null; /** final height of the cycle that made the chocolate */ height?: number | null; /** the mother seed still sits on it (0157) */ seed_on?: boolean }
 export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
   seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; layout_version?: number | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null }
@@ -66,9 +67,9 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
           code: x.code ?? null, status: 'pending', weight: x.weight ?? null, length: x.length ?? null, width: x.width ?? null, height: x.height ?? null,
           has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });
-    } else if (it.kind.startsWith('laser.receive') || it.kind === 'laser.output') {
+    } else if (it.kind.startsWith('laser.receive') || it.kind === 'laser.output' || it.kind === 'laser.send') {
       const job = l.pending.find((j) => j.id === p.job_id); if (!job) continue;
-      const ids: string[] = it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
+      const ids: string[] = it.kind === 'laser.send' ? (p.work ?? []).map((x: { input_id: string }) => x.input_id) : it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
       for (const inp of job.inputs) if (ids.includes(inp.id)) inp.status = 'received';
       job.pending = true;
     } else if (it.kind === 'laser.machines') {
@@ -138,5 +139,14 @@ export function photoNumber(name: string, letter: 'B' | 'S'): number | null {
 export function parsePasted(text: string): { weight: string; length: string; width: string; height: string }[] {
   return text.trim().split(/\r?\n/).map((l) => l.split(/\t|;/).map((x) => x.trim().replace(',', '.')))
     .filter((c) => c[0] && !Number.isNaN(Number(c[0]))).map((c) => ({ weight: c[0] ?? '', length: c[1] ?? '', width: c[2] ?? '', height: c[3] ?? '' }));
+}
+/** batches whose cycle ended in loose pieces in the last 30 days and that have not been to the laser or polish since: part of "Hold for laser" */
+export const looseResults = (batches: Batch[], now: number) => batches.filter((b) => b.cycles_done > 0 && !b.last_cycle?.is_final && b.last_cycle?.output === 'pieces' && (b.route?.at ?? 'lab') === 'lab' && !b.route?.steps.length
+  && now - Date.parse(b.last_cycle.end_at) < 30 * 86_400_000 && b.cells.some((c) => c.piece_type === 'block' && c.piece_id)).sort((x, y) => y.last_cycle!.end_at.localeCompare(x.last_cycle!.end_at));
+/** what is in a lot, with the pieces inside a chocolate (owner 23-12-2026): "1 choc (32 pcs)" · "3 pcs" · "1 choc (32 pcs) + 2 pcs" */
+export function piecesText(list: { piece_type?: string; type?: string; cells?: unknown[] | null; inside?: number | null }[]): string {
+  const choc = list.filter((x) => (x.piece_type ?? x.type) === 'chocolate'), rest = list.length - choc.length; const pc = (n: number) => `${n} ${n === 1 ? 'pc' : 'pcs'}`;
+  const inside = choc.reduce((a, x) => a + (x.cells?.length ?? x.inside ?? 0), 0);
+  return [choc.length ? `${choc.length} choc${inside ? ` (${pc(inside)})` : ''}` : null, rest || !choc.length ? pc(rest) : null].filter(Boolean).join(' + ');
 }
 export const lossText = (inW: number, outW: number) => `${(inW - outW).toFixed(3)} ct (${inW > 0 ? (((inW - outW) * 100) / inW).toFixed(2) : '0.00'} %)`;

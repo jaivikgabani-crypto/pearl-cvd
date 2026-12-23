@@ -78,7 +78,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
     recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    total_weight: p.total_weight ?? p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
     ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
@@ -93,15 +93,17 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       route.at = 'laser'; b.route = route; continue;
     }
     // after a cycle: laser separation and polish change a waiting batch (owner 05-12-2026)
-    if (it.kind === 'laser.receive_separate' || it.kind === 'polish.issue' || it.kind === 'polish.receive' || it.kind === 'polish.cancel') {
+    // laser.send (0157) of a separated chocolate changes the batch the same way as the old receive; straight to polish = at polish
+    const sep = it.kind === 'laser.send' ? (p.work ?? []).find((x: { kind: string }) => x.kind === 'separate') : it.kind === 'laser.receive_separate' ? p : null;
+    if (sep || it.kind === 'polish.issue' || it.kind === 'polish.receive' || it.kind === 'polish.cancel') {
       const b = f.batches.find((x) => x.id === p.batch_id || (p.job_id && x.route?.polish_job?.id === p.job_id)); if (!b) continue;
       const lc = b.last_cycle; const now = { ...(b.now_heights ?? lc?.final_heights ?? {}) } as Record<string, number>;
       const route: Route = b.route ?? { after_cycle: lc?.cycle_no ?? b.cycles_done, at: 'lab', steps: [], polish_job: null };
       const heldNow = new Set<number>();
-      if (it.kind === 'laser.receive_separate') {
-        for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.height; }
-        if (lc) { lc.output = 'pieces'; lc.output_weight = p.continuing_weight ?? p.total_weight ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
-        route.at = 'lab';
+      if (sep) {
+        for (const r of sep.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.height; }
+        if (lc) { lc.output = 'pieces'; lc.output_weight = p.continuing_weight ?? (it.kind === 'laser.send' ? sep.total_weight - (sep.rows ?? []).reduce((a: number, r: { hold?: boolean; weight?: number; seed?: { weight: number }; slices?: { weight: number }[] }) => a + (r.hold ? r.weight ?? 0 : (r.seed?.weight ?? 0) + (r.slices ?? []).reduce((t, x) => t + x.weight, 0)), 0) : p.total_weight) ?? (p.rows ?? []).reduce((a: number, r: { weight?: number }) => a + (r.weight ?? 0), 0); if (lc.chocolate) lc.chocolate.status = 'consumed'; }
+        route.at = p.dest === 'polish' ? 'polish' : 'lab';
         // the laser step is marked back (keeping its processes); added only if the board has none yet, so it never shows twice
         if (route.steps.some((x) => x.dept === 'laser')) route.steps = route.steps.map((x) => (x.dept === 'laser' && !x.back_at ? { ...x, back_at: it.device_time, mode: 'separate' } : x));
         else route.steps = [...route.steps, { dept: 'laser', what: 'Separate', out_at: it.device_time, back_at: it.device_time, mode: 'separate' }];
@@ -350,7 +352,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
@@ -406,7 +408,7 @@ export async function act(kind: string, payload: Record<string, unknown>, person
     if (opts.draft) clearDraft(opts.draft);
     const a = then === null ? null : ackFor(kind, payload);
     if (a) announce({ ...(then?.next?.length ? { ...a, ...then } : a), state: 'confirmed' });
-    const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed);
+    const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed, kind === 'laser.send' ? String(payload.to_name ?? '') : undefined);
     void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);   // live data straight away
     return id;
   } finally { saving(false); }

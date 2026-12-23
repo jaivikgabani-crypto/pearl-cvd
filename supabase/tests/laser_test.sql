@@ -26,6 +26,10 @@ begin
   insert into blocks(block_no, barcode, site_id, weight, length, width, height, status) values
     ('TEST/P00001/B9', '3999999991', masma, 5.77, 9.8, 9.6, 4.43, 'available') returning * into bx;
   select id into loc from stock_locations where site_id = masma and name like '%Laser' limit 1;
+  insert into person_permissions(person_id, code, allowed) values (laser, 'laser.issue', true);   -- 0157: not a right of the laser role any more; here one person issues and takes the lots
+  -- 0157: every return waits for the Lab Office admin (tested in laser_send_test.sql); here it is accepted at once
+  create or replace function pg_temp.lab_accepts() returns trigger language plpgsql as $f$ begin new.status := 'accepted'; return new; end $f$;
+  create trigger trg_test_lab_accepts before insert on handovers for each row when (new.kind = 'laser_return') execute function pg_temp.lab_accepts();
   -- machine ready: completed checklist
   rid := gen_random_uuid();
   insert into checklist_runs(id, machine_id, site_id, template_id, started_at, completed_at, status)

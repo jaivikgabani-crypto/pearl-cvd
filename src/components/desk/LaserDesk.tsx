@@ -8,7 +8,8 @@ import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineShe
 import { OUTSIDE_EDGE } from '@/components/laser/Outside';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
-import { type LaserInput, type LaserJob, useLaser } from '@/lib/laser';
+import HoldList from '@/components/laser/HoldList';
+import { LASER_BOX_LABEL, type LaserInput, type LaserJob, piecesText, useLaser } from '@/lib/laser';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -40,6 +41,7 @@ export default function LaserDesk({ now }: { now: number }) {
   // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
   const op = person?.role === 'laser';
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
+  const boxed = laser.chocolates.filter((c) => c[12] && c[12] in LASER_BOX_LABEL && !issuedIds.has(c[0])).length;   // BOX-1 / BOX-2, listed by HoldList
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   // one shared laser: day and night see the same jobs (22-12-2026, was own jobs only 20-12-2026); outside parties' jobs last, with their badge
@@ -55,14 +57,14 @@ export default function LaserDesk({ now }: { now: number }) {
     const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
     return <Row key={j.id} href={href} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
       title={<JobTitle names={namesOf(left)} fallback={`${j.job_no ?? 'New job'} · ${proc}`} />}
-      sub={<>{`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.outside ? '' : `${j.to} · `}${left.length} pc${left.length === 1 ? '' : 's'} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}<JobWho job={j} laser={laser} hand={hand} /></>} wrap
+      sub={<>{`${namesOf(left).length ? `${j.job_no ?? 'New job'} · ${proc} · ` : ''}${j.outside ? '' : `${j.to} · `}${piecesText(left)} · ${left.map((i) => i.code ?? i.piece_no).join(', ')}`}<JobWho job={j} laser={laser} hand={hand} /></>} wrap
       right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
-      foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} receive={href ? { href } : undefined} />} />;
+      foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={href && (op || j.outside) ? { href } : undefined} />} />;
   };
   return (
     <>
       <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        {!op && <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} />}
+        {!op && <Stat label="Waiting" value={waiting.length + boxed} tone={waiting.length + boxed ? 'amber' : undefined} />}
         <Stat label="At laser" value={at.length} />
         <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
       </div>
@@ -73,7 +75,8 @@ export default function LaserDesk({ now }: { now: number }) {
         <Button full kind="secondary" href="/laser?tab=register">Register</Button>
       </div>
 
-      {!op && <Section title={`Waiting for laser (${waiting.length})`}>
+      {!op && <HoldList now={now} laser={laser} issuedIds={issuedIds} href={can('laser.issue') ? (id) => `/laser?issue=${id}` : undefined} />}
+      {!op && (waiting.length > 0 || !boxed) && <Section title={`Waiting for laser, not in a box (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting. Batches show here when their cycle ends.</Empty> : (
           <List>{waiting.slice(0, 8).map((c) => (
             <Row key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"

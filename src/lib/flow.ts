@@ -63,7 +63,7 @@ export function flowCards(floor: Floor): Card[] {
     const s = stageOf(b); const no = b.batch_no ?? 'New batch (no. on sync)'; const lc = b.last_cycle;
     const choc = lc?.output !== 'pieces' ? lc?.chocolate : null;
     const base = { id: `b-${b.id}`, stage: s, batch: b, machine: null, title: no, done: doneSteps(b) };
-    if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)} · ${Number(b.total_weight ?? 0).toFixed(2)} ct${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
+    if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)}${Number(b.total_weight) ? ` · ${Number(b.total_weight).toFixed(2)} ct` : ''}${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
       action: { label: 'Start on a machine →', href: `/batch?id=${b.id}` } });
     else if (s === 'ended' || s === 'final') {
       const what = choc ? `${choc.chocolate_no ?? 'chocolate'} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;

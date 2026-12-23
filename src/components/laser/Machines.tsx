@@ -1,7 +1,7 @@
 'use client';
 // Laser machinery L01–L14 (0131 roster): what each machine can do and which lots it runs now. A lot on two machines shows under both (0150).
 // "No machine yet" = in-house lots the laser has accepted; outside lots never run on ours, and one not accepted or in the vault is not here.
-import { allInVault, jobsOnMachine, type Laser as LaserData, type LaserJob, machineLabel } from '@/lib/laser';
+import { allInVault, jobsOnMachine, type Laser as LaserData, type LaserJob, machineLabel, piecesText } from '@/lib/laser';
 import { capTags } from '@/lib/peCode';
 import { BatchNames, Button, Empty, List, Row } from '@/components/ui';
 
@@ -15,7 +15,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
     const left = j.inputs.filter((i) => i.status === 'pending');
     return <Row key={j.id} onClick={open ? () => open(j.id) : undefined} tone="blue" wrap
       title={<BatchNames names={left} fallback={j.job_no ?? 'Job'} />}
-      sub={`${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'} · ${left.length} pc${left.length === 1 ? '' : 's'}${j.job_no ? ` · ${j.job_no}` : ''}${all && all.length > 1 ? ` · on ${machineLabel(all)}` : ''}`}
+      sub={`${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'} · ${piecesText(left)}${j.job_no ? ` · ${j.job_no}` : ''}${all && all.length > 1 ? ` · on ${machineLabel(all)}` : ''}`}
       foot={put && <div className="px-4 pb-3"><Button kind="secondary" full onClick={put}>{all?.length ? 'Machines' : '+ Machine'}</Button></div>} />;
   };
   return (

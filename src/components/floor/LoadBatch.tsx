@@ -106,7 +106,10 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const empty = slots.length - placed.length;
   const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
-  const totalW = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
+  // pieces weighed together at the laser have no ct of their own (0157): ask for ONE total instead of showing 0.00 ct
+  const unweighed = placed.filter((c) => !(Number(c.start_weight) > 0)).length; const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
+  const typed = unweighed && Number(typedW) > 0 ? Number(typedW) : null; const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
+  const totalW = typed ?? known; const ctText = typed || !unweighed ? `${totalW.toFixed(2)} ct` : known ? `${known.toFixed(2)} ct + ${unweighed} not weighed` : 'ct not known';
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
   // deposition: Σ L × W of the placed pieces (seed size² when L or W is empty) over π (Ø top moly / 2)², live as pieces are added
@@ -160,8 +163,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }
     // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. Moly stacking is optional (owner 20-12-2026):
     // left blank, it is asked for at Chamber Load.
+    if (typed != null && typed < known) return setErr(`The total is less than the pieces already weighed (${known.toFixed(2)} ct).`);
     if (!photos.length) return setErr('Take the plotting photo.');
-    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
+    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(typed ? { total_weight: typed } : {}), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
@@ -295,7 +299,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between">
           <span className="text-sm font-medium">2 · Holder · tap an empty place to add a piece</span>
-          <span className="text-sm font-semibold">{placed.length} pcs · {totalW.toFixed(2)} ct</span>
+          <span className="text-sm font-semibold">{placed.length} pcs{placed.length ? ` · ${ctText}` : ''}</span>
         </div>
         {(() => {   // lab seeds (sliced / seed removed) need facing at the laser and polish on both sides before cycle 1 (owner 06-12-2026)
           const lab = placed.filter((c) => c.piece_type === 'seed' && (pieces?.seeds ?? []).find((s) => s[0] === c.piece_id)?.[7]).length;
@@ -319,7 +323,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             {(() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
               const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
               return <div className="mx-auto mt-2 grid w-full max-w-[420px] grid-cols-3 gap-2" aria-label="Layout summary">
-                {([['Total pieces', `${placed.length} pcs`, null], ['Total carats', `${totalW.toFixed(2)} ct`, null],
+                {([['Total pieces', `${placed.length} pcs`, null], ['Total carats', typed || !unweighed ? `${totalW.toFixed(2)} ct` : '—', typed || !unweighed ? null : `${unweighed} not weighed`],
                   ['Average height', avg != null ? `${avg.toFixed(2)} mm` : '—', hs.length ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)} mm` : null]] as const).map(([k, v, sub]) => (
                   <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
                     <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
@@ -343,6 +347,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       </section>
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        {unweighed > 0 && <Num label={`Total ct of all ${placed.length} pieces (${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own)`} ariaLabel="Total ct" unit="ct" value={typedW} onChange={setTypedW} />}
         <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>

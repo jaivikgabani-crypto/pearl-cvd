@@ -18,7 +18,7 @@ describe('site staff in pickers (0149)', () => {
   it('two people: nobody is chosen for you; the owner is never a worker', () => { const l = staffFor(devices[0], ['laser']); expect(l).toHaveLength(2); expect(onlyOne(l)).toBe(''); expect(staffFor(devices[0], ['admin']).map((p) => p.id)).toEqual(['a']); });
   it('a phone from before 0149 falls back to its own people', () => { expect(staffOf({ ...devices[1], staff: undefined }).map((p) => p.id)).toEqual(['o', 'a']); });
   it('the screens with a cross-department picker use the site list, not boot.people', () => {
-    for (const f of ['laser/LeanOutput', 'laser/Receive', 'polish/Issue', 'laser/Transfer']) { const t = readFileSync(`src/components/${f}.tsx`, 'utf8'); expect(t, f).toMatch(/staff(Of|For)\(boot/); }
+    for (const f of ['laser/Send', 'laser/Resend', 'polish/Issue', 'laser/Transfer']) { const t = readFileSync(`src/components/${f}.tsx`, 'utf8'); expect(t, f).toMatch(/staff(Of|For)\(boot/); }
     expect(readFileSync('src/app/final/page.tsx', 'utf8')).toMatch(/staffOf\(boot\)/);
     const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
     // a list or name built on boot.people (map / filter) belongs only to sign-in, signing and the "no PIN yet" check

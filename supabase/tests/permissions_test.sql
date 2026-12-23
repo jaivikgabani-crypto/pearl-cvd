@@ -57,7 +57,7 @@ begin
 
   -- T7 the phone gets each person's rights for the offline screens
   r := device_bootstrap('t');
-  if exists (select 1 from jsonb_array_elements(r->'people') x where x->>'id' = las::text and x->'perms' ? 'laser.issue' and not (x->'perms' ? 'floor.reading'))
+  if exists (select 1 from jsonb_array_elements(r->'people') x where x->>'id' = las::text and x->'perms' ? 'laser.receive' and not (x->'perms' ? 'laser.issue') and not (x->'perms' ? 'floor.reading'))
   then passed := passed + 1; else failed := failed || 'T7 bootstrap perms'::text; end if;
   reset role;
   raise exception 'TESTS % passed, % failed: %', passed, coalesce(array_length(failed, 1), 0), array_to_string(failed, ' | ');

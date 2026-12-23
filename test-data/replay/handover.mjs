@@ -28,8 +28,8 @@ E.check('HO', 'laser issue makes a hand-over waiting for Lalit', h().status === 
 await E.go(A, '/laser'); await A.page.getByText(/Waiting for Lalit to confirm/).first().waitFor({ timeout: 30000 });
 E.check('HO', 'laser list tags the job "Waiting for Lalit to confirm"', true);
 await A.page.getByRole('button').filter({ hasText: /Waiting for Lalit to confirm/ }).first().click();
-await A.page.getByText(/Receive opens after that/).waitFor({ timeout: 15000 });
-E.check('HO', 'receive screen is closed until Lalit confirms', !(await A.page.getByRole('button', { name: /^Receive \d+ pcs · sign with PIN/ }).isVisible().catch(() => false)));
+await A.page.getByText(/The work can be entered after that/).waitFor({ timeout: 15000 });
+E.check('HO', 'receive screen is closed until Lalit confirms', !(await A.page.getByRole('button', { name: /^Send.* · PIN$/ }).isVisible().catch(() => false)));
 await E.shot(A.page, 'HO_lab_waiting');
 
 // 3. Lalit's phone: banner → To receive → "I have received it" + PIN
@@ -57,7 +57,7 @@ await L.page.getByText('Nothing waiting for you.').waitFor({ timeout: 15000 });
 await A.page.waitForTimeout(11000); await E.go(A, '/laser');
 await A.page.getByRole('button').filter({ hasText: new RegExp(`Lalit · 1 pc · .*(${b1}|${choc.code})`) }).first().click({ timeout: 30000 });
 await A.page.waitForTimeout(1500);
-E.check('HO', 'after the confirm the lab can receive the job back', !(await A.page.getByText(/Receive opens after that/).isVisible().catch(() => false)));
+E.check('HO', 'after the confirm the lab can receive the job back', !(await A.page.getByText(/The work can be entered after that/).isVisible().catch(() => false)));
 await E.shot(A.page, 'HO_lab_receive_open');
 // clean up: cancel the test job (supervisor) so the block is free again
 await A.page.getByRole('button', { name: /^Cancel pending pieces/ }).click(); await A.page.getByPlaceholder('Why cancel?').fill('handover test');

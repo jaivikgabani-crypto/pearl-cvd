@@ -14,17 +14,21 @@ import { isOwner } from './desk';
 export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner' | 'laser_return' | 'polish_return' | 'vault';
 /** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
 export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
-  machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null }
+  machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null; /** height before the laser (0157) */ before?: number | null }
+/** one piece (or `rest`: the pieces weighed together) of a lot the laser sent; id = the output row a correction names */
+export interface SendItem { id: string; no: string; type: 'seed' | 'block' | 'chocolate'; role: string; cell_no?: number | null; weight?: number | null; before?: number | null; after?: number | null; rest?: boolean }
+/** what the laser entered with its lot (0157): shown to the receiver before the PIN. weight = this lot, weight_in / weight_out = the whole send */
+export interface LaserSend { id: string; job_id: string; by: string | null; outside?: boolean; processes: string[] | null; weight: number | null; weight_in: number | null; weight_out: number | null; photos: string[]; items: SendItem[] }
 export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; /** I may accept it: sent to me, or a laser issue when I am a laser person (0149) */ mine: boolean; /** sent to me by name */ to_me?: boolean; what: string | null;
   pieces: HandoverPiece[] | null; count: number; total_ct: number | null;
-  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null }
+  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null; /** who turned it down */ by?: string | null; send?: LaserSend }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
 
 export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue',
   laser_return: 'Back from laser', polish_return: 'Back from polish', vault: 'To Lab Office Vault' };
 /** handovers per department page (21-12-2026): /laser shows only laser hand-overs, /polish only polish ones; Today and /receive show all */
 export const DEPT_KINDS: Record<'laser' | 'polish', HandoverKind[]> = { laser: ['laser', 'laser_return', 'vault'], polish: ['polish', 'polish_return'] };
-export const ofKinds = <T extends { kind: HandoverKind }>(list: T[], kinds?: readonly HandoverKind[]) => (kinds ? list.filter((h) => kinds.includes(h.kind)) : list);
+export const ofKinds = <T extends { kind: HandoverKind; send?: unknown }>(list: T[], kinds?: readonly HandoverKind[]) => (kinds ? list.filter((h) => kinds.includes(h.kind) || (!!h.send && kinds.includes('laser_return'))) : list);   // a lot the laser sent to polish is the laser's to follow too (0157)
 /** whose approval it waits for: a laser issue is accepted by whoever is at the laser (0149), everything else by the person named */
 export const waitsFor = (h: Pick<Handover, 'kind' | 'to'>) => (h.kind === 'laser' ? 'Laser' : h.to ?? 'receiver');
 /** the sender of these can take them back while they wait (returns are accepted or rejected only) */
@@ -82,8 +86,10 @@ export function useHandovers() {
   // no Sent by me / Recall, no Lab / Laser / Polish issue or receive cards (the Owner desk still counts every pending handover from `handovers`)
   const byAdmin = (x: Handover) => x.from_id !== pid && h?.people.find((p) => p.id === x.from_id)?.role === 'admin';
   const mine = h?.pending.filter((x) => x.mine && x.status !== 'rejected' && (!owner || (x.kind === 'owner' && byAdmin(x)))) ?? [];
-  const sent = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id === pid) ?? [];
-  const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid) ?? [];
+  // one shared laser: a lot of the laser that was turned back is there for whoever is at the laser now, not only for who sent it (0157)
+  const forLaser = (x: Handover) => person?.role === 'laser' && x.status === 'rejected' && !!x.send && !x.send.outside;
+  const sent = owner ? [] : h?.pending.filter((x) => (!x.mine && x.from_id === pid) || forLaser(x)) ?? [];
+  const others = owner ? [] : h?.pending.filter((x) => !x.mine && x.from_id !== pid && !forLaser(x)) ?? [];
   const byId = new Map((h?.pending ?? []).map((x) => [x.id, x]));
   return { handovers: h, mine, sent, others, reload: () => (pid ? refreshHandovers(pid, true) : Promise.resolve(false)), waiting: (id: string) => byId.get(id) ?? null };
 }

@@ -3,8 +3,8 @@ import { expectAccessible, pickPerson, requireStaging } from './helpers';
 
 requireStaging();
 
-// Opens the receive form for the first job at the laser and checks it; does not submit (staging pieces stay put).
-test('piece receive: laser job → receive form @piece-receive', async ({ page }) => {
+// Opens the first job at the laser and checks it; does not submit (staging pieces stay put). Only the laser enters its work (0157): others see "With the laser" and no Receive button.
+test('piece receive: laser job → enter work & send @piece-receive', async ({ page }) => {
   await pickPerson(page);
   await page.goto('/laser');
   await expect(page.getByRole('heading', { level: 1, name: 'Laser' })).toBeVisible();
@@ -13,7 +13,8 @@ test('piece receive: laser job → receive form @piece-receive', async ({ page }
   const n = Number((await atLaser.textContent().catch(() => ''))?.match(/\((\d+)\)/)?.[1] ?? 0);
   test.skip(n === 0, 'no jobs at the laser on staging');
   await atLaser.locator('xpath=ancestor::section[1]').getByRole('button').first().click();
-  await expect(page.getByRole('heading', { level: 1, name: /^Receive / })).toBeVisible();
-  await expect(page.getByRole('button', { name: /sign with PIN/ }).first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: /^(?!Laser$)/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Send.* · PIN$/ }).or(page.getByText('With the laser.')).or(page.getByText(/The work can be entered after that/)).or(page.getByText(/Its own group photo/)).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Receive\b/ })).toHaveCount(0);
   await expectAccessible(page);
 });
