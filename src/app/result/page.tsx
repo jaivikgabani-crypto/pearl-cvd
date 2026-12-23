@@ -21,6 +21,16 @@ const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v)
 
 const lastRun = (r: any) => Math.max(0, (r?.cycles?.length ?? 1) - 1);
 
+/** every photo of the batch above its sheet: growth side, seed side, sheet, plotting (owner 23-12-2026) */
+function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
+  const [id, setId] = useState<string | null>(null); const photos = useGallery('batch', id);
+  useEffect(() => {
+    let stop = false; void supabase().from('batches').select('id').eq('batch_no', batchNo).is('deleted_at', null).maybeSingle().then(({ data }) => { if (!stop) setId((data as { id: string } | null)?.id ?? null); });
+    return () => { stop = true; };
+  }, [batchNo]);
+  return photos?.length ? <PhotoStrip photos={photos.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={label} /> : null;
+}
+
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
   const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession();
@@ -61,6 +71,7 @@ function ResultInner() {
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
+        <SheetPhotos batchNo={r.batch_no} label={r.batch_no} />
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">

@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
 import RevealText from '@/components/RevealText';
-import { type ThumbKind, useThumb } from '@/lib/thumbs';
+import { coverOf, type ThumbKind, useThumb } from '@/lib/thumbs';
 
 export interface StripPhoto { src: string; full?: string | null; caption: string }
 
@@ -37,13 +37,23 @@ export function PhotoPeek({ kind, id, label }: { kind: ThumbKind; id: string | n
     className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-500/10 text-lg" trigger={<span aria-hidden>📷</span>} />;
 }
 
+/** the cover of a batch on a text row, small, with what it shows under it (owner 23-12-2026: the same photo as its card in Photos view) */
+export function CoverPeek({ id, label, rev }: { id: string; label: string; rev?: string }) {
+  const url = useThumb('batch', id, rev);
+  if (!url) return <span aria-hidden className="w-12 shrink-0" />;
+  const { words, path } = coverOf(id);
+  return <figure className="w-12 shrink-0 text-center">
+    <PhotoView src={url} alt={`${label} · ${words}`} path={path} gallery={[{ src: url, alt: `${label} · ${words}`, path }]} lazy className="block h-12 w-12 rounded-lg" />
+    <figcaption className="text-[10px] leading-tight text-slate-600">{words}</figcaption></figure>;
+}
+
 /** one card of the Photos grid (owner 19-12-2026): a square photo filling the card (object-cover), then the three cues that identify it
  *  (name, size, status). No photo yet: a same-size square "No photo" box, so every card in the grid is exactly the same size. */
-export function PhotoCard({ kind, id, href, title, line, pill, label }: { kind: ThumbKind; id: string; href: string; title: ReactNode; line: ReactNode; pill?: ReactNode; label: string }) {
-  const url = useThumb(kind, id);
+export function PhotoCard({ kind, id, href, title, line, pill, label, rev }: { kind: ThumbKind; id: string; /** state of the batch: a change asks its cover again */ rev?: string; href: string; title: ReactNode; line: ReactNode; pill?: ReactNode; label: string }) {
+  const url = useThumb(kind, id, rev); const cover = kind === 'batch' && url ? coverOf(id) : null; const alt = `${label} ${cover ? `· ${cover.words}` : 'photo'}`;
   return (
     <li className="surface flex h-full min-w-0 flex-col gap-1.5 p-2">
-      {url ? <PhotoView src={url} alt={`${label} photo`} gallery={[{ src: url, alt: `${label} photo` }]} lazy className="block aspect-square h-auto w-full rounded-lg" />
+      {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path }]} lazy className="block aspect-square h-auto w-full rounded-lg" />
         : <div aria-label={url === undefined ? undefined : 'No photo'} className={`flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-lg bg-slate-100 text-slate-500 ${url === undefined ? 'animate-pulse' : ''}`}>
             {url === null && <><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg><span className="text-xs font-medium">No photo</span></>}

@@ -15,7 +15,7 @@ import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
 import PhotoInput from '@/components/PhotoInput';
 import { PhotoStrip } from '@/components/Thumb';
-import { photoCaption, useGallery } from '@/lib/thumbs';
+import { photoCaption, stripOrder, useGallery } from '@/lib/thumbs';
 import { type PhotoRef, photoLinks, photosUploaded, uploadPendingPhotos } from '@/lib/photos';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- piece_history returns a different shape per piece type */
@@ -157,7 +157,7 @@ function PieceInner() {
         </div>
       </div>
       {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
-      {(() => { const own = [...(data.photos ?? [])].filter((ph: any) => urls[ph.path]).sort((x: any, y: any) => String(y.taken_at ?? '').localeCompare(String(x.taken_at ?? '')))
+      {(() => { const own = stripOrder<any>((data.photos ?? []).filter((ph: any) => urls[ph.path]))
           .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
         const loading = looking || (data.photos ?? []).length > 0 && !Object.keys(urls).length;
         return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={p.short_code ?? no} />; })()}
