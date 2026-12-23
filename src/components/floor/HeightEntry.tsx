@@ -8,8 +8,9 @@ import { centreAboveKeyboard, KB_BAR } from '@/lib/focus';
 import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 import { heightTone, trayAverage } from '@/lib/heightCheck';
+import { halfCols } from '@/lib/layout';
 
-type C = { cell_no: number; row: number; col: number };
+type C = { cell_no: number; row: number; col: number; x?: number | null; y?: number | null };
 const f2 = (v: number) => v.toFixed(2);
 
 export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note, noGrow, outliers }:
@@ -39,8 +40,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const next = () => { if (tooHigh) return; if (v !== '' && Number(v) > 0) { setSaved({ n: cur.cell_no, v, k: Date.now() }); try { navigator.vibrate?.(15); } catch { /* not supported */ } } setAskHold(false); const n = order.findIndex((c, k) => k > i && !isDone(c)); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
 
   // holder map: rows × cols of the layout
-  const rows = order.map((c) => c.row), cols = order.map((c) => c.col);
-  const r0 = Math.min(...rows), c0 = Math.min(...cols), nr = Math.max(...rows) - r0 + 1, nc = Math.max(...cols) - c0 + 1;
+  const map = halfCols(order);
   const hs = order.map((c) => Number(values[String(c.cell_no)])).filter((x) => x > 0);
   const lower = noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]); return x > 0 && x < start(c.cell_no); });
   const avgRef = outliers ? trayAverage(hs) : null;
@@ -101,13 +101,11 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
       </div>
 
       {/* holder map: green = entered, blue ring = now, tap to jump */}
-      <div className="mx-auto grid max-w-[340px] gap-1" style={{ gridTemplateColumns: `repeat(${nc}, minmax(0, 1fr))` }} aria-label="Holder map">
-        {Array.from({ length: nr * nc }, (_, k) => {
-          const c = order.find((x) => x.row === r0 + Math.floor(k / nc) && x.col === c0 + (k % nc));
-          if (!c) return <div key={k} />;
+      <div className="mx-auto grid max-w-[340px] gap-1" style={{ gridTemplateColumns: `repeat(${map.cols}, minmax(0, 1fr))` }} aria-label="Holder map">
+        {order.map((c) => {
           const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c); const high = higher.includes(c); const tone = toneOf(c);
           return (
-            <button key={k} type="button" onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
+            <button key={c.cell_no} type="button" style={map.at(c)} onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
                 ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="text-[9px] font-normal">hold</span> : val && <span className="text-[9px] font-normal">{val}</span>}

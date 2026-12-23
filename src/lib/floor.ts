@@ -14,15 +14,18 @@ import { refreshUtility } from './utility';
 import { clearDraft } from './drafts';
 import { supabase } from './supabase';
 import type { FinalRequest } from './finalCheck';
+import { type DefectClear, type DefectRow, type Layout, activeSlots, numberCells, type Slot } from './layout';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
 export interface Cell { cell_no: number; row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; piece_id?: string; barcode?: string | null;
-  start_weight: number | null; start_width: number | null; start_height: number | null }
+  start_weight: number | null; start_width: number | null; start_height: number | null;
+  /** 0153: the piece's own id on the holder (its number may change, this never does), its place in mm from the holder's centre, its length */ id?: string; x?: number | null; y?: number | null; start_length?: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
 export interface Batch { id: string; batch_no: string | null; /** completed, its final chocolate still in work (0130): shown with a Final badge, never started again */ final?: boolean;
   /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
   status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
+  /** 0153: the real rows on the moly (null = the old square grid), and how many times the piece numbers changed: a form sends it back */ layout?: Layout | null; layout_version?: number;
   /** what the batch weighs now (server batch_weight_now): loaded weight, else the last cycle's weight less laser losses since */ weight_now?: number | null;
   /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { /** 0146 */ id?: string; position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
   last_cycle: null | { /** 0149 */ cycle_id?: string; /** marked Final by someone who is not an Admin: waits for the Admin's PIN (0149) */ final_pending?: boolean; avg_final?: number | null; cycle_no: number; run_no?: string | null; is_final: boolean; end_at: string; chocolate: null | { id?: string; chocolate_no: string | null; weight: number; length: number; width: number; height: number; status?: string; faced?: boolean };
@@ -47,6 +50,7 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   // 0130 (owner 19-12-2026): active methane segments (stop / resume), deposition hours, SOP steps, leak tests, latest defect
   deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
   latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null;
+  /** 0153: every defect report of this cycle by piece, and what was marked "not there" */ defect_log?: DefectRow[]; defect_clears?: DefectClear[];
   /** defect remarks of the whole cycle, one per kind (0149): a newer clean reading does not erase an older Crack */ defect_remarks?: { at: string; remark: string }[] }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
 export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
@@ -74,7 +78,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
     recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    total_weight: p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
     ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
@@ -147,15 +151,21 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         }
         f.batches = f.batches.filter((b) => b.id !== m.batch?.id);
         if (m.batch) { m.batch.held_by = null; if (!m.batch.machine) m.batch.machine = m.code; }   // the batch keeps its simple number P + n (owner 05-12-2026)
-        const prevFinal = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? null;
+        let prevFinal = m.batch?.now_heights ?? m.batch?.last_cycle?.final_heights ?? null;
         const faced = m.batch?.last_cycle?.chocolate?.faced ? m.batch.last_cycle.chocolate.height : null;
         const given = Object.fromEntries((p.start_heights ?? []).map((h: { cell_no: number; start: number }) => [String(h.cell_no), h.start]));
         const sh: Record<string, number | null> = {};
         if (m.batch) {   // hold / add pcs at a re-growth (owner 02-12-2026)
           const held = new Set((p.hold ?? []).map((h: { cell_no: number }) => h.cell_no));
-          let next = Math.max(0, ...m.batch.cells.map((c) => c.cell_no));
-          m.batch.cells = [...m.batch.cells.filter((c) => !held.has(c.cell_no)), ...(p.add ?? []).map((a: { row: number; col: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }) =>
-            ({ cell_no: ++next, row: a.row, col: a.col, piece_type: a.piece_type, piece_no: a.piece_no, start_weight: a.weight, start_width: a.width, start_height: a.start }))];
+          const keep = m.batch.cells.filter((c) => !held.has(c.cell_no)); const adds = (p.add ?? []) as { row: number; col: number; x?: number; y?: number; piece_type: 'seed' | 'block'; piece_no: string; start: number | null; weight: number | null; width: number | null }[];
+          if (adds.length) {   // an added piece takes its place in the order, as on the server (0153)
+            const old = { ...given }; for (const k of Object.keys(given)) delete given[k]; const next = Math.max(0, ...m.batch.cells.map((c) => c.cell_no));
+            const all = numberCells([...keep.map((c) => ({ ...c, was: c.cell_no })), ...adds.map((a, i) => ({ cell_no: 0, was: next + i + 1, row: a.row, col: a.col, x: a.x, y: a.y, piece_type: a.piece_type, piece_no: a.piece_no, start_weight: a.weight, start_width: a.width, start_height: a.start }))]);
+            const moved = Object.fromEntries(all.map((c) => [String(c.was), String(c.cell_no)]));
+            for (const [k, v] of Object.entries(old)) if (moved[k]) given[moved[k]] = v;
+            if (prevFinal) { const pf = prevFinal; prevFinal = Object.fromEntries(all.filter((c) => c.was <= next).map((c) => [String(c.cell_no), pf[String(c.was)] ?? null])) as typeof pf; }
+            m.batch.cells = all.map(({ was, ...c }) => (void was, c));
+          } else m.batch.cells = keep;
           for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
@@ -199,6 +209,12 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         if (fin || p.free_machine) m.batch = null;
         break;
       }
+      // a report still on this phone (older app) shows on the holder at once, on the piece its number means here
+      case 'defect.report': if (m.cycle && !m.cycle.defect_log?.some((r) => r.id === p.report_id)) {
+        const idOf = (n: number) => m.batch?.cells.find((c) => c.cell_no === n)?.id; const ids = (l: unknown) => (Array.isArray(l) ? l : []).map((n) => idOf(Number(n))).filter((x): x is string => !!x);
+        const cells: Record<string, string[]> = Object.fromEntries(Object.entries(p.defect_cells ?? {}).map(([k, l]) => [k, ids(l)]));
+        const named = new Set(Object.values(cells).flat()); const any = ids(p.cells).filter((x) => !named.has(x)); if (any.length) cells.any = any;
+        m.cycle.defect_log = [...(m.cycle.defect_log ?? []), { id: String(p.report_id), at: it.device_time, by: null, defects: p.defects ?? {}, cells, note: p.note ?? null, waiting: it.status !== 'sent' }]; } break;
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
       case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;
@@ -334,7 +350,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
@@ -572,6 +588,12 @@ export function fitToGrid(placed: { x: number; y: number }[], cells: GridCell[])
     if (best >= 0) { out[i] = cells[best]; free.delete(best); } });
   return out;
 }
+/** the holder while it is being filled (Make a batch, Correct layout): the places in use with their numbers, each piece on its place with the
+ *  number of that place, and the pieces that have no place left */
+export function fillHolder<T extends { row: number; col: number; x: number; y: number }>(cells: T[], l: Layout): { slots: (Slot & { cell_no: number })[]; placed: (T & { cell_no: number })[]; overflow: T[] } {
+  const slots = numberCells(activeSlots(l)); const fit = fitToGrid(cells, slots) as ((Slot & { cell_no: number }) | null)[];
+  return { slots, placed: cells.flatMap((c, i) => (fit[i] ? [{ ...c, ...fit[i]! }] : [])).sort((a, b) => a.cell_no - b.cell_no), overflow: cells.filter((_, i) => !fit[i]) };
+}
 /** "80*4(F) & 64*4*0.5(G45)" from the picked molies (editable afterwards). */
 export function stackingText(ms: Floor['molies']): string {
   return ms.map((m) => {
@@ -584,10 +606,10 @@ export function stackingText(ms: Floor['molies']): string {
 
 /** Auto layout for a batch: lowest pieces in the centre, highest at the edge (physical gridCells layout). Cells are then numbered
  *  top to bottom, left to right (row, then column; 1..n, no gaps), so height entry walks the moly row by row (owner 21-12-2026; was
- *  centre-out). Only new layouts: saved batches keep their numbers. Returns null if there are more pieces than cells. */
-export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, diameterMm: number): (P & GridCell & { cell_no: number })[] | null {
-  const { n, cells } = gridCells(seedSize, diameterMm);
-  if (!n || pieces.length > cells.length) return null;
+ *  centre-out). `within`: the places in use (0153: the rows set by hand); without it, the best fit. Returns null if there are more pieces than cells. */
+export function autoArrange<P extends { height: number | null }>(pieces: P[], seedSize: number, diameterMm: number, within?: GridCell[]): (P & GridCell & { cell_no: number })[] | null {
+  const cells = within ?? gridCells(seedSize, diameterMm).cells;
+  if (!cells.length || pieces.length > cells.length) return null;
   const order = [...cells].sort((a, b) => (a.x ** 2 + a.y ** 2) - (b.x ** 2 + b.y ** 2) || a.row - b.row || a.col - b.col);   // true distance from the centre (mm)
   const byHeight = [...pieces].sort((a, b) => (a.height ?? 0) - (b.height ?? 0));
   return byHeight.map((p, i) => ({ ...p, row: order[i].row, col: order[i].col, x: order[i].x, y: order[i].y }))

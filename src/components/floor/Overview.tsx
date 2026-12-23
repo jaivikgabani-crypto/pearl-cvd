@@ -8,6 +8,7 @@ import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
+import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
 import { batchTag } from '@/lib/batchName';
 import { downText, REASONS } from '@/lib/maintenance';
@@ -93,6 +94,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <span className="flex items-center gap-3"><ActIcon k="run" /><span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span></span><span aria-hidden>→</span></button>}
       {m.state === 'operational' && !shut && person && !isOwner(person, boot) && can('floor.end_cycle') && <StopResume m={m} stopped={!!stopped} />}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
+
+      <HolderMap m={m} />
 
       {(others.length > 0 || m.batch?.batch_no || can('floor.machine_status') || can('machine.maintenance')) && (
         <Section title="More">

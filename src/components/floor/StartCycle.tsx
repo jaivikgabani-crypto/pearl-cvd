@@ -17,6 +17,8 @@ import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
 import { useBatchMade } from '@/lib/batchMade';
+import HolderGrid from '@/components/HolderGrid';
+import { freeSlots, layoutVer, numberCells, placeCells } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { staffOf } from '@/lib/staff';
@@ -161,7 +163,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
   // Hold / Add pcs before a re-growth (owner 02-12-2026): hold = defect / not suited, out of this run; add = a new piece in a free spot
-  const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
+  const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; x?: number; y?: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
+  const [ver] = useState(() => layoutVer(batch));   // the piece numbers this form was opened with (0153)
   // Moly details (owner 21-12-2026): optional at Make a batch, confirmed and editable here, needed to start
   const own = useMemo(() => (batch.molies ?? []).filter((x): x is typeof x & { id: string } => !!x.id), [batch.molies]);   // top first
   // picked at Chamber load (owner 21-12-2026): when the batch has no molies / stacking yet, the latest signed chamber load fills them in
@@ -186,7 +189,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (x) setOpenSlot(k === 'top' && !slots.bottom ? 'bottom' : null); };
   const swapWarn = stackWarning(top, bottom);
   const topD = Number(top?.diameter) > 0 ? Math.floor(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
-  const [askHold, setAskHold] = useState<number | null>(null); const [picking, setPicking] = useState<{ row: number; col: number } | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [askHold, setAskHold] = useState<number | null>(null); const [picking, setPicking] = useState<{ row: number; col: number; x?: number; y?: number } | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person) return null;
   const startDate = locked ? new Date() : fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
@@ -261,27 +264,22 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         </details>
       </section>
       {regrow && (() => {
-        const g = serverGridCells(Number(m.batch.seed_size), Number(m.batch.holder_size));   // a saved batch: its cells are in this grid
+        const cells = m.batch.cells; const free = freeSlots([...cells, ...adds], m.batch, serverGridCells(Number(m.batch.seed_size), Number(m.batch.holder_size)).cells);
+        type S = { row: number; col: number; x?: number | null; y?: number | null; c?: (typeof cells)[number]; a?: (typeof adds)[number] };
+        const g = placeCells<S>([...cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y, c })), ...adds.map((a) => ({ row: a.row, col: a.col, x: a.x, y: a.y, a })), ...free], m.batch);
+        const tap = (s: { row: number; col: number }) => { const at = g.cells.find((x) => x.row === s.row && x.col === s.col); if (!at) return;
+          if (at.a) setAdds((l) => l.filter((x) => x !== at.a));
+          else if (at.c && hold[at.c.cell_no]) setHold((h) => { const n = { ...h }; delete n[at.c!.cell_no]; return n; });
+          else if (at.c) setAskHold(at.c.cell_no);
+          else setPicking(free.find((x) => x.row === s.row && x.col === s.col) ?? null); };
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>
               <span className="text-sm text-slate-600">Hold {Object.keys(hold).length} · Add {adds.length} · Run pcs <b>{active.length + adds.length}</b></span></div>
             <p className="mb-2 text-xs text-slate-500">Tap a piece to hold it (defect / not suited). Tap a free spot to add a piece.</p>
-            <p className="text-center text-xs font-bold text-slate-600">(L) LOWER</p>
-            <div className="mx-auto grid max-w-[420px] gap-0.5" style={{ gridTemplateColumns: `repeat(${g.n}, minmax(0, 1fr))` }} aria-label="Pieces this run">
-              {Array.from({ length: g.n * g.n }, (_, k) => {
-                const row = Math.floor(k / g.n) + 1, col = (k % g.n) + 1;
-                if (!g.cells.some((x) => x.row === row && x.col === col)) return <div key={k} />;
-                const c = m.batch!.cells.find((x) => x.row === row && x.col === col && !hold[x.cell_no]) ?? m.batch!.cells.find((x) => x.row === row && x.col === col);
-                const a = adds.find((x) => x.row === row && x.col === col);
-                if (a) return <button key={k} onClick={() => setAdds((s) => s.filter((x) => x !== a))} aria-label={`Added ${a.p[1]}`} className="aspect-square rounded bg-emerald-700 text-[10px] font-bold text-white">+</button>;
-                if (c && !hold[c.cell_no]) return <button key={k} onClick={() => setAskHold(c.cell_no)} aria-label={`Cell ${c.cell_no}`} className="aspect-square rounded bg-sky-700 text-[10px] font-bold text-white">{c.cell_no}</button>;
-                if (c && hold[c.cell_no]) return <button key={k} onClick={() => { setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); }} aria-label={`Held cell ${c.cell_no}`}
-                  className="aspect-square rounded bg-red-600 text-[10px] font-bold text-white">H{c.cell_no}</button>;
-                return <button key={k} onClick={() => setPicking({ row, col })} aria-label={`Free r${row} c${col}`} className="aspect-square rounded border border-dashed border-slate-300 bg-white" />;
-              })}
-            </div>
-            <p className="text-center text-xs font-bold text-slate-600">(F) FRONT</p>
+            <HolderGrid D={g.D} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" onTap={tap} cells={g.cells.map(({ c, a, ...s }) => ({ row: s.row, col: s.col, x: s.x, y: s.y,
+              no: c?.cell_no ?? null, main: c ? (hold[c.cell_no] ? 'hold' : Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null) : null, tag: a ? 'NEW' : null,
+              look: a ? 'added' : c ? (hold[c.cell_no] ? 'held' : c.piece_type) : 'empty', aria: a ? `Added ${a.p[1]}` : c ? `${hold[c.cell_no] ? 'Held cell' : 'Cell'} ${c.cell_no}` : `Free r${s.row} c${s.col}` }))} />
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
               {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
               {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
@@ -300,7 +298,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             <button onClick={() => setAskHold(null)} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
           </div>
         </div>)}
-      {picking && <PiecePicker pieces={pieces} used={new Set(adds.map((a) => a.p[0]))} cellNo={Math.max(0, ...m.batch.cells.map((c) => c.cell_no)) + adds.length + 1} hMin="" hMax=""
+      {picking && <PiecePicker pieces={pieces} used={new Set(adds.map((a) => a.p[0]))} cellNo={numberCells([...active, ...adds, { ...picking, now: true }]).find((x) => 'now' in x)!.cell_no} hMin="" hMax=""
         onClose={() => setPicking(null)} onPick={(type, p) => { setAdds((s) => [...s, { ...picking, type, p }]); setHeights((h) => ({ ...h, [addKey(picking)]: String(p[6] ?? '') })); setPicking(null); }} />}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
@@ -321,7 +319,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           ...(molyTouched || own.length === (batch.molies ?? []).length ? { moly_ids: molyIds } : {}), moly_stacking_text: stack.trim() || null, ...(topD ? { holder_size: topD } : {}), machine_id: m.id, batch_id: m.batch!.id, start_at: (locked ? new Date() : startDate).toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
-          add: adds.map((a) => ({ row: a.row, col: a.col, piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, who.id, new Date(),
+          layout_version: ver, add: adds.map((a) => ({ row: a.row, col: a.col, ...(a.x != null ? { x: a.x, y: a.y } : {}), piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, who.id, new Date(),
           // the start label for the paper Main Sheet (owner 21-12-2026)
           { ask: 'Cycle started', next: [{ label: 'Print start label', href: `/labels/start?code=${encodeURIComponent(m.code)}` }] });   // start = stock height, for this phone's view; the server reads it from stock
         setBacklog(m.id, false); done();

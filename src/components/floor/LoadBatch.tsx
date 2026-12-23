@@ -6,7 +6,7 @@ import RunPicker from '@/components/RunPicker';
 import Link from 'next/link';
 import { usePinGate } from '@/components/SignOff';
 import { BatchName, batchName, nameMatch } from '@/components/ui';
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
@@ -14,10 +14,13 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
-import { act, autoArrange, type Cell, depositionArea, fitToGrid, type Floor, type GridCell, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo } from '@/lib/floor';
+import { type Layout, numberCells, rowRoom, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
+import HolderEditor from './HolderEditor';
+import HolderGrid from '@/components/HolderGrid';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { batchCode, originBreakdown } from '@/lib/peCode';
@@ -45,6 +48,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [stackEdited, setStackEdited] = useDraftState<string | null>(DK, 'stackEdited', null); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [seedMake, setSeedMake] = useDraftState(DK, 'seedMake', ''); const [treat, setTreat] = useDraftState(DK, 'treat', '');
   const [cells, setCells] = useDraftState<FullCell[]>(DK, 'cells', []);
+  // the rows set by hand, e.g. 4-6-6-6-6-4 (owner 23-12-2026); null = the best fit. off = places not used
+  const [rowsSet, setRowsSet] = useDraftState<number[] | null>(DK, 'rows', null); const [off, setOff] = useDraftState<string[]>(DK, 'off', []);
+  const [undo, setUndo] = useState<{ layout: Layout; cells: FullCell[] } | null>(null);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
@@ -91,14 +97,13 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const D = Math.floor(molyD);
   const sizeOk = ss >= 1 && D <= 200 && ss < D;
   const grid = useMemo(() => gridCells(ss, D), [ss, D]);
-  // cell numbers follow the holder: first row left to right 1, 2, 3…, then the next row (owner 07-12-2026)
-  const byRows = <T extends { row: number; col: number }>(cs: T[]) => [...cs].sort((a, b) => a.row - b.row || a.col - b.col).map((x, i) => ({ ...x, cell_no: i + 1 }));
-  // pieces on the current grid: same spot if it is still there, else the nearest free one; the rest do not fit (warned, never dropped silently)
-  const { placed, overflow } = useMemo(() => {
-    const fit = fitToGrid(cells, grid.cells);
-    return { placed: byRows(cells.flatMap((c, i) => (fit[i] ? [{ ...c, row: fit[i]!.row, col: fit[i]!.col, x: fit[i]!.x, y: fit[i]!.y }] : []))),
-      overflow: cells.filter((_, i) => !fit[i]) };
-  }, [cells, grid]);
+  const best = useMemo(() => rowsOf(grid.cells), [grid]);
+  const layout: Layout = useMemo(() => ({ rows: rowsSet ?? best, size: ss, off }), [rowsSet, best, ss, off]);
+  // the number belongs to the place: row by row, left to right 1, 2, 3… (owner 07-12-2026). Pieces stay on their place when the rows, the seed
+  // size or the moly change, else go to the nearest free one; the rest do not fit (warned, never dropped silently)
+  const { slots, placed, overflow } = useMemo(() => fillHolder(cells, layout), [cells, layout]);
+  const empty = slots.length - placed.length;
+  const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
   const totalW = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
@@ -111,15 +116,13 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [added, setAdded] = useState<string | null>(null);
   const add = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
-    const here = picking; const g = grid.cells.find((x) => x.row === here.row && x.col === here.col); if (!g) return;
-    const next = nextEmptyCell(grid.cells, here, (r, c) => !!at(r, c));
-    const no = byRows([...placed, g]).findIndex((x) => x.row === g.row && x.col === g.col) + 1;
-    setCells((cs) => [...cs, { cell_no: cs.length + 1, row: g.row, col: g.col, x: g.x, y: g.y, piece_type: type, piece_id: p[0], piece_no: p[1],
+    const here = picking; const g = slots.find((x) => x.row === here.row && x.col === here.col); if (!g) return;
+    const next = nextEmptyCell(slots, here, (r, c) => !!at(r, c));
+    setCells((cs) => [...cs, { cell_no: g.cell_no, row: g.row, col: g.col, x: g.x, y: g.y, piece_type: type, piece_id: p[0], piece_no: p[1],
       start_weight: p[3], start_length: p[4], start_width: p[5], start_height: p[6] }]);
-    setAdded(`Added ${p[1]} · cell ${no}${next ? ' · next empty cell picked' : ' · grid full'}`);
+    setAdded(`Added ${p[1]} · cell ${g.cell_no}${next ? ' · next empty cell picked' : ' · grid full'}`);
     setPicking(next ? { row: next.row, col: next.col } : null);
   };
-  const remove = (cell: { piece_id: string }) => setCells((cs) => cs.filter((x) => x.piece_id !== cell.piece_id));
   // available pieces by height, size (default: the seed size ±1 mm) and a quick search (machine · run, code, ct), lowest first
   const filtering = hMin !== '' || hMax !== '' || q1.trim() !== '';
   const inRange = useMemo(() => {
@@ -134,9 +137,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const arrange = (extra: { type: 'seed' | 'block'; row: PieceRow }[]) => {
     const all = [...placed.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_length: c.start_length, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
       ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_length: row[4], start_width: row[5], start_height: row[6], height: row[6] }))];
-    const out = autoArrange(all, ss, D);
-    if (!out) return setErr(`Too many pieces for this moly (${all.length} pieces, ${grid.cells.length} cells).`);
-    setErr(null); setCells(byRows(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, x: c.x, y: c.y, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
+    const out = autoArrange(all, ss, D, slots);
+    if (!out) return setErr(`Too many pieces for this layout (${all.length} pieces, ${slots.length} places).`);
+    setErr(null); setUndo({ layout, cells }); setCells(numberCells(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, x: c.x, y: c.y, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
       start_weight: c.start_weight, start_length: (c as { start_length?: number | null }).start_length ?? lenOf.get(c.piece_id) ?? null, start_width: c.start_width, start_height: c.start_height })))); setTick({});
   };
   const placedH = placed.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
@@ -150,13 +153,17 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     if (!sizeOk) return setErr('Seed size must be smaller than the moly (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this moly: remove them or pick a bigger moly.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
+    if (layout.rows.some((n, r) => n > rowRoom(r, layout.rows.length, ss, D).max)) return setErr('A row runs off the moly: take places out of it.');
+    if (empty) {   // the saved numbers have no gaps: the person sees the final numbers before signing
+      setOff([...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))]); setUndo({ layout, cells });
+      return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }
     // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. Moly stacking is optional (owner 20-12-2026):
     // left blank, it is asked for at Chamber Load.
     if (!photos.length) return setErr('Take the plotting photo.');
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
-      cells: placed.map(({ x, y, ...c }) => (void x, void y, c)), photos,   // x / y (mm) are for the screen only
+      layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
       ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase(), trial }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
@@ -178,7 +185,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     return { mixed: keys.size > 1, text: originBreakdown(rows),
       reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
   }, [placed, pieces, reuse]);
-  const cellsLeft = Math.max(0, grid.cells.length - placed.length);
+  const cellsLeft = Math.max(0, empty);
   // from a purchase: search its lot, every size, and tick all its available pieces that fit, ready for Auto-arrange
   const picked = useRef(false);
   useEffect(() => { if (pick && !picked.current) { setQ1(pick); setSizeF('any'); } }, [pick]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -280,13 +287,13 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             {!inRange.length && <li className="p-3 text-sm text-slate-500">No available pieces match these filters.</li>}
           </ul>
           <button disabled={!ticked.length} onClick={() => arrange(ticked)} className="mt-2 h-14 w-full rounded-2xl bg-sky-700 font-semibold text-white disabled:opacity-40">
-            Auto-arrange {ticked.length + placed.length} pcs · lowest in centre, highest at edge</button>
+            Auto-place {ticked.length + placed.length} pcs · lowest in centre, highest at edge</button>
         </>}
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-sm font-medium">2 · Grid · tap an empty cell to add, a filled cell to remove</span>
+          <span className="text-sm font-medium">2 · Holder · tap an empty place to add a piece</span>
           <span className="text-sm font-semibold">{placed.length} pcs · {totalW.toFixed(2)} ct</span>
         </div>
         {(() => {   // lab seeds (sliced / seed removed) need facing at the laser and polish on both sides before cycle 1 (owner 06-12-2026)
@@ -295,7 +302,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             <b>{lab} lab seed{lab === 1 ? '' : 's'}</b> in this layout (sliced or seed removed): face at the laser and polish both sides before cycle 1. Purchased seeds come ready.</p>;
         })()}
         {overflow.length > 0 && <div role="alert" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
-          This layout holds <b>{grid.cells.length}</b> pieces: <b>{overflow.length}</b> placed piece{overflow.length === 1 ? ' does' : 's do'} not fit ({overflow.map((c) => c.piece_no).join(', ')}).
+          This layout holds <b>{slots.length}</b> pieces: <b>{overflow.length}</b> placed piece{overflow.length === 1 ? ' does' : 's do'} not fit ({overflow.map((c) => c.piece_no).join(', ')}).
           <span className="mt-1.5 flex flex-wrap gap-2">
             <button type="button" onClick={() => setCells((cs) => cs.filter((c) => !overflow.includes(c)))} className="min-h-10 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take out the {overflow.length} extra</button>
             <button type="button" onClick={() => { if (window.confirm(`Clear all ${cells.length} pieces from the grid?`)) setCells([]); }} className="min-h-10 rounded-full px-3 font-semibold text-amber-900 underline">Clear grid</button>
@@ -304,11 +311,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         {sizeOk && grid.cells.length > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
-            <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Lower side">(L) LOWER</p>
-            <MolyGrid D={D} seed={ss} grid={grid} placed={placed} sel={picking} label="Batch grid" className="mx-auto w-full max-w-[420px]"
-              fill={(c) => (c.piece_type === 'seed' ? { style: { fill: shade(c.start_height) }, textStyle: { fill: '#fff' } } : { className: 'fill-violet-700' })}
-              onCell={(g, c) => (c ? remove(c) : (setAdded(null), setPicking({ row: g.row, col: g.col })))} showHeight />
-            <p className="text-center text-xs font-bold tracking-wide text-slate-600" aria-label="Front side">(F) FRONT</p>
+            <HolderEditor D={D} layout={layout} best={best} cells={cells} onChange={setHolder} undo={undo} setUndo={setUndo} label="Batch grid" picking={picking}
+              look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
+            {placed.length > 1 && <button type="button" onClick={() => arrange([])} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
             {/* summary strip (owner 20-12-2026): pieces, carats and average height of the layout, live as pieces go in */}
             {(() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
               const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
@@ -318,8 +323,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
                   <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
                     <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
                     {sub && <div className="text-[11px] tabular-nums text-slate-600">{sub}</div>}</div>))}</div>; })()}
-            <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm moly · {ss}×{ss} mm · max {grid.cells.length} pcs</p>
-            <p className="mt-0.5 text-center text-xs text-slate-500">Each cell shows its number and height. Darker blue = higher seed · Purple = block.{placed.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
+            <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm moly · {ss}×{ss} mm · best fit {grid.cells.length} pcs{empty > 0 && placed.length > 0 ? ` · ${empty} place${empty === 1 ? '' : 's'} empty` : ''}</p>
+            <p className="mt-0.5 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.{placed.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
           </div>
         ) : <p className="text-sm text-red-600">{sizeOk ? 'No seed of this size fits the moly.' : 'Enter a seed size smaller than the moly.'}</p>}
         {placed.length > 0 && (
@@ -345,11 +350,11 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({placed.length} pcs)</button>
 
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
-        cellNo={byRows([...placed, picking]).findIndex((x) => x.row === picking.row && x.col === picking.col) + 1}
+        cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
         filters={{ hMin, setHMin, hMax, setHMax, kind, setKind }} seedSize={ss > 0 ? ss : undefined} note={added}
         cover={<DepositionLine n={placed.length} dep={dep} diameter={molyD} />}
-        map={<MolyGrid D={D} seed={ss} grid={grid} placed={placed} sel={picking} label="Grid: tap an empty cell to fill it" className="mx-auto h-32 w-32 shrink-0"
-          fill={(c) => ({ className: c.piece_type === 'seed' ? 'fill-sky-700' : 'fill-violet-700' })} onCell={(g, c) => { if (!c) setPicking({ row: g.row, col: g.col }); }} />} />}
+        map={<HolderGrid mini D={D} size={ss} label="Grid: tap an empty cell to fill it" className="mx-auto w-32 shrink-0" onTap={(g) => { if (!at(g.row, g.col)) setPicking({ row: g.row, col: g.col }); }}
+          cells={slots.map((g) => { const c = at(g.row, g.col); return { ...g, no: g.cell_no, look: c ? c.piece_type : picking.row === g.row && picking.col === g.col ? 'target' : 'empty', aria: `${c ? 'Filled' : 'Empty'} place ${g.cell_no}` }; })} />} />}
     </div>
   );
 }
@@ -457,34 +462,6 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
       </div>
     </div>
   );
-}
-
-type Placed = FullCell & { cell_no: number };
-type Paint = { className?: string; style?: CSSProperties; textClass?: string; textStyle?: CSSProperties };
-/** The moly drawn to scale (mm): the circle, the free rim (dashed) and every seed square of the layout. Empty cell: white; the cell
- *  being filled: amber; a filled cell: `fill(piece)` with its cell number (and height). Palette classes keep it readable in dark mode. */
-function MolyGrid({ D, seed, grid, placed, sel, label, className, fill, onCell, showHeight }: { D: number; seed: number; grid: { cells: GridCell[]; radius: number };
-  placed: Placed[]; sel: { row: number; col: number } | null; label: string; className?: string; fill: (c: Placed) => Paint;
-  onCell: (g: GridCell, c: Placed | undefined) => void; showHeight?: boolean }) {
-  const s = seed, pad = 0.6;
-  return (
-    <svg viewBox={`${-D / 2 - pad} ${-D / 2 - pad} ${D + 2 * pad} ${D + 2 * pad}`} className={`touch-manipulation ${className ?? ''}`} role="grid" aria-label={label}>
-      <circle cx={0} cy={0} r={D / 2} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} />
-      <circle cx={0} cy={0} r={grid.radius} className="fill-none stroke-slate-300" strokeWidth={D / 400} strokeDasharray={`${D / 120} ${D / 120}`} />
-      {grid.cells.map((g) => {
-        const c = placed.find((x) => x.row === g.row && x.col === g.col); const on = !c && sel?.row === g.row && sel?.col === g.col;
-        const p = c ? fill(c) : null;
-        return (
-          <g key={`${g.row}-${g.col}`} onClick={() => onCell(g, c)} role="gridcell" aria-selected={on || undefined}
-            aria-label={c ? `Cell ${c.cell_no} ${c.piece_no}` : on ? `Selected empty r${g.row} c${g.col}` : `Empty r${g.row} c${g.col}`} className="cursor-pointer">
-            <rect x={g.x - s / 2} y={g.y - s / 2} width={s} height={s} rx={s * 0.12} strokeWidth={s * 0.03}
-              className={`${c ? p?.className ?? '' : on ? 'fill-amber-300' : 'fill-white'} ${on ? 'stroke-amber-600' : 'stroke-slate-500'}`} style={p?.style} />
-            {c && <><text x={g.x} y={showHeight ? g.y - s * 0.02 : g.y + s * 0.15} textAnchor="middle" fontSize={s * 0.4} fontWeight={700}
-              className={p?.textClass ?? 'fill-white'} style={p?.textStyle}>{c.cell_no}</text>
-              {showHeight && <text x={g.x} y={g.y + s * 0.34} textAnchor="middle" fontSize={s * 0.27} className={p?.textClass ?? 'fill-white'} style={p?.textStyle}>{c.start_height ?? ''}</text>}</>}
-          </g>);
-      })}
-    </svg>);
 }
 
 /** Deposition area bar: how much of the moly the pieces cover. */

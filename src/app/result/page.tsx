@@ -8,6 +8,7 @@ import { PhotoStrip } from '@/components/Thumb';
 import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
+import { halfCols } from '@/lib/layout';
 import { usePlotUrls } from '@/lib/plots';
 import { memGet, memSet } from '@/lib/db';
 import { useSession } from '@/lib/session';
@@ -61,7 +62,8 @@ function ResultInner() {
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, endedAs(c) ?? c.chocolate_no, c.is_final && 'Final'].filter(Boolean).join(' · ')],
   ];
   const c = cyc[sel]; const cells: any[] = r.cells;
-  const maxR = Math.max(...cells.map((x) => x.row), 1), maxC = Math.max(...cells.map((x) => x.col), 1), minR = Math.min(...cells.map((x) => x.row)), minC = Math.min(...cells.map((x) => x.col));
+  // one cell per place: a piece measured in this cycle before one that was held (both once sat on the same place)
+  const spots = [...new Map([...cells].sort((a, b) => Number(!!c?.heights?.[a.id]) - Number(!!c?.heights?.[b.id])).map((x) => [`${x.row}-${x.col}`, x])).values()].sort((a, b) => a.cell_no - b.cell_no); const map = halfCols(spots);
   const fin = (id: string) => c?.heights?.[id]?.[1];
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
@@ -86,7 +88,7 @@ function ResultInner() {
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? ` · ${c.chocolate_no}` : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
-            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} onSaved={() => setAgain((n) => n + 1)} /></div>}
+            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
           </Card>
         </>}
       </div>
@@ -96,13 +98,11 @@ function ResultInner() {
           {/* owner 19-12-2026: a wide moly scrolls inside the card instead of running off the phone */}
           <div className="w-full min-w-0 overflow-x-auto">
             <div className="min-w-0"><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
-            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2rem, 1fr))` }} aria-label="Final heights">
-              {Array.from({ length: (maxR - minR + 1) * (maxC - minC + 1) }, (_, k) => {
-                const row = minR + Math.floor(k / (maxC - minC + 1)), col = minC + (k % (maxC - minC + 1));
-                const cell = cells.find((x) => x.row === row && x.col === col); const v = cell ? fin(cell.id) : null;
+            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${map.cols}, minmax(1rem, 1fr))` }} aria-label="Final heights">
+              {spots.map((cell) => { const v = fin(cell.id);
                 const tone = v == null || hi <= lo ? 0.5 : (Number(v) - lo) / (hi - lo);
-                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs"
-                  style={{ background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
+                return <div key={cell.id} title={`Cell ${cell.cell_no}`} className="flex h-10 flex-col items-center leading-tight justify-center rounded border border-slate-300 text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs"
+                  style={{ ...map.at(cell), background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}<span className="text-[9px] font-normal">{cell.cell_no}</span>{v != null ? Number(v).toFixed(2) : '—'}</div>;
               })}
             </div>
             <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>

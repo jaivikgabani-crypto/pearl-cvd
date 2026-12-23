@@ -5,6 +5,7 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useEffect, useState } from 'react';
 import Num from '@/components/Num';
+import { layoutVer, verKey } from '@/lib/layout';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
@@ -166,7 +167,8 @@ function ResultPhotos({ of, value, onChange }: { of: 'chocolate' | 'pieces'; val
 }
 
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
-  const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
+  const [ver] = useState(() => layoutVer(m.batch));   // the piece numbers this form was opened with (0153)
+  const DK = verKey(`endcycle:${m.cycle?.id ?? m.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
   const cells = m.batch?.cells ?? [];
   const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
@@ -296,7 +298,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
-        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
+        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },

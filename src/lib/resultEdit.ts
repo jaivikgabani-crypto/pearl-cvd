@@ -6,7 +6,7 @@ export type EditLocks = { is_final?: string; output?: string; weight?: string };
 export interface EditableCycle { cycle_id: string; cycle_no: number; status?: string; output: Output | null; output_weight: number | null; is_final: boolean; end_reason_id: string | null; end_reason?: string | null;
   end_at: string | null; run_hours: number | null; machine?: string | null; chocolate_no?: string | null; separated_from?: string | null; locks?: EditLocks | null; heights: Record<string, [number | null, number | null]>;
   final_pending?: { at: string; by: string | null } | null; edits?: { id: string; at: string; by: string | null; field: string | null; reason: string }[] }
-export interface EditCell { id: string; cell_no: number; row: number; col: number }
+export interface EditCell { id: string; cell_no: number; row: number; col: number; x?: number | null; y?: number | null }
 export interface EditForm { output: Output; weight: string; isFinal: boolean; reasonId: string; end: string; heights: Record<string, string> }
 
 const s = (v: number | null | undefined) => (v == null ? '' : String(Number(v)));
