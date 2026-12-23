@@ -12,6 +12,7 @@ import { standardName } from '@/lib/bulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { act, type Batch, batchTitle, canContinue, type Floor } from '@/lib/floor';
+import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
@@ -34,7 +35,8 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
   const { person, online, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const list = contSort((floor.batches ?? []).filter(canContinue));
   const [first] = useState(() => contFind(list, initial));
-  const [bid, setBid] = useState(first?.id ?? ''); const b = list.find((x) => x.id === bid) ?? null;
+  const [bid, setBid] = useState(first?.id ?? ''); const [ver, setVer] = useState(() => layoutVer(first));   // the piece numbers it was picked with (0153)
+  const b = list.find((x) => x.id === bid) ?? null;
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [id] = useState(() => uuid());   // one id: Save again after a dropped connection is the same continuation
   const [weight, setWeight] = useState(() => prefill(first).weight); const [hs, setHs] = useState<Record<string, string>>(() => prefill(first).hs);
@@ -42,7 +44,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
   const [err, setErr] = useState<string | null>(null);
   const pick = (x: string) => {
     const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setErr(null); setScan(false); setQ('');
-    const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
+    setVer(layoutVer(nb)); const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
   };
   const hits = list.filter((x) => contMatches(x, q));
   const card = (x: Batch) => {
@@ -62,7 +64,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
     if (miss.length) return setErr(`Enter the height of piece ${miss.map((c) => c.cell_no).join(', ')}.`);
     if (!photos.length) return setErr('Take the plotting photo.');
     gate(`Continue ${batchTitle(b)}`, async () => {
-      await act('batch.continue', { id, batch_id: b.id, total_weight: Number(weight),
+      await act('batch.continue', { id, batch_id: b.id, layout_version: ver, total_weight: Number(weight),
         heights: Object.fromEntries(active.map((c) => [String(c.cell_no), Number(hs[String(c.cell_no)])])),
         hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: r.trim() || null })), photos }, person!.id);
       done();

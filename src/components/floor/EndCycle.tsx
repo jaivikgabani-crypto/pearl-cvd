@@ -5,6 +5,7 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useEffect, useState } from 'react';
 import Num from '@/components/Num';
+import { layoutVer, verKey } from '@/lib/layout';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
@@ -154,8 +155,20 @@ const clock = (ms: number) => { const d = new Date(ms); const o = { timeZone: 'A
   return `${d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' })} · ${d.toLocaleDateString('en-GB', { ...o, day: 'numeric', month: 'short', year: 'numeric' })}`; };
 const fmtH = (h: number) => (h > 0 ? hhmm(h) : '—');   // H:MM (owner 21-12-2026)
 
+// result photos in slots (owner 23-12-2026): the growth side is the cover of the batch, the sheet never is. A photo of a draft from before
+// the slots has the kind 'result': it stands in the growth side slot and is saved as such.
+const RESULT_SLOTS = [['result_growth', 'Growth side', 'cover photo'], ['result_seed', 'Seed side', 'recommended'], ['result_sheet', 'Sheet', 'recommended']] as const;
+type ResultSlot = (typeof RESULT_SLOTS)[number][0];
+const inSlot = (ps: PhotoRef[], k: ResultSlot) => ps.filter((p) => p.kind === k || (k === 'result_growth' && p.kind === 'result'));
+function ResultPhotos({ of, value, onChange }: { of: 'chocolate' | 'pieces'; value: PhotoRef[]; onChange: (f: (all: PhotoRef[]) => PhotoRef[]) => void }) {
+  return <div className="col-span-2 space-y-3" role="group" aria-label="Result photos">
+    {RESULT_SLOTS.map(([k, name, hint]) => <PhotoInput key={k} label={`${name} · ${k === 'result_sheet' ? 'handwritten' : of} (${hint})`} kind={k} value={inSlot(value, k)} required={k === 'result_growth'}
+      onChange={(v) => onChange((all) => [...all.filter((p) => !inSlot([p], k).length), ...v])} />)}</div>;
+}
+
 function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => void }) {
-  const DK = `endcycle:${m.cycle?.id ?? m.id}`;   // form draft on this phone (owner 16-12-2026)
+  const [ver] = useState(() => layoutVer(m.batch));   // the piece numbers this form was opened with (0153)
+  const DK = verKey(`endcycle:${m.cycle?.id ?? m.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
   const cells = m.batch?.cells ?? [];
   const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
@@ -199,7 +212,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
     if (filled < cells.length) return setErr(`Enter the final height of every ${result === 'pieces' ? 'piece' : 'cell'} (${filled} of ${cells.length} done).`);
     // weight grown = weight out − weight in: separate pieces are weighed together (owner 11-12-2026: required, was "if weighed")
     if (result === 'pieces' && !(Number(piecesW) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
-    if (!photos.length) return setErr('Take the result photo first.');
+    if (!inSlot(photos, 'result_growth').length) return setErr(`Take the growth side photo first (${result === 'pieces' ? 'the pieces' : 'the chocolate'}).`);
     setFinalBy(null); setSigning(true);
   };
   return (
@@ -241,7 +254,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           <div className="col-span-2 text-sm font-medium">Separate pieces · each seed becomes a new block (B…)</div>
           <Num label="Total weight of all pieces" unit="ct" value={piecesW} onChange={setPiecesW} />
           <FinalTick on={isFinal} set={setIsFinal} label="Final cycle (pieces are finished: final details, then issue to owner)" avg={avgH} cycleNo={m.cycle.cycle_no} admin={admin} now={finalNow} setNow={setFinalNow} />
-          <div className="col-span-2"><PhotoInput label="Result photos" kind="result" value={photos} onChange={setPhotos} required many /></div>
+          <ResultPhotos of="pieces" value={photos} onChange={setPhotos} />
           <div className="col-span-2"><PostLeakRate rec={recRate} admin={admin} edit={editLeak} setEdit={setEditLeak} value={leak} onChange={setLeak} /></div>
         </section>)}
       {result === 'chocolate' && (
@@ -257,7 +270,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <label className="block text-sm font-medium">Color<select className={input} value={color} onChange={(e) => setColor(e.target.value)}>{floor.colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
         <label className="block text-sm font-medium">Stress<select className={input} value={stress} onChange={(e) => setStress(e.target.value)}>{floor.stress.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>
         <FinalTick on={isFinal} set={setIsFinal} label="Final chocolate (batch finished: laser separates it, then issue to owner)" avg={avgH} cycleNo={m.cycle.cycle_no} admin={admin} now={finalNow} setNow={setFinalNow} />
-        <div className="col-span-2"><PhotoInput label="Result photos" kind="result" value={photos} onChange={setPhotos} required many /></div>
+        <ResultPhotos of="chocolate" value={photos} onChange={setPhotos} />
         <div className="col-span-2"><PostLeakRate rec={recRate} admin={admin} edit={editLeak} setEdit={setEditLeak} value={leak} onChange={setLeak} /></div>
         <label className="col-span-2 block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
       </section>)}
@@ -285,11 +298,11 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
-        await act('cycle.end', { cycle_id: m.cycle!.id, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
+        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
-          is_final: isFinal, final_approved_by: adminBy, photos, free_machine: true, signed_by: who.id }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
+          is_final: isFinal, final_approved_by: adminBy, photos: photos.map((p) => (p.kind === 'result' ? { ...p, kind: 'result_growth' } : p)), free_machine: true, signed_by: who.id }, person.id, new Date(),   // machine is freed; the batch waits for its next cycle on any machine
           // guided hand-off (owner 06-12-2026): a chocolate goes to the laser next; separate pieces wait on the batch page
           result !== 'pieces'
             ? { ask: 'Next: PE15 heat treatment + stressmeter, then the vault', next: [{ label: 'Heat treatment', href: `/heat?cycle=${m.cycle!.id}` }, slip, { label: 'Direct to laser (urgent)', href: m.batch!.batch_no ? `/laser?batch=${encodeURIComponent(m.batch!.batch_no)}&end=${encodeURIComponent(endDate.toISOString())}` : '/laser' }, ...again] }

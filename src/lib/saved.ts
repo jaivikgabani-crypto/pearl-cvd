@@ -66,6 +66,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'final.keep': return { level: 'big', title: 'Kept for the next cycle', sub: 'It can be started now' };
     case 'reading.add': return { level: 'big', title: 'Reading saved' };
     case 'defect.report': return { level: 'big', title: 'Defect reported', sub: 'The owner and supervisor see it on the run page', head: 'Marked', lines: [...defectLines(p), ...planLine(p)], keep: true };
+    case 'defect.clear': return { level: 'big', title: 'Taken off the map', sub: 'The report stays in the piece\'s history' };
+    case 'layout.correct': return { level: 'big', title: 'Layout corrected', sub: `${pcs(n(p.cells))} · heights and defects moved with their pieces` };
     case 'machine.down': return { level: 'big', title: 'Machine marked down', sub: String(p.reason ?? '') };
     case 'machine.up': return { level: 'big', title: 'Machine back up' };
     case 'maintenance.start': return { level: 'big', title: 'Machine in maintenance', sub: String(p.down_text ?? '') };

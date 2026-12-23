@@ -19,7 +19,7 @@ import { supabase } from '@/lib/supabase';
 type FPiece = { cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; color_id: string | null; stress_id: string | null;
   grade: string | null; note: string | null; final_at: string | null; start_height: number | null; issue_no: string | null };
-type FBatch = { batch_id: string; batch_no: string | null; cycle_no: number; end_at: string; output: string; machine: string | null; run?: string | null;
+type FBatch = { batch_id: string; batch_no: string | null; layout_version?: number; cycle_no: number; end_at: string; output: string; machine: string | null; run?: string | null;
   chocolate: null | { id: string; no: string; code: string | null; status: string; weight: number | null }; pieces: FPiece[] };
 type Opt = { id: string; name: string };
 type Board = { batches: FBatch[]; owners: Opt[]; colors: Opt[]; stresses: Opt[];
@@ -111,6 +111,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const pieces = useMemo(() => batch.pieces.filter((p) => p.status === 'finished'), [batch]);
   // grading only (owner 16-12-2026): weight and L × W × H are shown as cycle end / the laser recorded them, never typed here
+  const [ver] = useState(batch.layout_version ?? 0);   // the piece numbers this form was opened with (0153)
   const [rows, setRows] = useState<Record<number, Det>>(() => Object.fromEntries(pieces.map((p) => [p.cell_no, {
     color_id: s(p.color_id), stress_id: s(p.stress_id), grade: s(p.grade), note: s(p.note) }])));
   const [ok, setOk] = useState<Set<number>>(() => new Set(pieces.filter((p) => p.final_at).map((p) => p.cell_no)));
@@ -128,7 +129,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
   const save = () => {
     const list = pieces.filter((x) => ok.has(x.cell_no));
     gate(`Final details · ${batch.batch_no}`, async () => {
-      await act('final.details', { batch_id: batch.batch_id, rows: list.map((x) => {
+      await act('final.details', { batch_id: batch.batch_id, layout_version: ver, rows: list.map((x) => {
         const d = rows[x.cell_no];
         return { cell_no: x.cell_no, color_id: d.color_id || null, stress_id: d.stress_id || null, grade: d.grade.trim() || null, note: d.note.trim() || null };
       }) }, person.id);

@@ -12,7 +12,8 @@ import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
 import PhotoInput from '@/components/PhotoInput';
 import PlanPicker, { type Plan } from './PlanPicker';
-import { type Defect, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT } from './DefectReport';
+import { type Defect, defectDraft, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT, useSameHolder } from './DefectReport';
+import { useDraftState } from '@/lib/drafts';
 
 // Owner (02-12-2026, photo of the Running Sheet): Temp · Power (W) · RP · Chamber Pr. Set / Act. · Plenum Pr. Set / Act. — in that order.
 // Set values are prefilled from the last reading; "Next" goes through them too, since the set can be changed (owner 10-12-2026,
@@ -37,7 +38,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const [v, setV] = useState<Record<string, string>>(start);
   const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' });
   // owner 14-12-2026: a defect found while taking the reading opens here (not a new page) and is saved with the reading, under one PIN
-  const [defectOpen, setDefectOpen] = useState(false); const [defect, setDefect] = useState<Defect>(NO_DEFECT);
+  const [defectOpen, setDefectOpen] = useState(false); const held = useSameHolder(m); const DK = defectDraft(held); const [defect, setDefect] = useDraftState<Defect>(DK, 'defect', NO_DEFECT);   // the same draft as the defect page
   const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [check, setCheck] = useState<null | { thenNext: boolean; notes: Note[]; soonMin?: number; odd?: string[] }>(null);
   const [defectErr, setDefectErr] = useState('');
   const [need, setNeed] = useState<{ keys: string[]; photos: boolean }>({ keys: [], photos: false });
@@ -64,7 +65,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
     if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setHoursErr(true); return; }
-    const gap = withDefect ? defectGap(m, defect) : null; setDefectErr(gap ? `Tap the pieces with ${gap} on the holder.` : ''); if (gap) { setDefectOpen(true); return; }
+    const gap = withDefect ? defectGap(held, defect) : null; setDefectErr(gap ? `Tap the pieces with ${gap} on the holder.` : ''); if (gap) { setDefectOpen(true); return; }
     // owner 14-12-2026: every value and 3 photos are needed for an hourly reading; nothing is saved with a blank
     if (type === 'hourly') {
       const empty = [...MAIN, H2].filter((f) => v[f.key] === '' || Number.isNaN(Number(v[f.key]))).map((f) => f.key);
@@ -91,8 +92,8 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     // one card for the reading and its defect report: what was saved and everything important marked with it
     await act('reading.add', payload, person.id, undefined, null);
-    const dp = withDefect ? defectPayload(m, defect, plan) : null;
-    if (dp) await act('defect.report', dp, person.id, undefined, null);
+    const dp = withDefect ? defectPayload(held, defect, plan) : null;
+    if (dp) await act('defect.report', dp, person.id, undefined, null, { draft: DK });
     announce(readingAck({ code: m.code, reading: payload, changed: changedKeys.length, defect: dp }));
     if (thenNext && next) goNext(next.code); else if (next) setSaved(who.id !== person.personId ? who.name : ''); else done();
     } finally { setSaving(false); }
@@ -159,7 +160,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
           ⚠ {defectOpen ? 'Defect report (saved with this reading)' : attached ? 'Defect report' : 'Found a defect? Report it'}<span aria-hidden>{defectOpen ? '▴' : '▾'}</span></button>
         {attached && !defectOpen && <p className="mt-1.5 rounded-lg bg-red-500/10 px-3 py-1.5 text-sm font-medium text-red-800" role="status">Defect attached: {names.join(', ') || 'note'} · will save with reading</p>}
         {defectOpen && <>
-          <DefectFields m={m} value={defect} onChange={setDefect} />
+          <DefectFields m={held} value={defect} onChange={setDefect} />
           {defectErr && <p className="text-sm font-medium text-red-700" role="alert">{defectErr}</p>}
           <button type="button" onClick={() => { setDefect(NO_DEFECT); setDefectOpen(false); }} className="h-11 w-full text-sm font-semibold text-slate-600 underline">Remove defect report</button>
         </>}

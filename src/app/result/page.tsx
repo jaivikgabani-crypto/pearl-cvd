@@ -8,6 +8,7 @@ import { PhotoStrip } from '@/components/Thumb';
 import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
+import { halfCols } from '@/lib/layout';
 import { usePlotUrls } from '@/lib/plots';
 import { memGet, memSet } from '@/lib/db';
 import { useSession } from '@/lib/session';
@@ -20,6 +21,16 @@ const t = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-I
 const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v).toFixed(2)}${unit}`);
 
 const lastRun = (r: any) => Math.max(0, (r?.cycles?.length ?? 1) - 1);
+
+/** every photo of the batch above its sheet: growth side, seed side, sheet, plotting (owner 23-12-2026) */
+function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
+  const [id, setId] = useState<string | null>(null); const photos = useGallery('batch', id);
+  useEffect(() => {
+    let stop = false; void supabase().from('batches').select('id').eq('batch_no', batchNo).is('deleted_at', null).maybeSingle().then(({ data }) => { if (!stop) setId((data as { id: string } | null)?.id ?? null); });
+    return () => { stop = true; };
+  }, [batchNo]);
+  return photos?.length ? <PhotoStrip photos={photos.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={label} /> : null;
+}
 
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
@@ -51,7 +62,8 @@ function ResultInner() {
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, endedAs(c) ?? c.chocolate_no, c.is_final && 'Final'].filter(Boolean).join(' · ')],
   ];
   const c = cyc[sel]; const cells: any[] = r.cells;
-  const maxR = Math.max(...cells.map((x) => x.row), 1), maxC = Math.max(...cells.map((x) => x.col), 1), minR = Math.min(...cells.map((x) => x.row)), minC = Math.min(...cells.map((x) => x.col));
+  // one cell per place: a piece measured in this cycle before one that was held (both once sat on the same place)
+  const spots = [...new Map([...cells].sort((a, b) => Number(!!c?.heights?.[a.id]) - Number(!!c?.heights?.[b.id])).map((x) => [`${x.row}-${x.col}`, x])).values()].sort((a, b) => a.cell_no - b.cell_no); const map = halfCols(spots);
   const fin = (id: string) => c?.heights?.[id]?.[1];
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
@@ -61,6 +73,7 @@ function ResultInner() {
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
+        <SheetPhotos batchNo={r.batch_no} label={r.batch_no} />
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">
@@ -75,7 +88,7 @@ function ResultInner() {
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? ` · ${c.chocolate_no}` : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
-            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} onSaved={() => setAgain((n) => n + 1)} /></div>}
+            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
           </Card>
         </>}
       </div>
@@ -85,13 +98,11 @@ function ResultInner() {
           {/* owner 19-12-2026: a wide moly scrolls inside the card instead of running off the phone */}
           <div className="w-full min-w-0 overflow-x-auto">
             <div className="min-w-0"><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>
-            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${maxC - minC + 1}, minmax(2rem, 1fr))` }} aria-label="Final heights">
-              {Array.from({ length: (maxR - minR + 1) * (maxC - minC + 1) }, (_, k) => {
-                const row = minR + Math.floor(k / (maxC - minC + 1)), col = minC + (k % (maxC - minC + 1));
-                const cell = cells.find((x) => x.row === row && x.col === col); const v = cell ? fin(cell.id) : null;
+            <div className="grid gap-0.5" style={{ gridTemplateColumns: `repeat(${map.cols}, minmax(1rem, 1fr))` }} aria-label="Final heights">
+              {spots.map((cell) => { const v = fin(cell.id);
                 const tone = v == null || hi <= lo ? 0.5 : (Number(v) - lo) / (hi - lo);
-                return cell ? <div key={k} title={`Cell ${cell.cell_no}`} className="flex h-10 items-center justify-center rounded border border-slate-300 text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs"
-                  style={{ background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}{v != null ? Number(v).toFixed(2) : '—'}</div> : <div key={k} />;
+                return <div key={cell.id} title={`Cell ${cell.cell_no}`} className="flex h-10 flex-col items-center leading-tight justify-center rounded border border-slate-300 text-[11px] font-semibold tabular-nums text-slate-900 sm:text-xs"
+                  style={{ ...map.at(cell), background: v == null ? 'var(--color-slate-100)' : `color-mix(in oklab, var(--color-sky-500) ${Math.round(14 + tone * 50)}%, var(--color-white))` }}>{/* theme colours so it reads in dark mode too (owner 12-12-2026) */}<span className="text-[9px] font-normal">{cell.cell_no}</span>{v != null ? Number(v).toFixed(2) : '—'}</div>;
               })}
             </div>
             <p className="text-center text-[11px] font-bold text-slate-500">(F) FRONT</p></div>

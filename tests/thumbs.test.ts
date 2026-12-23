@@ -20,7 +20,7 @@ vi.mock('../src/lib/supabase', () => ({
 }));
 vi.mock('../src/lib/photos', () => ({ photoLinks: async (ps: string[]) => Object.fromEntries(ps.map((p) => [p, `signed:${p}`])) }));
 
-const { resolvePhotos, _resetThumbsForTests } = await import('../src/lib/thumbs');
+const { photoCaption, resolvePhotos, resultOrder, stripOrder, _resetThumbsForTests } = await import('../src/lib/thumbs');
 const ph = (id: string, entity_type: string, entity_id: string, path: string, taken_at: string, kind = 'plotting') => ({ id, entity_type, entity_id, storage_path: path, kind, taken_at });
 
 beforeEach(() => {
@@ -54,5 +54,24 @@ describe('resolvePhotos (row and header thumbnails)', () => {
     await resolvePhotos([{ kind: 'seed', id: 's1' }]); const n = calls.length;
     await resolvePhotos([{ kind: 'seed', id: 's1' }]);
     expect(calls.length).toBe(n);
+  });
+});
+
+describe('result photos by side (owner 23-12-2026)', () => {
+  const r = (id: string, kind: string, t: number, cycle_no: number | null = 1) => ({ id, kind, cycle_no, taken_at: `2026-12-20T0${t}:00:00Z` });
+  it('growth side, seed side, sheet whatever order they were saved in', () => {
+    expect(resultOrder([r('sheet', 'result_sheet', 1), r('seed', 'result_seed', 2), r('plot', 'plotting', 0), r('g2', 'result_growth', 4), r('g1', 'result_growth', 3)]).map((x) => x.id)).toEqual(['g1', 'g2', 'seed', 'sheet']);
+  });
+  it('photos from before the slots stay in the order taken', () => {
+    expect(resultOrder([r('b', 'result', 2), r('a', 'result', 1)]).map((x) => x.id)).toEqual(['a', 'b']);
+  });
+  it('a strip is newest first, but a cycle never starts with its sheet, and no photo is lost', () => {
+    const all = [r('plot', 'plotting', 0, null), r('g1', 'result_growth', 1), r('s1', 'result_seed', 2), r('sh1', 'result_sheet', 3), r('g2', 'result_growth', 4, 2), r('sh2', 'result_sheet', 5, 2)];
+    expect(stripOrder(all).map((x) => x.id)).toEqual(['g2', 'sh2', 'g1', 's1', 'sh1', 'plot']);
+    expect(stripOrder([r('old1', 'result', 1), r('old2', 'result', 2)]).map((x) => x.id)).toEqual(['old2', 'old1']);
+  });
+  it('readable names', () => {
+    expect(['result_growth', 'result_seed', 'result_sheet', 'result', 'plotting'].map((kind) => photoCaption({ kind, cycle_no: 2, entity_type: 'cycle' })))
+      .toEqual(['Growth side · Cycle 2', 'Seed side · Cycle 2', 'Sheet · Cycle 2', 'Result · Cycle 2', 'Plotting · Cycle 2']);
   });
 });

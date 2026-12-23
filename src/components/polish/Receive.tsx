@@ -9,6 +9,7 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff, { TwoSignOff, usePinGate } from '@/components/SignOff';
 import { act, type Batch } from '@/lib/floor';
+import { layoutVer, verKey } from '@/lib/layout';
 import { useHandovers } from '@/lib/handover';
 import type { PhotoRef } from '@/lib/photos';
 import { type PolishJob, refreshPolish, sideLabel } from '@/lib/polish';
@@ -16,7 +17,8 @@ import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
-  const DK = `polish-receive:${job.id}`;   // form draft on this phone (owner 16-12-2026)
+  const [ver] = useState(() => layoutVer(job));   // the piece numbers this form was opened with (0153)
+  const DK = verKey(`polish-receive:${job.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
   const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState('');
   const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
@@ -52,7 +54,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     setSigning(true);
   };
   const save = async (ret: { id: string } | null) => {
-      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, photos, returned_by: ret?.id ?? null,
+      await act('polish.receive', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, photos, returned_by: ret?.id ?? null,
         rows: job.pieces.map((x) => (held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: held[x.cell_no] } : { cell_no: x.cell_no, after: Number(after[String(x.cell_no)]), pre_polish_h: pre[String(x.cell_no)] ? Number(pre[String(x.cell_no)]) : x.before, dia_no: dia[String(x.cell_no)]?.trim() || null })) }, person.id, new Date(),
         // guided hand-off (owner 06-12-2026): polished pieces go into their next cycle; held ones wait in the hold box
         job.batch_id ? { ask: 'Start the next cycle?', next: [{ label: 'Start the next cycle', href: `/batch?id=${job.batch_id}` },

@@ -12,6 +12,7 @@ import RosterPicker from '@/components/RosterPicker';
 import { type Roster, type SizeKey } from '@/lib/peCode';
 import { useTouch } from '@/lib/device';
 import { act, type Batch, batchTitle, type Pieces } from '@/lib/floor';
+import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
@@ -23,7 +24,7 @@ import PacketPicker from '@/components/PacketPicker';
 import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
-  no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
+  /** the numbers it was picked with (0153) */ ver?: number; no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -31,7 +32,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 function batchPicks(b: Batch): Pick[] {
   const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
   return [...b.cells].sort((x, y) => x.cell_no - y.cell_no).map((c) => ({ key: `${b.id}:${c.cell_no}`, batch_id: b.id, batch_no: b.batch_no, name: b.ident_run ? batchTitle(b) : null, cell_no: c.cell_no,
-    type: c.piece_type, piece_id: c.piece_id ?? null, no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
+    type: c.piece_type, piece_id: c.piece_id ?? null, ver: layoutVer(b), no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 
 export default function PolishIssue({ waiting, pieces, preselect, done, ghantis = [] }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void; ghantis?: Roster[] }) {
@@ -42,7 +43,9 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   // packet-based handover (owner 20-12-2026): pick a whole packet or some of its blocks; a partial issue splits it into -A / -B
   const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
-  const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
+  const [pickedAll, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => { const b = waiting.find((x) => x.id === preselect); return b ? batchPicks(b) : []; });
+  // a pick from before the numbers of its batch changed is dropped: pick it again by its new number
+  const picked = pickedAll.filter((p) => { const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null; return !b || layoutVer(b) === (p.ver ?? 0); });
   const [q, setQ] = useState(''); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
   const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', '');
@@ -99,7 +102,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
         ghanti_id: ghanti || null, override_reason: override.trim() || null };
       if (g) {
         const b = waiting.find((x) => x.id === g)!; const all = b.cells.length === list.length;
-        await act('polish.issue', { ...base, batch_id: g, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
+        await act('polish.issue', { ...base, batch_id: g, layout_version: list[0].ver ?? 0, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
           piece_sides: Object.fromEntries(list.filter((p) => eff(p) !== jobSide).map((p) => [String(p.cell_no), eff(p)])) }, person.id, undefined, undefined, { draft: DK });
       } else {
         await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id, undefined, undefined, { draft: DK });
