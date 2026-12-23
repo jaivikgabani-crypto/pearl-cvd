@@ -1,6 +1,7 @@
 'use client';
 // One polish job (owner 23-12-2026, 0159). Only the polish operator enters its work here and sends it to the Lab Office Vault (Send.tsx).
 // Everybody else reads it: where it is, the pieces with heights and ct, the challan; Admin and Shift Incharge can cancel it.
+import { polishLot, useLotTexts } from '@/components/LotTitle';
 import { useState } from 'react';
 import AdminEntry from '@/components/AdminEntry';
 import { PeCode } from '@/components/PeCode';
@@ -39,6 +40,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
 }
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
+  const [name] = useLotTexts([polishLot(job)]);
   const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState(''); const [reason, setReason] = useState('');
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
@@ -64,7 +66,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
               <p className="text-sm text-slate-600">The pieces were not polished. Stock pieces go back to stock; batch pieces are back in the lab.</p>
               <input autoFocus aria-label="Cancel reason" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why? e.g. wrong piece" className="h-12 w-full rounded-xl border border-slate-300 px-3" />
               <div className="flex gap-2">
-                <button disabled={!why.trim()} onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('polish.cancel', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, reason: why.trim() }, person.id); done(); })}
+                <button disabled={!why.trim()} onClick={() => gate(`Cancel ${name}`, async () => { await act('polish.cancel', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, reason: why.trim() }, person.id); done(); })}
                   className="h-12 flex-1 rounded-xl bg-red-600 font-semibold text-white disabled:opacity-40">Cancel job · PIN</button>
                 <button onClick={() => { setAsking(false); setWhy(''); }} className="h-12 flex-1 rounded-xl border border-slate-300 font-semibold">Keep it</button>
               </div>

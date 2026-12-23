@@ -11,6 +11,7 @@ import PhotoInput from '@/components/PhotoInput';
 import HeightEntry from '@/components/floor/HeightEntry';
 import HeightsPaste from '@/components/floor/HeightsPaste';
 import { usePinGate } from '@/components/SignOff';
+import { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Loading, SeedBadge } from '@/components/ui';
 import { useDraftState } from '@/lib/drafts';
 import { act, useFloor } from '@/lib/floor';
@@ -109,6 +110,7 @@ function Separated({ job, i, sep, set, cells, places }: { job: LaserJob; i: Lase
 
 /** `reason`: an admin enters it for the laser (kept in the log) */
 export default function Send({ job, laser, pieces, done, reason }: { job: LaserJob; laser: Laser; /** the lot: one chocolate, or the blocks still at the laser */ pieces: LaserInput[]; done: () => void; reason?: string }) {
+  const [name] = useLotTexts([laserLot(job, pieces)]);
   const { floor, fresh } = useFloor(); const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const choc = pieces.find((i) => i.piece_type === 'chocolate') ?? null;
   const batch = choc ? floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === choc.piece_id) ?? null : null;
@@ -146,7 +148,7 @@ export default function Send({ job, laser, pieces, done, reason }: { job: LaserJ
     });
   };
   return (
-    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Laser'} · Enter work`}>
+    <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
       <DraftBar draft={DK} />
       {choc && cw && <div className={`${card} space-y-2`}>
         <p className="text-sm"><PeCode no={choc.piece_no} hint={choc} /> · issued {choc.weight ?? '—'} ct · {piecesText([choc])}</p>

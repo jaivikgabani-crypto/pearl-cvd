@@ -2,7 +2,7 @@
 // Owner desk = 30-sec Exception Triage (owner 20-12-2026, Phase 6; was the whole-factory desk of 08-12-2026): Red / Amber reactor
 // alerts first, then overnight results and the latest admin overrides. Read only: every row opens a page, nothing here saves.
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
-import { jobName } from '@/lib/batchName';
+import { laserLot, polishLot, useLotTexts } from '@/components/LotTitle';
 import { useAnswer } from '@/lib/answer';
 import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
 import { machineStatus, useFloor } from '@/lib/floor';
@@ -17,10 +17,11 @@ const OVERNIGHT_H = 16;
 /** reactor + station + handover alerts for the signed-in person (shared by the owner, admin and shift incharge desks) */
 export function useAlerts(now: number): Alert[] | null {
   const { floor } = useFloor(); const { laser } = useLaser(); const { board } = usePolish(); const { handovers } = useHandovers();
+  const lj = laser?.pending ?? [], pj = board?.open ?? []; const names = useLotTexts([...lj.map((j) => laserLot(j)), ...pj.map((j) => polishLot(j))]);
   if (!floor) return null;
   return reactorAlerts(floor.machines, now, {
-    laser: (laser?.pending ?? []).map((j) => ({ id: j.id, issued_at: j.issued_at, name: jobName(j.inputs, j.job_no) })),
-    polish: (board?.open ?? []).map((j) => ({ id: j.id, issued_at: j.issued_at, name: jobName(j.names, j.job_no) })),
+    laser: lj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[k] })),
+    polish: pj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[lj.length + k] })),
     handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
 }
 

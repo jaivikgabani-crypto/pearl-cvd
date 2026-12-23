@@ -176,6 +176,18 @@ begin
   delete from polish_job_pieces where job_id = pj and cell_no = 3;
   if n = 1 and polish_weight_in(pj) is null then passed := passed + 1; else failed := failed || ('P18 ' || coalesce(polish_weight_in(pj)::text, 'null') || ' ' || n); end if;
 
+  -- P20 the packet of a block, for the heading (LotTitle): in it now; sent whole to polish; one taken out earlier while others are about; not in any
+  declare pk uuid; k uuid[]; e text := ''; begin
+    insert into storage_boxes(box_no, name, site_id, purpose) values ('PKT-9901', 'TEST packet', masma, 'packet') returning id into pk;
+    with y as (insert into blocks(block_no, barcode, site_id, status, box_id) select 'TEST/K/B' || g, '399998800' || g, masma, 'available', case when g < 4 then pk end from generate_series(1, 4) g returning id, block_no) select array_agg(id order by block_no) into k from y;
+    x := piece_codes(array['TEST/K/B1', 'TEST/K/B4']); if x->'TEST/K/B1'->'pk' is distinct from '{"no": "PKT-9901", "in": true, "n": 3}'::jsonb or x->'TEST/K/B4' ? 'pk' then e := e || ' in ' || x::text; end if;
+    update blocks set box_id = null, last_box_id = pk where id = k[1];
+    x := piece_codes(array['TEST/K/B1', 'TEST/K/B2']); if x->'TEST/K/B1'->'pk' is distinct from '{"no": "PKT-9901", "in": false, "n": 1}'::jsonb or x->'TEST/K/B2'->'pk'->>'n' <> '2' then e := e || ' one out ' || x::text; end if;
+    update blocks set status = 'at_polish' where id = any(k[2:3]);
+    x := piece_codes(array['TEST/K/B2']); if x->'TEST/K/B2'->'pk' is distinct from '{"no": "PKT-9901", "in": false, "n": 3}'::jsonb then e := e || ' sent ' || x::text; end if;
+    if e = '' then passed := passed + 1; else failed := failed || ('P20' || e); end if;
+  end;
+
   -- P19 closed to the app: the table, Dia #, and the internal steps
   if (select relrowsecurity from pg_class where oid = 'polish_sends'::regclass) and not has_table_privilege('authenticated', 'polish_sends', 'select') and not has_table_privilege('anon', 'polish_sends', 'select') and not has_table_privilege('authenticated', 'polish_sends', 'insert')
      and not has_column_privilege('authenticated', 'polish_job_pieces', 'dia_no', 'select') and has_column_privilege('authenticated', 'polish_job_pieces', 'height_after', 'select')

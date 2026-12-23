@@ -4,6 +4,7 @@
 // sender). The sender sees "Waiting for <receiver> approval" with Recall; a rejected return can be resent. A plain admin (never the owner)
 // can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
 import { PeCode } from '@/components/PeCode';
+import LotTitle, { handLot, useLotTexts } from '@/components/LotTitle';
 import { useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
 import { Button, Card, Pill } from '@/components/ui';
@@ -17,6 +18,7 @@ import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
+import { lotRef } from '@/lib/lot';
 import { piecesText, useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
@@ -45,6 +47,7 @@ function PieceRow({ x, together }: { x: HandoverPiece; /** weighed as one lot: n
 
 export function HandoverItem({ h, children, open = true }: { h: Handover; children?: React.ReactNode; open?: boolean }) {
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
+  const [lot] = useLotTexts([handLot(h)]);
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
   // a lot polish sent: said in full, as on the paper slip (0159)
   const head = h.polish_send && h.status !== 'rejected' ? `From: Polish (${h.from ?? '?'}) → To: Lab Office Vault (${h.to ?? '?'})` : h.mine ? `From ${h.from ?? 'someone'}${h.to_me === false && h.to ? ` · issued to ${h.to}` : ''}` : h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : `Waiting for ${waitsFor(h)} approval`;
@@ -52,7 +55,8 @@ export function HandoverItem({ h, children, open = true }: { h: Handover; childr
     <Card>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="font-semibold">{KIND_LABEL[h.kind] ?? h.kind}{h.ref_no ? ` · ${h.ref_no}` : ''}</div>
+          <div className="font-semibold"><LotTitle lot={handLot(h)} /></div>
+          <div className="text-xs text-slate-500">{lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}</div>
           <div className="text-sm text-slate-600">{head} · {when(h.sent_at)}</div>
           {h.what && h.what !== KIND_LABEL[h.kind] && <div className="text-sm text-slate-600">{h.what}</div>}
           {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
@@ -63,7 +67,7 @@ export function HandoverItem({ h, children, open = true }: { h: Handover; childr
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
       <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><span className="tabular-nums">{amount(h)}</span></div>
-      <div data-kb-context={`${KIND_LABEL[h.kind] ?? h.kind}${h.ref_no ? ` · ${h.ref_no}` : ''}`}>{children}</div>
+      <div data-kb-context={lot}>{children}</div>
     </Card>);
 }
 
@@ -127,6 +131,7 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
   const all = useHandovers(); const { handovers, reload } = all;
   const mine = ofKinds(all.mine, kinds), back = ofKinds(all.back, kinds), sent = ofKinds(all.sent, kinds), others = ofKinds(all.others, kinds);
   const { gate, pinEl } = usePinGate();
+  const shown = [...mine, ...back, ...sent, ...others]; const texts = useLotTexts(shown.map(handLot)); const name = (h: Handover) => texts[shown.findIndex((x) => x.id === h.id)] ?? 'the pieces';
   const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' | 'fix'; /** an admin corrects it for polish */ why?: string } | null>(null);
   if (!person) return null;
   const plainAdmin = person.role === 'admin' && !isOwner(person, boot);
@@ -143,7 +148,7 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
         <HandoverItem key={h.id} h={h} open={!compact || h.id === focus || mine.length === 1}>
           {mode?.id === h.id && mode.m === 'reject' ? (
             <ReasonBox id={`why-${h.id}`} label="What does not match?" placeholder="e.g. 2 pieces missing, carats differ" button="Reject / Mismatch" danger
-              onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no, reason: why })} />
+              onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${name(h)}`, { id: h.id, ref_no: h.ref_no, reason: why })} />
           ) : (
             h.kind === 'polish_return' && !h.polish_send ? <PolishBack h={h} accept={(w, note) => run('handover.confirm', `Accept ${amount(h)} · ${w} ct`, { id: h.id, ref_no: h.ref_no, weight: w, note })}
               reject={() => setMode({ id: h.id, m: 'reject' })} />
@@ -177,8 +182,8 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
               : mode?.id === h.id && mode.m === 'fix' ? <><Resend h={h} gate={gate} done={() => { setMode(null); void reload(); }} /><Button kind="secondary" onClick={() => setMode(null)}>Close</Button></>
                 : <Button big onClick={() => setMode({ id: h.id, m: 'fix' })}>Correct & send again</Button>)
             : h.status === 'rejected'
-              ? <Button kind="secondary" onClick={() => run('handover.resend', `Send ${h.ref_no ?? 'it'} again`, { id: h.id })}>Send again</Button>
-              : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
+              ? <Button kind="secondary" onClick={() => run('handover.resend', `Send ${name(h)} again`, { id: h.id })}>Send again</Button>
+              : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${name(h)}`, { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
           </div>
         </HandoverItem>))}
       {(showOthers || plainAdmin) && others.filter((h) => h.status !== 'rejected').length > 0 && (

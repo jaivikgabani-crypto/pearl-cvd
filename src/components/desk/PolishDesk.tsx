@@ -2,6 +2,7 @@
 // Polish desk (owner 08-12-2026): the polish person's home — what is at polish now, to enter and send to the Lab Office (0159).
 // Lots to accept and lots turned back are above it (Incoming, src/app/page.tsx). Admin and Shift Incharge see what waits for polish too.
 import { PeCode } from '@/components/PeCode';
+import LotTitle, { polishLot } from '@/components/LotTitle';
 import { Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
 import { fmtHours, hoursSince, useFloor, batchHint, lastCycleNo } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
@@ -44,9 +45,9 @@ export default function PolishDesk({ now }: { now: number }) {
           <List>{open.map((j) => {
             const age = hoursSince(j.issued_at, now) ?? 0; const hand = handWait(j.id);
             return <Row key={j.id} href={`/polish?job=${j.id}`} tone={age > LATE_HOURS ? 'red' : 'blue'}
-              // machine + run name as the title (owner 12-12-2026); job no. only at the end of the sub line
-              title={(() => { const b = (floor.batches ?? []).find((x) => x.id === j.batch_id); return b || j.batch_no ? <PeCode no={b?.batch_no ?? j.batch_no} hint={b ? batchHint(b) : { kind: 'batch' }} now /> : 'Stock pieces'; })()}
-              sub={`${j.to ?? '—'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text}${j.job_no ? ` · ${j.job_no}` : ''}${hand ? ` · waiting for ${hand.to ?? 'polish'} to accept` : ''}`}
+              // what is in the job is the title (owner 23-12-2026); job no. only in the sub line
+              title={<LotTitle lot={polishLot(j)} />}
+              sub={`${j.job_no ?? 'New job'} · ${j.pieces.filter((p) => !p.held).length} pcs · ${j.sides_text} · ${j.to ?? '—'}${hand ? ` · waiting for ${hand.to ?? 'polish'} to accept` : ''}`}
               right={<span className={age > LATE_HOURS ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
               foot={op && !hand && !j.pending && <div className="px-4 pb-3"><Button full href={`/polish?job=${j.id}`}>Enter work & send to Lab</Button></div>} />;
           })}</List>)}

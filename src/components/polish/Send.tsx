@@ -1,6 +1,7 @@
 'use client';
 // Polish "Enter work & send to Lab" (owner 23-12-2026, 0159): Initial H and Dia # per piece, the height after polish one piece at a time, ONE total
 // ct, the group photo, one PIN. It then waits for the Lab Office admin. `reason`: an admin enters it for polish (kept in the log, no Dia #).
+import { polishLot, useLotTexts } from '@/components/LotTitle';
 import { usePeNames } from '@/lib/peNames';
 import { useState } from 'react';
 import DraftBar from '@/components/DraftBar';
@@ -20,6 +21,7 @@ import { useSession } from '@/lib/session';
 
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
 export default function PolishSend({ job, batch, reason, done }: { job: PolishJob; batch: Batch | null; reason?: string; done: () => void }) {
+  const [name] = useLotTexts([polishLot(job)]);
   const [ver] = useState(() => layoutVer(job));   // the piece numbers this form was opened with (0153)
   const DK = verKey(`polish-receive:${job.id}`, { layout_version: ver });   // form draft on this phone; the old name, so what was typed before the update is still there
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid] = useState(() => uuid());
@@ -44,7 +46,7 @@ export default function PolishSend({ job, batch, reason, done }: { job: PolishJo
   const cols = op ? 'grid-cols-[1.8rem_1fr_1fr_4.2rem_3.2rem]' : 'grid-cols-[1.8rem_1fr_1fr_3.6rem]';
   const sorted = [...job.pieces].sort((a, b) => (byDia ? (Number(dia[a.cell_no]) || 1e9) - (Number(dia[b.cell_no]) || 1e9) : 0) || a.cell_no - b.cell_no);
   return (
-    <div className="space-y-4" data-kb-context={`${job.job_no ?? 'Polish'} · Enter work`}>
+    <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
       <DraftBar draft={DK} />
       <section className={`${card} space-y-2`} aria-label="Initial heights">
         <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Initial (pre-polish) H{op ? ' · Dia #' : ''}</h2>

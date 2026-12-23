@@ -30,7 +30,7 @@ export default function LossReport() {
           <td className="text-right">{g.in}</td><td className="text-right">{g.out}</td><td className="p-2 text-right font-semibold">{(g.in - g.out).toFixed(3)} ({g.in ? (((g.in - g.out) * 100) / g.in).toFixed(1) : 0}%)</td></tr>)}
           {!data?.by_group.length && <tr><td className="p-3 text-slate-500" colSpan={7}>No received laser work in this period.</td></tr>}</tbody></table></div>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">{(data?.jobs ?? []).map((j) => (
-        <li key={j.job_no} className="flex flex-wrap justify-between gap-2 p-2"><span><b>{jobName(j.names, j.job_no)}</b>{j.names?.length ? <span className="text-xs text-slate-500"> · {j.job_no}</span> : null} · {j.operation} · {j.to}{j.machines?.length ? ` · ${j.machines.join(' + ')}` : ''} · {j.pieces} pcs · {t(j.issued_at)}</span>
+        <li key={j.job_no} className="flex flex-wrap justify-between gap-2 p-2"><span><b>{jobName(j.names, 'Loose pieces')}</b><span className="text-xs text-slate-500"> · {j.job_no}</span> · {j.operation} · {j.to}{j.machines?.length ? ` · ${j.machines.join(' + ')}` : ''} · {j.pieces} pcs · {t(j.issued_at)}</span>
           <span className="text-slate-600">{j.in ?? '—'} → {j.out ?? '—'} ct · loss {j.loss ?? '—'} ({j.loss_pct ?? '—'}%){j.charge ? ` · ₹${j.charge}` : ''} · {j.status}</span></li>))}</ul>
     </div>
   );

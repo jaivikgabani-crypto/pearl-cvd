@@ -6,6 +6,7 @@ import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
+import { handLot, useLotTexts } from '@/components/LotTitle';
 import { Button } from '@/components/ui';
 import { act } from '@/lib/floor';
 import type { Handover, PolishItem } from '@/lib/handover';
@@ -15,6 +16,7 @@ import { useSession } from '@/lib/session';
 
 const s = (v: number | string | null | undefined) => (v == null ? '' : String(v));
 export default function PolishResend({ h, gate, done, reason }: { h: Handover; gate: (title: string, run: () => Promise<void>) => void; done: () => void; reason?: string }) {
+  const [lotName] = useLotTexts([handLot(h)]);
   const { person } = useSession(); const lot = h.polish_send!; const op = person?.role === 'polish';
   const [fix, setFix] = useState<Record<string, PolishFix>>({}); const [total, setTotal] = useState(s(lot.weight)); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [err, setErr] = useState<string | null>(null);
   const val = (x: PolishItem, k: keyof PolishFix) => fix[x.id]?.[k] ?? s(k === 'dia' ? x.dia_no : x[k]);
@@ -25,7 +27,7 @@ export default function PolishResend({ h, gate, done, reason }: { h: Handover; g
     const gap = work.find((x) => !(Number(val(x, 'before')) > 0) || !(Number(val(x, 'after')) > 0)); const up = work.find((x) => Number(val(x, 'after')) > Number(val(x, 'before')));
     const bad = gap ? `${name(gap)}: enter both heights.` : up ? `${name(up)}: height after polish is more than before. Measure again.` : !(Number(total) > 0) ? 'Enter the total ct of all pieces together.' : null;
     setErr(bad); if (bad) return;
-    gate(`Send ${h.ref_no ?? 'it'} again to ${h.to ?? 'Lab Office Vault'}`, async () => {
+    gate(`Send ${lotName} again to ${h.to ?? 'Lab Office Vault'}`, async () => {
       await act('polish.resend', { id: h.id, ref_no: h.ref_no, total_weight: Number(total), photos, fixes: polishFixes(lot.items, fix, op), ...(reason ? { override_reason: reason } : {}) }, person!.id); done(); });
   };
   return (

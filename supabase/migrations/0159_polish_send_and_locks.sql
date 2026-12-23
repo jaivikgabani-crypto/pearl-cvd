@@ -247,6 +247,19 @@ select _m0159_patch('public.sync_apply(text, jsonb, timestamptz)', 'polish_send(
   if p_kind = 'polish.resend' then return polish_resend(p, p_at); end if;
   if p_kind = 'laser.machines' then$n$);
 
+-- the heading of a job or hand-over is what it holds (owner 23-12-2026): piece_codes says which packet a block is in ('in': true), or which one it left and how many
+-- of that packet's blocks are still about ('n'), so a packet sent whole to polish keeps its PK name and a block taken out of one earlier does not get it
+select _m0159_patch('public.pe_pieces(uuid[], uuid[], uuid[])', 'pkt as (', $o$  bt as (select * from pe_batches($o$, $n$  pkt as (select sb.id, sb.box_no, count(*) filter (where z.box_id is not null) n_in, count(*) filter (where z.box_id is null and z.status in ('available', 'at_laser', 'at_polish')) n_out
+            from storage_boxes sb join blocks z on coalesce(z.box_id, z.last_box_id) = sb.id and z.deleted_at is null
+           where sb.purpose = 'packet' and sb.id in (select coalesce(q.box_id, q.last_box_id) from blocks q where q.id = any(p_blocks)) group by sb.id, sb.box_no),
+  bt as (select * from pe_batches($n$);
+select _m0159_patch('public.pe_pieces(uuid[], uuid[], uuid[])', 'left join pkt pk', $o$   where p.site_id = any((select ids from site)::uuid[])$o$, $n$    left join blocks kb on p.kind = 'block' and kb.id = p.id
+    left join pkt pk on pk.id = coalesce(kb.box_id, kb.last_box_id)
+   where p.site_id = any((select ids from site)::uuid[])$n$);
+select _m0159_patch('public.pe_pieces(uuid[], uuid[], uuid[])', $m$'pk', case$m$, $o$'now', nw.j))
+$o$, $n$'now', nw.j, 'pk', case when pk.id is not null then jsonb_build_object('no', pk.box_no, 'in', kb.box_id is not null, 'n', case when kb.box_id is not null then pk.n_in else pk.n_out end) end))   -- pk: 0159
+$n$);
+
 drop function public._m0159_patch(regprocedure, text, text, text);
 revoke execute on function public.polish_send(jsonb, timestamptz), public.polish_resend(jsonb, timestamptz), public.polish_send_who(polish_jobs, jsonb, timestamptz), public.polish_send_part(int, numeric, numeric),
   public.polish_photo_ids(jsonb), public.polish_send_pieces(uuid), public.polish_send_json(handovers), public.polish_weight_in(uuid) from public, anon, authenticated;

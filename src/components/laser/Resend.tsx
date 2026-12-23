@@ -6,6 +6,7 @@ import { useState } from 'react';
 import Dest from '@/components/laser/Dest';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
+import { handLot, useLotTexts } from '@/components/LotTitle';
 import { Button } from '@/components/ui';
 import { act } from '@/lib/floor';
 import type { Handover, SendItem } from '@/lib/handover';
@@ -26,6 +27,7 @@ export function fixesOf(items: SendItem[], fix: Record<string, Fix>) {
 }
 
 export default function Resend({ h, gate, done }: { h: Handover; gate: (title: string, run: () => Promise<void>) => void; done: () => void }) {
+  const [name] = useLotTexts([handLot(h)]);
   const { boot, person } = useSession(); const { laser } = useLaser(); const items = h.send?.items ?? [];
   const [fix, setFix] = useState<Record<string, Fix>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [dest, setDest] = useState<To | null>(null);
   const [toPick, setTo] = useState(''); const [side, setSide] = useState<Side>('growth'); const [err, setErr] = useState<string | null>(null);
@@ -38,7 +40,7 @@ export default function Resend({ h, gate, done }: { h: Handover; gate: (title: s
     const bad = up ? `${peShown(up.no).code}: height after is more than before.` : !dest ? 'Choose where it goes: Polish or Lab Office Vault.' : dest === 'polish' && !to ? 'Choose who takes it to polish.' : null;
     setErr(bad); if (bad) return;
     const where = dest === 'polish' ? staffName(boot, to) ?? 'Polish' : 'Lab Office Vault';
-    gate(`Send ${h.ref_no ?? 'it'} again to ${where}`, async () => {
+    gate(`Send ${name} again to ${where}`, async () => {
       await act('laser.resend', { id: h.id, ref_no: h.ref_no, dest, to_person: dest === 'polish' ? to : null, to_name: where, side, photos, fixes: fixesOf(items, fix) }, person!.id); done(); });
   };
   return (

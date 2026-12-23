@@ -3,7 +3,8 @@
 // print the challan, cancel, and send unused stock back to the vault; the machines are the laser's too (0159).
 import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
-import { BatchNames, Button } from '@/components/ui';
+import LotTitle, { laserLot, useLotTexts } from '@/components/LotTitle';
+import { Button } from '@/components/ui';
 import Link from 'next/link';
 import { ResultFigure } from '@/components/ResultThumb';
 import { useState } from 'react';
@@ -27,6 +28,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
   const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const { gate, pinEl } = usePinGate();
   // not yet confirmed by the laser person on their phone (owner 11-12-2026): nothing can come back before that
+  const [name] = useLotTexts([laserLot(job)]);
   const { waiting } = useHandovers(); const w = waiting(job.id);
   // the owner only looks, also when a job is opened by its link (22-12-2026)
   const { can: canP, boot } = useSession(); const can = (k: string) => mayAct(person?.role, isOwner(person, boot), k) && canP(k); const isSup = !!person && can('laser.supervise');
@@ -41,13 +43,13 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
         <button onClick={() => (pick && lots.length > 1 ? setPick(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
-        <div><h1 className="text-2xl font-bold tracking-tight"><BatchNames names={job.inputs} fallback={`Laser ${job.job_no ?? '(new job)'}`} /></h1>
+        <div><h1 className="text-2xl font-bold tracking-tight"><LotTitle lot={laserLot(job)} /></h1>
           <p className="text-sm text-slate-500">{enter ? 'Enter work & send' : 'At the laser'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
-        <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? job.job_no ?? 'Chocolate').code} />)}
+        <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? 'Chocolate').code} />)}
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
         : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
@@ -66,7 +68,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       {isSup && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"
-              onClick={() => gate(`Cancel ${job.job_no ?? 'job'}`, async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); })}>Cancel job</button></div>
+              onClick={() => gate(`Cancel ${name}`, async () => { await act('laser.cancel', { job_id: job.id, reason: cancel.trim() }, person!.id); done(); })}>Cancel job</button></div>
         : <button onClick={() => setAskCancel(true)} className="h-12 w-full rounded-xl border border-red-300 text-red-700">Cancel pending pieces (supervisor)</button>)}
       {plainAdmin && ready && !job.outside && !reason && (ask
         ? <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm"><label className="block text-sm font-medium" htmlFor="laser-why">Why can the laser not enter it?</label>

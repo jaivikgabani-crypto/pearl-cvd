@@ -20,7 +20,8 @@ import { DEPT_KINDS, useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
 import { ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
 import { usePacketBoard } from '@/lib/packets';
-import { BatchNames, Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
+import LotTitle, { laserLot } from '@/components/LotTitle';
+import { Button, Empty, List, Loading, Page, Row, Tabs } from '@/components/ui';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import { keep, kept, useKept } from '@/lib/keep';
@@ -98,10 +99,10 @@ function LaserInner() {
     const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > laser.alert_hours; const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const choc = j.inputs.find((i) => i.piece_type === 'chocolate'); const go = can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined;
     return <Row reveal key={j.id} onClick={go} tone={isLate ? 'red' : j.outside ? 'violet' : 'blue'} wrap edge={j.outside ? OUTSIDE_EDGE : undefined}
-      lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? j.job_no ?? 'Chocolate'} /> : undefined}
-      // title = machine + run name (owner 12-12-2026); the LJ no. is only for paperwork, small at the end
-      title={<BatchNames names={left} fallback={j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} />}
-      sub={<>{`${left.some((i) => i.machine || i.run) ? `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ` : ''}${j.outside ? '' : `${j.to} · `}${piecesText(left)}${j.job_no ? ` · ${j.job_no}` : ''}`}
+      lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? 'Chocolate'} /> : undefined}
+      // title = what is in the job (owner 23-12-2026); the LJ no. is only for paperwork, small at the end
+      title={<LotTitle lot={laserLot(j)} />}
+      sub={<>{`${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${j.outside ? '' : `${j.to} · `}${piecesText(left)}${j.job_no ? ` · ${j.job_no}` : ''}`}
         <JobWho job={j} laser={laser} hand={hand} /></>}
       right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={go && (op || j.outside) ? { onClick: go } : undefined} />} />;
@@ -146,7 +147,7 @@ function LaserInner() {
           {can('laser.issue') && <Button kind="secondary" onClick={() => { setPre(null); setTab('issue'); }}>Scan to issue</Button>}
         </section>)}
       {tab === 'pending' && <OneChallan type="laser" items={laser.pending.map((j) => { const left = j.inputs.filter((i) => i.status === 'pending');
-        return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <BatchNames names={left} fallback={j.job_no} />,
+        return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <LotTitle lot={laserLot(j)} />,
           sub: `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${piecesText(left)} · ${j.job_no}` }; })} />}
       {/* the laser operator stays in the laser workspace (owner 20-12-2026): no Boxes */}
       {tab === 'pending' && !op && <Button kind="secondary" full href="/boxes">Boxes</Button>}

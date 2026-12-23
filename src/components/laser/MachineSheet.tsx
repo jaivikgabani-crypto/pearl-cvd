@@ -1,8 +1,9 @@
 'use client';
 // Which laser machines a lot runs on (22-12-2026, 0150): chosen by the laser, one or several, at Accept or any time while the lot is at the
 // laser. No PIN: nothing moves in stock; the sheet says whose name it is saved under and every change is in the audit log. What a machine
-// can do is guidance only (best match first), and one machine may hold several lots ("also on LJ/…").
+// can do is guidance only (best match first), and one machine may hold several lots ("also on PK · PE04-DEC01 · C2").
 import { useState } from 'react';
+import LotTitle, { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Button } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { isOwner } from '@/lib/desk';
@@ -12,6 +13,7 @@ import { useSession } from '@/lib/session';
 
 /** the machine chips: tap to put on / take off */
 export function MachinePick({ laser, jobId, procs, sizes, value, onChange }: { laser: Laser; jobId: string; procs: string[]; sizes: Parameters<typeof sortRoster>[2]; value: string[]; onChange: (ids: string[]) => void }) {
+  const texts = useLotTexts(laser.pending.map((j) => laserLot(j))); const name = (j: LaserJob) => texts[laser.pending.indexOf(j)];
   const list = sortRoster(laser.machines ?? [], procs, sizes); const notes = list.filter((x) => value.includes(x.r.id) && x.why);
   return (
     <div className="space-y-2">
@@ -20,7 +22,7 @@ export function MachinePick({ laser, jobId, procs, sizes, value, onChange }: { l
         return <button key={r.id} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== r.id) : [...value, r.id])}
           className={`min-h-14 rounded-xl px-3 py-1.5 text-left ${on ? 'bg-sky-700 text-white' : 'border border-slate-300 bg-white text-slate-900'}`}>
           <span className="block font-semibold">{on ? '✓ ' : ''}{r.code} <span className="text-sm font-normal">{r.name}</span></span>
-          {also.length > 0 ? <span className={`block text-xs ${on ? 'text-white' : 'text-amber-700'}`}>also on {also.map((j) => j.job_no ?? 'a new job').join(', ')}</span>
+          {also.length > 0 ? <span className={`block text-xs ${on ? 'text-white' : 'text-amber-700'}`}>also on {also.map(name).join(', ')}</span>
             : fit === 'fit' && procs.length > 0 && <span className={`block text-xs ${on ? 'text-white' : 'text-emerald-700'}`}>good match</span>}
         </button>; })}</div>
       {notes.length > 0 && <p role="status" className="rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900">{notes.map((x) => `${x.r.code}: ${x.why}`).join(' · ')}. You can still use it.</p>}
@@ -35,7 +37,7 @@ export function useMayLoad() {
 }
 
 export default function MachineSheet({ job, laser, close }: { job: LaserJob; laser: Laser; close: () => void }) {
-  const { person } = useSession();
+  const { person } = useSession(); const [name] = useLotTexts([laserLot(job)]);
   const [was] = useState(() => (laser.job_machines?.[job.id] ?? []).map((m) => m.id)); const [now, setNow] = useState(was);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState<string | null>(null);
   const d = machineDelta(was, now); const changed = d.add.length + d.remove.length > 0;
@@ -49,10 +51,10 @@ export default function MachineSheet({ job, laser, close }: { job: LaserJob; las
   };
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 print:hidden sm:items-center" onClick={close}>
-      <div role="dialog" aria-modal="true" aria-label={`Machines of ${job.job_no ?? 'this job'}`} onClick={(e) => e.stopPropagation()}
+      <div role="dialog" aria-modal="true" aria-label={`Machines of ${name}`} onClick={(e) => e.stopPropagation()}
         className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white text-slate-900 sm:rounded-3xl">
-        <div className="flex items-center gap-2 p-4 pb-2"><div className="flex-1"><h2 className="text-lg font-bold">Machines · {job.job_no ?? 'new job'}</h2>
-          <p className="text-sm text-slate-600">Tap every machine this lot runs on.</p></div>
+        <div className="flex items-center gap-2 p-4 pb-2"><div className="flex-1"><h2 className="text-lg font-bold"><LotTitle lot={laserLot(job)} /></h2>
+          <p className="text-sm text-slate-600">Machines{job.job_no ? ` · ${job.job_no}` : ''} · tap every machine this lot runs on.</p></div>
           <button type="button" onClick={close} className="press min-h-11 rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2"><MachinePick laser={laser} jobId={job.id} {...pickFacts(job)} value={now} onChange={setNow} /></div>
         <div className="space-y-2 border-t border-slate-200 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
