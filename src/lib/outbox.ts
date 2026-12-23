@@ -32,8 +32,8 @@ export function resultNumbers(result: unknown) {
   return { made: Array.isArray(r.new_blocks) ? r.new_blocks : [], seeds: Array.isArray(r.new_seeds) ? r.new_seeds : [],
     renamed: r.new_batch_no ? [{ old: r.old_batch_no ?? '', now: r.new_batch_no }] : [] };
 }
-export function announceNumbers(made: { cell_no: number; block_no: string }[], seedsMade: string[], renamed: { old: string; now: string }[]) {
-  if (made.length) announce({ level: 'big', title: `${made.length} new block number${made.length === 1 ? '' : 's'}`,
+export function announceNumbers(made: { cell_no: number; block_no: string }[], seedsMade: string[], renamed: { old: string; now: string }[], sentTo?: string) {
+  if (made.length) announce({ level: 'big', title: `${sentTo ? `Sent to ${sentTo} · ` : ''}${made.length} new block number${made.length === 1 ? '' : 's'}`,
     sub: [...made].sort((a, b) => a.cell_no - b.cell_no).map((x) => `${x.cell_no} → ${x.block_no}`).join(' · ') });
   if (seedsMade.length) announce({ level: 'big', title: `${seedsMade.length} new seed number${seedsMade.length === 1 ? '' : 's'}`, sub: `${seedsMade.join(' · ')} · sliced at the laser, ready for a layout` });
   if (renamed.length) announce({ level: 'big', title: `New batch number ${renamed.map((x) => x.now).join(', ')}`,

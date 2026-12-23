@@ -7,21 +7,25 @@ import { useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
 import { BatchName, Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
+import LotFacts from '@/components/laser/LotFacts';
+import Resend from '@/components/laser/Resend';
 import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
-import { useLaser } from '@/lib/laser';
+import { piecesText, useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 const pcs = (n: number) => `${n} ${n === 1 ? 'pc' : 'pcs'}`;
+/** "1 choc (32 pcs)", not "1 pc" (owner 23-12-2026) */
+const countText = (h: Handover) => (h.pieces?.some((x) => x.type === 'chocolate') ? piecesText(h.pieces) : pcs(h.count ?? h.pieces?.length ?? 0));
 const ct = (v: number | null | undefined) => (v == null ? null : `${Number(v).toFixed(2)} ct`);
 const size = (x: HandoverPiece) => (x.length && x.width ? `${x.length} × ${x.width}${x.height ? ` × ${x.height}` : ''} mm` : x.height ? `H ${x.height} mm` : null);
 const TYPE: Record<HandoverPiece['type'], string> = { chocolate: 'Chocolate', block: 'Block', seed: 'Seed' };
 /** "1 chocolate · 44.40 ct" — the amount the receiver says they have */
-export const amount = (h: Handover) => [pcs(h.count ?? h.pieces?.length ?? 0), ct(h.total_ct)].filter(Boolean).join(' · ');
+export const amount = (h: Handover) => [countText(h), ct(h.total_ct)].filter(Boolean).join(' · ');
 
 // one row per piece: what the receiver checks against what is in their hand (owner 11-12-2026)
 function PieceRow({ x }: { x: HandoverPiece }) {
@@ -32,26 +36,28 @@ function PieceRow({ x }: { x: HandoverPiece }) {
       <div className="min-w-0">
         <div className="font-semibold">{titled ? <BatchName machine={x.machine} run={x.run} asTitle /> : no}</div>
         {titled && <div className="text-sm text-slate-700">{no}</div>}
-        <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, size(x), x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ')}</div>
+        <div className="text-sm text-slate-600">{[TYPE[x.type], x.inside ? `${x.inside} pcs inside` : null, x.cell_no ? `cell ${x.cell_no}` : null, x.before && x.height ? `H ${x.before} → ${x.height} mm` : size(x), x.batch_no ? `batch ${x.batch_no}` : null].filter(Boolean).join(' · ')}</div>
       </div>
       <div className="shrink-0 text-right font-semibold tabular-nums">{ct(x.weight) ?? <span className="text-sm font-normal text-slate-500">not weighed</span>}</div>
     </li>);
 }
 
 export function HandoverItem({ h, children, open = true }: { h: Handover; children?: React.ReactNode; open?: boolean }) {
-  const p = h.pieces ?? [];
-  const head = h.mine ? `From ${h.from ?? 'someone'}${h.to_me === false && h.to ? ` · issued to ${h.to}` : ''}` : h.status === 'rejected' ? `Rejected by ${h.to ?? '?'}` : `Waiting for ${waitsFor(h)} approval`;
+  // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
+  const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
+  const head = h.mine ? `From ${h.from ?? 'someone'}${h.to_me === false && h.to ? ` · issued to ${h.to}` : ''}` : h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : `Waiting for ${waitsFor(h)} approval`;
   return (
     <Card>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold">{KIND_LABEL[h.kind] ?? h.kind}{h.ref_no ? ` · ${h.ref_no}` : ''}</div>
           <div className="text-sm text-slate-600">{head} · {when(h.sent_at)}</div>
-          {h.what && <div className="text-sm text-slate-600">{h.what}</div>}
+          {h.what && h.what !== KIND_LABEL[h.kind] && <div className="text-sm text-slate-600">{h.what}</div>}
           {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
         </div>
-        <Pill tone={h.status === 'rejected' ? 'red' : 'amber'}>{pcs(h.count ?? p.length)}</Pill>
+        <Pill tone={h.status === 'rejected' ? 'red' : 'amber'}>{countText(h)}</Pill>
       </div>
+      {h.send && <LotFacts send={h.send} />}
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} />)}</ul>}
       <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><span className="tabular-nums">{amount(h)}</span></div>
       <div data-kb-context={`${KIND_LABEL[h.kind] ?? h.kind}${h.ref_no ? ` · ${h.ref_no}` : ''}`}>{children}</div>
@@ -118,7 +124,7 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
   const all = useHandovers(); const { handovers, reload } = all;
   const mine = ofKinds(all.mine, kinds), sent = ofKinds(all.sent, kinds), others = ofKinds(all.others, kinds);
   const { gate, pinEl } = usePinGate();
-  const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' } | null>(null);
+  const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' | 'fix' } | null>(null);
   if (!person) return null;
   const plainAdmin = person.role === 'admin' && !isOwner(person, boot);
   const run = (kind: string, title: string, payload: Record<string, unknown>) => gate(title, async () => {
@@ -149,7 +155,12 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
       {order(sent).map((h) => (
         <HandoverItem key={h.id} h={h} open={false}>
           <div className="mt-3 grid gap-2">
-            {h.status === 'rejected'
+            {h.status === 'rejected' && h.send ? (person.role !== 'laser' && !h.send.outside
+              // sent by an admin for the laser: the correction is the laser's too
+              ? <p className="text-sm text-slate-600">Back at the laser: the laser corrects it and sends it again.</p>
+              : mode?.id === h.id && mode.m === 'fix' ? <><Resend h={h} gate={gate} done={() => { setMode(null); void reload(); }} /><Button kind="secondary" onClick={() => setMode(null)}>Close</Button></>
+                : <Button big onClick={() => setMode({ id: h.id, m: 'fix' })}>Correct & send again</Button>)
+            : h.status === 'rejected'
               ? <Button kind="secondary" onClick={() => run('handover.resend', `Send ${h.ref_no ?? 'it'} again`, { id: h.id })}>Send again</Button>
               : recallable(h) ? <Button kind="secondary" onClick={() => run('handover.recall', `Recall ${h.ref_no ?? ''}`.trim(), { id: h.id, ref_no: h.ref_no })}>Recall / Cancel</Button> : null}
           </div>

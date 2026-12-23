@@ -189,7 +189,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Receive from polish', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
       ? `Send ${choc.chocolate_no ?? 'chocolate'} to laser to separate` : `Send ${choc.chocolate_no ?? 'chocolate'} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
-    if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Receive pieces from laser', href: '/laser' });
+    if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: '/laser' });
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     // separated pieces can go to the laser again (side DLC, facing…) after a first laser trip (owner 09-12-2026: "not able to issue to laser")

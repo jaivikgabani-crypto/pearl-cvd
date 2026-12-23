@@ -34,5 +34,7 @@ describe('Incoming by department', () => {
     expect(ofKinds(l, DEPT_KINDS.laser).map((x) => x.kind)).toEqual(['laser', 'laser_return', 'vault']);
     expect(ofKinds(l, DEPT_KINDS.polish).map((x) => x.kind)).toEqual(['polish', 'polish_return']);
     expect(ofKinds(l)).toHaveLength(7);
+    // a lot the laser sent to polish is on both pages (0157)
+    expect(ofKinds([{ kind: 'polish' as const, send: {} }], DEPT_KINDS.laser)).toHaveLength(1);
   });
 });
