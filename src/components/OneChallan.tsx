@@ -31,7 +31,7 @@ export default function OneChallan({ type, items, label = 'One challan for sever
           {xs.map((i) => (
             <label key={i.id} className="flex min-h-12 items-center gap-3 rounded-xl px-2 hover:bg-slate-50">
               <input type="checkbox" className="h-5 w-5" checked={picked.includes(i.id)} onChange={() => toggle(i)} aria-label={`${i.no} for one challan`} />
-              <span className="min-w-0"><span className="block text-[15px]">{i.title ?? <b>{i.no}</b>}</span>{i.sub && <span className="block truncate text-xs text-slate-500">{i.sub}</span>}</span>
+              <span className="min-w-0"><span className="block text-[15px]">{i.title ?? <b>{i.no}</b>}</span>{i.sub && <span className="block break-words text-xs text-slate-500">{i.sub}</span>}</span>
             </label>))}
         </fieldset>))}
       {picked.length > 1

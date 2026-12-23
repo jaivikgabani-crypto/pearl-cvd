@@ -144,10 +144,10 @@ function BatchesInner() {
         <div className="flex items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
           className="min-h-11 w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" /><ViewToggle value={view} onChange={setView} /></div>
       </div>
-      <div className={`flex flex-col gap-5 ${view === 'photos' ? '' : 'lg:-mx-4 lg:flex-row lg:gap-3 lg:overflow-x-auto lg:px-4 lg:pb-3'}`}>
+      <div className="flex flex-col gap-5">
         {shown.map((st) => { const list = by(st.k); const more = list.length > SHOW + 2 && !open.has(st.k) && !t;
           return (
-            <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={`${view === 'photos' ? '' : 'lg:w-72 lg:shrink-0'} ${list.length ? '' : 'hidden'}`}>
+            <section key={st.k} id={`stage-${st.k}`} aria-label={st.label} className={list.length ? '' : 'hidden'}>
               <h2 className="mb-2 flex items-center gap-2 px-1">
                 <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${BG[GROUP[st.k]]}`} />
                 <span className="text-[15px] font-semibold text-slate-800">{st.label}</span><span className="tabular-nums text-slate-500">{list.length}</span>

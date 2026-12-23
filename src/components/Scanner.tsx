@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { scanFeedback } from '@/lib/feedback';
 import { normalizeScan } from '@/lib/shortcode';
+import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
 
 type Det = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 // only what our labels use: the QR (new labels) and Code 128 (older labels) — fewer formats = faster reads
@@ -66,7 +67,7 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
             if (raw && code && (code !== last || Date.now() - lastAt > 2500)) {
               last = code; lastAt = Date.now(); setFlash(true); setTimeout(() => setFlash(false), 250);
               // vibrate to acknowledge the read; a caller that returns { ok: false } (not found / already added) gets the double buzz
-              const res = onCodeRef.current(code, raw) as { ok?: boolean } | undefined;
+              const res = (await onCodeRef.current(code, raw)) as { ok?: boolean } | undefined; lastAt = Date.now();
               scanFeedback(res?.ok !== false);
             }
           }
@@ -99,15 +100,18 @@ export default function Scanner({ onCode, paused = false, className = '', onNoCa
   );
 }
 
-/** Full-screen scan-many sheet: camera stays open, every code is handed to onCode, which returns a line to show (ok = added). */
-export function ScanSheet({ onCode, onClose, count }: { onCode: (code: string) => { ok: boolean; text: string }; onClose: () => void; count: number }) {
-  const [last, setLast] = useState<{ ok: boolean; text: string } | null>(null);
+/** Full-screen scan-many sheet: camera stays open, every label is handed to onCode as it was read; it answers with a line to show (ok = added), or
+ *  with the pieces the label can mean, and then waits until one is tapped. */
+export function ScanSheet({ onCode, onClose, count, title = 'Scan pieces' }: { onCode: (raw: string) => ScanReply | Promise<ScanReply>; onClose: () => void; count?: number; title?: string }) {
+  const [last, setLast] = useState<ScanReply | null>(null); const [busy, setBusy] = useState(false);
+  const show = (r: ScanReply) => { setLast(r); if (r.done) onClose(); return r; };
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 p-3 text-white" role="dialog" aria-label="Scan pieces">
-      <div className="mb-2 flex items-center justify-between"><span className="text-lg font-bold">Scan pieces</span><span className="text-sm text-white/70">{count} in list</span></div>
-      <Scanner onCode={(c) => { const r = onCode(c); setLast(r); return r; }} />
-      <p className={`mt-3 min-h-14 rounded-xl px-3 py-3 text-lg font-semibold ${!last ? 'text-white/60' : last.ok ? 'bg-emerald-700' : 'bg-amber-700'}`} role="status">{last?.text ?? 'Point at a barcode. Each piece is added as soon as it is read.'}</p>
-      <button onClick={onClose} className="mt-auto h-14 w-full rounded-2xl bg-white text-lg font-semibold text-slate-900">Done ({count})</button>
+    <div className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-slate-950 p-3 text-white" role="dialog" aria-label={title}>
+      <div className="mb-2 flex items-center justify-between"><span className="text-lg font-bold">{title}</span>{count != null && <span className="text-sm text-white/70">{count} in list</span>}</div>
+      <Scanner paused={busy || !!last?.choose} onCode={async (_, raw) => { setBusy(true); try { return show(await onCode(raw)); } finally { setBusy(false); } }} />
+      <p className={`mt-3 min-h-14 break-words rounded-xl px-3 py-3 text-lg font-semibold ${busy || !last ? 'text-white/60' : last.ok ? 'bg-emerald-700' : 'bg-amber-700'}`} role="status">{busy ? 'Checking the label…' : last?.text ?? 'Point at a label. It is read as soon as it is in the box.'}</p>
+      {last?.choose && <ScanChoice options={last.choose} onPick={(o) => show(o.pick())} onClose={() => setLast(null)} />}
+      <button onClick={onClose} className="mt-auto h-14 w-full shrink-0 rounded-2xl bg-white text-lg font-semibold text-slate-900">{count != null ? `Done (${count})` : 'Close'}</button>
     </div>
   );
 }

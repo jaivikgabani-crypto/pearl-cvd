@@ -266,7 +266,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
       {regrow && (() => {
         const cells = m.batch.cells; const free = freeSlots([...cells, ...adds], m.batch, serverGridCells(Number(m.batch.seed_size), Number(m.batch.holder_size)).cells);
         type S = { row: number; col: number; x?: number | null; y?: number | null; c?: (typeof cells)[number]; a?: (typeof adds)[number] };
-        const g = placeCells<S>([...cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y, c })), ...adds.map((a) => ({ row: a.row, col: a.col, x: a.x, y: a.y, a })), ...free], m.batch);
+        const g = placeCells<S>([...cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y, c })), ...adds.map((a) => ({ row: a.row, col: a.col, x: a.x, y: a.y, a })), ...free], m.batch, (x) => !!x.c || !!x.a);
         const tap = (s: { row: number; col: number }) => { const at = g.cells.find((x) => x.row === s.row && x.col === s.col); if (!at) return;
           if (at.a) setAdds((l) => l.filter((x) => x !== at.a));
           else if (at.c && hold[at.c.cell_no]) setHold((h) => { const n = { ...h }; delete n[at.c!.cell_no]; return n; });
@@ -277,7 +277,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>
               <span className="text-sm text-slate-600">Hold {Object.keys(hold).length} · Add {adds.length} · Run pcs <b>{active.length + adds.length}</b></span></div>
             <p className="mb-2 text-xs text-slate-500">Tap a piece to hold it (defect / not suited). Tap a free spot to add a piece.</p>
-            <HolderGrid D={g.D} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" onTap={tap} cells={g.cells.map(({ c, a, ...s }) => ({ row: s.row, col: s.col, x: s.x, y: s.y,
+            <HolderGrid D={g.D} known={g.known} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" onTap={tap} cells={g.cells.map(({ c, a, ...s }) => ({ row: s.row, col: s.col, x: s.x, y: s.y,
               no: c?.cell_no ?? null, main: c ? (hold[c.cell_no] ? 'hold' : Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null) : null, tag: a ? 'NEW' : null,
               look: a ? 'added' : c ? (hold[c.cell_no] ? 'held' : c.piece_type) : 'empty', aria: a ? `Added ${peShown(a.p[1]).code}` : c ? `${hold[c.cell_no] ? 'Held cell' : 'Cell'} ${c.cell_no}` : `Free r${s.row} c${s.col}` }))} />
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">

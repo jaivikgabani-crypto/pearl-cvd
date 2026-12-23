@@ -12,6 +12,8 @@ import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Busy, Button, Empty, Loading, Page } from '@/components/ui';
+import RouteLine from '@/components/RouteLine';
+import { LAB, place } from '@/lib/route';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
@@ -158,6 +160,8 @@ function ChallanInner() {
                 <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : d.type === 'repair' ? 'machine parts for repair · returnable · not for sale' : 'for job work · not for sale'}</p>
                   <p className="font-mono">{many ? nos.join(', ') : j.challan_no ?? j.job_no ?? '—'}</p>{j.challan_no && j.job_no && <p className="text-xs text-slate-500">Job {j.job_no}</p>}<p className="text-sm text-slate-600">{when}</p></div>
               </div>
+              {/* the same way of saying it as on the screens (owner 23-12-2026); a challan is a record, so its pieces come from the Lab Office */}
+              <RouteLine r={{ from: place(LAB, j.issued_by), to: d.type === 'transfer' || j.outside ? place(j.to?.name ?? '—', j.outside && (d.type === 'laser' || d.type === 'polish') ? `outside ${d.type}` : null) : place(d.type === 'polish' ? 'Polish' : d.type === 'laser' ? 'Laser' : j.to?.name ?? '—', d.type === 'polish' || d.type === 'laser' ? j.to?.name : null), purpose: j.process || KIND[d.type] }} />
               <div className="grid gap-3 text-sm sm:grid-cols-3">
                 <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside || d.type === 'transfer' ? '' : ' (in-house)'}</p>
                   {j.to?.mobile && <p>{j.to.mobile}</p>}{j.to?.address && <p>{j.to.address}</p>}{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>

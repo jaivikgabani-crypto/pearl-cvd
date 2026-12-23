@@ -9,7 +9,7 @@ const b = mk('id-b', 'P1019', 'PE19', 'MAY02-26', '2026-10-22T06:00:00Z', 'CH_10
 
 describe('continuation picker', () => {
   it('finds by machine, run, batch no, chocolate and packet code', () => {
-    for (const q of ['PE23', 'pe23', 'MAY02', 'MAY-02-26', 'P1084', 'CH_1066', 'PK PE23-MAY02', 'CH · PE23-MAY02', 'pe23 may02']) expect(contMatches(a, q), q).toBe(true);
+    for (const q of ['PE23', 'pe23', 'MAY02', 'MAY-02-26', 'P1084', 'CH_1066', 'PK PE23-MAY02', 'CH · PE23-MAY02', 'CH · PE23-MAY02-26 · C2', 'pe23 may02']) expect(contMatches(a, q), q).toBe(true);
     expect(contMatches(b, 'PE23')).toBe(false); expect(contMatches(b, 'CH_1066')).toBe(false);
   });
   it('sorts newest-ended first', () => { expect(contSort([b, a]).map((x) => x.batch_no)).toEqual(['P1084', 'P1019']); });

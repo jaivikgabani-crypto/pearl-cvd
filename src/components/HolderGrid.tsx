@@ -3,10 +3,10 @@
 // 23-12-2026). (L) lower side on top, (F) front at the bottom, as on the paper drawing. Shows only what it is given; every rule is in
 // lib/layout. Drag: mouse at once, finger after a short press (so the page still scrolls); no library, pointer events only.
 import { type CSSProperties, type PointerEvent as PE, useEffect, useRef, useState } from 'react';
-import type { Slot } from '@/lib/layout';
+import { overEdge, type Slot } from '@/lib/layout';
 
 export type HolderCell = Slot & { /** number of the place */ no?: number | null; /** big line (height) */ main?: string | null; /** small line, on a wide screen only (L × W) */ sub?: string | null;
-  /** short defect code */ tag?: string | null; look: keyof typeof LOOK; /** the chosen one */ sel?: boolean; /** can be dragged */ grab?: boolean; aria: string; pressed?: boolean; style?: CSSProperties };
+  /** short defect code */ tag?: string | null; look: keyof typeof LOOK; /** the chosen one */ sel?: boolean; /** a piece that is there, though it has no colour yet (look 'empty') */ piece?: boolean; /** can be dragged */ grab?: boolean; aria: string; pressed?: boolean; style?: CSSProperties };
 // rect + text, palette classes so both themes read well (owner 12-12-2026)
 const LOOK = {
   empty: ['fill-white stroke-slate-400', 'fill-slate-600'], off: ['fill-slate-200/40 stroke-slate-300', 'fill-slate-500'], target: ['fill-amber-300 stroke-amber-600', 'fill-slate-950'],
@@ -17,7 +17,7 @@ const LOOK = {
 } as const;
 const PRESS_MS = 260;
 
-export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini, className }: { /** holder Ø, mm */ D: number; /** seed size, mm */ size: number; cells: HolderCell[]; label: string;
+export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini, className, known = true }: { /** holder Ø, mm: the real one, never made bigger to hold the pieces */ D: number; /** false: no Ø saved, the circle is only round the pieces */ known?: boolean; /** seed size, mm */ size: number; cells: HolderCell[]; label: string;
   onTap?: (c: HolderCell) => void; onMove?: (from: HolderCell, to: HolderCell) => void; /** small copy: numbers only, no sides written */ mini?: boolean; className?: string }) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<{ from: HolderCell; x: number; y: number; over: HolderCell | null; touch: boolean } | null>(null);
@@ -44,12 +44,16 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
     el.addEventListener('touchmove', stop, { passive: false }); return () => el.removeEventListener('touchmove', stop); }, [onMove]);
   useEffect(() => () => clearTimeout(start.current?.t), []);
 
-  const s = size, far = Math.max(D / 2, ...cells.map((c) => Math.hypot(Math.abs(c.x) + s / 2, Math.abs(c.y) + s / 2) * 0.94)), R = far + 0.6;
+  const s = size, far = Math.max(D / 2, ...cells.map((c) => Math.hypot(Math.abs(c.x) + s / 2, Math.abs(c.y) + s / 2))), R = far + 0.6;
+  // pieces over the edge of the moly are drawn where they are and marked (owner 23-12-2026); free places are not pieces
+  const over = (c: HolderCell) => (known && (c.piece || (c.look !== 'empty' && c.look !== 'off')) ? overEdge(c, s, D) : 0); const outs = cells.map(over).filter((x) => x > 0);
+  const perRow = [...new Set(cells.map((c) => c.row))].sort((a, b) => a - b).map((r) => cells.filter((c) => c.row === r && c.look !== 'empty' && c.look !== 'off').length).filter(Boolean);
   const tiny = s / D < 0.085;   // over ~11 in a row: the height does not fit any more, the number does
   const square = (c: HolderCell, x: number, y: number, ghost = false) => { const [box, ink] = LOOK[!ghost && drag?.over === c ? 'target' : c.look]; const st = !ghost && drag?.over === c ? undefined : c.style; const w = s * 0.96;
     const two = !!c.main && !tiny && !mini;
     return <>
       <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.035} strokeDasharray={c.look === 'off' ? `${s * 0.1} ${s * 0.1}` : undefined} className={box} style={st} />
+      {!ghost && over(c) > 0 && <rect data-over x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.09} strokeDasharray={`${s * 0.16} ${s * 0.1}`} className="fill-none stroke-orange-600" />}
       {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
       {c.no != null && <text x={x} y={two ? y - s * (c.tag ? 0.12 : 0.02) : y + s * (c.tag && !mini ? 0 : 0.14)} textAnchor="middle" fontSize={s * (two ? 0.34 : 0.4)} fontWeight={700} className={ink} style={st?.color ? { fill: st.color } : undefined}>{c.no}</text>}
       {two && <text x={x} y={y + s * (c.tag ? 0.13 : 0.24)} textAnchor="middle" fontSize={s * 0.24} className={ink} style={st?.color ? { fill: st.color } : undefined}>{c.main}</text>}
@@ -62,14 +66,16 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
       {!mini && <p className={edge} aria-label="Lower side">(L) LOWER</p>}
       <svg ref={svg} viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} role="grid" aria-label={label} className="block w-full touch-manipulation select-none [-webkit-touch-callout:none]"
         onPointerMove={move} onPointerUp={() => drop(true)} onPointerCancel={() => drop(false)} onContextMenu={(e) => { if (onMove) e.preventDefault(); }}>
-        <circle cx={0} cy={0} r={D / 2} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} />
+        <circle cx={0} cy={0} r={D / 2} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} strokeDasharray={known ? undefined : `${D / 40} ${D / 40}`} />
         {cells.map((c) => (
-          <g key={`${c.row}-${c.col}`} role="gridcell" aria-label={c.aria} aria-selected={c.sel || undefined} aria-pressed={c.pressed} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
+          <g key={`${c.row}-${c.col}`} role="gridcell" aria-label={over(c) > 0 ? `${c.aria}, over the edge` : c.aria} aria-selected={c.sel || undefined} aria-pressed={c.pressed} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
             className={`outline-none focus-visible:[&>rect]:stroke-sky-500 ${onTap ? 'cursor-pointer' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
             onPointerDown={(e) => down(e, c)} onClick={() => { if (moved.current) { moved.current = false; return; } onTap?.(c); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap?.(c); } }}>{square(c, c.x, c.y)}</g>))}
         {drag && <g className="pointer-events-none opacity-90">{square({ ...drag.from, sel: true }, drag.x, drag.y - (drag.touch ? s * 0.6 : 0), true)}</g>}
       </svg>
       {!mini && <p className={edge} aria-label="Front side">(F) FRONT</p>}
+      {!mini && cells.length > 0 && <p className="mt-1 text-center text-xs text-slate-600">{known ? `Moly ${Number(D.toFixed(1))} mm` : 'Moly size not saved'} · pieces {Number(s.toFixed(1))} mm{perRow.length ? ` · rows ${perRow.join('-')}` : ''} · to scale</p>}
+      {!mini && outs.length > 0 && <p className="mt-1 text-center text-xs font-semibold text-orange-800" role="note"><span aria-hidden className="mr-1.5 inline-block h-3 w-3 rounded-sm border-2 border-dashed border-orange-600 align-[-1px]" />{outs.length} {outs.length === 1 ? 'piece sticks' : 'pieces stick'} out over the moly, up to {Math.max(...outs).toFixed(1)} mm</p>}
     </div>);
 }

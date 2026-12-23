@@ -16,6 +16,8 @@ import { keepPage, keptPage, seenRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
 import { BatchName, Busy, Loading, Pill } from '@/components/ui';
 import { EV } from '@/lib/events';
+import RouteLine from '@/components/RouteLine';
+import { eventRoute } from '@/lib/route';
 import PhotoInput from '@/components/PhotoInput';
 import { PhotoStrip } from '@/components/Thumb';
 import { photoCaption, stripOrder, useGallery } from '@/lib/thumbs';
@@ -225,6 +227,7 @@ function PieceInner() {
               <span className="absolute -left-[7px] mt-1.5 h-3 w-3 rounded-full bg-slate-400" />
               <div className="font-semibold">{EV[e.event_type] ?? e.event_type}<span className="ml-2 font-normal text-slate-500">{t(e.at)}</span></div>
               <div className="text-slate-600">{e.weight != null ? `${Number(e.weight)} ct` : ''}{e.height != null ? ` · h ${e.height}` : ''}{e.to_status ? ` · ${e.to_status}` : ''}{e.note ? ` · ${e.note}` : ''}</div>
+              {eventRoute(e) && <RouteLine r={eventRoute(e)!} />}
             </li>))}
         </ol>
       </section>

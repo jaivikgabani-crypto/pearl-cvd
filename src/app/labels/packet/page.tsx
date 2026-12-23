@@ -11,7 +11,7 @@ import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Empty, Loading } from '@/components/ui';
 import { act, hhmm } from '@/lib/floor';
-import { LASER_PLAN, LASER_PLAN_SHORT, mayPlanLaser, packetQr, slipDate } from '@/lib/labels';
+import { LASER_PLAN, LASER_PLAN_SHORT, mayPlanLaser, packetQr, slipDate, slipQr } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -62,8 +62,8 @@ function useSlip(cycleId: string) {
 }
 
 function Label({ s, size }: { s: Slip; size: Size }) {
-  const code = usePeNames([s.chocolate])(s.chocolate, { machine: s.machine, run: s.run, cycle: s.cycle }).code; const words = s.chocolate ? code : chocolateCode(s.machine, s.run, { cycle: s.cycle });   // what people read (with the cycle); the QR text stays as it was
-  const qr = packetQr(s.machine, s.run);
+  const pe = usePeNames([s.chocolate])(s.chocolate, { machine: s.machine, run: s.run, cycle: s.cycle }); const code = pe.code; const words = s.chocolate ? code : chocolateCode(s.machine, s.run, { cycle: s.cycle });   // what people read
+  const qr = slipQr(pe.info?.machine ?? s.machine, pe.info?.run ?? s.run, pe.info?.cycle ?? s.cycle, s.chocolate);   // the same lot as the words, with the year and the cycle
   const runNo = s.run.replace(/^PE\d{2}\//, '');
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runNo || '—'], ['Run Hrs', hhmm(s.hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.avgH, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.wt, 2)} ct`]];

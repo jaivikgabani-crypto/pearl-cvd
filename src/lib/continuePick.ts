@@ -3,6 +3,7 @@
 import { labelBatch } from './shortcode';
 import { type Batch, batchMatches, batchTitle } from './floor';
 import { packetQr } from './labels';
+import { readPe, sameRun } from './scanResolve';
 import { normalizeScan } from './shortcode';
 
 const flat = (s: string | null | undefined) => (s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -20,6 +21,8 @@ export function contMatches(b: Batch, raw: string): boolean {
   const q = normalizeScan(raw).trim(); if (!q) return true;
   const texts = contTexts(b);
   if (batchMatches(b, q, ...texts)) return true;
+  // a new slip also has the year and the cycle: CH · PE23-MAY02-26 · C2 (owner 23-12-2026)
+  const pe = readPe(q); if (pe && pe.cell == null && (pe.kind == null || pe.kind === 'CH' || pe.kind === 'PK')) return sameRun(pe, b.ident_machine ?? b.last_cycle?.machine, b.ident_run ?? b.last_cycle?.run_no);
   const fq = flat(q).replace(/^(PK|CH)(?=PE\d)/, '');   // "PK PE23-MAY02", "CH·PE23-MAY02" → PE23MAY02
   return fq.length >= 2 && texts.some((t) => flat(t).includes(fq));
 }

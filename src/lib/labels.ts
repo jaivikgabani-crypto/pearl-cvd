@@ -1,6 +1,7 @@
 'use client';
 // Hand-off of the pieces to print as labels (kept in sessionStorage for the /labels page).
 // Label 50 × 30 mm (owner 02-12-2026): QR code with the details (phones / 2D guns) + Code 128 barcode (1D guns) + readable text.
+import { originMachine, parseRunCode } from './peCode';
 export interface LabelItem { no: string; barcode: string | null; line2?: string; code?: string | null;
   weight?: number | string | null; pcs?: number | null; color?: string | null; run?: string | null; /** machine it last grew on (owner 09-12-2026) */ machine?: string | null; /** the packet it is kept in, PKT-3 (owner 15-12-2026) */ packet?: string | null; length?: number | string | null; width?: number | string | null; height?: number | string | null }
 export function openLabels(items: LabelItem[], router: { push: (u: string) => void }) {
@@ -31,6 +32,12 @@ export function packetQr(machine: string | null | undefined, run: string | null 
   const r = (run ?? '').toUpperCase(); const mc = (r.match(/\b(PE\d{2})\b/)?.[1] ?? machine ?? '').toUpperCase();
   const mmm = r.match(/([A-Z]{3}\d{2})(?:-\d{2})?$/)?.[1] ?? r.replace(/^PE\d{2}\//, '');
   return `CH · ${[mc, mmm].filter(Boolean).join('-')}`;
+}
+/** the QR on a new slip (owner 23-12-2026): with the year and the cycle, "CH · PE10-DEC03-26 · C2", so two chocolates of one run are told apart.
+ *  Slips printed before ("CH · PE10-DEC03") keep working: readScan() reads both. No run name to print: the chocolate's own number */
+export function slipQr(machine: string | null | undefined, run: string | null | undefined, cycle?: number | null, no?: string | null): string {
+  const r = parseRunCode(run); if (!r.key || !originMachine(machine, run)) return no ?? packetQr(machine, run);
+  return `CH · ${originMachine(machine, run)}-${r.key}${r.yy ? `-${r.yy}` : ''}${cycle ? ` · C${cycle}` : ''}`;
 }
 /** DD/MM/YY in factory time */
 export const slipDate = (iso: string | null | undefined) => {

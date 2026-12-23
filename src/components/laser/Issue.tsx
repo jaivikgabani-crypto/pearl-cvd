@@ -7,24 +7,30 @@ import DraftBar from '@/components/DraftBar';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
-import { ScanSheet } from '@/components/Scanner';
+import ScanField from '@/components/ScanField';
 import { numMatch } from '@/lib/numMatch';
-import { useTouch } from '@/lib/device';
 import { TwoSignOff } from '@/components/SignOff';
-import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo } from '@/lib/floor';
+import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo, type Pieces } from '@/lib/floor';
 import { batchText } from '@/lib/batchName';
-import { issueRank, LASER_BOX_LABEL, type Laser } from '@/lib/laser';
+import { type ChocRow, issueRank, type Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { nameMatch } from '@/components/ui';
-import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
+import { fromShortCode, shortCode } from '@/lib/shortcode';
+import { useRouter } from 'next/navigation';
+import RouteLine from '@/components/RouteLine';
+import { replyOf, type ScanReply } from '@/components/ScanChoice';
+import { avgOf, factsText, sumOf } from '@/lib/facts';
+import { batchFacts, useChocPcs } from '@/lib/lotFacts';
+import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/route';
+import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
-import { packetQr } from '@/lib/labels';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
-import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, type PItem, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
+type PieceRow = Pieces['blocks'][number];
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a waiting batch whose separated pieces are in the lab: they can go to the laser (again) and come back to the batch (owner 09-12-2026) */
 const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final && (b.route?.at ?? 'lab') === 'lab'
@@ -45,7 +51,7 @@ function batchPicks(b: Batch): Pick[] {
 }
 
 export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
-  const nk = useNumKeys();
+  const nk = useNumKeys(); const router = useRouter();
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
@@ -54,14 +60,14 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
-    if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null }];
+    if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null, box: c[12] ?? null }];
     return forBatch ? batchPicks(forBatch) : [];
   });
   useEffect(() => {   // the batch arrived after the screen opened, or "Pick all" was tapped here: add its pieces (the chosen process stays)
     if (!forBatch) return;
     setPicked((p) => [...p, ...batchPicks(forBatch).filter((x) => !p.some((y) => y.piece_id === x.piece_id))]);
   }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [issued, setIssued] = useState<{ id: string; what: string; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
+  const [issued, setIssued] = useState<{ id: string; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
   // packets (owner 20-12-2026): which picked blocks came from which packet, to split it (-A / -B) and print its labels after the issue
   const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
@@ -73,7 +79,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   };
   const [outside, setOutside] = useDraftState(DK, 'outside', false); const [to, setTo] = useDraftState(DK, 'to', ''); const [challan, setChallan] = useDraftState(DK, 'challan', '');
   const [basis, setBasis] = useDraftState<'per_ct' | 'per_piece'>(DK, 'basis', 'per_ct'); const [rate, setRate] = useDraftState(DK, 'rate', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');  // no machine here: the laser says where it runs (22-12-2026, 0150)
-  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const touch = useTouch();
+  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const [allOps, setAllOps] = useState(false);
   // stock blocks + finished blocks (a batch that ended: its pieces may be cut instead of going to the owner, owner 09-12-2026)
   const laserBlocks = useMemo(() => [...(pieces?.blocks ?? []), ...(pieces?.finished ?? [])], [pieces]);
@@ -95,14 +101,15 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   }, [q, op, laser.chocolates, laserBlocks, seeds, fin, picked, issuedIds]);   // eslint-disable-line react-hooks/exhaustive-deps
   // machine and run name of each piece as badges (owner 10-12-2026): chocolates carry them; blocks / seeds from the cycle they last grew in
   const [info, setInfo] = useState<Record<string, { machine: string | null; run: string | null }>>({});
-  const ask = [...new Set([...results, ...picked].filter((x) => x.piece_type !== 'chocolate' && !x.machine && !x.run && !(x.piece_no in info)).map((x) => x.piece_no))].sort().join(',');
+  const askNos = [...new Set([...results, ...picked].filter((x) => x.piece_type !== 'chocolate' && !x.machine && !x.run && !(x.piece_no in info)).map((x) => x.piece_no))].sort().join(',');
   useEffect(() => {
-    if (!ask || !navigator.onLine) return; const keys = ask.split(',');
+    if (!askNos || !navigator.onLine) return; const keys = askNos.split(',');
     void supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
       if (!data) return; const got = data as Record<string, { machine: string | null; run: string | null }>;
       setInfo((o) => ({ ...o, ...Object.fromEntries(keys.map((k) => [k, got[k] ?? { machine: null, run: null }])) }));
     });
-  }, [ask]);
+  }, [askNos]);
+  const chocPcs = useChocPcs([...results, ...picked].filter((x) => x.piece_type === 'chocolate').map((x) => x.piece_id));
   // the laser plan chosen at the Result (0142): a picked chocolate pre-ticks its planned processes and fills Remarks (still editable)
   const planned = useRef(new Set<string>());
   const chocIds = picked.filter((p) => p.piece_type === 'chocolate' && !planned.current.has(p.piece_id)).map((p) => p.piece_id).sort().join(',');
@@ -119,28 +126,37 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const at = (x: Pick) => (x.piece_type === 'chocolate' || x.machine || x.run ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
   const oldBatches = useMemo(() => { const t = q.trim().toLowerCase(); if (t.length < 2 || forBatch) return [];
     return (floor?.batches ?? []).filter((b) => piecesInLab(b) && !recentEnd(b) && batchMatches(b, t)).slice(0, 10); }, [q, floor, forBatch]);
-  // exact match for a scanned / typed code: barcode, piece number or short code (C527 / B3462)
-  const exact = (raw: string): Pick | null => {
-    // the packet slip printed after the Result (owner 21-12-2026): QR "CH · PE10-DEC03" = that machine + run's chocolate
-    const slip = raw.trim().toUpperCase().replace(/\s+/g, '');
-    if (/^CH·PE\d{2}-/.test(slip)) {
-      const c = laser.chocolates.find((x) => !issuedIds.has(x[0]) && packetQr(x[11], x[14]).replace(/\s+/g, '') === slip);
-      if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null };
-    }
-    const v = normalizeScan(raw), code = fromShortCode(v), up = v.toUpperCase();
-    const c = laser.chocolates.find((x) => (op === 'pkt' ? x[7] : true) && (x[2] === v || x[1] === v || x[1] === code || (x[9] ?? '').toUpperCase() === up));
-    if (c) return { piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null };
-    const b = laserBlocks.find((x) => x[2] === v || x[2] === code || x[1] === v);
-    if (b) return { piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined };
-    const sd = seeds.find((x) => x[2] === v || x[2] === code || x[1] === v || (shortCode('seed', x[2]) ?? '').toUpperCase() === up);
-    return sd ? seedPick(sd) : null;
+  // what was scanned or typed + Enter (owner 23-12-2026): one set of label rules for every screen (lib/scanResolve). A label that fits several pieces asks which
+  const chocPick = (c: ChocRow): Pick => ({ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null, box: c[12] ?? null });
+  const blockPick = (b: PieceRow): Pick => ({ piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined, machine: b[8] ?? null, run: b[9] ?? null });
+  const boxOf = useBoxOf();
+  const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
+  const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ct: p.weight, where: where ? from(p) : null });
+  const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name;
+  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: procs.join(' + ') || 'choose the process' });
+  const addPick = (r: Pick): ScanReply => {
+    const name = peText(peShown(r.piece_no, r));
+    if (issuedIds.has(r.piece_id)) return { ok: false, text: `${name} is already issued` };
+    if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${name} is already in the list` };
+    setPicked((p) => (p.some((x) => x.piece_id === r.piece_id) ? p : [...p, r])); return { ok: true, text: `Added ${name} · ${facts(r, false)} · ${routeText(route(from(r)))}` };
   };
-  const addScanned = (raw: string) => {
-    const r = exact(raw);
-    if (!r) return { ok: false, text: `${raw}: not available for the laser` };
-    if (picked.some((p) => p.piece_id === r.piece_id)) return { ok: false, text: `${peShown(r.piece_no).code} is already in the list` };
-    if (issuedIds.has(r.piece_id)) return { ok: false, text: `${peShown(r.piece_no).code} is already issued` };
-    setPicked((p) => [...p, r]); return { ok: true, text: `Added ${peText(peShown(r.piece_no, r))} · ${r.weight ?? '—'} ct` };
+  const addScanned = async (raw: string): Promise<ScanReply> => {
+    const all = [...laser.chocolates.map(chocPick), ...laserBlocks.map(blockPick), ...seeds.map(seedPick)]; const batches = (floor?.batches ?? []).filter((b) => piecesInLab(b) && b.last_cycle?.output === 'pieces');   // one chocolate still: its own label is the chocolate
+    const bar = new Map([...laser.chocolates, ...laserBlocks, ...seeds].map((x) => [x[0], x[2]]));
+    const found = await askScan(raw, { pieces: all.map((p) => ({ id: p.piece_id, no: p.piece_no, type: p.piece_type, barcode: bar.get(p.piece_id), code: p.code, machine: p.machine, run: p.run })),
+      packets: scanPackets(packets, pcodes), batches: batches.map(scanBatch) });
+    return replyOf(found, (h) => {
+      if (h.t === 'piece') { const p = all.find((x) => x.piece_id === h.id)!; return { key: h.id, no: p.piece_no, hint: { machine: p.machine, run: p.run, size: p.length }, facts: facts(p), pick: () => addPick(p) }; }
+      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const free = b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id));
+        const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
+        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: every piece is already in the list or issued` };
+          pickPacket(b, free); return { ok: true, text: `Added ${packetTitle(pcodes[h.id], b.box_no)} (${b.box_no}) · ${free.length} pcs · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
+      const b = batches.find((x) => x.id === h.id)!;   // separated: its loose pieces go together and come back to the batch
+      return { key: h.id, no: b.batch_no ?? 'Batch', hint: batchHint(b), facts: `Separated · ${batchFacts(b, LAB)}`, pick: () => {
+        if (batchId === b.id) return { ok: false, text: 'The pieces of this batch are already in the list' };
+        if (picked.length) return { ok: false, text: 'The pieces of a batch go on their own issue. Finish or empty this list first.' };
+        router.push(`/laser?pieces=${b.id}`); return { ok: true, done: true, text: `Picked the pieces of ${batchTitle(b, 'the batch')}` }; } };
+    }, 'not available for the laser');
   };
   if (!person) return null;
   // laser operators straight from the server (0148: active laser staff, with their shift); current shift first
@@ -158,16 +174,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
     setSigning(true);
   };
-  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} done={done} labels={issued.labels} />;
+  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} route={issued.route} done={done} labels={issued.labels} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
-        <div className="flex gap-2">
-          <input className={input} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" aria-label="Search pieces" value={q} autoFocus
-            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
-          {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
-        </div>
+        <ScanField onCode={addScanned} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
@@ -177,12 +189,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
-            {r.box && <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold ${issueRank(r.box) === 0 ? 'bg-sky-100 text-sky-900' : 'bg-slate-100 text-slate-700'}`}>{LASER_BOX_LABEL[r.box] ?? r.box}</span>}
-            <PeCode no={r.piece_no} hint={{ ...at(r), size: r.length }} /><span className="block text-xs text-slate-500">{r.weight ?? '—'} ct · {r.length ?? '—'}×{r.width ?? '—'}×{r.height ?? '—'}{r.batch_no ? ` · ${r.batch_no}` : ''}</span></button></li>)}
+            {issueRank(r.box) === 0 && <span className="mr-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">issue first</span>}
+            <PeCode no={r.piece_no} hint={{ ...at(r), size: r.length }} /><span className="block break-words text-sm text-slate-600">{facts(r)}</span>{(r.batch_no || r.length) && <span className="block text-xs text-slate-500">{[r.batch_no, r.length ? `${r.length}×${r.width ?? '—'} mm` : null].filter(Boolean).join(' · ')}</span>}</button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
-          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between py-2 text-sm"><span><PeCode no={p.piece_no} hint={{ ...at(p), size: p.length }} /> · {p.weight ?? '—'} ct</span>
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between gap-2 py-2 text-sm"><span className="min-w-0"><PeCode no={p.piece_no} hint={{ ...at(p), size: p.length }} /><span className="block break-words text-slate-600">{facts(p)}</span></span>
             <button className="h-10 px-3 text-red-600" onClick={() => { setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id));
               setFromPkt((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => id !== p.piece_id) }]))); }} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
@@ -233,11 +245,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
       {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{batchTitle(forBatch, 'the batch')}</b> after cycle {lastCycleNo(forBatch)}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
-      {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026) */}
       <div className="kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
-        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}{to ? ` · to ${(outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? ''}` : ''}</p>
+        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
+        {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
         <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>
       {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to, allowedRoles: ['laser'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
@@ -248,12 +260,11 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
-        const { splits, labels } = issueLabels(live, pcodes);
+        const { splits, labels } = issueLabels(live, pcodes, { kind: 'laser', id: jobId });
         for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
         dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);
-        const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name ?? '';
-        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct to ${toName}`, labels });
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
       }} />}
     </div>
   );

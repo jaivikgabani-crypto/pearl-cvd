@@ -5,7 +5,20 @@
 // can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
 import { PeCode } from '@/components/PeCode';
 import LotTitle, { handLot, useLotTexts } from '@/components/LotTitle';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import RouteLine from '@/components/RouteLine';
+import type { ScanReply } from '@/components/ScanChoice';
+import ScanField from '@/components/ScanField';
+import { avgOf } from '@/lib/facts';
+import { usePeNames } from '@/lib/peNames';
+import { handRoute, routeText } from '@/lib/route';
+import { infoOf } from '@/lib/scanAsk';
+import { findHandovers, readScan } from '@/lib/scanResolve';
+import type { ScanHit } from '@/lib/scanRoute';
+import { normalizeScan } from '@/lib/shortcode';
+import { supabase } from '@/lib/supabase';
 import { useNumKeys } from '@/lib/numkeys';
 import { Button, Card, Pill } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
@@ -18,7 +31,7 @@ import { MachinePick, pickFacts } from '@/components/laser/MachineSheet';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKinds, recallable, useHandovers, waitsFor } from '@/lib/handover';
-import { lotRef } from '@/lib/lot';
+import { lotOf, lotRef } from '@/lib/lot';
 import { piecesText, useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
 import { useSession } from '@/lib/session';
@@ -45,30 +58,32 @@ function PieceRow({ x, together }: { x: HandoverPiece; /** weighed as one lot: n
     </li>);
 }
 
-export function HandoverItem({ h, children, open = true }: { h: Handover; children?: React.ReactNode; open?: boolean }) {
+export function HandoverItem({ h, children, open: opened = true, found }: { h: Handover; children?: React.ReactNode; open?: boolean; /** its label was scanned: opened and marked */ found?: boolean }) {
+  const open = opened || !!found;
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
   const [lot] = useLotTexts([handLot(h)]);
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
-  // a lot polish sent: said in full, as on the paper slip (0159)
-  const head = h.polish_send && h.status !== 'rejected' ? `From: Polish (${h.from ?? '?'}) → To: Lab Office Vault (${h.to ?? '?'})` : h.mine ? `From ${h.from ?? 'someone'}${h.to_me === false && h.to ? ` · issued to ${h.to}` : ''}` : h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : `Waiting for ${waitsFor(h)} approval`;
+  const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
   return (
-    <Card>
+    <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}><Card>
+      {found && <p className="mb-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="font-semibold"><LotTitle lot={handLot(h)} /></div>
           <div className="text-xs text-slate-500">{lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}</div>
-          <div className="text-sm text-slate-600">{head} · {when(h.sent_at)}</div>
-          {h.what && h.what !== KIND_LABEL[h.kind] && <div className="text-sm text-slate-600">{h.what}</div>}
-          {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
         </div>
         <span className="shrink-0"><Pill tone={h.status === 'rejected' ? 'red' : 'amber'}>{countText(h)}</Pill></span>
       </div>
+      {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
+      <RouteLine r={handRoute(h)} />
+      <div className="text-sm text-slate-600">{[head, when(h.sent_at)].filter(Boolean).join(' · ')}</div>
+      {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
-      <div className="mt-2 flex justify-between text-sm font-semibold"><span>Total</span><span className="tabular-nums">{amount(h)}</span></div>
+      <div className="mt-2 flex justify-between gap-3 text-sm font-semibold"><span>Total</span><span className="text-right tabular-nums">{amount(h)}{avgOf((h.pieces ?? []).map((x) => x.height)) != null ? ` · avg H ${avgOf((h.pieces ?? []).map((x) => x.height))!.toFixed(2)} mm` : ''}</span></div>
       <div data-kb-context={lot}>{children}</div>
-    </Card>);
+    </Card></div>);
 }
 
 /** 1-line reason box + confirm button (Reject / Mismatch, Admin override) */
@@ -126,14 +141,32 @@ function LaserAccept({ h, accept, reject }: { h: Handover; accept: (machines: st
 
 /** The incoming card list. `focus` (from /scan) puts that handover first and opens it; `compact` hides it when nothing waits. */
 /** `kinds`: only these hand-overs (DEPT_KINDS.laser on /laser, .polish on /polish); left out = all (Today, /receive) */
-export default function Incoming({ focus, compact, showOthers, kinds }: { focus?: string | null; compact?: boolean; showOthers?: boolean; kinds?: readonly HandoverKind[] }) {
+export default function Incoming({ focus: linked, compact, showOthers, kinds }: { focus?: string | null; compact?: boolean; showOthers?: boolean; kinds?: readonly HandoverKind[] }) {
   const { person, boot } = useSession();
   const all = useHandovers(); const { handovers, reload } = all;
   const mine = ofKinds(all.mine, kinds), back = ofKinds(all.back, kinds), sent = ofKinds(all.sent, kinds), others = ofKinds(all.others, kinds);
   const { gate, pinEl } = usePinGate();
   const shown = [...mine, ...back, ...sent, ...others]; const texts = useLotTexts(shown.map(handLot)); const name = (h: Handover) => texts[shown.findIndex((x) => x.id === h.id)] ?? 'the pieces';
   const [mode, setMode] = useState<{ id: string; m: 'reject' | 'override' | 'fix'; /** an admin corrects it for polish */ why?: string } | null>(null);
+  // scan a lot to find its card (owner 23-12-2026): the card is opened, marked and brought into view. A scan never accepts: the PIN does
+  const router = useRouter(); const [scanned, setScanned] = useState<string | null>(null); const focus = scanned ?? linked; const [asking, setAsking] = useState(false);
+  usePeNames([...all.mine, ...all.back, ...all.sent, ...all.others].flatMap((h) => (h.pieces ?? []).map((p) => p.no)));
+  useEffect(() => { if (!focus) return; const t = setTimeout(() => document.getElementById(`hand-${focus}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 80); return () => clearTimeout(t); }, [focus, handovers]);
   if (!person) return null;
+  const onScan = async (raw: string): Promise<ScanReply> => {
+    const s = readScan(raw), every = [...all.mine, ...all.back, ...all.sent, ...all.others]; let f = findHandovers(s, every, infoOf);
+    // a code no waiting piece is known by here: ask the server which hand-over it is in (a barcode, a number of the chocolate the pieces came from)
+    if (!f.ids.length && !f.note && navigator.onLine) { const { data } = await supabase().rpc('scan_lookup', { p_code: normalizeScan(raw) }); const hit = data as ScanHit | null;
+      const by = hit?.handover_id ? every.filter((h) => h.id === hit.handover_id) : hit?.no ? every.filter((h) => h.pieces?.some((p) => p.no === hit.no)) : []; f = { ids: by.map((h) => h.id), sure: by.length === 1 }; }
+    const go = (h: Handover): ScanReply => { const here = [...mine, ...back, ...sent, ...(showOthers || plainAdmin ? others.filter((x) => x.status !== 'rejected') : [])].some((x) => x.id === h.id);
+      if (here) { setScanned(h.id); setAsking(false); } else router.push(`/receive?h=${h.id}`);
+      return { ok: true, done: true, text: `Found: ${amount(h)} · ${routeText(handRoute(h))}` }; };
+    const hits = f.ids.map((id) => every.find((h) => h.id === id)!);
+    if (f.sure) return go(hits[0]);
+    if (hits.length) return { ok: false, text: f.note ?? `${s.said} fits ${hits.length} ${hits.length === 1 ? 'lot' : 'lots'} waiting. Which one?`, choose: hits.map((h) => { const l = lotOf(handLot(h).pieces, infoOf);
+      return { key: h.id, no: l?.no ?? h.ref_no ?? '', hint: l?.hint, facts: `${amount(h)} · ${routeText(handRoute(h))}`, pick: () => go(h) }; }) };
+    return { ok: false, text: f.note ?? `${s.said} is not in a lot that waits for a signature.` };
+  };
   const plainAdmin = person.role === 'admin' && !isOwner(person, boot);
   const run = (kind: string, title: string, payload: Record<string, unknown>) => gate(title, async () => {
     await act(kind, payload, person.id); setMode(null); void reload();
@@ -142,10 +175,12 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
   if (compact && !mine.length && !back.length && !sent.length && !(showOthers && others.some((h) => h.status !== 'rejected'))) return null;
   return (
     <section aria-label="Incoming — confirm receipt" className="grid gap-3">
-      {(mine.length > 0 || !compact) && <h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>}
+      <div className="flex items-center justify-between gap-2"><h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>
+        <button type="button" aria-expanded={asking} onClick={() => setAsking(!asking)} className="press min-h-11 shrink-0 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">{asking ? 'Close scan' : 'Scan a lot'}</button></div>
+      {asking && <ScanField onCode={onScan} title="Scan the lot you received" placeholder="Scan or type the label of the lot" openCamera autoFocus more={(raw) => <Link className="ml-1 underline" href={`/scan?c=${encodeURIComponent(raw)}`}>Open it in Scan</Link>} />}
       {!handovers && !compact ? <p className="text-sm text-slate-500">Loading…</p> : !mine.length && !compact ? <p className="text-sm text-slate-500">Nothing waiting for you.</p> : null}
       {order(mine).map((h) => (
-        <HandoverItem key={h.id} h={h} open={!compact || h.id === focus || mine.length === 1}>
+        <HandoverItem key={h.id} h={h} found={h.id === focus} open={!compact || h.id === focus || mine.length === 1}>
           {mode?.id === h.id && mode.m === 'reject' ? (
             <ReasonBox id={`why-${h.id}`} label="What does not match?" placeholder="e.g. 2 pieces missing, carats differ" button="Reject / Mismatch" danger
               onBack={() => setMode(null)} onGo={(why) => run('handover.reject', `Reject ${name(h)}`, { id: h.id, ref_no: h.ref_no, reason: why })} />
@@ -162,7 +197,7 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
       {/* turned back by the Lab Office (0159): polish corrects it and sends it again */}
       {back.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Turned back to polish ({back.length})</h2>}
       {order(back).map((h) => (
-        <HandoverItem key={h.id} h={h} open={false}>
+        <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
           <div className="mt-3 grid gap-2">
             {mode?.id === h.id && mode.m === 'fix' ? <>
               {mode.why && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Corrected by the admin for polish.</b> Reason: {mode.why}</p>}
@@ -174,7 +209,7 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
         </HandoverItem>))}
       {sent.length > 0 && <h2 className="text-[15px] font-semibold text-slate-700">Sent by me ({sent.length})</h2>}
       {order(sent).map((h) => (
-        <HandoverItem key={h.id} h={h} open={false}>
+        <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
           <div className="mt-3 grid gap-2">
             {h.status === 'rejected' && h.send ? (person.role !== 'laser' && !h.send.outside
               // sent by an admin for the laser: the correction is the laser's too
@@ -190,8 +225,8 @@ export default function Incoming({ focus, compact, showOthers, kinds }: { focus?
         <>
           <h2 className="text-[15px] font-semibold text-slate-700">Waiting for others</h2>
           <p className="text-sm text-slate-500">The next step for these is blocked until the receiver accepts on their own phone.</p>
-          {others.filter((h) => h.status !== 'rejected').map((h) => (
-            <HandoverItem key={h.id} h={h} open={false}>
+          {order(others.filter((h) => h.status !== 'rejected')).map((h) => (
+            <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
               {plainAdmin && (mode?.id === h.id && mode.m === 'override' ? (
                 <ReasonBox id={`ovr-${h.id}`} label={`Why can ${h.to ?? 'the receiver'} not accept?`} placeholder="e.g. on leave today, phone broken" button="Accept as admin"
                   onBack={() => setMode(null)} onGo={(why) => run('handover.override', `Admin accept for ${h.to ?? 'receiver'}`, { id: h.id, ref_no: h.ref_no, reason: why })} />

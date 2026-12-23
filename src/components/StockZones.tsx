@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { PeCode } from '@/components/PeCode';
 import { Loading } from '@/components/ui';
 import { useAnswer } from '@/lib/answer';
+import { factsText } from '@/lib/facts';
 import { supabase } from '@/lib/supabase';
 
 /** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
@@ -52,10 +53,9 @@ export default function StockZones() {
                 <li key={`${x.sub}-${x.type}-${x.id}`}>
                   <Link href={href(x)} className="flex items-baseline justify-between gap-3 py-2">
                     <span className="min-w-0 text-sm text-slate-600">
-                      <b className="tabular-nums text-slate-900">{n2(x.ct)}</b> ct{x.height != null && <> · H <b className="tabular-nums text-slate-900">{n2(x.height)}</b> mm</>}
-                      {(x.type === 'batch' || x.type === 'chocolate') && <> · {x.type === 'chocolate' ? 'CH · ' : ''}{x.pcs} pcs</>}
-                      <span className="block"><PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} /></span>
-                      <span className="block truncate text-xs text-slate-500">{[x.note, !sub && x.sub].filter(Boolean).join(' · ')}</span>
+                      <span className="block text-[15px] text-slate-900"><PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} /></span>
+                      <span className="block break-words tabular-nums">{factsText({ one: x.type !== 'batch' && x.type !== 'chocolate', pcs: x.pcs, h: x.height, ct: x.ct })}</span>
+                      {(x.note || !sub) && <span className="block break-words text-xs text-slate-500">{[x.note, !sub && x.sub].filter(Boolean).join(' · ')}</span>}
                     </span>
                     <span aria-hidden className="text-slate-400">›</span>
                   </Link>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoArrange, fillHolder, gridCells, type Floor, project } from '../src/lib/floor';
-import { activeSlots, type DefectRow, freeSlots, halfCols, movePiece, numberCells, pieceStates, placeCells, refitRows, rowRoom, rowSlots, rowsOf, slotKey, tagText, tightRows, unplaced, verKey } from '../src/lib/layout';
+import { activeSlots, type DefectRow, freeSlots, halfCols, movePiece, numberCells, overEdge, pieceStates, placeCells, refitRows, rowRoom, rowSlots, rowsOf, slotKey, tagText, tightRows, unplaced, verKey } from '../src/lib/layout';
 
 const R = [4, 6, 6, 6, 6, 4];
 const fill = (rows: number[], size = 10) => rowSlots(rows, size).map((s, i) => ({ ...s, piece_id: `p${i + 1}`, height: i + 1 }));
@@ -111,4 +111,16 @@ describe('saved copies from before 0153, or half filled (PEARL-CVD-S, 23-12-2026
     for (const c of [null, undefined, {}, { defect_log: null, defect_clears: null }, { defect_log: [null] }, { defect_log: [{ id: 'a', at: null, cells: null, defects: null }] }, { defect_log: [{ id: 'a', at: null, cells: { dots: null, crack: 3 } }] }, { defect_log: [{ id: 'a', cells: [1, 2] }] }]) { expect(pieceStates(bad(c)).size).toBe(0); expect(unplaced(bad(c))).toEqual([]); }
     expect(pieceStates(bad({ defect_log: [{ id: 'a', cells: { dots: ['x'] } }, { id: 'b', at: '2026-12-23T00:00:00Z', cells: { crack: ['x'] } }] })).get('x')?.now).toEqual(['crack', 'dots']);
   });
+});
+
+describe('the drawing is to scale (owner 23-12-2026)', () => {
+  // PE08: 54 pieces of 10 mm in rows 4-6-7-8-8-8-7-6 on a 90 mm moly, saved before pieces had a place in mm
+  const cells = [[3, 6], [2, 7], [2, 8], [1, 8], [1, 8], [1, 8], [2, 8], [2, 7]].flatMap(([a, z], row) => Array.from({ length: z - a + 1 }, (_, k) => ({ row, col: a + k, cell_no: row * 10 + k })));
+  const p = placeCells(cells, { seed_size: 10, holder_size: 90 });
+  it('the moly keeps its saved size and what sticks out is known', () => {
+    expect(cells).toHaveLength(54); expect(p).toMatchObject({ D: 90, size: 10, known: true });
+    expect(p.cells.filter((c) => overEdge(c, p.size, p.D)).length).toBe(4); expect(Math.max(...p.cells.map((c) => overEdge(c, p.size, p.D)))).toBeCloseTo(2.56, 1);
+  });
+  it('each row sits in the middle', () => { for (const y of new Set(p.cells.map((c) => c.y))) { const xs = p.cells.filter((c) => c.y === y).map((c) => c.x); expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(0, 5); } });
+  it('overEdge is 0 inside', () => { expect(overEdge({ x: 0, y: 0 }, 10, 90)).toBe(0); });
 });

@@ -8,26 +8,30 @@ import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { useMemo, useState } from 'react';
 import Issued from '@/components/Issued';
-import { ScanSheet } from '@/components/Scanner';
+import ScanField from '@/components/ScanField';
+import RouteLine from '@/components/RouteLine';
+import { replyOf, type ScanReply } from '@/components/ScanChoice';
+import { avgOf, factsText, sumOf } from '@/lib/facts';
+import { batchFacts } from '@/lib/lotFacts';
+import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/route';
+import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import { TwoSignOff } from '@/components/SignOff';
 import RosterPicker from '@/components/RosterPicker';
 import { type Roster, type SizeKey } from '@/lib/peCode';
-import { useTouch } from '@/lib/device';
-import { act, type Batch, batchTitle, type Pieces } from '@/lib/floor';
+import { act, type Batch, batchHint, batchTitle, type Pieces } from '@/lib/floor';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
-import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
+import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch, batchText } from '@/lib/batchName';
 import PacketPicker from '@/components/PacketPicker';
-import { dropPacketCodes, issueLabels, type PBox, type PItem, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, type PItem, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   /** the numbers it was picked with (0153) */ ver?: number; no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
-const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
 /** batch pieces that can go now (not held) */
@@ -39,9 +43,9 @@ function batchPicks(b: Batch): Pick[] {
 
 export default function PolishIssue({ waiting, pieces, preselect, done, ghantis = [] }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void; ghantis?: Roster[] }) {
   const DK = `polish-issue:${preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
-  const { person, boot } = useSession(); const touch = useTouch();
+  const { person, boot } = useSession();
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
-  const [issued, setIssued] = useState<{ ids: string[]; what: string; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
+  const [issued, setIssued] = useState<{ ids: string[]; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
   // packet-based handover (owner 20-12-2026): pick a whole packet or some of its blocks; a partial issue splits it into -A / -B
   const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
@@ -49,7 +53,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   // a pick from before the numbers of its batch changed is dropped: pick it again by its new number
   const picked = pickedAll.filter((p) => { const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null; return !b || layoutVer(b) === (p.ver ?? 0); });
   const [q, setQ] = useState(''); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
-  const [err, setErr] = useState<string | null>(null); const [scan, setScan] = useState(false); const [signing, setSigning] = useState(false);
+  const [err, setErr] = useState<string | null>(null); const [signing, setSigning] = useState(false);
   const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', '');
   const eff = (p: Pick): Side => p.side ?? jobSide;
   const taken = new Set(picked.map((p) => p.key));
@@ -72,14 +76,30 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     add(list); setFromPkt((f) => ({ ...f, [box.id]: { box, ids: [...new Set([...(f[box.id]?.ids ?? []), ...list.map((x) => x.piece_id!)])] } })); setQ('');
   };
   const add = (p: Pick | Pick[]) => setPicked((x) => [...x, ...(Array.isArray(p) ? p : [p]).filter((y) => !x.some((z) => z.key === y.key))]);
-  const addScanned = (raw: string) => {
-    const v = normalizeScan(raw), up = v.toUpperCase(), code = fromShortCode(v);
-    const cell = waiting.flatMap(batchPicks).find((p) => p.no.toUpperCase() === up || p.no === code);
-    const st = stock.find(({ r }) => r[2] === v || r[1].toUpperCase() === up || r[1] === code || (shortCode(stock.find((s) => s.r === r)!.type, r[2]) ?? '').toUpperCase() === up);
-    const p = cell ?? (st ? stockPick(st.type, st.r) : null);
-    if (!p) return { ok: false, text: `${raw}: not in stock or in a batch waiting for polish` };
-    if (taken.has(p.key)) return { ok: false, text: `${peShown(p.no).code} is already in the list` };
-    add(p); return { ok: true, text: `Added ${peText(peShown(p.no))}` };
+  // where a piece is taken from now, and the way it goes (owner 23-12-2026)
+  const boxOf = useBoxOf(); const boxAt = (p: Pick) => (p.batch_id ? null : boxOf(p.piece_id ?? '')); const wt = useMemo(() => new Map(stock.map(({ r }) => [r[0], r[3]])), [stock]);
+  const route = (from: string): Route => ({ from, to: place('Polish', boot ? staffName(boot, pickedOr(staffFor(boot, ['polish']), toPick)) ?? 'choose who' : null), purpose: `Polish, ${(picked.length ? sidesText(picked.map(eff)) : sidesText([jobSide])).toLowerCase()}` });
+  const facts = (p: Pick, where = true) => factsText({ one: true, h: p.before, ct: p.piece_id ? wt.get(p.piece_id) ?? null : null, where: where ? boxPlace(boxAt(p)) : null });
+  const addPick = (p: Pick): ScanReply => { const name = peText(peShown(p.no));
+    if (taken.has(p.key)) return { ok: false, text: `${name} is already in the list` };
+    add(p); return { ok: true, text: `Added ${name} · ${facts(p, false)} · ${routeText(route(boxPlace(boxAt(p))))}` }; };
+  // one set of label rules for every screen (lib/scanResolve): a piece, a packet, or the slip of the chocolate = its whole separated batch
+  const addScanned = async (raw: string): Promise<ScanReply> => {
+    const cells = waiting.flatMap(batchPicks); const inBatch = new Set(cells.map((c) => c.piece_id)); const picks = [...cells, ...stock.filter(({ r }) => !inBatch.has(r[0])).map(({ type, r }) => stockPick(type, r))];
+    const row = new Map(stock.map(({ r }) => [r[0], r])); const barcode = new Map<string, string | null>(waiting.flatMap((b) => b.cells.map((c) => [`${b.id}:${c.cell_no}`, c.barcode ?? null] as const)));
+    const found = await askScan(raw, { pieces: picks.map((p) => { const r = p.batch_id ? undefined : row.get(p.piece_id!); const bar = p.batch_id ? barcode.get(p.key) : r?.[2]; const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null;
+      return { id: p.piece_id ?? p.key, no: p.no, type: p.type, barcode: bar, code: p.code ?? shortCode(p.type, bar), machine: b ? b.ident_machine : r?.[8], run: b ? b.ident_run : r?.[9] }; }),
+      packets: scanPackets(packets, pcodes), batches: waiting.map(scanBatch) });
+    return replyOf(found, (h) => {
+      if (h.t === 'piece') { const p = picks.find((x) => (x.piece_id ?? x.key) === h.id)!; return { key: h.id, no: p.no, facts: facts(p), pick: () => addPick(p) }; }
+      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const free = b.items.filter((i) => !taken.has(`s:${i.id}`));
+        const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
+        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: every piece is already in the list` };
+          pickPacket(b, free); return { ok: true, text: `Added ${packetTitle(pcodes[h.id], b.box_no)} (${b.box_no}) · ${free.length} pcs · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
+      const b = waiting.find((x) => x.id === h.id)!; const list = batchPicks(b).filter((p) => !taken.has(p.key));
+      return { key: h.id, no: b.batch_no ?? 'Batch', hint: batchHint(b), facts: `Whole batch · ${batchFacts(b, LAB)}`, pick: () => { if (!list.length) return { ok: false, text: `${batchTitle(b)} is already in the list` };
+        add(list); return { ok: true, text: `Added ${batchTitle(b)} · ${batchFacts(b)} · ${routeText(route(LAB))}` }; } };
+    }, 'not in stock or in a batch waiting for polish');
   };
   if (!person || !boot) return null;
 
@@ -95,7 +115,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     setSigning(true);
   };
   const send = async (taker: string | null) => {
-    const toName = staffName(boot, taker); const ids: string[] = [];
+    const toName = staffName(boot, taker); const ids: string[] = []; let stockJob = '';
     for (const g of groups) {   // one polish job per batch, and one for the stock pieces
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
@@ -109,17 +129,17 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       } else {
         await act('polish.issue', { ...base, batch_id: null, pieces: list.map((p) => ({ piece_type: p.type, piece_id: p.piece_id, side: eff(p) })) }, person.id, undefined, undefined, { draft: DK });
       }
-      ids.push(base.job_id);
+      ids.push(base.job_id); if (!g) stockJob = base.job_id;   // the pieces of a packet are in this one
     }
     const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
-    const { splits, labels } = issueLabels(live, pcodes);
+    const { splits, labels } = issueLabels(live, pcodes, { kind: 'polish', id: stockJob });
     for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
     dropPacketCodes(splits.map((x) => x.box_id));
     setSigning(false);
-    setIssued({ labels, ids, what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
+    setIssued({ labels, ids, route: route(boxPlaces(picked.map(boxAt))), what: `${picked.length} pcs to ${staffName(boot, to) ?? toName ?? ''}${ids.length > 1 ? ` · ${ids.length} jobs` : ''}` });
   };
 
-  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} done={done} labels={issued.labels} />;
+  if (issued) return <Issued type="polish" ids={issued.ids} what={issued.what} route={issued.route} done={done} labels={issued.labels} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -133,31 +153,28 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="flex gap-2">
-          <input className={input} placeholder="Scan, or type seed / block no., carat or size" aria-label="Search pieces" value={q}
-            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q.trim()) { e.preventDefault(); const r = addScanned(q); if (r.ok) setQ(''); else setErr(r.text); } }} />
-          {touch && <button type="button" onClick={() => setScan(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
-        </div>
+        <ScanField onCode={addScanned} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type seed / block no., carat or size" label="Search pieces" />
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} onPick={pickPacket} />
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>
-            <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} · {f2(r.before)} mm</span></button></li>)}
+            <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} </span><span className="block break-words text-sm text-slate-600">{facts(r)}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
         <WaitingBatches list={waiting.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
-          <li key={p.key} className="flex items-center gap-2 py-2">
-            <span className="min-w-0 flex-1 text-sm"><PeCode no={p.no} />
-              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `${p.name ? `${p.name} · ` : ''}stock ${p.type}`} · {f2(p.before)} mm</span></span>
+          <li key={p.key} className="flex flex-wrap items-center gap-2 py-2">
+            <span className="w-full min-w-0 text-sm sm:w-auto sm:flex-1"><PeCode no={p.no} />
+              <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `${p.name ? `${p.name} · ` : ''}stock ${p.type}`}</span><span className="block break-words text-xs text-slate-600">{facts(p)}</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${peShown(p.no).code}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
                 className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                 {s.v === 'growth' ? 'Growth' : s.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span>
-            <button className="h-10 w-9 shrink-0 text-red-600" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${peShown(p.no).code}`}>✕</button>
+            <button className="ml-auto h-10 w-9 shrink-0 text-red-600 sm:ml-0" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${peShown(p.no).code}`}>✕</button>
           </li>))}</ul>}
         <p className="mt-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs{summary ? ` · ${summary}` : ''}{groups.length > 1 ? ` · ${groups.length} jobs` : ''}</p>
+        {picked.length > 0 && <div aria-label="Route"><RouteLine r={route(boxPlaces(picked.map(boxAt)))} /></div>}
       </section>
 
       {/* ghanti (owner 19-12-2026, PR #3): guidance only; size from the batch's seed size */}
@@ -174,7 +191,6 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
         </select>
         <input className={input} placeholder="Note (optional)" aria-label="Note" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
-      {scan && <ScanSheet count={picked.length} onCode={addScanned} onClose={() => setScan(false)} />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Send {picked.length} pcs to polish · PIN</button>
       {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to, allowedRoles: ['polish'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
@@ -194,7 +210,6 @@ function WaitingBatches({ list, onAdd }: { list: Batch[]; onAdd: (b: Batch) => v
         <span>Waiting for polish · add a whole batch <span className="text-slate-500">({list.length})</span></span><span aria-hidden className="text-slate-500">{shown ? '▴' : '▾'}</span></button>
       {shown && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200" aria-label="Batches waiting for polish">{list.map((b) => (
         <li key={b.id}><button type="button" onClick={() => onAdd(b)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm active:bg-slate-100">
-          <span className="font-semibold text-sky-700" aria-hidden>+</span><span className="min-w-0 flex-1 truncate font-medium text-slate-800">{batchTitle(b)}</span>
-          <span className="shrink-0 tabular-nums text-slate-500">{b.cells.length} pcs</span></button></li>))}</ul>}
+          <span className="font-semibold text-sky-700" aria-hidden>+</span><span className="min-w-0 flex-1 py-1.5"><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /><span className="block break-words text-xs text-slate-600">{batchFacts(b)}</span></span></button></li>))}</ul>}
     </div>);
 }

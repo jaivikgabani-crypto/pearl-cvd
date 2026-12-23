@@ -2,7 +2,7 @@
 // A partial issue splits the packet: the issued pieces are -A, what stays is -B; the next split of the same packet -C / -D, and so on
 // (storage_boxes.split_seq counts the splits, 0134 packet.split). Never an unrelated PKT-2. The DB serial (PKT-1) stays underneath for
 // QR labels and lookups, and old numbers (PKT-1, C1073, B22408) keep working in every search.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { codeSearch, keptLetter, packetCode, splitLetter } from './peCode';
 import { supabase } from './supabase';
 
@@ -46,24 +46,34 @@ export function usePacketCodes(ids: string[]): Record<string, PacketInfo> {
 export const dropPacketCodes = (ids: string[]) => ids.forEach((id) => cache.delete(id));
 
 // ---- packets as pickable stock on /laser and /polish issue (owner 20-12-2026) ----
-export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; run: string | null; machine: string | null };
-export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; items: PItem[] };
+export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null };
+export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[] };
 
-/** the packets on box_board (cached like /boxes), only those holding blocks */
-export function usePacketBoard(): PBox[] | null {
+// several parts of one screen use it: one request for all of them
+let flight: { at: number; p: PromiseLike<{ data: unknown }> } | null = null;
+const askBoard = () => { if (!flight || Date.now() - flight.at > 5000) flight = { at: Date.now(), p: Promise.resolve(supabase().rpc('box_board')) }; return flight.p; };
+/** every box and packet with what is in it (box_board, cached like /boxes) */
+export function useBoxBoard(): PBox[] | null {
   const [list, setList] = useState<PBox[] | null>(null);
   useEffect(() => {
     let stop = false;
     void (async () => {
       const { kvGet } = await import('./db');
-      const c = await kvGet<PBox[]>('boxes'); if (c && !stop) setList(c.filter((b) => b.purpose === 'packet'));
+      const c = await kvGet<PBox[]>('boxes'); if (c && !stop) setList(c);
       if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-      const { data } = await supabase().rpc('box_board');
-      if (data && !stop) setList((data as PBox[]).filter((b) => b.purpose === 'packet'));
+      const { data } = await askBoard();
+      if (data && !stop) setList(data as PBox[]);
     })();
     return () => { stop = true; };
   }, []);
   return list;
+}
+const packetsIn = (l: PBox[] | null) => l?.filter((b) => b.purpose === 'packet') ?? null;
+/** only the packets */
+export function usePacketBoard(): PBox[] | null { const all = useBoxBoard(); return useMemo(() => packetsIn(all), [all]); }
+/** the storage box a piece is in now, through its packet too; null = in no box */
+export function useBoxOf(): (id: string) => string | null {
+  const all = useBoxBoard(); return useMemo(() => { const m = new Map<string, string | null>(); for (const b of all ?? []) for (const i of b.items) m.set(i.id, b.purpose === 'packet' ? b.in_box_no ?? null : b.box_no); return (id: string) => m.get(id) ?? null; }, [all]);
 }
 
 /** one label to print after an issue (Brother 62 × 28.9 mm) */
@@ -72,7 +82,9 @@ const sumCt = (xs: PItem[]) => Math.round(xs.reduce((t, i) => t + Number(i.weigh
 const avgH = (xs: PItem[]) => { const h = xs.map((i) => Number(i.height) || 0).filter((x) => x > 0); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
 
 /** after an issue: the packet splits to make (partial issue) and the labels to offer: -A (issued) + -B (stays), or the whole packet */
-export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>) {
+/** `job`: the job just issued. The -A label carries it (owner 23-12-2026): PEARLJOB|laser|<job>|<code> names the lot that LEFT. Before, it carried the id of
+ *  the packet that stayed (PEARLPKT), which no scan may pick by itself any more */
+export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>, job: { kind: 'laser' | 'polish'; id: string }) {
   const splits: { box_id: string; expect_seq: number }[] = []; const labels: (PktLabel & { group: string; part: 'issued' | 'kept' | 'whole' })[] = [];
   for (const { box, ids } of Object.values(src)) {
     if (!ids.length) continue;
@@ -83,7 +95,7 @@ export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, c
     const L = nextSplit(seq); const has = !!info && (!!info.machine || !!info.run);
     const issuedCode = has ? packetTitle(info, box.box_no, L.issued) : `${box.box_no}-${L.issued}`;
     const keptCode = has ? packetTitle(info, box.box_no, L.kept) : `${box.box_no}-${L.kept}`;
-    labels.push({ ...base, group: box.id, part: 'issued', code: issuedCode, qr: `PEARLPKT|${box.id}|${issuedCode}`, pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
+    labels.push({ ...base, group: box.id, part: 'issued', code: issuedCode, qr: `PEARLJOB|${job.kind}|${job.id}|${issuedCode}`, pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
     labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: left.length, ct: sumCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
   }
   return { splits, labels };

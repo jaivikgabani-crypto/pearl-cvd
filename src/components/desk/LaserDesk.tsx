@@ -11,7 +11,8 @@ import { OUTSIDE_EDGE } from '@/components/laser/Outside';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
-import { LASER_BOX_LABEL, type LaserJob, piecesText, useLaser } from '@/lib/laser';
+import { LASER_BOX_LABEL, type LaserJob, useLaser } from '@/lib/laser';
+import { chocFacts, laserFacts, useChocPcs } from '@/lib/lotFacts';
 import { useSession } from '@/lib/session';
 
 const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
@@ -21,6 +22,7 @@ export default function LaserDesk({ now }: { now: number }) {
   const mayLoad = useMayLoad(); const [sheet, setSheet] = useState<string | null>(null);
   // the laser operator only receives what is given to them: no waiting list, no dept transfer (owner 09-12-2026)
   const op = person?.role === 'laser';
+  const pcs = useChocPcs([...(laser?.pending ?? []).flatMap((j) => j.inputs.filter((i) => i.piece_type === 'chocolate' && !i.cells?.length).map((i) => i.piece_id)), ...(laser?.chocolates ?? []).filter((c) => c[10] && now - Date.parse(c[10]) < 30 * 86_400_000 && !c[12]).map((c) => c[0])]);
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const boxed = laser.chocolates.filter((c) => c[12] && c[12] in LASER_BOX_LABEL && !issuedIds.has(c[0])).length;   // BOX-1 / BOX-2, listed by HoldList
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
@@ -38,7 +40,7 @@ export default function LaserDesk({ now }: { now: number }) {
     const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
     return <Row key={j.id} href={href} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
       title={<LotTitle lot={laserLot(j)} />}
-      sub={<>{`${j.job_no ?? 'New job'} · ${proc} · ${j.outside ? '' : `${j.to} · `}${piecesText(left)} · `}<PeCodes nos={left.map((i) => i.piece_no)} max={6} /><JobWho job={j} laser={laser} hand={hand} /></>} wrap
+      sub={<>{laserFacts(left, pcs)}<span className="block">{`${proc}${j.outside ? '' : ` · ${j.to}`}`}<span className="text-slate-500"> · {j.job_no ?? 'New job'}</span></span><PeCodes nos={left.map((i) => i.piece_no)} max={6} /><JobWho job={j} laser={laser} hand={hand} /></>} wrap
       right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={href && (op || j.outside) ? { href } : undefined} />} />;
   };
@@ -60,9 +62,9 @@ export default function LaserDesk({ now }: { now: number }) {
       {!op && (waiting.length > 0 || !boxed) && <Section title={`Waiting for laser, not in a box (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting. Batches show here when their cycle ends.</Empty> : (
           <List>{waiting.slice(0, 8).map((c) => (
-            <Row key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
+            <Row wrap key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
               title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />}
-              sub={`${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+              sub={`${chocFacts(c, pcs)} · ${c[7] ? 'Final · ' : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}
             {waiting.length > 8 && <Row href="/laser" title={`${waiting.length - 8} more`} sub="Open Laser" />}
           </List>)}

@@ -29,8 +29,8 @@ export function Page({ title, sub, back, action, children, wide = false, meta }:
           ? <Link href={back} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</Link>
           : <button onClick={() => router.back()} aria-label="Back" className="btn-glass press -ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-700">←</button>)}
         {meta ? <div className="surface min-w-0 flex-1 px-3.5 py-2.5" data-hero>
-            <h1 className="truncate text-xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}{meta}</div>
-          : <div className="min-w-0 flex-1"><h1 className="truncate text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="truncate text-sm text-slate-600">{sub}</p>}</div>}
+            <h1 className="break-words text-xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="break-words text-sm text-slate-600">{sub}</p>}{meta}</div>
+          : <div className="min-w-0 flex-1"><h1 className="break-words text-2xl font-semibold tracking-tight text-slate-900">{title}</h1>{sub && <p className="break-words text-sm text-slate-600">{sub}</p>}</div>}
         {action}
       </div>
       <div className="space-y-6">{children}</div>

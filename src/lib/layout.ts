@@ -56,19 +56,31 @@ export function movePiece<T extends Slot>(cells: T[], from: { row: number; col: 
   return cells.map((c) => (c === a ? { ...c, ...go } : at(c, to) ? { ...c, ...back } : c));
 }
 
-/** where the pieces of a saved batch sit, in mm. Old batches have only row / column in the square grid; if those run off the holder (its Ø
- *  was changed later) the group is put in the middle. */
-export function placeCells<T extends Spot>(cells: T[], b: { seed_size: number | null; holder_size: number | null; layout?: Layout | null }): { cells: (T & Slot)[]; size: number; D: number } {
-  const wide = Math.max(1, ...cells.map((c) => Math.max(c.row, c.col)));
-  const size = Number(b.layout?.size) || Number(b.seed_size) || (Number(b.holder_size) > 0 ? Number(b.holder_size) / wide : 10);
-  const D = Number(b.holder_size) || wide * size * 1.1;
-  let out = cells.map((c) => (c.x != null && c.y != null ? { ...c, x: Number(c.x), y: Number(c.y) } : { ...c, x: (c.col - 0.5) * size - D / 2, y: (c.row - 0.5) * size - D / 2 }));
-  if (out.some((c) => Math.hypot(c.x, c.y) > D / 2 + 0.01)) {
-    const mid = (k: 'x' | 'y') => { const v = out.map((c) => c[k]); return (Math.min(...v) + Math.max(...v)) / 2; }; const mx = mid('x'), my = mid('y');
-    out = out.map((c) => ({ ...c, x: c.x - mx, y: c.y - my }));
+/** how far a piece sticks out over the edge of the moly, mm (0 = inside): its farthest corner against the real Ø, never a drawn-up one */
+export const overEdge = (c: { x: number; y: number }, size: number, D: number) => { const o = Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) - D / 2; return o > 0.05 ? o : 0; };
+
+/** where the pieces of a saved batch sit, in mm, to scale (owner 23-12-2026: "no grid": holder Ø, piece size and pieces per row). A batch with
+ *  saved mm is drawn as saved. An older one has only row and place: every row is centred on the moly at the piece size, and the group moves up or
+ *  down only when that takes less over the edge. `D` is always the saved Ø (null Ø: `known` false, a circle just round the pieces). A piece that
+ *  still sticks out does so in the picture too. `real`: free places are drawn too but do not move the pieces. */
+export function placeCells<T extends Spot>(cells: T[], b: { seed_size: number | null; holder_size: number | null; layout?: Layout | null }, real: (c: T) => boolean = () => true): { cells: (T & Slot)[]; size: number; D: number; known: boolean } {
+  const wide = Math.max(1, ...cells.map((c) => Math.max(c.row, c.col))), known = Number(b.holder_size) > 0;
+  const size = Number(b.layout?.size) || Number(b.seed_size) || (known ? Number(b.holder_size) / wide : 10);
+  const saved = (c: T) => c.x != null && c.y != null; const old = cells.filter((c) => !saved(c)), base = old.some(real) ? old.filter(real) : old;
+  const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
+  const allCol = base.length ? mid(base.map((c) => c.col)) : 0, midRow = base.length ? mid(base.map((c) => c.row)) : 0; const cols = new Map<number, number[]>();
+  for (const c of base) cols.set(c.row, [...(cols.get(c.row) ?? []), c.col]);
+  const rows = [...cols].map(([r, v]) => ({ half: ((Math.max(...v) - Math.min(...v) + 1) * size) / 2, y: (r - midRow) * size }));
+  const far = (up: number) => Math.max(0, ...rows.map((r) => Math.hypot(r.half, Math.abs(r.y + up) + size / 2)));
+  let up = 0;
+  if (known && far(0) > Number(b.holder_size) / 2 + 0.05) {   // the best height for the group: `far` has one lowest point
+    let lo = -Number(b.holder_size) / 2, hi = -lo;
+    for (let i = 0; i < 60; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (far(m1) <= far(m2)) hi = m2; else lo = m1; }
+    up = (lo + hi) / 2;
   }
-  const far = Math.max(0, ...out.map((c) => Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2)));
-  return { cells: out, size, D: Math.max(D, far > D / 2 + size ? 2 * far : D) };
+  const out = cells.map((c) => (saved(c) ? { ...c, x: Number(c.x), y: Number(c.y) } : { ...c, x: (c.col - (cols.has(c.row) ? mid(cols.get(c.row)!) : allCol)) * size, y: (c.row - midRow) * size + up }));
+  const need = 2 * Math.max(size / 2, ...out.map((c) => Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2)));
+  return { cells: out, size, D: known ? Number(b.holder_size) : need, known };
 }
 
 /** the free places of a saved batch, for a piece added at Start cycle: its own rows (with mm), or the old square grid (row and place only) */

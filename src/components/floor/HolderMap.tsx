@@ -29,7 +29,7 @@ export default function HolderMap({ m, ui }: { m: Machine; ui?: [HolderUi, (u: H
   const b = m.batch; if (!b?.cells?.length) return null;
   const may = !!person && !isOwner(person, boot) && (person.role === 'supervisor' || isPlainAdmin(person, boot));
   const cyc = m.cycle; const states = pieceStates(cyc); const loose = unplaced(cyc);
-  const { cells, size, D } = placeCells(b.cells, b);
+  const { cells, size, D, known } = placeCells(b.cells, b);
   const h = (c: Cell) => cyc?.start_heights?.[String(c.cell_no)] ?? b.now_heights?.[String(c.cell_no)] ?? c.start_height;
   const st = (c: Cell) => (c.id ? states.get(c.id) : undefined); const bad = b.cells.filter((c) => st(c)?.now.length);
   const cur = cells.find((c) => String(c.id ?? c.cell_no) === pick);
@@ -40,7 +40,7 @@ export default function HolderMap({ m, ui }: { m: Machine; ui?: [HolderUi, (u: H
         <p className="text-sm">{!cyc ? <span className="text-slate-600">The pieces of this batch, on their places.</span>
           : bad.length ? <><b className="text-slate-900">{bad.length} of {b.cells.length} pieces have a defect</b> <span className="text-slate-600">· tap one to see it</span></>
             : <span className="text-emerald-800">No defect on any piece in this cycle.</span>}</p>
-        <HolderGrid D={D} size={size} label="Holder map" className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" onTap={(c) => { const x = cells.find((k) => k.row === c.row && k.col === c.col)!; const k = String(x.id ?? x.cell_no); setPick(pick === k ? null : k); }}
+        <HolderGrid D={D} known={known} size={size} label="Holder map" className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" onTap={(c) => { const x = cells.find((k) => k.row === c.row && k.col === c.col)!; const k = String(x.id ?? x.cell_no); setPick(pick === k ? null : k); }}
           cells={cells.map((c) => { const s = st(c); return { row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no, main: mm(h(c)), sub: Number(c.start_length) > 0 ? `${Number(c.start_length)}×${Number(c.start_width)}` : null, ...look(s), sel: c === cur,
             aria: `Piece ${c.cell_no}, ${mm(h(c))} mm${s?.now.length ? `, ${s.now.map(defectLabel).join(', ')}` : ''}` }; })} />
         {cur ? <Piece key={pick} c={cur} h={h(cur)} s={st(cur)} may={may && !!cyc} first={(cyc?.cycle_no ?? 1) === 1} close={() => setPick(null)} code={m.code} />

@@ -9,6 +9,10 @@ import { supabase } from '@/lib/supabase';
 import { isOwner } from '@/lib/desk';
 import { type ScanHit, scanRoute, withBatch } from '@/lib/scanRoute';
 import { type PeInfo, peName } from '@/lib/peCode';
+import { useHandovers } from '@/lib/handover';
+import { usePeNames } from '@/lib/peNames';
+import { infoOf } from '@/lib/scanAsk';
+import { findHandovers, OLD_HALF, type PeParts, readScan } from '@/lib/scanResolve';
 import { useSession } from '@/lib/session';
 
 export default function Scan() {
@@ -16,9 +20,17 @@ export default function Scan() {
   const router = useRouter(); const [q, setQ] = useState(''); const [found, setFound] = useState(false); const touchDevice = useTouch(); const [noCam, setNoCam] = useState(false); const touch = touchDevice === null ? null : touchDevice && !noCam;
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
-  const [msg, setMsg] = useState(''); const [pickFrom, setPickFrom] = useState<PeInfo[] | null>(null);
+  const [msg, setMsg] = useState(''); const [note, setNote] = useState(''); const [pickFrom, setPickFrom] = useState<PeInfo[] | null>(null);
+  const { mine } = useHandovers(); usePeNames(mine.flatMap((h) => (h.pieces ?? []).map((p) => p.no)));
   const open = (code: string, scanned: string, batch = labelBatch(scanned)) => {
-    setPickFrom(null); const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
+    setPickFrom(null); setNote(''); const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
+    const s = readScan(scanned);
+    // a lot that waits for my signature is opened first, also by the slip of the chocolate its pieces came from (owner 23-12-2026)
+    const wait = findHandovers(s, mine, infoOf); if (wait.sure) { router.push(`/receive?h=${wait.ids[0]}`); return; }
+    // the old label of an issued half names the packet that STAYED: never opened by itself, the person sees what the code can mean
+    if (s.oldHalf) { setMsg('Opening…'); void openHalf(s.said, s.pe); return; }
+    // the new one names its job: the job while it is out, else its challan with the pieces
+    if (s.job?.kind && s.job.id && s.pe) { void openJob(s.job.kind as 'laser' | 'polish', s.job.id, s.said); return; }
     // a storage box label (PEARLBOX|id|BOX-3) or a typed box number: open the box and its list (owner 09-12-2026)
     const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i);
     if (bx || bn) { router.push(bx ? `/boxes?box=${bx[1].toLowerCase()}` : `/boxes?no=${bn![1].toUpperCase()}-${bn![2]}`); return; }
@@ -48,6 +60,16 @@ export default function Scan() {
     }
     toPiece(code, raw);
   };
+  const openHalf = async (said: string, pe: PeParts | null) => {
+    const { data } = navigator.onLine && pe ? await supabase().rpc('pe_lookup', { p_q: `PK · ${pe.machine}-${pe.key}${pe.yy ? `-${pe.yy}` : ''}${pe.cycle ? ` · C${pe.cycle}` : ''}` }) : { data: null };
+    setMsg(''); setNote(OLD_HALF); setPickFrom((data as PeInfo[] | null) ?? []); setQ(said);
+  };
+  const openJob = async (kind: 'laser' | 'polish', id: string, said: string) => {
+    setMsg(`Opening ${said}…`); if (!navigator.onLine) { router.push(challanHref(kind, id, true)); return; }
+    const { data } = await supabase().rpc('process_challan', { p_type: kind, p_ids: [id] }); const no = (data as { jobs?: { job_no: string | null }[] } | null)?.jobs?.[0]?.job_no;
+    const { data: at } = no ? await supabase().rpc('challan_lookup', { p_code: no }) : { data: null };
+    router.push(challanHref(kind, id, (at as { open: boolean } | null)?.open ?? true));
+  };
   const toPiece = (code: string, raw: string) => {
     const l = parseLabel(raw); const qs = new URLSearchParams({ q: code });
     if (l?.no) qs.set('no', l.no); if (l?.ct) qs.set('ct', l.ct); if (l?.dims) qs.set('d', l.dims);
@@ -66,7 +88,8 @@ export default function Scan() {
         : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm">🔫 Scan the label with the <b>barcode gun</b>, or type the code and press Enter.</p>}
       {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}
       {pickFrom && <section aria-label="Which one?" className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="font-semibold text-slate-900">{pickFrom.length} share this code. Which one?</h2>
+        {note && <p role="alert" className="mb-2 rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900">{note}</p>}
+        <h2 className="font-semibold text-slate-900">{!pickFrom.length ? 'No packet of this run is in stock now.' : note ? 'Packets of this run now' : `${pickFrom.length} share this code. Which one?`}</h2>
         <ul className="mt-1 divide-y divide-slate-100">{pickFrom.map((o) => (
           <li key={o.id}><button type="button" onClick={() => open(o.no, o.no)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left">
             <span className="min-w-0"><b className="block text-slate-900">{peName(o) ?? o.no}</b><span className="text-sm text-slate-600">{[...new Set([o.serial, o.no])].filter(Boolean).join(' · ')}</span></span>

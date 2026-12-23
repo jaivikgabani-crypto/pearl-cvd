@@ -4,6 +4,8 @@
 import { PeCode, PeCodes } from '@/components/PeCode';
 import { useEffect, useMemo, useState } from 'react';
 import { List, Loading, Page, Row, Section } from '@/components/ui';
+import RouteLine from '@/components/RouteLine';
+import { LAB } from '@/lib/route';
 import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 import { useSession } from '@/lib/session';
@@ -96,7 +98,7 @@ export default function Transfers() {
               const tag = i.kind === 'owner' ? ['To owner', 'bg-amber-100 text-amber-800'] : i.kind === 'old' ? [`Kodllin · ${i.label}`, 'bg-slate-200 text-slate-700'] : ['Dept transfer', 'bg-sky-100 text-sky-800'];
               const isOpen = open.has(i.id);
               const title = <span><span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${tag[1]}`}>{tag[0]}</span><b>{i.no}</b>{i.cancelled && <span className="ml-2 text-xs font-semibold text-red-700">cancelled</span>}{i.kind === 'old' && i.status && <span className="ml-2 text-xs text-slate-500">{i.status === 'Completed' ? 'came back' : i.status === 'In Process' ? 'not received in Kodllin' : i.status.toLowerCase()}</span>}</span>;
-              const sub = <>{when(i.at)} · {i.from ? `${i.from} → ` : ''}{i.to}{i.batch ? <> · <PeCode no={i.batch} hint={{ kind: 'batch' }} /></> : null}<br />{pcs(i.pcs)}{ctx(i.ct)}{i.by ? ` · by ${i.by}` : ''}{hit.length ? <><br /><b>Has <PeCodes nos={hit} /></b></> : null}
+              const sub = <><RouteLine r={{ from: i.from ?? LAB, to: i.to, purpose: i.kind === 'owner' ? 'Final issue' : i.kind === 'old' ? i.label : 'Department transfer' }} />{when(i.at)}{i.batch ? <> · <PeCode no={i.batch} hint={{ kind: 'batch' }} /></> : null}<br />{pcs(i.pcs)}{ctx(i.ct)}{i.by ? ` · by ${i.by}` : ''}{hit.length ? <><br /><b>Has <PeCodes nos={hit} /></b></> : null}
                 {isOpen && <span className="mt-2 block rounded-xl bg-slate-50 p-2 text-xs text-slate-700">{i.lines.length ? i.lines.map((l) => <span key={l.no} className="block"><PeCode no={l.no} />{l.weight != null ? ` · ${l.weight.toFixed(2)} ct` : ''}</span>) : 'No piece list in Kodllin.'}</span>}</>;
               return i.href
                 ? <Row key={i.kind + i.id} href={i.href} wrap title={title} sub={sub} />

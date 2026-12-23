@@ -1,0 +1,53 @@
+'use client';
+// The facts under every lot's name (owner 23-12-2026): pieces · average height · weight · where it is, in this order, never cut, "—" when not known.
+import { useEffect, useState } from 'react';
+import { kvSaveSoon, memGet, memLoad, memSet } from './db';
+import type { Batch } from './floor';
+import { avgOf, factsText, sumOf } from './facts';
+import type { ChocRow, LaserInput } from './laser';
+import { useBoxBoard } from './packets';
+import type { PolishJob } from './polish';
+import { boxPlace } from './route';
+import { supabase } from './supabase';
+
+/** what a batch holds now: its heights now (else the last result's), and its weight now */
+export const batchFacts = (b: Batch, where?: string | null) => factsText({ pcs: b.cells.length, h: avgOf(b.cells.map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
+  ct: b.weight_now ?? b.last_cycle?.output_weight ?? null, where });
+
+/** a laser job: what is still there (pieces inside its chocolates counted), its average height and weight */
+export function laserFacts(inputs: LaserInput[], pcs?: (id: string) => number | null): string {
+  const n = inputs.map((i) => (i.piece_type === 'block' ? 1 : i.cells?.length || pcs?.(i.piece_id) || null));
+  return factsText({ pcs: n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(inputs.map((i) => i.height)), ct: sumOf(inputs.map((i) => i.weight)) });
+}
+/** a polish job: the pieces not held; the height after polish when it is measured, else before */
+export function polishFacts(j: PolishJob): string {
+  const go = j.pieces.filter((p) => !p.held);
+  return factsText({ pcs: go.length, h: avgOf(go.map((p) => p.after ?? p.pre ?? p.before)), ct: j.weight_out ?? j.weight_in ?? sumOf(go.map((p) => p.weight)) });
+}
+/** the pieces of a packet, or of any list */
+export const listFacts = (l: { height?: number | null; weight?: number | null }[], where?: string | null) => factsText({ pcs: l.length, h: avgOf(l.map((x) => x.height)), ct: sumOf(l.map((x) => x.weight)), where });
+/** a chocolate of the laser board */
+export const chocFacts = (c: ChocRow, pcs: (id: string) => number | null) => factsText({ pcs: pcs(c[0]), h: c[6], ct: c[3], where: c[12] ? boxPlace(c[12]) : null });
+
+const KEY = 'choc_pcs'; const asked = new Map<string, number>();
+/** pieces inside chocolates by id: the laser board does not carry it. From the boxes on this phone, else asked once and kept */
+export function useChocPcs(ids: string[]): (id: string) => number | null {
+  const boxes = useBoxBoard(); const [, redraw] = useState(0); const key = [...new Set(ids)].sort().join(',');
+  useEffect(() => {
+    if (!key) return; let live = true;
+    void (async () => {
+      const had = (await memLoad<Record<string, number>>(KEY)) ?? {}; if (live) redraw((n) => n + 1);
+      const miss = key.split(',').filter((id) => had[id] == null && Date.now() - (asked.get(id) ?? 0) > 120_000); if (!miss.length || !navigator.onLine) return;
+      miss.forEach((id) => asked.set(id, Date.now()));
+      for (let k = 0; k < miss.length; k += 100) {
+        const { data } = await supabase().from('chocolates').select('id, total_pieces').in('id', miss.slice(k, k + 100)); if (!data) return;
+        const next = { ...(memGet<Record<string, number>>(KEY) ?? {}), ...Object.fromEntries((data as { id: string; total_pieces: number | null }[]).filter((x) => x.total_pieces != null).map((x) => [x.id, x.total_pieces!])) };
+        memSet(KEY, next); kvSaveSoon({ [KEY]: next });
+      }
+      if (live) redraw((n) => n + 1);
+    })();
+    return () => { live = false; };
+  }, [key]);
+  const boxed = boxes?.flatMap((b) => b.items) ?? [];
+  return (id) => (memGet<Record<string, number>>(KEY) ?? {})[id] ?? boxed.find((x) => x.id === id)?.pcs ?? null;
+}
