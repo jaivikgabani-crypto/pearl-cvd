@@ -1,9 +1,9 @@
 'use client';
 // Owner desk = 30-sec Exception Triage (owner 20-12-2026, Phase 6; was the whole-factory desk of 08-12-2026): Red / Amber reactor
 // alerts first, then overnight results and the latest admin overrides. Read only: every row opens a page, nothing here saves.
-import { useEffect, useState } from 'react';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { jobName } from '@/lib/batchName';
+import { useAnswer } from '@/lib/answer';
 import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
 import { machineStatus, useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
@@ -35,8 +35,7 @@ export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limi
 
 export default function OwnerDesk({ now }: { now: number }) {
   const { floor } = useFloor(); const alerts = useAlerts(now); const cycles = useCycles(30);
-  const [ovr, setOvr] = useState<Ovr[] | null>(null);
-  useEffect(() => { void supabase().rpc('admin_overrides_list', { p_limit: 20 }).then(({ data }) => setOvr((data ?? []) as Ovr[])); }, []);
+  const { data, err } = useAnswer<Ovr[]>('overrides_20', () => supabase().rpc('admin_overrides_list', { p_limit: 20 })); const ovr = data ?? (err ? [] : null);
   const code = (id: string) => floor?.machines.find((m) => m.id === id)?.code;
   const night = (cycles ?? []).filter((c) => c.end_at && now - Date.parse(c.end_at) < OVERNIGHT_H * 3_600_000);
   const red = alertSummary(alerts ?? [], 'red'); const amber = alertSummary(alerts ?? [], 'amber');

@@ -5,6 +5,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Loading } from '@/components/ui';
+import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
 
 /** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
@@ -15,17 +16,15 @@ const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, fin
   3: '14 laser machines', 4: '7 ghantis + acid boiling' };
 const n2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const href = (x: Item) => (x.type === 'batch' ? `/batch?id=${x.id}` : `/piece?q=${encodeURIComponent(x.no)}`);
-let memo: Zone[] | null = null;
 
 export default function StockZones() {
-  const [zones, setZones] = useState<Zone[] | null>(memo); const [open, setOpen] = useState<number | null>(null);
+  const { data, err: zErr } = useAnswer<{ zones: Zone[] }>('stock_zones', () => supabase().rpc('stock_zones')); const zones = data?.zones ?? null; const [open, setOpen] = useState<number | null>(null);
   const [sub, setSub] = useState<string | null>(null); const [items, setItems] = useState<Item[] | null>(null); const [err, setErr] = useState('');
-  useEffect(() => { void supabase().rpc('stock_zones').then(({ data, error }) => { if (error) setErr(error.message); else { memo = (data as { zones: Zone[] }).zones; setZones(memo); } }); }, []);
   useEffect(() => {
     if (open == null) return;
     void supabase().rpc('stock_zones', { p_zone: open }).then(({ data, error }) => { if (error) setErr(error.message); else setItems((data as { items: Item[] }).items); });
   }, [open]);
-  if (err) return <p className="text-sm text-red-700">Zones: {err}</p>;
+  if (err || (zErr && !zones)) return <p className="text-sm text-red-700">Zones: {err || zErr}</p>;
   if (!zones) return <Loading text="Counting zones…" inline />;
   const z = zones.find((x) => x.zone === open);
   const list = (items ?? []).filter((x) => !sub || x.sub === sub);

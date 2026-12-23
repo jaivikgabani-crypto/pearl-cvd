@@ -12,6 +12,7 @@ import { fmtHours, hoursSince, useFloor } from '@/lib/floor';
 import { counts, subscribe } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
+import { useAnswer } from '@/lib/answer';
 import { AlertList, useAlerts } from './OwnerDesk';
 
 export function Tiles({ items }: { items: { href: string; title: string; sub: string; show?: boolean }[] }) {
@@ -26,8 +27,8 @@ export function Tiles({ items }: { items: { href: string; title: string; sub: st
 type Zone = { zone: number; subs: { sub: string; pcs: number; ct: number }[] };
 /** Admin / Shift Incharge (owner 20-12-2026, Phase 6): reactor alerts + the PE15 heat-treatment and Lab Office Vault queues (stock_zones) */
 export function ShiftDesk({ now }: { now: number }) {
-  const alerts = useAlerts(now); const [z, setZ] = useState<Zone[] | null>(null);
-  useEffect(() => { void supabase().rpc('stock_zones').then(({ data }) => setZ((data as { zones?: Zone[] } | null)?.zones ?? [])); }, []);
+  const alerts = useAlerts(now); const { data, err } = useAnswer<{ zones?: Zone[] }>('stock_zones', () => supabase().rpc('stock_zones'));
+  const z = data ? data.zones ?? [] : err ? [] : null;
   const sub = (zone: number, name: string) => z?.find((x) => x.zone === zone)?.subs.find((s) => s.sub === name);
   const q = [{ t: 'PE15 · post-cycle result & heat treatment', s: sub(2, 'Post-cycle result & PE15') }, { t: 'Lab Office Vault · reserved for laser', s: sub(1, 'Reserved for Laser') }];
   return <>

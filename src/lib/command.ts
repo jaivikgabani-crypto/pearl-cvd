@@ -3,6 +3,7 @@
 // Pure rules here (unit-tested in tests/command.test.ts); screens only draw. Online-only reads, Owner strictly read-only.
 import { useEffect, useState } from 'react';
 import { type Machine, hoursSince, readingAge } from './floor';
+import { kvGet, kvSaveSoon } from './db';
 import { rpPct } from './runInsight';
 import { supabase } from './supabase';
 
@@ -99,9 +100,11 @@ export function useCycles(days = 30): CycleRow[] | null {
   const [rows, setRows] = useState<CycleRow[] | null>(memo && memo.days >= days ? memo.rows : null);
   useEffect(() => {
     if (memo && memo.days >= days && Date.now() - memo.at < 60_000) return; let live = true;
+    // the copy kept on the phone first (owner 23-12-2026); `at` 0 = still ask the server
+    if (!memo) void kvGet<{ days: number; rows: CycleRow[] }>('cycles_done').then((c) => { if (c && c.days >= days && !memo) { memo = { ...c, at: 0 }; if (live) setRows(c.rows); } }).catch(() => {});
     void supabase().from('cycles').select(COLS).eq('status', 'completed').is('deleted_at', null)
       .gte('end_at', new Date(Date.now() - (days + 7) * 864e5).toISOString()).order('end_at', { ascending: false }).limit(2000)
-      .then(({ data }) => { if (!live || !data) return; memo = { at: Date.now(), days, rows: data as CycleRow[] }; setRows(memo.rows); });
+      .then(({ data }) => { if (!live || !data) return; memo = { at: Date.now(), days, rows: data as CycleRow[] }; setRows(memo.rows); kvSaveSoon({ cycles_done: { days, rows: data } }); });
     return () => { live = false; };
   }, [days]);
   return rows;

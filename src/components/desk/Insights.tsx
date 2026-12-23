@@ -4,7 +4,7 @@
 // The last answer is kept on the phone, so it opens offline too.
 import { useEffect, useState } from 'react';
 import { List, Loading, Row, Section, Tabs, type Tone as UiTone } from '@/components/ui';
-import { kvGet, kvSet } from '@/lib/db';
+import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { change, interpret, machineTime, workSummary, type Insights as Data, type Period, type Tone } from '@/lib/insights';
 import { supabase } from '@/lib/supabase';
 
@@ -50,16 +50,17 @@ function MachineTime({ p }: { p: Period }) {
 
 export default function Insights({ now }: { now: number }) {
   const [days, setDays] = useState<Days>('7');
-  const [d, setD] = useState<Data | null>(null); const [err, setErr] = useState('');
+  const [d, setD] = useState<Data | null>(() => memGet<Data>('insights_7') ?? null); const [err, setErr] = useState('');
   useEffect(() => {
     let live = true; setErr('');
     void (async () => {
-      const key = `insights_${days}`; const cached = await kvGet<Data>(key); if (live) setD(cached ?? null);
+      const key = `insights_${days}`; const cached = await memLoad<Data>(key); if (live) setD(cached ?? null);
       if (!navigator.onLine) { if (!cached && live) setErr('Needs internet the first time.'); return; }
       const { data, error } = await supabase().rpc('owner_insights', { p_days: Number(days) });
+      if (!error) { memSet(key, data); kvSaveSoon({ [key]: data }); }
       if (!live) return;
       if (error) { if (!cached) setErr(error.message.startsWith('NOT_ALLOWED') ? 'Only people with the reports right see this.' : 'Could not load the numbers. Try again.'); return; }
-      setD(data as Data); await kvSet(key, data);
+      setD(data as Data);
     })();
     return () => { live = false; };
   }, [days]);
