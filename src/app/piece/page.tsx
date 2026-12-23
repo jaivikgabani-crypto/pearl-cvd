@@ -159,7 +159,7 @@ function PieceInner() {
       {(() => { const own = stripOrder<any>((data.photos ?? []).filter((ph: any) => urls[ph.path]))
           .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
         const loading = looking || (data.photos ?? []).length > 0 && !Object.keys(urls).length;
-        return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={p.short_code ?? no} />; })()}
+        return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={pname(no).code} />; })()}
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
@@ -252,7 +252,7 @@ function BoxLine({ no }: { no: string }) {
     void supabase().from('chocolates').select('box:storage_boxes!chocolates_box_id_fkey(id, box_no, name)').eq('chocolate_no', no).maybeSingle()
       .then(({ data }) => setB((data?.box as unknown as { id: string; box_no: string; name: string | null } | null) ?? null)); }, [no]);
   if (!b) return null;
-  return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline">{b.box_no}{b.name ? ` · ${b.name}` : ''}</Link></div>;
+  return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline"><PeCode no={b.box_no} />{b.name ? ` · ${b.name}` : ''}</Link></div>;
 }
 
 /** one page per piece: a link to another piece starts from that piece's own copy, not from the last one's */

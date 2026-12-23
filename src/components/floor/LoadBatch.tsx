@@ -1,4 +1,5 @@
 'use client';
+import { peShown } from '@/lib/peNames';
 import { PeCode, PeCodes } from '@/components/PeCode';
 import { batchText } from '@/lib/batchName';
 import { useDraftState } from '@/lib/drafts';
@@ -17,7 +18,7 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
-import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo, batchHint } from '@/lib/floor';
 import { type Layout, numberCells, rowRoom, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
@@ -126,7 +127,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     const next = nextEmptyCell(slots, here, (r, c) => !!at(r, c));
     setCells((cs) => [...cs, { cell_no: g.cell_no, row: g.row, col: g.col, x: g.x, y: g.y, piece_type: type, piece_id: p[0], piece_no: p[1],
       start_weight: p[3], start_length: p[4], start_width: p[5], start_height: p[6] }]);
-    setAdded(`Added ${p[1]} · cell ${g.cell_no}${next ? ' · next empty cell picked' : ' · grid full'}`);
+    setAdded(`Added ${peShown(p[1], { machine: p[8], run: p[9], size: p[4] }).code} · cell ${g.cell_no}${next ? ' · next empty cell picked' : ' · grid full'}`);
     setPicking(next ? { row: next.row, col: next.col } : null);
   };
   // available pieces by height, size (default: the seed size ±1 mm) and a quick search (machine · run, code, ct), lowest first
@@ -216,7 +217,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} /></div>
             : <p className="mt-1 text-xs font-normal text-slate-500">Pick the machine first.</p>}</div>
         <p className="col-span-2 text-xs text-slate-500">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p>
-        {dupRun && <p className="col-span-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch <b>{dupRun.batch_no ?? 'saved'}</b>.{' '}
+        {dupRun && <p className="col-span-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
           <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}
         <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
           Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></label>
@@ -462,7 +463,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
 
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</span></button>
-                <PhotoPeek kind={t} id={r[0]} label={shortCode(t, r[2]) ?? r[1]} /></li>))}
+                <PhotoPeek kind={t} id={r[0]} label={peShown(r[1]).code} /></li>))}
             {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
           </ul>
         </>}

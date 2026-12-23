@@ -70,7 +70,7 @@ export default function HoldPage() {
             <div className="flex flex-wrap gap-2">
               {/* goes back with its latest recorded height (owner 16-12-2026: no typed height) */}
               <Button onClick={() => send(h, 'stock')}>Back to stock · {f2(h.height)} mm</Button>
-              {h.batch_waiting && <Button kind="secondary" onClick={() => send(h, 'batch')}>Back into {h.batch_no ?? 'batch'}</Button>}
+              {h.batch_waiting && <Button kind="secondary" onClick={() => send(h, 'batch')}>Back into {h.batch_no ? <PeCode no={h.batch_no} hint={{ kind: 'batch' }} serial={false} /> : 'batch'}</Button>}
               <Button kind="ghost" onClick={() => { setOpen({ id: h.cell_id, to: 'scrap' }); setVal(''); }}>Scrap</Button>
             </div>))}
         </Card>))}</div>

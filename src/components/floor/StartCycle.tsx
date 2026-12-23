@@ -1,4 +1,5 @@
 'use client';
+import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
 import RunPicker from '@/components/RunPicker';
@@ -227,7 +228,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">{cycleNo > 1 ? 'The batch\'s run name stays the same every cycle.' : <>The batch&apos;s own name, set when it was made.</>}</span>
             : <><div className="mt-2"><RunPicker value={runTail} onChange={(v) => setRunNo(runHead + v)} fallback={suggestRunNo(m.code, m.runs_this_month).replace(/^.*\//, '')} /></div>
               <span className="mt-1 block text-xs font-normal text-slate-600">Run no. = this machine&apos;s highest run no. this month + 1. Change it only if it is wrong.</span></>}
-          {dupRun && <p className="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm font-normal text-red-800" role="alert">{batchTitle(dupRun)} is already batch <b>{dupRun.batch_no ?? 'saved'}</b>.{' '}
+          {dupRun && <p className="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm font-normal text-red-800" role="alert">{batchTitle(dupRun)} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
             <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}</div>
         <div className="space-y-2 rounded-xl bg-slate-50 p-3" aria-label="Moly details">
           <p className="flex items-baseline justify-between gap-2 text-sm font-medium">Moly details<span className="text-red-600"> *</span>
@@ -278,12 +279,12 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             <p className="mb-2 text-xs text-slate-500">Tap a piece to hold it (defect / not suited). Tap a free spot to add a piece.</p>
             <HolderGrid D={g.D} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" onTap={tap} cells={g.cells.map(({ c, a, ...s }) => ({ row: s.row, col: s.col, x: s.x, y: s.y,
               no: c?.cell_no ?? null, main: c ? (hold[c.cell_no] ? 'hold' : Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null) : null, tag: a ? 'NEW' : null,
-              look: a ? 'added' : c ? (hold[c.cell_no] ? 'held' : c.piece_type) : 'empty', aria: a ? `Added ${a.p[1]}` : c ? `${hold[c.cell_no] ? 'Held cell' : 'Cell'} ${c.cell_no}` : `Free r${s.row} c${s.col}` }))} />
+              look: a ? 'added' : c ? (hold[c.cell_no] ? 'held' : c.piece_type) : 'empty', aria: a ? `Added ${peShown(a.p[1]).code}` : c ? `${hold[c.cell_no] ? 'Held cell' : 'Cell'} ${c.cell_no}` : `Free r${s.row} c${s.col}` }))} />
             {(Object.keys(hold).length > 0 || adds.length > 0) && <ul className="mt-2 text-sm">
               {Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}
               {adds.map((a) => <li key={addKey(a)} className="text-emerald-700">Add {a.p[1]} · {a.p[6] ?? '—'} mm</li>)}</ul>}
             {(Object.keys(hold).length > 0 || adds.length > 0) && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">
-              The pieces change, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ?? 'The old number'} stays in its history.</p>}
+              The pieces change, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch)} /> : 'The old number'} stays in its history.</p>}
             <div className="mt-3"><DepositionBar dep={dep} diameter={depD} approx source={topD ? 'top moly' : 'holder'} seed={seed} />
               {Object.keys(hold).length > 0 && <p className="-mt-1 text-xs text-amber-800">Pieces held back: fill the free spots with pieces of the same height (from Hold pieces or stock) to keep the area up.</p>}</div>
           </section>);
@@ -304,7 +305,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           <span>Start heights per cell ({active.length + adds.length}) {regrow ? (batch.route?.steps.some((x) => x.dept === 'polish' && x.back_at) ? '· after polish' : '· from last cycle') : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
         {showH && <div className="mt-2 grid grid-cols-3 gap-2">
           {/* read-only (owner 16-12-2026): stock, last final height, laser facing or polish height; the server works them out the same way */}
-          {[...active.map((c) => [String(c.cell_no), `Cell ${c.cell_no}`]), ...adds.map((a) => [addKey(a), `New ${a.p[1]}`])].map(([k, l]) => (
+          {[...active.map((c) => [String(c.cell_no), `Cell ${c.cell_no}`]), ...adds.map((a) => [addKey(a), `New ${peShown(a.p[1]).code}`])].map(([k, l]) => (
             <div key={k} className="rounded-xl bg-slate-100 px-2 py-1.5" aria-label={`${l} start height`}><span className="block text-xs text-slate-600">{l}</span>
               <b className="tabular-nums text-slate-900">{Number(heights[k]) > 0 ? Number(heights[k]).toFixed(2) : '–'}</b> <span className="text-xs text-slate-600">mm</span></div>))}
         </div>}

@@ -23,7 +23,7 @@ export default function LotFacts({ send }: { send: LaserSend }) {
       <dl className="space-y-1 text-sm">
         {send.weight != null && row('Total ct', `${Number(send.weight).toFixed(3)} ct`)}
         {win > 0 && row('Laser loss', lossText(win, wout))}
-        {h ? row('Height', h) : each.map((x) => { const t = heightText([x]); return t && <div key={x.id}>{row(<>Height · {x.type === 'seed' ? 'Seed' : 'Block'} <PeCode no={x.no} /></>, t)}</div>; })}
+        {h ? row('Height', h) : each.map((x) => { const t = heightText([x]); return t && <div key={x.id}>{row(<>Height · {x.type === 'seed' ? 'Seed' : 'Block'} <PeCode no={x.no} /></>, <span className="whitespace-nowrap">{t}</span>)}</div>; })}
         {send.processes?.length ? row('Done', send.processes.join(' + ')) : null}
         {send.by && row('Entered by', send.by)}
       </dl>

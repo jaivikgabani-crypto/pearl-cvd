@@ -73,6 +73,8 @@ function Qr({ value, className }: { value: string; className: string }) {
   return <div className={`${className} [&_svg]:h-full [&_svg]:w-full`} style={{ shapeRendering: 'crispEdges' }} aria-label={`QR code ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
+/** a packet by its code; a storage box (BOX-3) has no code, its number is its name */
+const boxName = (b: Box) => (isPkt(b) ? peShown(b.box_no).code : b.box_no);
 /** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, pieces (very important), average height */
 function PacketLabel({ b, code }: { b: Box; code?: string }) {
   // one batch: machine number on top, the run name under it (batch_ident starts with the machine: not repeated)
@@ -84,7 +86,7 @@ function PacketLabel({ b, code }: { b: Box; code?: string }) {
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
       <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
       <div className="min-w-0 flex-1 leading-none">
-        <div className="flex items-center justify-between gap-[0.5mm]"><span className="min-w-0 truncate text-[7pt] font-black">{code ?? b.box_no}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
+        <div className="flex items-center justify-between gap-[0.5mm]"><span className="min-w-0 truncate text-[7pt] font-black">{code ?? boxName(b)}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
         {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
         <div className="mt-[0.8mm] text-[10pt] font-black">{ct(b.items).toFixed(2)} ct</div>
@@ -104,7 +106,7 @@ function BoxLabel({ b, code }: { b: Box; code?: string }) {
       <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className={`${pkt ? 'h-[23mm] w-[23mm]' : 'h-[26mm] w-[26mm]'} shrink-0`} />
       <div className="min-w-0 flex-1 leading-tight">
         <div className="mb-[0.6mm] flex items-center gap-[0.8mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[6pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
-        <div className={`${pkt ? 'text-[12pt]' : 'text-[13pt]'} font-black leading-none`}>{b.box_no}</div>
+        <div className={`${pkt ? 'text-[12pt]' : 'text-[13pt]'} font-black leading-none`}>{boxName(b)}</div>
         {b.name && <div className={`mt-[0.6mm] line-clamp-2 ${pkt ? 'text-[7pt]' : 'text-[8pt]'} font-bold leading-tight`}>{b.name}</div>}
         {pkt && <div className="mt-[0.6mm] whitespace-nowrap text-[7pt] font-bold">{b.items.length} pcs · {ct(b.items).toFixed(2)} ct</div>}
         <div className={`mt-[0.6mm] ${pkt ? 'whitespace-nowrap text-[5.5pt]' : 'text-[7pt]'}`}>{pkt ? 'Scan: blocks inside' : 'Scan to see the pieces inside'}</div>
@@ -197,7 +199,7 @@ function Boxes() {
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important } .label { border: none !important; border-radius: 0 !important }
         ${print === 'label' ? '@page { size: 50mm 30mm; margin: 0 } .label { height: 29mm !important }' : '@page { size: A4; margin: 10mm }'} }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
-        <h1 className="mr-auto text-2xl font-bold">{isPkt(box) ? 'Packet' : 'Box'} {print === 'label' ? 'label' : 'contents'} · {box.box_no}</h1>
+        <h1 className="mr-auto text-2xl font-bold">{isPkt(box) ? 'Packet' : 'Box'} {print === 'label' ? 'label' : 'contents'} · {isPkt(box) ? pktTitle(box) : boxName(box)}</h1>
         <Button kind="ghost" onClick={() => router.replace(`/boxes?box=${box.id}`)}>Back</Button>
         <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: 50, h: 30, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
@@ -215,7 +217,7 @@ function Boxes() {
     const misfit: string[] = [];
     for (const p of parts) { const c = find(p); if (!c) { miss.push(p); continue; }
       const why = box?.purpose === 'laser' && c[13] === false ? 'laser job already done' : box?.purpose === 'final' && !c[7] ? 'not final' : null;
-      if (why) misfit.push(`${c[9] ?? c[1]} (${why})`); else ids.push(c[0]); }
+      if (why) misfit.push(`${peShown(c[1], { machine: c[11], run: c[14] }).code} (${why})`); else ids.push(c[0]); }
     setAdding((a) => [...a, ...ids.filter((id) => !a.includes(id) && !box?.items.some((i) => i.id === id))]);
     setMsg([miss.length && `Not in stock (or already issued): ${miss.join(', ')}`, misfit.length && `Does not fit this box: ${misfit.join(', ')}`].filter(Boolean).join(' · ')); setScan('');
   };
@@ -320,7 +322,7 @@ function Boxes() {
           <List>{blk.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={{ run: f.run }} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}</>}
             sub={[f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run, f.box_no && `now in ${f.box_no}: will move here`].filter(Boolean).join(' · ')}
             right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setBlk((a) => a.filter((x) => x.id !== f.id))}>Remove</button>} />)}</List>
-          <Button big full onClick={putBlocks}>Put {blk.length} in {box.box_no} · sign with PIN</Button></>}
+          <Button big full onClick={putBlocks}>Put {blk.length} in {pktTitle(box)} · sign with PIN</Button></>}
       </section>}
       {box.items.length === 0 ? <Empty>Packet is empty.</Empty> : <List>{box.items.map((i, k) => (
         <Row key={i.id} href={`/piece?q=${encodeURIComponent(i.no)}`}
@@ -344,7 +346,7 @@ function Boxes() {
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print box label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
-        {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {box.box_no} · {manifest.length}</Button></div>}
+        {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {boxName(box)} · {manifest.length}</Button></div>}
       </div>
       <section className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950" aria-label="Box rule">
         <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-sky-700 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
@@ -369,7 +371,7 @@ function Boxes() {
           <List>{adding.map((id) => { const c = chocOf(id); const from = where.get(id);
             return <Row key={id} chevron={false} title={<><PeCode no={c?.[1] ?? id} hint={{ machine: c?.[11], run: c?.[14] }} />{c?.[3] != null ? ` · ${Number(c[3]).toFixed(2)} ct` : ''}</>} sub={from ? `now in ${from.box_no}: will move here` : c?.[11] ?? ''}
               right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setAdding((a) => a.filter((x) => x !== id))}>Remove</button>} />; })}</List>
-          <Button big full onClick={save}>Put {adding.length} in {box.box_no} · sign with PIN</Button></>}
+          <Button big full onClick={save}>Put {adding.length} in {boxName(box)} · sign with PIN</Button></>}
       </section>}
       {box.items.length === 0 ? <Empty>Box is empty.</Empty> : groups.filter(([, xs]) => xs.length).map(([h, xs]) => (
         <section key={h || 'all'} aria-label={h || 'In this box'}>

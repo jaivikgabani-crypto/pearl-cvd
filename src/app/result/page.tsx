@@ -1,4 +1,5 @@
 'use client';
+import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
 import { endedAs } from '@/lib/resultEdit';
@@ -75,7 +76,7 @@ function ResultInner() {
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
-        <SheetPhotos batchNo={r.batch_no} label={r.batch_no} />
+        <SheetPhotos batchNo={r.batch_no} label={peShown(r.batch_no, rh(r)).code} />
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">
@@ -154,7 +155,7 @@ function NewLayout({ r }: { r: any }) {
   return (
     <Page back title={name} sub={[r.batch_no, r.machine].filter(Boolean).join(' · ') || undefined}
       meta={<div className="mt-1"><Pill tone="violet">New · not started</Pill></div>}>
-      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={r.batch_no} />
+      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={peShown(r.batch_no, rh(r)).code} />
       <Card className="space-y-3">
         <div role="status"><p className="text-lg font-semibold text-slate-900">Newly made layout — no cycle results yet</p>
           <p className="text-sm text-slate-600">The result sheet fills in once cycle 1 starts and ends on a machine.</p></div>

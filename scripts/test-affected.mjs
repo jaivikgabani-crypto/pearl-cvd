@@ -27,6 +27,8 @@ for (const f of changed) for (const { prefix, spec } of map) {
 }
 const e2e = all ? allSpecs : [...specs].filter((s) => fs.existsSync(s));
 const unitInputs = changed.filter((f) => /\.(ts|tsx|mjs|js)$/.test(f) && (f.startsWith('src/') || f.startsWith('tests/')));
+// always: it reads every screen and migration from disk, so vitest cannot see that a change concerns it (naming rule, owner 23-12-2026)
+const GUARD = 'tests/peCodeGuard.test.ts'; if (!unitInputs.includes(GUARD)) unitInputs.push(GUARD);
 
 console.log(`test:affected · base ${base ?? '(none)'} · ${changed.length} changed file(s)`);
 console.log(`  unit: ${unitInputs.length ? `vitest related (${unitInputs.length} file(s))` : 'none'}`);

@@ -79,7 +79,7 @@ function FinalInner() {
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0"><span className="flex min-w-0 text-lg"><PeCode no={b.batch_no} hint={bh(b)} serial={false} now /></span>
-                  <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-sky-800 underline">{b.batch_no}</Link> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
+                  <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-sky-800 underline">Result sheet</Link> · <span className="text-slate-500">{b.batch_no}</span> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}

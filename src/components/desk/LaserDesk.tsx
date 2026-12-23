@@ -82,7 +82,7 @@ export default function LaserDesk({ now }: { now: number }) {
           <List>{waiting.slice(0, 8).map((c) => (
             <Row key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
               title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />}
-              sub={`${c[7] ? 'Final · ' : ''}${c[11] || c[14] ? `${c[9] ?? c[1]} · ` : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
+              sub={`${c[7] ? 'Final · ' : ''}${c[3] != null ? `${Number(c[3]).toFixed(2)} ct · ` : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
               right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}
             {waiting.length > 8 && <Row href="/laser" title={`${waiting.length - 8} more`} sub="Open Laser" />}
           </List>)}

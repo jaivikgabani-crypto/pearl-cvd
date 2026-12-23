@@ -14,6 +14,13 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Branch pushes don't build (owner 15-12-2026); for a test copy include a change to `.cf-preview` (`date > .cf-preview`). Check "is it live" with `bash scripts/ship.sh --verify` or https://pearllgd.com/api/version (commit id), never with sleep/timer loops.
 - A PR's "Workers Builds: pearl-cvd" check is only a branch test copy, not a gate (owner 16-12-2026): only GitHub CI `check` counts. Don't add `.cf-preview` in scheduled runs, don't wait on or re-run that check, and don't keep watching a PR after the report; a failed one is noted in one line, then ship with `scripts/ship.sh`.
 
+## Naming (owner 23-12-2026, permanent)
+- Every Batch, Chocolate, Packet, Block, Final block, Purchased seed and Harvested seed that a user sees (card, row, picker, timeline, message, label) MUST lead with its Pearl Exim code: `<PeCode no={…} hint={…} />` / `<PeCodes nos={…} />` (`src/components/PeCode.tsx`), or `peShown()` / `peText()` / `usePeNames()` (`src/lib/peNames.ts`) for plain text. The rules live once, in `peName()` (`src/lib/peCode.ts`): never build a code by hand.
+- The DB number (P1080, CH_1062, B22095, PKT-12, S20140) is only the small muted tag beside it (`text-slate-500`, or the `sub` line), never the title. It stays unchanged in the DB, QR codes, barcodes and URLs.
+- Every scan and search must find BOTH the new code and the old numbers: go through `scan_lookup`, `stock_search_f` or `nameMatch(q, batchText(…))`. A migration that replaces one of those SQL functions keeps its `pe_lookup` call (0158).
+- "After cycle N" uses `lastCycleNo()`, never `cycles_done`.
+- `tests/peCodeGuard.test.ts` fails CI when a screen shows a raw number first. Fix the screen; add to its `ALLOW` list only when the thing has no Pearl Exim code, with the reason.
+
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
 - Free tools detect problems, AI only fixes. Run tests/lint/typecheck/Lighthouse/advisors first and work from their output; never browse code to "look for bugs".

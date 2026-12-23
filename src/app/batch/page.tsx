@@ -1,5 +1,5 @@
 'use client';
-import { usePeNames } from '@/lib/peNames';
+import { usePeNames, peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
 import { finalWarning } from '@/lib/finalCheck';
@@ -99,13 +99,13 @@ function BatchInner() {
   const waitH = hoursSince(card?.since ?? null);
 
   return (
-    <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : mc || runNo ? <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} /> : batchNo} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
+    <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
       meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, weight > 0 && `${weight.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
-      <PhotoStrip photos={strip} label={batchNo} />
+      <PhotoStrip photos={strip} label={peShown(batchNo, bat ? batchHint(bat, m) : { kind: 'batch', machine: mc, run: runNo }).code} />
       {/* the latest cycle result photo of this lot (owner 20-12-2026) */}
-      <ResultFigure kind="batch" id={id} label={batchNo} />
+      <ResultFigure kind="batch" id={id} label={peShown(batchNo, bat ? batchHint(bat, m) : { kind: 'batch', machine: mc, run: runNo }).code} />
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
@@ -239,7 +239,7 @@ function FinishBatch({ b }: { b: Batch }) {
   if (!ask) return <button type="button" onClick={() => setAsk(true)} className="flex min-h-11 items-center text-sm font-medium text-slate-600 underline">Mark batch finished</button>;
   return (
     <div className="w-full rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-      <p>Mark <b>{batchTitle(b, 'this batch')}</b>{b.batch_no ? ` (${b.batch_no})` : ''} finished after cycle {lastCycleNo(b)}? No more cycles can be started on it.
+      <p>Mark <b>{batchTitle(b, 'this batch')}</b>{b.batch_no && <span className="text-slate-500"> ({b.batch_no})</span>} finished after cycle {lastCycleNo(b)}? No more cycles can be started on it.
         {b.last_cycle?.output === 'pieces' ? ' Its pieces become finished pieces.' : ' Its chocolate becomes a final chocolate (the laser separates it into finished pieces).'}</p>
       {warn && <p role="alert" className="mt-2 font-semibold">⚠ {warn}</p>}
       {!admin && <p className="mt-2">Only an Admin locks it: this asks them, and nothing is locked until they approve.</p>}
