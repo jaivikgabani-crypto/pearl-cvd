@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { staleCode, tapWasDead, watchTap } from '../src/components/SwRegister';
+import { staleCode, storageDead, tapWasDead, watchTap } from '../src/components/SwRegister';
 
 // Sentry PEARL-CVD-3 / PEARL-CVD-4: every "Print" tap was reported as a dead tap, because the print dialog holds the page
 // (blocked 2–41 s) and nothing on the screen changes behind it.
@@ -38,4 +38,12 @@ describe('stale screen code', () => {
   it.each(['ChunkLoadError: Loading chunk 12 failed', 'Failed to fetch dynamically imported module: x',
     'Module 98274 was instantiated because it was required from module 26270, but the module factory is not available.'])('%s → reload', (m) => { expect(staleCode(m)).toBe(true); });
   it('other errors do not reload', () => { expect(staleCode("Cannot read properties of null (reading 'length')")).toBe(false); });
+});
+
+// PEARL-CVD-4 (23-12-2026): a computer waking from sleep was slow once (3 s), then storage answered in 70 ms, but the page was reloaded anyway
+describe('storage after resume', () => {
+  const asks = (...answers: boolean[]) => { const waits: number[] = []; return { waits, ask: async (ms: number) => { waits.push(ms); return answers[waits.length - 1]; } }; };
+  it('answers at once: not dead, asked once', async () => { const a = asks(true); expect(await storageDead(a.ask)).toBe(false); expect(a.waits).toHaveLength(1); });
+  it('slow once, then answers: not dead', async () => { expect(await storageDead(asks(false, true).ask)).toBe(false); });
+  it('no answer twice: dead', async () => { expect(await storageDead(asks(false, false).ask)).toBe(true); });
 });
