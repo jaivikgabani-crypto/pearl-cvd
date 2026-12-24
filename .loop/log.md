@@ -134,3 +134,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-24 PE08/P00344 reconciled to 52 active + 17 held (B23378-B23394, 38.570 ct, verified L/W/H/Ct + held events); P1153 cells 1-9 now 9 new seeds lot PE08/NOV01-26, values unchanged (scripts/oneoff/2026-12-24_reconcile_pe08_17_held_and_p1153.sql)
 - 2026-12-24 packet for the 17 held blocks of PE08/P00344 via box_create, labels at /labels?pkt=fcd75876-9c61-4129-b0e0-4962abd83b5d (scripts/oneoff/2026-12-24_packet_pe08_17_held.sql)
 - 2026-12-24 new box 'Rejection box', PKT-17 (17 held blocks of PE08/P00344) put in it; blocks still on hold (scripts/oneoff/2026-12-24_pkt17_in_rejection_box.sql)
+- 2026-12-24 Rejection box BOX-3: PKT-18 (28 reject blocks, 35.120 ct) + PKT-19 (PE05/P00352/B42/3-B45/3, 23.040 ct) made, blocks stay available (scripts/oneoff/2026-12-24_pack_rejection_box_pkt18_pkt19.sql)
