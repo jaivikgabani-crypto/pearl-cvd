@@ -8,7 +8,7 @@ import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
 import Link from 'next/link';
-import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, type Machine, nextCycleNo, type PieceRow, runTaken, serverGridCells, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, loadedWeight, type Machine, nextCycleNo, type PieceRow, runTaken, serverGridCells, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
 import { contFind, contMatches, contSort } from '@/lib/continuePick';
 import Scanner from '@/components/Scanner';
 import { labelBatch } from '@/lib/shortcode';
@@ -25,6 +25,8 @@ import { useSession } from '@/lib/session';
 import { staffOf } from '@/lib/staff';
 import { fromLocalInput, toLocalInput } from './time';
 import { PreGrowth } from './Sop';
+import StartWeight from './StartWeight';
+import { readWeight, weightPayload } from '@/lib/startWeight';
 import { setBacklog } from '@/lib/sop';
 import { pickerLine, prepOf, RAIL } from '@/lib/prepFlow';
 
@@ -164,6 +166,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
   // Hold / Add pcs before a re-growth (owner 02-12-2026): hold = defect / not suited, out of this run; add = a new piece in a free spot
   const [hold, setHold] = useState<Record<number, string>>({}); const [adds, setAdds] = useState<{ row: number; col: number; x?: number; y?: number; type: 'seed' | 'block'; p: PieceRow }[]>([]);
+  const [startW, setStartW] = useState('');   // Total Starting Weight as weighed now (0160)
   const [ver] = useState(() => layoutVer(batch));   // the piece numbers this form was opened with (0153)
   // Moly details (owner 21-12-2026): optional at Make a batch, confirmed and editable here, needed to start
   const own = useMemo(() => (batch.molies ?? []).filter((x): x is typeof x & { id: string } => !!x.id), [batch.molies]);   // top first
@@ -205,7 +208,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const dep = depositionArea([...active.map((c) => ({ width: c.start_width })), ...adds.map((a) => ({ length: a.p[4], width: a.p[5] }))], depD, seed > 0 ? seed : undefined);
   // one live batch per machine + run name (0146): cycle 1 cannot take another batch's name; cycle 2+ keeps its own and is never checked
   const dupRun = cycleNo === 1 ? runTaken(floor, m.code, runNo, batch.id) : null;
-  const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : m.batch.cells.reduce((a, c) => a + Number(c.start_weight ?? 0), 0) || null;
+  const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : loadedWeight(m.batch);
+  const typedSw = readWeight(startW); const swIn = typedSw ?? sw;
 
   const go = () => {
     setErr(null);
@@ -246,7 +250,9 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         {needsLate && !locked && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
-          <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{sw != null ? `${sw.toFixed(2)} ct` : '—'}</b></p>
+          <b>{active.length + adds.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{swIn != null ? `${swIn.toFixed(2)} ct` : '—'}</b></p>
+        <StartWeight value={startW} onChange={setStartW} calc={sw} from={cont ? 'weighed at the continuation' : cycleNo === 1 ? 'when the batch was made' : isChoc ? 'the chocolate now' : 'the pieces after the last cycle'}
+          note={Object.keys(hold).length || adds.length ? 'Pieces are held or added here: the calculated weight does not count that. Weigh what goes in.' : 'Weigh what goes in. Left empty, the calculated weight is used.'} />
         {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
           {made?.url && <PhotoView src={made.url} alt="Plotting photo of the batch" className="h-16 w-16" />}
           <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
@@ -314,7 +320,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
       <button onClick={go} className="h-14 w-full rounded-2xl bg-green-700 text-lg font-semibold text-white">{locked ? 'Start methane recipe' : 'Start cycle'} · sign with PIN</button>
       {/* any operator with a PIN signs on a shared phone (owner 21-12-2026, as in Sop.tsx); the read-only owner is never listed */}
       {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
-        await act('cycle.start', { cycle_id: cid, signed_by: who.id,
+        await act('cycle.start', { cycle_id: cid, signed_by: who.id, ...weightPayload('start_weight', startW),
           // Moly details confirmed here (0146): saved on the batch, holder Ø from the top moly
           ...(molyTouched || own.length === (batch.molies ?? []).length ? { moly_ids: molyIds } : {}), moly_stacking_text: stack.trim() || null, ...(topD ? { holder_size: topD } : {}), machine_id: m.id, batch_id: m.batch!.id, start_at: (locked ? new Date() : startDate).toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,

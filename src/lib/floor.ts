@@ -70,6 +70,10 @@ export type PieceRow = [id: string, no: string, barcode: string | null, weight: 
   /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null];
 export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
 
+/** What a batch weighs before its first cycle: the total entered when it was made, else the sum of its pieces; null = not known (server: batch_weight_now, 0160). */
+export const loadedWeight = (b: Pick<Batch, 'weight_now' | 'total_weight' | 'cells'>): number | null =>
+  Number(b.weight_now) || Number(b.total_weight) || b.cells.reduce((s, c) => s + Number(c.start_weight ?? 0), 0) || null;
+
 /** Apply queued (unsynced) actions on top of the server snapshot. Mirrors the server rules closely enough for display. */
 export function project(base: Floor, items: OutboxItem[]): Floor {
   const f: Floor = structuredClone(base);
@@ -174,7 +178,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const cycNo = nextCycleNo(m.batch);
         const fromPieces = cycNo > 1 && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
         m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
-          weight_entering: cycNo === 1 ? (m.batch?.cells ?? []).reduce((s, c) => s + (c.start_weight ?? 0), 0)
+          weight_entering: Number(p.start_weight) > 0 ? Number(p.start_weight) : cycNo === 1 ? (m.batch ? loadedWeight(m.batch) : null)   // typed at the start (0160), else as the server works it out
             : fromPieces ? m.batch?.weight_now ?? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
         m.state = 'operational'; m.since = p.start_at;
         { const sq = runSeq(m.code, p.run_no); if (sq) m.runs_this_month = Math.max(m.runs_this_month, sq); }   // max + 1 rule (0146)

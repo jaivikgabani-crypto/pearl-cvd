@@ -24,6 +24,8 @@ import { uuid } from '@/lib/outbox';
 import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import MolyPicker from './MolyPicker';
 import HolderEditor from './HolderEditor';
+import StartWeight from './StartWeight';
+import { readWeight, weightPayload } from '@/lib/startWeight';
 import HolderGrid from '@/components/HolderGrid';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -109,9 +111,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const empty = slots.length - placed.length;
   const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
-  // pieces weighed together at the laser have no ct of their own (0157): ask for ONE total instead of showing 0.00 ct
+  // the total ct can always be typed (0160); pieces weighed together at the laser have no ct of their own (0157), so the sum is then only a part of it
   const unweighed = placed.filter((c) => !(Number(c.start_weight) > 0)).length; const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
-  const typed = unweighed && Number(typedW) > 0 ? Number(typedW) : null; const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
+  const typed = readWeight(typedW); const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   const totalW = typed ?? known; const ctText = typed || !unweighed ? `${totalW.toFixed(2)} ct` : known ? `${known.toFixed(2)} ct + ${unweighed} not weighed` : 'ct not known';
   // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
@@ -166,9 +168,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }
     // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. Moly stacking is optional (owner 20-12-2026):
     // left blank, it is asked for at Chamber Load.
-    if (typed != null && typed < known) return setErr(`The total is less than the pieces already weighed (${known.toFixed(2)} ct).`);
     if (!photos.length) return setErr('Take the plotting photo.');
-    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...(typed ? { total_weight: typed } : {}), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
+    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...weightPayload('total_weight', typedW), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
@@ -349,7 +350,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       </section>
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        {unweighed > 0 && <Num label={`Total ct of all ${placed.length} pieces (${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own)`} ariaLabel="Total ct" unit="ct" value={typedW} onChange={setTypedW} />}
+        <StartWeight value={typedW} onChange={setTypedW} calc={known || null} unweighed={unweighed}
+          from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
+          note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
         <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
