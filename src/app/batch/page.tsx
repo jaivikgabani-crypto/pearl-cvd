@@ -7,6 +7,7 @@ import { isPlainAdmin } from '@/lib/sop';
 import Link from 'next/link';
 import KodllinRecord from '@/components/KodllinRecord';
 import LeakHistory from '@/components/floor/LeakHistory';
+import BatchPieces, { type HeldPiece } from '@/components/floor/BatchPieces';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
@@ -31,7 +32,7 @@ import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
 
-type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null };
+type Piece = { cell_no: number; type: 'seed' | 'block'; no: string | null; color: string | null; weight: number | null; start_height: number | null; height: number | null; held: boolean; from_seed?: string | null } & Omit<HeldPiece, 'no' | 'height'>;
 type Photo = { id: string; path: string; kind: string; cycle_no: number | null; taken_at: string };
 /** a batch photo (cycle_no null) is the layout taken at Make a batch (0127, owner 16-12-2026) */
 const caption = (p: Photo) => photoCaption({ kind: p.kind, cycle_no: p.cycle_no, entity_type: p.cycle_no == null ? 'batch' : 'cycle' });
@@ -43,7 +44,7 @@ const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFi
 const keptUrls = (id: string | null) => { const k = memGet<{ at: number; out: Record<string, string> }>(`batch_urls:${id}`); return k && Date.now() - k.at < 10 * 60_000 ? k.out : undefined; };
 function BatchInner() {
   const id = useSearchParams().get('id') ?? '';
-  const { floor } = useFloor(); const { online, boot } = useSession();
+  const { floor, pieces: stock } = useFloor(); const { online, boot } = useSession(); const [rev, setRev] = useState(0);
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
@@ -67,7 +68,7 @@ function BatchInner() {
       if (!stop) { setUrls(out); setSigned(true); }
     });
     return () => { stop = true; };
-  }, [id, online]);
+  }, [id, online, rev]);
 
   // pieces: from the server when online (with colour and latest height), else from the board copy on this phone
   const pieces: Piece[] = useMemo(() => d?.pieces ?? (bat?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
@@ -102,7 +103,7 @@ function BatchInner() {
   const batchNo = d?.batch_no ?? bat?.batch_no ?? 'New batch';
   const former = d?.former_nos ?? bat?.former_nos ?? [];
   const wasText = former.length ? `was ${former.map((f) => `${f.no} (cycle${f.from_cycle === f.to_cycle ? ` ${f.to_cycle}` : `s ${f.from_cycle}–${f.to_cycle}`})`).join(', ')}` : null;
-  const run = m?.state === 'operational' && m.cycle;
+  const run = m?.state === 'operational' && m.cycle; const still = wait ?? (run ? null : m?.batch ?? null);   // waits for its next cycle
   // the batch's own name (owner 10-12-2026: first machine + run, the machine it is on now in front) when saved, else the cycle's run
   const named = bat?.ident_run ? bat : d?.ident_run ? d : null;
   const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? named?.ident_machine ?? null;
@@ -146,6 +147,9 @@ function BatchInner() {
           {bat && bat.cycles_done > 0 && <Link href={`/labels/packet?batch=${bat.id}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print packet label</Link>}
         </div>}
       </Card>
+
+      {/* 3. the pieces can change only here and in Make a batch, before the cycle starts (owner 24-12-2026) */}
+      {still && can('floor.start_cycle') && !isOwner(person, boot) && <BatchPieces b={still} held={pieces.filter((p) => p.held)} pieces={stock} saved={() => setRev((n) => n + 1)} />}
 
       {/* 4. pieces folded: open when needed */}
       {inMachine.length > 0 && (

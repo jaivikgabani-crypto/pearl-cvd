@@ -14,12 +14,14 @@ import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
 import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
+import { oddOnes, spread } from '@/lib/batchSources';
+import PieceSources, { Guide, type Kind, type Source } from './PieceSources';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
-import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo, batchHint } from '@/lib/floor';
+import { act, autoArrange, type Cell, depositionArea, depositionHours, fillHolder, type Floor, gridCells, hhmm, type Machine, type PieceRow, type Pieces, runTaken, STATE_LABEL, suggestRunNo, batchHint } from '@/lib/floor';
 import { type Layout, numberCells, rowSlots, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import HolderEditor from './HolderEditor';
@@ -35,7 +37,6 @@ import { supabase } from '@/lib/supabase';
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** a placed piece; x / y = where it sits on the moly (mm), so it keeps its spot when the seed size or moly changes */
 type FullCell = Cell & { piece_id: string; start_length?: number | null; x: number; y: number };
-type Kind = 'all' | 'seed' | 'block';
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 /** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces come ticked, any size */
@@ -57,13 +58,19 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [err, setErr] = useState<string | null>(null);
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [hMin, setHMin] = useDraftState(DK, 'hMin', ''); const [hMax, setHMax] = useDraftState(DK, 'hMax', ''); const [kind, setKind] = useDraftState<Kind>(DK, 'kind', 'all');
-  const [sizeF, setSizeF] = useDraftState<'seed' | 'any'>(DK, 'sizeF', 'seed'); const [q1, setQ1] = useDraftState(DK, 'q1', '');
+  const [sizeF, setSizeF] = useDraftState<'seed' | 'any'>(DK, 'sizeF', 'seed'); const [q1, setQ1] = useDraftState(DK, 'q1', ''); const [colour, setColour] = useDraftState(DK, 'colour', '');
+  const [src, setSrc] = useDraftState<Source>(DK, 'src', pick ? 'stock' : 'polish');   // back from polish first (owner 24-12-2026)
   const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
-  // the batch's name (owner 10-12-2026): machine + run name, e.g. PE01 MAY01-26, given when it is made
+  // the batch's name (owner 10-12-2026): machine + run name, e.g. PE01 MAY01-26. Optional here since 24-12-2026: a batch made ahead of a shutdown may not have its
+  // machine yet; it then takes the name of the machine it starts on
   const runFor = (id: string) => { const mm = floor.machines.find((x) => x.id === id); return mm ? suggestRunNo(mm.code, mm.runs_this_month).replace(/^[^/]*\//, '') : ''; };
   const [identMid, setIdentMid] = useDraftState(DK, 'identMid', m?.id ?? '');
   const [identRun, setIdentRun] = useDraftState(DK, 'identRun', m ? runFor(m.id) : '');
-  const identCode = floor.machines.find((x) => x.id === identMid)?.code ?? '';
+  const mach = floor.machines.find((x) => x.id === identMid) ?? null; const identCode = mach?.code ?? '';
+  /** the target machine: its next run name, and the holder it has now (its last batch) unless pieces are already laid out */
+  const setMachine = (id: string) => { setIdentMid(id); setIdentRun(id ? runFor(id) : ''); setRunTouched(false); const d = Number(floor.machines.find((x) => x.id === id)?.batch?.holder_size); if (d > 0 && !cells.length) setHolderSize(String(d)); };
+  const holders = useMemo(() => { const n = new Map<number, number>(); for (const b of [...floor.machines.map((x) => x.batch), ...(floor.batches ?? [])]) { const d = Number(b?.holder_size); if (d > 0) n.set(d, (n.get(d) ?? 0) + 1); }
+    return [...n].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([d]) => d).sort((a, b) => a - b); }, [floor]);
   // one live batch per machine + run name (0146): the same name again is a duplicate, the existing batch is continued instead
   const dupRun = identCode ? runTaken(floor, identCode, identRun, bid) : null;
   // trial run (owner 19-12-2026, PR #3): 'TR' in the name, searchable with "tr", left out of production stats
@@ -111,16 +118,6 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     setAdded(`Added ${peShown(p[1], { machine: p[8], run: p[9], size: p[4] }).code} · cell ${g.cell_no}${next ? ' · next empty cell picked' : ' · grid full'}`);
     setPicking(next ? { row: next.row, col: next.col } : null);
   };
-  // available pieces by height, size (default: the seed size ±1 mm) and a quick search (machine · run, code, ct), lowest first
-  const filtering = hMin !== '' || hMax !== '' || q1.trim() !== '';
-  const inRange = useMemo(() => {
-    if (!pieces || !filtering) return [];
-    const ok = pieceFilter({ hMin, hMax, size: sizeF === 'seed' && ss > 0 ? ss : null, q: q1 });
-    const free = (r: PieceRow) => !usedIds.has(r[0]) && ok(r);
-    return [...(kind !== 'block' ? pieces.seeds.filter(free).map((r) => ({ type: 'seed' as const, row: r })) : []),
-            ...(kind !== 'seed' ? pieces.blocks.filter(free).map((r) => ({ type: 'block' as const, row: r })) : [])]
-      .sort((a, b) => Number(a.row[6] ?? Infinity) - Number(b.row[6] ?? Infinity));
-  }, [pieces, filtering, hMin, hMax, kind, sizeF, ss, q1, usedIds]);
   const ticked = Object.values(tick);
   const arrange = (extra: { type: 'seed' | 'block'; row: PieceRow }[]) => {
     const all = [...placed.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_length: c.start_length, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
@@ -136,7 +133,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const save = async () => {
     setErr(null);
     if (!person) return;
-    if (!identMid || !identRun.trim()) return setErr('Pick the machine and the run name: the batch is known by them (e.g. PE01 MAY01-26).');
+    if (identMid && !identRun.trim()) return setErr(`Pick the run name for ${identCode}, or leave the machine open.`);
+    if (ticked.length) return setErr(`${ticked.length} ticked piece${ticked.length === 1 ? ' is' : 's are'} not on the holder yet: place them, or untick them.`);
     if (dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
     if (!sizeOk) return setErr('Seed size must be smaller than the holder Ø (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this holder: remove them or check the holder Ø.`);
@@ -150,9 +148,9 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
-      ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase(), trial }, person!.id, undefined, undefined, { draft: DK });
+      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
-    { const run = identRun.trim().toUpperCase(); offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode, run }, machine: identCode ?? null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
+    { const run = identMid ? identRun.trim().toUpperCase() : null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode || null, run }, machine: identCode || null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
     done(); });
   };
 
@@ -172,95 +170,59 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
   }, [placed, pieces, reuse]);
   const cellsLeft = Math.max(0, empty);
-  // from a purchase: search its lot, every size, and tick all its available pieces that fit, ready for Auto-arrange
+  // from a purchase: its lot in the stock tab, every size, with all its free pieces that fit ticked
   const picked = useRef(false);
-  useEffect(() => { if (pick && !picked.current) { setQ1(pick); setSizeF('any'); } }, [pick]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!pick || picked.current || !pieces || q1 !== pick || sizeF !== 'any') return;
-    picked.current = true; setTick(Object.fromEntries(inRange.slice(0, cellsLeft).map((x) => [x.row[0], x])));
-  }, [pick, pieces, q1, sizeF, inRange, cellsLeft]);
+    if (!pick || picked.current || !pieces) return; picked.current = true; setSrc('stock'); setQ1(pick); setSizeF('any');
+    const ok = pieceFilter({ hMin: '', hMax: '', size: null, q: pick }); const list = [...pieces.seeds.filter(ok).map((row) => ({ type: 'seed' as const, row })), ...pieces.blocks.filter(ok).map((row) => ({ type: 'block' as const, row }))];
+    setTick(Object.fromEntries(list.sort((a, b) => Number(a.row[6] ?? Infinity) - Number(b.row[6] ?? Infinity)).slice(0, cellsLeft).map((x) => [x.row[0], x])));
+  }, [pick, pieces, cellsLeft]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const hsOn = placed.map((c) => c.start_height); const sp = spread(hsOn); const odd = sp?.wide ? oddOnes(placed) : [];
+  const tickedCt = ticked.reduce((n, x) => n + Number(x.row[3] ?? 0), 0); const over = placed.length + ticked.length - slots.length;
   return (
     <div className="space-y-4" data-kb-context={['Batch', identCode, identRun.trim()].filter(Boolean).join(' · ')}>
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
-      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Batch name">
-        <div className="col-span-2 flex min-w-0 items-center justify-between gap-2"><span className="text-sm font-medium">Batch name<span className="text-red-600"> *</span></span>
-          {identCode && identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
-        <label className="col-span-2 block text-sm font-medium">Machine
-          <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Machine for batch name"
-            onChange={(e) => { setIdentMid(e.target.value); setIdentRun(runFor(e.target.value)); }}>
-            <option value="">Pick…</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code}</option>)}</select></label>
-        <div className="col-span-2 text-sm font-medium">Run name
-          {identMid ? <div className="mt-1"><RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} /></div>
-            : <p className="mt-1 text-xs font-normal text-slate-500">Pick the machine first.</p>}</div>
-        <p className="col-span-2 text-xs text-slate-500">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p>
-        {dupRun && <p className="col-span-2 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
+        <h3 className="font-semibold">1 · Machine and holder</h3>
+        <label className="block text-sm font-medium">Target machine <span className="font-normal text-slate-500">(optional)</span>
+          <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Target machine" onChange={(e) => setMachine(e.target.value)}>
+            <option value="">Not decided yet</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.state === 'operational' && x.cycle ? `growing ${hhmm(depositionHours(x.cycle))} h` : STATE_LABEL[x.state].toLowerCase()}</option>)}</select></label>
+        {identMid ? <div className="rounded-xl bg-slate-50 p-3 text-sm">
+          <div className="flex min-w-0 items-center justify-between gap-2"><span className="font-medium">Batch name</span>{identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
+          <details className="mt-1"><summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-sky-700">Change the run name</summary>
+            <RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} />
+            <p className="mt-1 text-xs text-slate-600">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p></details>
+        </div> : <p className="text-xs text-slate-600">Without a machine the batch waits under Batches → Layout and takes its name from the machine it starts on.</p>}
+        {dupRun && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
           <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}
-        <label className="col-span-2 flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
-          Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></label>
-        {identCode && identRun.trim() && <p className="col-span-2 text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
-      </section>
-      {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
-        <h3 className="font-semibold">New mixed batch</h3><p className="mt-1 text-slate-700">{origin.text}</p>
-        {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
-      <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm">
-        <label className="col-span-2 block text-sm font-medium">Recipe
-          <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
-        </label>
-        <Num label="Seed size" unit="mm" value={seedSize} onChange={setSeedSize} />
-        <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
-        <p className="col-span-2 -mt-1 text-xs text-slate-500">The molies are picked at Start cycle. Pieces stay where they are when you change these.</p>
-        <details className="col-span-2">
-          <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (optional)</summary>
-          <div className="mt-2 grid grid-cols-2 gap-3">
-            <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
-            <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
-            <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
-          </div>
-        </details>
+        <div className="grid grid-cols-2 gap-3">
+          <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
+          <Num label="Seed size" unit="mm" value={seedSize} onChange={setSeedSize} /></div>
+        {holders.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Usual holders">{holders.map((d) => <button key={d} type="button" aria-pressed={D === d} onClick={() => setHolderSize(String(d))}
+          className={`min-h-11 rounded-full px-4 text-sm font-semibold tabular-nums ${D === d ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>Ø {d}</button>)}</div>}
+        {sizeOk && grid.cells.length > 0 ? <p className="text-sm text-slate-700" aria-label="Moly fit">Ø {D} mm takes <b className="tabular-nums text-slate-900">{grid.cells.length} pcs</b> of {ss}×{ss} mm · rows <span className="tabular-nums">{best.join('-')}</span>{mach?.batch && Number(mach.batch.holder_size) > 0 ? ` · ${identCode} has Ø ${Number(mach.batch.holder_size)} now` : ''}</p>
+          : <p className="text-sm text-red-700">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 text-sm font-medium">1 · Pick pieces by height &amp; size</div>
-        <div className="grid grid-cols-3 gap-2">
-          <Num label="Height from" unit="mm" value={hMin} onChange={setHMin} />
-          <Num label="to" unit="mm" value={hMax} onChange={setHMax} />
-          <label className="block text-sm font-medium">Type<select className={`${input} mt-1`} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-            <option value="all">All</option><option value="seed">Seeds</option><option value="block">Blocks</option></select></label>
-          <label className="block text-sm font-medium">Size<select className={`${input} mt-1`} value={sizeF} onChange={(e) => setSizeF(e.target.value as 'seed' | 'any')} aria-label="Size filter">
-            {ss > 0 && <option value="seed">{ss}×{ss} (±1 mm)</option>}<option value="any">Any size</option></select></label>
-          <label className="col-span-2 block text-sm font-medium">Search<input className={`${input} mt-1`} type="search" enterKeyHint="search" value={q1} onChange={(e) => setQ1(e.target.value)}
-            placeholder="PE04 May 01, code or ct" aria-label="Search pieces to tick" /></label>
-        </div>
-        {filtering && <>
-          <div className="mt-2 flex items-center justify-between text-sm">
-            <span>{inRange.length} available{ticked.length ? ` · ${ticked.length} ticked` : ''}</span>
-            <span className="flex gap-2">
-              <button className="h-10 rounded-lg border border-slate-300 px-3" onClick={() => setTick(Object.fromEntries(inRange.slice(0, cellsLeft).map((x) => [x.row[0], x])))}>Tick all that fit</button>
-              {ticked.length > 0 && <button className="h-10 rounded-lg border border-slate-300 px-3" onClick={() => setTick({})}>Clear</button>}
-            </span>
-          </div>
-          <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
-            {inRange.slice(0, 200).map((x) => (
-              <li key={x.row[0]}><label className="flex min-h-12 items-center gap-3 px-3 py-1.5">
-                <input type="checkbox" className="h-6 w-6" checked={!!tick[x.row[0]]} onChange={(e) => setTick((t) => { const nt = { ...t }; if (e.target.checked) nt[x.row[0]] = x; else delete nt[x.row[0]]; return nt; })} />
-                <span className="w-14 text-lg font-bold">{x.row[6]}</span>
-                <span className="min-w-0 flex-1"><PeCode no={x.row[1]} hint={{ machine: x.row[8], run: x.row[9], size: x.row[4] }} />
-                  <span className="block text-xs text-slate-500">{x.type} · {x.row[3] ?? '—'} ct · {x.row[4] ?? '—'} × {x.row[5] ?? '—'} mm</span></span>
-              </label></li>))}
-            {!inRange.length && <li className="p-3 text-sm text-slate-500">No available pieces match these filters.</li>}
-          </ul>
-          <button disabled={!ticked.length} onClick={() => arrange(ticked)} className="mt-2 h-14 w-full rounded-2xl bg-sky-700 font-semibold text-white disabled:opacity-40">
-            Auto-place {ticked.length + placed.length} pcs · lowest in centre, highest at edge</button>
-        </>}
+      <Guide n={placed.length} ticked={ticked} places={slots.length} hs={hsOn} ct={placed.length || ticked.length ? (ticked.length ? `${(totalW + tickedCt).toFixed(2)} ct` : ctText) : '0 ct'}>
+        {ticked.length > 0 && <button type="button" disabled={over > 0} onClick={() => arrange(ticked)} className="press mt-2 h-12 w-full rounded-xl bg-sky-700 font-semibold text-white disabled:opacity-40">Place {ticked.length} on the holder</button>}
+      </Guide>
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Which pieces">
+        <h3 className="mb-2 font-semibold">2 · Which pieces</h3>
+        <PieceSources floor={floor} pieces={pieces} seedSize={ss} used={usedIds} room={cellsLeft} tick={tick} setTick={setTick} src={src} setSrc={setSrc} target={sp ? (sp.min + sp.max) / 2 : null}
+          f={{ hMin, setHMin, hMax, setHMax, kind, setKind, sizeF, setSizeF, q: q1, setQ: setQ1, colour, setColour }} />
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between">
-          <span className="text-sm font-medium">2 · Holder · tap an empty place to add a piece</span>
-          <span className="text-sm font-semibold">{placed.length} pcs{placed.length ? ` · ${ctText}` : ''}</span>
+          <h3 className="font-semibold">3 · Holder</h3>
+          <span className="text-sm text-slate-600">Tap an empty place to add one piece</span>
         </div>
+        {odd.length > 0 && <div role="status" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">Heights do not match: piece{odd.length === 1 ? '' : 's'} <b>{odd.map((c) => `${c.cell_no} (${Number(c.start_height).toFixed(2)})`).join(', ')}</b> {odd.length === 1 ? 'is' : 'are'} far from the rest.
+          <button type="button" onClick={() => { setUndo({ layout, cells }); setCells((cs) => cs.filter((c) => !odd.some((o) => o.piece_id === c.piece_id))); }} className="mt-1.5 block min-h-11 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take {odd.length === 1 ? 'it' : 'them'} out</button></div>}
         {(() => {   // lab seeds (sliced / seed removed) need facing at the laser and polish on both sides before cycle 1 (owner 06-12-2026)
           const lab = placed.filter((c) => c.piece_type === 'seed' && (pieces?.seeds ?? []).find((s) => s[0] === c.piece_id)?.[7]).length;
           return lab > 0 && <p role="note" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
@@ -280,7 +242,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
               look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
             {placed.length > 1 && <button type="button" onClick={() => arrange([])} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
             {/* summary strip (owner 20-12-2026): pieces, carats and average height of the layout, live as pieces go in */}
-            {(() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
+            {placed.length > 0 && (() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
               const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
               return <div className="mx-auto mt-2 grid w-full max-w-[420px] grid-cols-3 gap-2" aria-label="Layout summary">
                 {([['Total pieces', `${placed.length} pcs`, null], ['Total carats', typed || !unweighed ? `${totalW.toFixed(2)} ct` : '—', typed || !unweighed ? null : `${unweighed} not weighed`],
@@ -288,10 +250,10 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
                   <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
                     <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
                     {sub && <div className="text-[11px] tabular-nums text-slate-600">{sub}</div>}</div>))}</div>; })()}
-            <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm holder · {ss}×{ss} mm · best fit {grid.cells.length} pcs{empty > 0 && placed.length > 0 ? ` · ${empty} place${empty === 1 ? '' : 's'} empty` : ''}</p>
-            <p className="mt-0.5 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.{placed.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
+            {empty > 0 && placed.length > 0 && <p className="mt-1 text-center text-xs font-medium text-slate-600">{empty} place{empty === 1 ? '' : 's'} empty</p>}
+            {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.</p>}
           </div>
-        ) : <p className="text-sm text-red-600">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
+        ) : null}
         {placed.length > 0 && (
           <ol className="mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Size of each piece">
             {/* read-only (owner 16-12-2026): size and ct come from stock; only purchase, cycle end, laser and polish change them */}
@@ -306,7 +268,12 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           </ol>)}
       </section>
 
+      {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
+        <h3 className="font-semibold">New mixed batch</h3><p className="mt-1 text-slate-700">{origin.text}</p>
+        {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
+
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <h3 className="font-semibold">4 · Weight and plotting photo</h3>
         <StartWeight value={typedW} onChange={setTypedW} calc={known || null} unweighed={unweighed}
           from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
           note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
@@ -314,7 +281,24 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         {sizeOk && photos.length > 0 && <ReadRows photos={photos} n={placed.length} now={layout.rows} hand={!!rowsSet} onRows={readRows} anyCount />}
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
-      <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <h3 className="font-semibold">5 · Recipe and notes</h3>
+        <label className="block text-sm font-medium">Recipe
+          <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
+        <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
+          <span>Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></span></label>
+        {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
+        <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-slate-600">More details (optional)</summary>
+          <div className="mt-2 grid grid-cols-2 gap-3">
+            <Num label="Layout diagonal" unit="mm" value={diag} onChange={setDiag} />
+            <label className="block text-sm font-medium">Seed make<input className={`${input} mt-1`} placeholder="auto: supplier" value={seedMake} onChange={(e) => setSeedMake(e.target.value)} /></label>
+            <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
+          </div>
+        </details>
+        <p className="text-xs text-slate-600">The molies are picked at Start cycle.</p>
+      </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({placed.length} pcs)</button>
 
@@ -335,9 +319,10 @@ type Filters = { hMin: string; setHMin: (v: string) => void; hMax: string; setHM
  *  Owner 16-12-2026: it opens with the keyboard closed (the keyboard comes only when the search box is tapped), the live grid (`map`)
  *  stays in view at the top, a filter bar (size · height · type) lists matching pieces lowest first without typing, and the page
  *  behind keeps its scroll position. It is a dialog: typing in it never scrolls the grid page behind it. */
-export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover }: { pieces: Pieces | null; used: Set<string>;
+export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
   onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; /** shared with the page (Make a batch); else its own, starting at hMin / hMax */
-  filters?: Filters; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode }) {
+  filters?: Filters; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string }) {
+  const head = title ?? `Cell ${cellNo}: which piece?`;
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
   const { hMin, setHMin, hMax, setHMax, kind, setKind } = filters ?? { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
     setHMax: (v: string) => setOwn((o) => ({ ...o, hMax: v })), setKind: (v: Kind) => setOwn((o) => ({ ...o, kind: v })) };
@@ -381,17 +366,17 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
   const hBox = 'h-10 w-16 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-sm';
   return (
     <div className="fixed inset-x-0 z-50 flex flex-col items-center justify-end bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:justify-center" style={{ top: box.top, height: box.h }}
-      role="dialog" aria-modal="true" aria-label={`Cell ${cellNo}: which piece?`}>
+      role="dialog" aria-modal="true" aria-label={head}>
       <div className="flex w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-3 sm:rounded-3xl" style={{ height: Math.min(Math.round(box.h * 0.94), 780), background: 'var(--color-white)' }}>{/* solid: the busy grid behind never shows through */}
-        <div className="flex items-center justify-between"><h3 className="text-lg font-bold">Cell {cellNo}: which piece?</h3>
+        <div className="flex items-center justify-between"><h3 className="text-lg font-bold">{head}</h3>
           <button onClick={onClose} className="min-h-12 px-3 font-semibold text-slate-700">{note ? 'Done' : 'Cancel'}</button></div>
         <div className="kb-hide">{cover}</div>
         <div className="mb-2 flex items-center gap-3">
           <div className="kb-hide shrink-0">{map}</div>
           <div className="min-w-0 flex-1 text-sm">
             {note ? <p role="status" className="rounded-lg bg-emerald-50 px-2.5 py-1.5 font-medium text-emerald-900">{note}</p>
-              : <p className="kb-hide text-slate-600">Amber = this cell.</p>}
-            <p className="kb-hide mt-1 text-xs text-slate-500">Tap an empty cell on the grid to fill that one instead.</p></div>
+              : <p className="kb-hide text-slate-600">Amber = this {title ? 'place' : 'cell'}.</p>}
+            {!title && <p className="kb-hide mt-1 text-xs text-slate-500">Tap an empty cell on the grid to fill that one instead.</p>}</div>
         </div>
         <div className="kb-hide mb-2 flex gap-1 rounded-xl bg-slate-100 p-1" role="group" aria-label="How to pick">
           <button type="button" aria-pressed={mode === 'type'} onClick={() => setMode('type')} className={tab(mode === 'type')}>Type / Search</button>
@@ -422,7 +407,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hM
                 <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-700' : 'bg-violet-700'}`}>{t}</span>
                 <PeCode no={r[1]} hint={{ machine: r[8], run: r[9], size: r[4] }} />
 
-                <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm</span>
+                <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm{r[10] ? ` · ${r[10]}` : ''}</span>
                 {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</span></button>
                 <PhotoPeek kind={t} id={r[0]} label={peShown(r[1]).code} /></li>))}
             {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}

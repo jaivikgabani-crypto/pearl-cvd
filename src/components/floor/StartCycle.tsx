@@ -33,8 +33,6 @@ import StartWeight from './StartWeight';
 import { readWeight, weightPayload } from '@/lib/startWeight';
 import { setBacklog } from '@/lib/sop';
 import { pickerLine, prepOf, RAIL } from '@/lib/prepFlow';
-import { type HoldTag, holdText } from '@/lib/hold';
-import HoldPick from '@/components/HoldPick';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -170,8 +168,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const [heights] = useState<Record<string, string>>(() => Object.fromEntries((m.batch?.cells ?? []).map((c) =>
     [String(c.cell_no), String(regrow ? (prev[String(c.cell_no)] ?? c.start_height ?? '') : (c.start_height ?? ''))])));
   const [showH, setShowH] = useState(false); const [micro, setMicro] = useState('');
-  // Hold before a re-growth (owner 02-12-2026): defect / not suited, out of this run. Only separate pieces (0162); pieces are added only in Make a batch
-  const [hold, setHold] = useState<Record<number, string>>({}); const [rows, setRows] = useState<number[] | null>(null);   // rows: new rows after a re-pack
+  // the batch starts as it is (owner 24-12-2026): pieces are held, added or swapped only on the batch page or in Make a batch
+  const [rows, setRows] = useState<number[] | null>(null);   // rows: new rows after a re-pack
   const [seedIn, setSeedIn] = useState('');   // only an old batch without a seed size
   const [startW, setStartW] = useState('');   // Total Starting Weight as weighed now (0160)
   const [ver] = useState(() => layoutVer(batch));   // the piece numbers this form was opened with (0153)
@@ -199,17 +197,17 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (x) setOpenSlot(k === 'top' && !slots.bottom ? 'bottom' : null); };
   const swapWarn = stackWarning(top, bottom);
   const topD = Number(top?.diameter) > 0 ? Math.floor(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
-  const [askHold, setAskHold] = useState<number | null>(null); const [holdAs, setHoldAs] = useState<HoldTag | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const lock = useTimeLock();   // owner 24-12-2026: the ticked minute is the start, not the minute of the PIN
   if (!person) return null;
   const startDate = locked ? new Date(lock.at ?? Date.now()) : fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
-  const active = m.batch.cells.filter((c) => !hold[c.cell_no]);
+  const active = m.batch.cells; const changed = cycleNo > 1 ? batch.changed ?? null : null;   // held / added since the last cycle (0166)
   const hs = active.map((c) => heights[String(c.cell_no)]).map(Number).filter((x) => x > 0);
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
-  // deposition area of this run (owner 04-12-2026): held pieces leave; batch pieces count as square (no length stored);
+  // deposition area of this run (owner 04-12-2026): batch pieces count as square (no length stored);
   // a piece without a width counts as the seed size² (cutover / old batches showed a false 0.0 %), on the top moly's Ø when picked
   const seed = Number(m.batch.seed_size); const depD = topD ?? Number(m.batch.holder_size);
   const dep = depositionArea(active.map((c) => ({ width: c.start_width })), depD, seed > 0 ? seed : undefined);
@@ -218,7 +216,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : loadedWeight(m.batch);
   const typedSw = readWeight(startW); const swIn = typedSw ?? sw;
 
-  const size = Number(batch.layout?.size) || seed || Number(seedIn) || 0, rowD = Math.floor(depD) || 0, held = Object.keys(hold).length;
+  const size = Number(batch.layout?.size) || seed || Number(seedIn) || 0, rowD = Math.floor(depD) || 0;
   const mayRows = fromPieces && active.length > 0 && active.every((c) => c.id) && rowsFree(batch.layout, active.length);
   const packed = mayRows && rows && !rowsProblem(rows, active.length, size, rowD) ? packRows(active, rows, size) : null;
   const go = () => {
@@ -227,7 +225,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     const lastEnd = batch.last_cycle?.end_at ? Date.parse(batch.last_cycle.end_at) : NaN;   // same rule as the server (0075)
     if (startDate.getTime() < lastEnd) return setErr(`Start time is before cycle ${batch.last_cycle?.cycle_no} of ${batchTitle(batch, 'this batch')} ended (${new Date(lastEnd).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}). Check the date, or the batch picked.`);
     if (!photos.length && !batchPhoto && !cont) return setErr('Take the plotting/layout photo first.');
-    if (!active.length) return setErr('Every piece is held: nothing goes in.');
+    if (!active.length) return setErr('No pieces in this batch: add them on the batch page first.');
     if (mayRows && rows && !packed) return setErr(`Rows: ${rowsProblem(rows, active.length, size, rowD)}`);
     if (dupRun) return setErr(`${batchTitle(dupRun)} is already batch ${dupRun.batch_no ?? ''}: open it to continue, or pick the next run no.`);
     // a real moly, always (owner 24-12-2026): typed stacking is only a note
@@ -265,14 +263,14 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
           <b>{active.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{swIn != null ? `${swIn.toFixed(2)} ct` : '—'}</b></p>
         <StartWeight value={startW} onChange={setStartW} calc={sw} from={cont ? 'weighed at the continuation' : cycleNo === 1 ? 'when the batch was made' : isChoc ? 'the chocolate now' : 'the pieces after the last cycle'}
-          note={held ? 'Pieces are held here: the calculated weight still counts them. Weigh what goes in.' : 'Weigh what goes in. Left empty, the calculated weight is used.'} />
+          note={changed && !cont ? 'Pieces were held or added since the last cycle: the calculated weight does not know that. Weigh what goes in.' : 'Weigh what goes in. Left empty, the calculated weight is used.'} />
         {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
           {made?.url && <PhotoView src={made.url} alt="Plotting photo of the batch" className="h-16 w-16" />}
           <span>Plotting photo taken when the batch was made{made?.made_by ? ` by ${made.made_by}` : ''}. Add a new one only if the layout changed.</span></div>}
         {cont && !photos.length && <p className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Continuation plotting photo">
           Same-batch continuation saved: plotting photo, {Number(cont.weight).toFixed(2)} ct and heights are in{cont.held ? ` (${cont.held} held)` : ''}.</p>}
         <PhotoInput label={batchPhoto || cont ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto && !cont} />
-        {(batchPhoto || cont) && !photos.length && held > 0 && <p className="rounded-xl bg-amber-50 p-2 text-sm text-amber-900">Pieces were held after this photo. Take a new one to crop each block again.</p>}
+        {cont && !photos.length && changed && <p className="rounded-xl bg-amber-50 p-2 text-sm text-amber-900">Pieces were held or added since the last cycle. If the photo is older than that, take a new one to crop each block again.</p>}
         <details>
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (microscope, remark)</summary>
           <div className="mt-2 space-y-3">
@@ -285,39 +283,20 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
       </section>
       {regrow && (() => {
         const g = placeCells(m.batch.cells, m.batch);
-        const tap = (s: { row: number; col: number }) => { const c = g.cells.find((x) => x.row === s.row && x.col === s.col); if (!c) return;
-          if (hold[c.cell_no]) setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); else { setHoldAs(null); setAskHold(c.cell_no); } };
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>
-              <span className="text-sm text-slate-600">{fromPieces && `Hold ${held} · `}Run pcs <b>{active.length}</b></span></div>
-            {fromPieces ? <p className="mb-2 text-xs text-slate-600">Tap a piece to hold it (defect / not suited).</p>
-              : <p role="note" className="mb-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-700">The pieces are joined in one chocolate, so none can be held. To hold a piece, separate the chocolate at the laser first.</p>}
-            <p className="mb-2 text-xs text-slate-600">New pieces are added only in <Link href="/batches?make=1" className="font-semibold text-sky-700 underline">Make a batch</Link>.</p>
-            <HolderGrid D={g.D} known={g.known} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" onTap={fromPieces ? tap : undefined} cells={g.cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y,
-              no: c.cell_no, main: hold[c.cell_no] ? 'hold' : Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null,
-              look: hold[c.cell_no] ? 'held' : c.piece_type, aria: `${hold[c.cell_no] ? 'Held cell' : 'Cell'} ${c.cell_no}` }))} />
-            {held > 0 && <ul className="mt-2 text-sm">{Object.entries(hold).map(([no, why]) => <li key={no} className="text-red-700">Hold cell {no} · {why}</li>)}</ul>}
-            {held > 0 && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">
-              The pieces change, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch)} /> : 'The old number'} stays in its history.</p>}
+            <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3><span className="text-sm text-slate-600">Run pcs <b>{active.length}</b></span></div>
+            <HolderGrid D={g.D} known={g.known} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" cells={g.cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y,
+              no: c.cell_no, main: Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null, look: c.piece_type, aria: `Cell ${c.cell_no}` }))} />
+            {changed && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">
+              {[changed.held && `${changed.held} held`, changed.added && `${changed.added} added`].filter(Boolean).join(', ')} since cycle {cycleNo - 1}, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch)} /> : 'The old number'} stays in its history.</p>}
+            {fromPieces && <p className="mt-2 text-sm text-slate-600">To hold, add or swap a piece, <Link href={`/batch?id=${batch.id}`} className="font-semibold text-sky-700 underline">open the batch</Link> before you start.</p>}
             <div className="mt-3"><DepositionBar dep={dep} diameter={depD} approx source={topD ? 'top moly' : 'holder'} seed={seed} /></div>
           </section>);
       })()}
       {mayRows && !(seed > 0) && <Num label="Seed size" unit="mm" value={seedIn} onChange={setSeedIn} />}
       {mayRows && <RowsPanel cells={active.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: heights[String(c.cell_no)] }))} size={size} D={rowD} photos={photos} plot={made?.url} rows={rows} start={rowsOf(active)} onRows={setRows}
-        why={held ? 'Pieces are held. If the others were packed again, set their rows; left empty, every piece stays on its place.' : 'Set the rows if the pieces were packed again. Left empty, every piece stays on its place.'} />}
-      {askHold !== null && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={() => setAskHold(null)}>
-          <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Hold piece">
-            <h3 className="mb-3 text-lg font-bold">Hold cell {askHold}: OK or REJECT?</h3>
-            {/* a held piece is either OK or REJECT (owner 24-12-2026) */}
-            <HoldPick value={holdAs} onChange={setHoldAs} />
-            <p className="mb-2 mt-4 text-sm font-medium">Why</p>
-            <div className="grid grid-cols-2 gap-2">{['Defect', 'Not suited'].map((why) => (
-              <button key={why} disabled={!holdAs} onClick={() => { if (!holdAs) return; setHold((h) => ({ ...h, [askHold]: holdText(holdAs, why) })); setAskHold(null); }} className="h-14 rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{why}</button>))}</div>
-            <button onClick={() => setAskHold(null)} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
-          </div>
-        </div>)}
+        why={changed ? 'The pieces changed. If they were packed again, set their rows; left empty, every piece stays on its place.' : 'Set the rows if the pieces were packed again. Left empty, every piece stays on its place.'} />}
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <button onClick={() => setShowH((s) => !s)} className="flex min-h-12 w-full items-center justify-between text-left text-sm font-medium">
           <span>Start heights per cell ({active.length}) {regrow ? (batch.route?.steps.some((x) => x.dept === 'polish' && x.back_at) ? '· after polish' : '· from last cycle') : '· from loading'}</span><span>{showH ? '▲' : '▼'}</span></button>
@@ -339,7 +318,6 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           // Moly details confirmed here (0146): saved on the batch, holder Ø from the top moly
           ...(molyTouched || own.length === (batch.molies ?? []).length ? { moly_ids: molyIds } : {}), moly_stacking_text: stack.trim() || null, ...(topD ? { holder_size: topD } : {}), machine_id: m.id, batch_id: m.batch!.id, start_at: new Date(at0).toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
-          hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
           layout_version: ver, ...(packed ? rowsPayload(packed, rows!, size) : {}) }, who.id, new Date(),
           // the start label for the paper Main Sheet (owner 21-12-2026)
           { ask: 'Cycle started', next: [{ label: 'Print start label', href: `/labels/start?code=${encodeURIComponent(m.code)}` }] });

@@ -51,7 +51,7 @@ function BatchesInner() {
     <main className="mx-auto w-full max-w-2xl px-4 pb-6 pt-4">
       <div className="mb-3 flex items-center gap-3">
         <button onClick={stop} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
-        <p className="text-sm text-slate-500">Pick the machine and run name: the batch is known by them (e.g. PE01 · MAY 01).</p>
+        <p className="text-sm text-slate-500">Ready before the machine is free: pick the holder and the pieces, then save.</p>
       </div>
       {/* two modes (owner 19-12-2026, PR #3): a new / mixed batch, or the same batch back in after a cycle (weight + heights + photo only) */}
       <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Make a batch">

@@ -39,7 +39,8 @@ export interface Batch { id: string; batch_no: string | null; /** completed, its
   /** latest height per piece (cell_no → mm): after polish, else after laser separation, else the last final height */
   now_heights?: Record<string, number> | null;
   /** same-batch continuation (0131): the pieces go back in as they are, with this weight, heights (in now_heights) and plotting photo */
-  continued?: { at: string; weight: number; held: number } | null }
+  continued?: { at: string; weight: number; held: number } | null;
+  /** pieces held / added since the last cycle (0166): the calculated weight does not know them */ changed?: { held: number; added: number } | null }
 export interface RouteStep { dept: 'laser' | 'polish'; what: string; job_no?: string | null; out_at: string; back_at: string | null; mode?: string | null }
 export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[];
   polish_job: null | { id: string; sides: number; issued_at: string; to: string | null; cells: { cell_no: number; piece_no: string | null; before: number | null }[] } }
@@ -67,7 +68,7 @@ export interface Floor { server_time: string; machines: Machine[]; /** batches n
   molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null; /** marked in use but on no live batch (0165): can be picked, with a small tag */ was_used?: boolean | null }[] }
 /** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
 export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null,
-  /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null];
+  /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null, /** colour code (0166) */ colour?: string | null];
 export interface Pieces { seeds: PieceRow[]; blocks: PieceRow[]; /** finished blocks (batch ended, not issued): may go to the laser, e.g. to be cut (owner 09-12-2026) */ finished?: PieceRow[] }
 
 /** What a batch weighs before its first cycle: the total entered when it was made, else the sum of its pieces; null = not known (server: batch_weight_now, 0160). */
@@ -359,7 +360,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';

@@ -31,8 +31,9 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 /** what the form starts with for a batch: its weight now and the last heights */
 const prefill = (nb: Batch | null) => {
   const prev = nb?.now_heights ?? nb?.last_cycle?.final_heights ?? {};
-  return { weight: nb?.weight_now != null ? String(nb.weight_now) : '',
-    hs: Object.fromEntries((nb?.cells ?? []).map((c) => [String(c.cell_no), prev[String(c.cell_no)] != null ? String(prev[String(c.cell_no)]) : ''])) as Record<string, string> };
+  const own = (c: { cell_no: number; start_height: number | null }) => prev[String(c.cell_no)] ?? (nb?.changed?.added ? c.start_height : null);   // a piece added since the last cycle has its stock height (0166)
+  return { weight: nb?.weight_now != null && !nb.changed ? String(nb.weight_now) : '',
+    hs: Object.fromEntries((nb?.cells ?? []).map((c) => [String(c.cell_no), own(c) != null ? String(own(c)) : ''])) as Record<string, string> };
 };
 
 /** initial: a batch no / id from the link (/batches?make=1&continue=P1084) to pre-select */
