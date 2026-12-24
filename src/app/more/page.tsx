@@ -40,6 +40,7 @@ export default function More() {
         {ok('/boxes') && (can('laser.view') || can('stock.view')) && <Row href="/boxes" lead={<Icon k="boxes" />} title="Boxes & packets" sub="Which chocolates are in which box, blocks in which packet" />}
         {ok('/maintenance') && (can('machine.maintenance') || can('floor.machine_status') || can('reports.view')) && <Row href="/maintenance" lead={<Icon k="maintenance" />} title="Maintenance" sub="Machines in maintenance, hours, parts changed, repairs" />}
         {ok('/scan') && can('stock.view') && <Row href="/scan" lead={<Icon k="scan" />} title="Scan a piece" sub="Camera or barcode gun" />}
+        {ok('/load') && (can('laser.view') || can('polish.work') || can('machines.view')) && <Row href="/load" lead={<Icon k="laser" />} title="Laser and polish load" sub="What waits and how long, lots per machine and ghanti" />}
         {ok('/final') && (can('stock.view') || can('machines.view')) && <Row href="/final" lead={<Icon k="final" />} title="Final pieces · issue to owner" sub="After the final cycle: final details, issue slips" />}
         {/* owner 23-12-2026: the owner only (is_owner); no admin, operator, laser or polish person sees it, here or by its address */}
         {isOwner(person, boot) && <Row href="/final-blocks" lead={<Icon k="vault" />} title="Final Blocks" sub="Your private master packets and labels" />}

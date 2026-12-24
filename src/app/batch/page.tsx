@@ -6,6 +6,7 @@ import { finalWarning } from '@/lib/finalCheck';
 import { isPlainAdmin } from '@/lib/sop';
 import Link from 'next/link';
 import KodllinRecord from '@/components/KodllinRecord';
+import Passes from '@/components/Passes';
 import RunHistory from '@/components/RunHistory';
 import LeakHistory from '@/components/floor/LeakHistory';
 import BatchPieces, { type HeldPiece } from '@/components/floor/BatchPieces';
@@ -186,6 +187,9 @@ function BatchInner() {
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
       <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch')} canSheet={person?.role === 'admin'} />
 
+      {/* every laser and polish pass with ct and height off (0173) */}
+      <Passes type="batch" id={id} folded />
+
       {/* 6. more: records */}
       {bat && online && isPlainAdmin(person, boot) && <button type="button" onClick={() => setFix(true)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm ring-1 ring-slate-900/5"><span><span className="block font-semibold text-slate-900">Correct this batch</span><span className="block text-sm text-slate-600">Wrong name, moly or cycle number, started or made by mistake · Admin</span></span><span aria-hidden className="text-slate-500">›</span></button>}
       {fix && bat && <FixBatch b={bat} close={() => setFix(false)} done={(gone) => { setFix(false); if (gone) router.replace('/batches'); else setRev((n) => n + 1); }} />}
@@ -221,14 +225,17 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
   if (run) acts.push({ label: `Open machine ${m!.code}`, href: `/machine?code=${m!.code}` });
   else if (m && card?.action) acts.push(card.action);
   if (wait) {
+    if (r?.acid && can('polish.work')) acts.push({ label: 'Acid boiling', href: '/polish' });   // first of all (0173): the server refuses the next cycle, laser and polish before it
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Open the polish job', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
       ? `Send ${chocName} to laser to separate` : `Send ${chocName} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
     if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: '/laser' });
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
+    // one more pass, with its reason; the first one keeps its own heights and ct (0173)
+    if (r?.at === 'lab' && !r.acid && pieces && polishBack && !lc?.is_final && can('polish.work')) acts.push({ label: 'Polish again', href: `/polish?batch=${wait.id}` });
     // short cycle: the loose blocks can go to the laser too (optional, owner 06-12-2026); they come back to this batch
     // separated pieces can go to the laser again (side DLC, facing…) after a first laser trip (owner 09-12-2026: "not able to issue to laser")
-    if (pieces && r?.at === 'lab' && !lc?.is_final && wait.cells.some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
+    if (pieces && r?.at === 'lab' && !r.acid && !lc?.is_final && wait.cells.some((c) => c.piece_type === 'block' && c.piece_id) && can('laser.issue'))
       acts.push({ label: laserBack ? 'Send pieces to laser again' : 'Send pieces to laser (optional)', href: `/laser?pieces=${wait.id}` });
     if (lc?.is_final && (can('final.record') || can('owner.issue'))) acts.push({ label: 'Final details · issue', href: '/final' });
   }

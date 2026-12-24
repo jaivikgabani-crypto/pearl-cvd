@@ -10,11 +10,14 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import HeightEntry from '@/components/floor/HeightEntry';
 import HeightsPaste from '@/components/floor/HeightsPaste';
+import LossNote from '@/components/LossNote';
 import { usePinGate } from '@/components/SignOff';
 import { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Loading, SeedBadge } from '@/components/ui';
 import { useDraftState } from '@/lib/drafts';
 import { act, useFloor } from '@/lib/floor';
+import { lossOf } from '@/lib/passes';
+import { hRange } from '@/lib/polishSend';
 import { type Laser, type LaserInput, type LaserJob, lossText, piecesText } from '@/lib/laser';
 import { beforeOf, blankPart, cutsOf, type Dest as To, inLot, KIND_TEXT, type Part, partName, type SepCell, type SepWork, sidesPayload, startParts, startWork, weighEach, whyNotPolish, type Work, workKinds, workPayload, workProblem, workWeight } from '@/lib/laserSend';
 import { layoutVer, verKey } from '@/lib/layout';
@@ -134,6 +137,10 @@ export default function Send({ job, laser, pieces, done, reason }: { job: LaserJ
   const out = lot.reduce((a, x) => a + (workWeight(job, x.w, cells) ?? 0), 0);
   const count = sepNow ? cells.length : lot.reduce((a, x) => a + Math.max(1, x.w.parts.length), 0);
   const admin = laser.vault_admins?.[0]?.name ?? null;
+  // ct off beside height off (0173), once the ct and every height are in
+  const rows = lot.flatMap((x) => (x.w.kind === 'separate' ? cells.filter((c) => !x.w.sep.held[c.cell_no]).map((c) => ({ b: Number(beforeOf(x.w.sep, c)), a: Number(x.w.sep.height[c.cell_no]) })) : x.w.kind === 'whole' ? x.w.parts.map((p) => ({ b: Number(p.before), a: Number(p.height) })) : [{ b: 0, a: 0 }]));
+  const wi = lot.reduce((a, x) => a + Number(x.i.weight ?? NaN), 0); const full = rows.length > 0 && rows.every((r) => r.a > 0); const heights = full && rows.every((r) => r.b > 0);
+  const loss = out > 0 && full && out <= wi ? lossOf({ dept: 'laser', work: job.processes, wi, wo: out, pcs: sepNow ? cells.length : lot.length, ...(heights ? { hb: hRange(rows.map((r) => r.b))?.avg, ha: hRange(rows.map((r) => r.a))?.avg } : {}) }) : null;
   const send = () => {
     const bad = !lot.length ? 'Enter at least one piece.' : lot.map((x) => workProblem(job, { ...x.i, code: peShown(x.i.piece_no, x.i).code }, x.w, cells)).find(Boolean) ?? (!photos.length ? 'Take the group photo: every piece clearly in it.'
       : !to2 ? 'Choose where it goes: Polish or Lab Office Vault.' : to2 === 'polish' && !to ? 'Choose who takes it to polish.' : null);
@@ -163,6 +170,7 @@ export default function Send({ job, laser, pieces, done, reason }: { job: LaserJ
         cells={sepNow ? cells.filter((c) => !cw!.sep.held[c.cell_no]).map((c) => c.cell_no) : undefined} per={per} setPer={setPer} />
       {to2 === 'polish' && no && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">Not faced: goes to polish on your reason, which is kept in the log.</p>}
       {to2 === 'lab' && sepNow && <label className={`${card} flex min-h-12 items-center gap-3 font-semibold`}><input type="checkbox" className="h-6 w-6" checked={pkt} onChange={(e) => setPkt(e.target.checked)} />Keep the blocks in one new packet</label>}
+      {loss && <section className={`${card} space-y-2`} aria-label="Loss"><LossNote l={loss} /></section>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button type="button" onClick={send} className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 py-2 text-lg font-semibold text-white">{to2 === 'polish' ? 'Send to Polish' : to2 === 'lab' ? 'Send to Lab Office Vault' : 'Send'}{lot.length && out ? ` · ${out.toFixed(2)} ct` : ''} · PIN</button>
       {pinEl}

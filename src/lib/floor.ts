@@ -43,7 +43,7 @@ export interface Batch { id: string; batch_no: string | null; /** completed, its
   continued?: { at: string; weight: number; held: number } | null;
   /** pieces held / added since the last cycle (0166): the calculated weight does not know them */ changed?: { held: number; added: number } | null }
 export interface RouteStep { dept: 'laser' | 'polish'; what: string; job_no?: string | null; out_at: string; back_at: string | null; mode?: string | null }
-export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[];
+export interface Route { after_cycle: number; at: 'laser' | 'polish' | 'lab'; steps: RouteStep[]; /** polished, not boiled in acid yet: nothing else may happen to it (0173) */ acid?: boolean;
   polish_job: null | { id: string; sides: number; issued_at: string; to: string | null; cells: { cell_no: number; piece_no: string | null; before: number | null }[] } }
 export interface Cycle { id: string; cycle_no: number; run_no: string | null; start_at: string; input_type: 'batch' | 'chocolate';
   start_heights: Record<string, number | null> | null; weight_entering: number | null;
@@ -126,7 +126,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         route.at = 'lab'; route.polish_job = null; route.steps = route.steps.filter((x) => !(x.dept === 'polish' && !x.back_at));   // cancelled: not a polish step
       } else {
         for (const r of p.rows ?? []) { if (r.hold) heldNow.add(r.cell_no); else now[String(r.cell_no)] = r.after; }
-        route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x));
+        // only some pieces went back (0173): the others are still at polish
+        const left = Array.isArray(p.cells) && p.cells.length ? (route.polish_job?.cells ?? []).filter((c) => !p.cells.includes(c.cell_no)) : [];
+        if (left.length) route.polish_job = { ...route.polish_job!, cells: left };
+        else { route.at = 'lab'; route.polish_job = null; route.steps = route.steps.map((x) => (x.dept === 'polish' && !x.back_at ? { ...x, back_at: it.device_time } : x)); }
       }
       b.cells = b.cells.filter((c) => !heldNow.has(c.cell_no)); b.total_pieces = b.cells.length;
       for (const n of heldNow) delete now[String(n)];
@@ -363,7 +366,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
@@ -464,6 +467,7 @@ export function batchWhere(b: Batch): { text: string; tone: 'violet' | 'amber' |
   // marked Final by someone who is not an Admin (0149): the Admin approves it or gives it back for the next cycle
   if (b.last_cycle?.final_pending) return { text: 'Final · waits for Admin', tone: 'amber', blocked: 'It is marked Final and waits for the Admin: approve it, or keep it for the next cycle.' };
   if (choc?.status && choc.status !== 'available') return { text: `Chocolate ${choc.status.replace('_', ' ')}`, tone: 'amber', blocked: `The chocolate is ${choc.status.replace('_', ' ')}.` };
+  if (r?.acid) return { text: 'Polished · acid boiling', tone: 'amber', blocked: 'The polished pieces are not boiled in acid yet. Do that first, on the Polish page.' };
   const done = (r?.steps ?? []).filter((x) => x.back_at);
   const last = done[done.length - 1];
   if (last) return { text: `In lab · ${last.dept === 'polish' ? 'polished' : last.mode === 'separate' ? 'separated' : 'lasered'} · ${next} next`, tone: 'green' };

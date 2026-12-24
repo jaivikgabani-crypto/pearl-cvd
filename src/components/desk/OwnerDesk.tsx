@@ -72,6 +72,7 @@ export default function OwnerDesk({ now }: { now: number }) {
       <Section title="Command center">
         <List>
           <Row href="/machines" lead={<Icon k="heat" />} title="Machines" sub="30-reactor heat grid" />
+          <Row href="/load" lead={<Icon k="laser" />} title="Laser and polish load" sub="What waits and how long, per machine, losses to check" />
           <Row href="/economics" lead={<Icon k="economics" />} title="Yield, energy & loss" sub="Leaderboard, ₹/ct, colour mix, loss waterfall" />
         </List>
       </Section>

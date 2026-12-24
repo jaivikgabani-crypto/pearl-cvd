@@ -1,16 +1,17 @@
 'use client';
 // Scan or type a label, on any screen that is not a picking list of its own (owner 23-12-2026): the camera on a phone, the field for a barcode gun
 // or the keyboard, and the answer under it ("which one?" when the label fits several).
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScanSheet } from '@/components/Scanner';
 import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
 import { useTouch } from '@/lib/device';
 
-export default function ScanField({ onCode, count, title, placeholder = 'Scan or type a label', value, onText, more, label = placeholder, autoFocus, openCamera }: { onCode: (raw: string) => Promise<ScanReply>; count?: number; title?: string; placeholder?: string;
+export default function ScanField({ onCode, count, title, placeholder = 'Scan or type a label', value, onText, more, label = placeholder, autoFocus, openCamera, start }: { /** a label that was scanned before this screen opened: looked up at once */ start?: string; onCode: (raw: string) => Promise<ScanReply>; count?: number; title?: string; placeholder?: string;
   label?: string; autoFocus?: boolean; /** on a phone the camera opens at once */ openCamera?: boolean; /** the text also searches a list */ value?: string; onText?: (q: string) => void; /** under an answer that found nothing */ more?: (raw: string) => React.ReactNode }) {
   const touch = useTouch(); const [own, setOwn] = useState(''); const q = value ?? own; const setQ = (x: string) => { setOwn(x); onText?.(x); };
   const [cam, setCam] = useState(() => !!openCamera && !!matchMedia?.('(pointer: coarse)').matches); const [ans, setAns] = useState<(ScanReply & { raw: string }) | null>(null); const [busy, setBusy] = useState(false);
   const go = async (raw: string) => { const r = await onCode(raw); setAns({ ...r, raw }); if (r.ok) setQ(''); return r; };
+  const did = useRef<string | null>(null); useEffect(() => { if (!start || did.current === start) return; const t = setTimeout(() => { did.current = start; setBusy(true); void go(start).finally(() => setBusy(false)); }, 0); return () => clearTimeout(t); });
   return (
     <div>
       <div className="flex gap-2">

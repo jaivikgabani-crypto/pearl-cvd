@@ -5,12 +5,14 @@ import { polishLot, useLotTexts } from '@/components/LotTitle';
 import { useState } from 'react';
 import AdminEntry from '@/components/AdminEntry';
 import { PeCode } from '@/components/PeCode';
+import Passes from '@/components/Passes';
+import RosterPicker from '@/components/RosterPicker';
 import { usePinGate } from '@/components/SignOff';
 import PolishSend from '@/components/polish/Send';
 import { isOwner, mayAct } from '@/lib/desk';
 import { act, type Batch } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
-import { type PolishJob, sideLabel } from '@/lib/polish';
+import { type PolishJob, sideLabel, usePolish } from '@/lib/polish';
 import { type HRange, jobHeights } from '@/lib/polishSend';
 import { useSession } from '@/lib/session';
 
@@ -25,7 +27,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
   return (
     <>
       <dl className="space-y-1 rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Polish job">
-        {row('Status', status)}{row('Operator', job.to ?? '—')}{row('Side', job.sides_text)}{row('Sent to polish', when(job.issued_at))}{back && job.received_at && row('Sent back', when(job.received_at))}
+        {row('Status', status)}{row('Operator', job.to ?? '—')}{row('Side', job.sides_text)}{job.rework && row('Again, because', job.rework.why)}{job.part_of && row('Part of', job.part_of)}{row('Sent to polish', when(job.issued_at))}{back && job.received_at && row('Sent back', when(job.received_at))}
         {row('Pieces', job.pieces.length)}{row('Ct to polish', job.weight_in == null ? 'not weighed' : ct(job.weight_in))}{job.weight_out != null && row('Ct after polish', ct(job.weight_out))}
         {row(back ? 'Initial H' : 'Height', avg(h.before))}{back && row('Post-polish H', avg(h.after))}
       </dl>
@@ -40,7 +42,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
 }
 
 export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
-  const [name] = useLotTexts([polishLot(job)]);
+  const [name] = useLotTexts([polishLot(job)]); const { board } = usePolish(); const ghantis = board?.ghantis ?? []; const on = board?.extra?.[job.id]?.ghanti ?? null; const [pickOn, setPickOn] = useState(false);
   const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState(''); const [reason, setReason] = useState('');
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
@@ -56,9 +58,15 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
     <div className="space-y-4">
       {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{op ? <><b>Accept this lot first</b> (on top of Polish). You can enter the work after that.</> : <><b>Waiting for {w.to ?? 'the polish person'} to accept</b> on their phone. The work can be entered after that.</>}</p>}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
+      {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
+        <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-sky-700">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
+        {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={[]} value={ghantis.find((g) => g.code === on)?.id ?? ''}
+          onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id); setPickOn(false); }} />}
+      </section>}
       {enter ? <PolishSend job={job} batch={batch} reason={reason || undefined} done={done} /> : <>
         {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
         <JobView job={job} status={status} /></>}
+      {!job.pending && <Passes type="polish_job" id={job.id} but={open ? job.id : undefined} folded title={open ? 'Earlier passes of this lot' : 'All passes of this lot'} />}
       {open && may('polish.supervise') && !op && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (

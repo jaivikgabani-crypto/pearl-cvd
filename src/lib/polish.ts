@@ -30,6 +30,7 @@ export interface PolishPiece { cell_no: number; type: 'seed' | 'block'; piece_id
 export interface PolishJob { id: string; job_no: string | null; batch_id: string | null; batch_no: string | null; layout_version?: number; after_cycle: number | null; side: Side; sides_text: string;
   status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean;
   /** ct that went to polish, when it is known; ct polish sent back (0159) */ weight_in?: number | null; weight_out?: number | null;
+  /** a part of this job no. (some pieces came back earlier), and why it went again (0173) */ part_of?: string | null; rework?: { no?: string | null; why: string } | null;
   /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[] }
 export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
 export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[];
@@ -44,11 +45,17 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
     if (it.kind === 'polish.issue' && p.view && !b.open.some((j) => j.id === p.job_id) && !b.recent.some((j) => j.id === p.job_id)) {
       b.open.push({ id: p.job_id, job_no: null, batch_id: p.batch_id ?? null, batch_no: p.view.batch_no ?? null, after_cycle: null, side: p.side, sides_text: p.summary ?? '',
         status: 'issued', issued_at: it.device_time, received_at: null, to: p.view.to ?? null, by: null, notes: p.notes ?? null, pieces: p.view.pieces ?? [], pending: true });
+    } else if (it.kind === 'polish.ghanti') {
+      b.extra = { ...b.extra, [p.job_id]: { acid: null, laser_output: false, ...b.extra?.[p.job_id], ghanti: p.code ?? null } };
     } else if (it.kind === 'polish.cancel') {
       b.open = b.open.filter((j) => j.id !== p.job_id);
     } else if (it.kind === 'polish.receive' || it.kind === 'polish.send') {
       const k = b.open.findIndex((j) => j.id === p.job_id);
-      if (k >= 0) { const j = b.open.splice(k, 1)[0]; b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true, ...(p.total_weight ? { weight_out: p.total_weight } : {}),
+      if (k >= 0) { const cells = Array.isArray(p.cells) && p.cells.length ? p.cells as number[] : null; const whole = b.open[k]; const some = !!cells && whole.pieces.some((x) => !cells.includes(x.cell_no));
+        // only some pieces went back (0173): the rest stays on the job, the part is a lot of its own
+        const j = some ? { ...whole, id: `${whole.id}:${p.send_id}`, job_no: null, part_of: whole.job_no, pieces: whole.pieces.filter((x) => cells!.includes(x.cell_no)), weight_in: null } : b.open.splice(k, 1)[0];
+        if (some) b.open[k] = { ...whole, pieces: whole.pieces.filter((x) => !cells!.includes(x.cell_no)), weight_in: null };
+        b.recent.unshift({ ...j, status: 'received', received_at: it.device_time, pending: true, ...(p.total_weight ? { weight_out: p.total_weight } : {}),
         pieces: j.pieces.map((x) => { const r = (p.rows ?? []).find((y: { cell_no: number }) => y.cell_no === x.cell_no); return r ? { ...x, pre: r.before ?? r.pre_polish_h ?? x.before, after: r.hold ? null : r.after, held: !!r.hold, reason: r.reason ?? null } : x; }) }); }
     }
   }

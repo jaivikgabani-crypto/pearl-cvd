@@ -77,6 +77,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/stock', ic: 'stock', title: 'Stock', sub: 'Seeds, blocks, chocolates', show: can('stock.view') },
           { href: '/labels', ic: 'labels', title: 'Labels', sub: 'Print barcode labels', show: can('stock.view') },
           { href: '/maintenance', ic: 'maintenance', title: 'Maintenance', sub: 'Hours, parts changed, repairs', show: true },
+          { href: '/load', ic: 'laser', title: 'Laser and polish load', sub: 'What waits, how long, per machine', show: can('laser.view') || can('polish.work') },
           { href: '/hold', ic: 'hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('admin.manage') },
           { href: '/final', ic: 'final', title: 'Final pieces', sub: 'Final details, issue to owner', show: can('final.record') || can('owner.issue') },
           { href: '/dashboard', ic: 'dashboard', title: 'Dashboard', sub: 'Output, machines, downtime', show: can('reports.view') },

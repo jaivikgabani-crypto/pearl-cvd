@@ -8,6 +8,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
 import ScanField from '@/components/ScanField';
+import WhyAgain from '@/components/WhyAgain';
+import { repeats } from '@/lib/passes';
 import { numMatch } from '@/lib/numMatch';
 import { TwoSignOff } from '@/components/SignOff';
 import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo, type Pieces } from '@/lib/floor';
@@ -50,13 +52,13 @@ function batchPicks(b: Batch): Pick[] {
     height: Number(b.now_heights?.[String(x.cell_no)] ?? x.start_height ?? 0) || null, batch_no: b.batch_no ?? null }));
 }
 
-export default function Issue({ laser, issuedIds, done, preselect, batchId }: { laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
+export default function Issue({ laser, issuedIds, done, preselect, batchId, scan }: { /** a label scanned on the Laser page */ scan?: string; laser: Laser; issuedIds: Set<string>; done: () => void; preselect?: string | null; batchId?: string | null }) {
   const nk = useNumKeys(); const router = useRouter();
   const DK = `laser-issue:${batchId ?? preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
-  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [q, setQ] = useState('');
+  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [why, setWhy] = useDraftState(DK, 'why', ''); const [q, setQ] = useState('');
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
@@ -133,6 +135,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
   const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
   const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ct: p.weight, where: where ? from(p) : null });
   const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name;
+  // the same process done before since the last cycle (0173): one more pass, with its reason
+  const lotBatch = forBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null); const again = repeats(lotBatch?.route?.steps, 'laser', procs);
   const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: procs.join(' + ') || 'choose the process' });
   const addPick = (r: Pick): ScanReply => {
     const name = peText(peShown(r.piece_no, r));
@@ -172,6 +176,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
+    if (lotBatch?.route?.acid) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
+    if (again && !why.trim()) return setErr('Say why it goes to the laser again.');
     setSigning(true);
   };
   if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} route={issued.route} done={done} labels={issued.labels} />;
@@ -179,7 +185,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
     <div className="space-y-4">
       <DraftBar draft={DK} />
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
-        <ScanField onCode={addScanned} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
+        <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
@@ -206,6 +212,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
             className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
       </section>
+      {again && <WhyAgain dept="laser" before={again} why={why} setWhy={setWhy} must />}
       {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces of a batch">
           <h3 className="mb-2 font-semibold">Pieces of a batch</h3>
@@ -257,7 +264,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}) }, person.id, undefined, undefined, { draft: DK });
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
         const { splits, labels } = issueLabels(live, pcodes, { kind: 'laser', id: jobId });

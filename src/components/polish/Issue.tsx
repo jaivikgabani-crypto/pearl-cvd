@@ -17,6 +17,8 @@ import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/ro
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import { TwoSignOff } from '@/components/SignOff';
 import RosterPicker from '@/components/RosterPicker';
+import WhyAgain from '@/components/WhyAgain';
+import { repeats } from '@/lib/passes';
 import { type Roster, type SizeKey } from '@/lib/peCode';
 import { act, type Batch, batchHint, batchTitle, type Pieces } from '@/lib/floor';
 import { layoutVer } from '@/lib/layout';
@@ -41,8 +43,9 @@ function batchPicks(b: Batch): Pick[] {
     type: c.piece_type, piece_id: c.piece_id ?? null, ver: layoutVer(b), no: c.piece_no, code: null, before: now[String(c.cell_no)] ?? null, side: null }));
 }
 
-export default function PolishIssue({ waiting, pieces, preselect, done, ghantis = [] }: { waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void; ghantis?: Roster[] }) {
+export default function PolishIssue({ waiting: due, polished = [], pieces, preselect, done, ghantis = [], scan }: { /** in the Lab, polished already since the last cycle: found by scan or search, never listed */ polished?: Batch[]; /** a label scanned on the Polish page */ scan?: string; waiting: Batch[]; pieces: Pieces | null; preselect?: string | null; done: () => void; ghantis?: Roster[] }) {
   const DK = `polish-issue:${preselect ?? 'any'}`;   // form draft on this phone (owner 16-12-2026)
+  const waiting = useMemo(() => [...due, ...polished.filter((b) => !due.some((x) => x.id === b.id))], [due, polished]);
   const { person, boot } = useSession();
   const [jobSide, setJobSide] = useDraftState<Side>(DK, 'jobSide', 'growth');
   const [issued, setIssued] = useState<{ ids: string[]; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);   // challan offer after issue (owner 09-12-2026)
@@ -54,7 +57,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   const picked = pickedAll.filter((p) => { const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null; return !b || layoutVer(b) === (p.ver ?? 0); });
   const [q, setQ] = useState(''); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [signing, setSigning] = useState(false);
-  const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', '');
+  const [ghanti, setGhanti] = useDraftState(DK, 'ghanti', ''); const [override, setOverride] = useDraftState(DK, 'override', ''); const [why, setWhy] = useDraftState(DK, 'why', '');
   const eff = (p: Pick): Side => p.side ?? jobSide;
   const taken = new Set(picked.map((p) => p.key));
 
@@ -104,6 +107,8 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
   if (!person || !boot) return null;
 
   const groups = [...new Set(picked.map((p) => p.batch_id ?? ''))];
+  // polished before since its last cycle (0173): this is one more pass, with its reason
+  const before = (g: string) => (g ? repeats(waiting.find((b) => b.id === g)?.route?.steps, 'polish') : null); const again = groups.map(before).find(Boolean) ?? null;
   // owner 19-12-2026: only polish people take pieces to polish (the owner never)
   const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
@@ -112,6 +117,8 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr('Choose who takes it to polish.');
+    if (groups.some((g) => waiting.find((b) => b.id === g)?.route?.acid)) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
+    if (again && !why.trim()) return setErr('Say why it goes to polish again.');
     setSigning(true);
   };
   const send = async (taker: string | null) => {
@@ -121,7 +128,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
         side: eff(p), before: p.before, after: null, held: false, reason: null })) };
       const base = { job_id: uuid(), side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
-        ghanti_id: ghanti || null, override_reason: override.trim() || null };
+        ghanti_id: ghanti || null, override_reason: override.trim() || null, ...(before(g) ? { rework: { no: before(g)!.no, why: why.trim() } } : {}) };
       if (g) {
         const b = waiting.find((x) => x.id === g)!; const all = b.cells.length === list.length;
         await act('polish.issue', { ...base, batch_id: g, layout_version: list[0].ver ?? 0, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
@@ -153,7 +160,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <ScanField onCode={addScanned} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type seed / block no., carat or size" label="Search pieces" />
+        <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type seed / block no., carat or size" label="Search pieces" />
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} onPick={pickPacket} />
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
@@ -161,7 +168,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
             <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} </span><span className="block break-words text-sm text-slate-600">{facts(r)}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
-        <WaitingBatches list={waiting.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
+        <WaitingBatches list={due.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex flex-wrap items-center gap-2 py-2">
@@ -177,6 +184,7 @@ export default function PolishIssue({ waiting, pieces, preselect, done, ghantis 
         {picked.length > 0 && <div aria-label="Route"><RouteLine r={route(boxPlaces(picked.map(boxAt)))} /></div>}
       </section>
 
+      {again && <WhyAgain dept="polish" before={again} why={why} setWhy={setWhy} must />}
       {/* ghanti (owner 19-12-2026, PR #3): guidance only; size from the batch's seed size */}
       <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(picked.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]}
         sizes={[...new Set(picked.map((p) => { const sz = Number(waiting.find((b) => b.id === p.batch_id)?.seed_size); return (sz ? (Math.abs(sz - 20) <= 1.5 ? '20x20' : Math.abs(sz - 10) <= 1.5 ? '10x10' : 'other') : null) as SizeKey | null; }))]}

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui';
 import Link from 'next/link';
 import { ResultFigure } from '@/components/ResultThumb';
 import { useState } from 'react';
+import Passes from '@/components/Passes';
 import Send from '@/components/laser/Send';
 import { usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
@@ -61,6 +62,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
         <button key={l[0].id} onClick={() => { setPick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
           <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? <PeCode no={l[0].piece_no} hint={l[0]} /> : 'Blocks'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">Its own group photo and destination</span></span><span aria-hidden>→</span></button>))}
       {enter && lot && <Send key={lot[0].id} job={job} laser={laser} pieces={lot} reason={reason || undefined} done={() => (lots.length > 1 || lot.length > 1 ? setPick(null) : done())} />}
+      {!job.pending && <Passes type="laser_job" id={job.id} but={job.id} folded title="Earlier passes of this lot" />}
       {ready && can('laser.receive') && pending.length > 0 && (
         <button className="min-h-12 w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {
           await act('laser.vault_return', { id: uuid(), job_id: job.id, job_no: job.job_no, to_person: laser.vault_admins?.[0]?.id ?? null }, person!.id); void refreshLaser(true); })}>

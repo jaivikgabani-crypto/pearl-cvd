@@ -83,6 +83,7 @@ export function flowCards(floor: Floor): Card[] {
       out.push({ ...base, sub: `${pcs(pj?.cells.length ?? b.cells.length)}${pj?.to ? ` · with ${pj.to}` : ''}`, since: pj?.issued_at ?? lastOut(b, 'polish')?.out_at ?? null,
         action: { label: 'At polish: open →', href: `/polish?job=${pj?.id ?? ''}` } });
     } else {
+      if (b.route?.acid) { out.push({ ...base, sub: `${pcs(b.cells.length)} · polished, not boiled in acid yet`, since: lastBack(b)?.back_at ?? null, action: { label: 'Acid boiling →', href: '/polish' } }); continue; }
       const st = lastBack(b); const start = { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` };
       // back from the laser, not polished yet: polish is the usual next step (growth side / both sides); starting the cycle stays possible
       // only separate pieces go to polish (server: SEPARATE_FIRST); a chocolate back whole (side DLC, facing) goes to the laser to separate first

@@ -8,6 +8,7 @@ import { isPlainAdmin } from '@/lib/sop';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
+import Passes from '@/components/Passes';
 import RunHistory from '@/components/RunHistory';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
@@ -198,6 +199,7 @@ function PieceInner() {
 
       {/* every cycle it grew in: Kodllin, paper sheet and this app (owner 24-12-2026); the two short lists stay for when there is no internet */}
       <RunHistory type={data.type} id={p.id} onStory={setStory} />
+      <Passes type={data.type} id={p.id} folded />
       {!story && (data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Cycles</h2>
         <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (

@@ -43,6 +43,6 @@ export const stationOf = (person: PersonSession | null, boot: Boot | null): 'las
  *  so no tap ever bounces; a page outside it opened by URL goes to the station with a one-line notice (AppShell). */
 export const STATION_ROUTES = ['/laser', '/polish', '/receive', '/boxes', '/maintenance', '/sync', '/scan', '/help', '/more',
   // screens the station pages link to: challan, packet / piece labels, the piece page, device sign-in
-  '/challan', '/pktlabel', '/labels', '/boxlabels', '/piece', '/setup'] as const;
+  '/challan', '/pktlabel', '/labels', '/boxlabels', '/piece', '/setup', '/load'] as const;   // /load: waiting times and machine load (0173)
 export const stationAllows = (_station: 'laser' | 'polish', path: string) =>
   path === '/' || STATION_ROUTES.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
