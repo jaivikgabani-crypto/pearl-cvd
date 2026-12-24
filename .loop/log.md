@@ -137,3 +137,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-24 Rejection box BOX-3: PKT-18 (28 reject blocks, 35.120 ct) + PKT-19 (PE05/P00352/B42/3-B45/3, 23.040 ct) made, blocks stay available (scripts/oneoff/2026-12-24_pack_rejection_box_pkt18_pkt19.sql)
 - 2026-12-24 PE27/AUG02-26 (PE27/P00281): PKT-20 (20 reject, 66.260 ct) in BOX-3, new OK box with PKT-21 (6 OK blocks, 9.090 ct), CH_424 consumed; seeds S3414/S3415 stay in stock, seeds have no box (scripts/oneoff/2026-12-24_pack_pe27_aug02_26_pkt20_pkt21.sql)
 - 2026-12-24 oneoff: scrap blocks B3853, B3854, B3857 (7.650 ct) set available and put in PKT-20, now 23 pcs 73.910 ct (scripts/oneoff/2026-12-24_add_3_scrap_to_pkt20.sql)
+- 2026-12-24 oneoff: OK box BOX-4 now holds PKT-22..PKT-34 (135 pcs, 572.436 ct); 32 pieces back to available: 23 consumed, B42 at laser, 8 out of idle PE01/P01001 (now 8 pcs) and PE13/P00321 (now 31 pcs) (scripts/oneoff/2026-12-24_pack_box4_ok_pkt22_to_pkt34.sql)
