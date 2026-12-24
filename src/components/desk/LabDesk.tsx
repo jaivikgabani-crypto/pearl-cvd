@@ -107,7 +107,7 @@ export default function LabDesk({ now }: { now: number }) {
       {/* who signed what this shift (owner 22-12-2026): full for Shift Incharge / Admin / Owner, one folded line for operators */}
       <ShiftActivity now={now} compact={!lead} />
 
-      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
+      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={m.code} sub={[m.down_reason ?? 'Down', m.maintenance?.blocker].filter(Boolean).join(' · ')} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
 
       {can('floor.checklist') && toClean.length > 0 && <Section title={`To clean (${toClean.length})`}>
         <Chips items={toClean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}

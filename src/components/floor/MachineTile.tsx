@@ -5,6 +5,7 @@ import { LIMIT } from '@/lib/command';
 import { depositionHours, hhmm, hoursSince, type Machine, machineStatus, machineStatusLabel, nextCycleNo, readingAge, stoppedSince, type MState } from '@/lib/floor';
 import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { cycleDefects, rpPct } from '@/lib/runInsight';
+import { readyText } from '@/lib/maintenance';
 import { byLine, clock, countdown, handoverOf, unreadFor } from '@/lib/shiftHandover';
 
 
@@ -50,6 +51,7 @@ export default function MachineTile({ m, now, href, onPick, me }: { m: Machine; 
   // the handover (owner 24-12-2026): the plan that is on with its time left, and what was seen last with who wrote it; at most three lines so every card keeps its height
   const ho = handoverOf(m, now); const unread = unreadFor(ho, me); const plans = ho.items.filter((i) => i.plan); const p = plans.find((i) => i.plan!.kind === 'shut') ?? plans[0];
   if (p) { const c = p.plan!.kind === 'shut' ? countdown(p.plan!.due_at!, now) : null; alerts.push({ t: `${c ? `Shut ${c.t} · ${clock(p.plan!.due_at!)}` : p.text}${plans.length > 1 ? ` +${plans.length - 1}` : ''}`, c: c?.tone === 'red' ? 'bg-red-500/10 text-red-700' : c?.tone === 'amber' ? 'bg-amber-500/10 text-amber-800' : 'bg-sky-500/10 text-sky-800' }); }
+  const rd = m.state === 'down' ? readyText(m.maintenance?.expected_at, now) : null; if (rd) alerts.push({ t: rd.t, c: rd.late ? 'bg-red-500/10 text-red-700' : 'bg-slate-500/10 text-slate-700' });
   if (ho.latest && alerts.length < 3) alerts.push({ t: ho.latest.text, by: byLine(ho.latest), c: 'bg-slate-500/10 text-slate-700' });
   else if (!alerts.length && def.routine.length) alerts.push({ t: def.routine.join(', '), c: 'bg-slate-500/10 text-slate-700' });
   return (

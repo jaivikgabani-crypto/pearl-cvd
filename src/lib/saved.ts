@@ -86,6 +86,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'heat.round': return { level: 'big', title: p.result === 'pass' ? 'Stress removed ✓' : 'Stress remaining', sub: p.result === 'pass' ? 'Submit to the vault next' : 'Run another heat treatment round' };
     case 'admin.override': return { level: 'big', title: 'Admin override saved', sub: 'Logged for the owner' };
     case 'cycle.start_time': return { level: 'big', title: 'Start time changed', sub: String(p.start_text ?? '') };
+    case 'maintenance.log': return { level: 'small', title: 'Work log saved', sub: String(p.work ?? p.machine ?? '') };
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };
     case 'box.create': return { level: 'big', title: p.purpose === 'packet' ? 'Packet made' : 'Box created', sub: String(p.name ?? '') };

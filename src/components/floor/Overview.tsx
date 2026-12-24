@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
+import DownCard from '@/components/maintenance/DownCard';
 import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
 import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
@@ -75,7 +76,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };
   return (
     <div className="space-y-5">
-      <Card>
+      {!(m.state === 'down' && m.maintenance && !m.batch && !m.pending) && <Card>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
@@ -89,9 +90,12 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         </div>
         {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}
         {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
-      </Card>
+      </Card>}
 
       <HandoverCard m={m} act />
+      {m.state === 'down' && m.maintenance && <DownCard now={Date.now()} canWork={!!person && !isOwner(person, boot) && can('machine.maintenance')} canEnd={!!person && !isOwner(person, boot) && can('floor.machine_status')} onLog={() => undefined} onEnd={() => undefined} parts={[]}
+        logs={m.maintenance.last ? [{ id: 'last', machine_id: m.id, maintenance_id: m.maintenance.id, blocker: null, expected_at: null, photos: [], ...m.maintenance.last }] : []}
+        e={{ id: m.maintenance.id, mt_no: m.maintenance.mt_no, machine_id: m.id, machine: m.code, reason_code: '', reason_label: m.maintenance.reason, reason: m.maintenance.note, open: true, started_at: m.maintenance.started_at, ended_at: null, end_note: null, hours: 0, started_by: null, ended_by: null, blocker: m.maintenance.blocker, expected_at: m.maintenance.expected_at }} />}
       {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
         <span className="flex items-center gap-3">{primary.ic && <ActIcon k={primary.ic} onDark />}<span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span></span><span aria-hidden>→</span></button>}
       {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
@@ -106,7 +110,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           <List>
             {others.map((a) => <Row key={a.label} onClick={() => go(a.view)} lead={<ActIcon k={a.ic ?? 'floor'} />} title={a.label} sub={a.sub} />)}
             {m.batch?.batch_no && <Row href={`/result?q=${encodeURIComponent(m.batch.batch_no)}`} lead={<ActIcon k="result" />} title="Result sheet" sub="Growth, weights and heights per run" />}
-            {m.state === 'down' && person && !isOwner(person, boot) && can('floor.machine_status') &&
+            {m.state === 'down' && !m.maintenance && person && !isOwner(person, boot) && can('floor.machine_status') &&
               <Row onClick={() => gate(`${m.code} back from maintenance`, async () => { await act('maintenance.end', { machine_id: m.id }, person.id); })} lead={<ActIcon k="back" />}
                 title="Back from maintenance" sub={`Ready for the prep checklist · down ${fmtHours(hoursSince(m.since, Date.now()) ?? 0)}`} chevron={false} />}
             {m.state !== 'operational' && m.state !== 'down' && person && !isOwner(person, boot) && can('floor.machine_status') && (askDown
@@ -121,7 +125,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                       await act('maintenance.start', { maintenance_id: uuid(), machine_id: m.id, reason_code: code, reason: downReason.trim() || null, down_text: downText(code, downReason) }, person.id);
                       setAskDown(false); setCode(''); setDownReason(''); })}>Put in maintenance</Button></div></li>
               : <Row onClick={() => setAskDown(true)} lead={<ActIcon k="down" />} title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
-            {m.state === 'down' && can('machine.maintenance') && <>
+            {m.state === 'down' && !m.maintenance && can('machine.maintenance') && <>
               <Row href={`/maintenance?part=${m.code}`} lead={<ActIcon k="part" />} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
               <Row href={`/maintenance?repair=${m.code}`} lead={<ActIcon k="repair" />} title="Send part for repair" sub="With a returnable challan" /></>}
             {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />}

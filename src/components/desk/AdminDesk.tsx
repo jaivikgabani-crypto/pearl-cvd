@@ -53,7 +53,7 @@ export default function AdminDesk({ now }: { now: number }) {
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" lead={<Icon k="sync" tone="red" />} title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}
-          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={`${m.code} in maintenance`} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}
+          {down.map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={`${m.code} in maintenance`} sub={[m.down_reason ?? 'Down', m.maintenance?.blocker].filter(Boolean).join(' · ')} right={fmtHours(hoursSince(m.since, now))} />)}
           {noPin.length > 0 && <Row href="/admin?tab=people" lead={<Icon k="people" tone="amber" />} title={`${noPin.length} ${noPin.length === 1 ? 'person has' : 'people have'} no PIN yet`} sub={noPin.slice(0, 4).map((p) => p.name).join(', ')} />}
           {!owner && <Row href="/admin?tab=people" lead={<Icon k="person" tone="amber" />} title="No owner marked" sub="Mark the owner (an admin) on People: they get the owner screen" />}
           {c.pending > 0 && <Row href="/sync" lead={<Icon k="sync" tone="blue" />} title={`${c.pending} entr${c.pending === 1 ? 'y' : 'ies'} waiting to sync`} sub="Sent when the phone is online" />}

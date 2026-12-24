@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { type DayReport, downFor, fromIstInput, istInput, partChoices, partGap, partLine, type PartLog, readyChoices, readyText, type RegPart, reportText } from '@/lib/maintenance';
+
+const now = +new Date('2026-12-24T10:00:00Z');   // 15:30 factory time
+const reg = (id: string, slot: string, status: RegPart['status'], machine_id: string | null, repaired = false): RegPart => ({ id, slot, status, machine_id, machine: machine_id, category: null, description: null, manufacturer: null, model: null, serial: id,
+  made: null, calibrated_by: null, medium: null, rating: null, interface: null, since: '', note: null, repaired });
+const log = (o: Partial<PartLog>): PartLog => ({ id: 'x', machine_id: 'a', machine: 'PE08', maintenance_id: null, kind: 'replaced', part_name: 'Turbo pump', old_serial: 'A1', new_serial: 'B2', note: null, at: '2026-12-24T05:00:00Z', by: 'Ravi', ...o });
+
+describe('maintenance workbench (0168)', () => {
+  it('says how long a machine is down', () => {
+    expect(downFor('2026-12-24T09:15:00Z', now)).toBe('45 min');
+    expect(downFor('2026-12-24T02:40:00Z', now)).toBe('7:20 h');
+    expect(downFor('2026-12-22T05:00:00Z', now)).toBe('2 d 5 h');
+  });
+  it('ready time counts down, then says late', () => {
+    expect(readyText('2026-12-25T00:00:00Z', now)).toMatchObject({ late: false, t: expect.stringContaining('in 14 h') });
+    expect(readyText('2026-12-24T07:00:00Z', now)).toMatchObject({ late: true, t: expect.stringContaining('3 h late') });
+    expect(readyText(null, now)).toBeNull();
+  });
+  it('ready choices are factory time and never in the past', () => {
+    const c = readyChoices(now); expect(c[0]).toEqual(['Today 20:00', '2026-12-24T14:30:00.000Z']); expect(c[1]).toEqual(['Tomorrow 08:00', '2026-12-25T02:30:00.000Z']);
+    expect(readyChoices(+new Date('2026-12-24T16:00:00Z'))[0][0]).toBe('Tomorrow 08:00');
+    expect(fromIstInput(istInput('2026-12-25T02:30:00.000Z'))).toBe('2026-12-25T02:30:00.000Z'); expect(fromIstInput('')).toBeNull();
+  });
+  it('a part line tells where it came from and where the old one went', () => {
+    expect(partLine(log({ source: 'machine', other_machine: 'PE14', old_to: 'spare' }))).toEqual({ title: 'Turbo pump replaced', sub: 'taken from PE14 · serial A1 → B2 · old one to spare stock' });
+    expect(partLine(log({ source: 'new', data: { supplier: 'Shop', cost: 1200 } })).sub).toBe('new purchase from Shop · serial A1 → B2 · ₹1200');
+    expect(partLine(log({ kind: 'taken', other_machine: 'PE08', old_serial: 'B2', new_serial: null }))).toEqual({ title: 'Turbo pump given to PE08', sub: 'Serial B2' });
+    expect(partLine(log({ kind: 'taken', other_machine: 'PE08', old_serial: 'B2', new_serial: 'A1' })).title).toBe('Turbo pump swapped with PE08');
+    expect(partLine(log({}))).toEqual({ title: 'Turbo pump replaced', sub: 'serial A1 → B2' });   // an entry from an older phone
+  });
+  it('offers the right parts per source, the same kind first', () => {
+    const all = [reg('s1', 'Pyrometer', 'spare', null), reg('s2', 'H2 MFC', 'spare', null), reg('r1', 'H2 MFC', 'spare', null, true), reg('d1', 'Pyrometer', 'fitted', 'PE14'), reg('d2', 'CH4 MFC', 'fitted', 'PE14'), reg('d3', 'H2 MFC', 'fitted', 'PE14'), reg('me', 'H2 MFC', 'fitted', 'PE08'), reg('x', 'H2 MFC', 'at_repair', null)];
+    expect(partChoices(all, 'spare', 'H2 MFC', 'PE08').map((p) => p.id)).toEqual(['s2', 's1']);
+    expect(partChoices(all, 'repair', 'H2 MFC', 'PE08').map((p) => p.id)).toEqual(['r1']);
+    expect(partChoices(all, 'machine', 'H2 MFC', 'PE08', 'PE14').map((p) => p.id)).toEqual(['d3', 'd2', 'd1']);
+    expect(partChoices(all, 'new', 'H2 MFC', 'PE08')).toEqual([]);
+  });
+  it('a swap cannot be saved without its source', () => {
+    const f = { machine: 'a', name: 'Pump', kind: 'replaced' as const, source: '' as const, donor: '', partId: '', serial: '', oldPartId: '', oldTo: 'removed' };
+    expect(partGap(f)).toMatch(/come from/); expect(partGap({ ...f, source: 'machine' })).toMatch(/Which machine/); expect(partGap({ ...f, source: 'machine', donor: 'b' })).toMatch(/serial/);
+    expect(partGap({ ...f, source: 'new' })).toMatch(/serial/); expect(partGap({ ...f, source: 'spare', partId: 'p' })).toBeNull(); expect(partGap({ ...f, kind: 'change' })).toBeNull();
+  });
+  it('the day as text', () => {
+    const r: DayReport = { day: '2026-12-24', site: { name: 'Masma', company: 'Pearl Exim' }, out: 1, repairs: [], parts: [log({ source: 'machine', other_machine: 'PE14' }), log({ id: 'y', machine: 'PE14', kind: 'taken', other_machine: 'PE08', old_serial: 'B2', new_serial: null })],
+      machines: [{ code: 'PE08', mt_no: 'MT/0001', reason: 'Vacuum issue / leak', note: null, started_at: '2026-12-24T03:00:00Z', started_by: 'Ravi', ended_at: null, ended_by: null, end_note: null, hours_day: 7, hours_all: 7, blocker: 'Waiting for a part', expected_at: null,
+        logs: [{ id: 'l', machine_id: 'a', maintenance_id: 'm', at: '2026-12-24T04:00:00Z', by: 'Ravi', work: 'Pump opened', blocker: null, expected_at: null, photos: [] }] }] };
+    const t = reportText(r);
+    expect(t).toContain('1 down · 0 back in work · 1 parts changed · 1 challan out'); expect(t).toContain('- 09:30 Pump opened (Ravi)'); expect(t).toContain('Turbo pump replaced: taken from PE14'); expect(t).toContain('Ready: no time yet'); expect(t).toContain('- PE14: Turbo pump given to PE08');
+  });
+});
