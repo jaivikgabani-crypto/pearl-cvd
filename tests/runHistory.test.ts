@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nextCycleNo } from '@/lib/floor';
-import { type Candidate, cyclesText, hoursText, life, ranges, type StoryCycle, why } from '@/lib/runHistory';
+import { fromIstInput, istInput } from '@/lib/maintenance';
+import { bench, type BenchRow, type Candidate, cyclesText, emptySheet, hoursText, life, nextSheet, ranges, sheetPayload, sheetProblem, sheetRow, type StoryCycle, why } from '@/lib/runHistory';
 
 let k = 0;
 const c = (no: number, o: Partial<StoryCycle> = {}): StoryCycle => ({ id: `c${++k}`, batch_id: 'b', batch_no: 'P1', no, era: 'kodllin', machine: 'PE24', run: 'DEC04-26', start: `2026-0${Math.min(no, 9)}-01T00:00:00Z`, end: null, running: false, final: false, hours: 100,
@@ -35,5 +36,33 @@ describe('whole history of a run', () => {
   it('the first cycle here goes on from the linked one; own cycles win', () => {
     expect(nextCycleNo({ cycles_done: 0, last_cycle: null, history_last: 3 })).toBe(4);
     expect(nextCycleNo({ cycles_done: 1, last_cycle: { cycle_no: 4 } as never, history_last: 7 })).toBe(5);
+  });
+});
+
+describe('cycles from the paper sheet', () => {
+  const now = Date.parse('2026-12-24T00:00:00Z'); const r = (o = {}) => emptySheet(3, { start: '2026-11-10T08:00', end: '2026-11-17T20:00', ...o });
+  const around = [{ no: 2, start: '2026-11-01T00:00:00Z', end: '2026-11-08T00:00:00Z' }, { no: 5, start: '2026-12-01T00:00:00Z', end: null }];
+  it('run hours follow the times until somebody types them', () => {
+    expect(nextSheet(emptySheet(3, { start: '2026-11-10T08:00' }), { end: '2026-11-17T20:30' })).toEqual({ end: '2026-11-17T20:30', hours: '180.5' });
+    expect(nextSheet(emptySheet(3, { start: '2026-11-10T08:00', own: true, hours: '170' }), { end: '2026-11-17T20:30' })).toEqual({ end: '2026-11-17T20:30' });
+  });
+  it('says what does not fit', () => {
+    const p = (o = {}) => sheetProblem(r(o), around, fromIstInput, now);
+    expect(p()).toBeNull(); expect(p({ start: '' })).toMatch(/enter the start/); expect(p({ end: '2026-11-09T08:00' })).toMatch(/ends before it starts/); expect(p({ hours: '300' })).toMatch(/do not fit between/);
+    expect(p({ start: '2026-12-30T08:00', end: '' })).toMatch(/in the future/); expect(p({ hOut: 'abc' })).toMatch(/check the height/);
+    expect(p({ start: '2026-11-05T08:00' })).toMatch(/cycle 2 ran from 1 Nov 26 to 8 Nov 26/); expect(p({ end: '2026-12-05T08:00' })).toMatch(/cycle 5 ran from 1 Dec 26\./);
+  });
+  it('sends IST times as they are on the sheet, empty boxes as unknown', () => {
+    expect(sheetPayload(r({ hours: '180', hIn: '2.6', note: ' page 4 ' }), fromIstInput)).toEqual({ no: 3, run_no: null, start_at: '2026-11-10T02:30:00.000Z', end_at: '2026-11-17T14:30:00.000Z', hours: 180, pieces: null, h_in: 2.6, h_out: null, w_in: null, w_out: null, note: 'page 4' });
+    expect(sheetRow(c(3, { era: 'sheet', start: '2026-11-10T02:30:00Z', hours: 155, h_out: 3.7 }), istInput)).toMatchObject({ no: 3, start: '2026-11-10T08:00', hours: '155', own: true, hOut: '3.7', hIn: '' });
+  });
+});
+describe('migration workbench', () => {
+  const row = (o: Partial<BenchRow>) => ({ batch_no: 'P1', machine: 'PE01', now: null, run: 'NOV01-26', code: null, live: true, late: true, missing: [], links: [], start: '2026-11-10T20:00:00Z', tab: 'linked', ...o }) as BenchRow;
+  const rows = [row({ missing: [1, 2], tab: 'todo' }), row({ machine: 'PE02', now: 'PE09' }), row({ late: false, live: false, tab: 'archived', start: '2025-01-01T00:00:00Z', code: 'GBI/0318' })];
+  it('counts batches in work that began before this app', () => { const b = bench(rows); expect([b.done, b.total, b.missing, b.machines]).toEqual([1, 2, 2, ['PE01', 'PE02', 'PE09']]); });
+  it('filters by machine (now too), factory date and text; the counter does not move', () => {
+    expect(bench(rows, { machine: 'PE09' }).by.linked).toHaveLength(1); expect(bench(rows, { machine: 'PE09' }).by.todo).toHaveLength(0);
+    expect(bench(rows, { from: '2026-11-11' }).by.todo).toHaveLength(1); expect(bench(rows, { to: '2026-11-10' }).by).toMatchObject({ todo: [], linked: [] }); expect(bench(rows, { q: 'gbi/0318' }).by.archived).toHaveLength(1); expect(bench(rows, { q: 'zz' }).total).toBe(2);
   });
 });

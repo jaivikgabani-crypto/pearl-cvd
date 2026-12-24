@@ -51,3 +51,39 @@ export function why(c: Candidate, pieces?: number | null): { t: string; strong: 
   const bits = [c.same_run && c.same_machine ? 'same machine and run' : c.same_run ? 'same run name, other machine' : c.same_machine ? 'same machine' : null, pieces && c.pieces === pieces ? `same ${pieces} pieces` : null, c.fits ? null : 'cycle numbers overlap'].filter(Boolean);
   return { t: bits.join(' · '), strong: c.same_run && c.same_machine && c.fits };
 }
+
+// ───── cycles typed in from the paper sheet (0171) ─────
+export type SheetRow = { no: number; machine: string; run: string; /** IST wall time of a datetime-local box */ start: string; end: string; hours: string; /** the hours were typed, not worked out from start and end */ own?: boolean; pieces: string; hIn: string; hOut: string; wIn: string; wOut: string; note: string; touched?: boolean };
+const str = (v: number | null | undefined) => (v == null ? '' : String(Number(v)));
+export const emptySheet = (no: number, o: Partial<SheetRow> = {}): SheetRow => ({ no, machine: '', run: '', start: '', end: '', hours: '', pieces: '', hIn: '', hOut: '', wIn: '', wOut: '', note: '', ...o });
+export const sheetRow = (c: StoryCycle, box: (iso: string) => string): SheetRow => ({ no: c.no, machine: c.machine ?? '', run: c.run ?? '', start: c.start ? box(c.start) : '', end: c.end ? box(c.end) : '', hours: str(c.hours), own: c.hours != null, pieces: str(c.pcs), hIn: str(c.h_in), hOut: str(c.h_out), wIn: str(c.w_in), wOut: str(c.w_out), note: c.note ?? '' });
+/** start or end changed: the run hours follow, until somebody types them */
+export function nextSheet(r: SheetRow, o: Partial<SheetRow>): Partial<SheetRow> {
+  const s = o.start ?? r.start, e = o.end ?? r.end; if (r.own || !s || !e) return o;
+  const h = (Date.parse(`${e}:00Z`) - Date.parse(`${s}:00Z`)) / 3_600_000; return { ...o, hours: h > 0 ? String(Math.round(h * 100) / 100) : '' };
+}
+const dmy = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: '2-digit' });
+/** what is wrong with a typed cycle, in plain words; the server checks the same */
+export function sheetProblem(r: SheetRow, others: { no: number; start: string | null; end: string | null }[], iso: (v: string) => string | null, now = Date.now()): string | null {
+  const s = iso(r.start), e = iso(r.end); if (!s) return `Cycle ${r.no}: enter the start date and time.`;
+  if (+new Date(s) > now || (e && +new Date(e) > now)) return `Cycle ${r.no} is in the future: check the dates.`;
+  if (e && e <= s) return `Cycle ${r.no} ends before it starts.`;
+  if (r.hours && !(Number(r.hours) > 0)) return `Cycle ${r.no}: check the run hours.`;
+  if (e && Number(r.hours) > (+new Date(e) - +new Date(s)) / 3_600_000 + 1) return `Cycle ${r.no}: ${r.hours} h do not fit between its start and end.`;
+  for (const [k, v] of [['height', r.hIn], ['height', r.hOut], ['weight', r.wIn], ['weight', r.wOut], ['pieces', r.pieces]] as const) if (v && !(Number(v) > 0)) return `Cycle ${r.no}: check the ${k}.`;
+  const t = (x: string) => +new Date(x); const clash = others.filter((o) => o.start && (o.no > r.no ? t(o.start) < t(e ?? s) : o.no < r.no && t(o.end ?? o.start) > t(s))).sort((a, b) => Math.abs(a.no - r.no) - Math.abs(b.no - r.no))[0];
+  return clash ? `Cycle ${r.no} does not fit: cycle ${clash.no} ran from ${dmy(clash.start!)}${clash.end ? ` to ${dmy(clash.end)}` : ''}.` : null;
+}
+const num = (v: string) => (v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+export const sheetPayload = (r: SheetRow, iso: (v: string) => string | null) => ({ no: r.no, run_no: r.run.trim() || null, start_at: iso(r.start), end_at: iso(r.end), hours: num(r.hours), pieces: num(r.pieces), h_in: num(r.hIn), h_out: num(r.hOut), w_in: num(r.wIn), w_out: num(r.wOut), note: r.note.trim() || null });
+
+// ───── the workbench: which batches still miss earlier cycles ─────
+export type BenchRow = HBatch & { now: string | null; live: boolean; late: boolean; first: number | null; last: number | null; start: string | null; end: string | null; hours: number | null; h_out: number | null; have: number[]; missing: number[]; sheet: number[];
+  links: (HBatch & { lo: number; hi: number })[]; next: HBatch[]; tab: 'todo' | 'linked' | 'archived'; match: (HBatch & { lo: number; hi: number; n: number; hours: number | null; h_out: number | null; start: string | null; end: string | null })[] | null };
+export const BENCH_TABS = [['todo', 'Needs backlog'], ['linked', 'Linked'], ['archived', 'Archived']] as const;
+export function bench(rows: BenchRow[], f: { machine?: string; from?: string; to?: string; q?: string } = {}, match: (q: string, text: string) => boolean = (q, t) => t.toLowerCase().includes(q.toLowerCase())) {
+  const day = (iso: string | null) => (iso ? new Date(+new Date(iso) + 19_800_000).toISOString().slice(0, 10) : ''); const began = rows.filter((r) => r.live && r.late);
+  const shown = rows.filter((r) => (!f.machine || r.machine === f.machine || r.now === f.machine) && (!f.from || day(r.start) >= f.from) && (!f.to || (!!r.start && day(r.start) <= f.to)) && (!f.q?.trim() || match(f.q.trim(), [r.batch_no, r.machine, r.run, r.code, ...r.links.map((l) => l.batch_no)].filter(Boolean).join(' '))));
+  return { total: began.length, done: began.filter((r) => !r.missing.length).length, missing: began.reduce((s, r) => s + r.missing.length, 0), machines: [...new Set(rows.flatMap((r) => [r.machine, r.now]).filter((x): x is string => !!x))].sort(),
+    by: { todo: shown.filter((r) => r.tab === 'todo'), linked: shown.filter((r) => r.tab === 'linked'), archived: shown.filter((r) => r.tab === 'archived') } };
+}

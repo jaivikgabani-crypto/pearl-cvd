@@ -2,12 +2,14 @@
 // The whole history of a batch or a piece (owner 24-12-2026): Kodllin → paper sheet → this app in one list, with the true cycle numbers, hours added up,
 // height and weight step by step. On a batch page the earlier cycles can be linked here.
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import HistoryPicker from '@/components/HistoryPicker';
 import { PeCode } from '@/components/PeCode';
+import SheetCycles from '@/components/SheetCycles';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Pill } from '@/components/ui';
 import { memItem } from '@/lib/answer';
+import { peShown } from '@/lib/peNames';
 import { memGet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { type Candidate, type CycleRow, cyclesText, ERA, type HLink, hoursText, life, ranges, type Story } from '@/lib/runHistory';
@@ -31,9 +33,9 @@ function Step({ r, own }: { r: CycleRow; own: string | null }) {
     </li>);
 }
 
-export default function RunHistory({ type, id, canLink = false, pieces, gapAction, onStory }: { type: 'batch' | 'seed' | 'block' | 'chocolate'; id: string; canLink?: boolean; pieces?: number | null; /** what to offer beside a missing cycle */ gapAction?: (from: number, to: number) => ReactNode; onStory?: (n: number) => void }) {
+export default function RunHistory({ type, id, canLink = false, canSheet = false, pieces, onStory }: { type: 'batch' | 'seed' | 'block' | 'chocolate'; id: string; canLink?: boolean; /** Admin / Owner: type in a cycle from the paper sheet (0171) */ canSheet?: boolean; pieces?: number | null; onStory?: (n: number) => void }) {
   const key = `story:${type}:${id}`; const { online, person } = useSession(); const { gate, pinEl } = usePinGate();
-  const [s, setS] = useState<Story | null | undefined>(() => memGet<Story>(key)); const [all, setAll] = useState(false); const [pick, setPick] = useState(false); const [ticked, setTicked] = useState<Candidate[]>([]);
+  const [s, setS] = useState<Story | null | undefined>(() => memGet<Story>(key)); const [all, setAll] = useState(false); const [pick, setPick] = useState(false); const [sheet, setSheet] = useState(false); const [ticked, setTicked] = useState<Candidate[]>([]);
   const load = useCallback(async () => { const { data, error } = await (type === 'batch' ? supabase().rpc('batch_timeline', { p_batch: id }) : supabase().rpc('piece_timeline', { p_type: type, p_id: id }));
     if (!error) { setS((data ?? null) as Story | null); if (data) memItem(key, data); onStory?.((data as Story | null)?.cycles?.length ?? 0); } }, [type, id, key, onStory]);
   useEffect(() => { if (online && id) void load(); }, [online, id, load]);
@@ -54,12 +56,14 @@ export default function RunHistory({ type, id, canLink = false, pieces, gapActio
         {hidden > 0 && <button type="button" onClick={() => setAll(true)} className="press min-h-11 w-full rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Show the {hidden} earlier step{hidden === 1 ? '' : 's'}</button>}
         <ol className="relative before:absolute before:bottom-4 before:left-[15px] before:top-2 before:w-0.5 before:bg-slate-200">{rows.map((r) => r.kind === 'cycle' ? <Step key={r.c.id} r={r} own={type === 'batch' ? id : null} />
           : <li key={`g${r.from}`} className="relative pb-3 pl-11"><span className="absolute left-0 top-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-dashed border-slate-400 bg-white text-xs font-semibold text-slate-600">?</span>
-            <p className="pt-1.5 text-sm text-slate-700">{r.from === r.to ? `Cycle ${r.from}` : `Cycles ${r.from}–${r.to}`} not recorded</p>{gapAction?.(r.from, r.to)}</li>)}</ol></>}
+            <p className="pt-1.5 text-sm text-slate-700">{r.from === r.to ? `Cycle ${r.from}` : `Cycles ${r.from}–${r.to}`} not recorded</p>{canSheet && <button type="button" onClick={() => setSheet(true)} className="min-h-10 text-sm font-semibold text-sky-700 underline">Add from the paper sheet</button>}</li>)}</ol></>}
+      {canSheet && !L.missing.length && s.cycles.some((c) => c.era === 'sheet' && c.batch_id === id) && <button type="button" onClick={() => setSheet(true)} className="min-h-10 text-sm font-semibold text-sky-700 underline">Correct the sheet cycles</button>}
       {link && !mine.length && first > 1 && <div className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-900" role="status">This batch starts at cycle {first}. Its earlier cycles may be in Kodllin.<div className="mt-2"><Button kind="secondary" onClick={open}>Find {cyclesText(L.missing.filter((x) => x < first))}</Button></div></div>}
       {mine.length > 0 && <p className="text-xs leading-relaxed text-slate-600">Earlier cycles from {mine.map((l, i) => <span key={l.id}>{i ? ', ' : ''}<PeCode no={l.batch_no} hint={{ kind: 'batch', machine: l.machine, run: l.run }} /></span>)}{mine[0].by ? ` · linked by ${mine[0].by}, ${day(mine[0].at)}` : ''}</p>}
       {s.next.length > 0 && <p className="flex flex-wrap items-center gap-1.5 text-sm"><Pill tone="blue">Goes on as</Pill>{s.next.map((b) => <Link key={b.batch_id} href={`/batch?id=${b.batch_id}`} className="inline-flex min-h-9 items-center underline decoration-sky-700"><PeCode no={b.batch_no} hint={{ kind: 'batch', machine: b.machine, run: b.run }} /></Link>)}</p>}
       {pick && <HistoryPicker batchId={id} pieces={pieces} ticked={ticked} onTick={(c) => setTicked((x) => (x.some((y) => y.batch_id === c.batch_id) ? x.filter((y) => y.batch_id !== c.batch_id) : [...x, c]))} close={() => setPick(false)}
         footer={<Button big full disabled={!add.length && !gone.length} onClick={save}>{add.length ? `Link ${add.length} batch${add.length === 1 ? '' : 'es'}` : gone.length ? 'Take the link off' : 'Tick a batch'} · PIN</Button>} />}
+      {sheet && <SheetCycles batchId={id} name={peShown(s.batch?.batch_no, s.batch ? { kind: 'batch', machine: s.batch.machine, run: s.batch.run } : undefined).code} missing={L.missing} have={s.cycles} machine={s.batch?.machine ?? null} run={s.batch?.run ?? null} pieces={pieces ?? null} close={() => setSheet(false)} done={() => { setSheet(false); void load(); }} />}
       {pinEl}
     </section>);
 }

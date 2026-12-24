@@ -59,8 +59,8 @@ begin
   insert into sheet_cycles(site_id, batch_id, cycle_no, machine_id, start_at, end_at, run_hours, h_in, h_out, w_out, person_id) values (masma, late, 7, m, t - interval '9 days', t - interval '4 days', 111, 5, 6, 200, op);
   j := batch_timeline(late)->'cycles'; r := floor_batch_json(late);
   if (select count(*) from jsonb_array_elements(j) z where z->>'era' = 'sheet' and z->>'no' = '7' and z->>'hours' = '111.00' and z->>'by' = 'TEST Op') = 1 and r->>'history_last' = '7' and r->>'cycles_done' = '0' and r->'last_cycle' = 'null'::jsonb then ok := ok + 1; else failed := failed || ('C4 ' || j::text || r::text); end if;
-  -- C3 the owner sees the story but links nothing
+  -- C3 the owner only looks at the floor, but the record of the past is theirs too (0171)
   perform pg_temp.ses(s_own); r := pg_temp.push('history.link', s_own, jsonb_build_object('batch_id', b1, 'add', jsonb_build_array(k1)));
-  if r->>'status' <> 'applied' and batch_timeline(b1) ? 'cycles' then ok := ok + 1; else failed := failed || ('C3 ' || r::text); end if;
+  if r->>'status' = 'applied' and batch_timeline(b1) ? 'cycles' then ok := ok + 1; else failed := failed || ('C3 ' || r::text); end if;
   raise exception 'TESTS % passed, % failed: %', ok, cardinality(failed), array_to_string(failed, ' | ');
 end $$;

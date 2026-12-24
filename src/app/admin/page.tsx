@@ -1,4 +1,5 @@
 'use client';
+import HistoryBench from '@/components/HistoryBench';
 import { loginProblem, isMobile } from '@/lib/login';
 import { useNumKeys } from '@/lib/numkeys';
 import { announce } from '@/lib/saved';
@@ -58,7 +59,8 @@ export default function Admin() {
       {tab === 'devices' && <Devices sites={sites} devices={devices} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
       {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
-      {tab === 'import' && <ImportReport />}
+      {tab === 'import' && <><HistoryBench />
+        <details className="mt-4"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Kodllin import report</summary><ImportReport /></details></>}
     </Page>
   );
 }

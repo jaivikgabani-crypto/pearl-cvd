@@ -183,7 +183,7 @@ function BatchInner() {
         </details>)}
 
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
-      <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch') && !isOwner(person, boot)} />
+      <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch')} canSheet={person?.role === 'admin'} />
 
       {/* 6. more: records */}
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
