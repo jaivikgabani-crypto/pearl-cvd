@@ -43,10 +43,11 @@ export default function Labels() {
           sb.from('blocks').select('block_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('block_no'),
           // seeds kept in the packet with its blocks (0163, owner 24-12-2026)
           sb.from('seeds').select('seed_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('short_code')]);
-        if (error || seedErr) { setMsg('Could not load the packet. Check the internet and open this page again.'); return; }
+        if (error) { setMsg('Could not load the packet. Check the internet and open this page again.'); return; }
         if (!box) { setMsg('This packet is not on the server yet: it is made when the phone that received the pieces syncs. Open this page again in a minute.'); return; }
         const bl = [...(blocks ?? []).map((b) => ({ ...b, no: b.block_no })), ...(seeds ?? []).map((x) => ({ ...x, no: x.seed_no }))]; const tag = packetTag(box.name);
-        setMsg(bl.length ? '' : `${box.box_no} has no pieces in it.`);
+        // the blocks still print when only the seeds fail to load, and the page says so
+        setMsg(seedErr ? 'Could not load the seeds of this packet: only its blocks are shown. Open this page again.' : bl.length ? '' : `${box.box_no} has no pieces in it.`);
         put(bl.map((b) => ({ no: b.no, barcode: b.barcode, code: b.short_code, weight: b.weight, line2: b.weight != null ? `${Number(b.weight)} ct` : '',
           color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: tag ? `${box.box_no} · ${tag}` : box.box_no })));
       })();
