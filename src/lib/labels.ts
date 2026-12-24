@@ -3,7 +3,7 @@
 // Label 50 × 30 mm (owner 02-12-2026): QR code with the details (phones / 2D guns) + Code 128 barcode (1D guns) + readable text.
 import { originMachine, parseRunCode } from './peCode';
 export interface LabelItem { no: string; barcode: string | null; line2?: string; code?: string | null;
-  weight?: number | string | null; pcs?: number | null; color?: string | null; run?: string | null; /** machine it last grew on (owner 09-12-2026) */ machine?: string | null; /** the packet it is kept in, PKT-3 (owner 15-12-2026) */ packet?: string | null; length?: number | string | null; width?: number | string | null; height?: number | string | null }
+  weight?: number | string | null; pcs?: number | null; color?: string | null; run?: string | null; /** machine it last grew on (owner 09-12-2026) */ machine?: string | null; /** the packet it is kept in, PKT-3 (owner 15-12-2026) */ packet?: string | null; /** REJECT / OK: its own while on hold (0164), else its packet's */ tag?: string | null; length?: number | string | null; width?: number | string | null; height?: number | string | null }
 export function openLabels(items: LabelItem[], router: { push: (u: string) => void }) {
   try { sessionStorage.setItem('pearl-labels', JSON.stringify(items)); } catch { /* storage blocked: nothing to print */ }
   router.push('/labels');

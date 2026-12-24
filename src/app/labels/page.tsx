@@ -27,11 +27,12 @@ export default function Labels() {
       setItems(list);
       const keys = [...new Set(list.flatMap((i) => [i.no, i.barcode ?? ''].filter(Boolean)))];
       if (!keys.length) return;
-      void Promise.race([loadPeNames(list.map((i) => i.no)), new Promise((r) => setTimeout(r, 4000))]).finally(() => setNamed(true));
-      void supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
-        const info = (data ?? {}) as Record<string, { machine: string | null; run: string | null }>;
-        setItems(list.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); return x ? { ...i, machine: i.machine ?? x.machine, run: i.run ?? x.run } : i; }));
+      // the machine and OK / REJECT of a held piece (0164): Print waits for them too, a REJECT must not print without its word
+      const more = supabase().rpc('piece_label_info', { p_keys: keys }).then(({ data }) => {
+        const info = (data ?? {}) as Record<string, { machine: string | null; run: string | null; hold?: string | null }>;
+        setItems(list.map((i) => { const x = info[i.no] ?? (i.barcode ? info[i.barcode] : undefined); return x ? { ...i, machine: i.machine ?? x.machine, run: i.run ?? x.run, tag: x.hold ?? i.tag } : i; }));
       });
+      void Promise.race([Promise.all([loadPeNames(list.map((i) => i.no)), more]), new Promise((r) => setTimeout(r, 4000))]).finally(() => setNamed(true));
     };
     // /labels?pkt=<packet id> prints the label of every block in that packet, each with the packet number (owner 15-12-2026)
     const pk = new URLSearchParams(location.search).get('pkt');
@@ -49,7 +50,7 @@ export default function Labels() {
         // the blocks still print when only the seeds fail to load, and the page says so
         setMsg(seedErr ? 'Could not load the seeds of this packet: only its blocks are shown. Open this page again.' : bl.length ? '' : `${box.box_no} has no pieces in it.`);
         put(bl.map((b) => ({ no: b.no, barcode: b.barcode, code: b.short_code, weight: b.weight, line2: b.weight != null ? `${Number(b.weight)} ct` : '',
-          color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: tag ? `${box.box_no} · ${tag}` : box.box_no })));
+          color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: box.box_no, tag })));
       })();
       return;
     }
@@ -96,7 +97,7 @@ export default function Labels() {
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; return (
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; return (
           <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
             <QR value={qrPayload(it)} mm={bro ? 24 : 26} />
             <div className="min-w-0 flex-1 leading-tight">
@@ -109,7 +110,7 @@ export default function Labels() {
               {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
-                const extra = [it.packet ?? null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
+                const extra = [[it.packet, it.tag].filter(Boolean).join(' · ') || null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
                 // only when the code does not say it already (a purchased seed that has grown)
                 const name = pe.serial && !/^S\d/.test(pe.code) ? '' : batchName(it.machine, it.run);

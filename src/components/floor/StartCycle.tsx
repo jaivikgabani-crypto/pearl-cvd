@@ -31,6 +31,8 @@ import StartWeight from './StartWeight';
 import { readWeight, weightPayload } from '@/lib/startWeight';
 import { setBacklog } from '@/lib/sop';
 import { pickerLine, prepOf, RAIL } from '@/lib/prepFlow';
+import { type HoldTag, holdText } from '@/lib/hold';
+import HoldPick from '@/components/HoldPick';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -195,7 +197,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (x) setOpenSlot(k === 'top' && !slots.bottom ? 'bottom' : null); };
   const swapWarn = stackWarning(top, bottom);
   const topD = Number(top?.diameter) > 0 ? Math.floor(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
-  const [askHold, setAskHold] = useState<number | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [askHold, setAskHold] = useState<number | null>(null); const [holdAs, setHoldAs] = useState<HoldTag | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person) return null;
   const startDate = locked ? new Date() : fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
@@ -280,7 +282,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
       {regrow && (() => {
         const g = placeCells(m.batch.cells, m.batch);
         const tap = (s: { row: number; col: number }) => { const c = g.cells.find((x) => x.row === s.row && x.col === s.col); if (!c) return;
-          if (hold[c.cell_no]) setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); else setAskHold(c.cell_no); };
+          if (hold[c.cell_no]) setHold((h) => { const n = { ...h }; delete n[c.cell_no]; return n; }); else { setHoldAs(null); setAskHold(c.cell_no); } };
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3>
@@ -303,9 +305,12 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
       {askHold !== null && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={() => setAskHold(null)}>
           <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Hold piece">
-            <h3 className="mb-3 text-lg font-bold">Hold cell {askHold}? Why</h3>
+            <h3 className="mb-3 text-lg font-bold">Hold cell {askHold}: OK or REJECT?</h3>
+            {/* a held piece is either OK or REJECT (owner 24-12-2026) */}
+            <HoldPick value={holdAs} onChange={setHoldAs} />
+            <p className="mb-2 mt-4 text-sm font-medium">Why</p>
             <div className="grid grid-cols-2 gap-2">{['Defect', 'Not suited'].map((why) => (
-              <button key={why} onClick={() => { setHold((h) => ({ ...h, [askHold]: why })); setAskHold(null); }} className="h-14 rounded-xl bg-red-600 font-semibold text-white">{why}</button>))}</div>
+              <button key={why} disabled={!holdAs} onClick={() => { if (!holdAs) return; setHold((h) => ({ ...h, [askHold]: holdText(holdAs, why) })); setAskHold(null); }} className="h-14 rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{why}</button>))}</div>
             <button onClick={() => setAskHold(null)} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
           </div>
         </div>)}

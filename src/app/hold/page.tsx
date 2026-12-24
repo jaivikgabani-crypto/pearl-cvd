@@ -15,11 +15,13 @@ import RowsPanel from '@/components/floor/RowsPanel';
 import { act, type Batch, useFloor } from '@/lib/floor';
 import { packRows, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
 import type { PhotoRef } from '@/lib/photos';
+import { type HoldTag, holdParts } from '@/lib/hold';
+import HoldPick from '@/components/HoldPick';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 type Held = { cell_id: string; batch_id: string; batch_no: string | null; cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null;
-  reason: string | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
+  reason: string | null; /** OK / REJECT, null = not decided yet (0164) */ decision?: HoldTag | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
 const f2 = (v: number | null) => (v == null ? '—' : Number(v).toFixed(2));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '');
 
@@ -52,25 +54,41 @@ export default function HoldPage() {
       setTimeout(() => { void load(); }, 2500);
     });
 
+  // OK or REJECT (owner 24-12-2026): chosen when a piece is held; here it is set for pieces held before that, or corrected
+  const decide = (hs: Held[], d: HoldTag) => { const todo = hs.filter((h) => h.decision !== d); if (!todo.length) return;
+    gate(`${d}: ${todo.length === 1 ? peShown(todo[0].piece_no).code : `${todo.length} pieces of ${peShown(todo[0].batch_no ?? 'batch', { kind: 'batch' }).code}`}`, async () => {
+      const ids = todo.map((h) => h.cell_id); await act('hold.decide', { cell_ids: ids, decision: d }, person!.id);
+      setList((l) => (l ?? []).map((x) => (ids.includes(x.cell_id) ? { ...x, decision: d, reason: [d, holdParts(x.reason).why].filter(Boolean).join(' · ') } : x)));
+      setTimeout(() => { void load(); }, 2500);
+    }); };
+  const undecided = (list ?? []).filter((h) => !h.decision); const groups = [...new Set(undecided.map((h) => h.batch_id))].map((id) => undecided.filter((h) => h.batch_id === id)).filter((g) => g.length > 1);
   if (!can('admin.manage')) return <Page back title="Hold pieces"><Empty>Only the admin and the owner see the hold box.</Empty></Page>;
   if (!online && !list) return <Page back title="Hold pieces"><Empty>The hold box needs internet.</Empty></Page>;
   return (
     <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
-      <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. A wrong height is not a defect: such a piece can go back to stock and into another batch.</p>
+      <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. A wrong height is not a defect: such a piece can go back to stock and into another batch. Every held piece is either OK or REJECT.</p>
       {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
       {list && !list.length && <Empty>No piece on hold.</Empty>}
+      {may && groups.length > 0 && <section className="space-y-3" aria-label="Not decided yet">
+        <h2 className="font-semibold">Not decided yet: OK or REJECT?</h2>
+        {groups.map((g) => <Card key={g[0].batch_id} className="space-y-2">
+          <p className="text-sm"><b><PeCode no={g[0].batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></b> · all {g.length} pieces are</p>
+          <HoldPick value={null} label={`All ${g.length} pieces are`} onChange={(d) => decide(g, d)} /></Card>)}
+      </section>}
       <div className="space-y-3">{(list ?? []).map((h) => (
         <Card key={h.cell_id} className="space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="text-lg underline decoration-sky-800"><PeCode no={h.piece_no} /></Link>
             </div>
-            <Pill tone="amber">{h.reason ?? 'On hold'}</Pill>
+            <Pill tone={h.decision === 'REJECT' ? 'red' : h.decision === 'OK' ? 'green' : 'amber'}>{h.decision ?? 'Not decided'}</Pill>
           </div>
           <p className="text-sm">
             <b className="tabular-nums">{f2(h.height)}</b> mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}
             <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline"><PeCode no={h.batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
           </p>
+          {holdParts(h.reason).why && <p className="break-words text-sm text-slate-600">Why: {holdParts(h.reason).why}</p>}
+          {may && <HoldPick value={h.decision ?? null} label="This piece is" onChange={(d) => decide([h], d)} />}
           {may && (open?.id === h.cell_id ? (
             <div className="flex gap-2" data-kb-context={`Hold · ${h.code ?? h.piece_no}`}>
               <input autoFocus value={val} onChange={(e) => setVal(e.target.value)}

@@ -112,6 +112,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'batch.finish': if (p.final_pending) return { level: 'big', title: 'Sent to the Admin', sub: 'Final waits for their PIN; nothing is locked yet' };
     return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
+    case 'hold.decide': { const n = Array.isArray(p.cell_ids) ? p.cell_ids.length : 1; return { level: 'big', title: `${n} held piece${n === 1 ? '' : 's'}: ${String(p.decision ?? '')}` }; }
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
     case 'cylinder.issue': return { level: 'big', title: 'Cylinders sent for refilling', sub: `${(Array.isArray(p.lines) ? p.lines : []).reduce((a: number, l: { qty?: number }) => a + (Number(l.qty) || 0), 0)} cylinders${p.party_name ? ` · ${String(p.party_name)}` : ''}` };
     case 'cylinder.receive': return { level: 'big', title: 'Cylinders received back', sub: String(p.refill_no ?? '') || undefined };

@@ -18,6 +18,8 @@ import { layoutVer, packRows, rowsFree, rowsOf, rowsPayload, rowsProblem } from 
 import Num from '@/components/Num';
 import RowsPanel from './RowsPanel';
 import { uuid } from '@/lib/outbox';
+import { holdParts, holdText } from '@/lib/hold';
+import HoldPick from '@/components/HoldPick';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -68,6 +70,8 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
     if (!b) return setErr('Pick the batch.');
     if (!(Number(weight) > 0)) return setErr('Enter the total weight (ct) of the pieces going in.');
     if (!active.length) return setErr('Every piece is held: nothing goes back in.');
+    const open = cells.filter((c) => hold[c.cell_no] != null && !holdParts(hold[c.cell_no]).tag);
+    if (open.length) return setErr(`Held piece ${open.map((c) => c.cell_no).join(', ')}: tap OK or REJECT.`);
     const miss = active.filter((c) => !(Number(hs[String(c.cell_no)]) > 0));
     if (miss.length) return setErr(`Enter the height of piece ${miss.map((c) => c.cell_no).join(', ')}.`);
     if (!photos.length) return setErr('Take the plotting photo.');
@@ -76,7 +80,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
     gate(`Continue ${batchTitle(b)}`, async () => {
       await act('batch.continue', { id, batch_id: b.id, layout_version: ver, total_weight: Number(weight),
         heights: Object.fromEntries(active.map((c) => [String(c.cell_no), Number(hs[String(c.cell_no)])])),
-        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: r.trim() || null })), photos,
+        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: holdParts(r).tag ? holdText(holdParts(r).tag!, holdParts(r).why) : r.trim() || null })), photos,
         ...(packed ? { ...rowsPayload(packed, rows!, size), ...(b.holder_size ? {} : { holder_size: D }) } : {}) }, person!.id);
       const hint = batchHint(b); offerCrop({ batchId: b.id, batchNo: b.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(b) + 1, after: true });   // block photos (owner 24-12-2026)
       done();
@@ -116,14 +120,15 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
             <HeightsPaste className="mt-2" cellNos={active.map((c) => c.cell_no)} onFill={(h) => setHs((x) => ({ ...x, ...h }))} />
             <ul className="mt-2 space-y-2">
               {cells.map((c) => { const held = hold[c.cell_no] != null; return (
-                <li key={c.cell_no} className="flex items-center gap-2">
+                <li key={c.cell_no}><div className="flex items-center gap-2">
                   <span className="w-28 shrink-0 text-sm"><b>#{c.cell_no}</b> <PeCode no={c.piece_no} className="text-xs" /></span>
-                  {held ? <input className={input} placeholder="Reason for holding" value={hold[c.cell_no]} aria-label={`Hold reason piece ${c.cell_no}`}
-                      onChange={(e) => setHold({ ...hold, [c.cell_no]: e.target.value })} />
+                  {held ? <input className={input} placeholder="Reason for holding" value={holdParts(hold[c.cell_no]).why} aria-label={`Hold reason piece ${c.cell_no}`}
+                      onChange={(e) => { const t = holdParts(hold[c.cell_no]).tag; setHold({ ...hold, [c.cell_no]: t ? `${t} · ${e.target.value}` : e.target.value }); }} />
                     : <input className={input} {...nk} value={hs[String(c.cell_no)] ?? ''} aria-label={`Height piece ${c.cell_no} (mm)`}
                       onChange={(e) => setHs({ ...hs, [String(c.cell_no)]: e.target.value })} />}
                   {loose && <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300"
-                    onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>}
+                    onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>}</div>
+                  {held && <div className="mt-2"><HoldPick value={holdParts(hold[c.cell_no]).tag} label={`Held piece ${c.cell_no} is`} onChange={(t) => setHold({ ...hold, [c.cell_no]: `${t} · ${holdParts(hold[c.cell_no]).why}` })} /></div>}
                 </li>); })}
             </ul>
           </div>

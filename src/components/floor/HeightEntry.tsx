@@ -9,6 +9,8 @@ import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 import { heightTone, trayAverage } from '@/lib/heightCheck';
 import { halfCols } from '@/lib/layout';
+import { type HoldTag, holdText } from '@/lib/hold';
+import HoldPick from '@/components/HoldPick';
 
 type C = { cell_no: number; row: number; col: number; x?: number | null; y?: number | null };
 const f2 = (v: number) => v.toFixed(2);
@@ -29,7 +31,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
   const cur = order[Math.min(i, order.length - 1)];
   const done = order.filter(isDone).length;
-  const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState('');
+  const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState(''); const [holdAs, setHoldAs] = useState<HoldTag | null>(null);   // OK or REJECT (owner 24-12-2026)
   const allDone = done === order.length;
   useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); centreAboveKeyboard(ref.current); }, [i]);
   if (!cur) return null;
@@ -94,10 +96,11 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
           ? <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-200 px-3 py-2 text-sm"><span>On hold · {curHeld}</span>
               <button type="button" onClick={() => onHold(cur.cell_no, null)} className="font-semibold underline">Take off hold</button></div>
           : askHold
-            ? <div className="mt-2 flex gap-2"><input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? (crack, height…)" aria-label="Hold reason"
+            ? <div className="mt-2 space-y-2"><HoldPick value={holdAs} onChange={setHoldAs} label={`Held ${label} ${cur.cell_no} is`} />
+                <div className="flex gap-2"><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why? (crack, height…)" aria-label="Hold reason"
                 className="h-11 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />
-                <button type="button" onClick={() => { onHold(cur.cell_no, reason.trim() || 'Not suited'); setReason(''); next(); }} className="h-11 rounded-xl bg-amber-700 px-3 font-semibold text-white">Hold</button></div>
-            : <button type="button" onClick={() => setAskHold(true)} className="mt-2 text-sm font-medium text-amber-700 underline">Hold this {label} (defect / not suited)</button>)}
+                <button type="button" disabled={!holdAs} onClick={() => { if (!holdAs) return; onHold(cur.cell_no, holdText(holdAs, reason.trim() || 'Not suited')); setReason(''); setHoldAs(null); next(); }} className="h-11 rounded-xl bg-amber-700 px-3 font-semibold text-white disabled:opacity-40">Hold</button></div></div>
+            : <button type="button" onClick={() => { setHoldAs(null); setAskHold(true); }} className="mt-2 text-sm font-medium text-amber-700 underline">Hold this {label} (defect / not suited)</button>)}
       </div>
 
       {/* holder map: green = entered, blue ring = now, tap to jump */}

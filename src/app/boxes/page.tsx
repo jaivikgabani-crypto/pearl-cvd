@@ -22,10 +22,11 @@ import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
-import { type PacketInfo, packetMatch, packetTag, packetTitle, usePacketCodes } from '@/lib/packets';
+import { type HoldTag, packetHoldTag } from '@/lib/hold';
+import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
-type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; length?: number | null; width?: number | null };
+type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null };
 type Purpose = 'laser' | 'final' | 'any' | 'packet';
 type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null };
 type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
@@ -77,6 +78,7 @@ function Qr({ value, className }: { value: string; className: string }) {
 /** everything in a packet: its blocks, then the seeds kept with them (owner 24-12-2026) */
 const inPkt = (b: Box) => [...b.items, ...(b.seeds ?? [])];
 const pieceWord = (b: Box) => { const n = b.items.length, m = b.seeds?.length ?? 0; return `${n} block${n === 1 ? '' : 's'}${m ? ` + ${m} seed${m === 1 ? '' : 's'}` : ''}`; };
+const tagOf = (b: Box) => packetHoldTag(b.name, inPkt(b).map((i) => i.hold));   // its held pieces, else its name
 const boxName = (b: Box) => (isPkt(b) ? peShown(b.box_no).code : b.box_no);
 /** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, pieces (very important), average height */
 function PacketLabel({ b, code }: { b: Box; code?: string }) {
@@ -84,7 +86,7 @@ function PacketLabel({ b, code }: { b: Box; code?: string }) {
   const keys = [...new Map(b.items.filter((i) => i.run || i.machine).map((i) => [`${i.machine}|${i.run}`, i])).values()];
   const one = keys.length === 1 ? keys[0] : null;
   const mc = one?.machine ?? null; const run = one?.run && mc && one.run.startsWith(`${mc} `) ? one.run.slice(mc.length + 1).replace(/^[·\s]+/, '') : one?.run ?? null;
-  const all = inPkt(b); const tag = packetTag(b.name);
+  const all = inPkt(b); const tag = tagOf(b);
   const hs = all.map((i) => Number(i.height) || 0).filter((x) => x > 0);
   return (
     <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
@@ -93,7 +95,7 @@ function PacketLabel({ b, code }: { b: Box; code?: string }) {
         <div className="flex items-center justify-between gap-[0.5mm]"><span className="min-w-0 truncate text-[7pt] font-black">{code ?? boxName(b)}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
         {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
           {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
-        {/* REJECT / OK from the packet's name, so two packets of one batch are told apart (owner 24-12-2026) */}
+        {/* REJECT / OK of its held pieces, else from the packet's name, so two packets of one batch are told apart (owner 24-12-2026) */}
         {tag && !keys.length && <div aria-label="Sorted as" className="mt-[0.8mm] rounded-[0.6mm] border-[0.5mm] border-black px-[0.8mm] py-[0.4mm] text-center text-[11pt] font-black leading-none">{tag}</div>}
         <div className="mt-[0.8mm] text-[10pt] font-black">{ct(all).toFixed(2)} ct</div>
         <div className="mt-[0.6mm] flex items-center gap-[1mm] whitespace-nowrap text-[10pt] font-black">{all.length} pcs{tag && keys.length > 0 && <span aria-label="Sorted as" className="rounded-[0.5mm] border-[0.4mm] border-black px-[0.5mm] text-[7.5pt] leading-[1.15]">{tag}</span>}</div>
@@ -153,7 +155,7 @@ function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box
       <div className="mb-3 flex items-center gap-3 border-b border-black pb-2">
         <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
         <div className="flex-1"><div className="text-[16pt] font-black">{title(b)}</div>
-          <div>{isPkt(b) ? `${packetTag(b.name) ? `${packetTag(b.name)} · ` : ''}${pieceWord(b)} · ${ct(inPkt(b)).toFixed(2)} ct` : `${rows.length} items (${nCh} CH + ${nPk} PK) · ${allPcs.toLocaleString('en-IN')} pcs · ${allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ct`}{b.location ? ` · ${b.location}` : ''}</div>
+          <div>{isPkt(b) ? `${tagOf(b) ? `${tagOf(b)} · ` : ''}${pieceWord(b)} · ${ct(inPkt(b)).toFixed(2)} ct` : `${rows.length} items (${nCh} CH + ${nPk} PK) · ${allPcs.toLocaleString('en-IN')} pcs · ${allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ct`}{b.location ? ` · ${b.location}` : ''}</div>
           <div className="text-[8pt]">Printed {new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · scan the code for the latest list</div></div>
         <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-[14mm] w-auto" />
       </div>
@@ -344,7 +346,7 @@ function Boxes() {
     <Page back title={title(box)} sub={box.location ?? undefined}>
       {(boxes ?? []).some((x) => x.in_box_id === box.id) && <section aria-label="Packets in this box">
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Packets in this box</h2>
-        <List>{(boxes ?? []).filter((x) => x.in_box_id === box.id).map((x) => <Row key={x.id} href={`/boxes?box=${x.id}`} title={pktTitle(x)} sub={[packetTag(x.name), `${inPkt(x).length} pcs · ${ct(inPkt(x)).toFixed(2)} ct`].filter(Boolean).join(' · ')} />)}</List></section>}
+        <List>{(boxes ?? []).filter((x) => x.in_box_id === box.id).map((x) => <Row key={x.id} href={`/boxes?box=${x.id}`} title={pktTitle(x)} sub={[tagOf(x), `${inPkt(x).length} pcs · ${ct(inPkt(x)).toFixed(2)} ct`].filter(Boolean).join(' · ')} />)}</List></section>}
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
         {(() => { const pk = (boxes ?? []).filter((x) => x.in_box_id === box.id); const pkItems = pk.flatMap((x) => x.items); // owner 20-12-2026: totals include the packets in the box
           return ([[pk.length ? 'Chocolates + packets' : 'Chocolates', pk.length ? `${box.items.length} CH + ${pk.length} PK` : String(box.items.length)], ['Pieces', String(pcsOf(box.items) + pkItems.length)], ['Total ct', (ct(box.items) + ct(pkItems)).toFixed(2)]] as const); })().map(([k, v]) => (
