@@ -1,14 +1,18 @@
 'use client';
 // Block cropper (owner 24-12-2026): one plotting / growth photo → one straight picture per block or seed, without AI. The rows come from the
 // saved holder layout, the lines from the picture. The operator looks at the numbered outlines, taps a wrong one to fix it, saves all at once.
-// Black in both themes, as the photo crop (a photo editor, not a page). Pieces, rows and names: lib/blockCrops · pictures: lib/blockImage.
+// The app's own surfaces in light and dark (0162, 24-12-2026); only the lines on the photo keep fixed strong colours. Pieces, rows and names: lib/blockCrops · pictures: lib/blockImage.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Spinner } from '@/components/ui';
 import { type CropCell, cellsInCycle, cropName, cropRows, cropTakenAt, type CycleTimes, parseRows, photoCycle, rowsKnown } from '@/lib/blockCrops';
 import { batchName } from '@/lib/batchName';
 import { cropBlock, encodeCrop, findBlocks, findPixels, freeCanvas, openPhoto, turnPhoto } from '@/lib/blockImage';
-import { type CropItem, cropCells, saveCropItems } from '@/lib/cropSave';
+import { type CropBatch, type CropItem, cropCells, saveCropItems } from '@/lib/cropSave';
+import Num from '@/components/Num';
+import { usePinGate } from '@/components/SignOff';
+import { act } from '@/lib/floor';
+import { packRows, rowsPayload, rowsProblem } from '@/lib/layout';
 import { type CropJob, cropsSaved } from '@/lib/cropJob';
 import { uuid } from '@/lib/outbox';
 import { peShown, usePeNames } from '@/lib/peNames';
@@ -27,11 +31,12 @@ const outline = (b: Block): Pt[] => b.q.flatMap((p, i) => { const c = b.c[i]; re
 const pts = (ps: Pt[]) => ps.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
 const middle = (q: Pt[]): Pt => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
 const btn = 'press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50';
-const ghost = { border: '1px solid rgba(255,255,255,0.45)' }; const main = { background: '#25d366', color: '#000' };
+const ghost = 'btn-glass text-slate-900', on = 'bg-slate-900 text-white';
 
 export default function BlockCropper({ job, onClose, hidden = false }: { job: CropJob; onClose: () => void; hidden?: boolean }) {
-  const { boot, can } = useSession();
-  const [data, setData] = useState<{ cells: CropCell[]; cycles: CycleTimes[] } | null>(null); const [pick, setPick] = useState(0); const photo = job.photos[pick];
+  const { boot, can, person } = useSession(); const { gate, pinEl } = usePinGate();
+  const [data, setData] = useState<{ cells: CropCell[]; cycles: CycleTimes[]; batch: CropBatch | null } | null>(null);
+  const [rowsAsk, setRowsAsk] = useState(false); const [rowsSaved, setRowsSaved] = useState<string | null>(null); const [dia, setDia] = useState(''); const [seed, setSeed] = useState(''); const [pick, setPick] = useState(0); const photo = job.photos[pick];
   const cycle = data ? job.cycle ?? photoCycle({ cycle_no: photo.cycle_no, taken_at: photo.taken_at }, data.cycles) : null;
   const cells = useMemo(() => (data && cycle != null ? cellsInCycle(data.cells, cycle) : []), [data, cycle]);
   const known = rowsKnown(cells); const name = usePeNames(cells.map((c) => c.piece_no));
@@ -111,17 +116,29 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
     } catch (e) { setSaveErr((e as Error).message || 'Not saved. Tap Save again.'); setBusy(null); }
   };
 
+  // "Save rows to batch" (0162): an old batch without rows gets the rows checked here, once. Later corrections: Correct layout (Shift Incharge / Admin)
+  const bt = data?.batch ?? null; const now = data?.cells.filter((c) => c.held_at_cycle == null).length ?? 0;
+  const inOrder = cells.every((c, i) => !i || cells[i - 1].cell_no < c.cell_no);   // numbers that do not follow the places are set right in Correct layout
+  const mayRows = !!bt && !known && !bt.layout && ['loaded', 'growing'].includes(bt.status) && can('floor.load_batch') && cells.length > 0 && now === cells.length && inOrder && !job.after;
+  const rowsD = Number(bt?.holder_size) || Math.round(Number(dia)) || 0, rowsSize = Number(bt?.seed_size) || Number(seed) || 0;
+  const saveRows = () => {
+    setSaveErr(null); if (!bt || !person) return; const bad = rowsProblem(rows, cells.length, rowsSize, rowsD); if (bad) return setSaveErr(bad);
+    gate(`Save rows ${rows.join('-')}`, async () => {
+      await act('layout.correct', { batch_id: job.batchId, layout_version: bt.layout_version ?? 0, ...rowsPayload(packRows(cells, rows, rowsSize)!, rows, rowsSize), ...(bt.holder_size ? {} : { holder_size: rowsD }) }, person.id);
+      setRowsSaved(rows.join('-')); setRowsAsk(false); });
+  };
+
   const update = (b: Block) => setBlocks((l) => l!.map((x, i) => (i === sel ? { ...b, touched: true } : x)));
   const cell = sel != null ? cells[sel] : null;
   return createPortal(
-    <div className={`fixed inset-0 z-[65] select-none flex-col print:hidden ${hidden ? 'hidden' : 'flex'}`} style={{ background: '#000', color: '#fff' }} role="dialog" aria-modal="true" aria-label="Crop blocks">
+    <div className={`fixed inset-0 z-[65] select-none flex-col print:hidden bg-(--app-bg) text-slate-900 ${hidden ? 'hidden' : 'flex'}`} role="dialog" aria-modal="true" aria-label="Crop blocks">
       <div className="flex min-h-14 items-center gap-3 px-3 pt-[max(0.25rem,env(safe-area-inset-top))]">
         <div className="min-w-0 flex-1"><p className="truncate font-semibold">{title}</p>
-          <p className="truncate text-xs" style={{ color: 'rgba(255,255,255,0.75)' }}>{cycle != null ? `Cycle ${cycle} · ${cells.length} pcs` : 'Crop blocks'}{known && rows.length > 0 && ` · rows ${rows.join('-')}`}</p></div>
-        <button type="button" onClick={onClose} disabled={!!busy && /^(Sending|Saving)/.test(busy)} className={btn} style={ghost}>{job.after ? 'Skip' : 'Close'}</button>
+          <p className="truncate text-xs text-slate-600">{cycle != null ? `Cycle ${cycle} · ${cells.length} pcs` : 'Crop blocks'}{known && rows.length > 0 && ` · rows ${rows.join('-')}`}</p></div>
+        <button type="button" onClick={onClose} disabled={!!busy && /^(Sending|Saving)/.test(busy)} className={`${btn} ${ghost}`}>{job.after ? 'Skip' : 'Close'}</button>
       </div>
       {job.photos.length > 1 && sel == null && <div className="flex shrink-0 gap-2 overflow-x-auto px-3 pb-2" role="group" aria-label="Photo to crop">
-        {job.photos.map((p, i) => <button key={p.id} type="button" aria-pressed={i === pick} disabled={!!busy} onClick={() => setPick(i)} className="min-h-10 shrink-0 rounded-full px-3 text-sm font-semibold disabled:opacity-60" style={i === pick ? { background: '#fff', color: '#000' } : ghost}>
+        {job.photos.map((p, i) => <button key={p.id} type="button" aria-pressed={i === pick} disabled={!!busy} onClick={() => setPick(i)} className={`min-h-10 shrink-0 rounded-full px-3 text-sm font-semibold disabled:opacity-60 ${i === pick ? on : ghost}`}>
           {photoCaption({ kind: p.kind, cycle_no: p.cycle_no ?? job.cycle, entity_type: p.cycle_no == null && job.cycle == null ? 'batch' : 'cycle' })}{p.cycle_no == null && data && job.cycle == null ? ` · C${photoCycle(p, data.cycles)}` : ''}</button>)}</div>}
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
@@ -129,37 +146,46 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
           ? <Editor key={sel} photo={size.c} block={blocks[sel]} onChange={update} />
           : <Overview photo={size.c} v={size.v} blocks={blocks} nos={cells.map((c) => c.cell_no)} marking={marking} onTap={busy ? () => {} : setSel}
               onMark={(b) => { setMarking(false); setArea(b); void run(total === cells.length ? rows : known ? cropRows(cells) : null, cells.length, b); }} />)}
-        {busy && <div role="status" aria-live="polite" className="absolute inset-0 flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.45)' }}>
-          <span className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold" style={{ background: '#fff', color: '#000' }}><Spinner size={14} current />{busy}</span></div>}
+        {busy && <div role="status" aria-live="polite" className="absolute inset-0 flex items-center justify-center bg-(--app-bg)/45">
+          <span className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold surface text-slate-900 !rounded-full"><Spinner size={14} current />{busy}</span></div>}
       </div>
 
       <div className="max-h-[45dvh] shrink-0 space-y-2 overflow-y-auto px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 lg:mx-auto lg:w-full lg:max-w-3xl">
-        {(err || saveErr) && <p role="alert" className="rounded-xl px-3 py-2 text-sm font-medium" style={{ background: '#7f1d1d', color: '#fff' }}>{saveErr ?? err}</p>}
-        {err && !blocks && (!data || !size) && <button type="button" onClick={() => setTries((t) => t + 1)} className={`${btn} w-full`} style={ghost}>Try again</button>}
+        {(err || saveErr) && <p role="alert" className="rounded-xl px-3 py-2 text-sm font-medium bg-red-50 text-red-800">{saveErr ?? err}</p>}
+        {err && !blocks && (!data || !size) && <button type="button" onClick={() => setTries((t) => t + 1)} className={`${btn} w-full ${ghost}`}>Try again</button>}
         {sel != null && blocks && cell ? <>
-          <p className="text-center text-sm font-semibold">No. {cell.cell_no} · {name(cell.piece_no).code}{name(cell.piece_no).serial && <span className="text-xs font-normal" style={{ color: 'rgba(255,255,255,0.7)' }}> {name(cell.piece_no).serial}</span>}</p>
+          <p className="text-center text-sm font-semibold">No. {cell.cell_no} · {name(cell.piece_no).code}{name(cell.piece_no).serial && <span className="text-xs font-normal text-slate-500"> {name(cell.piece_no).serial}</span>}</p>
           <EditBar block={blocks[sel]} onChange={update} onReset={() => { const f = found[0]; if (f) setBlocks((l) => l!.map((x, i) => (i === sel ? toBlocks(f, kRef.current)[i] : x))); }} />
           <div className="flex gap-2">
-            <button type="button" onClick={() => setSel((sel + blocks.length - 1) % blocks.length)} aria-label="Previous block" className={btn} style={ghost}>‹</button>
-            <button type="button" onClick={() => setSel(null)} className={`${btn} flex-1`} style={{ background: '#fff', color: '#000' }}>Done</button>
-            <button type="button" onClick={() => setSel((sel + 1) % blocks.length)} aria-label="Next block" className={btn} style={ghost}>›</button></div>
+            <button type="button" onClick={() => setSel((sel + blocks.length - 1) % blocks.length)} aria-label="Previous block" className={`${btn} ${ghost}`}>‹</button>
+            <button type="button" onClick={() => setSel(null)} className={`${btn} flex-1 ${on}`}>Done</button>
+            <button type="button" onClick={() => setSel((sel + 1) % blocks.length)} aria-label="Next block" className={`${btn} ${ghost}`}>›</button></div>
         </> : <>
-          {found.length > 1 && <div className="space-y-1.5"><p className="text-sm font-semibold" style={{ color: WARN }}>Which rows are right?</p><div className="flex gap-2">
-            {found.map((f, i) => <button key={i} type="button" disabled={!!busy} onClick={() => { setFound([f, ...found.filter((x) => x !== f)]); setBlocks(toBlocks(f, kRef.current)); setRowText(f.rows!.join(' ')); }} className={`${btn} flex-1`} style={i === 0 ? { background: '#fff', color: '#000' } : ghost}>{f.rows!.join('-')}</button>)}</div></div>}
+          {found.length > 1 && <div className="space-y-1.5"><p className="text-sm font-semibold text-amber-800">Which rows are right?</p><div className="flex gap-2">
+            {found.map((f, i) => <button key={i} type="button" disabled={!!busy} onClick={() => { setFound([f, ...found.filter((x) => x !== f)]); setBlocks(toBlocks(f, kRef.current)); setRowText(f.rows!.join(' ')); }} className={`${btn} flex-1 ${i === 0 ? on : ghost}`}>{f.rows!.join('-')}</button>)}</div></div>}
           {editRows && cells.length > 0 && <div className="flex items-end gap-2">
-            <label className="min-w-0 flex-1 text-xs font-medium" style={{ color: known ? '#fff' : WARN }}>{known ? 'Pieces in each row' : 'This batch has no saved rows. Check the pieces in each row'}
-              <input value={rowText ?? rows.join(' ')} onChange={(e) => setRowText(e.target.value)} inputMode="text" aria-label="Pieces in each row" className="mt-1 h-11 w-full rounded-xl px-3 text-base tabular-nums" style={{ background: '#1f2937', color: '#fff', border: '1px solid rgba(255,255,255,0.35)' }} /></label>
-            <button type="button" disabled={!!busy || total !== cells.length} onClick={() => void run(rows, total, area)} className={btn} style={ghost}>Find</button></div>}
-          {editRows && total !== cells.length && cells.length > 0 && <p className="text-xs" style={{ color: WARN }}>These rows make {total} pieces, the batch has {cells.length}.</p>}
-          {blocks && !marking && <p className="text-center text-sm" style={{ color: 'rgba(255,255,255,0.85)' }}>{weak > 0 ? <><b style={{ color: WARN }}>{weak} to check</b> (yellow). </> : ''}Check that the numbers match the holder. Tap a block to fix it.</p>}
-          {marking && <p className="text-center text-sm font-semibold" style={{ color: WARN }}>Draw a box round all the blocks</p>}
+            <label className={`min-w-0 flex-1 text-xs font-medium ${known ? 'text-slate-700' : 'text-amber-800'}`}>{known ? 'Pieces in each row' : 'This batch has no saved rows. Check the pieces in each row'}
+              <input value={rowText ?? rows.join(' ')} onChange={(e) => setRowText(e.target.value)} inputMode="text" aria-label="Pieces in each row" className="mt-1 h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base tabular-nums text-slate-900" /></label>
+            <button type="button" disabled={!!busy || total !== cells.length} onClick={() => void run(rows, total, area)} className={`${btn} ${ghost}`}>Find</button></div>}
+          {editRows && total !== cells.length && cells.length > 0 && <p className="text-xs text-amber-800">These rows make {total} pieces, the batch has {cells.length}.</p>}
+          {blocks && !marking && <p className="text-center text-sm text-slate-700">{weak > 0 ? <><b className="text-amber-800">{weak} to check</b> (yellow). </> : ''}Check that the numbers match the holder. Tap a block to fix it.</p>}
+          {marking && <p className="text-center text-sm font-semibold text-amber-800">Draw a box round all the blocks</p>}
           <div className="flex gap-2">
-            <button type="button" onClick={turn} disabled={!!busy || !size} className={`${btn} flex-1 !px-2`} style={ghost}>⟳ Turn</button>
-            <button type="button" onClick={() => setMarking((x) => !x)} aria-pressed={marking} disabled={!!busy || !size} className={`${btn} flex-1 !px-2`} style={marking ? { background: '#fff', color: '#000' } : ghost}>Mark area</button>
-            {!editRows && <button type="button" onClick={() => setEditRows(true)} disabled={!!busy || !cells.length} className={`${btn} flex-1 !px-2`} style={ghost}>Rows</button>}</div>
-          <button type="button" onClick={() => void save()} disabled={!!busy || !right || (!known && total !== cells.length)} className="press h-14 w-full rounded-2xl text-lg font-semibold disabled:opacity-50" style={main}>{!blocks ? 'Save all' : known ? `Save all ${blocks.length} blocks` : `Rows are right · save ${blocks.length} blocks`}</button>
+            <button type="button" onClick={turn} disabled={!!busy || !size} className={`${btn} flex-1 !px-2 ${ghost}`}>⟳ Turn</button>
+            <button type="button" onClick={() => setMarking((x) => !x)} aria-pressed={marking} disabled={!!busy || !size} className={`${btn} flex-1 !px-2 ${marking ? on : ghost}`}>Mark area</button>
+            {!editRows && <button type="button" onClick={() => setEditRows(true)} disabled={!!busy || !cells.length} className={`${btn} flex-1 !px-2 ${ghost}`}>Rows</button>}</div>
+          {rowsSaved ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Rows {rowsSaved} saved on the batch.</p>
+            : mayRows && blocks && !marking && (rowsAsk ? <div className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-inset ring-slate-300" role="group" aria-label="Save rows to batch">
+              <p className="text-sm">Save <b className="tabular-nums">{rows.join('-')}</b> on the batch: {total} pieces, numbers stay as they are.</p>
+              {(!bt?.holder_size || !bt?.seed_size) && <div className="grid grid-cols-2 gap-2">
+                {!bt?.holder_size && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}{!bt?.seed_size && <Num label="Seed size" unit="mm" value={seed} onChange={setSeed} />}</div>}
+              <div className="flex gap-2"><button type="button" onClick={() => setRowsAsk(false)} className={`${btn} flex-1 ${ghost}`}>Cancel</button>
+                <button type="button" onClick={saveRows} disabled={!!busy || total !== cells.length} className={`${btn} flex-1 ${on}`}>Save rows · PIN</button></div></div>
+              : <button type="button" onClick={() => setRowsAsk(true)} disabled={!!busy || total !== cells.length} className={`${btn} w-full ${ghost}`}>Save rows to batch</button>)}
+          <button type="button" onClick={() => void save()} disabled={!!busy || !right || (!known && total !== cells.length)} className="press h-14 w-full rounded-2xl btn-sky text-lg font-semibold text-white disabled:opacity-50">{!blocks ? 'Save all' : known ? `Save all ${blocks.length} blocks` : `Rows are right · save ${blocks.length} blocks`}</button>
         </>}
       </div>
+      {pinEl}
     </div>, document.body);
 }
 
@@ -236,7 +262,7 @@ const convex = (q: Pt[]) => q.every((a, i) => { const b = q[(i + 1) % 4], c = q[
 function EditBar({ block, onChange, onReset }: { block: Block; onChange: (b: Block) => void; onReset: () => void }) {
   return (
     <div className="flex items-center gap-1.5"><span className="mr-auto text-sm font-medium">Cut corner</span>
-      {([0, 1, 3, 2] as const).map((i) => { const on = !!block.c[i]; return <button key={i} type="button" aria-pressed={on} aria-label={`Cut corner ${NAMES[i]}`} onClick={() => onChange({ ...block, c: block.c.map((x, j) => (j === i ? (on ? 0 : [0.3, 0.3]) as Cut : x)) })}
-        className="press h-11 w-11 rounded-xl text-lg leading-none" style={on ? { background: WARN, color: '#000' } : ghost}>{ARROWS[i]}</button>; })}
-      <button type="button" onClick={onReset} className={`${btn} !px-3`} style={ghost}>Reset</button></div>);
+      {([0, 1, 3, 2] as const).map((i) => { const cut = !!block.c[i]; return <button key={i} type="button" aria-pressed={cut} aria-label={`Cut corner ${NAMES[i]}`} onClick={() => onChange({ ...block, c: block.c.map((x, j) => (j === i ? (cut ? 0 : [0.3, 0.3]) as Cut : x)) })}
+        className={`press h-11 w-11 rounded-xl text-lg leading-none ${cut ? 'bg-amber-500 text-slate-950' : ghost}`}>{ARROWS[i]}</button>; })}
+      <button type="button" onClick={onReset} className={`${btn} !px-3 ${ghost}`}>Reset</button></div>);
 }

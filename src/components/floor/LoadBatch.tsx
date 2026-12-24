@@ -20,11 +20,10 @@ import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
 import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo, batchHint } from '@/lib/floor';
-import { type Layout, numberCells, rowRoom, rowsOf, slotKey } from '@/lib/layout';
+import { type Layout, numberCells, rowRoom, rowSlots, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
-import { type Moly, stackText, stackWarning } from '@/lib/moly';
-import MolyPicker from './MolyPicker';
 import HolderEditor from './HolderEditor';
+import { ReadRows } from './RowsPanel';
 import StartWeight from './StartWeight';
 import { readWeight, weightPayload } from '@/lib/startWeight';
 import HolderGrid from '@/components/HolderGrid';
@@ -34,7 +33,6 @@ import { batchCode, originBreakdown } from '@/lib/peCode';
 import { supabase } from '@/lib/supabase';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const LAST_MOLIES = 'pearl-last-molies';
 /** a placed piece; x / y = where it sits on the moly (mm), so it keeps its spot when the seed size or moly changes */
 type FullCell = Cell & { piece_id: string; start_length?: number | null; x: number; y: number };
 type Kind = 'all' | 'seed' | 'block';
@@ -48,11 +46,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [recipe, setRecipe] = useDraftState(DK, 'recipe', floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useDraftState(DK, 'seedSize', '10'); const [holderSize, setHolderSize] = useDraftState(DK, 'holderSize', '80');
   const [diag, setDiag] = useDraftState(DK, 'diag', '');
-  // molies (owner 09-12-2026): top = flat, bigger (pieces sit on it); bottom = smaller, usually groove; a middle one only when needed
-  const [topId, setTopId] = useDraftState<string | null>(DK, 'topId', null); const [bottomId, setBottomId] = useDraftState<string | null>(DK, 'bottomId', null);
-  const [midId, setMidId] = useDraftState<string | null>(DK, 'midId', null); const [midOn, setMidOn] = useDraftState(DK, 'midOn', false);
-  const [openSlot, setOpenSlot] = useState<'top' | 'mid' | 'bottom' | null>('top');
-  const [stackEdited, setStackEdited] = useDraftState<string | null>(DK, 'stackEdited', null); const [notes, setNotes] = useDraftState(DK, 'notes', '');
+  // the molies are picked only at Start cycle (owner 24-12-2026): here only the holder Ø the pieces are laid out on
+  const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [seedMake, setSeedMake] = useDraftState(DK, 'seedMake', ''); const [treat, setTreat] = useDraftState(DK, 'treat', '');
   const [cells, setCells] = useDraftState<FullCell[]>(DK, 'cells', []);
   // the rows set by hand, e.g. 4-6-6-6-6-4 (owner 23-12-2026); null = the best fit. off = places not used
@@ -82,26 +77,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   }, [identMid, runTouched]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const ss = Number(seedSize), hs = Number(holderSize);
-  const molyOf = (id: string | null) => (id ? floor.molies.find((x) => x.id === id) ?? null : null);
-  const top = molyOf(topId), mid = midOn ? molyOf(midId) : null, bottom = molyOf(bottomId);
-  const topFirst = [top, mid, bottom].filter(Boolean) as Moly[];
-  const molyIds = [...topFirst].reverse().map((x) => x.id);   // saved bottom → top (the last one is the top moly)
-  const freeFor = (own: string | null) => floor.molies.filter((x) => x.id === own || !molyIds.includes(x.id));
-  const stack = stackEdited ?? stackText(topFirst);
-  // only one moly picked (no bottom): allowed, but said plainly (owner 11-12-2026: warn, don't block)
-  const swapWarn = stackWarning(top, bottom);
-  const warn = swapWarn ?? (top && !bottom && stackEdited == null ? 'Only a single moly is selected (no bottom moly).' : null);
-  const last = useMemo(() => { try { const v = JSON.parse(localStorage.getItem(LAST_MOLIES) ?? 'null') as { top?: string; bottom?: string } | null;
-    const t = v?.top ? floor.molies.find((x) => x.id === v.top) : null, b = v?.bottom ? floor.molies.find((x) => x.id === v.bottom) : null; return t || b ? { t: t ?? null, b: b ?? null } : null; } catch { return null; } }, [floor.molies]);
-  // holder Ø = the top moly's Ø, where the pieces sit (owner 16-12-2026): picking the top moly sets it; it stays if the moly is removed
-  const holdFrom = (id: string | null) => { const d = Number(molyOf(id)?.diameter); if (d > 0) setHolderSize(String(d)); };
-  const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { (k === 'top' ? setTopId : k === 'mid' ? setMidId : setBottomId)(x?.id ?? null); setStackEdited(null);
-    if (k === 'top') holdFrom(x?.id ?? null);
-    if (x) setOpenSlot(k === 'top' && !bottomId ? 'bottom' : null); };
-  const topMoly = topFirst[0];   // the top moly touches the pieces (owner 04-12-2026)
-  const molyD = Number(topMoly?.diameter ?? 0) || hs;
-  // the grid is the real fit on the top moly (owner 16-12-2026): Ø of the top moly (else the holder size), whole mm as the server keeps it
-  const D = Math.floor(molyD);
+  // the grid is the real fit on the holder, whole mm as the server keeps it
+  const D = Math.floor(hs);
   const sizeOk = ss >= 1 && D <= 200 && ss < D;
   const grid = useMemo(() => gridCells(ss, D), [ss, D]);
   const best = useMemo(() => rowsOf(grid.cells), [grid]);
@@ -111,16 +88,17 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const { slots, placed, overflow } = useMemo(() => fillHolder(cells, layout), [cells, layout]);
   const empty = slots.length - placed.length;
   const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
+  /** rows read from the plotting photo (0162): the pieces go into them in their number order, left → right, top → bottom; Undo takes them back */
+  const readRows = (rows: number[]) => { const s = rowSlots(rows, ss); setUndo({ layout, cells }); setHolder([...placed.map((c, i) => (s[i] ? { ...c, ...s[i] } : c)), ...overflow], { rows, size: ss, off: [] }); };
   const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
   // the total ct can always be typed (0160); pieces weighed together at the laser have no ct of their own (0157), so the sum is then only a part of it
   const unweighed = placed.filter((c) => !(Number(c.start_weight) > 0)).length; const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
   const typed = readWeight(typedW); const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
   const totalW = typed ?? known; const ctText = typed || !unweighed ? `${totalW.toFixed(2)} ct` : known ? `${known.toFixed(2)} ct + ${unweighed} not weighed` : 'ct not known';
-  // deposition area: piece length × width over the moly area (largest picked moly, else the holder size)
+  // deposition area: piece length × width over the moly area (the holder Ø)
   const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
-  // deposition: Σ L × W of the placed pieces (seed size² when L or W is empty) over π (Ø top moly / 2)², live as pieces are added
-  const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), molyD, ss > 0 ? ss : undefined);
-  const topD = Number(topMoly?.diameter) > 0;
+  // deposition: Σ L × W of the placed pieces (seed size² when L or W is empty) over π (holder Ø / 2)², live as pieces are added
+  const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), D, ss > 0 ? ss : undefined);
   const at = (r: number, c: number) => placed.find((x) => x.row === r && x.col === c);
   // after a piece is added the picker moves on to the next empty cell (row by row), so a whole layout is scanned in one go (plan 16-12-2026)
   const [added, setAdded] = useState<string | null>(null);
@@ -160,23 +138,21 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     if (!person) return;
     if (!identMid || !identRun.trim()) return setErr('Pick the machine and the run name: the batch is known by them (e.g. PE01 MAY01-26).');
     if (dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
-    if (!sizeOk) return setErr('Seed size must be smaller than the moly (1–200 mm).');
-    if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this moly: remove them or pick a bigger moly.`);
+    if (!sizeOk) return setErr('Seed size must be smaller than the holder Ø (1–200 mm).');
+    if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this holder: remove them or check the holder Ø.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
-    if (layout.rows.some((n, r) => n > rowRoom(r, layout.rows.length, ss, D).max)) return setErr('A row runs off the moly: take places out of it.');
+    if (layout.rows.some((n, r) => n > rowRoom(r, layout.rows.length, ss, D).max)) return setErr('A row runs off the holder: take places out of it.');
     if (empty) {   // the saved numbers have no gaps: the person sees the final numbers before signing
       setOff([...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))]); setUndo({ layout, cells });
       return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }
-    // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. Moly stacking is optional (owner 20-12-2026):
-    // left blank, it is asked for at Chamber Load.
+    // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. The molies are asked for at Start cycle.
     if (!photos.length) return setErr('Take the plotting photo.');
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...weightPayload('total_weight', typedW), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
-      deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null, moly_ids: molyIds, moly_stacking_text: stack || null,
+      deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
       ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase(), trial }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
-    try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
     { const run = identRun.trim().toUpperCase(); offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode, run }, machine: identCode ?? null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
     done(); });
   };
@@ -234,10 +210,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
         </label>
         <Num label="Seed size" unit="mm" value={seedSize} onChange={setSeedSize} />
-        {topD ? <div className="text-sm font-medium" aria-label="Holder diameter">Holder Ø
-            <p className="mt-1 flex h-12 items-center rounded-xl bg-slate-100 px-3 text-lg font-semibold tabular-nums">{molyD} mm</p></div>
-          : <Num label="Holder Ø (until a top moly)" unit="mm" value={holderSize} onChange={setHolderSize} />}
-        <p className="col-span-2 -mt-1 text-xs text-slate-500">{topD ? `Holder Ø = the top moly (${top?.moly_no ?? ''}): the grid and deposition area use it.` : 'Pick the top moly below: its Ø becomes the holder Ø.'} Pieces stay where they are when you change these.</p>
+        <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
+        <p className="col-span-2 -mt-1 text-xs text-slate-500">The molies are picked at Start cycle. Pieces stay where they are when you change these.</p>
         <details className="col-span-2">
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (optional)</summary>
           <div className="mt-2 grid grid-cols-2 gap-3">
@@ -246,24 +220,6 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             <label className="block text-sm font-medium">Treatment time<input className={`${input} mt-1`} placeholder="e.g. 11:04" value={treat} onChange={(e) => setTreat(e.target.value)} /></label>
           </div>
         </details>
-      </section>
-
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-2 flex items-baseline justify-between gap-2"><span className="text-sm font-medium">Molies <span className="font-normal text-slate-500">(optional · confirmed at Start cycle)</span></span>
-          {last && !topId && !bottomId && <button type="button" onClick={() => { setTopId(last.t?.id ?? null); holdFrom(last.t?.id ?? null); setBottomId(last.b?.id ?? null); setStackEdited(null); setOpenSlot(null); }}
-            className="text-sm font-semibold text-violet-700 underline">Same as last batch</button>}</div>
-        <div className="space-y-2">
-          <MolyPicker label="Top moly" hint="flat, bigger · pieces sit on it" prefer="flat" molies={freeFor(topId)} value={top} onChange={(x) => setSlot('top', x)} open={openSlot === 'top'} setOpen={(v) => setOpenSlot(v ? 'top' : null)} />
-          {midOn ? <MolyPicker label="Middle moly" hint="only for 3 molies" prefer="all" molies={freeFor(midId)} value={mid} onChange={(x) => { setSlot('mid', x); if (!x) setMidOn(false); }} open={openSlot === 'mid'} setOpen={(v) => setOpenSlot(v ? 'mid' : null)} />
-            : <button type="button" onClick={() => { setMidOn(true); setOpenSlot('mid'); }} className="min-h-9 px-1 text-sm font-medium text-slate-500 underline">+ a middle moly</button>}
-          <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(bottomId)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
-        </div>
-        {warn && <p className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900" role="status">{warn}
-          {swapWarn && <button type="button" onClick={() => { setTopId(bottomId); holdFrom(bottomId); setBottomId(topId); setStackEdited(null); }} className="rounded-full bg-white px-3 py-1 font-semibold ring-1 ring-amber-300">Swap top and bottom</button>}</p>}
-        <label className="mt-3 block text-sm font-medium">Moly stacking (auto, editable · optional)
-          <input className={`${input} mt-1`} value={stack} onChange={(e) => setStackEdited(e.target.value)} />
-          <span className="mt-1 block text-xs font-normal text-slate-500">Written top first, as on the paper.</span>
-        </label>
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -317,7 +273,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
             <button type="button" onClick={() => setCells((cs) => cs.filter((c) => !overflow.includes(c)))} className="min-h-10 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take out the {overflow.length} extra</button>
             <button type="button" onClick={() => { if (window.confirm(`Clear all ${cells.length} pieces from the grid?`)) setCells([]); }} className="min-h-10 rounded-full px-3 font-semibold text-amber-900 underline">Clear grid</button>
           </span></div>}
-        {placed.length > 0 && <DepositionBar dep={dep} diameter={molyD} seed={ss} source={topD ? 'top moly' : 'holder (pick the top moly)'} />}
+        {placed.length > 0 && <DepositionBar dep={dep} diameter={D} seed={ss} source="holder" />}
         {sizeOk && grid.cells.length > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
@@ -333,10 +289,10 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
                   <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
                     <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
                     {sub && <div className="text-[11px] tabular-nums text-slate-600">{sub}</div>}</div>))}</div>; })()}
-            <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm moly · {ss}×{ss} mm · best fit {grid.cells.length} pcs{empty > 0 && placed.length > 0 ? ` · ${empty} place${empty === 1 ? '' : 's'} empty` : ''}</p>
+            <p className="mt-1 text-center text-xs font-medium text-slate-600" aria-label="Moly fit">Ø {D} mm holder · {ss}×{ss} mm · best fit {grid.cells.length} pcs{empty > 0 && placed.length > 0 ? ` · ${empty} place${empty === 1 ? '' : 's'} empty` : ''}</p>
             <p className="mt-0.5 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.{placed.length > 0 ? ` Heights ${minH.toFixed(2)}–${maxH.toFixed(2)} mm.` : ''}</p>
           </div>
-        ) : <p className="text-sm text-red-600">{sizeOk ? 'No seed of this size fits the moly.' : 'Enter a seed size smaller than the moly.'}</p>}
+        ) : <p className="text-sm text-red-600">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
         {placed.length > 0 && (
           <ol className="mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Size of each piece">
             {/* read-only (owner 16-12-2026): size and ct come from stock; only purchase, cycle end, laser and polish change them */}
@@ -356,6 +312,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
           note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
         <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
+        {sizeOk && photos.length > 0 && <ReadRows photos={photos} n={placed.length} now={layout.rows} hand={!!rowsSet} onRows={readRows} anyCount />}
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
       <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
@@ -365,7 +322,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
         filters={{ hMin, setHMin, hMax, setHMax, kind, setKind }} seedSize={ss > 0 ? ss : undefined} note={added}
-        cover={<DepositionLine n={placed.length} dep={dep} diameter={molyD} />}
+        cover={<DepositionLine n={placed.length} dep={dep} diameter={D} />}
         map={<HolderGrid mini D={D} size={ss} label="Grid: tap an empty cell to fill it" className="mx-auto w-32 shrink-0" onTap={(g) => { if (!at(g.row, g.col)) setPicking({ row: g.row, col: g.col }); }}
           cells={slots.map((g) => { const c = at(g.row, g.col); return { ...g, no: g.cell_no, look: c ? c.piece_type : picking.row === g.row && picking.col === g.col ? 'target' : 'empty', aria: `${c ? 'Filled' : 'Empty'} place ${g.cell_no}` }; })} />} />}
     </div>

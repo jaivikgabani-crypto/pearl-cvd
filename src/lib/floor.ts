@@ -172,6 +172,9 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
             if (prevFinal) { const pf = prevFinal; prevFinal = Object.fromEntries(all.filter((c) => c.was <= next).map((c) => [String(c.cell_no), pf[String(c.was)] ?? null])) as typeof pf; }
             m.batch.cells = all.map(({ was, ...c }) => (void was, c));
           } else m.batch.cells = keep;
+          if (Array.isArray(p.cells) && p.layout) {   // re-packed at the start (0162): new places, same numbers
+            const to = new Map((p.cells as { cell_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.cell_id, c]));
+            m.batch.cells = m.batch.cells.map((c) => { const t = c.id ? to.get(c.id) : null; return t ? { ...c, row: t.row, col: t.col, x: t.x, y: t.y } : c; }); m.batch.layout = p.layout as Layout; }
           for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
@@ -356,7 +359,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';

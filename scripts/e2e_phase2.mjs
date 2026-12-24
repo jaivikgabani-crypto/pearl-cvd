@@ -22,7 +22,7 @@ fs.writeFileSync('scripts/.shots/test.jpg', jpeg);
 try {
   seqBefore = await sql(`select kind, last_value from number_sequences where kind in ('batch_no','chocolate_no','barcode_chocolate')`);
   seeds = await sql(`select id, seed_no, weight, width from seeds where status='available' and site_id=(select id from sites where code='MASMA') and width is not null and weight is not null order by seed_no desc limit 4`);
-  extraSeed = seeds.pop();   // added at the re-growth (Add pcs)
+  extraSeed = seeds.pop();   // not used: pieces are added only in Make a batch (0162)
   const { data: u, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true }); if (error) throw error; userId = u.user.id;
   const r = await sql(`insert into machines(code, site_id, area_id, capacity_kw, sort_order) select 'TST01', id, (select id from areas where name='1st Floor'), 12, 999 from sites where code='MASMA';
     insert into devices(auth_user_id, site_id, label) select '${userId}', id, 'E2E2 phone' from sites where code='MASMA' returning id`);
@@ -193,7 +193,7 @@ try {
     check('hand-off: "Send to laser now" opens Issue with the new chocolate picked', await page.getByRole('button', { name: /Issue 1 pcs/ }).waitFor({ timeout: 20000 }).then(() => true, () => false));
     await page.goto(back); }
 
-  // 6. re-growth (cycle 2): checklist again, then hold cell 2 (Defect) and add a seed in a free spot → Run pcs 3
+  // 6. re-growth (cycle 2): checklist again, then hold cell 2 (Defect) → Run pcs 2 (pieces are added only in Make a batch, 0162)
   await page.getByRole('button', { name: /Cleaning checklist/ }).click();
   for (let i = 1; i <= 8; i++) {
     await page.locator('ol li button').filter({ hasText: /./ }).nth(i - 1).click();
@@ -208,10 +208,7 @@ try {
   await page.getByRole('button', { name: /Start cycle 2|Start cycle · pick a batch/ }).click();
   await page.getByRole('heading', { name: /Start cycle 2/ }).waitFor();
   await page.getByRole('button', { name: 'Cell 2', exact: true }).click(); await page.getByRole('dialog', { name: 'Hold piece' }).getByRole('button', { name: 'Defect' }).click();
-  await page.getByRole('button', { name: /^Free r/ }).first().click();
-  await page.getByRole('textbox', { name: 'Search pieces' }).fill(extraSeed.seed_no);
-  await page.getByRole('button', { name: new RegExp(extraSeed.seed_no.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')) }).click();
-  check('re-growth screen: Hold 1 · Add 1 · Run pcs 3', /Hold 1 · Add 1 · Run pcs 3/.test(await page.locator('section').filter({ hasText: 'Pieces this run' }).textContent()));
+  check('re-growth screen: Hold 1 · Run pcs 2', /Hold 1 · Run pcs 2/.test(await page.locator('section').filter({ hasText: 'Pieces this run' }).textContent()));
   check('re-growth screen: note that the batch gets a new batch number', await page.getByRole('note').filter({ hasText: 'new batch number' }).isVisible());
   await shot(page, '5-regrowth-hold-add');
   await page.locator('input[type=file]').setInputFiles('scripts/.shots/test.jpg'); await page.getByAltText('Plotting / layout photo').waitFor();
@@ -220,7 +217,6 @@ try {
   await page.getByRole('button', { name: /Add reading/ }).waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event('online'))); await page.getByLabel('Sync status').getByText('Synced').waitFor({ timeout: 60000 }); await page.waitForTimeout(1500);
   const ha = (await sql(`select (select hold_reason from batch_cells bc where bc.batch_id = b.id and bc.cell_no = 2 and bc.held_at_cycle = 2) held,
-      (select count(*) from batch_cells bc where bc.batch_id = b.id and bc.added_at_cycle = 2 and bc.seed_id = '${extraSeed.id}') added,
       (select count(*) from cycle_cell_heights h join cycles c on c.id = h.cycle_id where c.batch_id = b.id and c.cycle_no = 2) run_pcs,
       (select count(*) from sync_inbox where device_id = '${devId}' and status <> 'applied') conflicts
     from batches b join machines m on m.id = b.machine_id where m.code = 'TST01'`))[0];
@@ -229,7 +225,7 @@ try {
   check('pieces changed → new batch number; old one kept with cycle 1', rn.batch_no !== db.batch_no && /^P\d+$/.test(rn.batch_no) && rn.former_nos?.[0]?.no === db.batch_no
     && rn.former_nos[0].from_cycle === 1 && rn.former_nos[0].to_cycle === 1, JSON.stringify(rn));
   check('big card after sync: "New batch number" old → new', cardTxt.includes(rn.batch_no) && cardTxt.includes(db.batch_no), cardTxt.replace(/\n/g, ' '));
-  check('server: cell 2 held (Defect), new seed added at cycle 2, run pcs 3, no conflicts', ha.held === 'Defect' && Number(ha.added) === 1 && Number(ha.run_pcs) === 3 && Number(ha.conflicts) === 0, JSON.stringify(ha));
+  check('server: cell 2 held (Defect), run pcs 2, no conflicts', ha.held === 'Defect' && Number(ha.run_pcs) === 2 && Number(ha.conflicts) === 0, JSON.stringify(ha));
   await page.goto('http://localhost:3000/machine?code=TST01');
   check('machine page shows the plotting photo of the running cycle (tap to open)', await page.getByRole('button', { name: 'Open Plotting photo TST01' }).waitFor({ timeout: 20000 }).then(() => true, () => false));
   await browser.close();

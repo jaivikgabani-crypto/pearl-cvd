@@ -42,6 +42,7 @@ function EditSheet({ c, cells: all, ver = 0, close, saved }: { c: EditableCycle;
   const d = editDiff(was, f, (v) => fromLocalInput(v).toISOString()); const avg = avgOf(f.heights);
   const startOf = (n: number) => { const x = cells.find((k) => k.cell_no === n); return Number(x ? c.heights[x.id][0] ?? 0 : 0); };
   const hours = c.run_hours != null && f.end && c.end_at && f.end !== was.end ? Number(c.run_hours) + (fromLocalInput(f.end).getTime() - fromLocalInput(was.end).getTime()) / 3_600_000 : null;
+  const net = Number(f.weight) > 0 && Number(f.inW) > 0 ? Number(f.weight) - Number(f.inW) : null; const runH = hours ?? (c.run_hours != null ? Number(c.run_hours) : null);
   const warn = f.isFinal && !was.isFinal ? finalWarning(avg, c.cycle_no) : null;
   const seg = (on: boolean) => `press min-h-12 rounded-xl px-2 text-sm font-semibold disabled:opacity-50 ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`;
   const lock = (t?: string) => (t ? <p className="mt-1 text-xs text-slate-600">🔒 {t}</p> : null);
@@ -64,8 +65,10 @@ function EditSheet({ c, cells: all, ver = 0, close, saved }: { c: EditableCycle;
         <div className="grid grid-cols-2 gap-2">{([[false, 'Next cycle'], [true, 'Final']] as const).map(([v, t]) =>
           <button key={t} type="button" disabled={!!lk.is_final} aria-pressed={f.isFinal === v} onClick={() => set({ isFinal: v })} className={seg(f.isFinal === v)}>{t}</button>)}</div>{lock(lk.is_final)}
         {warn && <p role="alert" className="mt-2 rounded-xl bg-amber-400/20 p-3 text-sm font-semibold text-amber-900">⚠ {warn}</p>}</fieldset>
+      <Num label="Starting weight" unit="ct" value={f.inW} onChange={(v) => set({ inW: v })} />
       <div>{lk.weight ? <><p className="text-sm font-medium">Weight out <b className="ml-1 tabular-nums">{was.weight || '—'} ct</b></p>{lock(lk.weight)}</>
-        : <Num label={f.output === 'pieces' ? 'Weight of all pieces' : 'Chocolate weight'} unit="ct" value={f.weight} onChange={(v) => set({ weight: v })} />}</div>
+        : <Num label={f.output === 'pieces' ? 'Weight of all pieces' : 'Chocolate weight'} unit="ct" value={f.weight} onChange={(v) => set({ weight: v })} />}
+        <p className="mt-1 text-xs text-slate-600" aria-label="Net weight">Net weight <b className="tabular-nums text-slate-900">{net != null ? `${net.toFixed(2)} ct` : '—'}</b>{net != null && runH != null && runH > 0 ? <> · <b className="tabular-nums text-slate-900">{(net / runH).toFixed(4)}</b> ct/h</> : null} · out minus in. Other cycles do not change.</p></div>
       <label className="block text-sm font-medium">End reason<select value={f.reasonId} onChange={(e) => set({ reasonId: e.target.value })} className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3">
         {!f.reasonId && <option value="">—</option>}
         {f.reasonId && !floor?.reasons.some((r) => r.id === f.reasonId) && <option value={f.reasonId}>{c.end_reason ?? 'Saved reason'}</option>}

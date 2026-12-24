@@ -56,6 +56,26 @@ export function movePiece<T extends Slot>(cells: T[], from: { row: number; col: 
   return cells.map((c) => (c === a ? { ...c, ...go } : at(c, to) ? { ...c, ...back } : c));
 }
 
+/** new rows for pieces that keep their numbers (0162, a re-pack): lowest number first, left → right, top → bottom. Only the place changes; a held
+ *  piece leaves a gap in the numbers. null when the rows do not make exactly this many places. */
+export function packRows<T extends { cell_no: number }>(cells: T[], rows: number[], size: number): (T & Slot)[] | null {
+  const s = rowSlots(rows, size); if (!cells.length || s.length !== cells.length) return null;
+  return [...cells].sort((a, b) => a.cell_no - b.cell_no).map((c, i) => ({ ...c, ...s[i] }));
+}
+/** may the rows of n pieces be set without a Shift Incharge (0162): none are saved yet, or pieces were held since they were saved */
+export const rowsFree = (l: Layout | null | undefined, n: number) => !l?.rows?.length || activeSlots(l).length !== n;
+/** what is wrong with typed or read rows, in words; null = they can be saved */
+export function rowsProblem(rows: number[], n: number, size: number, D: number): string | null {
+  const total = rows.reduce((a, b) => a + b, 0);
+  if (total !== n) return `These rows make ${total} pieces, ${n} go in.`;
+  if (!(size > 0) || !(D > size) || D > 200) return 'Enter the holder Ø and the seed size (mm).';
+  const off = rows.flatMap((x, r) => (x > rowRoom(r, rows.length, size, D).max ? [r + 1] : []));
+  return off.length ? `Row ${off.join(', ')} runs off the Ø ${D} mm holder.` : null;
+}
+/** the part of a save that carries new rows (0162) */
+export const rowsPayload = (cells: (Slot & { id?: string })[], rows: number[], size: number) =>
+  ({ layout: { rows, size }, cells: cells.map((c) => ({ cell_id: c.id, row: c.row, col: c.col, x: c.x, y: c.y })) });
+
 /** how far a piece sticks out over the edge of the moly, mm (0 = inside): its farthest corner against the real Ø, never a drawn-up one */
 export const overEdge = (c: { x: number; y: number }, size: number, D: number) => { const o = Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) - D / 2; return o > 0.05 ? o : 0; };
 

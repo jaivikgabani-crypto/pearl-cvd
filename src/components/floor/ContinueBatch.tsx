@@ -14,7 +14,9 @@ import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { offerCrop } from '@/lib/cropJob';
 import { act, type Batch, batchTitle, canContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
-import { layoutVer } from '@/lib/layout';
+import { layoutVer, packRows, rowsFree, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
+import Num from '@/components/Num';
+import RowsPanel from './RowsPanel';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
@@ -43,9 +45,10 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
   const [id] = useState(() => uuid());   // one id: Save again after a dropped connection is the same continuation
   const [weight, setWeight] = useState(() => prefill(first).weight); const [hs, setHs] = useState<Record<string, string>>(() => prefill(first).hs);
   const [hold, setHold] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]);
+  const [rows, setRows] = useState<number[] | null>(null); const [dia, setDia] = useState(''); const [seedIn, setSeedIn] = useState('');   // new rows after a re-pack (0162); Ø and seed size only for an old batch without them
   const [err, setErr] = useState<string | null>(null);
   const pick = (x: string) => {
-    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setErr(null); setScan(false); setQ('');
+    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setRows(null); setDia(''); setSeedIn(''); setErr(null); setScan(false); setQ('');
     setVer(layoutVer(nb)); const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
   };
   const hits = list.filter((x) => contMatches(x, q));
@@ -56,6 +59,9 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
       {x.last_cycle?.chocolate?.chocolate_no && <span className="block text-xs text-slate-500">{x.last_cycle.chocolate.chocolate_no}</span>}</>;
   };
   const cells = b?.cells ?? []; const active = cells.filter((c) => hold[c.cell_no] == null);
+  const loose = b?.last_cycle?.output === 'pieces';   // Hold only for separate pieces (0162, as the server): a joined chocolate goes back whole
+  const size = Number(b?.layout?.size) || Number(b?.seed_size) || Number(seedIn) || 0, D = Number(b?.holder_size) || Math.round(Number(dia)) || 0;
+  const mayRows = !!b && loose && active.length > 0 && active.every((c) => c.id) && rowsFree(b.layout, active.length);
   const mayPhoto = online && can('stock.purchase') && cells.some((c) => c.piece_id);   // piece_add_photos needs stock.purchase (same as the batch page)
   const save = () => {
     setErr(null);
@@ -65,10 +71,13 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
     const miss = active.filter((c) => !(Number(hs[String(c.cell_no)]) > 0));
     if (miss.length) return setErr(`Enter the height of piece ${miss.map((c) => c.cell_no).join(', ')}.`);
     if (!photos.length) return setErr('Take the plotting photo.');
+    const bad = mayRows && rows ? rowsProblem(rows, active.length, size, D) : null; if (bad) return setErr(`Rows: ${bad}`);
+    const packed = mayRows && rows ? packRows(active, rows, size) : null;
     gate(`Continue ${batchTitle(b)}`, async () => {
       await act('batch.continue', { id, batch_id: b.id, layout_version: ver, total_weight: Number(weight),
         heights: Object.fromEntries(active.map((c) => [String(c.cell_no), Number(hs[String(c.cell_no)])])),
-        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: r.trim() || null })), photos }, person!.id);
+        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: r.trim() || null })), photos,
+        ...(packed ? { ...rowsPayload(packed, rows!, size), ...(b.holder_size ? {} : { holder_size: D }) } : {}) }, person!.id);
       const hint = batchHint(b); offerCrop({ batchId: b.id, batchNo: b.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(b) + 1, after: true });   // block photos (owner 24-12-2026)
       done();
     });
@@ -103,6 +112,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
             <input className={input} {...nk} value={weight} onChange={(e) => setWeight(e.target.value)} aria-label="Total weight (ct)" /></label>
           <div>
             <p className="text-sm font-medium">Height per piece (mm) · {active.length} of {cells.length} go in</p>
+            {!loose && <p role="note" className="mt-1 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-700">The pieces are joined in one chocolate, so none can be held. To hold a piece, separate the chocolate at the laser first.</p>}
             <HeightsPaste className="mt-2" cellNos={active.map((c) => c.cell_no)} onFill={(h) => setHs((x) => ({ ...x, ...h }))} />
             <ul className="mt-2 space-y-2">
               {cells.map((c) => { const held = hold[c.cell_no] != null; return (
@@ -112,12 +122,15 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
                       onChange={(e) => setHold({ ...hold, [c.cell_no]: e.target.value })} />
                     : <input className={input} {...nk} value={hs[String(c.cell_no)] ?? ''} aria-label={`Height piece ${c.cell_no} (mm)`}
                       onChange={(e) => setHs({ ...hs, [String(c.cell_no)]: e.target.value })} />}
-                  <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300"
-                    onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>
+                  {loose && <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300"
+                    onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>}
                 </li>); })}
             </ul>
           </div>
           <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
+          {mayRows && <>{!b.holder_size && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}{!b.seed_size && <Num label="Seed size" unit="mm" value={seedIn} onChange={setSeedIn} />}
+            <RowsPanel cells={active.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: hs[String(c.cell_no)] }))} size={size} D={D} photos={photos} rows={rows} start={rowsOf(active)} onRows={setRows}
+              why={active.length < cells.length ? 'Pieces are held. If the others were packed again, set their rows; left empty, every piece stays on its place.' : 'Set the rows if the pieces were packed again. Left empty, every piece stays on its place.'} /></>}
           {/* Bulk Import Images (owner 21-12-2026): 1.jpg … go on piece #1 …, saved on each piece now (piece_add_photos), like the batch page */}
           {mayPhoto && <BulkImages hint="Each photo is saved on its piece now (piece page), before the continuation."
             targets={cells.filter((c) => c.piece_id).map((c) => ({ key: String(c.cell_no), no: c.cell_no, code: c.piece_no ?? String(c.cell_no), label: c.piece_no ?? undefined,

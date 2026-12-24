@@ -1,18 +1,22 @@
 'use client';
 // Reading what the cropper needs, and saving its crops (owner 24-12-2026).
 import type { CropCell, CycleTimes } from './blockCrops';
+import type { Layout } from './layout';
 import { supabase } from './supabase';
 
 type Row = Omit<CropCell, 'piece_id' | 'piece_no'> & { seed_id: string | null; block_id: string | null; seed: { seed_no: string } | null; block: { block_no: string } | null };
+/** what saving the rows needs (0162) */
+export interface CropBatch { status: string; layout: Layout | null; layout_version: number | null; holder_size: number | null; seed_size: number | null }
 /** the pieces of a batch with the cycles they were in, and when its cycles ended */
-export async function cropCells(batchId: string): Promise<{ cells: CropCell[]; cycles: CycleTimes[] }> {
+export async function cropCells(batchId: string): Promise<{ cells: CropCell[]; cycles: CycleTimes[]; batch: CropBatch | null }> {
   const sb = supabase();
-  const [a, b] = await Promise.all([
+  const [a, b, c] = await Promise.all([
     sb.from('batch_cells').select('id, cell_no, row, col, piece_type, x_mm, added_at_cycle, held_at_cycle, seed_id, block_id, seed:seeds!batch_cells_seed_id_fkey(seed_no), block:blocks!batch_cells_block_id_fkey(block_no)').eq('batch_id', batchId).is('deleted_at', null),
-    sb.from('cycles').select('cycle_no, end_at').eq('batch_id', batchId).is('deleted_at', null)]);
+    sb.from('cycles').select('cycle_no, end_at').eq('batch_id', batchId).is('deleted_at', null),
+    sb.from('batches').select('status, layout, layout_version, holder_size, seed_size').eq('id', batchId).maybeSingle()]);
   if (a.error || b.error) throw new Error('The pieces of this batch could not be read. Check the connection.');
   const cells = ((a.data ?? []) as unknown as Row[]).flatMap((c) => { const id = c.piece_type === 'seed' ? c.seed_id : c.block_id; return id ? [{ ...c, piece_id: id, piece_no: (c.piece_type === 'seed' ? c.seed?.seed_no : c.block?.block_no) ?? null }] : []; });
-  return { cells, cycles: (b.data ?? []) as CycleTimes[] };
+  return { cells, cycles: (b.data ?? []) as CycleTimes[], batch: (c.data ?? null) as CropBatch | null };
 }
 
 export interface CropItem { type: 'seed' | 'block'; id: string; photo: { id: string; path: string; taken_at: string } }

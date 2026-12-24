@@ -9,7 +9,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Card, Empty, Page, Pill } from '@/components/ui';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
-import { act } from '@/lib/floor';
+import Num from '@/components/Num';
+import PhotoInput from '@/components/PhotoInput';
+import RowsPanel from '@/components/floor/RowsPanel';
+import { act, type Batch, useFloor } from '@/lib/floor';
+import { packRows, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
+import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
@@ -30,11 +35,20 @@ export default function HoldPage() {
   }, []);
   useEffect(() => { void memLoad<Held[]>('hold_box').then((c) => { if (c) setList((l) => l ?? c); }); }, []);   // the last copy at once, also offline
   useEffect(() => { if (online) void load(); }, [online, person?.id, load]);
+  // back into its batch (0162): its old place may be used by another piece, or gone since the others were re-packed: then the rows are set again
+  const { floor } = useFloor(); const [pack, setPack] = useState<{ h: Held; b: Batch } | null>(null); const [rows, setRows] = useState<number[] | null>(null); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [dia, setDia] = useState('');
+  const toBatch = async (h: Held) => {
+    setErr(null); const b = floor?.batches?.find((x) => x.id === h.batch_id) ?? floor?.machines.find((m) => m.batch?.id === h.batch_id)?.batch ?? null;
+    if (b) { const { data, error } = await supabase().from('batch_cells').select('row, col, x_mm').eq('id', h.cell_id).maybeSingle();
+      if (error || !data) return setErr('The place of this piece could not be read. Check the connection and tap again.');
+      if ((b.layout?.rows?.length && data.x_mm == null) || b.cells.some((c) => c.row === data.row && c.col === data.col)) { setRows(null); setPhotos([]); setDia(''); setPack({ h, b }); return; } }
+    send(h, 'batch');
+  };
   const may = !!person && can('hold.manage');
   const send = (h: Held, to: 'stock' | 'scrap' | 'batch', extra: Record<string, unknown> = {}) =>
     gate(`${to === 'stock' ? 'Back to stock' : to === 'scrap' ? 'Scrap' : 'Back into batch'}: ${peShown(h.piece_no).code}`, async () => {
       await act('hold.release', { cell_id: h.cell_id, to, ...extra }, person!.id);
-      setList((l) => (l ?? []).filter((x) => x.cell_id !== h.cell_id)); setOpen(null); setVal('');
+      setList((l) => (l ?? []).filter((x) => x.cell_id !== h.cell_id)); setOpen(null); setVal(''); setPack(null);
       setTimeout(() => { void load(); }, 2500);
     });
 
@@ -70,9 +84,18 @@ export default function HoldPage() {
             <div className="flex flex-wrap gap-2">
               {/* goes back with its latest recorded height (owner 16-12-2026: no typed height) */}
               <Button onClick={() => send(h, 'stock')}>Back to stock · {f2(h.height)} mm</Button>
-              {h.batch_waiting && <Button kind="secondary" onClick={() => send(h, 'batch')}>Back into {h.batch_no ? <PeCode no={h.batch_no} hint={{ kind: 'batch' }} serial={false} /> : 'batch'}</Button>}
+              {h.batch_waiting && <Button kind="secondary" onClick={() => void toBatch(h)}>Back into {h.batch_no ? <PeCode no={h.batch_no} hint={{ kind: 'batch' }} serial={false} /> : 'batch'}</Button>}
               <Button kind="ghost" onClick={() => { setOpen({ id: h.cell_id, to: 'scrap' }); setVal(''); }}>Scrap</Button>
             </div>))}
+          {pack?.h.cell_id === h.cell_id && (() => { const { b } = pack; const list = [...b.cells, { id: h.cell_id, cell_no: h.cell_no, piece_type: h.piece_type, row: 0, col: 0, start_height: h.height }].sort((x, y) => x.cell_no - y.cell_no);
+            const size = Number(b.layout?.size) || Number(b.seed_size) || 0, D = Number(b.holder_size) || Math.round(Number(dia)) || 0; const was = b.cells.length ? rowsOf(b.cells) : []; const packed = rows && !rowsProblem(rows, list.length, size, D) ? packRows(list, rows, size) : null;
+            return <div className="space-y-3 rounded-2xl bg-slate-500/5 p-2" aria-label="New rows">
+              <PhotoInput label="Plotting photo with the piece back (optional)" kind="plotting" value={photos} onChange={setPhotos} />
+              {!b.holder_size && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}
+              <RowsPanel cells={list.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: b.now_heights?.[String(c.cell_no)] ?? c.start_height }))} size={size} D={D} photos={photos} rows={rows} onRows={setRows}
+                start={[...was.slice(0, -1), (was[was.length - 1] ?? 0) + 1]} why={`The place of piece ${h.cell_no} is not free any more. Set the rows with it back in: it goes in under its own number.`} />
+              <div className="flex gap-2"><Button kind="ghost" onClick={() => setPack(null)}>Cancel</Button>
+                <Button full disabled={!packed} onClick={() => { if (packed) send(h, 'batch', { ...rowsPayload(packed, rows!, size), ...(b.holder_size ? {} : { holder_size: D }) }); }}>Put back with these rows</Button></div></div>; })()}
         </Card>))}</div>
       {pinEl}
     </Page>);

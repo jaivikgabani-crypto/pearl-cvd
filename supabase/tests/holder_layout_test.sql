@@ -1,5 +1,5 @@
 -- 0153: the holder layout: real rows (4-6-6-6-6-4), numbers left → right / top → bottom, defects by piece, forms with old numbers, "not there",
--- correct layout, a piece added at Start cycle. Aborts at the end (nothing kept); message "TESTS n passed, m failed: ...".
+-- correct layout, hold + re-pack at Start cycle. Aborts at the end (nothing kept); message "TESTS n passed, m failed: ...".
 create or replace function pg_temp.push(k text, sess uuid, p jsonb, at timestamptz default now()) returns jsonb language sql as $$
   select sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', k, 'person_session_id', sess, 'device_time', at, 'payload', p)))->0 $$;
 -- rows of `size` mm seeds, each row centred on the holder, half-cell offsets included
@@ -8,6 +8,9 @@ create or replace function pg_temp.spots(counts int[], pitch numeric) returns ta
     from generate_series(1, cardinality(counts)) r, generate_series(1, counts[r]) c $$;
 create or replace function pg_temp.ordered(b uuid) returns boolean language sql as $$
   select coalesce(bool_and(cell_no = n), false) from (select cell_no, row_number() over (order by "row", col) n from batch_cells where batch_id = b and held_at_cycle is null) q $$;
+-- numbers still run left → right, top → bottom; a held piece leaves a gap
+create or replace function pg_temp.kept(b uuid) returns boolean language sql as $$
+  select coalesce(bool_and(n > coalesce(prev, 0)), false) from (select cell_no n, lag(cell_no) over (order by "row", col) prev from batch_cells where batch_id = b and held_at_cycle is null) q $$;
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA'); u uuid := gen_random_uuid(); dev uuid; op uuid; sup uuid; adm uuid; own uuid;
@@ -93,22 +96,25 @@ begin
   r2 := pg_temp.push('cycle.end', s_op, jsonb_build_object('cycle_id', cyc, 'machine_id', m1, 'end_at', now() - interval '2 hours', 'reason_id', rs, 'result', 'pieces', 'pieces_weight', 60, 'free_machine', true, 'heights', hs, 'photos', ph, 'layout_version', 1));
   if r->>'error' like 'LAYOUT_CHANGED%' and r2->>'status' = 'applied' and (select final_height from cycle_cell_heights where cycle_id = cyc and cell_id = bc.id) = 2.01 then passed := passed + 1; else failed := failed || ('T8 ' || r::text || r2::text); end if;
 
-  -- T9 cycle 2: piece 10 goes on hold and a new seed takes ITS place (refused before 0153): it gets number 10, the held one goes after the others
+  -- T9 cycle 2 (0162): an added piece is refused; piece 10 goes on hold and the others are re-packed 4-6-6-5-6-4: every piece keeps its number, 10 is a gap
   reset role; update machine_state set state = 'available', checklist_run_id = rid where machine_id = m1; set local role authenticated;
   select * into bc from batch_cells where batch_id = bat and cell_no = 10; select * into bc2 from batch_cells where batch_id = bat and cell_no = 11;
-  r := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', cyc2, 'machine_id', m1, 'batch_id', bat, 'start_at', now() - interval '1 hour', 'photos', ph, 'layout_version', 1,
+  r2 := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', cyc2, 'machine_id', m1, 'batch_id', bat, 'start_at', now() - interval '1 hour', 'photos', ph, 'layout_version', 1,
      'hold', '[{"cell_no":10,"reason":"crack"}]'::jsonb, 'add', jsonb_build_array(jsonb_build_object('piece_type', 'seed', 'piece_id', sd[33], 'row', bc.row, 'col', bc.col, 'x', bc.x_mm, 'y', bc.y_mm))));
-  if r->>'status' = 'applied' and pg_temp.ordered(bat) and (select seed_id from batch_cells where batch_id = bat and cell_no = 10) = sd[33] and (select cell_no from batch_cells where id = bc.id) = 33
-     and (select cell_no from batch_cells where id = bc2.id) = 11 and (select start_height from cycle_cell_heights where cycle_id = cyc2 and cell_id = bc2.id) = 2.11
-     and (select final_height from cycle_cell_heights where cycle_id = cyc and cell_id = bc.id) = 2.10 then passed := passed + 1; else failed := failed || ('T9 ' || r::text); end if;
-
+  r := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', cyc2, 'machine_id', m1, 'batch_id', bat, 'start_at', now() - interval '1 hour', 'photos', ph, 'layout_version', 1,
+     'hold', '[{"cell_no":10,"reason":"crack"}]'::jsonb, 'layout', '{"rows":[4,6,6,5,6,4],"size":10}'::jsonb, 'cells',
+     (select jsonb_agg(jsonb_build_object('cell_id', o.id, 'row', s.row_, 'col', s.col_, 'x', s.x, 'y', s.y)) from pg_temp.spots(array[4,6,6,5,6,4], 10.5) s
+        join (select id, row_number() over (order by cell_no) k from batch_cells where batch_id = bat and cell_no <> 10) o on o.k = s.k)));
+  if r2->>'error' like 'ADD_ONLY_IN_MAKE_A_BATCH%' and r->>'status' = 'applied' and pg_temp.kept(bat) and (select cell_no from batch_cells where id = bc.id) = 10 and (select x_mm from batch_cells where id = bc.id) is null
+     and (select cell_no from batch_cells where id = bc2.id) = 11 and (select start_height from cycle_cell_heights where cycle_id = cyc2 and cell_id = bc2.id) = 2.11 and (select layout_version from batches where id = bat) = 1
+     and (select layout->'rows' from batches where id = bat) = '[4,6,6,5,6,4]'::jsonb and (select final_height from cycle_cell_heights where cycle_id = cyc and cell_id = bc.id) = 2.10 then passed := passed + 1; else failed := failed || ('T9 ' || r::text || r2::text); end if;
   -- T10 a retry of the saved start (the version has moved on) answers the same, it is not refused
   r := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', cyc2, 'machine_id', m1, 'batch_id', bat, 'start_at', now() - interval '1 hour', 'photos', ph, 'layout_version', 1, 'hold', '[{"cell_no":10}]'::jsonb));
   select layout_version into v from batches where id = bat;
-  if v = 2 and r->>'error' is distinct from null and r->>'error' like 'LAYOUT_CHANGED%' then failed := failed || ('T10 ' || r::text); else passed := passed + 1; end if;
+  if r->>'status' = 'applied' and v = 1 and pg_temp.kept(bat) then passed := passed + 1; else failed := failed || ('T10 ' || r::text); end if;
 
   -- T11 the corrected result of cycle 1 (Admin) still finds the held piece by the number the screen shows now
-  r := pg_temp.push('result.edit', s_adm, jsonb_build_object('override_id', gen_random_uuid(), 'cycle_id', cyc, 'reason', 'test', 'layout_version', v, 'heights', '[{"cell_no":33,"final":2.22}]'::jsonb));
+  r := pg_temp.push('result.edit', s_adm, jsonb_build_object('override_id', gen_random_uuid(), 'cycle_id', cyc, 'reason', 'test', 'layout_version', v, 'heights', '[{"cell_no":10,"final":2.22}]'::jsonb));
   if r->>'status' = 'applied' and (select final_height from cycle_cell_heights where cycle_id = cyc and cell_id = bc.id) = 2.22 then passed := passed + 1; else failed := failed || ('T11 ' || r::text); end if;
 
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
