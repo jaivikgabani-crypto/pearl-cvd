@@ -1,7 +1,7 @@
 'use client';
 // One server answer that a screen draws from memory, then from the phone storage, then fresh from the server (owner 23-12-2026: "it can be
 // faster", then "check the whole app"). For the read-only lists and reports; the floor, laser and polish boards have their own copies with the outbox on top.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { kvSaveSoon, memDrop, memGet, memLoad, memSet } from './db';
 
 type Ask = () => PromiseLike<{ data: unknown; error: { message: string } | null }>;
@@ -34,4 +34,12 @@ export function useAnswer<T>(key: string | null, ask: Ask, store = true): { data
     return () => { live = false; };
   }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- see above
   return s.key === key ? s : { data: (key && memGet<T>(key)) || null, err: '' };   // another key (a new period): its own copy, never the last one's
+}
+
+/** the same, for a list that is read again after a save on the screen itself: reload() */
+export function useReload<T>(key: string | null, ask: Ask): { data: T | null; err: string; reload: () => Promise<void> } {
+  const [data, setData] = useState<T | null>(() => (key && memGet<T>(key)) || null); const [err, setErr] = useState('');
+  const reload = useCallback(async () => { if (!key) return; const e = await refreshAnswer(key, ask); setErr(e ?? ''); if (!e) setData(memGet<T>(key) ?? null); }, [key]);   // eslint-disable-line react-hooks/exhaustive-deps -- ask is read once per key
+  useEffect(() => { if (!key) return; let live = true; void memLoad<T>(key).then((c) => { if (live && c) setData((d) => d ?? c); }).catch(() => {}); void reload(); return () => { live = false; }; }, [key, reload]);
+  return { data, err, reload };
 }

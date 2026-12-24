@@ -9,7 +9,8 @@ import KodllinRecord from '@/components/KodllinRecord';
 import RunHistory from '@/components/RunHistory';
 import LeakHistory from '@/components/floor/LeakHistory';
 import BatchPieces, { type HeldPiece } from '@/components/floor/BatchPieces';
-import { useSearchParams } from 'next/navigation';
+import { FixBatch } from '@/components/AdminFix';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useState } from 'react';
 import { avgHeight } from '@/components/floor/GrowingBatches';
 import { PhotoStrip } from '@/components/Thumb';
@@ -45,7 +46,7 @@ const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFi
 const keptUrls = (id: string | null) => { const k = memGet<{ at: number; out: Record<string, string> }>(`batch_urls:${id}`); return k && Date.now() - k.at < 10 * 60_000 ? k.out : undefined; };
 function BatchInner() {
   const id = useSearchParams().get('id') ?? '';
-  const { floor, pieces: stock } = useFloor(); const { online, boot } = useSession(); const [rev, setRev] = useState(0);
+  const { floor, pieces: stock } = useFloor(); const { online, boot } = useSession(); const [rev, setRev] = useState(0); const [fix, setFix] = useState(false); const router = useRouter();
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
@@ -186,6 +187,8 @@ function BatchInner() {
       <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch')} canSheet={person?.role === 'admin'} />
 
       {/* 6. more: records */}
+      {bat && online && isPlainAdmin(person, boot) && <button type="button" onClick={() => setFix(true)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm ring-1 ring-slate-900/5"><span><span className="block font-semibold text-slate-900">Correct this batch</span><span className="block text-sm text-slate-600">Wrong name, moly or cycle number, started or made by mistake · Admin</span></span><span aria-hidden className="text-slate-500">›</span></button>}
+      {fix && bat && <FixBatch b={bat} close={() => setFix(false)} done={(gone) => { setFix(false); if (gone) router.replace('/batches'); else setRev((n) => n + 1); }} />}
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}

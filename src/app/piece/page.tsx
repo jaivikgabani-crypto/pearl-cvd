@@ -3,6 +3,8 @@ import { batchCode } from '@/lib/peCode';
 import { usePeNames } from '@/lib/peNames';
 import { holdPlace } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
+import { FixPieces } from '@/components/AdminFix';
+import { isPlainAdmin } from '@/lib/sop';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
@@ -84,7 +86,7 @@ function Genealogy({ lin, type }: { lin: { back: any[]; forward: any[] }; type?:
 function PieceInner() {
   const sp = useSearchParams(); const q = normalizeScan(sp.get('q') ?? ''); const router = useRouter();
   const quick = { no: sp.get('no'), ct: sp.get('ct'), d: sp.get('d') };   // from the label QR: shown at once, before the server answers
-  const { person, online, can } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, online, can, boot } = useSession(); const [fix, setFix] = useState(false); const { gate, pinEl } = usePinGate();
   const who = person?.id ?? ''; const row = useMemo(() => seenRow(q), [q]);   // the list row it was tapped on, and the last answer for it
   const [data, setData] = useState<any>(() => keptPage<any>(who, q)?.data); const [urls, setUrls] = useState<Record<string, string>>(() => keptPage<any>(who, q)?.urls ?? {}); const [full, setFull] = useState<Record<string, string>>({});
   const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
@@ -144,7 +146,7 @@ function PieceInner() {
     ? <p className="mb-3 rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{/NOT_ALLOWED/.test(msg) ? `Could not look up ${q}: switch person once with internet, then try again.` : `Could not look up ${q}: ${msg}`}</p>
     : <p className="mb-3">Nothing found for <b>{q}</b>.</p>}<Link href="/scan" className="underline">Scan again</Link></main>;
   const p = data.piece; const no = p.seed_no ?? p.block_no ?? p.chocolate_no;
-  const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate';
+  const canScrap = !!person && can('stock.scrap') && data.type !== 'chocolate'; const fixer = online && isPlainAdmin(person, boot) && !!p.id;
   return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4"
       data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
@@ -237,6 +239,9 @@ function PieceInner() {
             </li>))}
         </ol>
       </section>
+
+      {fixer && <button type="button" onClick={() => setFix(true)} className="press flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm ring-1 ring-slate-900/5"><span><span className="block font-semibold text-slate-900">Correct this piece</span><span className="block text-sm text-slate-600">Wrong status, weight, size or colour · Admin</span></span><span aria-hidden className="text-slate-500">›</span></button>}
+      {fix && <FixPieces type={data.type} rows={[{ id: p.id, no, status: p.status, weight: p.current_weight ?? p.weight, length: p.length, width: p.width, height: p.height, color: p.color }]} close={() => setFix(false)} done={() => { setFix(false); void load(); }} />}
 
       {canScrap && <section className="rounded-2xl border border-red-200 bg-red-50 p-4">
         {p.status === 'scrapped'

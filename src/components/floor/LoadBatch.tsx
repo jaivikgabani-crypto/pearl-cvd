@@ -24,6 +24,7 @@ import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
 import { act, autoArrange, type Cell, depositionArea, depositionHours, fillHolder, type Floor, gridCells, hhmm, type Machine, type PieceRow, type Pieces, runTaken, STATE_LABEL, suggestRunNo, batchHint } from '@/lib/floor';
+import { kept } from '@/lib/keep';
 import { type Layout, numberCells, rowSlots, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import HolderEditor from './HolderEditor';
@@ -183,8 +184,10 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   // from a purchase: its lot in the stock tab, every size, with all its free pieces that fit ticked
   const picked = useRef(false);
   useEffect(() => {
-    if (!pick || picked.current || !pieces) return; picked.current = true; setSrc('stock'); setQ1(pick); setSizeF('any');
-    const ok = pieceFilter({ hMin: '', hMax: '', size: null, q: pick }); const list = [...pieces.seeds.filter(ok).map((row) => ({ type: 'seed' as const, row })), ...pieces.blocks.filter(ok).map((row) => ({ type: 'block' as const, row }))];
+    if (!pick || picked.current || !pieces) return; picked.current = true; setSrc('stock'); setSizeF('any');
+    // pick=selected: the pieces ticked in Stock (24-12-2026), else a purchase's lot code
+    const ids = pick === 'selected' ? new Set(kept<string[]>('batch.pick', [])) : null; if (!ids) setQ1(pick);
+    const byLot = pieceFilter({ hMin: '', hMax: '', size: null, q: ids ? '' : pick }); const ok = (row: Parameters<typeof byLot>[0]) => (ids ? ids.has(row[0]) : byLot(row)); const list = [...pieces.seeds.filter(ok).map((row) => ({ type: 'seed' as const, row })), ...pieces.blocks.filter(ok).map((row) => ({ type: 'block' as const, row }))];
     setTick(Object.fromEntries(list.sort((a, b) => Number(a.row[6] ?? Infinity) - Number(b.row[6] ?? Infinity)).slice(0, cellsLeft).map((x) => [x.row[0], x])));
   }, [pick, pieces, cellsLeft]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hsOn = placed.map((c) => c.start_height); const sp = spread(hsOn); const odd = sp?.wide ? oddOnes(placed) : [];

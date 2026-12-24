@@ -61,6 +61,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
     case 'history.sheet': return { level: 'big', title: 'Cycles from the sheet saved', sub: `${n(p.cycles)} typed in${n(p.remove) ? `, ${n(p.remove)} removed` : ''}` };
     case 'history.link': return { level: 'small', title: (p.add as unknown[] | undefined)?.length ? 'Earlier cycles linked' : 'Link taken off' };
+    case 'admin.fix': return { level: 'big', title: ({ pieces: 'Pieces corrected', moly: 'Molies corrected', batch_name: 'Batch name corrected', batch_moly: 'Molies corrected', cycle_shift: 'Cycle numbers corrected', cancel_start: 'Start cancelled', cancel_batch: 'Batch cancelled' } as Record<string, string>)[String(p.op)] ?? 'Corrected', sub: 'Kept in the log for the owner' };
     case 'batch.pieces': return { level: 'big', title: { hold: 'Piece on hold', unhold: 'Piece back in the batch', add: 'Piece added', swap: 'Piece swapped' }[String(p.op)] ?? 'Batch changed',
       sub: p.op === 'hold' ? `${String(p.reason ?? '')} · in the hold box` : p.op === 'swap' && p.reason ? 'The piece taken out is in the hold box' : p.op === 'swap' ? 'The piece taken out is back in stock' : undefined };
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
