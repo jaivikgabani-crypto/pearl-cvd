@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { autoArrange, fillHolder, gridCells, type Floor, project } from '../src/lib/floor';
-import { activeSlots, type DefectRow, freeSlots, halfCols, movePiece, numberCells, overEdge, pieceStates, placeCells, refitRows, rowRoom, rowSlots, rowsOf, slotKey, tagText, tightRows, unplaced, verKey } from '../src/lib/layout';
+import { activeSlots, type DefectRow, drawnRadius, freeSlots, halfCols, MAX_IN_ROW, movePiece, numberCells, pieceStates, placeCells, refitRows, roomForRow, rowSlots, rowsOf, slotKey, tagText, unplaced, verKey } from '../src/lib/layout';
 
 const R = [4, 6, 6, 6, 6, 4];
 const fill = (rows: number[], size = 10) => rowSlots(rows, size).map((s, i) => ({ ...s, piece_id: `p${i + 1}`, height: i + 1 }));
@@ -29,10 +29,8 @@ describe('rows and numbers', () => {
   it('switched-off places have no number', () => {
     const l = { rows: [3, 3], size: 10, off: ['1-1', '2-3'] }; const a = numberCells(activeSlots(l)); expect(a).toHaveLength(4); expect(slotKey(a[0], l.rows)).toBe('1-2');
   });
-  it('room in a row: what fits inside the rim, and the most whose centres are on the moly', () => {
-    R.forEach((n, r) => expect(rowRoom(r, 6, 10, 80).fit).toBeGreaterThanOrEqual(n)); expect(tightRows(R, 10, 80)).toEqual([]);
-    expect(tightRows([6, 6, 6, 6, 6, 6], 10, 80)).toEqual([1, 6]);
-    for (let r = 0; r < 6; r++) { const m = rowRoom(r, 6, 10, 80).max; const rows = [1, 1, 1, 1, 1, 1]; rows[r] = m; expect(rowSlots(rows, 10).every((s) => Math.hypot(s.x, s.y) <= 40)).toBe(true); rows[r] = m + 1; expect(rowSlots(rows, 10).every((s) => Math.hypot(s.x, s.y) <= 40)).toBe(false); }
+  it('a row takes up to 60 pieces, a holder 40 rows; no holder-circle rule (owner 24-12-2026)', () => {
+    expect(MAX_IN_ROW).toBe(60); expect(roomForRow(Array(39).fill(6))).toBe(true); expect(roomForRow(Array(40).fill(6))).toBe(false);
   });
 });
 
@@ -113,14 +111,16 @@ describe('saved copies from before 0153, or half filled (PEARL-CVD-S, 23-12-2026
   });
 });
 
-describe('the drawing is to scale (owner 23-12-2026)', () => {
+describe('the drawing keeps every piece inside the moly (owner 24-12-2026)', () => {
   // PE08: 54 pieces of 10 mm in rows 4-6-7-8-8-8-7-6 on a 90 mm moly, saved before pieces had a place in mm
   const cells = [[3, 6], [2, 7], [2, 8], [1, 8], [1, 8], [1, 8], [2, 8], [2, 7]].flatMap(([a, z], row) => Array.from({ length: z - a + 1 }, (_, k) => ({ row, col: a + k, cell_no: row * 10 + k })));
   const p = placeCells(cells, { seed_size: 10, holder_size: 90 });
-  it('the moly keeps its saved size and what sticks out is known', () => {
-    expect(cells).toHaveLength(54); expect(p).toMatchObject({ D: 90, size: 10, known: true });
-    expect(p.cells.filter((c) => overEdge(c, p.size, p.D)).length).toBe(4); expect(Math.max(...p.cells.map((c) => overEdge(c, p.size, p.D)))).toBeCloseTo(2.56, 1);
+  const inside = (cs: { x: number; y: number }[], size: number, D: number) => cs.every((c) => Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) < drawnRadius(cs, size, D));
+  it('54 pieces of 10 mm on a 90 mm moly: the saved Ø stays 90, the drawing is a little smaller so all are inside', () => {
+    expect(cells).toHaveLength(54); expect(p).toMatchObject({ D: 90, size: 10, known: true }); expect(inside(p.cells, p.size, p.D)).toBe(true);
+    const r = drawnRadius(p.cells, p.size, p.D); expect(r).toBeGreaterThan(45); expect(r).toBeLessThan(45 * 1.15);
   });
   it('each row sits in the middle', () => { for (const y of new Set(p.cells.map((c) => c.y))) { const xs = p.cells.filter((c) => c.y === y).map((c) => c.x); expect(Math.min(...xs) + Math.max(...xs)).toBeCloseTo(0, 5); } });
-  it('overEdge is 0 inside', () => { expect(overEdge({ x: 0, y: 0 }, 10, 90)).toBe(0); });
+  it('a layout with room is drawn at its real size; any row count stays inside', () => {
+    expect(drawnRadius(rowSlots(R, 10), 10, 90)).toBe(45); for (const rows of [[12], [7, 7, 7, 7, 7, 7], [2, 9, 2]]) expect(inside(rowSlots(rows, 10), 10, 64)).toBe(true); });
 });

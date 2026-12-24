@@ -64,7 +64,7 @@ export interface Machine { id: string; code: string; site_id: string; capacity_k
 export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; /** Final marks waiting for an Admin (0149) */ final_requests?: FinalRequest[]; recipes: { id: string; name: string }[];
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
-  molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] }
+  molies: { id: string; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null; /** marked in use but on no live batch (0165): can be picked, with a small tag */ was_used?: boolean | null }[] }
 /** origin (seeds only): set when the seed came from the lab — sliced or seed removed (owner 06-12-2026); purchased seeds have none */
 export type PieceRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, origin?: string | null,
   /** the batch it grew in (0123): machine code + run name, both may be null */ machine?: string | null, run?: string | null];

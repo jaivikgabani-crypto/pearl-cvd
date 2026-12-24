@@ -7,7 +7,7 @@ import { ISSUES } from './runInsight';
 export interface Layout { rows: number[]; size: number; off?: string[] }
 export interface Slot { row: number; col: number; x: number; y: number }
 type Spot = { row: number; col: number; x?: number | null; y?: number | null };
-export const GAP = 0.5, RIM = 1;
+export const GAP = 0.5;
 const MAX_ROWS = 40;
 
 /** numbers left → right, top → bottom: the only numbering rule (the server counts the same way) */
@@ -24,17 +24,10 @@ export function rowSlots(rows: number[], size: number, gap = GAP): Slot[] {
 export const slotKey = (s: { row: number; col: number }, rows: number[]) => `${s.row}-${s.col - Math.floor((Math.max(0, ...rows) - rows[s.row - 1]) / 2)}`;
 export const activeSlots = (l: Layout | null | undefined) => { if (!Array.isArray(l?.rows)) return []; const off = new Set(l.off ?? []); return rowSlots(l.rows, l.size).filter((s) => !off.has(slotKey(s, l.rows))); };
 
-/** how many seeds a row can take: `fit` = whole seeds inside the free rim, `max` = every centre still on the moly (tight, allowed with a warning) */
-export function rowRoom(r: number, rowCount: number, size: number, D: number): { fit: number; max: number } {
-  const p = size + GAP, y = Math.abs(r - (rowCount - 1) / 2) * p;
-  const half = (R: number, up: number) => (R > up ? Math.sqrt(R * R - up * up) : -1);
-  const in_ = half(D / 2 - RIM, y + size / 2), on = half(D / 2, y);
-  return { fit: in_ < 0 ? 0 : Math.max(0, Math.floor((2 * in_ + GAP + 1e-9) / p)), max: on < 0 ? 0 : Math.min(60, Math.floor((2 * on + 1e-9) / p) + 1) };
-}
-/** rows that stick out over the rim of the moly (warned, not blocked) */
-export const tightRows = (rows: number[], size: number, D: number) => rows.flatMap((n, r) => (n > rowRoom(r, rows.length, size, D).fit ? [r + 1] : []));
-/** can one more row still be added */
-export const roomForRow = (rows: number[], size: number, D: number) => rows.length < MAX_ROWS && rowRoom(rows.length, rows.length + 1, size, D).max > 0;
+/** a row takes up to 60 pieces, a holder 40 rows (the server's numbers). No holder-circle rule (owner 24-12-2026: pieces never hang over a real
+ *  moly, so a row that looks too long on paper is only drawn closer together, see drawnRadius) */
+export const MAX_IN_ROW = 60;
+export const roomForRow = (rows: number[]) => rows.length < MAX_ROWS;
 /** rows of the best fit, from its places */
 export const rowsOf = (cells: { row: number }[]) => { const m = new Map<number, number>(); cells.forEach((c) => m.set(c.row, (m.get(c.row) ?? 0) + 1)); return [...m].sort((a, b) => a[0] - b[0]).map(([, n]) => n); };
 
@@ -69,20 +62,19 @@ export function rowsProblem(rows: number[], n: number, size: number, D: number):
   const total = rows.reduce((a, b) => a + b, 0);
   if (total !== n) return `These rows make ${total} pieces, ${n} go in.`;
   if (!(size > 0) || !(D > size) || D > 200) return 'Enter the holder Ø and the seed size (mm).';
-  const off = rows.flatMap((x, r) => (x > rowRoom(r, rows.length, size, D).max ? [r + 1] : []));
-  return off.length ? `Row ${off.join(', ')} runs off the Ø ${D} mm holder.` : null;
+  return rows.length > MAX_ROWS || rows.some((x) => x < 1 || x > MAX_IN_ROW) ? `A row takes 1 to ${MAX_IN_ROW} pieces, a holder up to ${MAX_ROWS} rows.` : null;
 }
 /** the part of a save that carries new rows (0162) */
 export const rowsPayload = (cells: (Slot & { id?: string })[], rows: number[], size: number) =>
   ({ layout: { rows, size }, cells: cells.map((c) => ({ cell_id: c.id, row: c.row, col: c.col, x: c.x, y: c.y })) });
 
-/** how far a piece sticks out over the edge of the moly, mm (0 = inside): its farthest corner against the real Ø, never a drawn-up one */
-export const overEdge = (c: { x: number; y: number }, size: number, D: number) => { const o = Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) - D / 2; return o > 0.05 ? o : 0; };
+/** the radius of the moly as it is drawn, in the mm of the pieces: its own, or a little more when the numbers on paper (piece size, gap, rows) are
+ *  tight, so every piece is drawn inside the circle (owner 24-12-2026). The Ø written under the drawing stays the real one. */
+export const drawnRadius = (cells: { x: number; y: number }[], size: number, D: number) => Math.max(D / 2, ...cells.map((c) => Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) + size * 0.08));
 
-/** where the pieces of a saved batch sit, in mm, to scale (owner 23-12-2026: "no grid": holder Ø, piece size and pieces per row). A batch with
+/** where the pieces of a saved batch sit, in mm (owner 23-12-2026: "no grid": holder Ø, piece size and pieces per row). A batch with
  *  saved mm is drawn as saved. An older one has only row and place: every row is centred on the moly at the piece size, and the group moves up or
- *  down only when that takes less over the edge. `D` is always the saved Ø (null Ø: `known` false, a circle just round the pieces). A piece that
- *  still sticks out does so in the picture too. `real`: free places are drawn too but do not move the pieces. */
+ *  down only when that brings it closer to the circle. `D` is always the saved Ø (null Ø: `known` false, a circle just round the pieces). `real`: free places are drawn too but do not move the pieces. */
 export function placeCells<T extends Spot>(cells: T[], b: { seed_size: number | null; holder_size: number | null; layout?: Layout | null }, real: (c: T) => boolean = () => true): { cells: (T & Slot)[]; size: number; D: number; known: boolean } {
   const wide = Math.max(1, ...cells.map((c) => Math.max(c.row, c.col))), known = Number(b.holder_size) > 0;
   const size = Number(b.layout?.size) || Number(b.seed_size) || (known ? Number(b.holder_size) / wide : 10);

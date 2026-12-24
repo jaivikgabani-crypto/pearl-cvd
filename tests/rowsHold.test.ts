@@ -17,9 +17,9 @@ describe('rows of a re-packed batch', () => {
   });
   it('32 pieces of an old batch: 4-6-6-6-6-4 keeps 1–32', () => {
     const p = packRows(cells(Array.from({ length: 32 }, (_, i) => i + 1)), [4, 6, 6, 6, 6, 4], 10)!; expect(p.map((c) => c.cell_no)).toEqual(p.map((_, i) => i + 1)); expect(new Set(p.map((c) => `${c.row}-${c.col}`)).size).toBe(32); });
-  it('says what is wrong: the total, a row off the holder, no Ø', () => {
+  it('says what is wrong: the total, a row number that cannot be, no Ø; a long row is fine (owner 24-12-2026)', () => {
     expect(rowsProblem([4, 6, 6, 6, 6, 4], 32, 10, 80)).toBeNull(); expect(rowsProblem([4, 6], 11, 10, 80)).toBe('These rows make 10 pieces, 11 go in.');
-    expect(rowsProblem([12], 12, 10, 80)).toContain('Row 1 runs off'); expect(rowsProblem([2], 2, 10, 0)).toContain('holder Ø'); expect(packRows(cells([1]), [2], 10)).toBeNull(); });
+    expect(rowsProblem([12], 12, 10, 80)).toBeNull(); expect(rowsProblem([61], 61, 1, 80)).toContain('1 to 60'); expect(rowsProblem([3, 0], 3, 10, 80)).toContain('1 to 60'); expect(rowsProblem([2], 2, 10, 0)).toContain('holder Ø'); expect(packRows(cells([1]), [2], 10)).toBeNull(); });
   it('free to set: nothing saved, or a piece was held since; full saved rows need a Shift Incharge', () => {
     expect(rowsFree(null, 5)).toBe(true); expect(rowsFree({ rows: [2, 3], size: 10 }, 5)).toBe(false); expect(rowsFree({ rows: [2, 3], size: 10 }, 4)).toBe(true); expect(rowsFree({ rows: [2, 3], size: 10, off: ['1-1'] }, 4)).toBe(false); });
   it('Start cycle with new rows shows them at once on this phone', () => {

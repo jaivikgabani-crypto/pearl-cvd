@@ -15,6 +15,7 @@ import { Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { kept, useKept } from '@/lib/keep';
 import { diameter, isFlat, kindName, serial, thickness, type Moly } from '@/lib/moly';
+import { holdPlace } from '@/lib/hold';
 import { useSession } from '@/lib/session';
 import { lotCode } from '@/lib/pieceSearch';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
@@ -27,8 +28,10 @@ interface Row { id: string; no: string; barcode?: string | null; status: string;
   lot?: string | null; grade?: string | null; party?: string | null; bought?: string | null; since?: string | null; from_seed?: string | null; grown?: number; first_weight?: number | null;
   last?: { type: string; at: string } | null; where?: Where | null; machine?: string | null; run?: string | null }
 /** where a piece is right now and with whom (owner 10-12-2026): open laser / polish job, owner issue, or the batch and machine */
-interface Where { k: 'laser' | 'polish' | 'issued' | 'batch'; job?: string | null; who?: string | null; at?: string | null }
+/** 0165: k 'hold' = in the hold box; job = its batch, who = the machine, the reason in its own field */
+interface Where { k: 'laser' | 'polish' | 'issued' | 'batch' | 'hold'; job?: string | null; who?: string | null; at?: string | null; reason?: string | null; decision?: string | null }
 function whereText(w: Where): string {
+  if (w.k === 'hold') return `On hold · ${holdPlace(w)}`;
   const head = w.k === 'laser' ? 'At laser' : w.k === 'polish' ? 'At polish' : w.k === 'issued' ? 'Issued' : w.who ? `In ${w.who}` : 'In batch';
   const rest = w.k === 'batch' ? [w.job, !w.who && 'waiting'] : [w.who && (w.k === 'issued' ? `to ${w.who}` : w.who), w.job];
   return [head, ...rest].filter(Boolean).join(' · ');
@@ -50,13 +53,15 @@ function PieceRow({ r, tab, seed }: { r: Row; tab: 'seed' | 'block' | 'chocolate
     {tab === 'chocolate' && r.pieces != null && <span><b className="tabular-nums text-slate-900">{r.pieces}</b> pcs</span>}</>;
   return (
     <span className="block min-w-0">
-      <span className="flex items-center gap-2">
-        <span className="flex min-w-0 flex-1"><PeCode no={r.no} hint={hintOf(r)} now /></span>
-        {away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
+      {/* the badges go under the code when there is no room beside it, so the code never breaks up (24-12-2026) */}
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="flex min-w-[11.5rem] flex-1"><PeCode no={r.no} hint={hintOf(r)} now /></span>
+        {r.where?.k === 'hold' ? <span className="shrink-0"><Pill tone="amber">{away}</Pill></span> : away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
         {seed != null && <span className="shrink-0"><SeedBadge attached={seed} /></span>}
       </span>
       <span className="mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm text-slate-600">
         {specs}
+        {r.where?.k === 'hold' && r.where.reason && <span className="font-medium text-amber-900">{r.where.reason}</span>}
         {code !== r.no && !/^(CH_|[BS])\d/.test(r.no) && <span className="min-w-0 max-w-full"><RevealText className="text-xs text-slate-500">{r.no}</RevealText></span>}
       </span>
     </span>);
@@ -82,9 +87,12 @@ function MolyRow({ r }: { r: Row }) {
 }
 interface Summary { seeds_by_band: { band: string; pcs: number; weight: number }[]; molies_by_type: { type: string; available: number; in_use: number; scrapped: number }[];
   totals: Record<string, Record<string, number> | null> }
-const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
-  block: ['available', 'in_batch', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'], chocolate: ['available', 'in_machine', 'at_laser', 'consumed', 'completed', 'all'],
+const STATUSES: Record<Exclude<Tab, 'purchases'>, string[]> = { seed: ['available', 'in_batch', 'on_hold', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'],
+  block: ['available', 'in_batch', 'on_hold', 'at_laser', 'at_polish', 'finished', 'issued', 'consumed', 'scrapped', 'all'], chocolate: ['available', 'in_machine', 'at_laser', 'consumed', 'completed', 'all'],
   moly: ['available', 'in_use', 'scrapped', 'all'] };
+const TOTALS = { seed: 'seeds', block: 'blocks', chocolate: 'chocolates', moly: 'molies' } as const;
+/** the count beside a status in the filter: " (25)" */
+const countOf = (sum: Summary | null, tab: Exclude<Tab, 'purchases'>, st: string) => { const n = sum?.totals[TOTALS[tab]]?.[st]; return n ? ` (${n})` : ''; };
 const PAGE = 100;
 // the last answer for each list (tab, search, filters) is shown at once when that list opens again, then refreshed
 // quietly in the background (owner 09-12-2026: "everything loads fast"); kept until the app is closed
@@ -242,7 +250,7 @@ export default function Stock() {
               <button key={l} onClick={clear} className="h-9 rounded-full bg-sky-100 px-3 text-sm font-medium text-sky-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
               <button onClick={() => { setStatus('available'); setBand(''); setF({}); setMeasures([]); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
             {showF && <section className="mb-3 grid grid-cols-1 gap-3 rounded-2xl bg-white p-3 shadow-sm sm:grid-cols-2" aria-label="Filters">
-              <label className="text-sm font-medium">Status<select className={`${input} mt-1 w-full`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}</option>)}</select></label>
+              <label className="text-sm font-medium">Status<select className={`${input} mt-1 w-full`} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status">{STATUSES[tab].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}{countOf(sum, tab, x)}</option>)}</select></label>
               {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Size<select className={`${input} mt-1 w-full`} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>}
               {pieces && <div className="space-y-2 sm:col-span-2">
                 <div className="text-sm font-medium">Filter by</div>
@@ -277,7 +285,7 @@ export default function Stock() {
             return <PhotoCard key={r.id} kind={t} id={r.id} href={`/piece?q=${encodeURIComponent(r.no)}`} label={code}
               title={<PeCode no={r.no} hint={hintOf(r)} now />}
               line={<><b className="text-slate-900">{num(r.weight)}</b> ct · H {num(r.height)} mm · {num(r.length)} × {num(r.width)}{r.color ? ` · ${r.color}` : ''}</>}
-              pill={<>{away ? <Pill tone="blue">{away}</Pill> : <Pill tone="green">in stock</Pill>}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
+              pill={<>{away ? <Pill tone={r.where?.k === 'hold' ? 'amber' : 'blue'}>{away}</Pill> : <Pill tone="green">in stock</Pill>}{seedOf(r) != null && <SeedBadge attached={seedOf(r)!} />}</>} />; })} /> : <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">
           {rows.map((r) => (
             <li key={r.id} className="cv-row flex items-center gap-3 p-2 pl-3">
               {tab !== 'moly' && <input type="checkbox" className="h-6 w-6 shrink-0" checked={!!sel[r.id]} aria-label={`Select ${r.no}`}

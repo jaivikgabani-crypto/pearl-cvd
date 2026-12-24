@@ -20,7 +20,7 @@ import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
 import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo, batchHint } from '@/lib/floor';
-import { type Layout, numberCells, rowRoom, rowSlots, rowsOf, slotKey } from '@/lib/layout';
+import { type Layout, numberCells, rowSlots, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import HolderEditor from './HolderEditor';
 import { ReadRows } from './RowsPanel';
@@ -141,7 +141,6 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     if (!sizeOk) return setErr('Seed size must be smaller than the holder Ø (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this holder: remove them or check the holder Ø.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
-    if (layout.rows.some((n, r) => n > rowRoom(r, layout.rows.length, ss, D).max)) return setErr('A row runs off the holder: take places out of it.');
     if (empty) {   // the saved numbers have no gaps: the person sees the final numbers before signing
       setOff([...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))]); setUndo({ layout, cells });
       return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }

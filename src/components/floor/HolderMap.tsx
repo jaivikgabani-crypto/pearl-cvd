@@ -5,11 +5,11 @@
 import { PeCode, PeCodes } from '@/components/PeCode';
 import { useState } from 'react';
 import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
-import PhotoView from '@/components/PhotoView';
+import PlotPhoto from '@/components/PlotPhoto';
 import { usePinGate } from '@/components/SignOff';
 import { Section } from '@/components/ui';
 import { act, type Batch, type Cell, fillHolder, type Machine } from '@/lib/floor';
-import { defectLabel, isSerious, type Layout, layoutVer, type PieceState, pieceStates, placeCells, refitRows, rowRoom, rowSlots, rowsOf, type Slot, slotKey, tagText, unplaced } from '@/lib/layout';
+import { defectLabel, isSerious, type Layout, layoutVer, type PieceState, pieceStates, placeCells, refitRows, rowSlots, rowsOf, type Slot, slotKey, tagText, unplaced } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
@@ -94,7 +94,6 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
   const save = () => {
     setErr(null);
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' has' : 's have'} no place: add places to a row.`);
-    if (layout.rows.some((n, r) => n > rowRoom(r, layout.rows.length, layout.size, D).max)) return setErr('A row runs off the moly: take places out of it.');
     const free = slots.filter((s) => !placed.some((c) => c.row === s.row && c.col === s.col));
     if (free.length) { setUndo({ layout, cells }); setLayout({ ...layout, off: [...(layout.off ?? []), ...free.map((s) => slotKey(s, layout.rows))] });
       return setErr(`${free.length} empty place${free.length === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them, then save again.`); }
@@ -105,7 +104,7 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
     <Section title="Correct layout">
       <div className="surface space-y-3 rounded-2xl p-3" aria-label="Correct layout">
         <p className="text-sm text-slate-700">Set the pieces in each row as on the plotting photo, then move any piece that is on the wrong place. Heights and defects move with their piece.</p>
-        {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-28 w-28" />}
+        <PlotPhoto src={plot} alt={`Plotting photo ${m.code}`} />
         <HolderEditor<P> D={D} layout={layout} cells={cells} onChange={(c, l) => { setErr(null); setCells(c); if (l) setLayout(l); }} undo={undo} setUndo={setUndo} rowsOpen label="Layout to correct" look={(c) => look(c.id ? states.get(c.id) : undefined)} />
         {overflow.length > 0 && <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800">No place for <PeCodes nos={overflow.map((c) => c.piece_no)} />: add places to a row.</p>}
         <p className="text-sm text-slate-700" role="status">{renum.length ? <><b>{renum.length} number{renum.length === 1 ? '' : 's'} change:</b> {renum.slice(0, 8).map((c) => `${wasNo.get(c.id)} → ${c.cell_no}`).join(', ')}{renum.length > 8 ? ' …' : ''}</> : 'No piece number changes.'}</p>

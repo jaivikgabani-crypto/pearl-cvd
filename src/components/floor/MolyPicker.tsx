@@ -18,6 +18,9 @@ const ORDER: Record<Step, (a: string, b: string) => number> = {
   k: (a, b) => (a === 'Groove' ? -1 : b === 'Groove' ? 1 : a.localeCompare(b)), x: (a, b) => a.localeCompare(b, 'en', { numeric: true }),
 };
 
+/** 0165: Kodllin still had it as in use, but no live batch has it */
+const WasUsed = () => <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-amber-400/20 px-2 py-0.5 align-middle text-[11px] font-medium text-amber-900">was marked in use</span>;
+
 export default function MolyPicker({ label, hint, prefer, molies, value, onChange, open, setOpen }: {
   label: string; hint: string; prefer: 'flat' | 'groove' | 'all'; molies: Moly[]; value: Moly | null; onChange: (m: Moly | null) => void; open: boolean; setOpen: (v: boolean) => void;
 }) {
@@ -49,7 +52,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
       <div className="flex items-center gap-3 p-3">
         <div className="min-w-0 flex-1">
           <p className="text-xs font-medium text-slate-600">{label} <span className="font-normal normal-case tracking-normal">· {hint}</span></p>
-          {value ? <><p className="font-semibold leading-snug">{molyName(value)}</p><p className="break-all font-mono text-[11px] text-slate-500">{value.moly_no}</p></>
+          {value ? <><p className="font-semibold leading-snug">{molyName(value)}{value.was_used && <WasUsed />}</p><p className="break-all font-mono text-[11px] text-slate-500">{value.moly_no}</p></>
             : <p className="text-sm text-slate-500">Not chosen</p>}
         </div>
         {value && !open && <button type="button" onClick={() => onChange(null)} aria-label={`Remove ${label.toLowerCase()}`} className="flex h-10 w-10 items-center justify-center rounded-full text-lg text-slate-500">×</button>}
@@ -66,7 +69,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
                 className={`rounded-full px-2.5 py-1 font-semibold ${p.auto ? 'bg-slate-50 text-slate-500' : 'bg-violet-100 text-violet-900'}`}>{SHOW[p.st](p.v)}</button></li>)}
           </ol>}
           {found ? (found.length ? <ul className="max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl ring-1 ring-slate-200">{found.map((m) => (
-              <li key={m.id}><button type="button" onClick={() => pick(m)} className="min-h-12 w-full px-3 py-2 text-left"><span className="block font-medium">{molyName(m)}</span><span className="block font-mono text-[11px] text-slate-500">{m.moly_no}</span></button></li>))}</ul>
+              <li key={m.id}><button type="button" onClick={() => pick(m)} className="min-h-12 w-full px-3 py-2 text-left"><span className="block font-medium">{molyName(m)}{m.was_used && <WasUsed />}</span><span className="block font-mono text-[11px] text-slate-500">{m.moly_no}</span></button></li>))}</ul>
             : <p className="text-sm text-slate-500">No free moly matches “{q}”.</p>)
           : !base.length ? <p className="text-sm text-slate-500">No free {flatOnly ? 'flat ' : ''}moly.</p>
           : ask !== 'n' ? (
@@ -85,7 +88,7 @@ export default function MolyPicker({ label, hint, prefer, molies, value, onChang
                 {list.map((m) => (
                   <button key={m.id} type="button" onClick={() => pick(m)} aria-label={molyName(m)} title={m.moly_no}
                     className="press flex min-h-12 min-w-14 flex-col items-center justify-center rounded-xl bg-violet-600 px-3 font-bold text-white">
-                    #{serial(m) ?? '?'}{twice.has(serial(m)) && <span className="font-mono text-[10px] font-normal text-white/80">{m.moly_no}</span>}</button>))}
+                    #{serial(m) ?? '?'}{twice.has(serial(m)) && <span className="font-mono text-[10px] font-normal text-white/80">{m.moly_no}</span>}{m.was_used && <span className="text-[10px] font-medium text-white/90">was marked in use</span>}</button>))}
               </div>
             </div>)}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-100 pt-2">

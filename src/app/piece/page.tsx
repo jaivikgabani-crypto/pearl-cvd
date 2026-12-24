@@ -1,6 +1,7 @@
 'use client';
 import { batchCode } from '@/lib/peCode';
 import { usePeNames } from '@/lib/peNames';
+import { holdPlace } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
@@ -149,12 +150,14 @@ function PieceInner() {
       <div className="surface px-3.5 py-2.5" data-hero>
         <div className="min-w-0">
         <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
-          <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill></div>
+          {data.hold ? <Pill tone="amber">On hold · {holdPlace(data.hold)}</Pill> : <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill>}</div>
         {/* the Pearl Exim code is the title, the DB numbers small under it (owner 23-12-2026) */}
         {(() => { const bn = grown?.machine || grown?.run ? grown : p.batch ? { machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no } : null;
           return <><h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={no} hint={{ machine: bn?.machine, run: bn?.run, size: p.length }} serial={false} now /></h1>
             <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([p.short_code, no])].filter(Boolean).join(' · ')}</p></>; })()}
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
+        {/* held out of its batch (0165): the reason, since when */}
+        {data.hold && <p className="mt-1.5 rounded-lg bg-amber-400/15 px-2.5 py-1.5 text-sm text-amber-900" role="status"><b>On hold</b>{data.hold.reason ? ` · ${data.hold.reason}` : ''}{data.hold.cycle ? ` · before cycle ${data.hold.cycle}` : ''}{data.hold.at ? ` · ${new Date(data.hold.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : ''}</p>}
         </div>
       </div>
       {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
@@ -237,7 +240,7 @@ function PieceInner() {
           ? <button className="h-12 w-full rounded-xl border border-emerald-600 bg-white font-semibold text-emerald-700" onClick={() => gate('Undo scrap', async () => {
               const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: null, p_undo: true });
               if (!error) { await load(); announce({ level: 'big', title: 'Scrap undone', sub: no }); } setMsg(error ? error.message : 'Scrap undone.'); })}>Undo scrap</button>
-          : <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Scrap reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+          : <div className="flex gap-2"><input className="h-12 min-w-0 flex-1 rounded-xl border border-red-300 px-3" placeholder="Scrap reason" value={reason} onChange={(e) => setReason(e.target.value)} />
               <button disabled={!reason.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40" onClick={() => gate(`Scrap ${no}`, async () => {
                 const { error } = await supabase().rpc('scrap_piece', { p_type: data.type, p_id: p.id, p_reason: reason.trim() });
                 if (!error) { setReason(''); await load(); announce({ level: 'big', title: 'Piece scrapped', sub: no }); } setMsg(error ? error.message.replace(/_/g, ' ') : 'Scrapped.'); })}>Scrap</button></div>}

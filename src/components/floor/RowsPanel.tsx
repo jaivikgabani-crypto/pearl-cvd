@@ -4,6 +4,7 @@
 // editor and uses only the photo reading from here. Every rule is in lib/layout.
 import { useEffect, useEffectEvent, useState } from 'react';
 import HolderGrid from '@/components/HolderGrid';
+import PlotPhoto from '@/components/PlotPhoto';
 import { Busy } from '@/components/ui';
 import { type Layout, packRows, rowsProblem } from '@/lib/layout';
 import type { PhotoRef } from '@/lib/photos';
@@ -36,7 +37,7 @@ export function ReadRows({ photos, n, now, hand, onRows, anyCount }: { photos: P
 }
 
 type Piece = { id?: string; cell_no: number; piece_type: 'seed' | 'block'; height?: number | string | null };
-export default function RowsPanel({ cells, size, D, photos, rows, start, onRows, why }: { cells: Piece[]; /** seed size, mm */ size: number; /** holder Ø, mm */ D: number; photos: Pick<PhotoRef, 'id' | 'path'>[];
+export default function RowsPanel({ cells, size, D, photos, plot, rows, start, onRows, why }: { /** the batch's own plotting photo, shown when there is no new one */ plot?: string | null; cells: Piece[]; /** seed size, mm */ size: number; /** holder Ø, mm */ D: number; photos: Pick<PhotoRef, 'id' | 'path'>[];
   /** null = not set */ rows: number[] | null; /** what − / + starts from */ start?: Layout['rows'] | null; onRows: (rows: number[] | null) => void; /** why the rows are asked for */ why: string }) {
   const ok = size > 0 && D > size; const problem = rows && ok ? rowsProblem(rows, cells.length, size, D) : null; const packed = rows && !problem ? packRows(cells, rows, size) : null;
   return (
@@ -44,8 +45,9 @@ export default function RowsPanel({ cells, size, D, photos, rows, start, onRows,
       <div className="flex items-baseline justify-between gap-2"><h3 className="font-semibold">Rows on the holder</h3><span className="text-sm tabular-nums text-slate-600">{rows ? <b className="text-slate-900">{rows.join('-')}</b> : 'not set'} · {cells.length} pcs</span></div>
       <p className="text-sm text-slate-600">{why}</p>
       {!ok ? <p className="text-sm text-amber-800">Enter the holder Ø and the seed size first.</p> : <>
+        <PlotPhoto photo={photos[photos.length - 1] ?? null} src={plot} alt="Plotting photo" />
         <ReadRows photos={photos} n={cells.length} now={rows} hand={!!rows} onRows={onRows} />
-        {rows ? <div className="space-y-2 rounded-xl bg-slate-500/5 p-3" aria-label="Pieces per row"><RowSteps rows={rows} size={size} D={D} onChange={onRows}>
+        {rows ? <div className="space-y-2 rounded-xl bg-slate-500/5 p-3" aria-label="Pieces per row"><RowSteps rows={rows} onChange={onRows}>
             <button type="button" onClick={() => onRows(null)} className="press min-h-11 rounded-xl px-3 text-slate-600">Clear</button></RowSteps></div>
           : <button type="button" onClick={() => onRows(start?.length ? start : [1])} className="press min-h-11 w-full rounded-xl px-4 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Set the rows by hand</button>}
         {problem && <p role="alert" className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">{problem}</p>}

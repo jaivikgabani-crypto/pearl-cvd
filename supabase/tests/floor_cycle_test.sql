@@ -11,6 +11,10 @@ declare
   passed int := 0; failed text[] := '{}';
   item jsonb;
 begin
+  -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
+  execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
+    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+  execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST floor phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into op;
   insert into people(name, role, home_site_id) values ('TEST Sup', 'supervisor', masma) returning id into sup;
@@ -54,11 +58,11 @@ begin
                                       jsonb_build_object('cell_no', 3, 'row', 4, 'col', 5, 'piece_type', 'seed', 'piece_id', s2.id))))))->0;
   if r->>'error' like 'CELLS_MUST_BE_NUMBERED%' then passed := passed + 1; else failed := failed || ('T4 ' || r::text); end if;
 
-  -- T5 corner cell outside the round holder is rejected
+  -- T5 a row the grid does not have is rejected (0165: a corner over the round holder is no longer an error)
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'batch.load', 'person_session_id', s_op, 'device_time', t0 - interval '1 hour',
          'payload', jsonb_build_object('batch_id', gen_random_uuid(), 'machine_id', mach, 'seed_size', 10, 'holder_size', 80,
-           'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 1, 'col', 1, 'piece_type', 'seed', 'piece_id', s1.id))))))->0;
-  if r->>'error' like 'CELL_OUTSIDE_HOLDER_CIRCLE%' then passed := passed + 1; else failed := failed || ('T5 ' || r::text); end if;
+           'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 9, 'col', 1, 'piece_type', 'seed', 'piece_id', s1.id))))))->0;
+  if r->>'error' like 'CELL_OUTSIDE_GRID%' then passed := passed + 1; else failed := failed || ('T5 ' || r::text); end if;
 
   -- T6 good batch: 3 seeds + 1 moly → loaded, simple batch number P + n in the app's range (P1002…, owner 05-12-2026)
   item := jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'batch.load', 'person_session_id', s_op, 'device_time', t0 - interval '1 hour',

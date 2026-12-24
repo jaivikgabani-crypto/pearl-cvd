@@ -227,7 +227,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (!active.length) return setErr('Every piece is held: nothing goes in.');
     if (mayRows && rows && !packed) return setErr(`Rows: ${rowsProblem(rows, active.length, size, rowD)}`);
     if (dupRun) return setErr(`${batchTitle(dupRun)} is already batch ${dupRun.batch_no ?? ''}: open it to continue, or pick the next run no.`);
-    if (!top && !stack.trim()) return setErr('Moly details are needed to start: pick the top moly, or type the moly stacking as loaded.');
+    // a real moly, always (owner 24-12-2026): typed stacking is only a note
+    if (!top) { setOpenSlot('top'); return setErr('Pick the top moly first. Typed stacking alone does not start a cycle.'); }
     setSigning(true);
   };
   return (
@@ -300,7 +301,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           </section>);
       })()}
       {mayRows && !(seed > 0) && <Num label="Seed size" unit="mm" value={seedIn} onChange={setSeedIn} />}
-      {mayRows && <RowsPanel cells={active.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: heights[String(c.cell_no)] }))} size={size} D={rowD} photos={photos} rows={rows} start={rowsOf(active)} onRows={setRows}
+      {mayRows && <RowsPanel cells={active.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: heights[String(c.cell_no)] }))} size={size} D={rowD} photos={photos} plot={made?.url} rows={rows} start={rowsOf(active)} onRows={setRows}
         why={held ? 'Pieces are held. If the others were packed again, set their rows; left empty, every piece stays on its place.' : 'Set the rows if the pieces were packed again. Left empty, every piece stays on its place.'} />}
       {askHold !== null && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={() => setAskHold(null)}>

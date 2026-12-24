@@ -8,6 +8,10 @@ declare
   c1 jsonb; c2 jsonb; c3 jsonb; c4 jsonb; c5 jsonb; b uuid[]; j uuid; j2 uuid; inp uuid; sid uuid; r jsonb; x jsonb; h handovers; bat uuid; n numeric; pj uuid; k uuid; ids uuid[]; ph jsonb;
   passed int := 0; failed text[] := '{}';
 begin
+  -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
+  execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
+    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+  execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST laser send') returning id into dev;
   update people set active = false where role = 'admin' and not coalesce(is_owner, false);   -- only TEST Admin is the Lab Office here
   insert into people(name, role, home_site_id) values ('TEST Day', 'laser', masma) returning id into p_las;

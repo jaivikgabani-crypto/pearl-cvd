@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { holdParts, holdText, packetHoldTag } from '../src/lib/hold';
+import { holdParts, holdPlace, holdText, packetHoldTag } from '../src/lib/hold';
 
 describe('OK / REJECT of a held piece', () => {
   it('goes in front of the reason and comes back out', () => {
@@ -15,5 +15,9 @@ describe('OK / REJECT of a held piece', () => {
   });
   it('without held pieces the packet name counts, as before', () => {
     expect(packetHoldTag('OK · PE27/AUG02-26', [undefined, null])).toBe('OK'); expect(packetHoldTag('x', [])).toBeNull();
+  });
+  it('where it belongs: machine / batch, the machine never twice (0165)', () => {
+    expect(holdPlace({ who: 'PE08', job: 'P1080' })).toBe('PE08/P1080'); expect(holdPlace({ who: 'PE08', job: 'PE08/P00344' })).toBe('PE08/P00344');
+    expect(holdPlace({ job: 'P1080' })).toBe('P1080'); expect(holdPlace({})).toBe('batch');
   });
 });

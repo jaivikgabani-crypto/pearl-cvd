@@ -19,6 +19,10 @@ declare
   rid uuid := gen_random_uuid(); rep uuid := gen_random_uuid(); rep2 uuid := gen_random_uuid(); passed int := 0; failed text[] := '{}'; ph jsonb; bc batch_cells; bc2 batch_cells; snap jsonb; v int; before jsonb; after_ jsonb;
   rs uuid := (select id from closure_reasons where active order by name limit 1); hs jsonb;
 begin
+  -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
+  execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
+    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+  execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST layout phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into op;
   insert into people(name, role, home_site_id) values ('TEST Sup', 'supervisor', masma) returning id into sup;
@@ -42,11 +46,11 @@ begin
      and (select seed_id from batch_cells where batch_id = bat and cell_no = 5) = sd[5] and (select x_mm from batch_cells where batch_id = bat and cell_no = 1) = -15.75
      and (select layout->'rows' from batches where id = bat) = '[4,6,6,6,6,4]'::jsonb then passed := passed + 1; else failed := failed || ('T1 ' || r::text); end if;
 
-  -- T2 a place off the holder and two pieces on one place are refused; a seed size of 8.5 is accepted
-  r := pg_temp.push('batch.load', s_op, jsonb_build_object('batch_id', gen_random_uuid(), 'seed_size', 10, 'holder_size', 80, 'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 1, 'col', 1, 'x', 39, 'y', 39, 'piece_type', 'seed', 'piece_id', sd[33]))));
+  -- T2 a row number that cannot exist and two pieces on one place are refused; a seed size of 8.5 is accepted
+  r := pg_temp.push('batch.load', s_op, jsonb_build_object('batch_id', gen_random_uuid(), 'seed_size', 10, 'holder_size', 80, 'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 61, 'col', 1, 'x', 39, 'y', 39, 'piece_type', 'seed', 'piece_id', sd[33]))));
   r2 := pg_temp.push('batch.load', s_op, jsonb_build_object('batch_id', gen_random_uuid(), 'seed_size', 10, 'holder_size', 80, 'cells', jsonb_build_array(
      jsonb_build_object('cell_no', 1, 'row', 1, 'col', 1, 'x', 0, 'y', 0, 'piece_type', 'seed', 'piece_id', sd[33]), jsonb_build_object('cell_no', 2, 'row', 1, 'col', 1, 'x', 0, 'y', 0, 'piece_type', 'seed', 'piece_id', sd[34]))));
-  if r->>'error' like 'CELL_OUTSIDE_HOLDER_CIRCLE%' and r2->>'error' like 'SPOT_TAKEN%' then passed := passed + 1; else failed := failed || ('T2a ' || r::text || r2::text); end if;
+  if r->>'error' like 'CELL_OUTSIDE_GRID%' and r2->>'error' like 'SPOT_TAKEN%' then passed := passed + 1; else failed := failed || ('T2a ' || r::text || r2::text); end if;
   begin
     r := pg_temp.push('batch.load', s_op, jsonb_build_object('batch_id', gen_random_uuid(), 'seed_size', 8.5, 'holder_size', 80, 'layout', '{"rows":[1],"size":8.5}'::jsonb, 'cells', jsonb_build_array(jsonb_build_object('cell_no', 1, 'row', 1, 'col', 1, 'x', 0, 'y', 0, 'piece_type', 'seed', 'piece_id', sd[33]))));
     if r->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('T2b ' || r::text); end if;

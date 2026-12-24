@@ -14,3 +14,5 @@ export const packetHoldTag = (name: string | null | undefined, holds: (string | 
   const set = new Set(holds.filter(Boolean));
   return !set.size ? packetTag(name) : set.size === 1 && holds.every(Boolean) ? (holds[0] as HoldTag) : null;
 };
+/** where a held piece belongs: "PE08/P00344" (machine / batch), the machine not twice when the batch number already has it (0165) */
+export const holdPlace = (w: { job?: string | null; who?: string | null }): string => (w.job && w.who && !w.job.includes('/') ? `${w.who}/${w.job}` : w.job ?? w.who ?? 'batch');

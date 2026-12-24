@@ -6,7 +6,7 @@ import { PeCode } from '@/components/PeCode';
 import { type ReactNode, useState } from 'react';
 import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
 import { fillHolder } from '@/lib/floor';
-import { type Layout, movePiece, refitRows, roomForRow, rowRoom, rowSlots, type Slot, slotKey, tightRows } from '@/lib/layout';
+import { type Layout, MAX_IN_ROW, movePiece, refitRows, roomForRow, rowSlots, type Slot, slotKey } from '@/lib/layout';
 
 type Piece = Slot & { piece_no: string; start_height: number | null; start_width: number | null; start_length?: number | null };
 type Snap<T> = { layout: Layout; cells: T[] };
@@ -39,7 +39,6 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
     if (!c) return { ...s, no, look: chosen || (picking?.row === s.row && picking.col === s.col) ? 'target' : 'empty', aria: `Empty place ${no}` };
     return { ...s, no, main: Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : null, sub: `${mm(c.start_length)}×${mm(c.start_width)}`, ...look(c), sel: c === chosen, grab: true, aria: `Place ${no}: ${c.piece_no}, ${mm(c.start_height)} mm` };
   });
-  const tight = tightRows(rows, size, D); const wide = rows.flatMap((n, r) => (n > rowRoom(r, rows.length, size, D).max ? [r + 1] : []));
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -48,13 +47,11 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
         <button type="button" aria-expanded={rowsOn} onClick={() => { setRowsOn(!rowsOn); setSel(null); }} className={`press min-h-11 rounded-xl px-3 text-sm font-semibold ring-1 ring-inset ${rowsOn ? 'bg-slate-900 text-white ring-slate-900' : 'text-slate-900 ring-slate-300'}`}>{rowsOn ? 'Rows done' : 'Change rows'}</button>
       </div>
       {rowsOn && <div className="space-y-2 rounded-xl bg-slate-500/5 p-3" aria-label="Pieces per row">
-        <RowSteps rows={rows} size={size} D={D} onChange={setRows}>
+        <RowSteps rows={rows} onChange={setRows}>
           {best && best.join() !== rows.join() && <button type="button" onClick={() => { keep(); onChange([...refitRows(placed as T[], rows, best, size), ...overflow], null); }} className="press min-h-11 rounded-xl px-3 ring-1 ring-inset ring-slate-300">Best fit {best.join('-')}</button>}
         </RowSteps>
         <p className="text-xs text-slate-600">Tap an empty place on the holder to switch it off or on.</p>
       </div>}
-      {wide.length > 0 ? <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800">Row {wide.join(', ')} runs off the Ø {D} mm moly: take places out.</p>
-        : tight.length > 0 && <p role="status" className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Row {tight.join(', ')} reaches over the rim of the Ø {D} mm moly. Check that it really fits.</p>}
       <HolderGrid D={D} size={size} cells={shown} label={label} onTap={tap} onMove={(a, b) => move(a, b)} className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" />
       <div className="min-h-11" aria-live="polite">{chosen ? <div className="flex items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-1 text-sm text-sky-900">
           <p className="min-w-0 flex-1"><b>{chosen.cell_no} · <PeCode no={chosen.piece_no} /></b> · {mm(chosen.start_height)} mm. Tap where it goes; a taken place swaps.</p>
@@ -65,16 +62,16 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
 }
 
 /** − / + pieces in each row, + / − a row: the same on every form that sets rows */
-export function RowSteps({ rows, size, D, onChange, children }: { rows: number[]; size: number; D: number; onChange: (rows: number[]) => void; children?: ReactNode }) {
+export function RowSteps({ rows, onChange, children }: { rows: number[]; onChange: (rows: number[]) => void; children?: ReactNode }) {
   const step = 'press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-xl font-semibold ring-1 ring-inset ring-slate-300 disabled:opacity-30';
   return <>
-    <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{rows.map((n, r) => { const lim = rowRoom(r, rows.length, size, D);
-      return <li key={r} className="flex items-center gap-2 text-sm"><span className="min-w-0 flex-1">Row {r + 1}{n > lim.fit && <span className="block text-xs text-amber-800">over the rim</span>}</span>
+    <ul className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{rows.map((n, r) => (
+      <li key={r} className="flex items-center gap-2 text-sm"><span className="min-w-0 flex-1">Row {r + 1}</span>
         <button type="button" className={step} disabled={n <= 1} aria-label={`Row ${r + 1}: one less`} onClick={() => onChange(rows.map((x, i) => (i === r ? x - 1 : x)))}>−</button>
         <b className="w-7 text-center text-lg tabular-nums">{n}</b>
-        <button type="button" className={step} disabled={n >= lim.max} aria-label={`Row ${r + 1}: one more`} onClick={() => onChange(rows.map((x, i) => (i === r ? x + 1 : x)))}>+</button></li>; })}</ul>
+        <button type="button" className={step} disabled={n >= MAX_IN_ROW} aria-label={`Row ${r + 1}: one more`} onClick={() => onChange(rows.map((x, i) => (i === r ? x + 1 : x)))}>+</button></li>))}</ul>
     <div className="flex flex-wrap gap-2 text-sm font-semibold">
-      <button type="button" disabled={!roomForRow(rows, size, D)} onClick={() => onChange([...rows, Math.max(1, Math.min(rows[rows.length - 1] ?? 1, rowRoom(rows.length, rows.length + 1, size, D).max))])} className="press min-h-11 rounded-xl px-3 ring-1 ring-inset ring-slate-300 disabled:opacity-40">+ Row</button>
+      <button type="button" disabled={!roomForRow(rows)} onClick={() => onChange([...rows, rows[rows.length - 1] ?? 1])} className="press min-h-11 rounded-xl px-3 ring-1 ring-inset ring-slate-300 disabled:opacity-40">+ Row</button>
       <button type="button" disabled={rows.length <= 1} onClick={() => onChange(rows.slice(0, -1))} className="press min-h-11 rounded-xl px-3 ring-1 ring-inset ring-slate-300 disabled:opacity-40">− Row</button>
       {children}
     </div>

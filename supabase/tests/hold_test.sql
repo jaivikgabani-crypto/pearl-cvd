@@ -12,6 +12,10 @@ declare
   passed int := 0; failed text[] := '{}';
   photo jsonb := '[{"id":"00000000-0000-4000-8000-0000000000d1","path":"x"}]'::jsonb;
 begin
+  -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
+  execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
+    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+  execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST hold phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Hold', 'supervisor', masma) returning id into op;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '100 hours', now() + interval '1 hour');
