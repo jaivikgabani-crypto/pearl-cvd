@@ -18,6 +18,7 @@ import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
 import ReceiveBanner from './ReceiveBanner';
 import SavedAck from './SavedAck';
+import CropHost from './CropHost';
 import SyncBadge from './SyncBadge';
 import { PROC_KEY } from './ProcessSwitch';
 import { Loading } from '@/components/ui';
@@ -220,6 +221,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               {pageName(bounced)} is not open for the {station === 'laser' ? 'Laser' : 'Polish'} desk, so {station === 'laser' ? 'Laser' : 'Polish'} is shown.</p>}
             <ReceiveBanner />{children}</div>
           <SavedAck />
+          <CropHost />
           <FocusBar />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}

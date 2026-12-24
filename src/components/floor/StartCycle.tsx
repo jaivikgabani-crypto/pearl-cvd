@@ -17,6 +17,7 @@ import { type Moly, stackText, stackWarning } from '@/lib/moly';
 import { BatchName } from '@/components/ui';
 import { DepositionBar, PiecePicker } from './LoadBatch';
 import type { PhotoRef } from '@/lib/photos';
+import { offerCrop } from '@/lib/cropJob';
 import { useBatchMade } from '@/lib/batchMade';
 import HolderGrid from '@/components/HolderGrid';
 import { freeSlots, layoutVer, numberCells, placeCells } from '@/lib/layout';
@@ -253,6 +254,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         {cont && !photos.length && <p className="rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Continuation plotting photo">
           Same-batch continuation saved: plotting photo, {Number(cont.weight).toFixed(2)} ct and heights are in{cont.held ? ` (${cont.held} held)` : ''}.</p>}
         <PhotoInput label={batchPhoto || cont ? 'New plotting photo (optional)' : 'Plotting / layout photo'} kind="plotting" value={photos} onChange={setPhotos} required={!batchPhoto && !cont} />
+        {(batchPhoto || cont) && !photos.length && (Object.keys(hold).length > 0 || adds.length > 0) && <p className="rounded-xl bg-amber-50 p-2 text-sm text-amber-900">Pieces were held or added after this photo. Take a new one to crop each block again.</p>}
         <details>
           <summary className="min-h-10 cursor-pointer text-sm font-medium text-slate-600">More details (microscope, remark)</summary>
           <div className="mt-2 space-y-3">
@@ -322,6 +324,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           layout_version: ver, add: adds.map((a) => ({ row: a.row, col: a.col, ...(a.x != null ? { x: a.x, y: a.y } : {}), piece_type: a.type, piece_id: a.p[0], piece_no: a.p[1], weight: a.p[3], width: a.p[5], start: a.p[6] })) }, who.id, new Date(),
           // the start label for the paper Main Sheet (owner 21-12-2026)
           { ask: 'Cycle started', next: [{ label: 'Print start label', href: `/labels/start?code=${encodeURIComponent(m.code)}` }] });   // start = stock height, for this phone's view; the server reads it from stock
+        // a new plotting photo (always when pieces were held or added after a cycle): block photos (owner 24-12-2026)
+        { const hint = batchHint(batch, machine); offerCrop({ batchId: batch.id, batchNo: batch.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: cycleNo, after: true }); }
         setBacklog(m.id, false); done();
       }} />}
     </div>

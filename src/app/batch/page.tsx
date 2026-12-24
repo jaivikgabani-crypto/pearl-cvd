@@ -22,7 +22,10 @@ import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/pho
 import BulkImages from '@/components/BulkImages';
 import { standardName } from '@/lib/bulkImages';
 import { useBatchMade } from '@/lib/batchMade';
-import { galleryNow, photoCaption, stripOrder } from '@/lib/thumbs';
+import { galleryNow, photoCaption, stripOrder, warmGalleries } from '@/lib/thumbs';
+import PieceThumb from '@/components/PieceThumb';
+import { mayCrop, offerCrop, onCropsSaved } from '@/lib/cropJob';
+import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
@@ -44,7 +47,7 @@ function BatchInner() {
   const m = floor?.machines.find((x) => x.batch?.id === id) ?? null;
   const wait = floor?.batches?.find((b) => b.id === id) ?? null;   // waiting for a machine (owner 03-12-2026)
   const bat = m?.batch ?? wait;
-  const { can } = useSession(); const { made } = useBatchMade(id || null);
+  const { can, person } = useSession(); const { made } = useBatchMade(id || null);
   const free = (floor?.machines ?? []).filter((x) => x.state === 'available' && (!x.batch || x.batch.id === id)).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
   const [d, setD] = useState<Detail | null | undefined>(() => memGet<Detail>(`batch_detail:${id}`)); const [urls, setUrls] = useState<Record<string, string>>(() => keptUrls(id) ?? {}); const [all, setAll] = useState(false);
   const [signed, setSigned] = useState(() => !!keptUrls(id)); const ready = galleryNow(`batch:${id}`);   // the photos read ahead on the Batches / Machines board
@@ -69,10 +72,21 @@ function BatchInner() {
   // pieces: from the server when online (with colour and latest height), else from the board copy on this phone
   const pieces: Piece[] = useMemo(() => d?.pieces ?? (bat?.cells ?? []).map((c) => ({ cell_no: c.cell_no, type: c.piece_type, no: c.piece_no, color: null, weight: c.start_weight,
     start_height: c.start_height, height: m?.cycle?.start_heights?.[String(c.cell_no)] ?? bat?.last_cycle?.final_heights?.[String(c.cell_no)] ?? c.start_height, held: false })), [d, m, bat]);
-  const inMachine = pieces.filter((p) => !p.held); const pname = usePeNames(pieces.map((p) => p.from_seed));
+  // the piece behind each cell: from the board; a finished batch is not on it, so its pieces are read when the list is opened (24-12-2026)
+  const [read, setRead] = useState<Record<number, string>>({}); const [crops, setCrops] = useState(0);
+  useEffect(() => onCropsSaved((b) => { if (b === id) setCrops((n) => n + 1); }), [id]);
+  useEffect(() => { if (!all || !online || !id || bat) return; let stop = false;
+    void supabase().from('batch_cells').select('cell_no, seed_id, block_id, piece_type').eq('batch_id', id).is('deleted_at', null).then(({ data }) => { if (!stop) setRead(Object.fromEntries(((data ?? []) as { cell_no: number; seed_id: string | null; block_id: string | null; piece_type: string }[]).flatMap((c) => { const x = c.piece_type === 'seed' ? c.seed_id : c.block_id; return x ? [[c.cell_no, x]] : []; }))); });
+    return () => { stop = true; }; }, [all, online, id, bat]);
+  const inMachine = pieces.filter((p) => !p.held); const pname = usePeNames(pieces.flatMap((p) => [p.from_seed, p.no]));
   // seed badge per piece (owner 19-12-2026, PR #3): a seed that has grown carries it; a block from the server (seed_state)
   const cellId = useMemo(() => new Map((bat?.cells ?? []).map((c) => [c.cell_no, c.piece_id ?? null])), [bat]);
   const seeds = useSeedState([...cellId.values()]);
+  const pid = (p: Piece) => cellId.get(p.cell_no) ?? read[p.cell_no] ?? null;
+  // the photos of every piece in one read, only once the list is open
+  const [, setWarm] = useState(0); const pkey = all ? inMachine.map((p) => `${p.type}:${pid(p) ?? ''}`).join() : '';
+  useEffect(() => { if (!pkey || !online) return; let stop = false; const of = (k: 'seed' | 'block') => pkey.split(',').filter((x) => x.startsWith(`${k}:`) && x.length > k.length + 1).map((x) => x.slice(k.length + 1));
+    void Promise.all([warmGalleries('seed', of('seed'), false), warmGalleries('block', of('block'), false)]).then(() => { if (!stop) setWarm((n) => n + 1); }, () => {}); return () => { stop = true; }; }, [pkey, online, crops]);
   const seedOf = (p: Piece): boolean | undefined => p.type === 'seed' ? ((bat?.cycles_done ?? 0) > 0 ? true : undefined) : seeds.get(cellId.get(p.cell_no) ?? '');
   const hs = inMachine.map((p) => p.height).filter((x): x is number => x != null).map(Number);
   const h = hs.length ? hs.reduce((s, x) => s + x, 0) / hs.length : (m ? avgHeight(m) : null);
@@ -97,6 +111,7 @@ function BatchInner() {
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
   const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
   const waitH = hoursSince(card?.since ?? null);
+  const cropable = (d?.photos ?? []).filter((p) => p.kind === 'plotting' || p.kind === 'result_growth').sort((a, b) => b.taken_at.localeCompare(a.taken_at));
 
   return (
     <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
@@ -106,6 +121,10 @@ function BatchInner() {
       <PhotoStrip photos={strip} label={peShown(batchNo, bat ? batchHint(bat, m) : { kind: 'batch', machine: mc, run: runNo }).code} />
       {/* the latest cycle result photo of this lot (owner 20-12-2026) */}
       <ResultFigure kind="batch" id={id} label={peShown(batchNo, bat ? batchHint(bat, m) : { kind: 'batch', machine: mc, run: runNo }).code} />
+      {/* one picture per block from a plotting or growth photo (owner 24-12-2026); the seed side is mirrored, so it is not offered */}
+      {online && mayCrop(can) && !isOwner(person, boot) && cropable.length > 0 && <button type="button" className="press min-h-11 w-full rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300"
+        onClick={() => offerCrop({ batchId: id, batchNo: d?.batch_no ?? null, hint: bat ? batchHint(bat, m) : { kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo }, machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, photos: cropable })}>
+        ✂ Crop blocks from a photo</button>}
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
       <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
 
@@ -150,11 +169,12 @@ function BatchInner() {
                 return `${n} photo(s) saved on their pieces.`;
               }} /></div>}
           <ul className="divide-y divide-slate-100 border-t border-slate-100">{inMachine.map((p) => (
-            <li key={p.cell_no} className="flex items-center gap-3 px-4 py-2.5">
-              <span className="w-6 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>
-              <span className="min-w-0 flex-1"><span className="flex items-center gap-2">{p.no ? <PeCode no={p.no} className="text-sm" /> : '—'}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span>
-                <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${pname(p.from_seed).code}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span></span>
-              <span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></li>))}</ul>
+            <li key={p.cell_no} className="flex items-center gap-3 px-3 py-2.5">
+              <span className="w-5 shrink-0 text-center text-sm font-semibold tabular-nums text-slate-500">{p.cell_no}</span>
+              <PieceThumb kind={p.type} id={pid(p)} label={pname(p.no).code} gallery={galleryNow(`${p.type}:${pid(p)}`)} />
+              <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-2">{p.no ? <PeCode no={p.no} className="text-sm" /> : '—'}<span className="shrink-0 text-sm"><b className="tabular-nums text-slate-900">{f2(p.height)}</b> mm</span></span>
+                <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${pname(p.from_seed).code}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span>
+                <span className="mt-1 flex flex-wrap gap-1">{(run || stage) && <Pill tone={run ? 'green' : 'blue'}>{run ? 'Growing' : stage!.label}</Pill>}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span></span></li>))}</ul>
         </details>)}
 
       {/* 5. more: records */}

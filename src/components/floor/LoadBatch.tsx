@@ -18,6 +18,7 @@ import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
+import { offerCrop } from '@/lib/cropJob';
 import { act, autoArrange, type Cell, depositionArea, fillHolder, type Floor, gridCells, type Machine, type PieceRow, type Pieces, runTaken, suggestRunNo, batchHint } from '@/lib/floor';
 import { type Layout, numberCells, rowRoom, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
@@ -175,6 +176,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase(), trial }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     try { localStorage.setItem(LAST_MOLIES, JSON.stringify({ top: topId, bottom: bottomId })); } catch { /* private mode */ }
+    { const run = identRun.trim().toUpperCase(); offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode, run }, machine: identCode ?? null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
     done(); });
   };
 

@@ -7,6 +7,7 @@
 //  · chocolate: the photos of the cycle that made it (result), else of its batch
 //  · batch: the batch photo (layout at Make a batch) and the photos of its cycles (plotting / result)
 import { useEffect, useState } from 'react';
+import { cropCycle, latestCrops } from './blockCrops';
 import { photoLinks } from './photos';
 import { supabase } from './supabase';
 
@@ -69,7 +70,7 @@ export async function resolvePhotos(items: { kind: ThumbKind; id: string }[], fr
         const c = choc.get(x.id);
         rows = of(c?.origin_cycle_id);
         if (!rows.length && c?.batch_id) rows = of(c.batch_id, ...(cyclesOf.get(c.batch_id) ?? []));
-      } else rows = of(x.id);
+      } else rows = latestCrops(of(x.id));   // block crops: the newest of each cycle (24-12-2026)
       rowsCache.set(`${x.kind}:${x.id}`, rows);
     }
   }
@@ -103,6 +104,10 @@ export function coverOf(id: string): { words: string; path: string | null } {
   return { words: isResult(c.kind) && c.cycle_no ? `${k} C${c.cycle_no}` : k, path: c.path };
 }
 
+export function forgetThumbs(items: { kind: ThumbKind; id: string }[]) {   // new photos saved on them (24-12-2026): asked again where shown
+  for (const x of items) { const key = `${x.kind}:${x.id}`; rowsCache.delete(key); urlCache.delete(key); galleries.delete(key); if (listeners.get(key)?.size) queue.add(key); }
+  if (queue.size) timer ??= setTimeout(() => void flush(), 30);
+}
 /** the signed preview of an item's cover photo: undefined while asking, null when it has none (or offline).
  *  rev: the state of the batch; when it changes (a cycle started or ended) the cover is asked again */
 export function useThumb(kind: ThumbKind, id: string | null | undefined, rev?: string): string | null | undefined {
@@ -122,7 +127,7 @@ export function useThumb(kind: ThumbKind, id: string | null | undefined, rev?: s
   return typeof navigator !== 'undefined' && !navigator.onLine ? null : undefined;
 }
 
-export interface Gallery { src: string; full: string | null; alt: string; caption: string; kind: string; taken_at: string }
+export interface Gallery { src: string; full: string | null; alt: string; caption: string; kind: string; taken_at: string; path?: string }
 /** the short caption under a photo in a strip (owner 16-12-2026): Plotting · Layout, Result · Cycle 1, Laser, Polish, Purchase */
 export function photoCaption(p: { kind: string; entity_type?: string | null; cycle_no?: number | null }): string {
   if (p.entity_type === 'batch' || (p.kind === 'plotting' && p.cycle_no == null)) return 'Plotting · Layout';
@@ -145,8 +150,8 @@ export function stripOrder<T extends { kind: string; taken_at: string; cycle_no?
 }
 const galleries = new Map<string, { at: number; g: Gallery[] }>();   // the last strip of an item, drawn at once when it is opened (owner 23-12-2026)
 export const galleryNow = (key: string) => { const c = galleries.get(key); return c && Date.now() - c.at < 50 * 60_000 ? c.g : undefined; };   // signed links live an hour
-const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => stripOrder(rows).filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption(r);
-  return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at }; });
+const toGallery = (rows: PhotoRow[], small: Record<string, string>, big: Record<string, string>): Gallery[] => stripOrder(rows).filter((r) => small[r.storage_path]).map((r) => { const caption = photoCaption({ ...r, cycle_no: r.cycle_no ?? cropCycle(r.storage_path) });
+  return { src: small[r.storage_path], full: big[r.storage_path] ?? null, alt: `${caption} photo`, caption, kind: r.kind, taken_at: r.taken_at, path: r.storage_path }; });
 /** the strips of many items before they are opened: one read of the photos, one signing call, then the newest picture of each, two at a time
  *  (pictures false: a long list, only the links) */
 export async function warmGalleries(kind: ThumbKind, ids: string[], pictures = true): Promise<void> {

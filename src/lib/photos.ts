@@ -5,6 +5,7 @@
 import { db, type PhotoItem } from './db';
 import { uuid } from './outbox';
 import { supabase } from './supabase';
+import { imageSize } from './imageSize';
 
 /** = MAX_BYTES.preview in src/lib/s3.ts (the server refuses a bigger preview) */
 const PREVIEW_MAX = 3 * 1024 * 1024;
@@ -31,7 +32,11 @@ async function encodedOk(b: Blob, w: number, h: number): Promise<boolean> {
 export const PREVIEW_PX = 960; export const PREVIEW_Q = 0.72;
 export async function compress(file: File, maxPx = PREVIEW_PX, quality = PREVIEW_Q): Promise<Blob> {
   let bmp: ImageBitmap;
-  try { bmp = await createImageBitmap(file); } catch { return file; }   // a type this browser cannot draw: keep the file as it is
+  try {
+    // 24-12-2026: a 48 MP photo opened whole takes ~190 MB and can close Safari on an iPhone: a big one is scaled while it is opened
+    const s = await imageSize(file).catch(() => null); const f = s ? Math.min(1, maxPx / Math.max(s.w, s.h), Math.sqrt(16_000_000 / (s.w * s.h))) : 1;
+    bmp = s && s.w * s.h > 16_000_000 ? await createImageBitmap(file, { resizeWidth: Math.round(s.w * f), resizeHeight: Math.round(s.h * f), resizeQuality: 'high' }) : await createImageBitmap(file);
+  } catch { return file; }   // a type this browser cannot draw: keep the file as it is
   const scale = Math.min(1, maxPx / Math.max(bmp.width, bmp.height));
   const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
   // 21-12-2026: never keep a half-written copy: check the encoded JPEG, try once more, else keep the file itself (savePhoto decides)
@@ -49,6 +54,21 @@ export async function compress(file: File, maxPx = PREVIEW_PX, quality = PREVIEW
   return file;
 }
 
+// the full photos taken a moment ago (24-12-2026): the block cropper opens right after the save, when the upload has already dropped the
+// original from this phone's store. Only the last few; a File stays on disk, it is not held in memory.
+const recent = new Map<string, Blob>();
+const keepRecent = (id: string, b: Blob) => { recent.set(id, b); if (recent.size > 4) recent.delete(recent.keys().next().value!); };
+/** the full photo: from this phone, else from the store. null = not reachable */
+export async function originalPhoto(p: { id: string; path: string }): Promise<Blob | null> {
+  const here = recent.get(p.id) ?? (await db().photos.get(p.id))?.original; if (here) return here;
+  for (const fresh of [false, true]) {
+    const url = (await photoLinks([p.path], 'original', fresh).catch(() => ({} as Record<string, string>)))[p.path];
+    // no-store: a copy the browser kept from an <img> has no CORS header and would be refused here
+    const r = url ? await fetch(url, { cache: 'no-store' }).catch(() => null) : null; if (r?.ok) return r.blob();
+  }
+  return null;
+}
+
 /** name: a standard file name (S10-0001) put in front of the id in the store path (bulk image import). */
 export async function savePhoto(file: File, siteCode: string, kind: string, name?: string): Promise<PhotoRef> {
   const id = uuid(); const now = new Date(); const std = name && /^[A-Z0-9][A-Z0-9-]{0,47}$/.test(name) ? `${name}_` : '';
@@ -60,6 +80,7 @@ export async function savePhoto(file: File, siteCode: string, kind: string, name
   // keep the camera file as it is when a browser can show it; otherwise (e.g. HEIC) a full-size JPEG
   const original = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file : await compress(file, Number.MAX_SAFE_INTEGER, 0.92);
   await db().photos.add({ id, blob, original, path, status: 'pending', created_at: Date.now(), taken_at: now.toISOString() });
+  keepRecent(id, original);
   void uploadPhoto(id);   // at once, in the background (owner 16-12-2026)
   return { id, path, kind, taken_at: now.toISOString() };
 }
@@ -102,9 +123,11 @@ export const photoState = (id: string) => states.get(id);
 export const onPhotoState = (fn: () => void) => { stateListeners.add(fn); return () => { stateListeners.delete(fn); }; };
 
 type Uploader = (p: PhotoItem) => Promise<boolean>;
-const r2Upload: Uploader = async (p) => {
-  const files = [{ variant: 'preview' as const, blob: p.blob }, { variant: 'original' as const, blob: p.original ?? p.blob }];
-  const items = await Promise.all(files.map(async (f) => ({ path: p.path, variant: f.variant, type: imageType(f.blob), size: f.blob.size, sha256: await sha256(f.blob) })));
+const r2Upload: Uploader = (p) => r2UploadMany([p]);
+/** several photos with one ask for links (at most 10: /api/photos signs 20 files at a time) */
+const r2UploadMany = async (ps: PhotoItem[]): Promise<boolean> => {
+  const files = ps.flatMap((p) => [{ path: p.path, variant: 'preview' as const, blob: p.blob }, { path: p.path, variant: 'original' as const, blob: p.original ?? p.blob }]);
+  const items = await Promise.all(files.map(async (f) => ({ path: f.path, variant: f.variant, type: imageType(f.blob), size: f.blob.size, sha256: await sha256(f.blob) })));
   const signed = await photoApi<{ links: { url: string; headers: Record<string, string> }[] }>({ op: 'put', items }).catch(() => null);
   if (!signed) return false;
   // never overwrite: each photo has its own unique path. 412 = the store already has it (an earlier upload whose reply
@@ -116,8 +139,8 @@ const r2Upload: Uploader = async (p) => {
   }));
   return ok.every(Boolean);
 };
-let uploader: Uploader = r2Upload;
-export const _setUploaderForTests = (u: Uploader | null) => { uploader = u ?? r2Upload; states.clear(); inflight.clear(); };
+let uploader: Uploader = r2Upload; let uploadMany = r2UploadMany;
+export const _setUploaderForTests = (u: Uploader | null) => { uploader = u ?? r2Upload; uploadMany = u ? async (ps) => (await Promise.all(ps.map(u))).every(Boolean) : r2UploadMany; states.clear(); inflight.clear(); };
 
 /** Upload one photo (both sizes). Shared while running: a second call waits for the same upload. */
 export function uploadPhoto(id: string): Promise<boolean> {
@@ -133,6 +156,22 @@ export function uploadPhoto(id: string): Promise<boolean> {
     return ok;
   })().finally(() => inflight.delete(id));
   inflight.set(id, job); return job;
+}
+
+/** Block crops (24-12-2026): already small, so the crop is its own preview. Kept on the phone first, then sent ten at a time; a group that fails
+ *  stays 'pending' and only that group is sent again. Same id + path every time, so a retry never makes a second photo. */
+export async function uploadCrops(crops: { id: string; path: string; blob: Blob; taken_at: string }[], onDone?: (n: number) => void): Promise<boolean> {
+  const have = new Set((await db().photos.bulkGet(crops.map((c) => c.id))).flatMap((r) => (r ? [r.id] : [])));
+  await db().photos.bulkAdd(await Promise.all(crops.filter((c) => !have.has(c.id)).map(async (c) => {
+    const s = await imageSize(c.blob).catch(() => null); const small = !s || Math.max(s.w, s.h) <= PREVIEW_PX ? c.blob : await compress(new File([c.blob], 'crop', { type: c.blob.type }));
+    return { id: c.id, blob: small, original: c.blob, path: c.path, status: 'pending' as const, created_at: Date.now(), taken_at: c.taken_at }; })));
+  let sent = 0, all = true;
+  for (let i = 0; i < crops.length; i += 10) {
+    const rows = (await db().photos.bulkGet(crops.slice(i, i + 10).map((c) => c.id))).filter((r): r is PhotoItem => !!r && r.status !== 'uploaded');
+    const ok = !rows.length || (await uploadMany(rows).catch(() => false)) || (await uploadMany(rows).catch(() => false));
+    if (ok) { await Promise.all(rows.map((r) => db().photos.update(r.id, { status: 'uploaded', original: undefined }))); sent += Math.min(10, crops.length - i); onDone?.(sent); } else all = false;
+  }
+  return all;
 }
 
 /** Before a save: wait for photos still uploading; a failed one is tried once more. false = a photo is not in the store. */

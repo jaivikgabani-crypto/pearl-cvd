@@ -12,6 +12,7 @@ import PhotoInput from '@/components/PhotoInput';
 import { standardName } from '@/lib/bulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
+import { offerCrop } from '@/lib/cropJob';
 import { act, type Batch, batchTitle, canContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
@@ -68,6 +69,7 @@ export default function ContinueBatch({ floor, done, initial }: { floor: Floor; 
       await act('batch.continue', { id, batch_id: b.id, layout_version: ver, total_weight: Number(weight),
         heights: Object.fromEntries(active.map((c) => [String(c.cell_no), Number(hs[String(c.cell_no)])])),
         hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: r.trim() || null })), photos }, person!.id);
+      const hint = batchHint(b); offerCrop({ batchId: b.id, batchNo: b.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(b) + 1, after: true });   // block photos (owner 24-12-2026)
       done();
     });
   };
