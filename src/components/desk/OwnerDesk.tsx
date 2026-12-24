@@ -1,6 +1,7 @@
 'use client';
 // Owner desk = 30-sec Exception Triage (owner 20-12-2026, Phase 6; was the whole-factory desk of 08-12-2026): Red / Amber reactor
 // alerts first, then overnight results and the latest admin overrides. Read only: every row opens a page, nothing here saves.
+import Icon from '@/components/Icon';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { laserLot, polishLot, useLotTexts } from '@/components/LotTitle';
 import { useAnswer } from '@/lib/answer';
@@ -25,12 +26,14 @@ export function useAlerts(now: number): Alert[] | null {
     handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
 }
 
+/** the alert's own sign: what it is about by its shape, how urgent by its colour */
+const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/polish' ? 'polish' : 'laser') : a.kind ?? 'defect'} tone={a.level} />;
 export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limit?: number }) {
   if (!alerts) return <Loading text="Loading alerts…" inline />;
   return <List>
-    {alerts.slice(0, limit).map((a) => <Row key={a.key} href={a.href} tone={a.level} title={a.title} sub={a.sub} />)}
-    {alerts.length > limit && <Row href="/machines" title={`${alerts.length - limit} more`} sub="Open the heat grid" />}
-    {!alerts.length && <Row tone="green" title="No exceptions" sub="Readings on time, no defects, nothing overdue" />}
+    {alerts.slice(0, limit).map((a) => <Row key={a.key} href={a.href} lead={alertIcon(a)} title={a.title} sub={a.sub} />)}
+    {alerts.length > limit && <Row href="/machines" lead={<Icon k="heat" />} title={`${alerts.length - limit} more`} sub="Open the heat grid" />}
+    {!alerts.length && <Row lead={<Icon k="back" tone="green" />} title="No exceptions" sub="Readings on time, no defects, nothing overdue" />}
   </List>;
 }
 
@@ -45,30 +48,30 @@ export default function OwnerDesk({ now }: { now: number }) {
     <>
       {/* Urgent / Watch (owner 21-12-2026): a name, what each counts, and on how many reactors / jobs, not a bare "Red 19" */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        <Stat label="Urgent (Red)" value={alerts ? <>{red.n}{red.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(red)}</span>}</> : '—'} tone={red.n ? 'red' : 'green'}
+        <Stat icon="down" label="Urgent (Red)" value={alerts ? <>{red.n}{red.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(red)}</span>}</> : '—'} tone={red.n ? 'red' : 'green'}
           sub={<span className="line-clamp-1">{red.parts || 'Down, overdue or defects: none'}</span>} />
-        <Stat label="Watch (Amber)" value={alerts ? <>{amber.n}{amber.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(amber)}</span>}</> : '—'} tone={amber.n ? 'amber' : 'green'}
+        <Stat icon="gap" label="Watch (Amber)" value={alerts ? <>{amber.n}{amber.n > 0 && <span className="ml-1 text-sm font-medium text-slate-600">on {where(amber)}</span>}</> : '—'} tone={amber.n ? 'amber' : 'green'}
           sub={<span className="line-clamp-1">{amber.parts || 'Reading gap, idle or handover: none'}</span>} />
-        <div className="col-span-2 sm:col-span-1"><Stat label="Growing" value={floor ? `${ms.filter((m) => machineStatus(m) === 'running').length}/${ms.length}` : '—'} /></div>
+        <div className="col-span-2 sm:col-span-1"><Stat icon="growth" label="Growing" value={floor ? `${ms.filter((m) => machineStatus(m) === 'running').length}/${ms.length}` : '—'} /></div>
       </div>
       <Section title="Exceptions"><AlertList alerts={alerts} /></Section>
       <Section title={`Overnight results (${night.length})`}>
         {!cycles ? <Loading text="Loading results…" inline /> : <List>
-          {night.map((c) => <Row key={c.id} href={`/machine?code=${code(c.machine_id) ?? ''}`} tone="blue" title={`${code(c.machine_id) ?? '—'} · ${c.run_no ?? `cycle ${c.cycle_no ?? ''}`}`}
+          {night.map((c) => <Row key={c.id} href={`/machine?code=${code(c.machine_id) ?? ''}`} lead={<Icon k="result" />} title={`${code(c.machine_id) ?? '—'} · ${c.run_no ?? `cycle ${c.cycle_no ?? ''}`}`}
             sub={[c.avg_growth_rate != null ? `${Number(c.avg_growth_rate).toFixed(1)} µm/h` : null, c.net_weight != null ? `+${Number(c.net_weight).toFixed(2)} ct` : null, c.run_hours != null ? `${Math.round(Number(c.run_hours))} h` : null].filter(Boolean).join(' · ') || 'Result entered'} />)}
-          {!night.length && <Row title="No run ended overnight" sub={`Last ${OVERNIGHT_H} h`} />}
+          {!night.length && <Row lead={<Icon k="result" />} title="No run ended overnight" sub={`Last ${OVERNIGHT_H} h`} />}
         </List>}
       </Section>
       <Section title="Admin overrides">
         <List>
-          <Row href="/overrides" tone={recent.length ? 'amber' : undefined} title={ovr ? `${recent.length} in the last 24 h` : 'Loading…'}
+          <Row href="/overrides" lead={<Icon k="override" tone={recent.length ? 'amber' : undefined} />} title={ovr ? `${recent.length} in the last 24 h` : 'Loading…'}
             sub={recent.slice(0, 3).map((o) => `${o.machine ? `${o.machine} · ` : ''}${o.by ?? '—'}: ${o.reason}`).join(' | ') || 'Open the full log'} />
         </List>
       </Section>
       <Section title="Command center">
         <List>
-          <Row href="/machines" title="Machines" sub="30-reactor heat grid" />
-          <Row href="/economics" title="Yield, energy & loss" sub="Leaderboard, ₹/ct, colour mix, loss waterfall" />
+          <Row href="/machines" lead={<Icon k="heat" />} title="Machines" sub="30-reactor heat grid" />
+          <Row href="/economics" lead={<Icon k="economics" />} title="Yield, energy & loss" sub="Leaderboard, ₹/ct, colour mix, loss waterfall" />
         </List>
       </Section>
     </>

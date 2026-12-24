@@ -100,7 +100,7 @@
 - Reading save (14-12-2026): ReadingForm asks once before PIN (same/soon/<3 photos/no observation, 'Save anyway'); card = readingAck in lib/saved.ts (defects, plan, obs, photos; keep → OK); floor sees defects/plans in RunningData
 - Parts/repairs (14-12-2026): only for a machine in maintenance: maintenance/page.tsx notDown() + SQL 0115 (maintenance_part, repair_send)
 - Sign out (14-12-2026): top-bar initials open SignOutSheet (AppShell.tsx) → signOutPerson → PersonPicker 'Who are you?'; More → Sign out
-- Machine action icons (14-12-2026): components/ActIcon.tsx, used in floor/Overview.tsx and OwnerMachine.tsx
+- Icons (24-12-2026): ONE file `components/Icon.tsx` (`<Icon k tone />` = shape on a tinted square, `<Glyph k />` = bare stroke); ActIcon re-exports it. Used by Today, the desks (`Tiles` needs `ic`), More, machine actions. /batches = `BatchCard.tsx`, its numbers / note / button words in `lib/flow.ts` (batchStats, cardNote, shortStep)
 - End cycle is 2 steps (0118): `cycle.shutdown` sets cycles.shutdown_at/reason/note + 'shutdown' photo; floor shows "Shut down · waiting for result"; EndCycle.tsx `ShutDown` then `EndResult` (end_at = shutdown_at).
 - Defect pieces per defect (0117): defect_reports.defect_cells {key:[cell_no]}; DefectFields taps per defect; count = taps. Owner run page = tabs (OwnerMachine.tsx).
 - Ship/migrate/verify: `scripts/ship.sh` (--check/--verify), `scripts/db_apply.mjs` (--dry-run/--check, fail-fast), Action "Apply migrations to Neon"; rules in `docs/workflow.md`.

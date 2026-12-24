@@ -5,41 +5,29 @@
 // when a cycle ends the machine is freed and the batch waits here for its next cycle on any cleaned machine.
 // At its first start the batch gets the machine code in its number (P00337 → PE20/P00337) and keeps it.
 import { PeCode } from '@/components/PeCode';
-import { Suspense, useEffect, useState } from 'react';
+import { type CSSProperties, Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
 import ContinueBatch from '@/components/floor/ContinueBatch';
 import { isOwner } from '@/lib/desk';
-import RevealText from '@/components/RevealText';
-import { CoverPeek, PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
+import BatchCard from '@/components/BatchCard';
+import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 
 /** the state a batch's cover photo depends on: it is asked again when a cycle starts or ends */
 const coverRev = (c: Card) => `${c.stage}:${c.batch.cycles_done}`;
 import { Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
-import { batchTitle, floorNow, hhmm, hoursSince, useFloor, batchHint } from '@/lib/floor';
+import { batchTitle, floorNow, hoursSince, useFloor, batchHint } from '@/lib/floor';
 import { warmGalleries } from '@/lib/thumbs';
-import { type Card, flowCards, machineOf, runOf, type Stage, STAGES, waitText } from '@/lib/flow';
+import { type Card, flowCards, machineOf, runOf, type Stage, STAGES } from '@/lib/flow';
 import { useSession } from '@/lib/session';
 import { useKept } from '@/lib/keep';
 import { useTrialIds } from '@/lib/trial';
 
-const OLD_H = 30 * 24; const SHOW = 5;
+const OLD_H = 30 * 24; const SHOW = 6;
 /** who acts in each state: the lab, the machine, or another department */
 const GROUP: Record<Stage, 'lab' | 'machine' | 'away'> = { layout: 'lab', ready: 'lab', growing: 'machine', ended: 'lab', laser: 'away', lasered: 'lab', polish: 'away', polished: 'lab', final: 'lab' };
 const BG = { lab:'bg-sky-500', machine:'bg-emerald-500', away:'bg-violet-400' } as const;
-/** the next step in two or three words for the list button ("Send CH_1072 to laser →" → "To laser") */
-const shortStep = (l: string) => {
-  const t = l.replace(/\s*→$/, '');
-  if (/^Send .* to laser/i.test(t) || /^Separate .* at laser/i.test(t)) return 'To laser';
-  if (/^Send to polish/i.test(t)) return 'To polish';
-  if (/^Receive/i.test(t)) return 'Receive';
-  if (/^Start (cycle|on a machine)/i.test(t)) return 'Start';
-  if (/^Final details/i.test(t)) return 'Final';
-  if (/^Open machine/i.test(t)) return 'Open';
-  return t;
-};
-
 function BatchesInner() {
   const { floor, pieces, cached } = useFloor(); const { can: canP, person, boot } = useSession();
   // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
@@ -84,27 +72,9 @@ function BatchesInner() {
   const stale = cards.filter(old).sort(newest);
   const by = (k: Stage) => cards.filter((c) => c.stage === k && !old(c)).sort(newest);
   const late = (c: Card) => { const st = STAGES.find((x) => x.k === c.stage)!; return (hoursSince(c.since, now) ?? 0) > st.lateH; };
-  // one calm two-line row per batch (owner 09-12-2026 "looks cluttered"): machine · batch · wait, then what it is and one short next step.
-  // Only a late wait is red; the full step text is on the button's name and on the batch page, with every other choice.
-  const card = (c: Card) => {
-    const h = hoursSince(c.since, now); const isLate = late(c) && !old(c);
-    const mc = machineOf(c);
-    const sub = mc ? c.sub.replace(new RegExp(`^${mc} · |\\s+on ${mc}(?= ·|$)`), '') : c.sub;
-    return (
-      <li key={c.id} className="cv-row flex items-center gap-3 px-3 py-2.5" aria-label={`${c.title} · ${STAGES.find((x) => x.k === c.stage)!.label}`}>
-        <Link href={`/batch?id=${c.batch.id}`} className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="min-w-0 flex-1">
-            {/* the batch goes by its machine · run name (owner 10-12-2026); the batch no. follows it, smaller */}
-            <span className="flex items-center gap-2"><span className="flex min-w-0 text-[15px]"><PeCode no={c.batch.batch_no ?? c.title} hint={{ ...batchHint(c.batch, c.machine), trial: trialIds.has(c.batch.id) }} now serial={false} /></span>
-              {c.batch.final && <span className="shrink-0 rounded-md bg-violet-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-violet-800">Final</span>}
-              {h != null && <span className={`ml-auto shrink-0 text-xs tabular-nums ${isLate ? 'font-semibold text-red-700' : 'text-slate-500'}`}>{isLate && <span aria-hidden className="mr-1 inline-block h-1.5 w-1.5 rounded-full bg-red-600 align-middle" />}{c.running ? hhmm(h) : waitText(h)}</span>}</span>
-            <RevealText className="text-xs text-slate-500"><span className="text-slate-600">{c.title} · </span>{c.done.length > 0 && <span className="font-semibold text-emerald-700">✓ {c.done.join(' ✓ ')} · </span>}{sub}</RevealText></span>
-        </Link>
-        {/* its cover, the same as in Photos view (owner 23-12-2026): the plotting photo while it grows, the growth side once a cycle ended */}
-        <CoverPeek id={c.batch.id} label={c.title} rev={coverRev(c)} />
-        {c.action && !owner && <Link href={c.action.href} aria-label={c.action.label.replace(/\s*→$/, '')} className="press flex h-9 shrink-0 items-center rounded-full bg-sky-500/10 px-3 text-xs font-medium text-sky-800">{shortStep(c.action.label)}</Link>}
-      </li>);
-  };
+  // one card per batch (owner 24-12-2026, was a row in a list): BatchCard; an old batch never counts as late
+  const card = (c: Card) => { const st = STAGES.find((x) => x.k === c.stage)!;
+    return <BatchCard key={c.id} c={c} hours={hoursSince(c.since, now)} limit={old(c) || !Number.isFinite(st.lateH) ? undefined : st.lateH} edge={BG[GROUP[c.stage]]} stage={st.label} trial={trialIds.has(c.batch.id)} step={!owner} rev={coverRev(c)} />; };
   // Photos view (owner 16-12-2026): a framed photo and the three cues that identify the batch: name, weight · height, state
   const photoCard = (c: Card) => {
     const mc = machineOf(c); const b = c.batch;
@@ -118,7 +88,7 @@ function BatchesInner() {
   };
   const rows = (list: Card[]) => view === 'photos'
     ? <PhotoGrid cards={list.map(photoCard)} />
-    : <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5">{list.map(card)}</ul>;
+    : <ul className="grid gap-3 lg:grid-cols-2">{list.map(card)}</ul>;
   // one state at a time (owner 09-12-2026): the state map shows every state with its count; the list shows the one tapped.
   // It opens on the first state (in flow order) with a late batch, else the first lab step that has batches, else Growing.
   const live = STAGES.filter((st) => by(st.k).length);
@@ -132,13 +102,16 @@ function BatchesInner() {
       {/* one slim sticky bar (owner 09-12-2026): state badges in one row + search. It slides away while scrolling down the list
           and comes back on any scroll up, with the top bar, so the batches get the screen */}
       <div className="under-bar hide-with-bar solid-bar sticky z-30 -mx-4 space-y-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
-        {live.length > 0 && <nav aria-label="Batch states" ref={(n) => { const b = n?.querySelector<HTMLElement>('[data-on]'); if (n && b && (b.offsetLeft < n.scrollLeft || b.offsetLeft + b.offsetWidth > n.scrollLeft + n.clientWidth)) n.scrollLeft = b.offsetLeft - 16; }} className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] lg:mx-0 lg:flex-wrap lg:px-0">
+        {/* every state in view at once (owner 24-12-2026): even columns, two short rows on a phone, one on a computer; nothing is cut or scrolls away */}
+        {live.length > 0 && <nav aria-label="Batch states" className="grid grid-cols-[repeat(var(--m),minmax(0,1fr))] gap-1.5 lg:grid-cols-[repeat(var(--d),minmax(0,1fr))]"
+          style={{ '--m': live.length > 5 ? Math.ceil(live.length / 2) : live.length, '--d': live.length } as CSSProperties}>
           {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
-            return <button key={st.k} type="button" data-on={on || undefined} onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
-              className={`press flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full pl-2.5 pr-3 text-[13px] font-medium ${on ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
-              <span aria-hidden className={`h-2 w-2 rounded-full ${BG[GROUP[st.k]]}`} />{st.label}
-              <b className={`tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
-              {l > 0 && <span className={`rounded-full px-1.5 text-[11px] font-semibold tabular-nums leading-4 ${on ? 'bg-red-500 text-white' : 'bg-red-500/15 text-red-700'}`}>{l}</span>}
+            return <button key={st.k} type="button" onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
+              className={`press relative flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-0.5 pb-1.5 pt-1 ${on ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
+              <span className="flex items-center gap-1"><b className={`text-base leading-tight tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
+                {l > 0 && <span className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums leading-4 ${on ? 'bg-red-600 text-white' : 'bg-red-500/15 text-red-700'}`}>{l} late</span>}</span>
+              <span className="max-w-full text-center text-[11px] font-medium leading-tight">{st.short}</span>
+              <span aria-hidden className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t-full ${BG[GROUP[st.k]]}`} />
             </button>; })}
         </nav>}
         <div className="flex items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."

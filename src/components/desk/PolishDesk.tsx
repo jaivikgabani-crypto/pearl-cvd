@@ -23,9 +23,9 @@ export default function PolishDesk({ now }: { now: number }) {
   return (
     <>
       <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        {!op && <Stat label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} sub="batches" />}
-        <Stat label="At polish" value={open.length} sub={`${pcs} pcs`} />
-        <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${LATE_HOURS} h`} />
+        {!op && <Stat icon="batches" label="Waiting" value={waiting.length} tone={waiting.length ? 'amber' : undefined} sub="batches" />}
+        <Stat icon="polish" label="At polish" value={open.length} sub={`${pcs} pcs`} />
+        <Stat icon="overdue" label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${LATE_HOURS} h`} />
       </div>
       <div className={`grid gap-2 ${op ? '' : 'grid-cols-2'}`}>
         {!op && can('polish.work') && <Button big full href="/polish?issue">Issue to polish</Button>}

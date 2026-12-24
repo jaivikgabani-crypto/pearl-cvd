@@ -3,6 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { BatchName, Empty, List, Loading, Row, Section } from '@/components/ui';
+import Icon, { Glyph } from '@/components/Icon';
 import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { isOwner } from '@/lib/desk';
 import { fmtHours, hoursSince, type Machine, machineStatus, nextCycleNo, readingAge, sameName, useFloor } from '@/lib/floor';
@@ -38,7 +39,7 @@ function RelayCard({ r, me, owner, now }: { r: Relay; me: string | null; owner: 
     <span className="flex min-w-0 items-center gap-2">
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-base"><b className="shrink-0">{r.m.code}</b>
         {run && <><span aria-hidden className="text-slate-400">·</span><BatchName run={run} asTitle /></>}{c ? <span className="shrink-0 text-sm font-semibold text-slate-600">· C{c}</span> : null}</span>
-      <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${r.tone === 'post' ? 'bg-sky-500/10 text-sky-900' : r.tone === 'clean' ? 'bg-slate-500/10 text-slate-800' : 'bg-emerald-500/15 text-emerald-800'}`}>{r.label}</span></span>
+      <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${r.tone === 'post' ? 'bg-sky-500/10 text-sky-900' : r.tone === 'clean' ? 'bg-slate-500/10 text-slate-800' : 'bg-emerald-500/15 text-emerald-800'}`}><Glyph k={r.tone === 'post' ? 'end' : r.tone === 'clean' ? 'checklist' : 'pre'} className="h-3.5 w-3.5" />{r.label}</span></span>
     <span className="mt-1 block text-[15px] font-semibold text-slate-900">Next: {r.next}</span>
     <span className="mt-1 flex items-end gap-2">
       <span className={`min-w-0 flex-1 text-sm ${r.stalled ? 'text-amber-900' : 'text-slate-600'}`}>{r.last ? <>Left off: {r.last.what ? `${r.last.what} · ` : ''}{who ? `${who} · ` : ''}<span className="whitespace-nowrap">{agoShort(r.last.at, now)}</span></> : begun ? `${r.done} step${r.done > 1 ? 's' : ''} signed` : 'Not started yet'}
@@ -93,7 +94,7 @@ export default function LabDesk({ now }: { now: number }) {
 
       {can('floor.reading') && running.length > 0 && (
         <Section title="Readings">
-          <List><Row href={due[0] ? `/machine?code=${due[0].code}&do=reading` : `/machine?code=${running[0].code}&do=reading`} tone={due.length ? 'red' : 'green'}
+          <List><Row href={due[0] ? `/machine?code=${due[0].code}&do=reading` : `/machine?code=${running[0].code}&do=reading`} lead={<Icon k="reading" tone={due.length ? 'red' : 'green'} />}
             title="Readings round" sub={due.length ? `${due.length} of ${running.length} due · starts at ${due[0].code}` : `All ${running.length} running machines are up to date`} /></List>
         </Section>)}
 
@@ -103,21 +104,21 @@ export default function LabDesk({ now }: { now: number }) {
       {/* who signed what this shift (owner 22-12-2026): full for Shift Incharge / Admin / Owner, one folded line for operators */}
       <ShiftActivity now={now} compact={!lead} />
 
-      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} tone="red" title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
+      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={m.code} sub={m.down_reason ?? 'Down'} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
 
       {can('floor.checklist') && toClean.length > 0 && <Section title={`To clean (${toClean.length})`}>
         <Chips items={toClean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}
 
       {can('floor.start_cycle') && toLoad.length > 0 && <Section title={`Free machines (${toLoad.length})`}>
-        {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" tone="violet" title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}
+        {waiting.length > 0 && <div className="mb-2"><List><Row href="/batches" lead={<Icon k="batches" tone="violet" />} title={`${waiting.length} batch${waiting.length === 1 ? '' : 'es'} waiting for a machine`} sub="Tap a free machine to start one" /></List></div>}
         <Chips items={toLoad.sort(byCode).map((m) => ({ code: m.code, href: waiting.length ? `/machine?code=${m.code}&do=start` : `/machine?code=${m.code}`, note: waiting.length ? 'start' : 'free', tone: 'bg-white ring-slate-200' }))} /></Section>}
 
       {!op && can('laser.view') && atLaser.length > 0 && <Section title="Laser"><List>
-        <Row href="/laser" tone={lateLaser.length ? 'red' : 'blue'} title={`${atLaser.length} job${atLaser.length === 1 ? '' : 's'} at the laser`} sub={lateLaser.length ? `${lateLaser.length} waiting more than ${laser?.alert_hours ?? 24} h` : 'Receive when they come back'} />
+        <Row href="/laser" lead={<Icon k="laser" tone={lateLaser.length ? 'red' : 'blue'} />} title={`${atLaser.length} job${atLaser.length === 1 ? '' : 's'} at the laser`} sub={lateLaser.length ? `${lateLaser.length} waiting more than ${laser?.alert_hours ?? 24} h` : 'Receive when they come back'} />
       </List></Section>}
 
       {can('utility.entry') && utilDue.length > 0 && <Section title="Utilities"><List>
-        <Row href="/utilities" tone="amber" title={`${utilDue.length} utility reading${utilDue.length === 1 ? '' : 's'} due`} sub={[...new Set(utilDue.map((x) => x.f.name))].join(', ')} />
+        <Row href="/utilities" lead={<Icon k="utilities" tone="amber" />} title={`${utilDue.length} utility reading${utilDue.length === 1 ? '' : 's'} due`} sub={[...new Set(utilDue.map((x) => x.f.name))].join(', ')} />
       </List></Section>}
     </>
   );

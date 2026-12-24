@@ -12,6 +12,7 @@ import LabDesk from '@/components/desk/LabDesk';
 import LaserDesk from '@/components/desk/LaserDesk';
 import OwnerDesk from '@/components/desk/OwnerDesk';
 import PolishDesk from '@/components/desk/PolishDesk';
+import { Glyph } from '@/components/Icon';
 import { Page, Tabs } from '@/components/ui';
 import { DESK_LABEL, deskOf, type Desk, isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
@@ -35,7 +36,7 @@ export default function Today() {
   return (
     <Page title={`${greet(new Date(now).getHours())}${person ? `, ${person.name.split(' ')[0]}` : ''}`}
       sub={`${new Date(now).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}${mine !== 'lab' ? ` · ${DESK_LABEL[mine]} desk` : ''}`}
-      action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Dashboard</Link> : undefined}>
+      action={can('reports.view') && mine !== 'owner' ? <Link href="/dashboard" className="flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5"><Glyph k="dashboard" className="h-4 w-4" />Dashboard</Link> : undefined}>
       {/* Phase 6 (owner 20-12-2026): admin and shift incharge also see the Receiver-PIN handovers waiting for others */}
       <Incoming compact showOthers={shift} />
       {views.length > 1 && <Tabs value={view} onChange={setView} items={views.map((v) => [v, v === mine ? `My desk` : DESK_LABEL[v]] as [Desk, string])} />}

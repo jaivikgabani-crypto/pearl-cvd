@@ -42,9 +42,9 @@ export default function LaserDesk({ now }: { now: number }) {
   return (
     <>
       <div className={`grid gap-2 ${op ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        {!op && <Stat label="Waiting" value={waiting.length + boxed} tone={waiting.length + boxed ? 'amber' : undefined} />}
-        <Stat label="At laser" value={at.length} />
-        <Stat label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
+        {!op && <Stat icon="boxes" label="Waiting" value={waiting.length + boxed} tone={waiting.length + boxed ? 'amber' : undefined} />}
+        <Stat icon="laser" label="At laser" value={at.length} />
+        <Stat icon="overdue" label="Late" value={late.length} tone={late.length ? 'red' : 'green'} sub={`> ${laser.alert_hours} h`} />
       </div>
       <div className="grid grid-cols-2 gap-2">
         {can('laser.issue') && <Button big full href="/laser?new=1">Issue to laser</Button>}

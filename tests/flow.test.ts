@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Batch, Floor, Machine } from '../src/lib/floor';
-import { flowCards, stageOf, waitText } from '../src/lib/flow';
+import { batchStats, cardNote, flowCards, pieceKind, shortStep, stageOf, waitText } from '../src/lib/flow';
 import { project } from '../src/lib/floor';
 import { canSendToPolish, needsSeparating } from '../src/lib/polish';
 import type { OutboxItem } from '../src/lib/db';
@@ -55,5 +55,22 @@ describe('flow stages', () => {
     expect(f.batches![0].route!.steps.filter((x) => x.dept === 'polish')).toHaveLength(1);
     const fresh = project(floor([], [batch({ last_cycle: { ...batch().last_cycle!, output: 'pieces', chocolate: null }, route: { after_cycle: 1, at: 'lab', steps: [step('laser', '2026-12-04T03:00:00Z')], polish_job: null } })]), [it]);
     expect(fresh.batches![0].route!.at).toBe('polish'); expect(fresh.batches![0].route!.steps.filter((x) => x.dept === 'polish')).toHaveLength(1);
+  });
+});
+
+describe('batch card (owner 24-12-2026)', () => {
+  const line = (c: Parameters<typeof batchStats>[0]) => batchStats(c).map((x) => `${x.label} ${x.value}`).join(' | ');
+  it('three numbers: pieces, weight now, cycle and where it stands', () => {
+    const [layout] = flowCards(floor([], [batch({ cycles_done: 0, last_cycle: null })])); expect(line(layout)).toBe('Pieces 3 | Weight ct 1.20 | next C1');
+    const [ended] = flowCards(floor([], [batch({ weight_now: 3 })])); expect(line(ended)).toBe('Pieces 3 | Weight ct 3.00 | done · PE01 C1');
+    const [ready] = flowCards(floor([machine({ batch: batch() })], [])); expect(line(ready)).toBe('Pieces 3 | Weight ct 1.20 | next · PE05 C2');
+    const cycle = { id: 'c', cycle_no: 7, run_no: 'DEC01-26', start_at: '2026-12-04T00:00:00Z', input_type: 'batch' as const, start_heights: null, weight_entering: null };
+    const [run] = flowCards(floor([machine({ state: 'operational', cycle, batch: batch() })], [])); expect(line(run)).toBe('Pieces 3 | Weight ct 1.20 | on PE05 C7');
+    expect(cardNote(run)).toBe('Main Run'); expect(cardNote(ready)).toBe('');
+  });
+  it('the note keeps only what the numbers do not say; the button is short', () => {
+    const [c] = flowCards(floor([], [batch({ ident_machine: 'PE01', ident_run: 'DEC01-26' })])); expect(cardNote(c)).toContain('CH_1002'); expect(cardNote(c)).not.toMatch(/After cycle|3\.00 ct/);
+    expect(shortStep(c.action!.label)).toBe('To laser'); expect(shortStep('Start cycle 2 →')).toBe('Start'); expect(shortStep('Checklist 3/8 →')).toBe('Checklist'); expect(shortStep('At polish: open →')).toBe('Open');
+    expect(pieceKind(batch())).toBe('Seeds'); expect(pieceKind(batch({ cells: [] }))).toBeNull();
   });
 });

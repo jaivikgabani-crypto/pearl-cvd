@@ -2,20 +2,20 @@
 // and the one next step. Layout → Ready → Growing → Ended → Laser → Polish → Next cycle (back to Ready), and Final after the last cycle.
 // Every step stays optional (many exceptions): the next step is a suggestion; the batch page keeps all choices.
 import { chocolateCode } from './peCode';
-import { type Batch, type Floor, type Machine, nextCycleNo } from './floor';
+import { type Batch, type Floor, lastCycleNo, type Machine, nextCycleNo } from './floor';
 import { batchTag } from './batchName';
 
 export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'lasered' | 'polish' | 'polished' | 'final';
-export const STAGES: { k: Stage; label: string; hint: string; lateH: number }[] = [
-  { k: 'layout', label: 'Layout', hint: 'made, waiting for a machine', lateH: 48 },
-  { k: 'ready', label: 'Ready to start', hint: 'on a machine: cleaning, checklist', lateH: 24 },
-  { k: 'growing', label: 'Growing', hint: 'cycle running', lateH: Infinity },
-  { k: 'ended', label: 'Cycle ended', hint: 'result in the lab', lateH: 24 },
-  { k: 'laser', label: 'At laser', hint: 'separate, DLC, facing', lateH: 24 },
-  { k: 'lasered', label: 'Lasered', hint: 'back from laser: send to polish', lateH: 24 },
-  { k: 'polish', label: 'At polish', hint: 'growth / both sides', lateH: 24 },
-  { k: 'polished', label: 'Polished', hint: 'in the lab: next cycle (keep, hold, add)', lateH: 48 },
-  { k: 'final', label: 'Final', hint: 'final laser, details, issue', lateH: 72 },
+export const STAGES: { k: Stage; label: string; /** on the narrow state bar */ short: string; hint: string; lateH: number }[] = [
+  { k: 'layout', label: 'Layout', short: 'Layout', hint: 'made, waiting for a machine', lateH: 48 },
+  { k: 'ready', label: 'Ready to start', short: 'Ready', hint: 'on a machine: cleaning, checklist', lateH: 24 },
+  { k: 'growing', label: 'Growing', short: 'Growing', hint: 'cycle running', lateH: Infinity },
+  { k: 'ended', label: 'Cycle ended', short: 'Ended', hint: 'result in the lab', lateH: 24 },
+  { k: 'laser', label: 'At laser', short: 'At laser', hint: 'separate, DLC, facing', lateH: 24 },
+  { k: 'lasered', label: 'Lasered', short: 'Lasered', hint: 'back from laser: send to polish', lateH: 24 },
+  { k: 'polish', label: 'At polish', short: 'At polish', hint: 'growth / both sides', lateH: 24 },
+  { k: 'polished', label: 'Polished', short: 'Polished', hint: 'in the lab: next cycle (keep, hold, add)', lateH: 48 },
+  { k: 'final', label: 'Final', short: 'Final', hint: 'final laser, details, issue', lateH: 72 },
 ];
 
 export interface Card { id: string; stage: Stage; batch: Batch; machine: Machine | null; title: string; sub: string;
@@ -69,7 +69,7 @@ export function flowCards(floor: Floor): Card[] {
     if (s === 'layout') out.push({ ...base, sub: `${pcs(b.total_pieces)}${Number(b.total_weight) ? ` · ${Number(b.total_weight).toFixed(2)} ct` : ''}${b.recipe ? ` · ${b.recipe}` : ''}`, since: b.loaded_at ?? null,
       action: { label: 'Start on a machine →', href: `/batch?id=${b.id}` } });
     else if (s === 'ended' || s === 'final') {
-      const what = choc ? `${chocName(b)}${choc.chocolate_no ? ` (${choc.chocolate_no})` : ''} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
+      const what = choc ? `${chocName(b)}${choc.chocolate_no && choc.chocolate_no !== chocName(b) ? ` (${choc.chocolate_no})` : ''} · ${Number(choc.weight ?? 0).toFixed(2)} ct` : `${pcs(b.cells.length)} loose`;
       const action = choc?.status === 'available' && choc.id ? { label: `Send ${chocName(b)} to laser →`, href: `/laser?issue=${choc.id}` }
         : s === 'final' ? { label: 'Final details · issue →', href: '/final' } : !choc ? { label: `Start cycle ${nextCycleNo(b)} →`, href: `/batch?id=${b.id}` } : { label: 'Next step →', href: `/batch?id=${b.id}` };
       // short cycle (loose pieces): usually straight back in; the laser is optional (owner 06-12-2026)
@@ -104,3 +104,27 @@ export const machineOf = (c: Card) => c.machine?.code ?? c.batch.last_cycle?.mac
 export const runOf = (c: Card) => batchTag(c.batch, machineOf(c))?.run ?? ((c.running ? c.machine?.cycle?.run_no : null) || c.batch.last_cycle?.run_no || null);
 
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
+
+/** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05") */
+export function batchStats(c: Card): { label: string; value: string }[] {
+  const b = c.batch; const mc = machineOf(c); const w = b.weight_now ?? (Number(b.total_weight) || null);
+  const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : c.stage === 'layout' || c.stage === 'ready' ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
+  return [{ label: 'Pieces', value: String(b.cells.length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) }, { label: word, value: `C${n}` }];
+}
+/** what the card still has to say after its numbers: the line of the board without the machine, the pieces, the weight and the cycle */
+export const cardNote = (c: Card) => c.sub.replace(/^After cycle \d+( on PE\d+)?/, '').split(' · ')
+  .filter((x) => x && !/^(PE\d+|cycle \d+( next)?|\d+ pcs?|[\d.]+ ct)$/.test(x.trim())).join(' · ');
+/** seeds, blocks or both: what the batch is made of */
+export const pieceKind = (b: Pick<Batch, 'cells'>) => { const s = new Set(b.cells.map((x) => x.piece_type)); return !s.size ? null : s.size > 1 ? 'Seeds + blocks' : s.has('seed') ? 'Seeds' : 'Blocks'; };
+/** the next step in two or three words for the button of a card ("Send CH_1072 to laser →" → "To laser") */
+export const shortStep = (l: string) => {
+  const t = l.replace(/\s*→$/, '');
+  if (/^Send .* to laser/i.test(t) || /^Separate .* at laser/i.test(t)) return 'To laser';
+  if (/^Send to polish/i.test(t)) return 'To polish';
+  if (/^Receive/i.test(t)) return 'Receive';
+  if (/^Start (cycle|on a machine)/i.test(t)) return 'Start';
+  if (/^Final details/i.test(t)) return 'Final';
+  if (/^(Open machine|At polish)/i.test(t)) return 'Open';
+  if (/^Clean & checklist|^Checklist/i.test(t)) return 'Checklist';
+  return t;
+};

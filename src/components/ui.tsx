@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { nowOn } from '@/lib/batchName';
+import { Glyph } from '@/components/Icon';
 import RevealText from '@/components/RevealText';
 export { batchName, nameMatch, runLabel } from '@/lib/batchName';
 
@@ -164,10 +165,10 @@ export function Tabs<T extends string>({ value, onChange, items }: { value: T; o
 }
 
 /** Big number with a label — for the few figures that matter on a screen. */
-export function Stat({ label, value, sub, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: Tone }) {
+export function Stat({ label, value, sub, tone, icon }: { label: ReactNode; value: ReactNode; sub?: ReactNode; tone?: Tone; /** a small sign beside the label (Icon.tsx) */ icon?: string }) {
   return (
     <div className="surface p-4">
-      <div className="text-sm text-slate-600">{label}</div>
+      <div className="flex items-center gap-1.5 text-sm text-slate-600">{icon && <Glyph k={icon} className="h-4 w-4" />}{label}</div>
       <div className={`mt-0.5 text-2xl font-semibold tabular-nums ${tone === 'red' ? 'text-red-700' : tone === 'amber' ? 'text-amber-700' : tone === 'green' ? 'text-emerald-700' : ''}`}>{value}</div>
       {sub && <div className="text-xs text-slate-600">{sub}</div>}
     </div>

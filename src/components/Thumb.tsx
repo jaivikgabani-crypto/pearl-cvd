@@ -7,6 +7,7 @@
 //  · PhotoCard + ViewToggle / useListView: the [ List | Photos ] grid of /batches and /stock, remembered on this phone
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
+import { Glyph } from '@/components/Icon';
 import PhotoView from '@/components/PhotoView';
 import RevealText from '@/components/RevealText';
 import { coverOf, type ThumbKind, useThumb } from '@/lib/thumbs';
@@ -37,14 +38,14 @@ export function PhotoPeek({ kind, id, label }: { kind: ThumbKind; id: string | n
     className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-500/10 text-lg" trigger={<span aria-hidden>📷</span>} />;
 }
 
-/** the cover of a batch on a text row, small, with what it shows under it (owner 23-12-2026: the same photo as its card in Photos view) */
-export function CoverPeek({ id, label, rev }: { id: string; label: string; rev?: string }) {
-  const url = useThumb('batch', id, rev);
-  if (!url) return <span aria-hidden className="w-12 shrink-0" />;
-  const { words, path } = coverOf(id);
-  return <figure className="w-12 shrink-0 text-center">
-    <PhotoView src={url} alt={`${label} · ${words}`} path={path} gallery={[{ src: url, alt: `${label} · ${words}`, path }]} lazy className="block h-12 w-12 rounded-lg" />
-    <figcaption className="text-[10px] leading-tight text-slate-600">{words}</figcaption></figure>;
+/** the cover of a batch on its card (owner 23-12-2026: the same photo as in Photos view), always 64 px wide in the same place:
+ *  a photo, or an empty box of the same size, so nothing on the board moves sideways */
+export function CoverSlot({ id, label, rev }: { id: string; label: string; rev?: string }) {
+  const url = useThumb('batch', id, rev); const cover = url ? coverOf(id) : null; const alt = `${label}${cover ? ` · ${cover.words}` : ''}`;
+  return <figure className="w-16 shrink-0 text-center">
+    {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path }]} lazy className="block h-16 w-16 rounded-xl" />
+      : <span aria-hidden className={`flex h-16 w-16 items-center justify-center rounded-xl bg-slate-500/5 text-slate-400 ${url === undefined ? 'animate-pulse' : ''}`}>{url === null && <Glyph k="photos" />}</span>}
+    <figcaption className="mt-0.5 text-[10px] leading-tight text-slate-600">{cover?.words ?? (url === null ? 'No photo' : '\u00a0')}</figcaption></figure>;
 }
 
 /** one card of the Photos grid (owner 19-12-2026): a square photo filling the card (object-cover), then the three cues that identify it
