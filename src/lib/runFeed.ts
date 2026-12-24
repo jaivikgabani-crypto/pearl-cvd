@@ -1,0 +1,119 @@
+// Run Feed (owner 24-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
+//  - steady: a reading with nothing to look at ("Okay", plan "continue", no change, nothing newly outside the usual) → folded in a strip
+//  - highlights: everything else · one filter chip per question the owner asks
+//  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
+import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
+
+export type Tone = 'red' | 'amber' | 'sky' | 'quote';
+export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit';
+export type Delta = { k: string; from: number; to: number; /** the new value against this machine's usual range */ out?: 'high' | 'low' | null; band?: string };
+export type DefectChip = { label: string; n: number | null; pieces?: number[]; serious: boolean };
+export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: Tone }[];
+  changes: Delta[]; photos: P[]; /** nothing to look at: folded into a strip */ quiet: boolean;
+  badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string;
+  defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
+  /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;
+  /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null } };
+
+const IST_MS = 5.5 * 3_600_000;
+export type FeedShift = { key: string; kind: 'day' | 'night'; /** start of the shift, ms */ from: number };
+/** the 8-to-8 shift a moment belongs to; after midnight the night still belongs to the evening it began */
+export function shiftOf(iso: string | number): FeedShift {
+  const t = typeof iso === 'number' ? iso : Date.parse(iso); const n = Math.floor((t + IST_MS - 8 * 3_600_000) / (12 * 3_600_000));
+  const from = n * 12 * 3_600_000 + 8 * 3_600_000 - IST_MS; const kind = n % 2 === 0 ? 'day' : 'night';
+  return { key: `${new Date(from + IST_MS).toISOString().slice(0, 10)}-${kind}`, kind, from };
+}
+
+/** the entries by shift, keeping their order */
+export function byShiftGroup<E extends { at: string }>(list: E[]): (FeedShift & { e: E[] })[] {
+  const out: (FeedShift & { e: E[] })[] = [];
+  for (const e of list) { const s = shiftOf(e.at); const g = out.at(-1); if (g?.key === s.key) g.e.push(e); else out.push({ ...s, e: [e] }); }
+  return out;
+}
+
+const OKAY = /^(ok(ay)?|fine|normal|good|all (ok(ay)?|good|fine)|stable|clean|pcs ok|no (issue|problem|change)s?)[.! ]*$/i;
+/** a word that says nothing is wrong ("Okay", "pcs ok") */
+export const isOkay = (t?: unknown) => typeof t !== 'string' || !t.trim() || t.split(' · ').every((p) => OKAY.test(p.trim()));
+
+/** a written remark as chips (defects, machine events) and the words that are left over */
+export function splitRemark(remark?: string | null): { defects: DefectChip[]; events: string[]; rest: string | null } {
+  if (!remark) return { defects: [], events: [], rest: null };
+  const defects = remarkIssues(remark).map((x) => ({ label: x.label, n: x.pcs, serious: !!ISSUES.find((i) => i.key === x.key)?.serious }));
+  const events = remarkEvents(remark).map((e) => e.label);
+  const made = (p: string) => OKAY.test(p) || ISSUES.some((i) => new RegExp(`^\\d+ pcs? ${i.word}$`, 'i').test(p)) || EVENTS.some((e) => e.label.toLowerCase() === p.toLowerCase());
+  const rest = remark.split(' · ').map((p) => p.trim()).filter((p) => p && !made(p)).join(' · ');
+  return { defects, events, rest: rest || null };
+}
+
+/** a free-text observation: the defects it names as chips ("no dots" names none); the words themselves always stay */
+export function observed(text?: unknown): Pick<ReturnType<typeof splitRemark>, 'defects' | 'events'> {
+  const t = typeof text === 'string' ? text.replace(/\b(no|not|without|nil|zero)\b[^,.&·;+]*/gi, '') : ''; const { defects, events } = splitRemark(t); return { defects, events };
+}
+/** chips of the same defect once, with the larger count */
+export function mergeDefects(...lists: DefectChip[][]): DefectChip[] {
+  const m = new Map<string, DefectChip>(); for (const d of lists.flat()) { const o = m.get(d.label); if (!o || (d.n ?? 0) > (o.n ?? 0)) m.set(d.label, d); } return [...m.values()];
+}
+
+/** this machine's usual range per value: high / low when a value is outside it by at least one step */
+export function bandOf(hist: Reading[]) {
+  const memo = new Map<string, ReturnType<typeof usualBand>>();
+  return (k: string, v: number | null, step = 1): Pick<Delta, 'out' | 'band'> => {
+    if (!memo.has(k)) memo.set(k, usualBand(values(hist, k))); const b = memo.get(k);
+    if (!b || v === null) return { out: null };
+    return { out: v - b.hi >= step ? 'high' : b.lo - v >= step ? 'low' : null, band: `${fmtN(b.lo)}–${fmtN(b.hi)}` };
+  };
+}
+
+export type FeedFilter = 'highlights' | 'all' | 'defects' | 'photos' | 'sop';
+export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'highlights', label: 'Highlights' }, { k: 'all', label: 'All' }, { k: 'defects', label: 'Defects & Plans' }, { k: 'photos', label: 'Photos' }, { k: 'sop', label: 'SOP & Leaks' }];
+const SOP: EType[] = ['stage', 'leak', 'clean', 'heat', 'stop', 'resume'];
+export function inFilter(e: FeedEntry, f: FeedFilter): boolean {
+  if (f === 'all' || f === 'highlights') return true;   // highlights keeps the quiet ones too: they are drawn as one strip
+  if (f === 'photos') return e.photos.length > 0;
+  if (f === 'sop') return SOP.includes(e.type);
+  return e.type === 'defect' || e.type === 'recipe' || !!e.defects?.length || !!e.events?.length || (!!e.plan && !e.plan.go);
+}
+export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f) && (f !== 'highlights' || !e.quiet)).length;
+
+/** quiet readings that follow each other become one strip */
+export function withStrips<E extends FeedEntry>(list: E[]): (E | { strip: E[]; id: string })[] {
+  const out: (E | { strip: E[]; id: string })[] = [];
+  for (const e of list) { const g = out.at(-1);
+    if (!e.quiet) out.push(e); else if (g && 'strip' in g) g.strip.push(e); else out.push({ strip: [e], id: `strip-${e.id}` }); }
+  return out;
+}
+
+/** low–high of the values given, or the one value ("905–912", "3200") */
+export function span(xs: (number | null | undefined)[]): string | null {
+  const v = xs.filter((x): x is number => typeof x === 'number'); if (!v.length) return null;
+  const lo = Math.min(...v), hi = Math.max(...v); return fmtN(lo) === fmtN(hi) ? fmtN(lo) : `${fmtN(lo)}–${fmtN(hi)}`;
+}
+
+/** what happened in one shift, for the pills in its header */
+export function shiftSummary(e: FeedEntry[]) {
+  const rd = e.filter((x) => x.type === 'reading'); const df = e.flatMap((x) => x.defects ?? []);
+  const seen = mergeDefects(df);
+  return { readings: rd.length, temp: span(rd.map((x) => x.vals?.temp)), changes: e.reduce((n, x) => n + x.changes.length + (x.type === 'recipe' ? 1 : 0), 0),
+    defects: seen.sort((a, b) => Number(b.serious) - Number(a.serious)), photos: e.reduce((n, x) => n + x.photos.length, 0), stops: e.filter((x) => x.type === 'stop').length,
+    people: [...new Set(e.map((x) => x.by).filter((x): x is string => !!x))] };
+}
+
+export type ArcKind = 'start' | 'defect' | 'change' | 'recipe' | 'plan' | 'stop' | 'resume' | 'leak' | 'escalation' | 'heat' | 'shutdown' | 'result';
+export type Milestone = { id: string; at: string; kind: ArcKind; n: number; bad: boolean; /** share of the run's length since the milestone before, 0–1 */ gap: number };
+const kindOf = (e: FeedEntry): ArcKind | null =>
+  e.type === 'start' || e.type === 'recipe' || e.type === 'stop' || e.type === 'resume' || e.type === 'heat' || e.type === 'shutdown' || e.type === 'result' ? e.type
+    : e.type === 'leak' ? (e.badges?.some((b) => b.tone === 'red') ? 'leak' : null) : e.type === 'stage' ? (e.tag === 'Escalation' ? 'escalation' : null)
+      : e.defects?.length || e.events?.length ? 'defect' : e.changes.length ? 'change' : e.plan && !e.plan.go ? 'plan' : null;
+/** the milestones of the run, oldest first */
+export function storyArc(entries: FeedEntry[]): Milestone[] {
+  const out: (Milestone & { s: string })[] = [];
+  for (const e of [...entries].sort((a, b) => a.at.localeCompare(b.at))) {
+    const kind = kindOf(e); if (!kind) continue; const s = shiftOf(e.at).key; const g = out.at(-1);
+    const bad = kind === 'stop' || kind === 'leak' || !!e.defects?.some((d) => d.serious);
+    if (g && g.kind === kind && g.s === s && (kind === 'defect' || kind === 'change' || kind === 'plan')) { g.n++; g.bad ||= bad; g.id = e.id; g.at = e.at; } else out.push({ id: e.id, at: e.at, kind, n: 1, bad, gap: 0, s });
+  }
+  const t = out.map((m) => Date.parse(m.at)); const all = Math.max(1, (t.at(-1) ?? 0) - (t[0] ?? 0));
+  return out.map((m, i) => ({ id: m.id, at: m.at, kind: m.kind, n: m.n, bad: m.bad, gap: i ? (t[i] - t[i - 1]) / all : 0 }));
+}
+/** a number typed or read, or null */
+export const val = (r: Reading, k: string) => num(r[k]);

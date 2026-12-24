@@ -27,9 +27,11 @@ import { staffOf } from '@/lib/staff';
 import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import HolderMap, { type HolderUi } from './HolderMap';
-import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
+import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkEvents, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
 import { isOwner } from '@/lib/desk';
+import RunFeed, { type Entry, entryTitle, Shot } from './RunFeed';
+import { bandOf, isOkay, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
 
 const TZ = 'Asia/Kolkata';
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -62,10 +64,6 @@ const hasValues = (r: Reading) => CHANGE_KEYS.some((k) => num(r[k]) !== null);
 
 type Act = { label: string; sub?: string; view: View; ic?: string };
 type Tab = 'story' | 'params' | 'photos';
-type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit';
-type Entry = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: 'red' | 'amber' | 'sky' | 'quote' }[];
-  changes: { k: string; from: number; to: number }[]; photos: Photo[]; quiet: boolean;
-  /** Pass / Fail / Back-dated by Admin … next to the type (owner 20-12-2026: Run Feed cards) */ badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string };
 // the SOP step names (0130) as the Run Feed shows them
 const STAGE: Record<string, string> = { chamber_load: 'Chamber load', condition_check: 'Condition & particle check', change_moly: 'Rework · change moly', change_pieces: 'Rework · change piece(s)',
   interchange: 'Rework · interchange positions', o2_treatment: 'O₂ treatment', h2_run: 'Escalation · H₂ run', oring: 'Escalation · O-ring clean / replace', plasma_on: 'Escalation · O-Ring + Plasma on',
@@ -147,22 +145,28 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
     const out: Entry[] = [];
     if (cyc.start_at) out.push({ id: 'start', at: cyc.start_at, type: 'start', by: cyc.started_by_name ?? null, changes: [], photos: runPh.filter((p) => p.kind === 'plotting'), quiet: false,
       lines: [{ t: `Methane start · cycle ${cyc.cycle_no}${recipe ? ` · recipe ${recipe}` : ''}` }, { t: `Started ${when(cyc.start_at)}${cyc.started_by_name ? ` by ${cyc.started_by_name}` : ''}` }] });
-    let prev: Reading | null = null;
+    let prev: Reading | null = null; const band = bandOf(hist); const stepOf = (k: string) => PARAMS.find((p) => p.key === k)?.step ?? 1;
     for (const r of [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at))) {
-      const lines: Entry['lines'] = []; const isRep = !!r.report;
+      const lines: Entry['lines'] = []; const isRep = !!r.report; let defects: Entry['defects'] = [], events: string[] = [];
       if (isRep) {
         const dc = (r.defect_cells ?? {}) as Record<string, number[]>; const df = (r.defects ?? {}) as Record<string, number>;
-        for (const i of ISSUES) if (Number(df[i.key] ?? 0) > 0) lines.push({ t: `${i.label}: ${df[i.key]} pc${df[i.key] === 1 ? '' : 's'}${dc[i.key]?.length ? ` (pieces ${dc[i.key].join(', ')})` : ''}`, tone: i.serious ? 'red' : 'amber' });
+        defects = ISSUES.filter((i) => Number(df[i.key] ?? 0) > 0).map((i) => ({ label: i.label, n: Number(df[i.key]), pieces: dc[i.key], serious: i.serious }));
+        events = remarkEvents(r.remark).map((e) => e.label);
         if (r.note) lines.push({ t: String(r.note), tone: 'quote' });
       } else {
-        if (r.observation) lines.push({ t: String(r.observation), tone: 'quote' });
-        if (r.remark) { const bad = remarkIssues(r.remark).some((x) => ISSUES.find((i) => i.key === x.key)?.serious); lines.push({ t: String(r.remark), tone: bad ? 'red' : remarkIssues(r.remark).length ? 'amber' : undefined }); }
+        const x = splitRemark(r.remark), o = observed(r.observation); defects = mergeDefects(x.defects, o.defects); events = [...new Set([...x.events, ...o.events])];
+        if (r.observation && !isOkay(r.observation)) lines.push({ t: String(r.observation), tone: 'quote' });
+        if (x.rest && !isOkay(x.rest)) lines.push({ t: x.rest });
       }
-      if (r.plan) lines.push({ t: `Plan: ${planText(r.plan as string, r.plan_hours, r.taken_at)}`, tone: 'sky' });
-      const changes = !isRep && hasValues(r) && prev ? SETTING_KEYS.filter((k) => num(r[k]) !== null && num(prev![k]) !== null && num(r[k]) !== num(prev![k])).map((k) => ({ k, from: num(prev![k])!, to: num(r[k])! })) : [];
-      if (!isRep && hasValues(r)) prev = r;
-      const photos = phOf(r.id);
-      out.push({ id: r.id, at: r.taken_at, type: isRep ? 'defect' : 'reading', by: byOf(r), lines, changes, photos, quiet: !isRep && !lines.length && !changes.length });
+      const plan = r.plan ? { t: planText(r.plan as string, r.plan_hours, r.taken_at) ?? String(r.plan), go: r.plan === 'continue' } : null;
+      const was = prev; const told = !isRep && hasValues(r);
+      const delta = (k: string) => ({ k, from: num(was![k])!, to: num(r[k])!, ...band(k, num(r[k]), stepOf(k)) });
+      const changes = told && was ? SETTING_KEYS.filter((k) => num(r[k]) !== null && num(was[k]) !== null && num(r[k]) !== num(was[k])).map(delta) : [];
+      // temperature, reflected power and the actual pressures: only the reading where they left the usual range is news
+      const crossed = told && was ? FLOOR_PARAMS.map((p) => p.key).filter((k) => !SETTING_KEYS.includes(k) && num(r[k]) !== null && num(was[k]) !== null && !!band(k, num(r[k]), stepOf(k)).out && !band(k, num(was[k]), stepOf(k)).out).map(delta) : [];
+      if (told) prev = r;
+      out.push({ id: r.id, at: r.taken_at, type: isRep ? 'defect' : 'reading', by: byOf(r), lines, changes, crossed, defects, events, plan, photos: phOf(r.id), vals: { temp: num(r.temp), power: num(r.power) },
+        quiet: !isRep && !lines.length && !changes.length && !crossed.length && !defects.length && !events.length && (!plan || plan.go) });
     }
     for (const c of mb?.recipe_changes ?? []) if (c.at >= (cyc.start_at ?? '')) out.push({ id: `rc${c.at}`, at: c.at, type: 'recipe', by: c.by, changes: [], photos: [], quiet: false,
       lines: [{ t: `Recipe ${c.from ?? '—'} → ${c.to ?? '—'}`, tone: 'sky' }, ...(c.note ? [{ t: c.note, tone: 'quote' as const }] : [])] });
@@ -222,7 +226,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   // the shared verdict calls a first, non-serious defect "normal"; on this page anything the floor reported is a reason to look
   const v = a.v.level === 'good' && a.health.length ? { level: 'watch' as const, reasons: a.health.map((h) => `${h.label}: ${h.last ?? '?'} pcs (last written ${ago(h.at, now)})`) } : a.v;
   const L = LEVEL[v.level];
-  const notes = entries.filter((e) => !e.quiet); const quiet = entries.length - notes.length;
+  const notes = entries.filter((e) => !e.quiet);
   const lastBy = a.last ? byOf(a.last) : null;
   const pieces = cells?.n ? cells.inMachine : batch?.total_pieces ?? mb?.total_pieces ?? null;
   const ctIn = num(cyc.weight_entering) ?? num(batch?.total_weight);
@@ -287,9 +291,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           </ul> : <p className="surface p-3 text-sm text-emerald-800">No defects or machine problems written in this run.</p>}
         </Section>
 
-        {/* Run Feed (owner 20-12-2026): newest first → oldest last */}
-        <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}><div className="space-y-3">
-          <Notes entries={[...notes].reverse()} quiet={quiet} all={[...entries].reverse()} urls={urls} full={full} code={m.code} now={now} /></div></Section>
+        <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}>
+          <RunFeed entries={entries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} /></Section>
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
@@ -383,44 +386,6 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' },
   stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
   result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
-const BADGE = { green: 'bg-emerald-500/10 text-emerald-800', red: 'bg-red-500/10 text-red-800', violet: 'bg-violet-500/10 text-violet-900', amber: 'bg-amber-400/15 text-amber-900' } as const;
-const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-sky-800', quote: 'text-slate-900' } as const;
-
-// a feed message (owner 20-12-2026): who + time, the text, parameter-change chips, a 3-photo strip
-function EntryCard({ e, urls, full, code, now }: { e: Entry; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
-  return <div className="surface mr-6 space-y-1.5 rounded-2xl rounded-tl-sm p-3">
-    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.tag ?? TYPE[e.type].t}</span>
-      {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
-      <span className="tabular-nums">{clock(e.at)}</span>{e.by && <span>· {e.by}</span>}<span className="ml-auto">{ago(e.at, now)}</span></p>
-    {e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
-    {e.changes.length > 0 && <div className="flex flex-wrap gap-1.5">{e.changes.map((c) => <Chip key={c.k}>{keyLabel(c.k)} {fmtN(c.from)} → <b>{fmtN(c.to)}</b></Chip>)}</div>}
-    {e.photos.length > 0 && e.photoLabel && <p className="pt-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
-    {e.photos.length > 0 && <div className="grid grid-cols-3 gap-1.5 pt-1">{(e.type === 'result' ? e.photos : e.photos.slice(0, e.photoLabel ? 6 : 3)).map((p) => <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption(p) : TYPE[e.type].t} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>}
-  </div>;
-}
-
-/** a result photo with its side under it (Growth side, Seed side, Sheet); any other photo as it is */
-function Shot({ p, children }: { p: { kind: string }; children: React.ReactNode }) {
-  return isResult(p.kind) ? <figure className="min-w-0">{children}<figcaption className="text-center text-[11px] text-slate-600">{photoCaption({ kind: p.kind })}</figcaption></figure> : <>{children}</>;
-}
-
-/** the run's feed, oldest first like a chat; readings with nothing written are folded away */
-function Notes({ entries, quiet, all, urls, full, code, now }: { entries: Entry[]; quiet: number; all: Entry[]; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
-  const [showAll, setShowAll] = useState(false);
-  const list = showAll ? all : entries;
-  const days = list.reduce<{ k: string; at: string; e: Entry[] }[]>((o, e) => { const k = dayKey(e.at); const g = o.find((x) => x.k === k); if (g) g.e.push(e); else o.push({ k, at: e.at, e: [e] }); return o; }, []);
-  return <>
-    {!list.length && <p className="surface p-3 text-sm text-slate-700">Nothing written in this run yet.</p>}
-    {days.map((g) => <section key={g.k} aria-label={dayName(g.at, now)} className="space-y-2">
-      <h3 className="px-1 text-sm font-semibold text-slate-700">{dayName(g.at, now)}</h3>
-      {g.e.map((e) => e.quiet ? <p key={e.id} className="px-1 text-xs text-slate-600">{clock(e.at)} · reading{e.by ? ` by ${e.by}` : ''}, nothing written, no change{e.photos.length ? ` · ${e.photos.length} photo${e.photos.length > 1 ? 's' : ''}` : ''}</p>
-        : <EntryCard key={e.id} e={e} urls={urls} full={full} code={code} now={now} />)}
-    </section>)}
-    {quiet > 0 && <button type="button" onClick={() => setShowAll((x) => !x)} className="h-11 w-full rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">
-      {showAll ? 'Hide readings with nothing written' : `Show ${quiet} reading${quiet > 1 ? 's' : ''} with nothing written`}</button>}
-  </>;
-}
-
 /** photos by day, then by moment (start, each reading, each defect report, shut down), with the time and who took them */
 function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
@@ -432,10 +397,10 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
       <h3 className="px-1 text-sm font-semibold text-slate-700">{dayName(g.at, now)}</h3>
       {g.e.map((e) => { const by = e.by ?? (e.photos[0]?.created_by ? who[e.photos[0].created_by] : null);
         return <div key={e.id} className="surface space-y-2 p-3">
-          <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.photoLabel ?? (e.type === 'start' ? 'Plotting' : e.type === 'result' ? 'Cycle result' : TYPE[e.type].t)}</span>
+          <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.photoLabel ?? (e.type === 'start' ? 'Plotting' : e.type === 'result' ? 'Cycle result' : entryTitle({ type: e.type }))}</span>
             <span className="tabular-nums">{clock(e.at)}</span>{by && <span>· {by}</span>}<span className="ml-auto">{e.photos.length} photo{e.photos.length > 1 ? 's' : ''}</span></p>
           {e.lines.find((l) => l.tone === 'quote') && <p className="text-sm text-slate-800">“{e.lines.find((l) => l.tone === 'quote')!.t}”</p>}
-          {grid(e.photos, e.photoLabel ?? TYPE[e.type].t)}</div>; })}
+          {grid(e.photos, e.photoLabel ?? entryTitle({ type: e.type }))}</div>; })}
     </section>)}
     {machPh.length > 0 && <section aria-label="Machine photos" className="space-y-2"><h3 className="px-1 text-sm font-semibold text-slate-700">The machine</h3>
       <div className="surface p-3">{grid(machPh, 'machine')}</div></section>}
