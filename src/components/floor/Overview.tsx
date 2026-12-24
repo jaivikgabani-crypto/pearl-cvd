@@ -11,6 +11,8 @@ import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, typ
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
+import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
+import { LOCK_OLD, lockFresh } from '@/lib/timeLock';
 import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -206,12 +208,24 @@ export function StartTime({ m, field = 'start_at' }: { m: Machine; field?: 'star
     {pinEl}</>);
 }
 
+/** Resume with a time lock (owner 24-12-2026): the methane minute is ticked first, then signed; the downtime ends at that minute */
+function ResumeMethane({ m }: { m: Machine }) {
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const lock = useTimeLock(); const [err, setErr] = useState<string | null>(null);
+  const resume = () => {
+    setErr(null); const at = lock.take(); if (!at) return setErr(LOCK_OLD);
+    gate(`Resume methane on ${m.code}`, async () => { if (!lockFresh(at)) throw new Error(LOCK_OLD);
+      await act('cycle.resume', { machine_id: m.id, cycle_id: m.cycle!.id, note: null, at: new Date(at).toISOString() }, person!.id); }, undefined, <LockedLine name="Locked resume time" at={at} />);
+  };
+  return (<div className="space-y-3">
+    <TimeLock lock={lock} name="Resume time" tick="Recipe / methane is ON again now — lock resume at this time" />
+    {err && !lock.old && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
+    <button onClick={resume} disabled={!lock.at} className="press flex min-h-14 w-full items-center justify-center rounded-2xl bg-emerald-700 text-lg font-semibold text-white disabled:opacity-50">Resume methane · sign with PIN</button>{pinEl}</div>);
+}
+
 /** accidental stop & resume (owner 19-12-2026, commonly ≤ 40 h, never blocked): closes the methane segment, a resume opens the next */
-function StopResume({ m, stopped }: { m: Machine; stopped: boolean }) {
+export function StopResume({ m, stopped }: { m: Machine; stopped: boolean }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [ask, setAsk] = useState(false); const [note, setNote] = useState('');
-  if (stopped) return (<>
-    <button onClick={() => gate(`Resume methane on ${m.code}`, async () => { await act('cycle.resume', { machine_id: m.id, cycle_id: m.cycle!.id, note: null }, person!.id); })}
-      className="press flex min-h-14 w-full items-center justify-center rounded-2xl bg-emerald-700 text-lg font-semibold text-white">Resume methane · sign with PIN</button>{pinEl}</>);
+  if (stopped) return <ResumeMethane m={m} />;
   return (<div className="rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
     {!ask ? <button type="button" onClick={() => setAsk(true)} className="h-11 w-full text-sm font-semibold text-amber-800">Accidental stop (power cut, trip…)</button>
       : <div className="space-y-2"><input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="What stopped it? (optional)" aria-label="Stop reason" value={note} onChange={(e) => setNote(e.target.value)} />

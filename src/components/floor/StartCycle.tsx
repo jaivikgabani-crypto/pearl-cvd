@@ -6,6 +6,8 @@ import { useMemo, useRef, useState } from 'react';
 import PhotoInput from '@/components/PhotoInput';
 import PhotoView from '@/components/PhotoView';
 import SignOff from '@/components/SignOff';
+import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
+import { LOCK_OLD } from '@/lib/timeLock';
 import Link from 'next/link';
 import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, loadedWeight, type Machine, nextCycleNo, runTaken, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
 import { contFind, contMatches, contSort } from '@/lib/continuePick';
@@ -198,8 +200,9 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const swapWarn = stackWarning(top, bottom);
   const topD = Number(top?.diameter) > 0 ? Math.floor(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
   const [askHold, setAskHold] = useState<number | null>(null); const [holdAs, setHoldAs] = useState<HoldTag | null>(null); const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const lock = useTimeLock();   // owner 24-12-2026: the ticked minute is the start, not the minute of the PIN
   if (!person) return null;
-  const startDate = locked ? new Date() : fromLocalInput(start);
+  const startDate = locked ? new Date(lock.at ?? Date.now()) : fromLocalInput(start);
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
@@ -229,6 +232,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (dupRun) return setErr(`${batchTitle(dupRun)} is already batch ${dupRun.batch_no ?? ''}: open it to continue, or pick the next run no.`);
     // a real moly, always (owner 24-12-2026): typed stacking is only a note
     if (!top) { setOpenSlot('top'); return setErr('Pick the top moly first. Typed stacking alone does not start a cycle.'); }
+    if (locked && !lock.take()) return setErr(lock.at ? LOCK_OLD : 'Tick the time box first: methane is ON, lock the start.');
     setSigning(true);
   };
   return (
@@ -255,8 +259,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           <label className="block text-sm font-medium">Moly stacking (auto, editable)
             <input className={input} value={stack} onChange={(e) => setStackEdited(e.target.value)} aria-label="Moly stacking" placeholder="e.g. 80*4(F) + 60*4(G)" /></label>
         </div>
-        {locked ? <p className="rounded-xl bg-emerald-500/10 px-3 py-2 text-sm text-emerald-900" aria-label="Start time"><b>Start time = the tap</b> · locked when the methane recipe starts; deposition hours count from here.</p>
-          : <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>}
+        {!locked && <label className="block text-sm font-medium">Start time<input type="datetime-local" className={input} value={start} onChange={(e) => setStart(e.target.value)} /></label>}
         {needsLate && !locked && <label className="block text-sm font-medium text-amber-800">Entered {Math.round(lateMin)} min after start: reason
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
@@ -325,13 +328,16 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
               <b className="tabular-nums text-slate-900">{Number(heights[k]) > 0 ? Number(heights[k]).toFixed(2) : '–'}</b> <span className="text-xs text-slate-600">mm</span></div>))}
         </div>}
       </section>
+      {locked && <TimeLock lock={lock} name="Start time" tick="Recipe / methane is ON now — lock start at this time" />}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={go} className="h-14 w-full rounded-2xl bg-green-700 text-lg font-semibold text-white">{locked ? 'Start methane recipe' : 'Start cycle'} · sign with PIN</button>
       {/* any operator with a PIN signs on a shared phone (owner 21-12-2026, as in Sop.tsx); the read-only owner is never listed */}
-      {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
+      {signing && <SignOff title={`Start ${m.code} C${cycleNo}`} allowOther onCancel={() => setSigning(false)}
+        detail={<LockedLine name={locked ? 'Locked start time' : 'Start time (typed)'} at={startDate.getTime()} />} onSigned={async (who) => {
+        const at0 = locked ? lock.take() : startDate.getTime(); if (!at0) throw new Error(LOCK_OLD);
         await act('cycle.start', { cycle_id: cid, signed_by: who.id, ...weightPayload('start_weight', startW),
           // Moly details confirmed here (0146): saved on the batch, holder Ø from the top moly
-          ...(molyTouched || own.length === (batch.molies ?? []).length ? { moly_ids: molyIds } : {}), moly_stacking_text: stack.trim() || null, ...(topD ? { holder_size: topD } : {}), machine_id: m.id, batch_id: m.batch!.id, start_at: (locked ? new Date() : startDate).toISOString(), run_no: runNo.trim() || null,
+          ...(molyTouched || own.length === (batch.molies ?? []).length ? { moly_ids: molyIds } : {}), moly_stacking_text: stack.trim() || null, ...(topD ? { holder_size: topD } : {}), machine_id: m.id, batch_id: m.batch!.id, start_at: new Date(at0).toISOString(), run_no: runNo.trim() || null,
           late_start_reason: needsLate && !locked ? (late.trim() || 'Entered late') : null, remark: remark.trim() || null, photos, microscope_by: micro || null,
           hold: Object.entries(hold).map(([no, reason]) => ({ cell_no: Number(no), reason })),
           layout_version: ver, ...(packed ? rowsPayload(packed, rows!, size) : {}) }, who.id, new Date(),

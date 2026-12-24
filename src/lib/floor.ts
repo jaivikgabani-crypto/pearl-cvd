@@ -478,7 +478,7 @@ export function machineStatus(m: Pick<Machine, 'state' | 'cycle'>): MachineStatu
 /** the words for a machine's status: the canonical buckets, with the finer prep state (Cleaning, Loaded …) kept for idle machines */
 export function machineStatusLabel(m: Pick<Machine, 'state' | 'cycle'>): string {
   const s = machineStatus(m);
-  return s === 'running' ? 'Running' : s === 'shut' ? 'Shut down · result due' : s === 'available' ? 'Available' : STATE_LABEL[m.state];
+  return s === 'running' ? (stoppedSince(m.cycle) ? 'Stopped · methane off' : 'Running') : s === 'shut' ? 'Shut down · result due' : s === 'available' ? 'Available' : STATE_LABEL[m.state];
 }
 export const STATE_COLOR: Record<MState, string> = {
   prep_needed: 'bg-amber-100 text-amber-900 border-amber-300', cleaning: 'bg-sky-100 text-sky-900 border-sky-300',

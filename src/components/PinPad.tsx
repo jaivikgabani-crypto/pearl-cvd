@@ -1,10 +1,10 @@
 'use client';
 // PIN entry with the device's own keyboard (owner 02-12-2026): phone number keyboard on phones, the real keyboard on a PC — no on-screen keypad.
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Spinner } from '@/components/ui';
 
-export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
-  { title: string; onSubmit: (pin: string) => Promise<string | null>; onCancel?: () => void; confirm?: boolean }) {
+export default function PinPad({ title, detail, onSubmit, onCancel, confirm = false }:
+  { title: string; /** what is about to be saved (the locked time), above the keypad */ detail?: ReactNode; onSubmit: (pin: string) => Promise<string | null>; onCancel?: () => void; confirm?: boolean }) {
   const [pin, setPin] = useState(''); const [first, setFirst] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -26,6 +26,7 @@ export default function PinPad({ title, onSubmit, onCancel, confirm = false }:
           <h2 className="text-lg font-bold text-slate-900">{title}</h2>
           {onCancel && <button onClick={onCancel} className="min-h-12 px-3 text-slate-600">Cancel</button>}
         </div>
+        {detail}
         <label className="mb-2 block text-sm text-slate-600" htmlFor="pin-input">{confirm ? (first === null ? 'Choose a 4-digit PIN' : 'Enter the same PIN again') : 'Enter your 4-digit PIN'}</label>
         {/* the digits are never drawn: the box text is invisible and 4 dots show how many are typed (owner 02-12-2026) */}
         <div className="relative">

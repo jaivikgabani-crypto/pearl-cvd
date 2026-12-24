@@ -1,7 +1,7 @@
 'use client';
 // PIN sign-off for a step or action (replaces paper signatures). Checked on the phone against the cached PIN hash,
 // so it works offline. Optionally lets another person (e.g. supervisor) sign.
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { checkPinOffline } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import { type Staff, staffOf } from '@/lib/staff';
@@ -34,8 +34,8 @@ function SignerChips<P extends Staff>({ list, me, sug, onPick }: { list: P[]; me
 /** renew the person's sign-in when it ends within this time */
 const RENEW_MS = 10 * 60_000;
 
-export default function SignOff({ title, allowOther = false, signer, onSigned, onCancel, fullTitle, allowedRoles }:
-  { title: string; allowOther?: boolean; allowedRoles?: string[]; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
+export default function SignOff({ title, detail, allowOther = false, signer, onSigned, onCancel, fullTitle, allowedRoles }:
+  { title: string; /** shown above the keypad: the locked time, the running hours */ detail?: ReactNode; allowOther?: boolean; allowedRoles?: string[]; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
   const { boot, person, signInPerson } = useSession();
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
   const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
@@ -49,7 +49,7 @@ export default function SignOff({ title, allowOther = false, signer, onSigned, o
         <SignerChips list={[...(me && mayPick(me, allowedRoles) ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin && mayPick(p, allowedRoles))]} me={me?.id} onPick={setWho} />
       </div>
     </div>);
-  return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} onCancel={onCancel} onSubmit={async (pin) => {
+  return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     // the sign-in ends soon (owner 16-12-2026: saves failed on the server with NO_VALID_PERSON_SESSION): this PIN signs in again first
@@ -91,9 +91,9 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
 /** Every save is confirmed with the signed-in person's PIN (owner 02-12-2026): gate('Save reading', async () => { …save… }); render {pinEl}. */
 /** `allowOther` (21-12-2026): the next operator on a shared phone signs with their own name + PIN; run() is told who signed */
 export function usePinGate(opts: { allowOther?: boolean } = {}) {
-  const [pending, setPending] = useState<{ title: string; run: (p: BootPerson) => void | Promise<void>; onCancel?: () => void } | null>(null);
-  const gate = (title: string, run: (p: BootPerson) => void | Promise<void>, onCancel?: () => void) => setPending({ title, run, onCancel });
-  const pinEl = pending ? <SignOff key={pending.title} title={pending.title} allowOther={opts.allowOther} onCancel={() => { pending.onCancel?.(); setPending(null); }}
+  const [pending, setPending] = useState<{ title: string; run: (p: BootPerson) => void | Promise<void>; onCancel?: () => void; detail?: ReactNode } | null>(null);
+  const gate = (title: string, run: (p: BootPerson) => void | Promise<void>, onCancel?: () => void, detail?: ReactNode) => setPending({ title, run, onCancel, detail });
+  const pinEl = pending ? <SignOff key={pending.title} title={pending.title} detail={pending.detail} allowOther={opts.allowOther} onCancel={() => { pending.onCancel?.(); setPending(null); }}
     onSigned={async (p) => { const job = pending; await job.run(p); setPending(null); }} /> : null;   // stays open (Checking…) until the server answers
   return { gate, pinEl };
 }

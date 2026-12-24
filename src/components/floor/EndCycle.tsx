@@ -9,12 +9,15 @@ import { layoutVer, verKey } from '@/lib/layout';
 import HeightEntry from './HeightEntry';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
-import { act, batchTitle, depositionHours, type Floor, hhmm, type Machine } from '@/lib/floor';
+import { PeCode } from '@/components/PeCode';
+import { act, batchHint, batchTitle, depositionHours, type Floor, hhmm, type Machine } from '@/lib/floor';
 import { cycleMetrics } from '@/lib/formulas';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { END_RAIL, PostCooldown, Rail, useNow } from './Sop';
+import { HoursReceipt, LockedLine, TimeLock, useTimeLock } from './TimeLock';
+import { hoursReceipt, LOCK_OLD } from '@/lib/timeLock';
 import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
@@ -45,6 +48,7 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
     <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
       <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
       {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
+    {c.shutdown_at && <HoursReceipt r={hoursReceipt(c, Date.parse(c.shutdown_at))} title={<PeCode no={m.batch?.batch_no} hint={m.batch ? batchHint(m.batch, m) : undefined} serial={false} />} />}
     {short && <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
       <h3 className="font-semibold">Resume same cycle (no Result)</h3>
       <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
@@ -91,10 +95,10 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   // owner 19-12-2026: reason + remark are compulsory; the operator confirms the live time before the PIN (the ticked time is the shut-down time)
-  const [lockedAt, setLockedAt] = useState<number | null>(null); const now = useNow(!lockedAt, 1000);
+  const lock = useTimeLock(); const lockedAt = lock.at; const now = useNow(!lockedAt, 1000);
   if (!person || !m.cycle) return <p>No running cycle.</p>;
-  const dep = depositionHours(m.cycle, backlog ? fromLocalInput(at).getTime() : lockedAt ?? undefined);
-  const shown = backlog ? fromLocalInput(at).getTime() : lockedAt ?? now;
+  const shown = (backlog ? fromLocalInput(at).getTime() : lockedAt) || now;   // 0 only before the first tick of the clock
+  const receipt = shown ? hoursReceipt(m.cycle, shown) : null;
   const go = () => {
     setErr(null);
     if (!reasonId) return setErr('Select why it was shut down.');
@@ -103,7 +107,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
     if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the methane start.');
     if (backlog && fromLocalInput(at).getTime() > Date.now()) return setErr('Shut-down time cannot be in the future.');
     if (!backlog && !lockedAt) return setErr('Tick the confirmation box first.');
-    if (lockedAt && Date.now() - lockedAt > 9 * 60_000) { setLockedAt(null); return setErr('Confirmation is older than 9 min: tick it again.'); }
+    if (!backlog && !lock.take()) return setErr(LOCK_OLD);
     setSigning(true);
   };
   return (
@@ -113,7 +117,8 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       <Rail label="End cycle steps" labels={END_RAIL} done={[false, false, false, false]} cur={1} view={1} />
       <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">End cycle · step 1 of 4</p>
         <h2 className="text-lg font-bold">Shut down {m.code} · cycle {m.cycle.cycle_no}</h2>
-        <p className="text-sm text-slate-600">Mark it when the shutdown recipe (~11–12 min) has ended. Deposition hours stop here: <b>{fmtH(dep ?? 0)}</b>.</p></div>
+        <p className="text-sm text-slate-600">Mark it when the shutdown recipe (~11–12 min) has ended. Running hours stop at the time you lock.</p></div>
+      {receipt && <HoursReceipt r={receipt} live={!backlog && !lockedAt} title={<PeCode no={m.batch?.batch_no} hint={m.batch ? batchHint(m.batch, m) : undefined} serial={false} />} />}
       {admin && <label className="flex min-h-11 items-center gap-3 rounded-2xl bg-violet-500/10 px-4 py-2 text-sm font-medium text-violet-900">
         <input type="checkbox" className="h-6 w-6 shrink-0" checked={past} onChange={(e) => { setPast(e.target.checked); if (e.target.checked) setAt(toLocalInput(new Date())); }} />Set past shutdown time (Admin)</label>}
       {backlog && <label className="block rounded-2xl bg-violet-500/10 p-4 text-sm font-medium">Shut-down time ({past ? 'Admin · between methane start and now' : 'admin backlog'})
@@ -131,17 +136,13 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
         {/* stage 1 photos (owner 20-12-2026): inside the chamber at shut down, as many as needed */}
         <PhotoInput label="Shutdown — inside chamber (photos, needed)" kind="shutdown" value={photos} onChange={setPhotos} required />
       </div>
-      {!backlog && <div className="space-y-2 rounded-2xl bg-amber-500/10 p-4 ring-1 ring-inset ring-amber-500/30" aria-label="Confirm shut-down time">
-        <p className="text-sm font-medium">{lockedAt ? 'Shut-down time locked' : 'Current time'}</p>
-        <p className="text-2xl font-bold tabular-nums" aria-live="off">{shown ? clock(shown) : '—'}</p>
-        <label className="flex min-h-11 items-start gap-3 text-sm font-medium">
-          <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={!!lockedAt} onChange={(e) => setLockedAt(e.target.checked ? Date.now() : null)} />
-          <span>Shutdown recipe (~11–12 min) has completed and methane gas is OFF — lock shutdown at this time</span></label>
-      </div>}
+      {!backlog && <TimeLock lock={lock} name="Shut-down time" tick="Shutdown recipe (~11–12 min) has completed and methane gas is OFF — lock shutdown at this time" />}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button onClick={go} disabled={!reasonId || !note.trim() || !photos.length || (!backlog && !lockedAt)} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50">Mark Shut down · sign with PIN</button>
-      {signing && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
-        const t = backlog ? fromLocalInput(at) : new Date(lockedAt ?? Date.now());
+      {signing && receipt && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)}
+        detail={shown ? <LockedLine name={backlog ? 'Shut-down time (typed)' : 'Locked shut-down time'} at={shown} hours={receipt.total} /> : undefined} onSigned={async (who) => {
+        const at0 = backlog ? null : lock.take(); if (!backlog && !at0) throw new Error(LOCK_OLD);
+        const t = at0 ? new Date(at0) : fromLocalInput(at);
         await act('cycle.shutdown', { cycle_id: m.cycle!.id, machine_id: m.id, shutdown_at: t.toISOString(), reason_id: reasonId, note: note.trim(), photos, signed_by: who.id }, person.id, new Date(), undefined, { draft: DK });
         // the audit line behind the "Back-dated by Admin" tag (admin_overrides, immutable)
         if (admin && past) await act('admin.override', { override_id: uuid(), kind: 'backlog', machine_id: m.id, cycle_id: m.cycle!.id, field: 'shutdown_backdated', value: t.toISOString(),
@@ -150,9 +151,6 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
       }} />}
     </div>);
 }
-/** 10:45 PM · 19 Dec 2026 (factory time) */
-const clock = (ms: number) => { const d = new Date(ms); const o = { timeZone: 'Asia/Kolkata' } as const;
-  return `${d.toLocaleTimeString('en-US', { ...o, hour: 'numeric', minute: '2-digit' })} · ${d.toLocaleDateString('en-GB', { ...o, day: 'numeric', month: 'short', year: 'numeric' })}`; };
 const fmtH = (h: number) => (h > 0 ? hhmm(h) : '—');   // H:MM (owner 21-12-2026)
 
 // result photos in slots (owner 23-12-2026): the growth side is the cover of the batch, the sheet never is. A photo of a draft from before

@@ -17,7 +17,7 @@ import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 import { batchName, batchTag } from '@/lib/batchName';
 import { gainCt } from '@/lib/command';
-import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel, batchHint } from '@/lib/floor';
+import { depositionHours, hhmm, type Floor, type Machine, machineStatusLabel, batchHint, stoppedSince } from '@/lib/floor';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
 import { supabase } from '@/lib/supabase';
@@ -28,7 +28,7 @@ import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import HolderMap, { type HolderUi } from './HolderMap';
 import { fmtN, ISSUES, logging, machineEvents, num, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkIssues, rpPct, verdict } from '@/lib/runInsight';
-import Overview, { StartTime, type View } from './Overview';
+import Overview, { StartTime, StopResume, type View } from './Overview';
 import { isOwner } from '@/lib/desk';
 
 const TZ = 'Asia/Kolkata';
@@ -227,7 +227,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   const pieces = cells?.n ? cells.inMachine : batch?.total_pieces ?? mb?.total_pieces ?? null;
   const ctIn = num(cyc.weight_entering) ?? num(batch?.total_weight);
   const startH = cells?.startH ?? num(cyc.avg_batch_height);
-  const status = !running ? `Ended ${when(cyc.end_at)}${reasons[cyc.end_reason_id] ? ` · ${reasons[cyc.end_reason_id]}` : ''}` : shutAt ? `Shut down ${when(shutAt)} · waiting for result` : 'Growing';
+  const offSince = running && !shutAt ? stoppedSince(live) : null;
+  const status = !running ? `Ended ${when(cyc.end_at)}${reasons[cyc.end_reason_id] ? ` · ${reasons[cyc.end_reason_id]}` : ''}` : shutAt ? `Shut down ${when(shutAt)} · waiting for result` : offSince ? `Stopped · methane off since ${when(offSince)}` : 'Growing';
   const photoCount = ph.length;
 
   return (
@@ -241,7 +242,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
               {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(null, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</p>
-        <p className={`mt-1 text-base font-semibold ${shutAt && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}</span> : null}</p>
+        <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}</span> : null}</p>
         {a.hours !== null && a.pr.typical && running && <div className="mt-2">
           <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
           <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
@@ -443,13 +444,17 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
 
 // batchNo: the run's own batch, so the Result sheet stays after the cycle ends and the machine is free (owner 19-12-2026)
 // owner 20-12-2026: Result sheet + Maintenance history are quick buttons on top; the owner gets no "Work on this machine" heading or Floor screen
-function Work({ actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
-  const { person, boot } = useSession();
+function Work({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
+  const { person, boot, can } = useSession();
   if (isOwner(person, boot)) return null;
+  // stop / resume methane here too (owner 24-12-2026: it stood only on the floor screen): a stopped run shows Resume first
+  const stopped = !!stoppedSince(m.cycle); const sr = !!person && actions.length > 0 && m.state === 'operational' && !!m.cycle && !m.cycle.shutdown_at && can('floor.end_cycle') ? <StopResume m={m} stopped={stopped} /> : null;
   return <Section title="Work on this machine">
+    {stopped && sr && <div className="mb-3">{sr}</div>}
     {actions[0] && <div className="mb-2"><Button big full onClick={() => go(actions[0].view)}>{actions[0].label}</Button></div>}
     <List>{actions.slice(1).map((x) => <Row key={x.label} onClick={() => go(x.view)} lead={<ActIcon k={x.ic ?? 'floor'} />} title={x.label} sub={x.sub} />)}
       <Row onClick={onFloor} lead={<ActIcon k="floor" />} title="Floor screen" sub="The machine as the floor sees it" /></List>
+    {!stopped && sr && <div className="mt-2">{sr}</div>}
   </Section>;
 }
 /** the run page before its rows arrive (owner 21-12-2026): the primary action, quick links, the run header from the floor snapshot, the work,
