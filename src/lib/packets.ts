@@ -13,6 +13,8 @@ export { keptLetter, splitLetter };
 export const nextSplit = (seq: number) => ({ issued: splitLetter(2 * seq), kept: splitLetter(2 * seq + 1) });
 
 const hold = (i: Pick<PacketInfo, 'name'>) => /\bhold\b/i.test(i.name ?? '');
+/** REJECT / OK when the packet's name starts with it ("REJECT · PE27/AUG02-26 (20 pcs)"): printed big on its labels (owner 24-12-2026) */
+export const packetTag = (name: string | null | undefined): 'REJECT' | 'OK' | null => (/^\s*(reject|ok)(?![a-z0-9])/i.exec(name ?? '')?.[1].toUpperCase() as 'REJECT' | 'OK' | undefined) ?? null;
 /** PK · PE04-MAY01 · C1-B (or the old PKT-1 when nothing is known about its blocks yet) */
 export function packetTitle(i: PacketInfo | null | undefined, box_no?: string, split?: string | null): string {
   if (!i || (!i.machine && !i.run)) return box_no ?? i?.box_no ?? 'Packet';

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
+import { packetTag } from '@/lib/packets';
 import { printDoc } from '@/lib/print';
 import { batchName } from '@/components/ui';
 import { loadPeNames, usePeNames } from '@/lib/peNames';
@@ -38,13 +39,16 @@ export default function Labels() {
       setMsg('Loading…');
       void (async () => {
         const sb = supabase();
-        const [{ data: box }, { data: bl, error }] = await Promise.all([sb.from('storage_boxes').select('box_no').eq('id', pk).maybeSingle(),
-          sb.from('blocks').select('block_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('block_no')]);
-        if (error) { setMsg('Could not load the packet. Check the internet and open this page again.'); return; }
+        const [{ data: box }, { data: blocks, error }, { data: seeds, error: seedErr }] = await Promise.all([sb.from('storage_boxes').select('box_no, name').eq('id', pk).maybeSingle(),
+          sb.from('blocks').select('block_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('block_no'),
+          // seeds kept in the packet with its blocks (0163, owner 24-12-2026)
+          sb.from('seeds').select('seed_no, barcode, short_code, weight, length, width, height, color:colors(code)').eq('box_id', pk).is('deleted_at', null).order('short_code')]);
+        if (error || seedErr) { setMsg('Could not load the packet. Check the internet and open this page again.'); return; }
         if (!box) { setMsg('This packet is not on the server yet: it is made when the phone that received the pieces syncs. Open this page again in a minute.'); return; }
-        setMsg(bl?.length ? '' : `${box.box_no} has no blocks in it.`);
-        put((bl ?? []).map((b) => ({ no: b.block_no, barcode: b.barcode, code: b.short_code, weight: b.weight, line2: b.weight != null ? `${Number(b.weight)} ct` : '',
-          color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: box.box_no })));
+        const bl = [...(blocks ?? []).map((b) => ({ ...b, no: b.block_no })), ...(seeds ?? []).map((x) => ({ ...x, no: x.seed_no }))]; const tag = packetTag(box.name);
+        setMsg(bl.length ? '' : `${box.box_no} has no pieces in it.`);
+        put(bl.map((b) => ({ no: b.no, barcode: b.barcode, code: b.short_code, weight: b.weight, line2: b.weight != null ? `${Number(b.weight)} ct` : '',
+          color: (b.color as unknown as { code: string } | null)?.code ?? null, length: b.length, width: b.width, height: b.height, packet: tag ? `${box.box_no} · ${tag}` : box.box_no })));
       })();
       return;
     }
