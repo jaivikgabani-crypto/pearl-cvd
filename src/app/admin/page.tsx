@@ -324,25 +324,29 @@ function PartyEdit({ p, done, setMsg }: { p: { id: string; name: string; mobile:
 
 /** The company name, address and GSTIN printed at the top of issue slips. */
 function Company({ done, setMsg }: { done: Done; setMsg: (m: string) => void }) {
-  type Co = { id: string; legal_name: string; address: string | null; gstin: string | null };
+  // e-mail, contact and who signs stand at the foot of the repair challan (0169)
+  type Co = { id: string; legal_name: string; address: string | null; gstin: string | null; email: string | null; phone: string | null; signatory: string | null; signatory_title: string | null };
+  const [more, setMore] = useState({ email: '', phone: '', signatory: '', signatory_title: '' });
   const [co, setCo] = useState<Co | null>(null); const [nm, setNm] = useState(''); const [address, setAddress] = useState(''); const [gstin, setGstin] = useState('');
   useEffect(() => { void (async () => {
     const { data: st } = await supabase().from('sites').select('company_id').eq('code', 'MASMA').maybeSingle();
     if (!st?.company_id) return;
-    const { data } = await supabase().from('companies').select('id, legal_name, address, gstin').eq('id', st.company_id).maybeSingle();
-    if (data) { setCo(data as Co); setNm(data.legal_name ?? ''); setAddress(data.address ?? ''); setGstin(data.gstin ?? ''); }
+    const { data } = await supabase().from('companies').select('*').eq('id', st.company_id).maybeSingle();
+    if (data) { setCo(data as Co); setNm(data.legal_name ?? ''); setAddress(data.address ?? ''); setGstin(data.gstin ?? ''); setMore({ email: data.email ?? '', phone: data.phone ?? '', signatory: data.signatory ?? '', signatory_title: data.signatory_title ?? '' }); }
   })(); }, []);
   if (!co) return null;
   return (
     <form className="mb-5 space-y-2 rounded-2xl bg-white p-4 shadow-sm" onSubmit={async (e) => {
       e.preventDefault();
-      const { error } = await supabase().from('companies').update({ legal_name: nm.trim() || co.legal_name, address: address.trim() || null, gstin: gstin.trim().toUpperCase() || null }).eq('id', co.id);
+      const { error } = await supabase().from('companies').update({ legal_name: nm.trim() || co.legal_name, address: address.trim() || null, gstin: gstin.trim().toUpperCase() || null, ...Object.fromEntries(Object.entries(more).map(([k, v]) => [k, v.trim() || null])) }).eq('id', co.id);
       if (error) setMsg(error.message); else await done('Company details saved.');
     }}>
-      <h2 className="font-bold">Company on issue slips</h2>
+      <h2 className="font-bold">Company on challans and issue slips</h2>
       <input className={input} aria-label="Company name" placeholder="Company name" value={nm} onChange={(e) => setNm(e.target.value)} />
-      <input className={input} aria-label="Company address" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+      <input className={input} aria-label="Company address" placeholder="Regd. office address" value={address} onChange={(e) => setAddress(e.target.value)} />
       <input className={input} aria-label="Company GSTIN" placeholder="GSTIN" value={gstin} onChange={(e) => setGstin(e.target.value)} />
+      <div className="grid gap-2 sm:grid-cols-2">{([['email', 'E-mail'], ['phone', 'Contact number'], ['signatory', 'Who signs the challan'], ['signatory_title', 'Position (e.g. Proprietor)']] as const).map(([k, l]) => (
+        <input key={k} className={input} aria-label={l} placeholder={l} value={more[k]} onChange={(e) => setMore((x) => ({ ...x, [k]: e.target.value }))} />))}</div>
       <button className={btn}>Save</button>
     </form>);
 }

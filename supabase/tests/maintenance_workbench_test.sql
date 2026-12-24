@@ -68,10 +68,10 @@ begin
   -- C1 the part's history names every stop
   select string_agg(z->>'what' || ':' || (z->>'machine') || ':' || coalesce(z->>'note', ''), ' | ') into x from jsonb_array_elements(part_history('TP-D')) z where z->>'machine' is not null;
   if x ~ 'Fitted:PE08:taken from PE09' and x ~ 'Fitted:PE08:taken from PE10' and x ~ 'now on PE10' then ok := ok + 1; else failed := failed || ('C1 ' || x); end if;
-  -- C2 the day on paper
+  -- C2 the day on paper (run just after midnight, the earlier entries are on yesterday's page)
   r := pg_temp.push('maintenance.end', s_op, jsonb_build_object('maintenance_id', mt, 'machine_id', a, 'note', 'Leak test ok')); b := maintenance_report(today);
   select z into r from jsonb_array_elements(b->'machines') z where z->>'code' = 'PE08' and z->>'mt_no' = (select mt_no from machine_maintenance where id = mt);
-  if r->>'end_note' = 'Leak test ok' and (r->>'hours_all')::numeric = 5.0 and jsonb_array_length(b->'parts') = 8 and r->>'blocker' is null then ok := ok + 1; else failed := failed || ('C2 ' || coalesce(r::text, 'none') || jsonb_array_length(b->'parts')); end if;
+  if r->>'end_note' = 'Leak test ok' and (r->>'hours_all')::numeric = 5.0 and jsonb_array_length(b->'parts') + jsonb_array_length(maintenance_report(today - 1)->'parts') = 8 and r->>'blocker' is null then ok := ok + 1; else failed := failed || ('C2 ' || coalesce(r::text, 'none') || jsonb_array_length(b->'parts')); end if;
   -- C3 the owner reads the board and the report, but writes nothing
   perform pg_temp.ses(s_own); r := pg_temp.push('maintenance.log', s_own, jsonb_build_object('machine_id', a, 'work', 'x'));
   b := maintenance_board(30); select count(*) into n from jsonb_array_elements(b->'logs');

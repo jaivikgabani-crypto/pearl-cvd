@@ -12,6 +12,8 @@ import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Busy, Button, Empty, Loading, Page } from '@/components/ui';
+import RepairChallan, { type ChallanSite } from '@/components/maintenance/RepairChallan';
+import type { RLine } from '@/lib/maintenance';
 import RouteLine from '@/components/RouteLine';
 import { LAB, place } from '@/lib/route';
 import { useSession } from '@/lib/session';
@@ -26,9 +28,9 @@ type Job = { id: string; job_no: string | null; challan_no: string | null; issue
   to: { name: string; mobile?: string | null; address?: string | null; gstin?: string | null } | null; issued_by: string | null; taken_by: string | null; /** in-house laser only: every machine it ran on (0150) */ machines?: string[];
   rate: number | null; rate_basis: string | null; notes: string | null; batch_no: string | null; pieces: Piece[];
   vehicle_no?: string | null; expected_back?: string | null; cylinders?: { job?: string; type: string; qty: number; nos: string | null; back: number | null }[];
-  parts?: { job?: string; part_name: string; serial: string | null; qty: number; problem: string | null; back_serial: string | null; back_ok: boolean | null }[] };
+  parts?: (RLine & { job?: string })[] };
 type Kind = 'laser' | 'polish' | 'transfer' | 'cylinder' | 'repair';
-type Data = { type: Kind; site: { name: string; company: string | null; address: string | null; gstin: string | null } | null; jobs: Job[] };
+type Data = { type: Kind; site: ChallanSite | null; jobs: Job[] };
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const KIND: Record<Kind, string> = { laser: 'Laser job work', polish: 'Polish job work', transfer: 'Department transfer', cylinder: 'Gas cylinders for refilling', repair: 'Machine parts for repair' };
 const BACK: Record<Kind, string> = { laser: '/laser', polish: '/polish', transfer: '/laser', cylinder: '/cylinders', repair: '/maintenance' };
@@ -143,8 +145,8 @@ function ChallanInner() {
   const docs: { j: Job; src: Job[] }[] = merge ? [{ j: combine(d.jobs), src: d.jobs }] : d.jobs.map((j) => ({ j, src: [j] }));
   return (
     <Page wide title={merge ? `Challan · ${d.jobs.length} jobs` : d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `${d.jobs.length} challans`} sub={merge ? `${KIND[type]} · ${parties[0]}` : KIND[type]}
-      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push(back)}>Done</Button><Button onClick={() => void printDoc({ name: d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `Challans ${d.jobs.length}`, w: 210, h: 297, margin: 10, pages: '.challan' })}>Print / PDF</Button></span>}>
-      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 10mm } .challan { break-after: page } .challan:last-child { break-after: auto } }'}</style>
+      action={<span className="no-print flex gap-2"><Button kind="ghost" onClick={() => router.push(back)}>Done</Button><Button onClick={() => void printDoc({ name: d.jobs.length === 1 ? `Challan ${d.jobs[0].challan_no ?? d.jobs[0].job_no ?? ''}` : `Challans ${d.jobs.length}`, w: 210, h: 297, margin: 10, pages: '.challan, .challan-photos > section:not(.no-print)' })}>Print / PDF</Button></span>}>
+      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 10mm } .challan { break-after: page } .challan:last-child { break-after: auto } .a4-challan { break-after: auto; break-inside: avoid } div:has(> .a4-challan) + div:has(> .a4-challan), .challan-photos > section:not(.no-print) { break-before: page } }'}</style>
       {waiting > 0 && <p className="no-print mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">{waiting} more job{waiting === 1 ? ' is' : 's are'} still being sent; open the challan again in a minute.</p>}
       {one && d.jobs.length > 1 && !merge && <p className="no-print mb-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status">These jobs go to different parties ({parties.join(', ')}), so each has its own challan.</p>}
       <div className="space-y-6">
@@ -152,12 +154,15 @@ function ChallanInner() {
           const many = src.length > 1; const nos = src.map((x) => x.job_no ?? x.challan_no).filter(Boolean) as string[];
           const when = new Date(j.issued_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
           const ct = j.pieces.reduce((s, p) => s + (Number(p.weight) || 0), 0);
+          // repairs: the paper challan of the owner, one A4 page (24-12-2026); its photos follow on a page of their own
+          if (d.type === 'repair') return <div key={src.map((x) => x.id).join(',')} className="space-y-3"><RepairChallan site={d.site} d={{ ids: src.map((x) => ({ id: x.id, no: x.job_no ?? '' })), no: many ? src.map((x) => x.challan_no ?? x.job_no).join(', ') : j.challan_no ?? j.job_no ?? '—', date: j.issued_at, status: j.status, to: j.to, taken_by: j.taken_by,
+              vehicle_no: j.vehicle_no, expected_back: j.expected_back, notes: j.notes, parts: src.flatMap((x) => x.parts ?? []) }} /><div className="challan-photos"><ChallanPhotos kind={d.type} jobIds={src.map((x) => x.id)} addTo={src[0].id} /></div></div>;
           return (
             <article key={src.map((x) => x.id).join(',')} className="challan space-y-4 rounded-2xl bg-white p-4 shadow-sm print:rounded-none print:p-0 print:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
                 <div className="flex items-start gap-3"><img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{d.site?.company ?? 'Pearl Exim'}</p>
                   <p className="text-sm text-slate-600">{[d.site?.name, d.site?.address].filter(Boolean).join(' · ')}{d.site?.gstin ? ` · GSTIN ${d.site.gstin}` : ''}</p></div></div>
-                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : d.type === 'repair' ? 'machine parts for repair · returnable · not for sale' : 'for job work · not for sale'}</p>
+                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : 'for job work · not for sale'}</p>
                   <p className="font-mono">{many ? nos.join(', ') : j.challan_no ?? j.job_no ?? '—'}</p>{j.challan_no && j.job_no && <p className="text-xs text-slate-500">Job {j.job_no}</p>}<p className="text-sm text-slate-600">{when}</p></div>
               </div>
               {/* the same way of saying it as on the screens (owner 23-12-2026); a challan is a record, so its pieces come from the Lab Office */}
@@ -173,14 +178,7 @@ function ChallanInner() {
               {many ? <div className="flex flex-wrap gap-x-6 gap-y-3">{src.filter((x) => x.job_no ?? x.challan_no).map((x) => <JobCodes key={x.id} small kind={d.type} id={x.id} no={x.job_no ?? x.challan_no ?? ''} />)}
                   <p className="w-full text-xs text-slate-500">Scan a job&apos;s code in the app to receive that job.</p></div>
                 : (j.challan_no ?? j.job_no) && <JobCodes kind={d.type} id={j.id} no={j.job_no ?? j.challan_no ?? ''} />}
-              {d.type === 'repair' ? (
-                <div className="overflow-x-auto"><table className="w-full border-collapse text-sm">
-                  <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500"><th className="py-1.5 pr-2">#</th>{many && <th className="pr-2">Job</th>}<th className="pr-2">Part</th><th className="pr-2">Serial no</th><th className="pr-2 text-right">Qty</th><th>Problem</th>{j.status === 'back' && <th className="text-right">Back</th>}</tr></thead>
-                  <tbody>{(j.parts ?? []).map((c, k) => <tr key={k} className="border-b border-slate-100"><td className="py-1.5 pr-2">{k + 1}</td>{many && <td className="pr-2 font-mono text-xs">{c.job}</td>}<td className="pr-2 font-semibold">{c.part_name}</td>
-                    <td className="pr-2 font-mono text-xs">{c.serial ?? '—'}</td><td className="pr-2 text-right tabular-nums">{c.qty}</td><td className="text-slate-600">{c.problem ?? '—'}</td>
-                    {j.status === 'back' && <td className="text-right text-xs">{c.back_ok === false ? 'not repaired' : 'ok'}{c.back_serial && c.back_serial !== c.serial ? ` · ${c.back_serial}` : ''}</td>}</tr>)}</tbody>
-                  <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={many ? 4 : 3}>Total</td><td className="pr-2 text-right tabular-nums">{(j.parts ?? []).reduce((a, c) => a + c.qty, 0)}</td><td colSpan={2} /></tr></tfoot>
-                </table></div>) : d.type === 'cylinder' ? (
+              {d.type === 'cylinder' ? (
                 <table className="w-full border-collapse text-sm">
                   <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500"><th className="py-1.5 pr-2">#</th>{many && <th className="pr-2">Lot</th>}<th className="pr-2">Cylinder</th><th className="pr-2 text-right">Qty</th><th>Cylinder numbers</th>{j.status === 'back' && <th className="text-right">Back</th>}</tr></thead>
                   <tbody>{(j.cylinders ?? []).map((c, k) => <tr key={k} className="border-b border-slate-100"><td className="py-1.5 pr-2">{k + 1}</td>{many && <td className="pr-2 font-mono text-xs">{c.job}</td>}<td className="pr-2 font-semibold">{c.type}</td>

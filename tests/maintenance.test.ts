@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type DayReport, downFor, fromIstInput, istInput, partChoices, partGap, partLine, type PartLog, readyChoices, readyText, type RegPart, reportText } from '@/lib/maintenance';
+import { challanName, type DayReport, downFor, fromIstInput, goodsLine, isBack, istInput, lineFromPart, machineTag, outFor, partChoices, partGap, partLine, type PartLog, readyChoices, readyText, type RegPart, reportText, type RLine } from '@/lib/maintenance';
 
 const now = +new Date('2026-12-24T10:00:00Z');   // 15:30 factory time
 const reg = (id: string, slot: string, status: RegPart['status'], machine_id: string | null, repaired = false): RegPart => ({ id, slot, status, machine_id, machine: machine_id, category: null, description: null, manufacturer: null, model: null, serial: id,
@@ -47,5 +47,28 @@ describe('maintenance workbench (0168)', () => {
         logs: [{ id: 'l', machine_id: 'a', maintenance_id: 'm', at: '2026-12-24T04:00:00Z', by: 'Ravi', work: 'Pump opened', blocker: null, expected_at: null, photos: [] }] }] };
     const t = reportText(r);
     expect(t).toContain('1 down · 0 back in work · 1 parts changed · 1 challan out'); expect(t).toContain('- 09:30 Pump opened (Ravi)'); expect(t).toContain('Turbo pump replaced: taken from PE14'); expect(t).toContain('Ready: no time yet'); expect(t).toContain('- PE14: Turbo pump given to PE08');
+  });
+});
+
+describe('repair challans (0169)', () => {
+  it('a line on paper: part, machine tag, make, model, serial, range', () => {
+    expect(machineTag('PE08')).toBe('[PE-08]'); expect(machineTag(null)).toBe('');
+    expect(goodsLine({ part_name: 'CH4 MFC', machine: 'PE08', make: 'Alicat', model: 'MC-100', serial: '123', rating: 'Range: 100 SCCM' })).toEqual({ head: 'CH4 MFC [PE-08]', sub: 'Alicat MC-100 · S/N 123 · Range 100 SCCM' });
+    expect(goodsLine({ part_name: 'Cable', machine: null, make: null, model: null, serial: null, rating: null })).toEqual({ head: 'Cable', sub: '' });
+  });
+  it('the paper number names the challan, the RP number only before it had one', () => {
+    expect(challanName({ challan_no: 147, repair_no: 'RP/0004' })).toBe('Challan 147'); expect(challanName({ challan_no: null, repair_no: 'RP/0001' })).toBe('RP/0001');
+  });
+  it('days out and overdue count factory days', () => {
+    expect(outFor({ sent_at: '2026-12-24T01:00:00Z', expected_back: null }, now)).toEqual({ days: 0, late: 0, text: 'Sent today' });
+    expect(outFor({ sent_at: '2026-12-13T19:00:00Z', expected_back: '2026-12-22' }, now)).toEqual({ days: 10, late: 2, text: '10 days out · 2 days overdue' });   // 19:00 UTC is already the 14th here
+    expect(outFor({ sent_at: '2026-12-23T05:00:00Z', expected_back: '2026-12-24' }, now)).toMatchObject({ days: 1, late: 0 });
+  });
+  it('a part added from the register brings its machine, serial, model and range', () => {
+    expect(lineFromPart({ ...reg('S9', 'H2 MFC', 'fitted', 'PE14'), model: 'M100', rating: '500 SCCM' }, 'k')).toMatchObject({ part_id: 'S9', machine: 'PE14', part_name: 'H2 MFC', serial: 'S9', model: 'M100', rating: '500 SCCM', qty: '1' });
+  });
+  it('knows which lines are back, also from a server without the new fields', () => {
+    const l = (o: Partial<RLine>) => ({ id: 'l', part_name: 'x', serial: null, qty: 1, problem: null, back_serial: null, back_ok: null, ...o });
+    expect(isBack(l({ returned_at: '2026-12-24T00:00:00Z' }))).toBe(true); expect(isBack(l({ returned_at: null, back_ok: null }))).toBe(false); expect(isBack(l({ back_ok: true }))).toBe(true);
   });
 });

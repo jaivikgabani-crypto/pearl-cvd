@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import LogPhotos from '@/components/maintenance/LogPhotos';
 import { Button, Empty, Loading, Page } from '@/components/ui';
-import { type DayReport, dayTitle, mday, partLine, reportText, todayIst } from '@/lib/maintenance';
+import { challanName, goodsLine, type DayReport, dayTitle, mday, partLine, reportText, todayIst } from '@/lib/maintenance';
 import { printDoc } from '@/lib/print';
 import { announce } from '@/lib/saved';
 import { supabase } from '@/lib/supabase';
@@ -55,8 +55,8 @@ function Report() {
                 : <p className="mt-1"><span className="text-slate-600">Waiting for </span><b>{m.blocker ? m.blocker.replace(/^Waiting for (a |the )?/i, '') : 'nothing noted'}</b><span className="text-slate-600"> · ready </span><b>{m.expected_at ? mday(m.expected_at) : 'no time yet'}</b></p>}
             </section>); })}
           {loose.length > 0 && <section className="job border-t border-slate-200 pt-3"><h2 className="text-base font-bold">Parts on other machines</h2><ul>{loose.map((p) => <li key={p.id} className="py-1"><b>{p.machine}</b> · {partLine(p).title}<span className="block text-xs text-slate-600">{[partLine(p).sub, time(p.at), p.by].filter(Boolean).join(' · ')}</span></li>)}</ul></section>}
-          {r.repairs.length > 0 && <section className="job border-t border-slate-200 pt-3"><h2 className="text-base font-bold">Repairs</h2><ul>{r.repairs.map((x) => <li key={x.repair_no + x.what} className="py-1"><b>{x.repair_no}</b> {x.what === 'sent' ? 'sent to' : 'back from'} {x.party ?? '—'}
-            <span className="block text-xs text-slate-600">{(x.lines ?? []).map((l) => [l.part_name, l.serial, x.what === 'sent' ? l.problem : l.back_ok === false ? 'not repaired' : null].filter(Boolean).join(' ')).join(', ')}{x.what === 'back' && x.cost != null ? ` · ₹${x.cost}` : ''}</span></li>)}</ul></section>}
+          {r.repairs.length > 0 && <section className="job border-t border-slate-200 pt-3"><h2 className="text-base font-bold">Repairs</h2><ul>{r.repairs.map((x) => <li key={x.repair_no + x.what} className="py-1"><b>{challanName(x)}</b> {x.what === 'sent' ? 'sent to' : 'back from'} {x.party ?? '—'}
+            <span className="block text-xs text-slate-600">{(x.lines ?? []).map((l) => [goodsLine(l).head, l.serial, x.what === 'sent' ? l.problem : l.back_ok === false ? 'not repaired' : l.back_to === 'machine' ? `fitted on ${l.back_machine}` : l.back_to === 'spare' ? 'to spare stock' : null].filter(Boolean).join(' ')).join(' · ')}{x.what === 'back' && x.cost != null ? ` · ₹${x.cost}` : ''}</span></li>)}</ul></section>}
           <div className="grid grid-cols-2 gap-8 pt-8 text-xs text-slate-600 max-sm:hidden print:grid!"><p className="border-t border-slate-400 pt-1">Prepared by</p><p className="border-t border-slate-400 pt-1">Checked by</p></div>
         </article>)}
     </Page>);

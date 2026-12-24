@@ -89,7 +89,7 @@ export function partGap(f: { machine: string; name: string; kind: 'replaced' | '
 
 export type DayReport = { day: string; site: { name: string; company: string | null } | null; out: number;
   machines: { code: string; mt_no: string; reason: string; note: string | null; started_at: string; started_by: string | null; ended_at: string | null; ended_by: string | null; end_note: string | null; hours_day: number; hours_all: number; blocker: string | null; expected_at: string | null; logs: WorkLog[] }[];
-  parts: PartLog[]; repairs: { repair_no: string; what: 'sent' | 'back'; party: string | null; machine: string | null; at: string; cost: number | null; lines: { part_name: string; serial: string | null; qty: number; problem: string | null; back_ok: boolean | null; machine?: string | null }[] | null }[] };
+  parts: PartLog[]; repairs: { repair_no: string; what: 'sent' | 'back'; party: string | null; machine: string | null; at: string; cost: number | null; challan_no?: number | null; lines: RLine[] | null }[] };
 const clock = (iso: string) => new Date(iso).toLocaleString('en-IN', { ...IST, hour: '2-digit', minute: '2-digit', hour12: false });
 export const dayTitle = (day: string) => new Date(`${day}T12:00:00+05:30`).toLocaleDateString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 /** the same report as text, for WhatsApp */
@@ -103,6 +103,29 @@ export function reportText(r: DayReport): string {
     if (!m.ended_at) L.push(`Waiting for: ${m.blocker ?? 'nothing noted'} · Ready: ${m.expected_at ? mday(m.expected_at) : 'no time yet'}`); else if (m.end_note) L.push(m.end_note);
   }
   const loose = r.parts.filter((p) => !r.machines.some((m) => m.code === p.machine)); if (loose.length) { L.push('', '*Other machines*'); for (const p of loose) { const x = partLine(p); L.push(`- ${p.machine}: ${x.title}${x.sub ? `, ${x.sub}` : ''}`); } }
-  if (r.repairs.length) { L.push('', '*Repairs*'); for (const x of r.repairs) L.push(`- ${x.repair_no} ${x.what === 'sent' ? 'sent to' : 'back from'} ${x.party ?? '—'}: ${(x.lines ?? []).map((l) => `${l.part_name}${l.back_ok === false && x.what === 'back' ? ' (not repaired)' : ''}`).join(', ')}`); }
+  if (r.repairs.length) { L.push('', '*Repairs*'); for (const x of r.repairs) L.push(`- ${challanName(x)} ${x.what === 'sent' ? 'sent to' : 'back from'} ${x.party ?? '—'}: ${(x.lines ?? []).map((l) => `${goodsLine(l).head}${l.back_ok === false && x.what === 'back' ? ' (not repaired)' : ''}`).join(', ')}`); }
   return L.join('\n');
 }
+
+// ---- repair challans (owner 24-12-2026, 0169): a machine and a part on every line, our own challan number, parts back one by one ----
+export type RLine = { id: string; part_name: string; serial: string | null; qty: number; problem: string | null; back_serial: string | null; back_ok: boolean | null; machine_id?: string | null; machine?: string | null; part_id?: string | null;
+  make?: string | null; model?: string | null; rating?: string | null; value?: number | null; returned_at?: string | null; returned_by?: string | null; back_to?: 'machine' | 'spare' | 'scrap' | null; back_machine?: string | null; cost?: number | null; back_note?: string | null };
+export type Repair = { id: string; repair_no: string; challan_no?: number | null; status: 'out' | 'back'; sent_at: string; back_at: string | null; machine_id: string | null; machine: string | null;
+  party: string | null; taken_by: string | null; vehicle_no: string | null; expected_back: string | null; notes: string | null; back_note: string | null; cost: number | null; lines: RLine[] };
+/** "Challan 147", or the old RP number */
+export const challanName = (r: { challan_no?: number | null; repair_no: string }) => (r.challan_no ? `Challan ${r.challan_no}` : r.repair_no === 'new' ? 'New challan' : r.repair_no);
+/** PE08 → [PE-08], as on the paper challan */
+export const machineTag = (code: string | null | undefined) => (code ? `[${code.replace(/^([A-Z]+)-?(\d)/, '$1-$2')}]` : '');
+export const isBack = (l: RLine) => !!l.returned_at || (l.returned_at === undefined && l.back_ok != null);
+/** days out, and how late it is against the date it was promised */
+export function outFor(r: Pick<Repair, 'sent_at' | 'expected_back'>, now: number): { days: number; late: number; text: string } {
+  const d = (iso: string) => Math.floor((+new Date(iso) + 19_800_000) / 86_400_000); const today = Math.floor((now + 19_800_000) / 86_400_000);
+  const days = Math.max(0, today - d(r.sent_at)); const late = r.expected_back ? Math.max(0, today - Math.floor(+new Date(`${r.expected_back}T00:00:00Z`) / 86_400_000)) : 0;
+  return { days, late, text: `${days === 0 ? 'Sent today' : `${days} day${days === 1 ? '' : 's'} out`}${late ? ` · ${late} day${late === 1 ? '' : 's'} overdue` : ''}` };
+}
+/** the line on paper: part, model, serial, range, machine */
+export const goodsLine = (l: Pick<RLine, 'part_name' | 'make' | 'model' | 'serial' | 'rating' | 'machine'>) => ({ head: [l.part_name, machineTag(l.machine)].filter(Boolean).join(' '),
+  sub: [[l.make, l.model].filter(Boolean).join(' '), l.serial ? `S/N ${l.serial}` : null, l.rating ? `Range ${l.rating.replace(/^Range:\s*/i, '')}` : null].filter(Boolean).join(' · ') });
+export type SendLine = { key: string; part_id: string | null; machine_id: string | null; machine: string | null; part_name: string; serial: string; make: string; model: string; rating: string; qty: string; value: string; problem: string; loose: boolean };
+export const lineFromPart = (p: RegPart, key: string): SendLine => ({ key, part_id: p.id, machine_id: p.machine_id, machine: p.machine, part_name: p.slot, serial: p.serial ?? '', make: p.manufacturer ?? '', model: p.model ?? '', rating: p.rating ?? '', qty: '1', value: '', problem: '', loose: false });
+export const FAULTS = ['Not working', 'Reading wrong', 'Flow issue', 'Leaking', 'Calibration', 'Service'];
