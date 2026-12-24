@@ -14,6 +14,7 @@ import { refreshUtility } from './utility';
 import { clearDraft } from './drafts';
 import { supabase } from './supabase';
 import type { FinalRequest } from './finalCheck';
+import type { Handover } from './shiftHandover';
 import { type DefectClear, type DefectRow, type Layout, activeSlots, numberCells, type Slot } from './layout';
 
 export type MState = 'prep_needed' | 'cleaning' | 'available' | 'loaded' | 'operational' | 'down';
@@ -61,7 +62,8 @@ export interface Machine { id: string; code: string; site_id: string; capacity_k
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
   /** who signed the cleaning checklist, newest first (0149) */ checklist_signed?: { step_no: number; at: string; by: string | null }[];
   batch: Batch | null; cycle: Cycle | null; runs_this_month: number; last_reading: Reading | null; pending?: number;
-  /** pre-growth SOP steps and pre-leak tests done since the last cycle ended (no cycle yet, 0130) */ prep?: { stages: StageRow[]; leak_tests: LeakRow[] } | null }
+  /** pre-growth SOP steps and pre-leak tests done since the last cycle ended (no cycle yet, 0130) */ prep?: { stages: StageRow[]; leak_tests: LeakRow[] } | null;
+  /** open plans, the last thing seen and who read it (0167); null when nothing grows */ handover?: Handover | null }
 export interface Floor { server_time: string; machines: Machine[]; /** batches not running now: new, or between cycles */ batches?: Batch[]; /** Final marks waiting for an Admin (0149) */ final_requests?: FinalRequest[]; recipes: { id: string; name: string }[];
   reasons: { id: string; name: string; code: string | null; uses: number }[]; checklist_steps: { step_no: number; title: string }[];
   colors: { id: string; code: string }[]; stress: { id: string; code: string }[];
@@ -360,7 +362,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';

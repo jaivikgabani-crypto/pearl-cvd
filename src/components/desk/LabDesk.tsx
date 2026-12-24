@@ -3,6 +3,7 @@
 // Also part of the admin desk (owner 09-12-2026: "admin also can issue, take readings and do all tasks").
 import Link from 'next/link';
 import { BatchName, Empty, List, Loading, Row, Section } from '@/components/ui';
+import { clock, handoverSummary } from '@/lib/shiftHandover';
 import Icon, { Glyph } from '@/components/Icon';
 import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { isOwner } from '@/lib/desk';
@@ -63,6 +64,7 @@ export default function LabDesk({ now }: { now: number }) {
   const running = ms.filter((m) => machineStatus(m) === 'running');   // a shut-down machine takes no readings (audit P1-6)
   const due = running.filter((m) => { const { h } = readingAge(m, now); return h == null || h > READING_OVERDUE_H; })
     .sort((a, b) => (readingAge(b, now).h ?? 1e9) - (readingAge(a, now).h ?? 1e9));
+  const hand = handoverSummary(ms, now, person?.id);   // one line on Today, the rest on the board (0167)
   const post = ms.filter((m) => m.state === 'operational' && m.cycle?.shutdown_at);   // post-cycle checklist: leak, photo, carbon, result
   const toClean = ms.filter((m) => m.state === 'prep_needed');   // nobody has started: a chip at the bottom
   const steps = floor?.checklist_steps;
@@ -95,7 +97,8 @@ export default function LabDesk({ now }: { now: number }) {
       {can('floor.reading') && running.length > 0 && (
         <Section title="Readings">
           <List><Row href={due[0] ? `/machine?code=${due[0].code}&do=reading` : `/machine?code=${running[0].code}&do=reading`} lead={<Icon k="reading" tone={due.length ? 'red' : 'green'} />}
-            title="Readings round" sub={due.length ? `${due.length} of ${running.length} due · starts at ${due[0].code}` : `All ${running.length} running machines are up to date`} /></List>
+            title="Readings round" sub={due.length ? `${due.length} of ${running.length} due · starts at ${due[0].code}` : `All ${running.length} running machines are up to date`} />
+            {(hand.unread.length > 0 || hand.next) && <Row href={hand.unread.length ? '/machines?show=unread' : '/machines?show=plans'} lead={<Icon k="handover" />} title="Shift handover" sub={[hand.unread.length ? `${hand.unread.length} to read` : null, hand.next ? `${hand.next.code} shuts at ${clock(hand.next.due)}` : null].filter(Boolean).join(' · ')} />}</List>
         </Section>)}
 
       {relay.length > 0 && <Section title={`Pick up · ${relay.length} half-done`} action={relay.some((r) => r.stalled) ? <span className="text-xs font-semibold text-amber-800">{relay.filter((r) => r.stalled).length} idle &gt; {STALL_MIN} min</span> : undefined}>

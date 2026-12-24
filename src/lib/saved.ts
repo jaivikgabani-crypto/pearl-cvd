@@ -2,7 +2,8 @@
 //  · 'small' — one value among many (a step signed, one height): a short toast at the bottom.
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
-import { EVENTS, ISSUES, planText } from './runInsight';
+import { EVENTS, ISSUES } from './runInsight';
+import { plansText } from './shiftHandover';
 export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string;
   /** 'confirmed': the server applied it; 'offline': kept on this phone, sends later (owner 16-12-2026: no tick that is not true) */
   state?: 'confirmed' | 'offline';
@@ -35,7 +36,7 @@ export function defectLines(p: Record<string, unknown>): AckLine[] {
   return out;
 }
 const planLine = (p: Record<string, unknown>, at?: unknown): AckLine[] => {
-  const t = planText(p.plan as string | null, p.plan_hours, typeof at === 'string' ? at : new Date().toISOString());
+  const t = plansText(p, typeof at === 'string' ? at : new Date().toISOString());
   return t ? [{ text: `Plan: ${t}`, tone: 'sky' }] : [];
 };
 /** the reading card (owner 14-12-2026): not just a tick; the machine, what changed, and everything important marked with it */
@@ -45,7 +46,7 @@ export function readingAck(o: { code: string; reading: Record<string, unknown>; 
   const lines: AckLine[] = [...(o.defect ? defectLines(o.defect) : []), ...planLine(r, r.taken_at)];
   if (r.observation) lines.push({ text: `Observed: “${String(r.observation)}”` });
   lines.push({ text: ph ? `${ph} photo${ph === 1 ? '' : 's'}` : 'No photo', tone: ph >= 3 ? undefined : 'amber' });
-  const marked = !!o.defect || !!r.plan;
+  const marked = !!o.defect || (!!r.plan && r.plan !== 'continue');
   return { level: 'big', title: `Reading saved · ${o.code}`, sub: `${time} · ${o.changed ? `${o.changed} value${o.changed === 1 ? '' : 's'} changed` : 'same values as last time'}`,
     head: `Marked for ${o.code}`, lines, keep: marked };
 }
@@ -68,6 +69,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'final.keep': return { level: 'big', title: 'Kept for the next cycle', sub: 'It can be started now' };
     case 'reading.add': return { level: 'big', title: 'Reading saved' };
     case 'defect.report': return { level: 'big', title: 'Defect reported', sub: 'The owner and supervisor see it on the run page', head: 'Marked', lines: [...defectLines(p), ...planLine(p)], keep: true };
+    case 'handover.seen': return { level: 'small', title: 'Got it · recorded' };
+    case 'plan.add': return { level: 'small', title: 'Plan saved' };
+    case 'plan.close': return { level: 'small', title: p.how === 'cancelled' ? 'Plan cancelled' : 'Plan done' };
     case 'defect.clear': return { level: 'big', title: 'Taken off the map', sub: 'The report stays in the piece\'s history' };
     case 'layout.correct': return { level: 'big', title: 'Rows saved', sub: `${pcs(n(p.cells))} · heights and defects stay with their pieces` };
     case 'machine.down': return { level: 'big', title: 'Machine marked down', sub: String(p.reason ?? '') };

@@ -9,7 +9,7 @@ import PhotoView from '@/components/PhotoView';
 import { Empty, Loading, Section, Stat } from '@/components/ui';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
-import { planText } from '@/lib/runInsight';
+import { plansText } from '@/lib/shiftHandover';
 import { defectLines } from '@/lib/saved';
 import { memItem } from '@/lib/answer';
 import { memGet } from '@/lib/db';
@@ -60,7 +60,7 @@ export default function RunningData({ m }: { m: Machine }) {
         sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, recipe_id, loaded_at').eq('id', cyc.batch_id).maybeSingle(),
         sb.from('readings').select('*').eq('cycle_id', cyc.id).is('deleted_at', null).order('taken_at'),
         sb.from('photos').select('id, entity_id, entity_type, storage_path, kind, taken_at').eq('entity_type', 'cycle').eq('entity_id', cyc.id).is('deleted_at', null),
-        sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at')]);
+        sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, plans, person_id').eq('cycle_id', cyc.id).is('deleted_at', null).order('at')]);
       if (error) return setErr(error.message);
       const readings = rd ?? []; const ids = readings.map((r: any) => r.id);
       const reports = dr ?? [];
@@ -134,8 +134,8 @@ export default function RunningData({ m }: { m: Machine }) {
       {d && (d.reports.length > 0 || d.readings.some((r) => r.plan)) && <Section title="Marked in this run">
         <ol className="space-y-2">{[...d.reports.map((x) => ({ at: x.at, by: x.person_id, rep: x as any })), ...d.readings.filter((r) => r.plan && !d.reports.some((x) => Math.abs(new Date(x.at).getTime() - new Date(r.taken_at).getTime()) < 120_000)).map((r) => ({ at: r.taken_at, by: r.created_by, rep: null, r }))]
           .sort((x, y) => y.at.localeCompare(x.at)).map((x, i) => {
-            const lines = x.rep ? [...defectLines(x.rep), ...(x.rep.plan ? [{ text: `Plan: ${planText(x.rep.plan, x.rep.plan_hours, x.rep.at)}`, tone: 'sky' as const }] : [])]
-              : [{ text: `Plan: ${planText((x as any).r.plan, (x as any).r.plan_hours, x.at)}`, tone: 'sky' as const }];
+            const lines = x.rep ? [...defectLines(x.rep), ...(x.rep.plan ? [{ text: `Plan: ${plansText(x.rep, x.rep.at)}`, tone: 'sky' as const }] : [])]
+              : [{ text: `Plan: ${plansText((x as any).r, x.at)}`, tone: 'sky' as const }];
             return <li key={i} className={`rounded-2xl bg-white p-3 shadow-sm ${x.rep ? 'ring-1 ring-inset ring-red-500/30' : ''}`}>
               <p className="flex justify-between gap-2 text-sm"><span className="font-semibold">{x.rep ? 'Defect report' : 'Plan'} · {when(x.at)}</span><span className="text-xs text-slate-500">{(x.by && d.who[x.by]) || ''}</span></p>
               <ul className="mt-1.5 space-y-1">{lines.map((l, j) => <li key={j} className={`rounded-lg px-2 py-1 text-sm font-medium ${l.tone === 'red' ? 'bg-red-500/10 text-red-800' : l.tone === 'amber' ? 'bg-amber-400/15 text-amber-900' : l.tone === 'sky' ? 'bg-sky-500/10 text-sky-800' : 'text-slate-700'}`}>{l.text}</li>)}</ul></li>; })}</ol>
@@ -161,7 +161,7 @@ export default function RunningData({ m }: { m: Machine }) {
               </dl>
               {r.remark && <p className="mt-2 text-sm text-slate-700">{r.remark}</p>}
               {r.observation && <p className="mt-2 text-sm text-slate-700"><span className="text-slate-500">Observed:</span> “{r.observation}”</p>}
-              {r.plan && <p className="mt-1 text-sm font-semibold text-sky-800">Plan: {planText(r.plan, r.plan_hours, r.taken_at)}</p>}
+              {r.plan && <p className="mt-1 text-sm font-semibold text-sky-800">Plan: {plansText(r, r.taken_at)}</p>}
               {ph.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{ph.map((x) => <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`Reading photo ${when(x.taken_at)}`} className="h-16 w-16" />)}</div>}
             </li>;
           })}

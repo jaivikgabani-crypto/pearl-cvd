@@ -196,6 +196,8 @@ export const PLANS = [
   { key: 'shut_now', label: 'Shut now' },
   { key: 'change_param', label: 'Change a parameter' },
   { key: 'call_supervisor', label: 'Call Shift Incharge' },
+  { key: 'watch_pieces', label: 'Watch the pieces' },
+  { key: 'maintenance', label: 'Maintenance check' },
 ] as const;
 /** "Shut after 12 h (around 15 Dec, 2:00 am)" from a plan written at `atIso` */
 export function planText(plan?: string | null, hours?: unknown, atIso?: string | null) {
@@ -208,7 +210,7 @@ export function planText(plan?: string | null, hours?: unknown, atIso?: string |
   return PLANS.find((p) => p.key === plan)?.label ?? plan;
 }
 /** a defect report read like a reading's remark, so the run page counts both the same way */
-export function reportAsReading(d: { id: string; at: string; defects?: Record<string, number> | null; events?: string[] | null; note?: string | null; person_id?: string | null; plan?: string | null; plan_hours?: unknown }): Reading {
+export function reportAsReading(d: { id: string; at: string; defects?: Record<string, number> | null; events?: string[] | null; note?: string | null; person_id?: string | null; plan?: string | null; plan_hours?: unknown; plans?: unknown }): Reading {
   return { id: d.id, taken_at: d.at, created_by: d.person_id ?? null, remark: checkRemark({ ok: false, issues: d.defects ?? {}, events: d.events ?? [], note: d.note ?? '' }),
-    plan: d.plan ?? null, plan_hours: d.plan_hours ?? null, report: true };
+    plan: d.plan ?? null, plan_hours: d.plan_hours ?? null, plans: d.plans ?? null, report: true };
 }

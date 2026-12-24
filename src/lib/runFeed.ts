@@ -31,7 +31,7 @@ export function byShiftGroup<E extends { at: string }>(list: E[]): (FeedShift & 
   return out;
 }
 
-const OKAY = /^(ok(ay)?|fine|normal|good|all (ok(ay)?|good|fine)|stable|clean|pcs ok|no (issue|problem|change)s?)[.! ]*$/i;
+const OKAY = /^(ok(ay)?|fine|normal|good|all (ok(ay)?|good|fine)|stable|clean|pcs ok|no (issue|problem|change)s?|(plasma|gas) stable|pieces clean)[.! ]*$/i;   // the same words as obs_is_okay() (0167)
 /** a word that says nothing is wrong ("Okay", "pcs ok") */
 export const isOkay = (t?: unknown) => typeof t !== 'string' || !t.trim() || t.split(' · ').every((p) => OKAY.test(p.trim()));
 

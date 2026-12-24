@@ -11,7 +11,10 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { kindName, sizeOf } from '@/lib/moly';
 import PhotoInput from '@/components/PhotoInput';
-import PlanPicker, { type Plan } from './PlanPicker';
+import PlanPicker from './PlanPicker';
+import HandoverCard from './HandoverCard';
+import ObsPicker from './ObsPicker';
+import { NO_PLAN, OBS, obsText, OK_TAGS, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
 import { type Defect, defectDraft, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT, useSameHolder } from './DefectReport';
 import { useDraftState } from '@/lib/drafts';
 
@@ -24,7 +27,7 @@ const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', 
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
   { key: 'plenum_set', label: 'Plenum Set', set: true }, { key: 'plenum', label: 'Plenum Act.' }];
 // Owner 02-12-2026: the gas recipe is set in the machine and not shown to operators except H2; nothing else (pieces, size) changes while running.
-const QUICK = [['dots', 'Dots'], ['cloud', 'Cloud'], ['crack', 'Crack'], ['poly', 'Edge Poly'], ['heat', 'Overheat']] as const;
+const QUICK = OBS.flatMap((g) => g.items).filter((t) => t.defect).map((t) => ({ tag: t.key, defect: t.defect! as string }));   // a tick that is also a defect goes into the defect report (owner 19-12-2026)
 const H2: F = { key: 'h2', label: 'H2', unit: 'sccm' };
 const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'moly_temp', label: 'Moly temp', unit: '°C' },
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
@@ -36,13 +39,13 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
     return Object.fromEntries([...MAIN, H2, ...PRE].map((f) => [f.key, last[f.key] != null ? String(last[f.key]) : ''])); }, [m.last_reading]);
   const [v, setV] = useState<Record<string, string>>(start);
-  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [plan, setPlan] = useState<Plan>({ plan: null, hours: '' });
+  const [more, setMore] = useState(false); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [obs, setObs] = useState(''); const [tags, setTags] = useState<string[]>([]); const [plan, setPlan] = useState<Plan>(NO_PLAN); const [planErr, setPlanErr] = useState('');
   // owner 14-12-2026: a defect found while taking the reading opens here (not a new page) and is saved with the reading, under one PIN
   const [defectOpen, setDefectOpen] = useState(false); const held = useSameHolder(m); const DK = defectDraft(held); const [defect, setDefect] = useDraftState<Defect>(DK, 'defect', NO_DEFECT);   // the same draft as the defect page
   const refs = useRef<Record<string, HTMLInputElement | null>>({}); const [when, setWhen] = useState(''); const [askTime, setAskTime] = useState(false); const [check, setCheck] = useState<null | { thenNext: boolean; notes: Note[]; soonMin?: number; odd?: string[] }>(null);
   const [defectErr, setDefectErr] = useState('');
   const [need, setNeed] = useState<{ keys: string[]; photos: boolean }>({ keys: [], photos: false });
-  const obsRef = useRef<HTMLTextAreaElement | null>(null); const [hoursErr, setHoursErr] = useState(false); const [saving, setSaving] = useState(false);
+  const obsRef = useRef<HTMLTextAreaElement | null>(null); const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);   // after 'Save only': walk on to the next running machine (owner 21-12-2026)
   // next running machine in number order, PE01 → PE02 → …, back to the first after the last (owner 12-12-2026)
   const next = useMemo(() => { const run = floor.machines.filter((x) => x.state === 'operational' && !x.cycle?.shutdown_at && x.id !== m.id)
@@ -58,13 +61,14 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     </div>);
   if (m.cycle?.shutdown_at) return <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">{m.code} is shut down. No more readings in this run: open the chamber and enter the result.</p>;
   const fields = more ? ALL : [...MAIN, H2];
-  const attached = !defectEmpty(defect); const names = defectNames(defect);
+  const growing = m.state === 'operational'; const attached = !defectEmpty(defect); const names = defectNames(defect);
   const changedKeys = ALL.filter((f) => v[f.key] !== start[f.key]).map((f) => f.key);
   const save = async (thenNext: boolean, force = false) => {
     const withDefect = !defectEmpty(defect);   // owner 19-12-2026: a filled report stays attached when its section is folded
     const at = (when && sheetTime(when)) || new Date();
     if (m.cycle && at < new Date(m.cycle.start_at)) { setAskTime(true); return; }
-    if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setHoursErr(true); return; }
+    const pg = planGap(plan.items); setPlanErr(pg ?? ''); if (pg) { document.querySelector('[aria-label="Plan"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    const seen = obsText(tags, obs);
     const gap = withDefect ? defectGap(held, defect) : null; setDefectErr(gap ? `Tap the pieces with ${gap} on the holder.` : ''); if (gap) { setDefectOpen(true); return; }
     // owner 14-12-2026: every value and 3 photos are needed for an hourly reading; nothing is saved with a blank
     if (type === 'hourly') {
@@ -77,22 +81,22 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
     if (!force && type === 'hourly') {
       const gapMin = m.last_reading && m.last_reading.record_type === 'hourly' ? Math.abs(at.getTime() - new Date(m.last_reading.taken_at).getTime()) / 60_000 : Infinity;
       const notes: Note[] = [];
-      if (!changedKeys.length && !obs.trim() && !plan.plan && !withDefect) notes.push('same');
+      if (!changedKeys.length && !seen && !plan.items.length && !withDefect) notes.push('same');
       if (gapMin < 15) notes.push('soon');
       if (photos.length < 3) notes.push('photos');
       // a value far from the last one is usually a typing slip (e.g. 12 for 1012): ask to check it
       const odd = [...MAIN, H2].filter((f) => { const a = Number(v[f.key]), b = Number(start[f.key]); return start[f.key] !== '' && b !== 0 && Math.abs(a - b) / Math.abs(b) > 0.3; });
       if (odd.length) notes.push('odd');
-      if (!obs.trim()) notes.push('obs');
+      if (!seen) notes.push('obs');
       if (notes.length) { setCheck({ thenNext, notes, soonMin: gapMin < 15 ? Math.round(gapMin) : undefined, odd: odd.map((f) => `${f.label} ${v[f.key]} (last ${start[f.key]})`) }); return; }
     }
     gate(`Save reading ${m.code}`, async (who) => {
     setSaving(true); try {   // online-only: a refused / offline save throws; the button must come back
-    const payload: Record<string, unknown> = { reading_id: uuid(), signed_by: who.id, machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: obs.trim() || null, plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos };
+    const payload: Record<string, unknown> = { reading_id: uuid(), signed_by: who.id, machine_id: m.id, record_type: type, taken_at: at.toISOString(), remark: null, observation: seen, obs_tags: tags, ...(growing ? planPayload(plan, at.getTime()) : {}), photos };
     for (const f of ALL) payload[f.key] = v[f.key] === '' ? null : Number(v[f.key]);
     // one card for the reading and its defect report: what was saved and everything important marked with it
     await act('reading.add', payload, person.id, undefined, null);
-    const dp = withDefect ? defectPayload(held, defect, plan) : null;
+    const dp = withDefect ? defectPayload(held, defect) : null;   // the plan is saved with the reading
     if (dp) await act('defect.report', dp, person.id, undefined, null, { draft: DK });
     announce(readingAck({ code: m.code, reading: payload, changed: changedKeys.length, defect: dp }));
     if (thenNext && next) goNext(next.code); else if (next) setSaved(who.id !== person.personId ? who.name : ''); else done();
@@ -103,7 +107,9 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const fixNote = (k: Note) => { setCheck(null); setTimeout(() => {
     if (k === 'same' || k === 'odd') refs.current[MAIN[0].key]?.focus();
     else if (k === 'photos') obsRef.current?.closest('section')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    else obsRef.current?.focus(); }, 0); };
+    else setTags(OK_TAGS); }, 0); };
+  // a tick that names a defect also marks it in the defect report below, as the quick defect chips did
+  const setSeen = (next: string[]) => { setDefect((d) => { const x = { ...d.defects }, pc = { ...d.pieces }; for (const q of QUICK) { const was = tags.includes(q.tag), is = next.includes(q.tag); if (is && !was && !x[q.defect] && !(q.defect in pc)) x[q.defect] = 1; if (was && !is) { delete x[q.defect]; delete pc[q.defect]; } } return { ...d, defects: x, pieces: pc }; }); setTags(next); };
   const order = fields.map((f) => f.key);
   const withNext = !!next && type === 'hourly';
 
@@ -129,6 +135,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
           : <button onClick={() => setAskTime(true)} className="h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300" aria-label="Now · change time">Time: now</button>}
       </div>
       {askTime && m.cycle && when && sheetTime(when)! < new Date(m.cycle.start_at) && <p className="text-sm font-medium text-red-600" role="alert">That time is before this cycle started.</p>}
+      <HandoverCard m={m} />
       {m.cycle && m.batch && <RunDetails m={m} />}
 
       {/* same layout as the Running Sheet: Temp · Power · RP, then Chamber Set | Act., Plenum Set | Act. */}
@@ -140,20 +147,15 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       {/* owner 14-12-2026: with every reading the operator can write what he observes and the plan (continue, shut after X h …);
           a defect is reported on its own page, only when one is found */}
       <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
-        <textarea ref={obsRef} className="min-h-20 w-full rounded-xl border border-slate-300 p-3" placeholder="What did you see? Plasma, colour, the pieces, anything you noticed"
+        <h3 className="font-semibold">What do you see?</h3>
+        <ObsPicker value={tags} onChange={setSeen} />
+        <textarea ref={obsRef} className="min-h-12 w-full rounded-xl border border-slate-300 p-3" rows={1} placeholder="Anything else (optional)"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
         <PhotoInput label={`Photos inside the machine · ${photos.length} of 3${type === 'hourly' ? ' needed' : ''}`} kind="reading" value={photos} onChange={setPhotos} compact many />
         {need.photos && photos.length < 3 && <p className="text-sm font-medium text-red-700" role="alert">Take {3 - photos.length} more photo{3 - photos.length > 1 ? 's' : ''}: a reading needs 3 photos inside the machine.</p>}
       </section>
-      <PlanPicker value={plan} onChange={(p) => { setPlan(p); setHoursErr(false); }} />
-      {hoursErr && <p className="text-sm font-medium text-red-700" role="alert">After how many hours should it be shut?</p>}
-      {/* owner 19-12-2026: a reading in < 20 s: 1-tap defect chips, saved with the reading under the same PIN */}
-      {m.state === 'operational' && <div className="flex flex-wrap gap-2" role="group" aria-label="Quick defects">
-        {QUICK.map(([k, l]) => { const on = (defect.defects[k] ?? 0) > 0 || k in defect.pieces;
-          return <button key={k} type="button" aria-pressed={on} onClick={() => setDefect((d) => { const x = { ...d.defects }; const pc = { ...d.pieces };
-            if (on) { delete x[k]; delete pc[k]; } else x[k] = 1; return { ...d, defects: x, pieces: pc }; })}
-            className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-red-700 text-white ring-red-700' : 'bg-white text-slate-800 ring-slate-300'}`}>{on ? '✓ ' : ''}{l}</button>; })}
-      </div>}
+      {growing && <PlanPicker m={m} value={plan} onChange={(p) => { setPlan(p); setPlanErr(''); }} />}
+      {planErr && <p className="text-sm font-medium text-red-700" role="alert">{planErr}</p>}
       {m.state === 'operational' && <section aria-label="Defect" className={defectOpen ? 'space-y-3 rounded-2xl p-3 ring-1 ring-inset ring-red-500/30' : ''}>
         <button type="button" aria-expanded={defectOpen} onClick={() => setDefectOpen((x) => !x)}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-red-700 ring-1 ring-inset ring-red-500/30">
@@ -174,7 +176,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
               : k === 'soon' ? [`${m.code} already has a reading from ${check.soonMin ? `${check.soonMin} min` : 'less than a minute'} ago.`, null]
               : k === 'photos' ? [`${photos.length} of 3 photos. A good reading has 3 photos inside the machine.`, 'Add photos']
               : k === 'odd' ? [`Check: ${check.odd?.join(', ')}. Very different from the last reading.`, 'Change values']
-              : ['No observation written. Write what you saw: plasma, colour, the pieces.', 'Write it'];
+              : ['Nothing ticked under “What do you see?”.', 'All okay'];
             return <li key={k} className="flex items-center gap-2 rounded-xl bg-white p-2.5">
               <span className="min-w-0 flex-1 text-sm text-slate-800">{text}</span>
               {label && <button type="button" onClick={() => fixNote(k)} className="h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-amber-900 ring-1 ring-inset ring-amber-500">{label}</button>}</li>; })}</ul>

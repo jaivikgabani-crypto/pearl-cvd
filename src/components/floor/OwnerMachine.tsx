@@ -27,9 +27,11 @@ import { staffOf } from '@/lib/staff';
 import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import HolderMap, { type HolderUi } from './HolderMap';
-import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, planText, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkEvents, rpPct, verdict } from '@/lib/runInsight';
+import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkEvents, rpPct, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
 import { isOwner } from '@/lib/desk';
+import HandoverCard from './HandoverCard';
+import { plansText, tagChips } from '@/lib/shiftHandover';
 import RunFeed, { type Entry, entryTitle, Shot } from './RunFeed';
 import { bandOf, isOkay, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
 
@@ -154,11 +156,11 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
         events = remarkEvents(r.remark).map((e) => e.label);
         if (r.note) lines.push({ t: String(r.note), tone: 'quote' });
       } else {
-        const x = splitRemark(r.remark), o = observed(r.observation); defects = mergeDefects(x.defects, o.defects); events = [...new Set([...x.events, ...o.events])];
+        const x = splitRemark(r.remark), tk = tagChips(r.obs_tags), o = tk ? { defects: tk, events: [] } : observed(r.observation); defects = mergeDefects(x.defects, o.defects); events = [...new Set([...x.events, ...o.events])];
         if (r.observation && !isOkay(r.observation)) lines.push({ t: String(r.observation), tone: 'quote' });
         if (x.rest && !isOkay(x.rest)) lines.push({ t: x.rest });
       }
-      const plan = r.plan ? { t: planText(r.plan as string, r.plan_hours, r.taken_at) ?? String(r.plan), go: r.plan === 'continue' } : null;
+      const plan = r.plan ? { t: plansText(r, r.taken_at) ?? String(r.plan), go: r.plan === 'continue' } : null;
       const was = prev; const told = !isRep && hasValues(r);
       const delta = (k: string) => ({ k, from: num(was![k])!, to: num(r[k])!, ...band(k, num(r[k]), stepOf(k)) });
       const changes = told && was ? SETTING_KEYS.filter((k) => num(r[k]) !== null && num(was[k]) !== null && num(r[k]) !== num(was[k])).map(delta) : [];
@@ -263,9 +265,10 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
         {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} />}
-        {running && a.planned && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {planText(a.planned.plan as string, a.planned.plan_hours, a.planned.taken_at)}
+        {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
+      {live && <HandoverCard m={m} act />}
       {/* owner 22-12-2026: all the floor work in one block right under the run card: the first action big, the rest as rows (owner: none) */}
       <Work m={m} actions={actions} go={go} onFloor={onFloor} />
       {holder}

@@ -17,7 +17,8 @@ import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { EVENTS, ISSUES } from '@/lib/runInsight';
 import { useSession } from '@/lib/session';
-import PlanPicker, { type Plan } from './PlanPicker';
+import PlanPicker from './PlanPicker';
+import { NO_PLAN, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
 
 // owner 14-12-2026: per defect, tap the pieces on the holder that have it; the count is the number of pieces tapped.
 // pieces: defect key → cell numbers (a key with [] is switched on but nothing tapped yet). Without a holder map the count is set with − / +.
@@ -28,11 +29,11 @@ export const defectEmpty = (d: Defect) => !Object.values(d.defects).some((n) => 
 export const defectNames = (d: Defect) => [...ISSUES.filter((i) => (d.defects[i.key] ?? 0) > 0 || d.pieces[i.key]).map((i) => i.label), ...EVENTS.filter((e) => d.events.includes(e.key)).map((e) => e.label)];
 /** the label of a defect that is switched on with no piece tapped on the holder yet, or null */
 export const defectGap = (m: Machine, d: Defect) => (m.batch?.cells?.length ? ISSUES.find((i) => d.pieces[i.key] && !d.pieces[i.key].length)?.label ?? null : null);
-/** the defect.report payload; plan comes from the page's plan, or the reading's plan when it is reported with a reading */
-export const defectPayload = (m: Machine, d: Defect, plan: Plan) => ({ report_id: uuid(), machine_id: m.id, layout_version: layoutVer(m.batch),
+/** the defect.report payload; no plan when it is reported with a reading (the reading saves it) */
+export const defectPayload = (m: Machine, d: Defect, plan?: Plan) => ({ report_id: uuid(), machine_id: m.id, layout_version: layoutVer(m.batch),
   defects: Object.fromEntries(Object.entries(d.defects).filter(([, n]) => n > 0)), cells: d.cells,
   defect_cells: Object.fromEntries(Object.entries(d.pieces).filter(([, c]) => c.length).map(([k, c]) => [k, [...c].sort((a, b) => a - b)])), events: d.events, note: d.note.trim() || null,
-  plan: plan.plan, plan_hours: plan.plan === 'shut_after' && Number(plan.hours) > 0 ? Number(plan.hours) : null, photos: d.photos });
+  ...(plan?.items.length ? planPayload(plan) : { plan: null, plan_hours: null, plans: [] }), photos: d.photos });
 
 /** the form keeps the holder it was opened with (0153): if the numbers change meanwhile, what was tapped still means the same pieces and the
  *  server puts it on them. New reports of others still show. */
@@ -44,12 +45,12 @@ export default function DefectReport({ m: live, done }: { m: Machine; done: () =
   const m = useSameHolder(live); const DK = defectDraft(m);
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [d, setD] = useDraftState<Defect>(DK, 'defect', NO_DEFECT);
-  const [plan, setPlan] = useDraftState<Plan>(DK, 'plan', { plan: null, hours: '' }); const [saving, setSaving] = useState(false); const [err, setErr] = useState('');
+  const [plan, setPlan] = useDraftState<Plan>(DK, 'plans', NO_PLAN); const [saving, setSaving] = useState(false); const [err, setErr] = useState('');
   if (!person) return null;
   const save = () => {
     if (defectEmpty(d)) { setErr('Tap what you saw, or write what you observed.'); return; }
     const gap = defectGap(m, d); if (gap) { setErr(`Tap the pieces with ${gap} on the holder.`); return; }
-    if (plan.plan === 'shut_after' && !(Number(plan.hours) > 0)) { setErr('After how many hours should it be shut?'); return; }
+    const pg = planGap(plan.items); if (pg) { setErr(pg); return; }
     setErr('');
     gate(`Report defect ${m.code}`, async () => {
       setSaving(true); try {
@@ -64,7 +65,7 @@ export default function DefectReport({ m: live, done }: { m: Machine; done: () =
       <DraftBar draft={DK} />
       <p className="text-sm text-slate-600">Report what you see on {m.code}. The owner and supervisor see it on the machine&apos;s run page.</p>
       <DefectFields m={m} value={d} onChange={setD} />
-      <PlanPicker value={plan} onChange={setPlan} />
+      {m.state === 'operational' && <PlanPicker m={{ ...m, handover: null }} value={plan} onChange={setPlan} title="What next?" />}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button disabled={saving} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{saving ? <Busy>Saving…</Busy> : 'Report · sign with PIN'}</button>
       {pinEl}

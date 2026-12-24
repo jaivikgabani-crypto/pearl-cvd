@@ -2,9 +2,10 @@
 import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { LIMIT } from '@/lib/command';
-import { depositionHours, hhmm, hoursSince, type Machine, machineStatus, machineStatusLabel, nextCycleNo, readingAge, type MState } from '@/lib/floor';
+import { depositionHours, hhmm, hoursSince, type Machine, machineStatus, machineStatusLabel, nextCycleNo, readingAge, stoppedSince, type MState } from '@/lib/floor';
 import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { cycleDefects, rpPct } from '@/lib/runInsight';
+import { byLine, clock, countdown, handoverOf, unreadFor } from '@/lib/shiftHandover';
 
 
 export const READING_OVERDUE_H = 4;
@@ -15,7 +16,7 @@ const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
-export default function MachineTile({ m, now, href, onPick }: { m: Machine; now: number; href: string; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
+export default function MachineTile({ m, now, href, onPick, me }: { m: Machine; now: number; href: string; /** the person looking: their own notes are not unread to them */ me?: string | null; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
   /** the cleaning checklist steps (floor.checklist_steps): the count shows only the visible ones */ steps?: { step_no: number; title: string }[] }) {
   const status = machineStatus(m);   // one status for every screen (audit P1-6)
   const shut = status === 'shut';   // owner 14-12-2026: shut down, waiting for the result
@@ -32,8 +33,8 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   // without a remark no longer hides an older Crack
   const def = m.state === 'operational' ? cycleDefects(m.cycle, !shut && typeof m.last_reading?.remark === 'string' ? m.last_reading.remark : null) : { serious: [], routine: [] };
   const rp = m.state === 'operational' && !shut ? rpPct(m.last_reading as never) : null;
-  const t = { tone: shut ? 'blue' as Tone : status === 'available' ? 'neutral' as Tone : TONE[m.state], cls: down ? RED : WHITE };
-  const state = shut ? 'Shut down' : machineStatusLabel(m);
+  const t = { tone: !shut && stoppedSince(m.cycle) ? 'amber' as Tone : shut ? 'blue' as Tone : status === 'available' ? 'neutral' as Tone : TONE[m.state], cls: down ? RED : WHITE };
+  const off = !shut && !!stoppedSince(m.cycle); const state = shut ? 'Shut down' : off ? 'Methane off' : machineStatusLabel(m);   // short: the full words are on the machine page
   const cyc = status === 'running' || status === 'shut';
   // owner 22-12-2026: the board is the reactors only; checklist progress, next steps and signers live on Today. Line 3 = the batch's run
   // without a machine code ("DEC 04 · C2"; a batch that started elsewhere keeps its own first machine, "PE01 · DEC 04", owner 23-12-2026) and the cycle it is on (or goes into next); line 4 = H:MM when growing
@@ -43,21 +44,25 @@ export default function MachineTile({ m, now, href, onPick }: { m: Machine; now:
   const pill = 'block max-w-full rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 line-clamp-2';
   const red = [rp !== null && rp > LIMIT.rpRed ? `RP ${rp.toFixed(1)}%` : null, def.serious.length ? `⚠ ${def.serious.join(', ')}` : null].filter(Boolean).join(' · ');
   // a Crack stays for the whole cycle, so it may not take the place of "Reading due": both show. Routine defects only fill an empty line
-  const alerts = [red ? { t: red, c: 'bg-red-500/10 text-red-700' } : null,
+  const alerts: { t: string; c: string; /** one line only, with who and when under it */ by?: string }[] = [red ? { t: red, c: 'bg-red-500/10 text-red-700' } : null,
     late ? { t: none ? `No reading · ${read == null ? '—' : `${Math.floor(read)}h`}` : `Reading due · ${Math.floor(read!)}h`, c: 'bg-amber-500/10 text-amber-800' }
       : down ? { t: m.down_reason ?? 'Maintenance', c: 'bg-red-500/10 text-red-700' } : null].filter((x) => x !== null);
-  if (!alerts.length && def.routine.length) alerts.push({ t: def.routine.join(', '), c: 'bg-slate-500/10 text-slate-700' });
+  // the handover (owner 24-12-2026): the plan that is on with its time left, and what was seen last with who wrote it; at most three lines so every card keeps its height
+  const ho = handoverOf(m, now); const unread = unreadFor(ho, me); const plans = ho.items.filter((i) => i.plan); const p = plans.find((i) => i.plan!.kind === 'shut') ?? plans[0];
+  if (p) { const c = p.plan!.kind === 'shut' ? countdown(p.plan!.due_at!, now) : null; alerts.push({ t: `${c ? `Shut ${c.t} · ${clock(p.plan!.due_at!)}` : p.text}${plans.length > 1 ? ` +${plans.length - 1}` : ''}`, c: c?.tone === 'red' ? 'bg-red-500/10 text-red-700' : c?.tone === 'amber' ? 'bg-amber-500/10 text-amber-800' : 'bg-sky-500/10 text-sky-800' }); }
+  if (ho.latest && alerts.length < 3) alerts.push({ t: ho.latest.text, by: byLine(ho.latest), c: 'bg-slate-500/10 text-slate-700' });
+  else if (!alerts.length && def.routine.length) alerts.push({ t: def.routine.join(', '), c: 'bg-slate-500/10 text-slate-700' });
   return (
     <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex h-full min-h-[6.5rem] min-w-0 flex-col gap-1 rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`}
-      aria-label={[m.code, state, runNo ? `run ${runNo}` : null, cycNo ? `cycle ${cycNo}` : null, cyc ? hhmm(run) : null, ...alerts.map((x) => x.t)].filter(Boolean).join(', ')}>
+      aria-label={[m.code, unread ? 'handover not read' : null, state, runNo ? `run ${runNo}` : null, cycNo ? `cycle ${cycNo}` : null, cyc ? hhmm(run) : null, ...alerts.map((x) => x.t)].filter(Boolean).join(', ')}>
       <span className="flex min-w-0 items-baseline justify-between gap-1">
-        <span className="flex items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
+        <span className="flex items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" title="Handover not read yet" />}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
         {b?.total_pieces ? <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>
       <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} />{state}</span>
       <span className="flex min-h-5 flex-wrap items-baseline gap-x-1.5 text-sm">{runNo ? <><BatchName run={tag} asTitle />{cycNo ? <span className="text-xs font-semibold text-slate-600">· C{cycNo}</span> : null}</>
         : <span className="text-slate-500">No run</span>}</span>
       {cyc && <span className="text-sm tabular-nums text-slate-700"><span className="font-semibold text-slate-900">{hhmm(run)}</span> active</span>}
-      {alerts.length > 0 && <span className="mt-auto flex flex-col items-start gap-1">{alerts.map((x) => <span key={x.t} className={`${pill} ${x.c}`}>{x.t}</span>)}</span>}
+      {alerts.length > 0 && <span className="mt-auto flex flex-col items-start gap-1">{alerts.map((x) => <span key={x.t} className="max-w-full"><span className={`${pill} ${x.by || plans.length ? 'line-clamp-1!' : ''} ${x.c}`}>{x.t}</span>{x.by && <span className="block truncate px-1.5 text-[11px] leading-4 text-slate-600">{x.by}</span>}</span>)}</span>}
     </Link>
   );
 }

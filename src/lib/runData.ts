@@ -27,7 +27,7 @@ type Sb = ReturnType<typeof supabase>;
 async function fetchCore(sb: Sb, machineId: string, c: { id: string; batch_id: string | null; start_at: string | null }) {
   const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: ch }, { data: bc }, { data: lk }, { data: ht }, { data: fd }, { data: cl }] = await Promise.all([
     sb.from('readings').select('*').eq('cycle_id', c.id).is('deleted_at', null).order('taken_at'),
-    sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, person_id').eq('cycle_id', c.id).is('deleted_at', null).order('at'),
+    sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, plans, person_id').eq('cycle_id', c.id).is('deleted_at', null).order('at'),
     c.batch_id ? sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', c.batch_id).maybeSingle() : Promise.resolve({ data: null as any }),
     sb.from('photos').select(PH).eq('entity_type', 'cycle').eq('entity_id', c.id).is('deleted_at', null),
     sb.from('photos').select(PH).eq('entity_type', 'machine').eq('entity_id', machineId).is('deleted_at', null).order('taken_at', { ascending: false }).limit(8),
