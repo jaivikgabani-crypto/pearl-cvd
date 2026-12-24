@@ -132,3 +132,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-24 P1152 PE12 TR01-26 C1 started (backfill from paper, 24-12 04:14 IST): cycle running, open segment, PE12 operational on Sharad's 13:09 checklist, 5 hourly readings from_sheet (scripts/oneoff/2026-12-24_start_p1152_pe12_c1_live.sql)
 - 2026-12-24 maintenance sync: PE04/14/21/29/30 stale MT closed + reopened (MT/0013-0017) at 14:45, MT/0004 (PE12) + MT/0006 (PE15) closed; 8 down = 8 open MT (scripts/oneoff/2026-12-24_sync_8_machines_maintenance.sql)
 - 2026-12-24 PE08/P00344 reconciled to 52 active + 17 held (B23378-B23394, 38.570 ct, verified L/W/H/Ct + held events); P1153 cells 1-9 now 9 new seeds lot PE08/NOV01-26, values unchanged (scripts/oneoff/2026-12-24_reconcile_pe08_17_held_and_p1153.sql)
+- 2026-12-24 packet for the 17 held blocks of PE08/P00344 via box_create, labels at /labels?pkt=fcd75876-9c61-4129-b0e0-4962abd83b5d (scripts/oneoff/2026-12-24_packet_pe08_17_held.sql)
