@@ -1,22 +1,23 @@
 'use client';
 // Laser machinery L01–L14 (0131 roster): what each machine can do and which lots it runs now. A lot on two machines shows under both (0150).
 // "No machine yet" = in-house lots the laser has accepted; outside lots never run on ours, and one not accepted or in the vault is not here.
-import { allInVault, jobsOnMachine, type Laser as LaserData, type LaserJob, machineLabel, piecesText } from '@/lib/laser';
+import { allInVault, jobsOnMachine, type Laser as LaserData, type LaserJob, machineLabel } from '@/lib/laser';
+import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { capTags } from '@/lib/peCode';
-import LotTitle, { laserLot } from '@/components/LotTitle';
-import { Button, Empty, List, Row } from '@/components/ui';
+import LotCard, { CardPill, LotList } from '@/components/LotCard';
+import { laserLot } from '@/components/LotTitle';
+import { Button, Empty } from '@/components/ui';
 
 export default function Machines({ laser, open, waiting, load }: { laser: LaserData; open?: (jobId: string) => void; waiting: (jobId: string) => boolean;
   /** opens the machine sheet, when this person may */ load: (j: LaserJob) => (() => void) | undefined }) {
-  const roster = laser.machines ?? [];
+  const roster = laser.machines ?? []; const pcs = useChocPcs(laser.pending.flatMap((j) => j.inputs.filter((i) => i.piece_type === 'chocolate' && !i.cells?.length).map((i) => i.piece_id)));
   if (!roster.length) return <Empty>No laser machines set up.</Empty>;
   const none = laser.pending.filter((j) => !j.outside && !laser.job_machines?.[j.id]?.length && !waiting(j.id) && !allInVault(laser, j));
   const jobRow = (j: LaserData['pending'][number]) => {
     const all = laser.job_machines?.[j.id]; const put = load(j);
     const left = j.inputs.filter((i) => i.status === 'pending');
-    return <Row key={j.id} onClick={open ? () => open(j.id) : undefined} tone="blue" wrap
-      title={<LotTitle lot={laserLot(j)} />}
-      sub={`${j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing'} · ${piecesText(left)}${j.job_no ? ` · ${j.job_no}` : ''}${all && all.length > 1 ? ` · on ${machineLabel(all)}` : ''}`}
+    return <LotCard key={j.id} onClick={open ? () => open(j.id) : undefined} lot={laserLot(j)} stats={laserStats(left, pcs)} work={j.processes?.length ? j.processes : [j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing']}
+      who={j.to} pills={all && all.length > 1 ? <CardPill tone="calm">On {machineLabel(all)}</CardPill> : undefined} refNo={j.job_no}
       foot={put && <div className="px-4 pb-3"><Button kind="secondary" full onClick={put}>{all?.length ? 'Machines' : '+ Machine'}</Button></div>} />;
   };
   return (
@@ -24,7 +25,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
       {none.length > 0 && (
         <div className="surface rounded-2xl p-3">
           <h3 className="text-base font-semibold text-slate-900">No machine yet ({none.length})</h3>
-          <div className="mt-2"><List>{none.map(jobRow)}</List></div>
+          <div className="mt-2"><LotList>{none.map(jobRow)}</LotList></div>
         </div>)}
       {roster.map((m) => {
         const jobs = jobsOnMachine(laser, m.id);
@@ -36,7 +37,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
             </div>
             {capTags(m).length > 0 && <p className="mt-1 text-xs text-slate-600">{capTags(m).join(' · ')}</p>}
             {m.note && <p className="mt-1 text-xs text-slate-500">{m.note}</p>}
-            {jobs.length > 0 && <div className="mt-2"><List>{jobs.map(jobRow)}</List></div>}
+            {jobs.length > 0 && <div className="mt-2"><LotList>{jobs.map(jobRow)}</LotList></div>}
           </div>);
       })}
     </section>);

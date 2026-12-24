@@ -18,7 +18,7 @@ export const handLot = (h: Pick<Handover, 'pieces'>): LotSource => ({ pieces: (h
 
 const infoOf = (no: string) => peShown(no).info;
 /** the lots of a list, by the same rules; the screen redraws when the server's names are in */
-function useLots(list: LotSource[]): (Lot | null)[] {
+export function useLots(list: LotSource[]): (Lot | null)[] {
   usePeNames(list.flatMap((s) => [...s.pieces.map((p) => p.no), s.batch?.no]));
   const lots = list.map((s) => lotOf(s.pieces, infoOf, s.batch)); usePeNames(lots.map((l) => l?.no));
   return lots;

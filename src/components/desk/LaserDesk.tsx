@@ -1,21 +1,19 @@
 'use client';
 // Laser desk (owner 08-12-2026): the laser person's home — what waits for the laser, what is at the laser (receive),
 // and the few actions they do all day. Every row is one tap to the action.
-import { PeCode, PeCodes } from '@/components/PeCode';
 import { useState } from 'react';
-import LotTitle, { laserLot } from '@/components/LotTitle';
-import { Button, Empty, List, Loading, Row, Section, Stat } from '@/components/ui';
+import LotCard, { LotList } from '@/components/LotCard';
+import { ChocCard } from '@/components/StockCards';
+import { laserLot } from '@/components/LotTitle';
+import { Button, Empty, Loading, Section, Stat } from '@/components/ui';
 import JobWho from '@/components/laser/JobWho';
 import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineSheet';
-import { OUTSIDE_EDGE } from '@/components/laser/Outside';
-import { fmtHours, hoursSince } from '@/lib/floor';
+import { hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
 import { LASER_BOX_LABEL, type LaserJob, useLaser } from '@/lib/laser';
-import { chocFacts, laserFacts, useChocPcs } from '@/lib/lotFacts';
+import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { useSession } from '@/lib/session';
-
-const ago = (h: number) => (h < 48 ? `${Math.max(1, Math.round(h))} h ago` : `${Math.round(h / 24)} days ago`);
 
 export default function LaserDesk({ now }: { now: number }) {
   const { laser, issuedIds } = useLaser(); const { can, person } = useSession(); const { waiting: handWait } = useHandovers();
@@ -35,13 +33,10 @@ export default function LaserDesk({ now }: { now: number }) {
   const onSheet = jobs.find((j) => j.id === sheet);
   const late = jobs.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours);
   const jobRow = (j: LaserJob) => {
-    const age = hoursSince(j.issued_at, now) ?? 0; const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
-    const proc = j.processes?.length ? j.processes.join(' + ') : j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing';
+    const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
-    return <Row key={j.id} href={href} tone={age > laser.alert_hours ? 'red' : j.outside ? 'violet' : 'blue'} edge={j.outside ? OUTSIDE_EDGE : undefined}
-      title={<LotTitle lot={laserLot(j)} />}
-      sub={<>{laserFacts(left, pcs)}<span className="block">{`${proc}${j.outside ? '' : ` · ${j.to}`}`}<span className="text-slate-500"> · {j.job_no ?? 'New job'}</span></span><PeCodes nos={left.map((i) => i.piece_no)} max={6} /><JobWho job={j} laser={laser} hand={hand} /></>} wrap
-      right={<span className={age > laser.alert_hours ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
+    return <LotCard key={j.id} href={href} lot={laserLot(j)} stats={laserStats(left, pcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside}
+      work={j.processes?.length ? j.processes : [j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing']} who={j.outside ? null : j.to} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job'}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={href && (op || j.outside) ? { href } : undefined} />} />;
   };
   return (
@@ -61,19 +56,14 @@ export default function LaserDesk({ now }: { now: number }) {
       {!op && <HoldList now={now} laser={laser} issuedIds={issuedIds} href={can('laser.issue') ? (id) => `/laser?issue=${id}` : undefined} />}
       {!op && (waiting.length > 0 || !boxed) && <Section title={`Waiting for laser, not in a box (${waiting.length})`}>
         {waiting.length === 0 ? <Empty>Nothing waiting. Batches show here when their cycle ends.</Empty> : (
-          <List>{waiting.slice(0, 8).map((c) => (
-            <Row wrap key={c[0]} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} tone="amber"
-              title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />}
-              sub={`${chocFacts(c, pcs)} · ${c[7] ? 'Final · ' : ''}ended ${ago(hoursSince(c[10]!, now) ?? 0)}`}
-              right={can('laser.issue') ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}
-            {waiting.length > 8 && <Row href="/laser" title={`${waiting.length - 8} more`} sub="Open Laser" />}
-          </List>)}
+          <div className="grid gap-3"><LotList>{waiting.slice(0, 8).map((c) => <ChocCard key={c[0]} c={c} pcs={pcs} now={now} href={can('laser.issue') ? `/laser?issue=${c[0]}` : undefined} />)}</LotList>
+            {waiting.length > 8 && <Button full kind="secondary" href="/laser">{waiting.length - 8} more in Laser</Button>}</div>)}
       </Section>}
 
       <Section title={`At the laser (${at.length})`}>
-        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <List>{at.map(jobRow)}</List>}
+        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList>{at.map(jobRow)}</LotList>}
       </Section>
-      {toAccept.length > 0 && <Section title={`Waiting to accept (${toAccept.length})`}><List>{toAccept.map(jobRow)}</List></Section>}
+      {toAccept.length > 0 && <Section title={`Waiting to accept (${toAccept.length})`}><LotList>{toAccept.map(jobRow)}</LotList></Section>}
       {onSheet && <MachineSheet job={onSheet} laser={laser} close={() => setSheet(null)} />}
     </>
   );

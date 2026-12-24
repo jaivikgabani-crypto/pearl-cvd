@@ -4,14 +4,16 @@
 // sender). The sender sees "Waiting for <receiver> approval" with Recall; a rejected return can be resent. A plain admin (never the owner)
 // can accept for a missing receiver with the Admin PIN + reason (logged in admin_overrides for the owner).
 import { PeCode } from '@/components/PeCode';
-import LotTitle, { handLot, useLotTexts } from '@/components/LotTitle';
+import LotCard, { CardPill } from '@/components/LotCard';
+import { handLot, useLotTexts } from '@/components/LotTitle';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import RouteLine from '@/components/RouteLine';
 import type { ScanReply } from '@/components/ScanChoice';
 import ScanField from '@/components/ScanField';
-import { avgOf } from '@/lib/facts';
+import { facedBy, sideChips } from '@/lib/lotCard';
+import { handStats } from '@/lib/lotFacts';
 import { usePeNames } from '@/lib/peNames';
 import { handRoute, routeText } from '@/lib/route';
 import { infoOf } from '@/lib/scanAsk';
@@ -20,7 +22,7 @@ import type { ScanHit } from '@/lib/scanRoute';
 import { normalizeScan } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { useNumKeys } from '@/lib/numkeys';
-import { Button, Card, Pill } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import LotFacts from '@/components/laser/LotFacts';
 import Resend from '@/components/laser/Resend';
@@ -63,27 +65,23 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
   const [lot] = useLotTexts([handLot(h)]);
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
+  const polish = h.kind === 'polish' || h.kind === 'polish_return';
   const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
   return (
-    <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}><Card>
-      {found && <p className="mb-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="font-semibold"><LotTitle lot={handLot(h)} /></div>
-          <div className="text-xs text-slate-500">{lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}</div>
-        </div>
-        <span className="shrink-0"><Pill tone={h.status === 'rejected' ? 'red' : 'amber'}>{countText(h)}</Pill></span>
-      </div>
+    <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}>
+      {found && <p className="px-5 py-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
+      {/* pieces, ct and height are the three numbers of the card (24-12-2026, was a "Total" line under the pieces) */}
+      <LotCard lot={handLot(h)} polish={polish} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
+        chips={[facedBy(h.send?.processes) && 'Faced', ...(polish ? sideChips(h.what).map((x) => x[0].toUpperCase() + x.slice(1)) : [])]}
+        pills={head && <CardPill tone={h.status === 'rejected' ? 'no' : 'wait'}>{head}</CardPill>}>
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
       <RouteLine r={handRoute(h)} />
-      <div className="text-sm text-slate-600">{[head, when(h.sent_at)].filter(Boolean).join(' · ')}</div>
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
-      <div className="mt-2 flex justify-between gap-3 text-sm font-semibold"><span>Total</span><span className="text-right tabular-nums">{amount(h)}{avgOf((h.pieces ?? []).map((x) => x.height)) != null ? ` · avg H ${avgOf((h.pieces ?? []).map((x) => x.height))!.toFixed(2)} mm` : ''}</span></div>
       <div data-kb-context={lot}>{children}</div>
-    </Card></div>);
+    </LotCard></div>);
 }
 
 /** 1-line reason box + confirm button (Reject / Mismatch, Admin override) */

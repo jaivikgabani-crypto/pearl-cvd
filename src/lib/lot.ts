@@ -4,8 +4,9 @@ import type { PeInfo } from './peCode';
 
 export interface LotPiece { type: 'chocolate' | 'block' | 'seed'; no: string | null | undefined; machine?: string | null; run?: string | null; /** length, for a seed's size */ size?: number | string | null }
 export interface LotBatch { no: string; machine?: string | null; run?: string | null; cycle?: number | null }
-type Kind = 'packet' | LotPiece['type'] | 'batch';
+export type LotKind = 'packet' | LotPiece['type'] | 'batch'; type Kind = LotKind;
 export interface Lot { /** the number that gives the heading its code */ no: string; hint: { kind?: 'batch'; machine?: string | null; run?: string | null; cycle?: number | null; size?: number | string | null };
+  /** the pieces of the lot this heading names, and of the others in it (cards say each one's count, so they add up to the pieces) */ own: { kind: LotKind; n: number; words: string; /** pieces the packet holds when only some are here */ of: number | null }; rest: { kind: LotKind; groups: number; words: string }[];
   /** what else is in it: "+3 blocks" */ more: string | null; /** what a packet holds: "34 blocks", "5 of 34 blocks" */ holds: string | null }
 
 const word = (k: Kind, n: number) => `${n} ${k === 'batch' ? (n === 1 ? 'batch' : 'batches') : `${k}${n === 1 ? '' : 's'}`}`;
@@ -14,7 +15,7 @@ const count = (ks: Kind[]) => [...new Set(ks)].map((k) => word(k, ks.filter((x) 
 /** `info`: what the server says about a number (usePeNames), null when not known yet. `batch`: the batch a polish job was issued from */
 export function lotOf(all: LotPiece[], info: (no: string) => PeInfo | null, batch?: LotBatch | null): Lot | null {
   const ps = all.filter((p): p is LotPiece & { no: string } => !!p.no);
-  if (!ps.length) return batch ? { no: batch.no, hint: { kind: 'batch', ...batch }, more: null, holds: null } : null;
+  if (!ps.length) return batch ? { no: batch.no, hint: { kind: 'batch', ...batch }, own: { kind: 'batch', n: 0, words: '', of: null }, rest: [], more: null, holds: null } : null;
   // still in its packet, or the whole packet left together (sent to polish); a piece taken out of a packet earlier is a loose piece
   const packetOf = (p: LotPiece & { no: string }) => { const k = p.type === 'chocolate' ? null : info(p.no)?.pk;
     return k && (k.in || ps.filter((q) => { const o = info(q.no)?.pk; return o?.no === k.no && !o.in; }).length >= k.n) ? k : null; };
@@ -30,8 +31,10 @@ export function lotOf(all: LotPiece[], info: (no: string) => PeInfo | null, batc
   }
   const loose = (k: Kind) => k === 'block' || k === 'seed';
   const [first, ...rest] = [...groups.values()].sort((a, b) => Number(loose(a.kind)) - Number(loose(b.kind)));
-  const n = first.ps.length;
-  return { no: first.no, hint: first.hint, more: rest.length ? `+${count(rest.map((g) => g.kind)).join(' +')}` : null,
+  const n = first.ps.length; const what = (gs: { ps: LotPiece[] }[]) => count(gs.flatMap((g) => g.ps.map((p) => p.type))).join(' + ');
+  return { no: first.no, hint: first.hint, own: { kind: first.kind, n, words: what([first]), of: first.of && first.of > n ? first.of : null },
+    rest: [...new Set(rest.map((g) => g.kind))].map((kind) => { const gs = rest.filter((g) => g.kind === kind); return { kind, groups: gs.length, words: what(gs) }; }),
+    more: rest.length ? `+${count(rest.map((g) => g.kind)).join(' +')}` : null,
     holds: first.kind !== 'packet' ? null : `${first.of && first.of > n ? `${n} of ` : ''}${first.of && first.of > n ? word(first.ps[0].type, first.of) : count(first.ps.map((p) => p.type)).join(' + ')}` };
 }
 /** the muted reference line of a job or hand-over: "Polish issue · PJ/0002" */

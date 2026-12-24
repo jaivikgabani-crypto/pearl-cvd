@@ -3,31 +3,37 @@
 import { useEffect, useState } from 'react';
 import { kvSaveSoon, memGet, memLoad, memSet } from './db';
 import type { Batch } from './floor';
-import { avgOf, factsText, sumOf } from './facts';
+import { avgOf, factsText, type Stats, sumOf } from './facts';
+import type { Handover, HandoverPiece } from './handover';
 import type { ChocRow, LaserInput } from './laser';
 import { useBoxBoard } from './packets';
 import type { PolishJob } from './polish';
-import { boxPlace } from './route';
 import { supabase } from './supabase';
 
 /** what a batch holds now: its heights now (else the last result's), and its weight now */
-export const batchFacts = (b: Batch, where?: string | null) => factsText({ pcs: b.cells.length, h: avgOf(b.cells.map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
-  ct: b.weight_now ?? b.last_cycle?.output_weight ?? null, where });
+export const batchStats = (b: Batch): Stats => ({ pcs: b.cells.length, h: avgOf(b.cells.map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
+  ct: b.weight_now ?? b.last_cycle?.output_weight ?? null });
+export const batchFacts = (b: Batch, where?: string | null) => factsText({ ...batchStats(b), where });
 
 /** a laser job: what is still there (pieces inside its chocolates counted), its average height and weight */
-export function laserFacts(inputs: LaserInput[], pcs?: (id: string) => number | null): string {
+export function laserStats(inputs: LaserInput[], pcs?: (id: string) => number | null): Stats {
   const n = inputs.map((i) => (i.piece_type === 'block' ? 1 : i.cells?.length || pcs?.(i.piece_id) || null));
-  return factsText({ pcs: n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(inputs.map((i) => i.height)), ct: sumOf(inputs.map((i) => i.weight)) });
+  return { pcs: n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(inputs.map((i) => i.height)), ct: sumOf(inputs.map((i) => i.weight)) };
 }
 /** a polish job: the pieces not held; the height after polish when it is measured, else before */
-export function polishFacts(j: PolishJob): string {
+export function polishStats(j: PolishJob): Stats {
   const go = j.pieces.filter((p) => !p.held);
-  return factsText({ pcs: go.length, h: avgOf(go.map((p) => p.after ?? p.pre ?? p.before)), ct: j.weight_out ?? j.weight_in ?? sumOf(go.map((p) => p.weight)) });
+  return { pcs: go.length, h: avgOf(go.map((p) => p.after ?? p.pre ?? p.before)), ct: j.weight_out ?? j.weight_in ?? sumOf(go.map((p) => p.weight)) };
+}
+/** a hand-over: a chocolate counts the pieces inside it, "—" when that is not known; `ps` = its pieces with the heights to show */
+export function handStats(h: Pick<Handover, 'count' | 'total_ct'>, ps: HandoverPiece[]): Stats {
+  const n = ps.map((p) => (p.type === 'chocolate' ? p.inside || null : 1));
+  return { pcs: !n.length ? h.count ?? null : n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(ps.map((p) => p.height)), ct: h.total_ct };
 }
 /** the pieces of a packet, or of any list */
-export const listFacts = (l: { height?: number | null; weight?: number | null }[], where?: string | null) => factsText({ pcs: l.length, h: avgOf(l.map((x) => x.height)), ct: sumOf(l.map((x) => x.weight)), where });
+export const listStats = (l: { height?: number | null; weight?: number | null }[]): Stats => ({ pcs: l.length, h: avgOf(l.map((x) => x.height)), ct: sumOf(l.map((x) => x.weight)) });
 /** a chocolate of the laser board */
-export const chocFacts = (c: ChocRow, pcs: (id: string) => number | null) => factsText({ pcs: pcs(c[0]), h: c[6], ct: c[3], where: c[12] ? boxPlace(c[12]) : null });
+export const chocStats = (c: ChocRow, pcs: (id: string) => number | null): Stats => ({ pcs: pcs(c[0]), h: c[6], ct: c[3] });
 
 const KEY = 'choc_pcs'; const asked = new Map<string, number>();
 /** pieces inside chocolates by id: the laser board does not carry it. From the boxes on this phone, else asked once and kept */
