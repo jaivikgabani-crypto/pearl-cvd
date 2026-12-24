@@ -246,8 +246,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId }: { 
       </section>
       {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{batchTitle(forBatch, 'the batch')}</b> after cycle {lastCycleNo(forBatch)}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026) */}
-      <div className="kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+      {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026); above the floating bottom bar on a phone (24-12-2026) */}
+      <div className="kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
         <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
         {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
         <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>

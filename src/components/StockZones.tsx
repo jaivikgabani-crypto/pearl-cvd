@@ -2,12 +2,12 @@
 // 4-zone physical custody (owner 19-12-2026, 0132 stock_zones): where every live piece and carat is right now, by who holds it.
 // Closed by default so the /stock list keeps its plain layout (PR #96); a zone opens its sub-groups and a text-only list (carat + height first).
 // Pieces in a handover nobody has accepted yet stay with the sender ("Sent · waiting for …", "Return · waiting for …").
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { PeCode } from '@/components/PeCode';
+import LotCard, { LotList } from '@/components/LotCard';
 import { Loading } from '@/components/ui';
 import { useAnswer } from '@/lib/answer';
-import { factsText } from '@/lib/facts';
+import type { CardKind } from '@/lib/lotCard';
 import { supabase } from '@/lib/supabase';
 
 /** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
@@ -16,6 +16,7 @@ interface Zone { zone: number; name: string; pcs: number; ct: number; ch?: numbe
 interface Item { sub: string; type: string; id: string; no: string; ct: number | null; height: number | null; note: string | null; pcs: number }
 const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, final, reserved for laser, older chocolates (not boxed)', 2: 'Layout / loading, growing, post-cycle result & PE15 (last 14 days)',
   3: '14 laser machines', 4: '7 ghantis + acid boiling' };
+const KIND: Record<string, CardKind> = { chocolate: 'chocolate', batch: 'batch', seed: 'seeds', block: 'blocks' };
 const n2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const href = (x: Item) => (x.type === 'batch' ? `/batch?id=${x.id}` : `/piece?q=${encodeURIComponent(x.no)}`);
 
@@ -48,21 +49,12 @@ export default function StockZones() {
                 {s.sub} · {s.ch ? `${s.ch} CH · ` : ''}{s.pcs.toLocaleString('en-IN')} pcs · {n2(s.ct)} ct</button>))}
           </div>
           {!items ? <Loading text="Loading pieces…" inline /> : (
-            <ul className="divide-y divide-slate-100" aria-label={`${z.name} pieces`}>
-              {list.slice(0, 200).map((x) => (
-                <li key={`${x.sub}-${x.type}-${x.id}`}>
-                  <Link href={href(x)} className="flex items-baseline justify-between gap-3 py-2">
-                    <span className="min-w-0 text-sm text-slate-600">
-                      <span className="block text-[15px] text-slate-900"><PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} /></span>
-                      <span className="block break-words tabular-nums">{factsText({ one: x.type !== 'batch' && x.type !== 'chocolate', pcs: x.pcs, h: x.height, ct: x.ct })}</span>
-                      {(x.note || !sub) && <span className="block break-words text-xs text-slate-500">{[x.note, !sub && x.sub].filter(Boolean).join(' · ')}</span>}
-                    </span>
-                    <span aria-hidden className="text-slate-400">›</span>
-                  </Link>
-                </li>))}
-              {list.length > 200 && <li className="py-2 text-xs text-slate-500">Showing 200 of {list.length}. Pick a group above or search below.</li>}
-              {!list.length && <li className="py-2 text-sm text-slate-500">Nothing here.</li>}
-            </ul>)}
+            <div className="grid gap-3"><LotList label={`${z.name} pieces`}>
+              {list.slice(0, 200).map((x) => <LotCard key={`${x.sub}-${x.type}-${x.id}`} href={href(x)} kind={KIND[x.type] ?? 'blocks'} title={<PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} />}
+                stats={{ pcs: x.type === 'chocolate' || x.type === 'batch' ? x.pcs || null : 1, h: x.height, ct: x.ct }} chips={[!sub && x.sub]} refNo={x.note} />)}</LotList>
+              {list.length > 200 && <p className="text-xs text-slate-500">Showing 200 of {list.length}. Pick a group above or search below.</p>}
+              {!list.length && <p className="text-sm text-slate-500">Nothing here.</p>}
+            </div>)}
         </div>)}
     </section>);
 }

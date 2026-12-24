@@ -1,8 +1,9 @@
 'use client';
 // Polish (owner 05-12-2026), like the laser: what waits for polish, Issue (batch pieces or seeds / blocks from stock, side per job and per piece),
 // what is at polish now, and what came back in the last 7 days. In-house only. Only the polish operator enters the work (0159); a job opens read-only for everybody else.
-import { peShown } from '@/lib/peNames';
-import { PeCode } from '@/components/PeCode';
+import { LotList } from '@/components/LotCard';
+import PolishCard from '@/components/polish/PolishCard';
+import { BatchCard } from '@/components/StockCards';
 import LotTitle, { polishLot } from '@/components/LotTitle';
 import OneChallan from '@/components/OneChallan';
 import Incoming from '@/components/Incoming';
@@ -14,18 +15,15 @@ import PolishReceive from '@/components/polish/Receive';
 import AcidBoil from '@/components/polish/AcidBoil';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { DEPT_KINDS, useHandovers } from '@/lib/handover';
-import { Button, Empty, List, Loading, Page, Row } from '@/components/ui';
-import { fmtHours, hoursSince, useFloor, batchHint, lastCycleNo } from '@/lib/floor';
-import { batchFacts, polishFacts } from '@/lib/lotFacts';
-import { LAB } from '@/lib/route';
+import { Button, Empty, Loading, Page } from '@/components/ui';
+import { hoursSince, useFloor } from '@/lib/floor';
 import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { isOwner, mayAct, stationOf } from '@/lib/desk';
 import { supabase } from '@/lib/supabase';
 
 const LATE_HOURS = 24;
-const ago = (h: number) => (h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`);   // under an hour said "1 h ago"
-const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
 
 function PolishInner() {
   const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can: canP, online, person, boot } = useSession();
@@ -81,45 +79,30 @@ function PolishInner() {
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
       {isOwner(person, boot) && <OwnerEfficiency station="polish" />}
       {/* active jobs first (owner 20-12-2026): acid boil and At polish on top, the lists still to issue come after */}
-      <AcidBoil jobs={board?.acid_pending ?? []} known={recent} />
+      <AcidBoil jobs={board?.acid_pending ?? []} known={recent} now={now} />
       <section aria-label="At polish">
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">At polish ({open.length})</h2>
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
-          <List>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => {
-            const age = hoursSince(j.issued_at, now) ?? 0; const isLate = age > LATE_HOURS;
-            return <Row wrap key={j.id} onClick={() => setJobId(j.id)} tone={isLate ? 'red' : 'blue'}
-              title={<LotTitle lot={polishLot(j, jobMR(j.batch_id))} />}
-              sub={<>{polishFacts(j)}<span className="block">{`${j.sides_text} · ${j.to ?? '—'}${handWait(j.id) ? ` · waiting for ${handWait(j.id)!.to ?? 'receiver'} to confirm` : ''}`}<span className="text-slate-500"> · {j.job_no ?? 'New job (no. on sync)'}</span></span></>}
-              right={<span className={isLate ? 'font-semibold text-red-700' : ''}>{fmtHours(age)}</span>}
-              foot={op && !handWait(j.id) && !j.pending && <div className="px-4 pb-3"><Button full onClick={() => setJobId(j.id)}>Enter work & send to Lab</Button></div>} />;
-          })}</List>)}
+          <LotList>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} limit={LATE_HOURS} hand={handWait(j.id)} onClick={() => setJobId(j.id)}
+            foot={op && !handWait(j.id) && !j.pending && <div className="px-4 pb-3"><Button full onClick={() => setJobId(j.id)}>Enter work & send to Lab</Button></div>} />)}</LotList>)}
       </section>
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for polish ({waiting.length})</h2>
-          <List>{waiting.map((b) => (
-            <Row wrap key={b.id} onClick={mayIssue ? () => setIssue(b.id) : undefined} tone="amber" title={<PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now serial={false} />}
-              sub={<>{batchFacts(b, LAB)}<span className="block text-xs text-slate-500">{`${b.batch_no ?? 'Batch'} · after cycle ${lastCycleNo(b)} · separated${b.last_cycle?.end_at ? ` · ended ${ago(hoursSince(b.last_cycle.end_at, now) ?? 0)}` : ''}`}</span></>}
-              right={mayIssue ? <span className="font-semibold text-sky-700">Issue →</span> : undefined} />))}</List>
+          <LotList>{waiting.map((b) => <BatchCard key={b.id} b={b} now={now} onClick={mayIssue ? () => setIssue(b.id) : undefined} action={mayIssue ? 'Issue →' : undefined} />)}</LotList>
         </section>)}
       {sep.length > 0 && (
         <section aria-label="Separate first">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Separate at the laser first ({sep.length})</h2>
-          <List>{sep.map((b) => (
-            <Row wrap key={b.id} href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : stationOf(person, boot) ? undefined : `/batch?id=${b.id}`} tone="violet"
-              title={<PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now serial={false} />}
-              sub={<>{batchFacts(b, LAB)}<span className="block text-xs text-slate-500">{`${b.batch_no ?? 'Batch'} · ${b.last_cycle?.chocolate?.chocolate_no ? peShown(b.last_cycle.chocolate.chocolate_no, { ...batchHint(b), kind: undefined }).code : 'chocolate'} · after cycle ${lastCycleNo(b)} · back from the laser as one chocolate, not separated: polish needs separate pieces`}</span></>}
-              right={can('laser.issue') ? <span className="font-semibold text-sky-700">To laser →</span> : undefined} />))}</List>
+          <LotList>{sep.map((b) => <BatchCard key={b.id} b={b} now={now} whole action={can('laser.issue') ? 'To laser →' : undefined}
+            href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : stationOf(person, boot) ? undefined : `/batch?id=${b.id}`}
+            note={`${b.batch_no ?? 'Batch'} · back from the laser as one chocolate, not separated: polish needs separate pieces`} />)}</LotList>
         </section>)}
       <OneChallan type="polish" items={open.map((j) => ({ id: j.id, no: j.job_no, party: j.to ?? '—', title: <LotTitle lot={polishLot(j, jobMR(j.batch_id))} />, sub: `${j.job_no} · ${j.pieces.length} pcs` }))} />
       {recent.length > 0 && (
         <section aria-label="Back from polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
-          <List>{recent.map((j) => {
-            const held = j.pieces.filter((x) => x.held).length;
-            return <Row wrap key={j.id} onClick={() => setJobId(j.id)} tone="green" title={<LotTitle lot={polishLot(j, jobMR(j.batch_id))} />}
-              sub={<>{polishFacts(j)}<span className="block text-xs text-slate-500">{`${held ? `${held} held · ` : ''}${j.sides_text} · back ${j.received_at ? when(j.received_at) : ''} · ${j.job_no ?? 'New job (no. on sync)'}`}</span></>} />;
-          })}</List>
+          <LotList>{recent.map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} onClick={() => setJobId(j.id)} />)}</LotList>
         </section>)}
     </Page>);
 }
