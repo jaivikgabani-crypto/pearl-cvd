@@ -16,12 +16,12 @@ export async function cropCells(batchId: string): Promise<{ cells: CropCell[]; c
 }
 
 export interface CropItem { type: 'seed' | 'block'; id: string; photo: { id: string; path: string; taken_at: string } }
-/** all crops in one call. Until 0160 is on the database, a supervisor's crops go through the older call, one piece at a time. */
+/** all crops in one call. Until 0161 is on the database, a supervisor's crops go through the older call, one piece at a time. */
 export async function saveCropItems(batchId: string, items: CropItem[], canPurchase: boolean): Promise<void> {
   const { error } = await supabase().rpc('batch_crop_photos', { p_batch: batchId, p_items: items }); if (!error) return;
   const missing = error.code === 'PGRST202' || error.code === '42883' || /could not find the function/i.test(error.message);
   if (!missing) throw new Error(error.message.replace(/^[A-Z_]+: /, '').replace(/_/g, ' '));
-  if (!canPurchase) throw new Error('Saving block photos is not switched on yet for operators (database update 0160). A supervisor can save them.');
+  if (!canPurchase) throw new Error('Saving block photos is not switched on yet for operators (database update 0161). A supervisor can save them.');
   for (const it of items) {
     const { error: e } = await supabase().rpc('piece_add_photos', { p_type: it.type, p_id: it.id, p_photos: [{ ...it.photo, kind: 'piece' }] });
     if (e) throw new Error(e.message.replace(/_/g, ' '));

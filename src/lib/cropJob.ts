@@ -12,5 +12,5 @@ export const offerCrop = (j: CropJob) => { if (j.photos.length) host?.(j); };
 const saved = new Set<(batchId: string) => void>();
 export const onCropsSaved = (f: (batchId: string) => void) => { saved.add(f); return () => { saved.delete(f); }; };
 export const cropsSaved = (batchId: string) => saved.forEach((f) => f(batchId));
-/** who may crop (owner 24-12-2026: "operators also: who makes batches can use this tool"); the server checks the same (0160) */
+/** who may crop (owner 24-12-2026: "operators also: who makes batches can use this tool"); the server checks the same (0161) */
 export const mayCrop = (can: (c: string) => boolean) => can('floor.load_batch') || can('stock.purchase');

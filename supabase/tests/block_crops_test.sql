@@ -1,4 +1,4 @@
--- Block cropper (0160, owner 24-12-2026): who may save block photos, on which pieces, all or nothing. Aborts at the end (nothing is kept).
+-- Block cropper (0161, owner 24-12-2026): who may save block photos, on which pieces, all or nothing. Aborts at the end (nothing is kept).
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA'); other uuid := (select id from sites where code <> 'MASMA' limit 1);
