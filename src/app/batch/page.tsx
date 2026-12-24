@@ -6,6 +6,7 @@ import { finalWarning } from '@/lib/finalCheck';
 import { isPlainAdmin } from '@/lib/sop';
 import Link from 'next/link';
 import KodllinRecord from '@/components/KodllinRecord';
+import RunHistory from '@/components/RunHistory';
 import LeakHistory from '@/components/floor/LeakHistory';
 import BatchPieces, { type HeldPiece } from '@/components/floor/BatchPieces';
 import { useSearchParams } from 'next/navigation';
@@ -181,7 +182,10 @@ function BatchInner() {
                 <span className="mt-1 flex flex-wrap gap-1">{(run || stage) && <Pill tone={run ? 'green' : 'blue'}>{run ? 'Growing' : stage!.label}</Pill>}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span></span></li>))}</ul>
         </details>)}
 
-      {/* 5. more: records */}
+      {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
+      <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch') && !isOwner(person, boot)} />
+
+      {/* 6. more: records */}
       <div className="flex flex-wrap gap-x-5 gap-y-1 px-1 text-sm">
         {batchNo !== 'New batch' && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/result?q=${encodeURIComponent(batchNo)}`}>Result sheet</a>}
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}

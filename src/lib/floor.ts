@@ -25,7 +25,7 @@ export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
 export interface Batch { id: string; batch_no: string | null; /** completed, its final chocolate still in work (0130): shown with a Final badge, never started again */ final?: boolean;
   /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
-  status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number;
+  status: string; total_pieces: number; total_weight: number; cells: Cell[]; cycles_done: number; /** 0170: last cycle no. of the linked earlier batches (Kodllin) */ history_last?: number | null;
   /** 0153: the real rows on the moly (null = the old square grid), and how many times the piece numbers changed: a form sends it back */ layout?: Layout | null; layout_version?: number;
   /** what the batch weighs now (server batch_weight_now): loaded weight, else the last cycle's weight less laser losses since */ weight_now?: number | null;
   /** molies on the batch, top first (owner 10-12-2026: shown by kind and size) */ molies?: { /** 0146 */ id?: string; position: number; moly_no: string; kind: string | null; diameter: number | null; thickness: number | null; button: string | null; code: string | null }[] | null;
@@ -86,7 +86,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
   const byId = new Map(f.machines.map((m) => [m.id, m]));
   const newBatch = (p: Record<string, any>, at: string): Batch => ({ id: p.batch_id, batch_no: null, seed_size: p.seed_size, holder_size: p.holder_size, // eslint-disable-line @typescript-eslint/no-explicit-any
     recipe: f.recipes.find((r) => r.id === p.recipe_id)?.name ?? null, moly_stacking_text: p.moly_stacking_text ?? null, status: 'loaded', total_pieces: p.cells.length,
-    total_weight: p.total_weight ?? p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, last_cycle: null, machine: null, loaded_at: at, held_by: null,
+    total_weight: p.total_weight ?? p.cells.reduce((s: number, c: Cell) => s + (c.start_weight ?? 0), 0), cells: p.cells, layout: p.layout ?? null, layout_version: 0, cycles_done: 0, history_last: p.history_last ?? null, last_cycle: null, machine: null, loaded_at: at, held_by: null,
     ident_machine: p.ident_run ? f.machines.find((x) => x.id === (p.machine_id ?? p.ident_machine_id))?.code ?? null : null, ident_run: p.ident_run ? String(p.ident_run).trim().toUpperCase() : null });
   const usedMolies = new Set<string>();
   for (const it of items) {
@@ -182,10 +182,10 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
           for (const a of p.add ?? []) given[String(m.batch.cells.find((c) => c.row === a.row && c.col === a.col)!.cell_no)] = a.start;
         }
         for (const c of m.batch?.cells ?? []) sh[String(c.cell_no)] = given[String(c.cell_no)] ?? faced ?? prevFinal?.[String(c.cell_no)] ?? c.start_height;
-        const cycNo = nextCycleNo(m.batch);
-        const fromPieces = cycNo > 1 && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
-        m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: cycNo === 1 || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
-          weight_entering: Number(p.start_weight) > 0 ? Number(p.start_weight) : cycNo === 1 ? (m.batch ? loadedWeight(m.batch) : null)   // typed at the start (0160), else as the server works it out
+        const cycNo = nextCycleNo(m.batch); const first = lastCycleNo(m.batch) === 0;   // first here, also when it is cycle 4 of a linked run (0170)
+        const fromPieces = !first && m.batch?.last_cycle?.output === 'pieces';   // separate pieces go back in as they are
+        m.cycle = { id: p.cycle_id, cycle_no: cycNo, run_no: p.run_no ?? null, start_at: p.start_at, input_type: first || fromPieces ? 'batch' : 'chocolate', start_heights: sh,
+          weight_entering: Number(p.start_weight) > 0 ? Number(p.start_weight) : first ? (m.batch ? loadedWeight(m.batch) : null)   // typed at the start (0160), else as the server works it out
             : fromPieces ? m.batch?.weight_now ?? m.batch?.last_cycle?.output_weight ?? null : m.batch?.last_cycle?.chocolate?.weight ?? null };
         m.state = 'operational'; m.since = p.start_at;
         { const sq = runSeq(m.code, p.run_no); if (sq) m.runs_this_month = Math.max(m.runs_this_month, sq); }   // max + 1 rule (0146)
@@ -363,7 +363,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
@@ -532,8 +532,8 @@ export const firstRunNo = (b: Named | null | undefined, code: string) =>
 export const batchHint = (b: Batch, m?: Pick<Machine, 'code' | 'cycle'> | null) => ({ kind: 'batch' as const, machine: b.ident_machine ?? (b.ident_run ? null : b.last_cycle?.machine ?? m?.code),
   run: b.ident_run ?? b.last_cycle?.run_no ?? m?.cycle?.run_no ?? b.batch_no, cycle: m?.cycle?.cycle_no ?? (lastCycleNo(b) || null), on: m?.code ?? b.last_cycle?.machine ?? null });
 /** Next cycle number (owner 21-12-2026): backlog batches can have fewer cycle rows than their last cycle no. (P1084: one row, cycle 5). */
-export const nextCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
-  lastCycleNo(b) + 1;
+export const nextCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle' | 'history_last'> | null | undefined) =>
+  (lastCycleNo(b) || (b?.history_last ?? 0)) + 1;   // 0170: a batch that goes on from linked Kodllin cycles 1–3 starts with cycle 4
 /** The last cycle a batch finished, by its own number (23-12-2026): what "after cycle N" says; cycles_done only counts the rows (P1080: one row, cycle 6). */
 export const lastCycleNo = (b: Pick<Batch, 'cycles_done' | 'last_cycle'> | null | undefined) =>
   Math.max(b?.cycles_done ?? 0, b?.last_cycle?.cycle_no ?? 0);

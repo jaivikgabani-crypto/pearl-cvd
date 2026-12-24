@@ -9,7 +9,7 @@ import SignOff from '@/components/SignOff';
 import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { LOCK_OLD } from '@/lib/timeLock';
 import Link from 'next/link';
-import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, loadedWeight, type Machine, nextCycleNo, runTaken, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
+import { act, type Batch, batchTitle, batchWhere, depositionArea, firstRunNo, lastCycleNo, loadedWeight, type Machine, nextCycleNo, runTaken, suggestRunNo, useFloor, batchHint } from '@/lib/floor';
 import { contFind, contMatches, contSort } from '@/lib/continuePick';
 import Scanner from '@/components/Scanner';
 import { labelBatch } from '@/lib/shortcode';
@@ -146,19 +146,19 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
 function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; batch: Batch; done: () => void; locked?: boolean }) {
   const m = { ...machine, batch };   // the form works on the picked batch
   const { person, boot } = useSession(); const { floor } = useFloor();
-  const cycleNo = nextCycleNo(batch);
-  const fromPieces = cycleNo > 1 && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
-  const isChoc = cycleNo > 1 && !fromPieces; const regrow = cycleNo > 1;
+  const cycleNo = nextCycleNo(batch); const newRun = lastCycleNo(batch) === 0;   // the batch's first cycle here; cycle 4 when 1–3 are linked from Kodllin (0170)
+  const fromPieces = !newRun && batch.last_cycle?.output === 'pieces';   // last cycle came out as separate pieces: they go back in as they are
+  const isChoc = !newRun && !fromPieces; const regrow = !newRun;
   // the batch's run name never changes between cycles, only the cycle no. does (owner 21-12-2026; batch = machine + run name, 10-12-2026)
-  const fixedRun = (cycleNo > 1 ? batch.last_cycle?.run_no : null) || firstRunNo(batch, m.code);
+  const fixedRun = (!newRun ? batch.last_cycle?.run_no : null) || firstRunNo(batch, m.code);
   const [runNo, setRunNo] = useState(fixedRun ?? suggestRunNo(m.code, m.runs_this_month));
   const runHead = runNo.includes('/') ? runNo.slice(0, runNo.lastIndexOf('/') + 1) : `${m.code}/`; const runTail = runNo.slice(runHead.length);
   const [start, setStart] = useState(toLocalInput(new Date()));
   const [late, setLate] = useState('Entered late'); const [remark, setRemark] = useState('');
   const [photos, setPhotos] = useState<PhotoRef[]>([]);
   // cycle 1 uses the plotting photo taken when the batch was made (owner 07-12-2026); later cycles take a new one
-  const { made } = useBatchMade(cycleNo === 1 ? batch.id : null); const batchPhoto = cycleNo === 1 && !!made?.photo;
-  const cont = cycleNo > 1 ? batch.continued ?? null : null;   // same-batch continuation (0131): its plotting photo, weight and heights are already in
+  const { made } = useBatchMade(newRun ? batch.id : null); const batchPhoto = newRun && !!made?.photo;
+  const cont = !newRun ? batch.continued ?? null : null;   // same-batch continuation (0131): its plotting photo, weight and heights are already in
   // after polish / laser separation if done; a faced chocolate (same height facing) starts every piece at the faced height (owner 07-12-2026),
   // also when the facing was received offline on this phone and the server copy does not have it yet
   const faced = isChoc && m.batch?.last_cycle?.chocolate?.faced ? Number(m.batch.last_cycle.chocolate.height) || null : null;
@@ -204,7 +204,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
-  const active = m.batch.cells; const changed = cycleNo > 1 ? batch.changed ?? null : null;   // held / added since the last cycle (0166)
+  const active = m.batch.cells; const changed = !newRun ? batch.changed ?? null : null;   // held / added since the last cycle (0166)
   const hs = active.map((c) => heights[String(c.cell_no)]).map(Number).filter((x) => x > 0);
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   // deposition area of this run (owner 04-12-2026): batch pieces count as square (no length stored);
@@ -212,7 +212,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const seed = Number(m.batch.seed_size); const depD = topD ?? Number(m.batch.holder_size);
   const dep = depositionArea(active.map((c) => ({ width: c.start_width })), depD, seed > 0 ? seed : undefined);
   // one live batch per machine + run name (0146): cycle 1 cannot take another batch's name; cycle 2+ keeps its own and is never checked
-  const dupRun = cycleNo === 1 ? runTaken(floor, m.code, runNo, batch.id) : null;
+  const dupRun = newRun ? runTaken(floor, m.code, runNo, batch.id) : null;
   const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : loadedWeight(m.batch);
   const typedSw = readWeight(startW); const swIn = typedSw ?? sw;
 
@@ -241,7 +241,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             it was hidden under More details */}
         {/* picked, never typed (owner 12-12-2026: no spelling mistakes); cycle 1 keeps the batch's own name, set when the batch was made */}
         <div className="block rounded-xl bg-indigo-500/10 p-3 text-sm font-medium text-slate-800"><span className="flex min-w-0 items-center justify-between gap-2">Run name{runNo.trim() ? <BatchName machine={m.code} run={runNo.trim()} /> : null}</span>
-          {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">{cycleNo > 1 ? 'The batch\'s run name stays the same every cycle.' : <>The batch&apos;s own name, set when it was made.</>}</span>
+          {fixedRun ? <span className="mt-1 block text-xs font-normal text-slate-600">{!newRun ? 'The batch\'s run name stays the same every cycle.' : <>The batch&apos;s own name, set when it was made.</>}</span>
             : <><div className="mt-2"><RunPicker value={runTail} onChange={(v) => setRunNo(runHead + v)} fallback={suggestRunNo(m.code, m.runs_this_month).replace(/^.*\//, '')} /></div>
               <span className="mt-1 block text-xs font-normal text-slate-600">Run no. = this machine&apos;s highest run no. this month + 1. Change it only if it is wrong.</span></>}
           {dupRun && <p className="mt-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm font-normal text-red-800" role="alert">{batchTitle(dupRun)} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
@@ -262,7 +262,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
           <input className={input} value={late} onChange={(e) => setLate(e.target.value)} /></label>}
         <p className="rounded-xl bg-slate-50 px-3 py-2 text-sm text-slate-700" aria-label="Pieces summary">
           <b>{active.length} pcs</b> · avg height <b>{avgH != null ? `${avgH.toFixed(2)} mm` : '—'}</b> · <b>{swIn != null ? `${swIn.toFixed(2)} ct` : '—'}</b></p>
-        <StartWeight value={startW} onChange={setStartW} calc={sw} from={cont ? 'weighed at the continuation' : cycleNo === 1 ? 'when the batch was made' : isChoc ? 'the chocolate now' : 'the pieces after the last cycle'}
+        <StartWeight value={startW} onChange={setStartW} calc={sw} from={cont ? 'weighed at the continuation' : newRun ? 'when the batch was made' : isChoc ? 'the chocolate now' : 'the pieces after the last cycle'}
           note={changed && !cont ? 'Pieces were held or added since the last cycle: the calculated weight does not know that. Weigh what goes in.' : 'Weigh what goes in. Left empty, the calculated weight is used.'} />
         {batchPhoto && !photos.length && <div className="flex items-center gap-3 rounded-xl bg-emerald-50 p-2 text-sm text-emerald-900" aria-label="Batch plotting photo">
           {made?.url && <PhotoView src={made.url} alt="Plotting photo of the batch" className="h-16 w-16" />}

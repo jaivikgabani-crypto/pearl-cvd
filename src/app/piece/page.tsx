@@ -6,6 +6,7 @@ import { PeCode } from '@/components/PeCode';
 import { batchName } from '@/lib/batchName';
 import { announce } from '@/lib/saved';
 import KodllinRecord from '@/components/KodllinRecord';
+import RunHistory from '@/components/RunHistory';
 import { usePinGate } from '@/components/SignOff';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -89,7 +90,7 @@ function PieceInner() {
   const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
   const pname = usePeNames([]);
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
-  const [growth, setGrowth] = useState<any[]>([]); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
+  const [growth, setGrowth] = useState<any[]>([]); const [story, setStory] = useState(0); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
   const [newPh, setNewPh] = useState<PhotoRef[]>([]); const [phBusy, setPhBusy] = useState(false);
   // a chocolate has no photos of its own: its cycle's result / its batch's layout photo heads the page (owner 16-12-2026)
@@ -193,13 +194,15 @@ function PieceInner() {
         <ul className="text-sm">{data.batches.map((b: any, i: number) => <li key={i}><Link href={`/result?q=${encodeURIComponent(b.batch_no)}`} className="underline decoration-sky-700"><PeCode no={b.batch_no} hint={{ kind: 'batch', machine: b.machine, run: b.run ?? b.run_no }} /></Link> · cell {b.cell_no} · {b.status}</li>)}</ul>
       </section>}
 
-      {(data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {/* every cycle it grew in: Kodllin, paper sheet and this app (owner 24-12-2026); the two short lists stay for when there is no internet */}
+      <RunHistory type={data.type} id={p.id} onStory={setStory} />
+      {!story && (data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Cycles</h2>
         <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (
           <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {batchCode(null, c.run_no)} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
       </section>}
 
-      {growth.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
+      {!story && growth.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Growth per cycle</h2>
         <ul className="divide-y divide-slate-100 text-sm">{growth.map((g: any, i: number) => (
           <li key={i} className="flex items-baseline justify-between gap-2 py-1.5">

@@ -59,6 +59,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'checklist.start': return null;
     case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
+    case 'history.link': return { level: 'small', title: (p.add as unknown[] | undefined)?.length ? 'Earlier cycles linked' : 'Link taken off' };
     case 'batch.pieces': return { level: 'big', title: { hold: 'Piece on hold', unhold: 'Piece back in the batch', add: 'Piece added', swap: 'Piece swapped' }[String(p.op)] ?? 'Batch changed',
       sub: p.op === 'hold' ? `${String(p.reason ?? '')} · in the hold box` : p.op === 'swap' && p.reason ? 'The piece taken out is in the hold box' : p.op === 'swap' ? 'The piece taken out is back in stock' : undefined };
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };

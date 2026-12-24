@@ -14,6 +14,8 @@ import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
 import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
+import HistoryPicker from '@/components/HistoryPicker';
+import { type Candidate, cyclesText } from '@/lib/runHistory';
 import { oddOnes, spread } from '@/lib/batchSources';
 import PieceSources, { Guide, type Kind, type Source } from './PieceSources';
 import Num from '@/components/Num';
@@ -31,7 +33,7 @@ import { readWeight, weightPayload } from '@/lib/startWeight';
 import HolderGrid from '@/components/HolderGrid';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
-import { batchCode, originBreakdown } from '@/lib/peCode';
+import { batchCode, originBreakdown, parseRunCode } from '@/lib/peCode';
 import { supabase } from '@/lib/supabase';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
@@ -148,11 +150,18 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
-      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial }, person!.id, undefined, undefined, { draft: DK });
+      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial,
+      ...(history.length ? { history: history.map((x) => x.batch_id), history_last: Math.max(...history.map((x) => x.hi)) } : {}) }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     { const run = identMid ? identRun.trim().toUpperCase() : null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode || null, run }, machine: identCode || null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
     done(); });
   };
+
+  // this batch goes on from an older one, often a Kodllin batch (owner 24-12-2026): its cycles are linked, the first cycle here gets the next number and the run keeps its name
+  const [history, setHistory] = useDraftState<Candidate[]>(DK, 'history', []); const [linking, setLinking] = useState(false);
+  const tickHistory = (c: Candidate) => { const next = history.some((x) => x.batch_id === c.batch_id) ? history.filter((x) => x.batch_id !== c.batch_id) : [...history, c]; setHistory(next);
+    const top = [...next].sort((a, b) => b.hi - a.hi)[0]; const mm = floor.machines.find((x) => x.code === top?.machine); const r = parseRunCode(top?.run); const run = `${r.key}-${r.yy}`;
+    if (mm && /^[A-Z]{3}\d{2}-\d{2}$/.test(run)) { setIdentMid(mm.id); setIdentRun(run); setRunTouched(true); } };
 
   // origin breakdown + seed reuse count (owner 19-12-2026, PR #3): where the pieces of a new mixed / sliced batch came from
   const [reuse, setReuse] = useState<Record<string, number>>({});
@@ -166,7 +175,8 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     const keys = new Set(rows.map((r) => `${r.machine}|${r.run}`));
     const counts = placed.map((c) => reuse[c.piece_id]).filter((n): n is number => n != null);
     const by = new Map<number, number>(); counts.forEach((n) => by.set(n, (by.get(n) ?? 0) + 1));
-    return { mixed: keys.size > 1, text: originBreakdown(rows),
+    const top = [...keys].map((k) => [k, rows.filter((r) => `${r.machine}|${r.run}` === k && r.machine && r.run).length] as const).sort((a, b) => b[1] - a[1])[0];
+    return { mixed: keys.size > 1, text: originBreakdown(rows), from: top?.[1] ? batchCode(...(top[0].split('|') as [string, string])).replace(' · ', ' ') : '',
       reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
   }, [placed, pieces, reuse]);
   const cellsLeft = Math.max(0, empty);
@@ -288,6 +298,11 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
           <span>Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></span></label>
         {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-500/5 p-3" aria-label="Earlier cycles"><p className="min-w-0 text-sm">{history.length ? <><b>Goes on from</b> {history.map((h) => <span key={h.batch_id} className="mr-1 inline-block"><PeCode no={h.batch_no} hint={{ kind: 'batch', machine: h.machine, run: h.run }} serial={false} /> {cyclesText(Array.from({ length: h.hi - h.lo + 1 }, (_, i) => h.lo + i))}</span>)}<span className="block text-slate-600">The first cycle here is cycle {Math.max(...history.map((h) => h.hi)) + 1}.</span></>
+          : <><b className="font-medium">Goes on from an older batch?</b><span className="block text-slate-600">Link its Kodllin cycles, so the cycle numbers run on.</span></>}</p>
+          <button type="button" onClick={() => setLinking(true)} className="press min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300">{history.length ? 'Change' : 'Link'}</button></div>
+        {linking && <HistoryPicker batchId={null} start={history.length ? '' : origin.from} pieces={placed.length || null} ticked={history} onTick={tickHistory} close={() => setLinking(false)}
+          footer={<button type="button" onClick={() => setLinking(false)} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{history.length ? `Use ${history.length} batch${history.length === 1 ? '' : 'es'}` : 'Close'}</button>} />}
         <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-slate-600">More details (optional)</summary>
