@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bandOf, byShiftGroup, type FeedEntry, filterCount, inFilter, isOkay, mergeDefects, observed, shiftOf, shiftSummary, span, splitRemark, storyArc, withStrips } from '../src/lib/runFeed';
+import { bandOf, bigChange, byShiftGroup, type FeedEntry, filterCount, inFilter, isOkay, mergeDefects, minorTrim, observed, shiftOf, shiftSummary, span, splitRemark, storyArc, withStrips } from '../src/lib/runFeed';
 
 const e = (id: string, at: string, x: Partial<FeedEntry> = {}): FeedEntry => ({ id, at, type: 'reading', by: 'Ravi', lines: [], changes: [], photos: [], quiet: true, ...x });
 const ist = (s: string) => new Date(`${s}+05:30`).toISOString();
@@ -43,7 +43,7 @@ describe('filters, strips, summary, arc', () => {
   const at = (h: number) => ist(`2026-12-24T${String(h).padStart(2, '0')}:00:00`);
   const list = [e('start', at(8), { type: 'start', quiet: false }), e('r1', at(9), { vals: { temp: 905, power: 3200 } }), e('r2', at(10), { vals: { temp: 912, power: 3200 }, photos: [1, 2] }),
     e('d1', at(11), { type: 'defect', quiet: false, defects: [{ label: 'Dots', n: 2, serious: false }] }), e('d2', at(12), { type: 'defect', quiet: false, defects: [{ label: 'Crack', n: 1, serious: true }], plan: { t: 'Shut after 6 h', go: false } }),
-    e('ch', at(13), { quiet: false, changes: [{ k: 'power', from: 3200, to: 3250 }], plan: { t: 'Continue running', go: true } }), e('lk', at(7), { type: 'leak', quiet: false, badges: [{ t: 'Pass', tone: 'green' }] }), e('sp', at(14), { type: 'stop', quiet: false })];
+    e('ch', at(13), { quiet: false, changes: [{ k: 'power', from: 3200, to: 3700 }], plan: { t: 'Continue running', go: true } }), e('lk', at(7), { type: 'leak', quiet: false, badges: [{ t: 'Pass', tone: 'green' }] }), e('sp', at(14), { type: 'stop', quiet: false })];
   it('counts per chip', () => {
     expect(filterCount(list, 'highlights')).toBe(6); expect(filterCount(list, 'all')).toBe(8); expect(filterCount(list, 'defects')).toBe(2); expect(filterCount(list, 'photos')).toBe(1); expect(filterCount(list, 'sop')).toBe(2);
     expect(inFilter(list[5], 'defects')).toBe(false);   // "continue running" is not a plan to look at
@@ -53,6 +53,20 @@ describe('filters, strips, summary, arc', () => {
   it('arc: oldest first, same kind in one shift on one dot, a passed leak test is no milestone', () => {
     const a = storyArc(list); expect(a.map((m) => [m.kind, m.n, m.bad])).toEqual([['start', 1, false], ['defect', 2, true], ['change', 1, false], ['stop', 1, true]]);
     expect(a[1].id).toBe('d2'); expect(a.reduce((s, m) => s + m.gap, 0)).toBeCloseTo(1);
+  });
+  it('a change counts from more than 10 %, or on / off (owner 25-12-2026)', () => {
+    const c = (from: number, to: number) => bigChange({ from, to });
+    expect([c(3200, 3250), c(100, 110), c(0.5, 0.55), c(100, 90), c(0, 0)]).toEqual([false, false, false, false, false]);
+    expect([c(100, 111), c(100, 89), c(0, 2), c(2, 0), c(3200, 3700)]).toEqual([true, true, true, true, true]);
+  });
+  it('a small trim is no dot and no highlight, and stays a card in All', () => {
+    const trim = e('tr', at(15), { quiet: false, changes: [{ k: 'power', from: 3200, to: 3250 }], plan: { t: 'Continue running', go: true } }); const l = [...list, trim];
+    expect(minorTrim(trim)).toBe(true); expect(filterCount(l, 'highlights')).toBe(6); expect(filterCount(l, 'all')).toBe(9); expect(trim.quiet).toBe(false); expect(storyArc(l).map((m) => m.id)).toEqual(storyArc(list).map((m) => m.id));
+    expect(withStrips([e('r1', at(9)), trim, e('r2', at(16))]).map((x) => ('strip' in x ? x.strip.map((y) => y.id) : x.id))).toEqual([['r1', 'tr', 'r2']]);   // folded, not lost
+    // with something else to look at it is shown, but still no "Changed" dot
+    const plan = { ...trim, plan: { t: 'Shut after 6 h', go: false } }; expect(minorTrim(plan)).toBe(false); expect(storyArc([plan])[0].kind).toBe('plan'); expect(minorTrim({ ...trim, defects: [{ label: 'Dots', n: 1, serious: false }] })).toBe(false);
+    // one big change among small ones: the reading counts
+    expect(minorTrim({ ...trim, changes: [...trim.changes, { k: 'n2', from: 0, to: 1 }] })).toBe(false);
   });
   it('span', () => { expect(span([null, undefined])).toBeNull(); expect(span([3200, 3200])).toBe('3200'); });
 });

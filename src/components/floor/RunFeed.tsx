@@ -59,7 +59,7 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
       <ol className="relative mt-2 space-y-2.5 pl-9">
         <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-0.5 rounded bg-slate-500/20" />
         {(f === 'highlights' ? withStrips(g.e) : g.e.map((e) => (e.quiet ? { strip: [e], id: `one-${e.id}` } : e))).map((e) => 'strip' in e
-          ? <Strip key={e.id} list={e.strip} open={f === 'photos'} {...pics} />
+          ? <Strip key={e.id} list={e.strip} open={f === 'photos'} label={label} unit={unit} {...pics} />
           : <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
       </ol>
     </section>)}
@@ -67,17 +67,19 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
   </div>;
 }
 
+/** "24 Dec · 5:04 AM" (owner 25-12-2026: the exact moment under every dot, was the date only) */
+const moment = (iso: string) => `${new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' })} · ${clock(iso).toUpperCase()}`;
 /** the run in one line, left = start, right = now; the space between two dots follows the hours between them */
 function StoryBar({ arc, running, on, go }: { arc: ReturnType<typeof storyArc>; running: boolean; on: string | null; go: (id: string) => void }) {
   return <div className="surface overflow-x-auto px-3 py-3 [scrollbar-width:thin]" role="group" aria-label="Run story: tap a moment" ref={(el) => { if (el && !el.dataset.end) { el.dataset.end = '1'; el.scrollLeft = el.scrollWidth; } }}>
     <ol className="flex min-w-full items-start">{arc.map((m, i) => { const a = ARC[m.kind]; const off = arc[i - 1]?.kind === 'stop' || arc[i - 1]?.kind === 'shutdown';
       return <li key={m.id} className="flex items-start" style={{ flexGrow: i ? Math.max(0.02, m.gap) : 0 }}>
-        {i > 0 && <span aria-hidden className={`mt-[17px] h-1 flex-1 rounded ${off ? 'bg-amber-500/50' : 'bg-emerald-600/50'}`} style={{ minWidth: Math.round(10 + m.gap * 70) }} />}
-        <button type="button" onClick={() => go(m.id)} aria-label={`${a.t}${m.n > 1 ? ` ×${m.n}` : ''}, ${clock(m.at)}`} className="press flex w-[58px] shrink-0 flex-col items-center gap-1 text-center">
+        {i > 0 && <span aria-hidden className={`pointer-events-none -mx-5 mt-[17px] h-1 flex-1 rounded ${off ? 'bg-amber-500/50' : 'bg-emerald-600/50'}`} style={{ minWidth: Math.round(46 + m.gap * 70) }} />}
+        <button type="button" onClick={() => go(m.id)} aria-label={`${a.t}${m.n > 1 ? ` ×${m.n}` : ''}, ${moment(m.at)}`} className="press flex w-[94px] shrink-0 flex-col items-center gap-1 text-center">
           <span className={`relative grid h-9 w-9 place-items-center rounded-full ring-1 ring-inset ${m.bad && m.kind === 'defect' ? RD : a.dot} ${on === m.id ? 'outline outline-2 outline-offset-2 outline-sky-600' : ''}`}><Glyph k={a.ic} className="h-[18px] w-[18px]" />
             {m.n > 1 && <span className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-slate-900 px-1 text-[10px] font-bold leading-none text-white">{m.n}</span>}</span>
-          <span className="text-[11px] font-semibold leading-tight text-slate-800">{a.t}</span><span className="text-[10.5px] leading-none tabular-nums text-slate-600">{new Date(m.at).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' })}</span></button></li>; })}
-      {running && <li className="flex items-start" style={{ flexGrow: 0.05 }}><span aria-hidden className="mt-[17px] h-1 min-w-3 flex-1 rounded bg-emerald-600/50" />
+          <span className="text-[11px] font-semibold leading-tight text-slate-800">{a.t}</span><span className="whitespace-nowrap text-[11px] leading-none tabular-nums text-slate-600">{moment(m.at)}</span></button></li>; })}
+      {running && <li className="flex items-start" style={{ flexGrow: 0.05 }}><span aria-hidden className="pointer-events-none -ml-5 mt-[17px] h-1 min-w-8 flex-1 rounded bg-emerald-600/50" />
         <span className="flex w-10 shrink-0 flex-col items-center gap-1"><span className="grid h-9 w-9 place-items-center"><span className="h-3.5 w-3.5 rounded-full bg-emerald-600 ring-4 ring-emerald-600/25 motion-safe:animate-pulse" /></span><span className="text-[11px] font-semibold leading-tight text-emerald-800">Now</span></span></li>}
     </ol></div>;
 }
@@ -97,17 +99,18 @@ function ShiftHead({ g, all, now, live }: { g: ReturnType<typeof byShiftGroup<En
 
 const Dot = ({ look }: { look: Look }) => <span aria-hidden className={`absolute -left-9 top-2.5 grid h-7 w-7 place-items-center rounded-full ring-1 ring-inset ${look.dot}`} style={{ backgroundClip: 'padding-box' }}><Glyph k={look.ic} className="h-4 w-4" /></span>;
 
-/** quiet readings of a shift in one line; a tap opens them */
-function Strip({ list, open: start, urls, full, code }: { list: Entry[]; open?: boolean } & Pics) {
+/** quiet readings of a shift in one line; a tap opens them. Small trims (≤ 10 %) are counted on the line and named inside */
+function Strip({ list, open: start, label, unit, urls, full, code }: { list: Entry[]; open?: boolean; label: LabelOf; unit: LabelOf } & Pics) {
   const [open, setOpen] = useState(!!start); const a = list.at(-1)!, b = list[0]; const n = list.length; const ph = list.reduce((x, e) => x + e.photos.length, 0);
-  const temp = span(list.map((e) => e.vals?.temp)), pw = span(list.map((e) => e.vals?.power));
+  const trims = list.reduce((x, e) => x + e.changes.length, 0); const temp = span(list.map((e) => e.vals?.temp)), pw = span(list.map((e) => e.vals?.power));
   return <li className="relative" data-entry={n === 1 ? b.id : undefined}><span aria-hidden className="absolute -left-[26px] top-[15px] h-2 w-2 rounded-full bg-emerald-600 ring-4 ring-emerald-600/15" />
     <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[13px] text-slate-700 ring-1 ring-inset ring-slate-500/15">
       <span className="min-w-0 flex-1"><b className="font-semibold text-slate-900">{n > 1 ? `${n} steady readings` : 'Steady reading'}</b> <span className="whitespace-nowrap tabular-nums">{n > 1 ? fromTo(a.at, b.at) : clock(b.at)}</span>
-        <span className="block text-xs tabular-nums text-slate-600">{[n === 1 ? b.by : null, temp && `${temp} °C`, pw && `${pw} W`, ph ? `${ph} photo${ph > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || 'nothing written'}</span></span>
+        <span className="block text-xs tabular-nums text-slate-600">{[n === 1 ? b.by : null, temp && `${temp} °C`, pw && `${pw} W`, trims ? `${trims} small change${trims > 1 ? 's' : ''}` : null, ph ? `${ph} photo${ph > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || 'nothing written'}</span></span>
       <span aria-hidden className={`text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`}>›</span></button>
     {open && <ul className="mt-1 divide-y divide-slate-500/10 px-3">{list.map((e) => <li key={e.id} className="flex items-center gap-2 py-1.5 text-xs text-slate-700">
-      <span className="min-w-0 flex-1"><b className="font-semibold tabular-nums text-slate-900">{clock(e.at)}</b>{e.by ? ` · ${e.by}` : ''}<span className="block tabular-nums text-slate-600">{[e.vals?.temp != null ? `${fmtN(e.vals.temp)} °C` : null, e.vals?.power != null ? `${fmtN(e.vals.power)} W` : null, 'Okay'].filter(Boolean).join(' · ')}</span></span>
+      <span className="min-w-0 flex-1"><b className="font-semibold tabular-nums text-slate-900">{clock(e.at)}</b>{e.by ? ` · ${e.by}` : ''}<span className="block tabular-nums text-slate-600">{[e.vals?.temp != null ? `${fmtN(e.vals.temp)} °C` : null, e.vals?.power != null ? `${fmtN(e.vals.power)} W` : null, e.changes.length ? null : 'Okay'].filter(Boolean).join(' · ')}</span>
+        {e.changes.length > 0 && <span className="block tabular-nums text-sky-800">{e.changes.map((d) => `${label(d.k)} ${fmtN(d.from)} → ${fmtN(d.to)} ${unit(d.k)}`.trim()).join(' · ')}</span>}</span>
       {e.photos.length > 0 && <span className="flex gap-1" data-photo-group>{e.photos.slice(0, 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} reading ${clock(e.at)}`} className="block h-11 w-11" />)}</span>}</li>)}</ul>}
   </li>;
 }

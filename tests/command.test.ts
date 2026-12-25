@@ -30,6 +30,13 @@ describe('command center (owner 20-12-2026)', () => {
     expect(b[0]).toMatchObject({ code: 'PE25', runs: 1, ctHr: 0.05, kwhCt: 200, rsCt: 1600, turnH: 620 });
     expect(b[0].util).toBeCloseTo((100 / 720) * 100);
   });
+  it('leaderboard µm/h is the middle run, without short or impossible runs (owner 25-12-2026)', () => {
+    const r = (id: string, end: number, rate: number | null, h = 100) => cyc(id, 'PE12', end, { avg_growth_rate: rate, run_hours: h });
+    const um = (rows: CycleRow[]) => leaderboard(rows, (id) => id, { days: 30, tariff: 8, now })[0].umH;
+    expect(um([r('1', 10, 9), r('2', 120, 10), r('3', 240, 26)])).toBe(10);   // the average was 15
+    expect(um([r('1', 10, 9), r('2', 120, 11), r('3', 240, 38, 4), r('4', 300, 400), r('5', 420, null)])).toBe(10);   // 4 h, 400 µm/h and no value do not count
+    expect(um([r('1', 10, 30, 5)])).toBeNull();
+  });
   it('colour mix', () => {
     expect(colourMix([{ weight: 2, color_id: 'w' }, { weight: 1, color_id: 'b' }, { weight: 1, color_id: null }], [{ id: 'w', code: 'WHITE' }, { id: 'b', code: 'BROWN' }])).toEqual({ def: 2, brown: 1, other: 1 });
   });

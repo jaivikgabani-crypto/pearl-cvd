@@ -22,7 +22,7 @@ export default function AcidBoil({ jobs, known, now }: { now: number; jobs: Acid
   return (
     <section aria-label="Acid boiling">
       <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Acid boiling before the vault ({jobs.length})</h2>
-      <LotList>{jobs.map((j) => { const k = known.find((x) => x.id === j.id); const act = { now, onClick: may ? () => setSel(j) : undefined, action: may ? 'Boiled →' : undefined };
+      <LotList cols>{jobs.map((j) => { const k = known.find((x) => x.id === j.id); const act = { now, onClick: may ? () => setSel(j) : undefined, action: may ? 'Boiled →' : undefined };
         return k ? <PolishCard key={j.id} j={{ ...k, received_at: j.received_at }} {...act} />
           : <LotCard key={j.id} kind="blocks" title={old(j)} stats={{ pcs: j.pieces, h: null, ct: null }} pills={<CardPill tone="calm">Polished {backAt(j.received_at)}</CardPill>} refNo={j.job_no} onClick={act.onClick} action={act.action} />; })}</LotList>
       {sel && person && <SignOff title={`Acid boiling ${lot} · receiver`} allowOther allowedRoles={ROLES} onCancel={() => setSel(null)}
