@@ -1,5 +1,5 @@
 'use client';
-// Lots in the lab that wait for the laser or polish, as cards (owner 24-12-2026): a chocolate of the laser board, a batch between two cycles.
+// Lots in the lab that wait for the laser or polish, as cards (owner 24-12-2026), always with the waiting look: a chocolate of the laser board, a batch between two cycles.
 import LotCard from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { type Batch, batchHint, hoursSince, lastCycleNo } from '@/lib/floor';
@@ -13,12 +13,12 @@ const ended = (iso: string | null | undefined, now: number) => { const h = iso ?
 type Go = { href?: string; onClick?: () => void };
 
 export function ChocCard({ c, pcs, now, href, onClick }: { c: ChocRow; pcs: (id: string) => number | null; now: number } & Go) {
-  return <LotCard kind="chocolate" title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />} stats={chocStats(c, pcs)} age={ended(c[10], now)}
+  return <LotCard waiting kind="chocolate" title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />} stats={chocStats(c, pcs)} age={ended(c[10], now)}
     chips={[c[12] && boxPlace(c[12]), c[7] && 'Final']} refNo={c[8]} href={href} onClick={onClick} action={href || onClick ? 'Issue →' : undefined} />;
 }
 /** `whole`: still one chocolate, not separated yet: it has the chocolate's name */
 export function BatchCard({ b, now, href, onClick, action, whole, note }: { b: Batch; now: number; action?: string; whole?: boolean; note?: string } & Go) {
   const ch = whole ? b.last_cycle?.chocolate?.chocolate_no : null; const hint = batchHint(b);
-  return <LotCard kind={whole ? 'chocolate' : looseKind(b.cells.map((c) => c.piece_type))} title={ch ? <PeCode no={ch} hint={{ ...hint, kind: undefined }} /> : <PeCode no={b.batch_no ?? 'Batch'} hint={hint} now />} stats={batchStats(b)}
+  return <LotCard waiting kind={whole ? 'chocolate' : looseKind(b.cells.map((c) => c.piece_type))} title={ch ? <PeCode no={ch} hint={{ ...hint, kind: undefined }} /> : <PeCode no={b.batch_no ?? 'Batch'} hint={hint} now />} stats={batchStats(b)}
     age={ended(b.last_cycle?.end_at, now)} chips={[`After cycle ${lastCycleNo(b)}`, !whole && facedBatch(b) && 'Faced']} refNo={note} href={href} onClick={onClick} action={action} />;
 }

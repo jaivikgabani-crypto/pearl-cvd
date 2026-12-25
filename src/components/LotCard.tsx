@@ -2,6 +2,7 @@
 // THE card of a chocolate, packet or separated blocks / seeds (owner 24-12-2026), one per lot, on Laser, Polish, their desks, Incoming and
 // the stock zones. Header: type, name by its Pearl Exim code, how long · three numbers · footer: work, who, where it stands, challan no.
 // Colour of the left edge = type (amber / indigo / green). Nothing is ever cut with "…": every line wraps. Rules: lib/lotCard.ts.
+// Owner 25-12-2026: type badge beside the name, less empty space, two in a row on a computer (`cols`), and a lot that only waits looks lighter (`waiting`).
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { PeCode } from '@/components/PeCode';
@@ -23,7 +24,18 @@ const PILL = 'inline-block max-w-full break-words rounded-full px-2 py-0.5 text-
 export const CardPill = ({ tone, children }: { tone: 'wait' | 'no' | 'calm'; children: ReactNode }) =>
   <span className={`${PILL} ${tone === 'no' ? 'bg-red-500/10 text-red-700' : tone === 'wait' ? 'bg-amber-400/20 text-amber-900' : 'bg-slate-500/10 text-slate-700'}`}>{children}</span>;
 
-export const LotList = ({ children, label }: { children: ReactNode; label?: string }) => <ul className="grid gap-3" aria-label={label}>{children}</ul>;
+export const LotList = ({ children, label, cols }: { children: ReactNode; label?: string; /** two in a row on a computer */ cols?: boolean }) =>
+  <ul className={`grid gap-3 ${cols ? 'lg:grid-cols-2' : ''}`} aria-label={label}>{children}</ul>;
+/** The heading of a list of lots on Laser and Polish (owner 25-12-2026): what is worked on now is a strong blue bar, what only waits to be issued a grey dashed one */
+export const LotBanner = ({ on, title, count, note }: { on: 'work' | 'wait'; title: ReactNode; count: number; note?: ReactNode }) => (
+  <div data-banner={on} className={`mb-3 rounded-2xl border px-4 py-2.5 ${on === 'work' ? 'border-sky-500/50 bg-sky-500/15' : 'border-dashed border-slate-400 bg-slate-500/10'}`}>
+    <div className="flex items-center gap-2.5">
+      <span aria-hidden className={`h-3 w-3 shrink-0 rounded-full ${on === 'work' ? 'bg-sky-600' : 'border-2 border-slate-500'}`} />
+      <h2 className={`min-w-0 flex-1 text-base font-semibold ${on === 'work' ? 'text-sky-900' : 'text-slate-800'}`}>{title} ({count})</h2>
+      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${on === 'work' ? 'bg-sky-700 text-white' : 'bg-slate-500/15 text-slate-700'}`}>{on === 'work' ? 'Working now' : 'Waiting'}</span>
+    </div>
+    {note && <p className={`mt-0.5 pl-[22px] text-sm ${on === 'work' ? 'text-sky-900' : 'text-slate-600'}`}>{note}</p>}
+  </div>);
 
 export interface LotCardProps {
   /** the pieces in it: gives the name, the type and the breakdown pills … */ lot?: LotSource; /** at polish everything is separated */ polish?: boolean;
@@ -31,31 +43,30 @@ export interface LotCardProps {
   stats: Stats; /** more pills under the name: box, stage, faced, side */ chips?: (string | null | false | undefined)[];
   /** hours since; `limit` = late after it; `text` instead of the hours */ age?: { h: number | null; limit?: number; text?: string };
   href?: string; onClick?: () => void; /** "Issue →" */ action?: string; lead?: ReactNode;
-  work?: string[]; who?: string | null; pills?: ReactNode; /** challan no. or batch no.: small and grey */ refNo?: string | null; outside?: boolean;
+  work?: string[]; who?: string | null; pills?: ReactNode; /** challan no. or batch no.: small and grey */ refNo?: string | null; outside?: boolean; /** not issued yet: dashed frame, hollow badge */ waiting?: boolean;
   /** buttons under the card, outside its tap target */ foot?: ReactNode; /** a hand-over card: its facts, pieces and buttons */ children?: ReactNode;
 }
 
-export default function LotCard({ lot, polish, kind: given, title, stats, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, foot, children }: LotCardProps) {
+export default function LotCard({ lot, polish, kind: given, title, stats, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, waiting, foot, children }: LotCardProps) {
   const [l] = useLots([lot ?? { pieces: [] }]);
   const kind = given ?? cardKind(l, lot?.pieces ?? [], polish); const k = KIND[kind]; const late = ageTone(age?.h ?? null, age?.limit);
   const tags = [...lotChips(l), ...chips.filter((x): x is string => !!x)];
+  const since = age && (age.text || age.h != null) ? <span className={`${PILL} ml-auto text-right tabular-nums ${AGE[late]}`}>{age.text ?? fmtHours(age.h)}{late !== 'calm' && ' · late'}</span> : null;
   // spans only: the whole card is one button or link
   const body = <>
-    <span className="flex items-center justify-between gap-2">
-      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-white ${k.badge}`}>{stats.pcs === 1 ? k.one : k.word}</span>
-      <span className="flex min-w-0 items-center gap-2">
-        {age && (age.text || age.h != null) && <span className={`${PILL} text-right tabular-nums ${AGE[late]}`}>{age.text ?? fmtHours(age.h)}{late !== 'calm' && ' · late'}</span>}
-        {(href || onClick) && <span className="text-lg leading-none text-slate-400" aria-hidden>›</span>}
-      </span>
-    </span>
-    <span className="mt-1.5 flex items-start gap-3">
+    <span className="flex items-start gap-3">
       {lead}
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-[17px] leading-snug text-slate-900">{title ?? (l ? <PeCode no={l.no} hint={l.hint} /> : 'Loose pieces')}</span>
-        {tags.length > 0 && <span className="mt-1.5 flex flex-wrap gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} ${k.chip}`}>{x}</span>)}</span>}
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${waiting ? `ring-1 ring-inset ring-current ${k.chip}` : `text-white ${k.badge}`}`}>{stats.pcs === 1 ? k.one : k.word}</span>
+          <span className="min-w-0 break-words text-[17px] leading-snug text-slate-900">{title ?? (l ? <PeCode no={l.no} hint={l.hint} /> : 'Loose pieces')}</span>
+          {!tags.length && since}
+        </span>
+        {tags.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} ${k.chip}`}>{x}</span>)}{since}</span>}
       </span>
+      {(href || onClick) && <span className="text-lg leading-none text-slate-400" aria-hidden>›</span>}
     </span>
-    <span className="mt-3 grid grid-cols-[3fr_4fr_4fr] divide-x divide-slate-200 rounded-xl bg-slate-500/5 py-2">
+    <span className="mt-2 grid grid-cols-[3fr_4fr_4fr] divide-x divide-slate-200 rounded-xl bg-slate-500/5 py-1">
       {statCells(kind, stats).map((s) => (
         <span key={s.label} className="min-w-0 px-0.5 text-center" data-stat={s.label}>
           <span className="block text-lg font-semibold leading-tight tabular-nums text-slate-900">{s.value}</span>
@@ -63,7 +74,7 @@ export default function LotCard({ lot, polish, kind: given, title, stats, chips 
         </span>))}
     </span>
     {(work.length > 0 || who || pills || refNo || action) && (
-      <span className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-slate-700">
+      <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
         {work.map((w) => <span key={w} className={`${PILL} bg-slate-500/10 text-slate-800`}>{w}</span>)}
         {who && <span className="min-w-0 break-words font-medium">{who}</span>}
         {pills}
@@ -71,11 +82,11 @@ export default function LotCard({ lot, polish, kind: given, title, stats, chips 
         {action && <span className="ml-auto font-semibold text-sky-700">{action}</span>}
       </span>)}
   </>;
-  const cls = 'block w-full py-3 pl-5 pr-4 text-left'; const tap = `${cls} transition-colors duration-75 active:bg-slate-500/10`;
+  const cls = 'block w-full py-2.5 pl-5 pr-4 text-left'; const tap = `${cls} transition-colors duration-75 active:bg-slate-500/10`;
   const Tag = children === undefined ? 'li' : 'div';
   return (
-    <Tag data-lot={kind} className={`surface relative overflow-hidden ${outside ? OUTSIDE_EDGE : ''}`}>
-      <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${k.edge}`} />
+    <Tag data-lot={kind} data-waiting={waiting || undefined} className={`surface relative overflow-hidden ${outside ? OUTSIDE_EDGE : ''} ${waiting ? 'outline-1 -outline-offset-1 outline-dashed outline-slate-400' : ''}`}>
+      <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${k.edge} ${waiting ? 'opacity-50' : ''}`} />
       {href ? <Link href={href} className={tap}>{body}</Link> : onClick ? <button type="button" onClick={onClick} className={tap}>{body}</button> : <div className={cls}>{body}</div>}
       {children && <div className="pb-4 pl-5 pr-4">{children}</div>}
       {foot && <div className="pl-1">{foot}</div>}

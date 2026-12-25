@@ -22,7 +22,7 @@ export function lotChips(l: Lot | null): string[] {
 export interface StatCell { label: string; unit: string | null; value: string }
 /** chocolate: pieces · height · weight; everything else: pieces · weight · height */
 export function statCells(kind: CardKind, s: Stats): StatCell[] {
-  const h: StatCell = { label: s.pcs === 1 ? 'Height' : 'Avg height', unit: 'mm', value: f2(s.h) }, pcs: StatCell = { label: 'Pcs', unit: null, value: s.pcs == null ? '—' : String(s.pcs) };
+  const h: StatCell = { label: s.pcs === 1 || s.range ? 'Height' : 'Avg height', unit: 'mm', value: s.range ?? f2(s.h) }, pcs: StatCell = { label: 'Pcs', unit: null, value: s.pcs == null ? '—' : String(s.pcs) };
   return kind === 'chocolate' ? [pcs, h, { label: 'Weight', unit: 'ct', value: f2(s.ct) }] : [pcs, { label: 'Total wt', unit: 'ct', value: f2(s.ct) }, h];
 }
 /** past the limit = amber, past twice the limit = red; no limit = never late */
