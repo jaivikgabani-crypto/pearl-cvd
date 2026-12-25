@@ -61,7 +61,7 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
       {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
         <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-sky-700">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
         {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={[]} value={ghantis.find((g) => g.code === on)?.id ?? ''}
-          onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id); setPickOn(false); }} />}
+          onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id).catch(() => {}); setPickOn(false); }} />}
       </section>}
       {enter ? <PolishSend job={job} batch={batch} reason={reason || undefined} done={done} /> : <>
         {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}

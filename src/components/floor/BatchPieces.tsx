@@ -21,7 +21,7 @@ type Spot = { row: number; col: number; x?: number | null; y?: number | null };
 /** the batch may be changed now: it waits in the lab, not final, and its pieces are separate */
 export const piecesOpen = (b: Batch): 'yes' | 'joined' | 'no' => {
   if (b.status !== 'loaded' && b.status !== 'growing') return 'no';
-  if (b.cycles_done > 0 && (b.last_cycle?.is_final || (b.route?.at ?? 'lab') !== 'lab' || b.last_cycle?.chocolate?.status === 'at_laser' || batchWhere(b).blocked)) return 'no';
+  if (b.cycles_done > 0 && (b.last_cycle?.is_final || (b.route?.at ?? 'lab') !== 'lab' || b.last_cycle?.chocolate?.status === 'at_laser' || batchWhere({ ...b, route: b.route && { ...b.route, acid: false } }).blocked)) return 'no';   // waiting for the acid boiling is no reason: a defect is often seen right then
   return b.cycles_done > 0 && b.last_cycle?.output !== 'pieces' ? 'joined' : 'yes';
 };
 

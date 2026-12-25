@@ -10,6 +10,7 @@ import { announceNumbers, entityKeys, itemsSince, resultNumbers, subscribe, uuid
 import { db } from './db';
 import { ensurePhotosUploaded } from './photos';
 import { refreshLaser } from './laser';
+import { refreshPolish } from './polish';
 import { refreshUtility } from './utility';
 import { clearDraft } from './drafts';
 import { supabase } from './supabase';
@@ -423,7 +424,7 @@ export async function act(kind: string, payload: Record<string, unknown>, person
     const a = then === null ? null : ackFor(kind, payload);
     if (a) announce({ ...(then?.next?.length ? { ...a, ...then } : a), state: 'confirmed' });
     const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed, kind === 'laser.send' ? String(payload.to_name ?? '') : undefined);
-    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);   // live data straight away
+    void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true), kind.startsWith('polish.') && refreshPolish(true)]);   // live data straight away
     return id;
   } finally { saving(false); }
 }

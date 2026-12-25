@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { piecesOpen } from '../src/components/floor/BatchPieces';
 import type { OutboxItem } from '../src/lib/db';
 import { type Floor, type Batch, batchWhere, project, refusedText } from '../src/lib/floor';
 import { flowCards } from '../src/lib/flow';
@@ -77,6 +78,7 @@ describe('acid boiling comes first', () => {
     expect(batchWhere(b)).toMatchObject({ text: 'Polished · acid boiling', blocked: expect.stringMatching(/not boiled in acid yet/) }); expect(flowCards({ machines: [], batches: [b] } as unknown as Floor)[0].action).toEqual({ label: 'Acid boiling →', href: '/polish' });
     expect(batchWhere({ ...b, route: { ...b.route!, acid: undefined } }).blocked).toBeUndefined();
   });
+  it('hold, add and swap stay open meanwhile: a defect is often seen right then', () => { const w = { ...b, status: 'growing' } as Batch; expect(piecesOpen(w)).toBe('yes'); expect(piecesOpen({ ...w, route: { ...w.route!, at: 'polish' } })).toBe('no'); expect(piecesOpen({ ...w, last_cycle: { ...w.last_cycle!, final_pending: true } } as Batch)).toBe('no'); });
 });
 
 describe('waiting times and load', () => {
