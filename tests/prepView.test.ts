@@ -16,11 +16,11 @@ describe('prep on top of the machine page (owner 25-12-2026)', () => {
     expect([v.title, v.short, v.next, v.view, v.button]).toEqual(['Cleaning · 1 of 2 done', 'Cleaning 1/2', 'Vent', 'checklist', 'Continue prep']); expect(tell(v)[0]).toBe('Machine cleaning part (1 of 2)'); expect(v.last).toEqual({ by: 'Rajesh', at: at(-5), what: 'Wipe chamber' });
   });
   it('only cleaned: a prep step is done, so it is not "Clean · free" any more', () => {
-    const v = prepView(m({}), floor)!; expect([v.title, v.short, v.next, v.batch]).toEqual(['Cleaned · no batch picked yet', 'Cleaned', 'Pick a batch, then Chamber load', null]); expect(tell(v)[0]).toBe('Machine cleaning done');
+    const v = prepView(m({}), floor)!; expect([v.title, v.short, v.next, v.batch]).toEqual(['Cleaned · no batch picked yet', 'Cleaned', 'Pick a batch', null]); expect(tell(v)[0]).toBe('Machine cleaning done');
   });
   it('chamber loaded: names the batch of the signed steps, not the machine\'s (it has none yet)', () => {
     const v = prepView(m({ prep: { stages: [st('chamber_load', -30)], leak_tests: [] } }), floor)!;
-    expect([v.batch?.id, v.cycle, v.title, v.next, v.view]).toEqual(['b1', 4, 'Prep · 2 of 5 steps done', 'Condition check', 'start']); expect(v.last?.what).toBe('Chamber load');
+    expect([v.batch?.id, v.cycle, v.title, v.short, v.next, v.view]).toEqual(['b1', 4, 'Prep · 2 of 5 steps done', 'Prep 2/5', 'Condition check', 'start']); expect(v.last?.what).toBe('Chamber load');
   });
   it('steps of another batch are not counted: the newest signed batch leads', () => {
     const v = prepView(m({ prep: { stages: [st('chamber_load', -90, 'b2'), st('condition_check', -80, 'b2', { result: 'pass' }), st('chamber_load', -10, 'b1')], leak_tests: [lt(-70, 'pass', 'pre', 'b2')] } }), floor)!;

@@ -6,7 +6,7 @@ import { after, cleaningProgress, lastOf, sopDuplicate } from './sop';
 
 export interface PrepStep { name: string; state: 'done' | 'part' | 'fail' | 'todo'; note?: string }
 export interface PrepView {
-  kind: 'prep' | 'shutdown'; batch: Batch | null; /** the cycle it goes into / was shut down */ cycle: number | null; title: string; /** on the board: "Cleaning 2/5" */ short: string;
+  kind: 'prep' | 'shutdown'; batch: Batch | null; /** the cycle it goes into / was shut down */ cycle: number | null; title: string; /** on the board: "Cleaning 2/5", "Prep 4/5" */ short: string;
   steps: PrepStep[]; next: string; last: Signed | null; /** the screen the work goes on in */ view: 'checklist' | 'start' | 'end'; button: 'Continue prep' | 'Continue shutdown';
 }
 type M = Pick<Machine, 'state' | 'batch' | 'cycle' | 'prep' | 'checklist_done' | 'checklist_signed'>;
@@ -35,7 +35,7 @@ export function prepView(m: M, floor?: Pick<Floor, 'batches' | 'checklist_steps'
     step('Leak test', p.rail > 2, fails ? { state: 'fail', note: `${fails} failed` } : {}), step('O₂ plasma', p.rail > 3, p.rail === 3 && p.done ? { state: 'part', note: `${p.done} of ${p.total}` } : {})];
   const free = !batch && !rows.length;   // cleaned, nobody has picked a batch yet
   return { ...base, batch, cycle: batch ? nextCycleNo(batch) : null, title: p.rail === 4 ? 'Prep done · ready to start' : free ? 'Cleaned · no batch picked yet' : `Prep · ${said(steps)} of ${steps.length} steps done`,
-    short: free ? 'Cleaned' : p.label, steps, next: free ? 'Pick a batch, then Chamber load' : p.next, last: p.last ?? cleaned, view: 'start' };
+    short: free ? 'Cleaned' : p.rail === 4 ? p.label : `Prep ${said(steps)}/${steps.length}`, steps, next: free ? 'Pick a batch' : p.next, last: p.last ?? cleaned, view: 'start' };
 }
 function afterShut(m: M, c: NonNullable<Machine['cycle']>): PrepView {
   const p: PrepProgress = postOf(c); const has = (s: string) => (c.stages ?? []).some((x) => x.stage === s); const leak = lastOf((c.leak_tests ?? []).filter((t) => t.phase === 'post'));

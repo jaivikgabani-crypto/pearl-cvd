@@ -116,13 +116,13 @@ function LaserInner() {
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}
       {tab === 'pending' && <section aria-label="At the laser">
-        <LotBanner on="work" title="At the laser" count={at.length} note="Issued and accepted: these are being worked on." />
+        <LotBanner on="work" title="At the laser" count={at.length} note="Issued and accepted, being worked on." />
         {at.some((j) => j.outside) && <div className="mb-2"><WhoChips value={who} onChange={setWho} /></div>}
         {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList cols>{at.filter((j) => whoKeeps(who, j.outside)).map(jobRow)}</LotList>}
       </section>}
       {tab === 'pending' && toAccept.length > 0 && (
         <section aria-label="Waiting to accept">
-          <LotBanner on="wait" title="Waiting to accept" count={toAccept.length} note="Issued, but the laser has not taken them with a PIN yet." />
+          <LotBanner on="wait" title="Waiting to accept" count={toAccept.length} note="Issued, not accepted with a PIN yet." />
           <LotList cols>{toAccept.map(jobRow)}</LotList>
         </section>)}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (

@@ -25,7 +25,7 @@ export default function PrepCard({ m, floor, go }: { m: Machine; floor: Floor; g
   const b = v.batch; const ct = b ? Number(b.weight_now ?? b.total_weight ?? 0) : 0; const at = v.steps.findIndex((s) => s.state !== 'done');
   return <section aria-label={v.kind === 'shutdown' ? 'Shut-down progress' : 'Prep progress'}><Card>
     {b ? <p className="mb-1.5 flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl"><PeCode no={b.batch_no} hint={batchHint(b, m)} now /></span>
-      {v.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {v.cycle}</span>}</p> : null}
+      {v.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {v.cycle}{v.kind === 'prep' ? ' next' : ''}</span>}</p> : null}
     <p className="text-xl font-bold">{v.title}</p>
     <p className="text-sm text-slate-600">{b ? [`${b.total_pieces} pcs`, ct > 0 && `${ct.toFixed(2)} ct`].filter(Boolean).join(' · ') : waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting` : 'No batch waiting'}</p>
     <ol className="mt-3 flex flex-wrap gap-1.5">{v.steps.map((s, i) => { const l = LOOK[s.state];
@@ -34,7 +34,7 @@ export default function PrepCard({ m, floor, go }: { m: Machine; floor: Floor; g
     <p className="mt-3 text-base"><span className="text-slate-600">Next: </span><b className="font-semibold text-slate-900">{v.next}</b></p>
     {v.last && <p className="text-sm text-slate-600">Last: {[v.last.what, v.last.by, agoShort(v.last.at)].filter(Boolean).join(' · ')}</p>}
     {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
-    {may && <button type="button" onClick={() => go(v.view)} className="press mt-3 flex min-h-14 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white">
-      <span>{v.button}{v.kind === 'shutdown' && <span className="block text-sm font-normal text-slate-300">Next step, resume the same cycle, or the result</span>}</span><span aria-hidden>→</span></button>}
+    {may && <button type="button" onClick={() => go(v.view)} className="press mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-slate-900 px-5 py-2.5 text-left leading-snug text-lg font-semibold text-white">
+      <span>{v.button}{v.kind === 'shutdown' && <span className="block text-sm font-normal text-slate-300">Or resume the cycle, or make the result</span>}</span><span aria-hidden>→</span></button>}
   </Card></section>;
 }

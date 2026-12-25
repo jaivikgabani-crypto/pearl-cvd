@@ -335,7 +335,7 @@ function Boxes() {
     <Page back wide title={title(box)} sub={box.location ?? undefined}>
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
         {/* owner 20-12-2026: totals include the packets in the box (25-12-2026: and the seeds in them) */}
-        {total && ([piecesOnly(box) ? ['Packets', String(total.pk)] : [total.pk ? 'Chocolates + packets' : 'Chocolates', total.pk ? `${total.ch} CH + ${total.pk} PK` : String(total.ch)],
+        {total && ([piecesOnly(box) ? ['Packets', String(total.pk)] : [total.pk ? `${total.ch} CH + ${total.pk} PK` : 'Chocolates', String(total.ch + total.pk)],
           [piecesOnly(box) && total.pcs ? words(total.blocks, total.seeds) : 'Pieces', String(total.pcs)], ['Total ct', total.ct.toFixed(2)]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
@@ -425,7 +425,7 @@ function Boxes() {
       {pq.trim().length < 2 && loose.length > 0 && <section aria-label="Packets in no box">
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Packets in no box ({loose.length})</h2>
         <List>{loose.map(pktRow)}</List>
-        {bare > 0 && <p className="px-1 pt-1 text-sm text-slate-500">{bare} empty packet{bare === 1 ? '' : 's'} not listed: search by number to open one.</p>}</section>}
+        {bare > 0 && <p className="px-1 pt-1 text-sm text-slate-600">{bare} empty packet{bare === 1 ? '' : 's'} not listed: search by number to open one.</p>}</section>}
       {pinEl}
     </Page>);
 }

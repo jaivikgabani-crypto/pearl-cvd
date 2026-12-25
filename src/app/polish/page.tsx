@@ -85,7 +85,7 @@ function PolishInner() {
       {/* active jobs first (owner 20-12-2026): acid boil and At polish on top, the lists still to issue come after */}
       <AcidBoil jobs={board?.acid_pending ?? []} known={recent} now={now} />
       <section aria-label="At polish">
-        <LotBanner on="work" title="At polish" count={open.length} note={open.some((j) => handWait(j.id)) ? 'Issued to polish. A dashed card is not accepted with a PIN yet.' : 'Issued to polish: these are being worked on.'} />
+        <LotBanner on="work" title="At polish" count={open.length} note={open.some((j) => handWait(j.id)) ? 'Issued. A dashed card is not accepted with a PIN yet.' : 'Issued, being worked on.'} />
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
           <LotList cols>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} limit={LATE_HOURS} hand={handWait(j.id)} on={board?.extra?.[j.id]?.ghanti} onClick={() => setJobId(j.id)}
             foot={op && !handWait(j.id) && !j.pending && <div className="px-4 pb-3"><Button full onClick={() => setJobId(j.id)}>Enter work & send to Lab</Button></div>} />)}</LotList>)}

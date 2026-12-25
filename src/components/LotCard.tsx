@@ -40,18 +40,20 @@ export const LotBanner = ({ on, title, count, note }: { on: 'work' | 'wait'; tit
 export interface LotCardProps {
   /** the pieces in it: gives the name, the type and the breakdown pills … */ lot?: LotSource; /** at polish everything is separated */ polish?: boolean;
   /** … or, for a single thing, its type and name */ kind?: CardKind; title?: ReactNode;
-  stats: Stats; /** more pills under the name: box, stage, faced, side */ chips?: (string | null | false | undefined)[];
+  stats: Stats; /** the figures in the order and words of this kind: a box lists chocolates and packets together */ statsAs?: CardKind; /** more pills under the name: box, stage, faced, side */ chips?: (string | null | false | undefined)[];
   /** hours since; `limit` = late after it; `text` instead of the hours */ age?: { h: number | null; limit?: number; text?: string };
   href?: string; onClick?: () => void; /** "Issue →" */ action?: string; lead?: ReactNode;
   work?: string[]; who?: string | null; pills?: ReactNode; /** challan no. or batch no.: small and grey */ refNo?: string | null; outside?: boolean; /** not issued yet: dashed frame, hollow badge */ waiting?: boolean;
   /** buttons under the card, outside its tap target */ foot?: ReactNode; /** a hand-over card: its facts, pieces and buttons */ children?: ReactNode;
 }
 
-export default function LotCard({ lot, polish, kind: given, title, stats, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, waiting, foot, children }: LotCardProps) {
+export default function LotCard({ lot, polish, kind: given, title, stats, statsAs, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, waiting, foot, children }: LotCardProps) {
   const [l] = useLots([lot ?? { pieces: [] }]);
   const kind = given ?? cardKind(l, lot?.pieces ?? [], polish); const k = KIND[kind]; const late = ageTone(age?.h ?? null, age?.limit);
   const tags = [...lotChips(l), ...chips.filter((x): x is string => !!x)];
-  const since = age && (age.text || age.h != null) ? <span className={`${PILL} ml-auto text-right tabular-nums ${AGE[late]}`}>{age.text ?? fmtHours(age.h)}{late !== 'calm' && ' · late'}</span> : null;
+  const since = (at = '') => (age && (age.text || age.h != null) ? <span className={`${PILL} ml-auto text-right tabular-nums ${AGE[late]} ${at}`}>{age.text ?? fmtHours(age.h)}{late !== 'calm' && ' · late'}</span> : null);
+  // without pills under the name a phone has no room beside it: the age goes to the end of the last line instead of a line of its own
+  const last = work.length > 0 || !!who || !!pills || !!refNo || !!action; const low = last && !tags.length;
   // spans only: the whole card is one button or link
   const body = <>
     <span className="flex items-start gap-3">
@@ -60,25 +62,26 @@ export default function LotCard({ lot, polish, kind: given, title, stats, chips 
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${waiting ? `ring-1 ring-inset ring-current ${k.chip}` : `text-white ${k.badge}`}`}>{stats.pcs === 1 ? k.one : k.word}</span>
           <span className="min-w-0 break-words text-[17px] leading-snug text-slate-900">{title ?? (l ? <PeCode no={l.no} hint={l.hint} /> : 'Loose pieces')}</span>
-          {!tags.length && since}
+          {!tags.length && since(low ? 'max-lg:hidden' : '')}
         </span>
-        {tags.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} ${k.chip}`}>{x}</span>)}{since}</span>}
+        {tags.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} ${k.chip}`}>{x}</span>)}{since()}</span>}
       </span>
       {(href || onClick) && <span className="text-lg leading-none text-slate-400" aria-hidden>›</span>}
     </span>
     <span className="mt-2 grid grid-cols-[3fr_4fr_4fr] divide-x divide-slate-200 rounded-xl bg-slate-500/5 py-1">
-      {statCells(kind, stats).map((s) => (
+      {statCells(statsAs ?? kind, stats).map((s) => (
         <span key={s.label} className="min-w-0 px-0.5 text-center" data-stat={s.label}>
           <span className="block text-lg font-semibold leading-tight tabular-nums text-slate-900">{s.value}</span>
           <span className="block text-[11px] text-slate-500"><span className="uppercase">{s.label}</span>{s.unit && ` (${s.unit})`}</span>
         </span>))}
     </span>
-    {(work.length > 0 || who || pills || refNo || action) && (
+    {last && (
       <span className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-700">
         {work.map((w) => <span key={w} className={`${PILL} bg-slate-500/10 text-slate-800`}>{w}</span>)}
         {who && <span className="min-w-0 break-words font-medium">{who}</span>}
         {pills}
         {refNo && <span className="min-w-0 break-words text-xs text-slate-500">{refNo}</span>}
+        {low && since('lg:hidden')}
         {action && <span className="ml-auto font-semibold text-sky-700">{action}</span>}
       </span>)}
   </>;
