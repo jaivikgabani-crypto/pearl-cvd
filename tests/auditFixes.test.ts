@@ -5,7 +5,7 @@ import { contMatches, contSort } from '../src/lib/continuePick';
 import { type Batch, formerList, refusedText } from '../src/lib/floor';
 import { holderMm, placeCells } from '../src/lib/layout';
 import { mayEditJob, mayOpenJob, workText } from '../src/lib/openJob';
-import { type PacketInfo, packetText } from '../src/lib/packets';
+import { type PacketInfo, packetFree, packetText, type PItem } from '../src/lib/packets';
 import { triesText } from '../src/lib/pin';
 import { batchCode, chocolateCode } from '../src/lib/peCode';
 import { parseTarget, seedStartText, srText, targetText, umToMm } from '../src/lib/seedHeight';
@@ -56,6 +56,15 @@ describe('an open job', () => {
     const t = fixText({ kind: 'laser_entry', field: 'job_details', old: { sr_target_um: 500 }, new: { sr_target_um: 600 } }, String) ?? '';
     expect(t).toContain('500'); expect(t).toContain('600'); expect(t).not.toMatch(/undefined|null|processes/i);
   });
+});
+
+describe('a packet at Issue', () => {
+  const it_ = (id: string, status: string, hold: string | null = null) => ({ id, no: id, status, hold }) as unknown as PItem; const none = new Set<string>();
+  it('leaves out what the server would refuse, with the reason (PKT-17: 17 REJECT pieces)', () => {
+    expect(packetFree([it_('a', 'in_batch', 'REJECT'), it_('b', 'in_batch', 'REJECT')], none)).toEqual({ free: [], left: '2 pieces are on hold (REJECT)' });
+    const r = packetFree([it_('a', 'available'), it_('b', 'at_laser'), it_('c', 'finished')], none); expect(r.free.map((x) => x.id)).toEqual(['a', 'c']); expect(r.left).toBe('1 piece is at laser');
+  });
+  it('takes the blocks of a batch that stands separated in the Lab', () => { expect(packetFree([it_('a', 'in_batch'), it_('b', 'in_batch')], new Set(['a', 'b']))).toMatchObject({ left: '', free: [{ id: 'a' }, { id: 'b' }] }); });
 });
 
 describe('words', () => {

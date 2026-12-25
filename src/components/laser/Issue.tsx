@@ -32,7 +32,7 @@ import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/ro
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
-import { dropPacketCodes, issueLabels, type PBox, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
 type PieceRow = Pieces['blocks'][number];
@@ -122,6 +122,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   // the laser plan chosen at the Result (0142): a picked chocolate pre-ticks its planned processes and fills Remarks (still editable)
   const planned = useRef(new Set<string>());
   // pieces that still belong to a batch in the Lab (loose, or in a packet after the laser separated them) go on a job of that batch and come back to it
+  const home = useMemo(() => new Set((floor?.batches ?? []).filter(piecesInLab).flatMap((b) => b.cells.map((c) => c.piece_id)).filter((x): x is string => !!x)), [floor]);
   const homes = picked.map((p) => (floor?.batches ?? []).find((b) => piecesInLab(b) && b.cells.some((c) => c.piece_id === p.piece_id)) ?? null); const mixed = new Set(homes.map((b) => b?.id ?? '')).size > 1;
   const jobBatch = forBatch ?? (!mixed ? homes[0] ?? null : null); const planCycle = jobBatch?.last_cycle?.cycle_id ?? null;
   const chocIds = [...picked.filter((p) => p.piece_type === 'chocolate').map((p) => p.piece_id), ...(planCycle ? [`cycle:${planCycle}`] : [])].filter((x) => !planned.current.has(x)).sort().join(',');
@@ -166,10 +167,10 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       packets: scanPackets(packets, pcodes), batches: batches.map(scanBatch) });
     return replyOf(found, (h) => {
       if (h.t === 'piece') { const p = all.find((x) => x.piece_id === h.id)!; return { key: h.id, no: p.piece_no, hint: { machine: p.machine, run: p.run, size: p.length }, facts: facts(p), pick: () => addPick(p) }; }
-      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const free = b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id));
+      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const { free, left } = packetFree(b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id)), home);
         const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
-        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: every piece is already in the list or issued` };
-          pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
+        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: ${left ? `nothing to issue, ${left}` : 'every piece is already in the list or issued'}` };
+          pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs${left ? ` (left out: ${left})` : ''} · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
       const b = batches.find((x) => x.id === h.id)!;   // separated: its loose pieces go together and come back to the batch
       return { key: h.id, no: b.batch_no ?? 'Batch', hint: batchHint(b), facts: `Separated · ${batchFacts(b, LAB)}`, pick: () => {
         if (batchId === b.id) return { ok: false, text: 'The pieces of this batch are already in the list' };
@@ -203,7 +204,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       <DraftBar draft={DK} />
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
         <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
-        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} onPick={pickPacket} />
+        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} home={home} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
             <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs

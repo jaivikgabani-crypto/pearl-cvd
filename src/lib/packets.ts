@@ -4,6 +4,7 @@
 // QR labels and lookups, and old numbers (PKT-1, C1073, B22408) keep working in every search.
 import { useEffect, useMemo, useState } from 'react';
 import { codeSearch, keptLetter, packetCode, splitLetter } from './peCode';
+import { STATUS_WORD } from './adminFix';
 import { qrText } from './shortcode';
 import { supabase } from './supabase';
 
@@ -52,8 +53,16 @@ export function usePacketCodes(ids: string[]): Record<string, PacketInfo> {
 export const dropPacketCodes = (ids: string[]) => ids.forEach((id) => cache.delete(id));
 
 // ---- packets as pickable stock on /laser and /polish issue (owner 20-12-2026) ----
-export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null };
+export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null; /** where it is, and OK / REJECT while it is on hold */ status?: string | null; hold?: string | null };
 export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[] };
+
+/** the pieces of a packet that can be issued now, and in plain words why the others stay: the server refuses them after the PIN (audit 25-12-2026, PKT-17 = 17 REJECT
+ *  pieces). `home`: pieces of the batches that stand separated in the Lab, they go with their batch */
+export function packetFree(items: PItem[], home: ReadonlySet<string>): { free: PItem[]; left: string } {
+  const why = (i: PItem) => (home.has(i.id) || !i.status || i.status === 'available' || i.status === 'finished' ? null : i.status === 'in_batch' ? (i.hold ? `on hold (${i.hold})` : 'on hold or in a batch on a machine') : STATUS_WORD[i.status] ?? i.status);
+  const n = new Map<string, number>(); const free = items.filter((i) => { const w = why(i); if (w) n.set(w, (n.get(w) ?? 0) + 1); return !w; });
+  return { free, left: [...n].map(([w, k]) => `${k} ${k === 1 ? 'piece is' : 'pieces are'} ${w}`).join(', ') };
+}
 
 // several parts of one screen use it: one request for all of them
 let flight: { at: number; p: PromiseLike<{ data: unknown }> } | null = null;

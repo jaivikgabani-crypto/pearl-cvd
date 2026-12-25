@@ -30,7 +30,7 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { numMatch } from '@/lib/numMatch';
 import { batchName, nameMatch, batchText } from '@/lib/batchName';
 import PacketPicker from '@/components/PacketPicker';
-import { dropPacketCodes, issueLabels, type PBox, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { key: string; batch_id: string | null; batch_no: string | null; /** machine + run (owner 10-12-2026) */ name?: string | null; cell_no: number | null; type: 'seed' | 'block'; piece_id: string | null;
   /** the numbers it was picked with (0153) */ ver?: number; no: string; code: string | null; before: number | null; side: Side | null /* null = the job's side */ }
@@ -73,7 +73,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       || (shortCode('block', r[2]) ?? '').toLowerCase() === t || (shortCode('seed', r[2]) ?? '').toLowerCase() === t || numMatch(q, r[3], r[4], r[5], r[6]))).slice(0, 20).map(({ type, r }) => stockPick(type, r));
     return [...cells, ...st];
   }, [q, waiting, stock, picked, jobSide]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const has = (id: string) => picked.some((p) => p.piece_id === id);
+  const has = (id: string) => picked.some((p) => p.piece_id === id); const home = useMemo(() => new Set(waiting.flatMap(batchPicks).map((p) => p.piece_id).filter((x): x is string => !!x)), [waiting]);
   const pickPacket = (box: PBox, items: PItem[]) => {
     // blocks the laser separated lie in a packet but still belong to their batch: they go as pieces of that batch (0175 audit, PKT-35 was refused)
     const cells = new Map(waiting.flatMap(batchPicks).filter((p) => p.piece_id).map((p) => [p.piece_id!, p]));
@@ -98,10 +98,10 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       packets: scanPackets(packets, pcodes), batches: waiting.map(scanBatch) });
     return replyOf(found, (h) => {
       if (h.t === 'piece') { const p = picks.find((x) => (x.piece_id ?? x.key) === h.id)!; return { key: h.id, no: p.no, facts: facts(p), pick: () => addPick(p) }; }
-      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const free = b.items.filter((i) => !has(i.id));
+      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const { free, left } = packetFree(b.items.filter((i) => !has(i.id)), home);
         const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
-        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: every piece is already in the list` };
-          pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
+        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: ${left ? `nothing to issue, ${left}` : 'every piece is already in the list'}` };
+          pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs${left ? ` (left out: ${left})` : ''} · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
       const b = waiting.find((x) => x.id === h.id)!; const list = batchPicks(b).filter((p) => !taken.has(p.key));
       return { key: h.id, no: b.batch_no ?? 'Batch', hint: batchHint(b), facts: `Whole batch · ${batchFacts(b, LAB)}`, pick: () => { if (!list.length) return { ok: false, text: `${batchTitle(b)} is already in the list` };
         add(list); return { ok: true, text: `Added ${batchTitle(b)} · ${batchFacts(b)} · ${routeText(route(LAB))}` }; } };
@@ -164,7 +164,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type seed / block no., carat or size" label="Search pieces" />
-        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} onPick={pickPacket} />
+        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} home={home} onPick={pickPacket} />
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
             <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>
