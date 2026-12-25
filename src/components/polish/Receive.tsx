@@ -4,6 +4,7 @@
 import { polishLot, useLotTexts } from '@/components/LotTitle';
 import { useState } from 'react';
 import AdminEntry from '@/components/AdminEntry';
+import JobEdit from '@/components/JobEdit';
 import { PeCode } from '@/components/PeCode';
 import Passes from '@/components/Passes';
 import RosterPicker from '@/components/RosterPicker';
@@ -27,7 +28,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
   return (
     <>
       <dl className="space-y-1 rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Polish job">
-        {row('Status', status)}{row('Operator', job.to ?? '—')}{row('Side', job.sides_text)}{job.rework && row('Again, because', job.rework.why)}{job.part_of && row('Part of', job.part_of)}{row('Sent to polish', when(job.issued_at))}{back && job.received_at && row('Sent back', when(job.received_at))}
+        {row('Status', status)}{row('Operator', job.to ?? '—')}{row('Side', job.sides_text)}{job.notes && row('Remarks', job.notes)}{job.by && row('Issued by', job.by)}{job.rework && row('Again, because', job.rework.why)}{job.part_of && row('Part of', job.part_of)}{row('Sent to polish', when(job.issued_at))}{back && job.received_at && row('Sent back', when(job.received_at))}
         {row('Pieces', job.pieces.length)}{row('Ct to polish', job.weight_in == null ? 'not weighed' : ct(job.weight_in))}{job.weight_out != null && row('Ct after polish', ct(job.weight_out))}
         {row(back ? 'Initial H' : 'Height', avg(h.before))}{back && row('Post-polish H', avg(h.after))}
       </dl>
@@ -67,6 +68,8 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
         {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
         <JobView job={job} status={status} /></>}
       {!job.pending && <Passes type="polish_job" id={job.id} but={open ? job.id : undefined} folded title={open ? 'Earlier passes of this lot' : 'All passes of this lot'} />}
+      {enter && job.notes && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {job.notes}</p>}
+      {open && !job.pending && <JobEdit job={{ dept: 'polish', id: job.id, side: job.side, notes: job.notes }} title={name} />}
       {open && may('polish.supervise') && !op && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
           {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (

@@ -23,7 +23,7 @@ import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
 import { useBatchMade } from '@/lib/batchMade';
 import HolderGrid from '@/components/HolderGrid';
-import { layoutVer, packRows, placeCells, rowsFree, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
+import { holderMm, layoutVer, packRows, placeCells, rowsFree, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { staffOf } from '@/lib/staff';
@@ -53,10 +53,11 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
   const prepBatchId = [...prepRows].sort((a, b) => b.at.localeCompare(a.at))[0]?.batch_id ?? null;
   const prepCount = (id: string) => prepRows.filter((x) => x.batch_id === id).length;
   const ready = (b: Batch) => !batchWhere(b).blocked;
-  const here = (b: Batch) => b.id === m.batch?.id || b.last_cycle?.machine === m.code;
+  // a new batch has no last cycle: it belongs to the machine it was made for (P1156 → PE08, audit 25-12-2026)
+  const here = (b: Batch) => b.id === m.batch?.id || (b.last_cycle?.machine ?? b.ident_machine) === m.code;
   // explicit pick → this machine's batch → the batch being prepped here → ready & last run here → first ready → first
   const batch = choices.find((b) => b.id === chosen) ?? contFind(choices, pick) ?? choices.find((b) => b.id === m.batch?.id)
-    ?? choices.find((b) => b.id === prepBatchId) ?? choices.find((b) => ready(b) && b.last_cycle?.machine === m.code) ?? choices.find(ready) ?? choices[0] ?? null;
+    ?? choices.find((b) => b.id === prepBatchId) ?? contSort(choices).find((b) => ready(b) && here(b)) ?? choices.find(ready) ?? choices[0] ?? null;
   const bid = batch?.id ?? null;
   if (!choices.length) return (
     <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
@@ -196,7 +197,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const setSlot = (k: 'top' | 'mid' | 'bottom', x: Moly | null) => { setSlots((v) => ({ ...v, [k]: x?.id ?? null })); setStackEdited(null); setMolyTouched(true);
     if (x) setOpenSlot(k === 'top' && !slots.bottom ? 'bottom' : null); };
   const swapWarn = stackWarning(top, bottom);
-  const topD = Number(top?.diameter) > 0 ? Math.floor(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
+  const topD = Number(top?.diameter) > 0 ? Math.round(Number(top!.diameter)) : null;   // holder Ø = the top moly's Ø (owner 16-12-2026)
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   const lock = useTimeLock();   // owner 24-12-2026: the ticked minute is the start, not the minute of the PIN
   if (!person) return null;
@@ -216,6 +217,8 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const sw = cont ? Number(cont.weight) || null : fromPieces ? Number(m.batch.weight_now ?? m.batch.last_cycle?.output_weight ?? 0) || null : isChoc ? Number(m.batch.last_cycle?.chocolate?.weight ?? 0) || null : loadedWeight(m.batch);
   const typedSw = readWeight(startW); const swIn = typedSw ?? sw;
 
+  // the holder is the top moly: no cycle on a moly without an Ø, or one smaller than a piece (the server refuses it too, 0175)
+  const molyBad = !top ? null : !topD ? 'This top moly has no Ø in mm. Pick another one, or ask an Admin to set its Ø in the moly register.' : seed > 0 && !holderMm(topD, seed) ? `Top moly Ø ${topD} mm does not fit pieces of ${seed} mm. Pick a bigger one.` : null;
   const size = Number(batch.layout?.size) || seed || Number(seedIn) || 0, rowD = Math.floor(depD) || 0;
   const mayRows = fromPieces && active.length > 0 && active.every((c) => c.id) && rowsFree(batch.layout, active.length);
   const packed = mayRows && rows && !rowsProblem(rows, active.length, size, rowD) ? packRows(active, rows, size) : null;
@@ -230,6 +233,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     if (dupRun) return setErr(`${batchTitle(dupRun)} is already batch ${dupRun.batch_no ?? ''}: open it to continue, or pick the next run no.`);
     // a real moly, always (owner 24-12-2026): typed stacking is only a note
     if (!top) { setOpenSlot('top'); return setErr('Pick the top moly first. Typed stacking alone does not start a cycle.'); }
+    if (molyBad) { setOpenSlot('top'); return setErr(molyBad); }
     if (locked && !lock.take()) return setErr(lock.at ? LOCK_OLD : 'Tick the time box first: methane is ON, lock the start.');
     setSigning(true);
   };
@@ -248,11 +252,12 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}</div>
         <div className="space-y-2 rounded-xl bg-slate-50 p-3" aria-label="Moly details">
           <p className="flex items-baseline justify-between gap-2 text-sm font-medium">Moly details<span className="text-red-600"> *</span>
-            <span className="ml-auto text-xs font-normal text-slate-600">{topD ? `Holder Ø ${topD} mm` : `Holder Ø ${Number(m.batch.holder_size)} mm`}</span></p>
+            <span className="ml-auto text-xs font-normal text-slate-600">{topD ? `Holder Ø ${topD} mm` : 'Holder Ø comes from the top moly'}</span></p>
           <MolyPicker label="Top moly" hint="flat, bigger · pieces sit on it" prefer="flat" molies={freeFor(slots.top)} value={top} onChange={(x) => setSlot('top', x)} open={openSlot === 'top'} setOpen={(v) => setOpenSlot(v ? 'top' : null)} />
           {midOn ? <MolyPicker label="Middle moly" hint="only for 3 molies" prefer="all" molies={freeFor(slots.mid)} value={mid} onChange={(x) => { setSlot('mid', x); if (!x) setMidOn(false); }} open={openSlot === 'mid'} setOpen={(v) => setOpenSlot(v ? 'mid' : null)} />
             : <button type="button" onClick={() => { setMidOn(true); setOpenSlot('mid'); }} className="min-h-9 px-1 text-sm font-medium text-slate-600 underline">+ a middle moly</button>}
           <MolyPicker label="Bottom moly" hint="smaller, usually groove" prefer="groove" molies={freeFor(slots.bottom)} value={bottom} onChange={(x) => setSlot('bottom', x)} open={openSlot === 'bottom'} setOpen={(v) => setOpenSlot(v ? 'bottom' : null)} />
+          {molyBad && <p className="rounded-lg bg-red-500/10 p-2 text-sm font-medium text-red-800" role="alert">{molyBad}</p>}
           {swapWarn && <p className="rounded-lg bg-amber-50 p-2 text-sm text-amber-900" role="status">{swapWarn}</p>}
           <label className="block text-sm font-medium">Moly stacking (auto, editable)
             <input className={input} value={stack} onChange={(e) => setStackEdited(e.target.value)} aria-label="Moly stacking" placeholder="e.g. 80*4(F) + 60*4(G)" /></label>

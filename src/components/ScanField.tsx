@@ -2,6 +2,7 @@
 // Scan or type a label, on any screen that is not a picking list of its own (owner 23-12-2026): the camera on a phone, the field for a barcode gun
 // or the keyboard, and the answer under it ("which one?" when the label fits several).
 import { useEffect, useRef, useState } from 'react';
+import OpenJobCard from '@/components/OpenJobCard';
 import { ScanSheet } from '@/components/Scanner';
 import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
 import { useTouch } from '@/lib/device';
@@ -21,6 +22,7 @@ export default function ScanField({ onCode, count, title, placeholder = 'Scan or
       </div>
       {busy && <p className="mt-2 text-sm text-slate-600" role="status">Checking the label…</p>}
       {ans && !busy && <div role="status" className={`mt-2 break-words rounded-xl p-3 text-sm font-medium ${ans.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>{ans.text}{!ans.ok && !ans.choose && more?.(ans.raw)}</div>}
+      {ans?.job && !busy && <div className="mt-2"><OpenJobCard j={ans.job} /></div>}
       {ans?.choose && <ScanChoice options={ans.choose} onPick={(o) => { const r = o.pick(); setAns({ ...r, raw: ans.raw }); if (r.ok) setQ(''); }} onClose={() => setAns(null)} />}
       {cam && <ScanSheet count={count} title={title} onCode={go} onClose={() => setCam(false)} />}
     </div>);

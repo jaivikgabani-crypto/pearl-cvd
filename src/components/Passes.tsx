@@ -36,7 +36,7 @@ export function PassRow({ p, title, lot }: { p: Pass; title: React.ReactNode; /*
 export default function Passes({ type, id, but, folded, title = 'Laser and polish passes' }: { type: PassOf; id: string; but?: string; folded?: boolean; title?: string }) {
   const { online } = useSession(); const key = `passes:${type}:${id}`; const [list, setList] = useState<Pass[] | null>(() => memGet<Pass[]>(key) ?? null); const [open, setOpen] = useState(!folded);
   const load = useCallback(async () => { const { data, error } = await supabase().rpc('lot_passes', { p_type: type, p_id: id }); if (!error && data) { setList(data as Pass[]); memItem(key, data); } }, [type, id, key]);
-  useEffect(() => { if (!online) return; const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [online, load]);
+  useEffect(() => { if (!online || !id) return; const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [online, load]);
   const all = numbered(list ?? []).filter((p) => p.root !== but && p.id !== but); if (!all.length) return null;
   const one = type === 'block' || type === 'seed'; const again = all.filter((p) => p.rework).length; const odd = all.filter((p) => lossOf({ ...p, ...(one ? { hb: null, ha: null } : {}) })?.warn).length;
   return (

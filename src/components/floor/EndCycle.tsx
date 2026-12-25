@@ -23,6 +23,8 @@ import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
 import { LASER_PLAN, mayPlanLaser } from '@/lib/labels';
+import { parseTarget, SEED_REMOVE } from '@/lib/seedHeight';
+import SrTarget, { badTarget } from '@/components/SrTarget';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -99,6 +101,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
   if (!person || !m.cycle) return <p>No running cycle.</p>;
   const shown = (backlog ? fromLocalInput(at).getTime() : lockedAt) || now;   // 0 only before the first tick of the clock
   const receipt = shown ? hoursReceipt(m.cycle, shown) : null;
+  const missing = [!reasonId && 'why it was shut down', !note.trim() && 'the remark', !photos.length && 'the photo inside the chamber', !backlog && !lockedAt && (lock.old ? 'tick the time box again (the locked time was older than 9 min)' : 'tick the time box')].filter((x): x is string => !!x);
   const go = () => {
     setErr(null);
     if (!reasonId) return setErr('Select why it was shut down.');
@@ -106,7 +109,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
     if (!photos.length) return setErr('Take the shutdown photo (inside the chamber, recipe ended).');
     if (backlog && fromLocalInput(at).getTime() <= new Date(m.cycle!.start_at).getTime()) return setErr('Shut-down time must be after the methane start.');
     if (backlog && fromLocalInput(at).getTime() > Date.now()) return setErr('Shut-down time cannot be in the future.');
-    if (!backlog && !lockedAt) return setErr('Tick the confirmation box first.');
+    if (!backlog && !lockedAt) return setErr(lock.old ? LOCK_OLD : 'Tick the time box first: the recipe has ended and methane is OFF.');
     if (!backlog && !lock.take()) return setErr(LOCK_OLD);
     setSigning(true);
   };
@@ -137,8 +140,10 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
         <PhotoInput label="Shutdown — inside chamber (photos, needed)" kind="shutdown" value={photos} onChange={setPhotos} required />
       </div>
       {!backlog && <TimeLock lock={lock} name="Shut-down time" tick="Shutdown recipe (~11–12 min) has completed and methane gas is OFF — lock shutdown at this time" />}
+      {/* the button always answers (audit 25-12-2026: a grey button said nothing, also after the 9 min of the time lock were over) */}
+      {missing.length > 0 && <p className="rounded-2xl bg-amber-400/15 px-4 py-3 text-sm font-medium text-amber-900" role="status" aria-label="Still needed">Still needed: {missing.join(' · ')}</p>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button onClick={go} disabled={!reasonId || !note.trim() || !photos.length || (!backlog && !lockedAt)} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white disabled:opacity-50">Mark Shut down · sign with PIN</button>
+      <button onClick={go} className="h-16 w-full rounded-2xl bg-red-700 text-lg font-semibold text-white">Mark Shut down · sign with PIN</button>
       {signing && receipt && <SignOff title={`Shut down ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)}
         detail={shown ? <LockedLine name={backlog ? 'Shut-down time (typed)' : 'Locked shut-down time'} at={shown} hours={receipt.total} /> : undefined} onSigned={async (who) => {
         const at0 = backlog ? null : lock.take(); if (!backlog && !at0) throw new Error(LOCK_OLD);
@@ -181,7 +186,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const [isFinal, setIsFinal] = useDraftState(DK, 'isFinal', false); const [finalNow, setFinalNow] = useState(false); const [finalBy, setFinalBy] = useState<string | null>(null);   // Final needs an Admin (22-12-2026)
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
   // planned laser processes + remark (owner 21-12-2026, optional; operator / shift incharge / admin): printed on the packet label, pre-ticked at Laser → Issue
-  const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', '');
+  const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', ''); const [lsr, setLsr] = useDraftState(DK, 'lsr', '');   // target seed height of Seed Remove
   const planner = mayPlanLaser(person?.role, !!boot?.people.find((p) => p.id === person?.personId)?.owner);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
@@ -211,6 +216,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
     // weight grown = weight out − weight in: separate pieces are weighed together (owner 11-12-2026: required, was "if weighed")
     if (result === 'pieces' && !(Number(piecesW) > 0)) return setErr('Weigh all the pieces together and enter the total weight.');
     if (!inSlot(photos, 'result_growth').length) return setErr(`Take the growth side photo first (${result === 'pieces' ? 'the pieces' : 'the chocolate'}).`);
+    const bad = badTarget(lplan.includes(SEED_REMOVE), lsr); if (bad) return setErr(bad);
     setFinalBy(null); setSigning(true);
   };
   return (
@@ -285,6 +291,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <div className="grid grid-cols-2 gap-2">{LASER_PLAN.map((k) => <label key={k} className="flex min-h-11 items-center gap-2 rounded-xl px-2 ring-1 ring-inset ring-slate-200">
           <input type="checkbox" className="h-5 w-5 shrink-0" checked={lplan.includes(k)} onChange={(e) => setLplan((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
           <span className="text-sm font-medium">{k}</span></label>)}</div>
+        {lplan.includes(SEED_REMOVE) && <SrTarget value={lsr} onChange={setLsr} />}
         <input className={input} placeholder="Remarks for the laser (optional)" aria-label="Laser remarks" value={lrem} onChange={(e) => setLrem(e.target.value)} />
       </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
@@ -307,7 +314,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
             : { ask: locked ? 'Fill the final details now?' : 'What next for this batch?', next: [{ label: locked ? 'Final details' : 'Open the batch', href: locked ? '/final' : `/batch?id=${m.batch!.id}` }, slip, ...again] }, { draft: DK });
         // the laser plan goes in its own save: the result is already safe if it is refused
         if (planner && (lplan.length || lrem.trim())) {
-          try { await act('cycle.laser_plan', { cycle_id: cid, processes: lplan, remark: lrem.trim() || null, signed_by: who.id }, person.id, undefined, null); }
+          try { await act('cycle.laser_plan', { cycle_id: cid, processes: lplan, remark: lrem.trim() || null, ...(lplan.includes(SEED_REMOVE) ? { sr_target_um: parseTarget(lsr) } : {}), signed_by: who.id }, person.id, undefined, null); }
           catch { /* shown by the red card; it can be set again on the packet label page */ }
         }
         done();

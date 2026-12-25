@@ -1,4 +1,5 @@
 'use client';
+import { useIsOwner } from '@/components/OwnerLooks';
 import { useEffect, useState } from 'react';
 import Entry from '@/components/utility/Entry';
 import History from '@/components/utility/History';
@@ -9,7 +10,7 @@ import { ageHours, isDue, type UForm, useUtility } from '@/lib/utility';
 
 /** Utilities (owner 02-12-2026): Kodllin's monitoring forms — chiller, H2 generator, gas, water… — one tap per form/unit, overdue ones first. */
 export default function UtilitiesPage() {
-  const util = useUtility(); const { can } = useSession();
+  const util = useUtility(); const { can: canP } = useSession(); const owner = useIsOwner(); const can = (k: string) => !owner && canP(k);
   const [open, setOpen] = useState<null | { form: UForm; unitId: string | null }>(null); const [hist, setHist] = useState<UForm | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);

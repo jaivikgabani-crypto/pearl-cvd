@@ -44,5 +44,8 @@ export const stationOf = (person: PersonSession | null, boot: Boot | null): 'las
 export const STATION_ROUTES = ['/laser', '/polish', '/receive', '/boxes', '/maintenance', '/sync', '/scan', '/help', '/more',
   // screens the station pages link to: challan, packet / piece labels, the piece page, device sign-in
   '/challan', '/pktlabel', '/labels', '/boxlabels', '/piece', '/setup', '/load'] as const;   // /load: waiting times and machine load (0173)
-export const stationAllows = (_station: 'laser' | 'polish', path: string) =>
-  path === '/' || STATION_ROUTES.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
+/** the other station's own board: the server gives it only to its people (audit 25-12-2026: it stood on "Loading…"), so it opens their own */
+const OTHER = { laser: '/polish', polish: '/laser' } as const;
+const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`);
+export const stationAllows = (station: 'laser' | 'polish', path: string) =>
+  path === '/' || !under(path, OTHER[station]) && STATION_ROUTES.some((p) => under(path, p));

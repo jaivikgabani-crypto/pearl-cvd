@@ -1,5 +1,8 @@
 'use client';
-import { Page } from '@/components/ui';
+import { Button, Page } from '@/components/ui';
+import OpenJobCard from '@/components/OpenJobCard';
+import { PeCode } from '@/components/PeCode';
+import { fetchOpenJob, type OpenJob } from '@/lib/openJob';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
@@ -20,10 +23,10 @@ export default function Scan() {
   const router = useRouter(); const [q, setQ] = useState(''); const [found, setFound] = useState(false); const touchDevice = useTouch(); const [noCam, setNoCam] = useState(false); const touch = touchDevice === null ? null : touchDevice && !noCam;
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
-  const [msg, setMsg] = useState(''); const [note, setNote] = useState(''); const [pickFrom, setPickFrom] = useState<PeInfo[] | null>(null);
+  const [msg, setMsg] = useState(''); const [note, setNote] = useState(''); const [pickFrom, setPickFrom] = useState<PeInfo[] | null>(null); const [atJob, setAtJob] = useState<{ j: OpenJob; to: string; no: string } | null>(null);
   const { mine } = useHandovers(); usePeNames(mine.flatMap((h) => (h.pieces ?? []).map((p) => p.no)));
   const open = (code: string, scanned: string, batch = labelBatch(scanned)) => {
-    setPickFrom(null); setNote(''); const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
+    setPickFrom(null); setAtJob(null); setNote(''); const raw = unwrapScanUrl(scanned);   // a label QR that is a /scan?c= link (box stock labels, owner 20-12-2026)
     const s = readScan(scanned);
     // a lot that waits for my signature is opened first, also by the slip of the chocolate its pieces came from (owner 23-12-2026)
     const wait = findHandovers(s, mine, infoOf); if (wait.sure) { router.push(`/receive?h=${wait.ids[0]}`); return; }
@@ -53,6 +56,8 @@ export default function Scan() {
         const hit = data as ScanHit | null;
         if (hit?.type === 'choose') { setPickFrom(hit.options ?? []); setMsg(''); return; }
         const to = hit ? scanRoute(hit, person?.role, isOwner(person, boot)) : null;
+        // a packet at the laser or at polish: its job first, the packet is one tap further (25-12-2026). A piece shows its job on its own page
+        if (hit?.type === 'packet' && to && !hit.handover_id) { void fetchOpenJob('packet', hit.id).then((j) => { if (j) { setAtJob({ j, to, no: hit.no }); setMsg(''); } else router.push(to); }); return; }
         // a plain piece keeps the label's own number / ct / size on the piece page (shown at once)
         if (to && !to.startsWith('/piece')) router.push(withBatch(to, batch)); else toPiece(hit && !parseLabel(raw) ? hit.no : code, raw);   // a Pearl Exim code (CH · PE04-DEC01 · C2) opens by the number it stands for
       });
@@ -87,6 +92,11 @@ export default function Scan() {
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
         : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm">🔫 Scan the label with the <b>barcode gun</b>, or type the code and press Enter.</p>}
       {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}
+      {atJob && <section aria-label="Scanned packet" className="space-y-2">
+        <h2 className="text-lg"><PeCode no={atJob.no} /></h2><OpenJobCard j={atJob.j} />
+        <Button kind="secondary" full href={atJob.to}>Open the packet</Button>
+        <button type="button" onClick={() => { setAtJob(null); setFound(false); }} className="h-11 text-sm font-medium text-slate-600 underline">Scan again</button>
+      </section>}
       {pickFrom && <section aria-label="Which one?" className="rounded-2xl bg-white p-4 shadow-sm">
         {note && <p role="alert" className="mb-2 rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900">{note}</p>}
         <h2 className="font-semibold text-slate-900">{!pickFrom.length ? 'No packet of this run is in stock now.' : note ? 'Packets of this run now' : `${pickFrom.length} share this code. Which one?`}</h2>

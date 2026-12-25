@@ -4,9 +4,10 @@
 // QR labels and lookups, and old numbers (PKT-1, C1073, B22408) keep working in every search.
 import { useEffect, useMemo, useState } from 'react';
 import { codeSearch, keptLetter, packetCode, splitLetter } from './peCode';
+import { qrText } from './shortcode';
 import { supabase } from './supabase';
 
-export type PacketInfo = { box_no: string; split_seq: number; name: string | null; machine: string | null; run: string | null; cycle: number | null; trial: boolean; chocolate: string | null };
+export type PacketInfo = { box_no: string; split_seq: number; name: string | null; machine: string | null; /** the machine its blocks came off, when the batch had moved (0176) */ now_machine?: string | null; run: string | null; cycle: number | null; trial: boolean; chocolate: string | null };
 
 export { keptLetter, splitLetter };
 /** the letters of the next split: issued pieces / what stays in the packet */
@@ -20,12 +21,15 @@ export function packetTitle(i: PacketInfo | null | undefined, box_no?: string, s
   if (!i || (!i.machine && !i.run)) return box_no ?? i?.box_no ?? 'Packet';
   const letter = split !== undefined ? split : keptLetter(i.split_seq);
   const s = [letter, hold(i) ? 'HOLD' : null].filter(Boolean).join('-');
-  return packetCode(i.machine, i.run, { cycle: i.cycle, trial: i.trial, split: s || null });
+  return packetCode(i.now_machine ?? i.machine, i.run, { cycle: i.cycle, trial: i.trial, split: s || null });
 }
+
+/** the same inside a sentence, with the old number beside it: "PK · PE04-MAY01 · C1 (PKT-1)"; once only when that is all there is */
+export const packetText = (i: PacketInfo | null | undefined, box_no: string) => { const t = packetTitle(i, box_no); return t === box_no ? t : `${t} (${box_no})`; };
 
 /** search a packet by its new code, the old PKT no., its parent chocolate (C1073), run (PE04 MAY01-26) or any block in it (B22408) */
 export const packetMatch = (q: string, i: PacketInfo | null | undefined, box_no: string, more: (string | null | undefined)[] = []) =>
-  codeSearch(q, [packetTitle(i, box_no), box_no, i?.chocolate, i?.machine, i?.run, i?.name, ...more], ['pk', 'hold', 'tr']);
+  codeSearch(q, [packetTitle(i, box_no), box_no, i?.chocolate, i?.machine, i?.now_machine, i?.run, i?.name, ...more], ['pk', 'hold', 'tr']);
 
 const cache = new Map<string, PacketInfo>();
 /** packet_codes (0134) for these packets, cached for the page's life; {} until it loads, or when the server does not have it yet */
@@ -97,7 +101,7 @@ export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, c
     const L = nextSplit(seq); const has = !!info && (!!info.machine || !!info.run);
     const issuedCode = has ? packetTitle(info, box.box_no, L.issued) : `${box.box_no}-${L.issued}`;
     const keptCode = has ? packetTitle(info, box.box_no, L.kept) : `${box.box_no}-${L.kept}`;
-    labels.push({ ...base, group: box.id, part: 'issued', code: issuedCode, qr: `PEARLJOB|${job.kind}|${job.id}|${issuedCode}`, pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
+    labels.push({ ...base, group: box.id, part: 'issued', code: issuedCode, qr: qrText(`PEARLJOB|${job.kind}|${job.id}|${issuedCode}`), pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
     labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: left.length, ct: sumCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
   }
   return { splits, labels };

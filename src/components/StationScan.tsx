@@ -35,7 +35,7 @@ export default function StationScan({ dept, jobs, kinds, onHand, onJob, onIssue 
       if (hit?.handover_id) return card(hit.handover_id);
       const mineJob = dept === 'laser' ? hit?.laser_job_id : hit?.polish_job_id, other = dept === 'laser' ? hit?.polish_job_id : hit?.laser_job_id;
       if (mineJob && jobs.some((j) => j.id === mineJob)) return job(mineJob);
-      if (other) return { ok: false, text: `${s.said} is at ${there === 'laser' ? 'the laser' : 'polish'} now, not at ${here}.` };
+      if (other) return { ok: false, text: `${s.said} is at ${there === 'laser' ? 'the laser' : 'polish'} now, not at ${here}.`, ...(f.job ? { job: f.job } : {}) };
     }
     if (onIssue && !s.job) { onIssue(raw); return { ok: true, done: true, text: 'In the Lab: Issue is open.' }; }
     return { ok: false, text: `${s.said} is not at ${here} and not waiting for you.` };

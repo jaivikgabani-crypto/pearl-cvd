@@ -2,6 +2,7 @@
 // Add an old chocolate (owner 09-12-2026): a chocolate from an earlier cycle that was never entered (e.g. piled in the laser
 // box). It goes in as if its cycle had just ended: a batch with one numbered piece per piece, the cycle on its machine
 // on the date it ended, and the chocolate waiting for the laser. Works offline (outbox) like every entry.
+import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { useDraftState } from '@/lib/drafts';
 import { useNumKeys } from '@/lib/numkeys';
 import DraftBar from '@/components/DraftBar';
@@ -21,7 +22,7 @@ const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0
 export default function OldStock() {
   const nk = useNumKeys(); const nkInt = useNumKeys('numeric');
   const DK = 'oldstock';   // form draft on this phone (owner 16-12-2026)
-  const { person, can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
+  const owner = useIsOwner(); const { person, can } = useSession(); const { floor } = useFloor(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
   const lab = laser?.locations.find((l) => /growing lab/i.test(l.name))?.id ?? '';
   const [f, setF] = useDraftState(DK, 'f', { machine: '', old: '', pieces: '', weight: '', height: '', ended: '', seed: '10', final: false, location: '', color: '', note: '' });
   const [err, setErr] = useState(''); const [added, setAdded] = useState<{ id: string; text: string; code?: string }[]>([]);
@@ -40,6 +41,7 @@ export default function OldStock() {
     }, 2000);
     return () => clearInterval(t);
   }, [waiting]);
+  if (owner) return <Page back title="Add old chocolate"><OwnerLooks what="Adding old stock" /></Page>;
   if (!can('stock.purchase')) return <Page back title="Add old chocolate"><p className="text-slate-600">You need the purchase right to add old stock.</p></Page>;
   const go = () => {
     setErr('');

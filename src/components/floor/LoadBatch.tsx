@@ -1,4 +1,5 @@
 'use client';
+import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { peShown } from '@/lib/peNames';
 import { PeCode, PeCodes } from '@/components/PeCode';
 import { batchText } from '@/lib/batchName';
@@ -44,7 +45,9 @@ type FullCell = Cell & { piece_id: string; start_length?: number | null; x: numb
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 /** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces are put on the holder, any size */
-export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string }) {
+type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string };
+export default function LoadBatch(p: LoadProps) { return useIsOwner() ? <OwnerLooks what="Making a batch" back={p.done} /> : <LoadForm {...p} />; }
+function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
   const { person } = useSession(); const { gate, pinEl } = usePinGate();

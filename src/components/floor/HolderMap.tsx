@@ -8,8 +8,8 @@ import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
 import PlotPhoto from '@/components/PlotPhoto';
 import { usePinGate } from '@/components/SignOff';
 import { Section } from '@/components/ui';
-import { act, type Batch, type Cell, fillHolder, type Machine } from '@/lib/floor';
-import { defectLabel, isSerious, type Layout, layoutVer, type PieceState, pieceStates, placeCells, refitRows, rowSlots, rowsOf, type Slot, slotKey, tagText, unplaced } from '@/lib/layout';
+import { act, type Batch, type Cell, fillHolder, type Floor, type Machine, useFloor } from '@/lib/floor';
+import { defectLabel, holderMm, isSerious, type Layout, layoutVer, type PieceState, pieceStates, placeCells, refitRows, rowSlots, rowsOf, type Slot, slotKey, tagText, unplaced } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import { usePlotUrls } from '@/lib/plots';
 import { useSession } from '@/lib/session';
@@ -77,12 +77,32 @@ function Piece({ c, h, s, may, first, close, code }: { c: Cell; h: number | null
     </div>);
 }
 
+/** the Ø to start from when the batch has none: its own top moly, else the top moly of the last signed chamber load */
+function guessHolder(m: Machine, b: Batch, molies: Floor['molies']): number | null {
+  if (Number(b.molies?.[0]?.diameter) > 0) return Number(b.molies![0].diameter);
+  const last = [...(m.prep?.stages ?? [])].filter((x) => x.stage === 'chamber_load' && (!x.batch_id || x.batch_id === b.id)).sort((x, y) => y.at.localeCompare(x.at))[0]?.data?.moly_ids;
+  const top = Array.isArray(last) ? last[last.length - 1] : null; return molies.find((x) => x.id === top)?.diameter ?? null;
+}
+/** holder Ø for a batch that has none: tap the Ø of the top moly, or type it */
+function HolderSize({ value, onChange, over, molies }: { value: string; onChange: (v: string) => void; /** mm of a piece */ over: number; molies: Floor['molies'] }) {
+  const all = [...new Set(molies.map((x) => Math.round(Number(x.diameter))).filter((d) => holderMm(d, over)))].sort((a, b) => a - b);
+  return (<div className="space-y-2 rounded-xl bg-amber-400/15 p-3" role="group" aria-label="Holder Ø">
+    <label className="block text-sm font-semibold text-amber-900">Holder Ø in mm · this batch has none saved
+      <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Holder Ø in mm" placeholder="Ø of the top moly" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base tabular-nums text-slate-900" /></label>
+    {all.length > 0 && <div className="flex flex-wrap gap-2">{all.map((d) => <button key={d} type="button" aria-pressed={Number(value) === d} onClick={() => onChange(String(d))}
+      className={`press min-h-11 min-w-14 rounded-xl px-3 text-sm font-semibold tabular-nums ring-1 ring-inset ${Number(value) === d ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-900 ring-slate-300'}`}>{d}</button>)}</div>}
+  </div>);
+}
+
 type P = Cell & Slot;
 /** the real rows from the plotting photo; every piece keeps its heights and defects, the numbers follow the places again */
 function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: Map<string, PieceState>; done: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const plots = usePlotUrls([m.cycle?.id]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [ver] = useState(() => layoutVer(b));   // the numbers this form was opened with
-  const D = Number(b.holder_size);
+  // a batch with no holder Ø, or one that cannot be (0 mm, 5 mm), gets it here: from its top moly, the chamber load, or picked (audit P0, PE04)
+  const size0 = Number(b.layout?.size) || Number(b.seed_size) || 0; const saved = holderMm(b.holder_size, size0); const { floor } = useFloor();
+  const [typed, setTyped] = useState(() => { const d = holderMm(guessHolder(m, b, floor?.molies ?? []), size0); return d ? String(Math.round(d)) : ''; });
+  const D = saved ?? holderMm(Math.round(Number(typed)), size0) ?? Math.ceil(placeCells(b.cells, b).D);
   const [from] = useState(() => { const { cells, size } = placeCells(b.cells, b); const rows = b.layout?.rows?.length ? b.layout.rows : rowsOf(cells);
     // an old batch has only row and order: its rows are drawn centred, then set right here
     const order = [...new Set(cells.map((c) => c.row))].sort((x, y) => x - y);
@@ -92,19 +112,21 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
   const [cells, setCells] = useState<P[]>(from.cells); const [layout, setLayout] = useState<Layout>(from.layout); const [undo, setUndo] = useState<{ layout: Layout; cells: P[] } | null>(null); const [err, setErr] = useState<string | null>(null);
   const { slots, placed, overflow } = fillHolder(cells, layout); const wasNo = new Map(b.cells.map((c) => [c.id, c.cell_no])); const renum = placed.filter((c) => wasNo.get(c.id) !== c.cell_no);
   const save = () => {
-    setErr(null);
+    setErr(null); const mm = Math.round(Number(typed));
+    if (!saved && !holderMm(mm, layout.size)) return setErr(`Enter the holder Ø: the top moly's Ø in mm, more than ${layout.size} and up to 200.`);
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' has' : 's have'} no place: add places to a row.`);
     const free = slots.filter((s) => !placed.some((c) => c.row === s.row && c.col === s.col));
     if (free.length) { setUndo({ layout, cells }); setLayout({ ...layout, off: [...(layout.off ?? []), ...free.map((s) => slotKey(s, layout.rows))] });
       return setErr(`${free.length} empty place${free.length === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them, then save again.`); }
     gate(`Correct layout · ${m.code}`, async () => {
-      await act('layout.correct', { batch_id: b.id, layout_version: ver, layout, cells: placed.map((c) => ({ cell_id: c.id, row: c.row, col: c.col, x: c.x, y: c.y })) }, person!.id); done(); });
+      await act('layout.correct', { batch_id: b.id, layout_version: ver, ...(saved ? {} : { holder_size: mm }), layout, cells: placed.map((c) => ({ cell_id: c.id, row: c.row, col: c.col, x: c.x, y: c.y })) }, person!.id); done(); });
   };
   return (
     <Section title="Correct layout">
       <div className="surface space-y-3 rounded-2xl p-3" aria-label="Correct layout">
         <p className="text-sm text-slate-700">Set the pieces in each row as on the plotting photo, then move any piece that is on the wrong place. Heights and defects move with their piece.</p>
         <PlotPhoto src={plot} alt={`Plotting photo ${m.code}`} />
+        {!saved && <HolderSize value={typed} onChange={(v) => { setErr(null); setTyped(v); }} over={size0} molies={floor?.molies ?? []} />}
         <HolderEditor<P> D={D} layout={layout} cells={cells} onChange={(c, l) => { setErr(null); setCells(c); if (l) setLayout(l); }} undo={undo} setUndo={setUndo} rowsOpen label="Layout to correct" look={(c) => look(c.id ? states.get(c.id) : undefined)} />
         {overflow.length > 0 && <p role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800">No place for <PeCodes nos={overflow.map((c) => c.piece_no)} />: add places to a row.</p>}
         <p className="text-sm text-slate-700" role="status">{renum.length ? <><b>{renum.length} number{renum.length === 1 ? '' : 's'} change:</b> {renum.slice(0, 8).map((c) => `${wasNo.get(c.id)} → ${c.cell_no}`).join(', ')}{renum.length > 8 ? ' …' : ''}</> : 'No piece number changes.'}</p>

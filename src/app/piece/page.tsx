@@ -11,6 +11,8 @@ import KodllinRecord from '@/components/KodllinRecord';
 import Passes from '@/components/Passes';
 import RunHistory from '@/components/RunHistory';
 import { usePinGate } from '@/components/SignOff';
+import OpenJobCard, { useOpenJob } from '@/components/OpenJobCard';
+import SeedStartOf from '@/components/SeedStart';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
@@ -91,7 +93,7 @@ function PieceInner() {
   const who = person?.id ?? ''; const row = useMemo(() => seenRow(q), [q]);   // the list row it was tapped on, and the last answer for it
   const [data, setData] = useState<any>(() => keptPage<any>(who, q)?.data); const [urls, setUrls] = useState<Record<string, string>>(() => keptPage<any>(who, q)?.urls ?? {}); const [full, setFull] = useState<Record<string, string>>({});
   const [looking, setLooking] = useState(false);   // the purchase photo is still being looked for: its place is kept
-  const pname = usePeNames([]);
+  const pname = usePeNames([]); const job = useOpenJob('piece', data?.piece?.id);   // at the laser / polish now
   const [grown, setGrown] = useState<{ machine: string | null; run: string | null } | null>(null);
   const [growth, setGrowth] = useState<any[]>([]); const [story, setStory] = useState(0); const [lin, setLin] = useState<{ back: any[]; forward: any[] } | null>(null);
   const [reason, setReason] = useState(''); const [msg, setMsg] = useState<string | null>(null);
@@ -160,10 +162,12 @@ function PieceInner() {
           return <><h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={no} hint={{ machine: bn?.machine, run: bn?.run, size: p.length }} serial={false} now /></h1>
             <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([p.short_code, no])].filter(Boolean).join(' · ')}</p></>; })()}
         <p className="text-sm text-slate-600">{p.barcode} · {dims(p)}{p.size_band ? ` · ${p.size_band}` : ''}{p.color ? ` · ${p.color}` : ''}{p.stress ? ` · ${p.stress}` : ''}</p>
+        {(data.type === 'chocolate' || data.type === 'block') && <SeedStartOf id={p.id} />}
         {/* held out of its batch (0165): the reason, since when */}
         {data.hold && <p className="mt-1.5 rounded-lg bg-amber-400/15 px-2.5 py-1.5 text-sm text-amber-900" role="status"><b>On hold</b>{data.hold.reason ? ` · ${data.hold.reason}` : ''}{data.hold.cycle ? ` · before cycle ${data.hold.cycle}` : ''}{data.hold.at ? ` · ${new Date(data.hold.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })}` : ''}</p>}
         </div>
       </div>
+      {job && <OpenJobCard j={job} />}
       {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
       {(() => { const own = stripOrder<any>((data.photos ?? []).filter((ph: any) => urls[ph.path]))
           .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
@@ -203,7 +207,7 @@ function PieceInner() {
       {!story && (data.cycles ?? []).length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="mb-2 font-bold">Cycles</h2>
         <ul className="divide-y divide-slate-100 text-sm">{data.cycles.map((c: any) => (
-          <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {batchCode(null, c.run_no)} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
+          <li key={c.cycle_no} className="py-1.5">C{c.cycle_no} {batchCode(c.machine ?? null, c.run_no)} · {c.avg_growth_rate ?? '—'} µm/h · MKB {c.mkb_pct ?? '—'} · net {c.net_weight ?? '—'} ct{c.is_final ? ' · final' : ''}</li>))}</ul>
       </section>}
 
       {!story && growth.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm">

@@ -32,11 +32,11 @@ export default function HoldPage() {
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('hold_box');
     // refused (e.g. the person signed in without internet) or failed: keep showing the last copy (replay Doc66 09-12-2026)
-    if (error) setErr(/NOT_ALLOWED/.test(error.message) ? 'Could not refresh the hold box: switch person once with internet to see the latest. Showing the last saved list.' : `Could not refresh the hold box (${error.message.replace(/_/g, ' ')}). Showing the last saved list.`);
+    if (error) setErr(/NOT_ALLOWED/.test(error.message) ? (person?.offline ? 'Could not refresh the hold box: switch person once with internet to see the latest. Showing the last saved list.' : 'Only an Admin opens the hold box. Ask an Admin to decide on a held piece.') : `Could not refresh the hold box (${error.message.replace(/_/g, ' ')}). Showing the last saved list.`);
     else { setErr(null); setList((data ?? []) as Held[]); memSet('hold_box', data ?? []); kvSaveSoon({ hold_box: data ?? [] }); }
   }, []);
   useEffect(() => { void memLoad<Held[]>('hold_box').then((c) => { if (c) setList((l) => l ?? c); }); }, []);   // the last copy at once, also offline
-  useEffect(() => { if (online) void load(); }, [online, person?.id, load]);
+  const sees = can('admin.manage'); useEffect(() => { if (online && sees) void load(); }, [online, sees, person?.id, load]);
   // back into its batch (0162): its old place may be used by another piece, or gone since the others were re-packed: then the rows are set again
   const { floor } = useFloor(); const [pack, setPack] = useState<{ h: Held; b: Batch } | null>(null); const [rows, setRows] = useState<number[] | null>(null); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [dia, setDia] = useState('');
   const toBatch = async (h: Held) => {

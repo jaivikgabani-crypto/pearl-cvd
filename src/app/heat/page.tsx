@@ -36,7 +36,7 @@ function HeatInner() {
     if (stage === 'submit_laser') router.push(d.batch_no ? `/laser?batch=${encodeURIComponent(d.batch_no)}` : '/laser'); else await load();
   });
   return (
-    <Page title="Heat treatment" sub={`${d.machine} · ${d.run_no ? batchName(null, d.run_no) : d.batch_no ?? ''} · cycle ${d.cycle_no}`} back>
+    <Page title="Heat treatment" sub={`${d.run_no ? '' : `${d.machine} · `}${d.run_no ? batchName(d.machine, d.run_no) : d.batch_no ?? ''} · cycle ${d.cycle_no}`} back>
       <div className="space-y-4">
         {d.post_leak?.result === 'fail' && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak failed on this cycle · check for brown / NVH</p>}
         <Card><h2 className="mb-2 font-semibold">Rounds</h2>

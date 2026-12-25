@@ -1,5 +1,5 @@
 'use client';
-import { batchName, nowOn, batchTag, nameMatch } from './batchName';
+import { batchName, batchTag, nameMatch } from './batchName';
 import { poll, sharedRefresh } from './shared';
 import { type Ack, ackFor, announce } from './saved';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
@@ -23,6 +23,8 @@ export interface Cell { cell_no: number; row: number; col: number; piece_type: '
   start_weight: number | null; start_width: number | null; start_height: number | null;
   /** 0153: the piece's own id on the holder (its number may change, this never does), its place in mm from the holder's centre, its length */ id?: string; x?: number | null; y?: number | null; start_length?: number | null }
 export type FormerNo = { no: string; from_cycle: number; to_cycle: number };
+/** an imported batch has them as plain texts ("PE26/NOV01-26"), without cycles */
+export const formerList = (v: readonly (FormerNo | string)[] | null | undefined): (Pick<FormerNo, 'no'> & Partial<FormerNo>)[] => (v ?? []).map((f) => (typeof f === 'string' ? { no: f } : f));
 export interface Batch { id: string; batch_no: string | null; /** completed, its final chocolate still in work (0130): shown with a Final badge, never started again */ final?: boolean;
   /** the batch's name for life (owner 10-12-2026): machine it first ran on + that run, e.g. PE01 + MAY01-26 */ ident_machine?: string | null; ident_run?: string | null; /** earlier numbers: the pieces changed (owner 06-12-2026) */ former_nos?: FormerNo[]; seed_size: number; holder_size: number; recipe: string | null; moly_stacking_text: string | null;
   /** current recipe id and this cycle's recipe changes (owner 10-12-2026: change the recipe while running) */ recipe_id?: string | null; recipe_changes?: { at: string; from: string | null; to: string | null; by: string | null; note: string | null }[] | null;
@@ -367,7 +369,7 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
@@ -515,20 +517,20 @@ export const stoppedSince = (c: Pick<Cycle, 'segments' | 'shutdown_at'> | null |
 export const sameName = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().replace(/\s+/g, ' ').toLowerCase() === b.trim().replace(/\s+/g, ' ').toLowerCase();
 export const fmtHours = (h: number | null) => (h == null ? '—' : h < 1 ? `${Math.round(h * 60)} min` : `${h.toFixed(h < 10 ? 1 : 0)} h`);
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
-type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null };
-/** A batch's name as text (owner 10-12-2026): its first machine + run ("PE01 / May 01 ’26"), the machine it is on now in front when
- *  another; the batch no. when it has no name. */
+type Named = { batch_no?: string | null; ident_machine?: string | null; ident_run?: string | null; former_nos?: FormerNo[] | null; last_cycle?: { machine?: string | null } | null };
+/** A batch's name as text (owner 25-12-2026): the machine it is on (`here`) or was last on + its run, "PE25 · OCT 01 (from PE26)"; the batch no.
+ *  when it has no name. */
 /** Same-batch continuation list: back in the lab after a cycle, not final. A batch without a cell list (mirrored from Kodllin) is
  *  not offered: nothing to put back in (Sentry PEARL-CVD-H, 20-12-2026: its null cells crashed the picker on /batches). */
 export const canContinue = (b: Batch) => b.cycles_done > 0 && !!b.last_cycle && !b.last_cycle.is_final && !b.final && (b.route?.at ?? 'lab') === 'lab'
   && Array.isArray(b.cells) && b.cells.length > 0;
 export const batchTitle = (b: Named | null | undefined, fallback = 'New batch', here?: string | null) => {
-  const t = batchTag(b, here); const on = t && nowOn(t.machine, t.run);
-  return t ? `${batchName(t.machine, t.run)}${on ? ` (now on ${on})` : ''}` : b?.batch_no ? batchName(null, b.batch_no) : fallback;
+  const t = batchTag(b, here ?? b?.last_cycle?.machine);
+  return t ? batchName(t.machine, t.run) : b?.batch_no ? batchName(null, b.batch_no) : fallback;
 };
 /** Search a batch by its name ("pe01 may01", "P01 may 0126"), batch no. or an earlier no. */
 export const batchMatches = (b: Named | null | undefined, q: string, ...extra: (string | null | undefined)[]) =>
-  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, b?.ident_run, ...(b?.former_nos ?? []).map((f) => f.no), ...extra);
+  !q.trim() || nameMatch(q, batchTitle(b, ''), b?.batch_no, b?.ident_run, ...formerList(b?.former_nos).map((f) => f.no), ...extra);
 /** Run name for a batch's first cycle on machine `code`: the batch's own run, with its first machine in front when it starts elsewhere ("PE14/NOV01-26" on PE17). */
 export const firstRunNo = (b: Named | null | undefined, code: string) =>
   b?.ident_run ? `${b.ident_machine ?? code}/${b.ident_run}` : null;

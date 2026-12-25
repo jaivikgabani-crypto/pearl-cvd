@@ -8,7 +8,7 @@ import { photosUploaded, uploadPendingPhotos } from './photos';
 import { refreshFloor } from './floor';
 import { refreshLaser } from './laser';
 import { refreshUtility } from './utility';
-import { checkPinOffline } from './pin';
+import { checkPinOffline, triesText } from './pin';
 import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
 export const BOOT_FAILED = 'Could not load the list of people from the server. Check the internet and tap Retry.';
@@ -204,7 +204,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase().rpc('open_person_session', { p_session_id: sessionId, p_person_id: p.id, p_pin: pin });
         if (!error) {
           const r = data as { ok: boolean; error?: string; role?: Role; tries_left?: number };
-          if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.tries_left} tries left)` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
+          if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.tries_left)})` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
           await applyPerson(make(false, r.role)); return null;
         }
         failed = error.message || 'no answer'; if (!navigator.onLine) break;
@@ -214,7 +214,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // on "Sign-in (offline)" with every screen saying "First time needs internet" (plan 16-12-2026).
     if (!(await kvGet('floor'))) return failed ? `Could not reach the server (${failed}). Check the internet and tap Sign in again.` : 'The first sign-in on this phone needs internet.';
     const r = await checkPinOffline(p.id, pin, p.pin_hash);
-    if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : errMsg[r.error];
+    if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : errMsg[r.error];
     await enqueue('person_session.open_offline', { session_id: sessionId, person_id: p.id }, sessionId);
     await applyPerson(make(true));
     return null;

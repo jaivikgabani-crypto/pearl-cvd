@@ -2,6 +2,7 @@
 // Final pieces (owner 05-12-2026): after the final cycle (about 6–7 mm) the chocolate is separated at the laser (remove DLC, sometimes facing).
 // Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (colour,
 // stress, grade, note; weight and L × W × H are read-only, from cycle end or the laser, owner 16-12-2026), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
+import { useIsOwner } from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -32,10 +33,10 @@ const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2
 const ready = (p: FPiece) => p.status === 'finished' && !!p.final_at;
 
 function FinalInner() {
-  const { online, person, can } = useSession(); const sp = useSearchParams(); const router = useRouter();
+  const { online, person, can: canP } = useSession(); const owner = useIsOwner(); const can = (k: string) => !owner && canP(k); const sp = useSearchParams(); const router = useRouter();
   const kept = `final_board:${person?.personId ?? ''}`;   // the last board at once (owner 23-12-2026), refreshed behind it
   const [board, setShown] = useState<Board | null>(() => memGet<Board>(kept) ?? null); const setBoard = useCallback((b: Board) => { memSet(kept, b); setShown(b); }, [kept]); const [err, setErr] = useState<string | null>(null);
-  const view = sp.get('do'); const bid = sp.get('batch');
+  const view = owner ? null : sp.get('do'); const bid = sp.get('batch');
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('final_board');
     if (error) { setErr(error.message.replace(/_/g, ' ')); return; }

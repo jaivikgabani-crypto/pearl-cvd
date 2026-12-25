@@ -43,7 +43,7 @@ export function stageOf(b: Batch): Stage {
 }
 
 /** its last chocolate by its Pearl Exim code (CH · PE04-DEC01 · C2), or its number when the batch has no name */
-const chocName = (b: Batch) => { const lc = b.last_cycle; const run = b.ident_run ?? lc?.run_no; return run ? chocolateCode(b.ident_machine ?? lc?.machine, run, { cycle: lc?.cycle_no }) : lc?.chocolate?.chocolate_no ?? 'chocolate'; };
+const chocName = (b: Batch) => { const lc = b.last_cycle; const t = batchTag(b, lc?.machine) ?? { machine: lc?.machine, run: lc?.run_no }; return t.run ? chocolateCode(t.machine, t.run, { cycle: lc?.cycle_no }) : lc?.chocolate?.chocolate_no ?? 'chocolate'; };
 export function flowCards(floor: Floor): Card[] {
   const out: Card[] = [];
   for (const m of floor.machines) {

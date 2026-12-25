@@ -13,8 +13,11 @@ export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; pie
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
   seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; layout_version?: number | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null }
 export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
-  challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null }
+  challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null;
+  /** 0175: the remark, the target seed height of Seed Remove in µm, who issued it */ notes?: string | null; sr_target_um?: number | null; by?: string | null }
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
+/** what the laser can be asked to do. Slice (owner 06-12-2026): a block cut into slices → new seeds */
+export const LASER_PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
 // Laser issue order (owner 20-12-2026): BOX-2 is in the Lab Office vault and holds half-lasered lots or lots sent back when no
 // laser machine was free; it is issued FIRST, before fresh lots from BOX-1 "Hold for laser". Lots marked LASER are in the laser room.
 export const ISSUE_FIRST_BOX = 'BOX-2';
@@ -61,7 +64,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
     if (it.kind === 'laser.issue') {
       for (const pc of p.pieces) issued.add(pc.piece_id);
       if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
-      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, status: 'issued', issued_at: it.device_time, pending: true,
+      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, notes: p.notes ?? null, sr_target_um: p.sr_target_um ?? null, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
         challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
@@ -87,6 +90,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
 
 export const refreshLaser = sharedRefresh(async () => {
   if (!navigator.onLine) return false;
+  if ((await kvGet<{ role?: string }>('person_session'))?.role === 'polish') return false;   // the server gives this board to everyone but the polish station: no refused call every minute
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('laser_snapshot');
   if (!error && data) { mem = { base: data as Laser, asked }; fetched = true; await notifyLaser(); kvSaveSoon({ laser: data, laser_asked: asked }); }

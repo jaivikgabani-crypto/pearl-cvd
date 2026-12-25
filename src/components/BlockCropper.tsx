@@ -12,7 +12,7 @@ import { type CropBatch, type CropItem, cropCells, saveCropItems } from '@/lib/c
 import Num from '@/components/Num';
 import { usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
-import { packRows, rowsPayload, rowsProblem } from '@/lib/layout';
+import { holderMm, packRows, rowsPayload, rowsProblem } from '@/lib/layout';
 import { type CropJob, cropsSaved } from '@/lib/cropJob';
 import { uuid } from '@/lib/outbox';
 import { peShown, usePeNames } from '@/lib/peNames';
@@ -47,7 +47,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
   const [busy, setBusy] = useState<string | null>('Opening the photo…'); const [err, setErr] = useState<string | null>(null); const [saveErr, setSaveErr] = useState<string | null>(null);
   const [editRows, setEditRows] = useState(false); const [tries, setTries] = useState(0);
   const rows = rowText != null ? parseRows(rowText) : cropRows(cells); const total = rows.reduce((a, b) => a + b, 0);
-  const title = batchName(job.machine, job.run) || peShown(job.batchNo ?? 'Batch', job.hint).code;   // without the cycle: that is the photo's, below it
+  const shown = peShown(job.batchNo ?? 'Batch', job.hint); const title = [batchName(shown.info?.now_machine ?? job.machine, job.run) || shown.code, shown.from && `from ${shown.from}`].filter(Boolean).join(' · ');   // without the cycle: that is the photo's, below it
 
   useEffect(() => { let live = true; setErr(null); cropCells(job.batchId).then((d) => { if (live) setData(d); }, (e) => { if (live) { setErr(e.message); setBusy(null); } }); return () => { live = false; }; }, [job.batchId, tries]);
   // the photo, once per pick
@@ -120,11 +120,11 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
   const bt = data?.batch ?? null; const now = data?.cells.filter((c) => c.held_at_cycle == null).length ?? 0;
   const inOrder = cells.every((c, i) => !i || cells[i - 1].cell_no < c.cell_no);   // numbers that do not follow the places are set right in Correct layout
   const mayRows = !!bt && !known && !bt.layout && ['loaded', 'growing'].includes(bt.status) && can('floor.load_batch') && cells.length > 0 && now === cells.length && inOrder && !job.after;
-  const rowsD = Number(bt?.holder_size) || Math.round(Number(dia)) || 0, rowsSize = Number(bt?.seed_size) || Number(seed) || 0;
+  const rowsSize = Number(bt?.seed_size) || Number(seed) || 0, savedD = holderMm(bt?.holder_size, rowsSize), rowsD = savedD ?? (Math.round(Number(dia)) || 0);
   const saveRows = () => {
     setSaveErr(null); if (!bt || !person) return; const bad = rowsProblem(rows, cells.length, rowsSize, rowsD); if (bad) return setSaveErr(bad);
     gate(`Save rows ${rows.join('-')}`, async () => {
-      await act('layout.correct', { batch_id: job.batchId, layout_version: bt.layout_version ?? 0, ...rowsPayload(packRows(cells, rows, rowsSize)!, rows, rowsSize), ...(bt.holder_size ? {} : { holder_size: rowsD }) }, person.id);
+      await act('layout.correct', { batch_id: job.batchId, layout_version: bt.layout_version ?? 0, ...rowsPayload(packRows(cells, rows, rowsSize)!, rows, rowsSize), ...(savedD ? {} : { holder_size: rowsD }) }, person.id);
       setRowsSaved(rows.join('-')); setRowsAsk(false); });
   };
 
@@ -177,8 +177,8 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
           {rowsSaved ? <p role="status" className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Rows {rowsSaved} saved on the batch.</p>
             : mayRows && blocks && !marking && (rowsAsk ? <div className="space-y-2 rounded-xl bg-white p-3 ring-1 ring-inset ring-slate-300" role="group" aria-label="Save rows to batch">
               <p className="text-sm">Save <b className="tabular-nums">{rows.join('-')}</b> on the batch: {total} pieces, numbers stay as they are.</p>
-              {(!bt?.holder_size || !bt?.seed_size) && <div className="grid grid-cols-2 gap-2">
-                {!bt?.holder_size && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}{!bt?.seed_size && <Num label="Seed size" unit="mm" value={seed} onChange={setSeed} />}</div>}
+              {(!savedD || !bt?.seed_size) && <div className="grid grid-cols-2 gap-2">
+                {!savedD && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}{!bt?.seed_size && <Num label="Seed size" unit="mm" value={seed} onChange={setSeed} />}</div>}
               <div className="flex gap-2"><button type="button" onClick={() => setRowsAsk(false)} className={`${btn} flex-1 ${ghost}`}>Cancel</button>
                 <button type="button" onClick={saveRows} disabled={!!busy || total !== cells.length} className={`${btn} flex-1 ${on}`}>Save rows · PIN</button></div></div>
               : <button type="button" onClick={() => setRowsAsk(true)} disabled={!!busy || total !== cells.length} className={`${btn} w-full ${ghost}`}>Save rows to batch</button>)}

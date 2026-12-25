@@ -3,7 +3,7 @@
 // answers stay on the phone (also offline). Until they are there, or when the server does not have 0158 yet, a name is made from the row itself.
 import { useEffect, useSyncExternalStore } from 'react';
 import { kvGet, kvSaveSoon } from './db';
-import { peGuess, type PeInfo, peName } from './peCode';
+import { peFrom, peGuess, type PeInfo, peName } from './peCode';
 import { supabase } from './supabase';
 
 export type PeHint = Parameters<typeof peGuess>[1];
@@ -36,14 +36,14 @@ function ask(keys: string[]) {
   if (waiting.size) timer ??= setTimeout(run, 20);
 }
 
-export interface PeShown { code: string; /** the DB number to show small beside it; null when the code IS that number */ serial: string | null; info: PeInfo | null }
+export interface PeShown { code: string; /** the DB number to show small beside it; null when the code IS that number */ serial: string | null; /** the machine it started on, when it is called by another one: always shown beside the code ("from PE26") */ from: string | null; info: PeInfo | null }
 /** one number → what to show, from what is known now */
 export function peShown(nr: string | null | undefined, hint?: PeHint): PeShown {
   const no = nr ?? '';
   // a batch's cycle and machine come from the board on this phone (newer than the kept answer)
   const own = peGuess(no, hint), kept = cache.get(no)?.i;
   const info = kept && own?.kind === 'batch' ? { ...kept, cycle: own.cycle ?? kept.cycle, trial: own.trial || kept.trial, now_machine: hint?.on ? (peGuess(no, { ...hint, machine: kept.machine, run: kept.run })?.now_machine ?? null) : kept.now_machine } : kept ?? own; const code = peName(info); const serial = info?.serial ?? info?.no ?? no;
-  return code ? { code, serial: serial || no, info } : { code: serial || no || '—', serial: null, info };
+  return code ? { code, serial: serial || no, from: peFrom(info), info } : { code: serial || no || '—', serial: null, from: null, info };
 }
 const sub = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 /** `name(no)` → the code of every number in `nos`; the screen redraws when the server's answer is in */
@@ -53,7 +53,7 @@ export function usePeNames(nos: (string | null | undefined)[]): (no: string | nu
   useEffect(() => { if (key) ask(key.split('\n')); }, [key]);
   return peShown;
 }
-/** for a line of text: "CH · PE04-DEC01 · C2 (CH_1062)" */
-export const peText = (s: PeShown) => (s.serial ? `${s.code} (${s.serial})` : s.code);
+/** for a line of text: "CH · PE04-DEC01 · C2 (CH_1062)", "CH · PE25-OCT01 · C5 (from PE26, CH_1111)" */
+export const peText = (s: PeShown, serial = true) => { const t = [s.from ? `from ${s.from}` : null, serial ? s.serial : null].filter(Boolean).join(', '); return t ? `${s.code} (${t})` : s.code; };
 /** wait for the names (labels print right after opening) */
 export async function loadPeNames(nos: string[]): Promise<void> { ask(nos); run(); await busy; }

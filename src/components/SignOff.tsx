@@ -2,7 +2,7 @@
 // PIN sign-off for a step or action (replaces paper signatures). Checked on the phone against the cached PIN hash,
 // so it works offline. Optionally lets another person (e.g. supervisor) sign.
 import { type ReactNode, useState } from 'react';
-import { checkPinOffline } from '@/lib/pin';
+import { checkPinOffline, triesText } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import { type Staff, staffOf } from '@/lib/staff';
 import PinPad from './PinPad';
@@ -51,7 +51,7 @@ export default function SignOff({ title, detail, allowOther = false, signer, onS
     </div>);
   return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
-    if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${r.triesLeft} tries left)` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
+    if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     // the sign-in ends soon (owner 16-12-2026: saves failed on the server with NO_VALID_PERSON_SESSION): this PIN signs in again first
     if (who.id === person.personId && Date.parse(person.expiresAt) - Date.now() < RENEW_MS) { const e = await signInPerson(who, pin); if (e) return e; }
     try { await onSigned(who); } catch (e) { return (e as Error)?.message || 'Not saved'; }   // refused by the server: say why, keep the form

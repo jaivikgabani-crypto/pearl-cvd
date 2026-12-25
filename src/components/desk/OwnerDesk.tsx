@@ -4,7 +4,7 @@
 import Icon from '@/components/Icon';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { laserLot, polishLot, useLotTexts } from '@/components/LotTitle';
-import { type Fix, FIX_LABEL } from '@/lib/adminFix';
+import { type Fix, fixLabel } from '@/lib/adminFix';
 import { useAnswer } from '@/lib/answer';
 import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
 import { machineStatus, useFloor } from '@/lib/floor';
@@ -13,7 +13,7 @@ import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
 
-type Ovr = Pick<Fix, 'id' | 'kind' | 'reason' | 'at' | 'machine' | 'by'>;
+type Ovr = Pick<Fix, 'id' | 'kind' | 'field' | 'reason' | 'at' | 'machine' | 'by'>;
 const OVERNIGHT_H = 16;
 
 /** reactor + station + handover alerts for the signed-in person (shared by the owner, admin and shift incharge desks) */
@@ -66,7 +66,7 @@ export default function OwnerDesk({ now }: { now: number }) {
       <Section title="Admin overrides">
         <List>
           <Row href="/overrides" lead={<Icon k="override" tone={recent.length ? 'amber' : undefined} />} title={ovr ? `${recent.length} in the last 24 h` : 'Loading…'}
-            sub={recent.slice(0, 3).map((o) => `${[o.machine, FIX_LABEL[o.kind] ?? o.kind].filter(Boolean).join(' · ')}: ${o.reason}`).join(' | ') || 'This week, day by day, before and after'} />
+            sub={recent.slice(0, 3).map((o) => `${[o.machine, fixLabel(o.kind, o.field)].filter(Boolean).join(' · ')}: ${o.reason}`).join(' | ') || 'This week, day by day, before and after'} />
         </List>
       </Section>
       <Section title="Command center">

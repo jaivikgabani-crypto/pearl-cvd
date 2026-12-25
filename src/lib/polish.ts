@@ -64,6 +64,7 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
 
 export const refreshPolish = sharedRefresh(async (): Promise<boolean> => {
   if (!navigator.onLine) return false;
+  if ((await kvGet<{ role?: string }>('person_session'))?.role === 'laser') return false;   // the same for the laser station
   const asked = Date.now() - 2000;
   const { data, error } = await supabase().rpc('polish_board');
   boardError = error ? error.message : null;   // shown on the polish page, so a refused read is not mistaken for "nothing at polish"
