@@ -27,7 +27,7 @@ import { staffOf } from '@/lib/staff';
 import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
 import HolderMap, { type HolderUi } from './HolderMap';
-import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, type Reading, remarkEvents, rpPct, verdict } from '@/lib/runInsight';
+import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, goodRate, type Reading, remarkEvents, rpPct, usualGrowth, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
 import { isOwner } from '@/lib/desk';
 import HandoverCard from './HandoverCard';
@@ -44,7 +44,6 @@ const dayName = (iso: string, now: number) => { const k = dayKey(iso);
   return k === dayKey(new Date(now).toISOString()) ? 'Today' : k === dayKey(new Date(now - 864e5).toISOString()) ? 'Yesterday' : new Date(iso).toLocaleDateString('en-IN', { timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short' }); };
 const ago = (iso: string | null | undefined, now: number) => { if (!iso) return '—'; const h = (now - new Date(iso).getTime()) / 3_600_000;
   return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
-const avg = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x !== null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 const LEVEL = { good: { t: 'Growing normally', c: 'bg-emerald-500/10 text-emerald-800', d: 'bg-emerald-500' },
   watch: { t: 'Needs a look', c: 'bg-amber-400/15 text-amber-900', d: 'bg-amber-500' },
   problem: { t: 'Problem', c: 'bg-red-500/10 text-red-800', d: 'bg-red-500' } } as const;
@@ -120,8 +119,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
   const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? mc?.shutdown_at ?? null;
   const run = batchTag(mb, m.code)?.run ?? batchTag(batch, m.code)?.run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
   // the machine's runs before this one: the last-10 baseline (owner 20-12-2026: µm/h vs the reactor's last 10 runs)
-  const done = useMemo(() => runs.filter((c) => c.id !== cyc.id && c.status !== 'running' && (!cyc.start_at || !c.start_at || c.start_at < cyc.start_at)).slice(0, 10), [runs, cyc]);
-  const base = avg(done.map((c) => num(c.avg_growth_rate)));
+  const before = useMemo(() => runs.filter((c) => c.id !== cyc.id && c.status !== 'running' && (!cyc.start_at || !c.start_at || c.start_at < cyc.start_at)), [runs, cyc]); const done = useMemo(() => before.slice(0, 10), [before]);
+  const usual = usualGrowth(before); const base = usual?.rate ?? null;
   const name = (id?: unknown) => (typeof id === 'string' && who[id]) || null;
   const byOf = (r: Reading) => name(r.created_by) ?? (r.kodllin_id ? 'Kodllin' : null);
   const phOf = (id: string) => ph.filter((p) => (p.entity_type === 'reading' || p.entity_type === 'defect_report') && p.entity_id === id);
@@ -136,7 +135,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
     const last = vals.at(-1) ?? null; const lastGapH = last ? (now - new Date(last.taken_at).getTime()) / 3_600_000 : null;
     const pr = projection({ hours, startIso: cyc.start_at, startHeight: cells?.startH ?? num(cyc.avg_batch_height),
       pastHours: done.map((c) => num(c.run_hours)).filter((x): x is number => x !== null && x > 0),
-      pastRates: done.map((c) => num(c.avg_growth_rate)).filter((x): x is number => x !== null && x > 0) });
+      pastRates: done.map(goodRate).filter((x): x is number => x !== null) });
     const events = machineEvents(both);
     const planned = [...both].reverse().find((x) => x.plan) ?? null;
     return { hours, rows, health, log, last, pr, events, planned, vals, v: verdict({ running: running && !shutAt, lastGapH, rows, health, rp: rpPct(last), events }) };
@@ -258,7 +257,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
           {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
-          {running && base !== null && <Fact k="Usual growth">{base.toFixed(1)} µm/h (last 10)</Fact>}
+          {running && base !== null && <Fact k="Usual growth">{base.toFixed(1)} µm/h (last {usual?.n} runs)</Fact>}
         </dl>
         {running && !shutAt && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
@@ -322,13 +321,13 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
 
         {done.length > 0 && <Section title={`${m.code}'s last ${done.length} runs`}>
           <div className="surface p-3">
-            <ul className="space-y-1.5">{done.map((c) => { const max = Math.max(1, ...done.map((x) => num(x.avg_growth_rate) ?? 0));
+            <ul className="space-y-1.5">{done.map((c) => { const max = Math.max(1, ...done.map((x) => goodRate(x) ?? 0)); const g = num(c.avg_growth_rate); const odd = g !== null && goodRate(c) === null;
               return <li key={c.id} className="grid grid-cols-[5.5rem_1fr_2.75rem] items-center gap-2 text-xs">
                 <span className="truncate">{(c.run_no && batchName(null, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</span>
-                <span className="min-w-0"><span className="block h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${((num(c.avg_growth_rate) ?? 0) / max) * 100}%` }} /></span>
-                  <span className="block truncate text-slate-600">{num(c.run_hours) ? hhmm(num(c.run_hours)) : '—:—'} · {reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
-                <span className="text-right tabular-nums">{num(c.avg_growth_rate) !== null ? Number(c.avg_growth_rate).toFixed(1) : '—'}</span></li>; })}</ul>
-            <p className="mt-2 text-xs text-slate-600">Bar and number: growth in µm an hour, newest run first.</p>
+                <span className="min-w-0"><span className="block h-2.5 rounded-full bg-slate-500/15"><span className="block h-2.5 rounded-full bg-sky-600" style={{ width: `${((goodRate(c) ?? 0) / max) * 100}%` }} /></span>
+                  <span className="block truncate text-slate-600">{num(c.run_hours) ? hhmm(num(c.run_hours)) : '—:—'} · {odd ? <b className="font-semibold text-amber-800">{(num(c.run_hours) ?? 99) < 10 ? 'too short to count' : 'growth to check'}</b> : reasons[c.end_reason_id] ?? 'end reason not written'}</span></span>
+                <span className={`text-right tabular-nums ${odd ? 'text-slate-500 line-through' : ''}`}>{g !== null ? g.toFixed(1) : '—'}</span></li>; })}</ul>
+            <p className="mt-2 text-xs text-slate-600">Bar and number: growth in µm an hour, newest run first.{base !== null && ` Usual ${base.toFixed(1)}: the middle one of the runs of 10 h or more.`}</p>
           </div>
         </Section>}
 

@@ -25,8 +25,13 @@ describe('whole history of a run', () => {
     expect(a).toEqual([1.2, 6, null]); expect(b).toEqual([1.1, 11, 47.5]); expect(d).toEqual([null, null, null]);
     expect(L.h).toEqual([0.4, 2.7]); expect(L.w).toEqual([71.4, 118.9]);
   });
+  it('mm grown adds up each cycle, so facing between two cycles does not hide any (PE01/P00270: +6.20)', () => {
+    const L = life([c(1, { h_in: 0.42, h_out: 0.61 }), c(2, { h_in: 0.61, h_out: 1.92 }), c(3, { h_in: 1.91, h_out: 4.81 }), c(4, { h_in: 3.33, h_out: 5.13 })]); expect(L.grown).toEqual({ mm: 6.2, known: 4, of: 4 });
+    expect(life([c(1, { h_in: 0.4, h_out: 1.6 }), c(2), c(4, { h_in: 1.6, h_out: 2 }), c(5, { h_in: 2, running: true })]).grown).toEqual({ mm: 1.6, known: 2, of: 4 });   // cycle 2 has no heights, 3 is not recorded, 5 is growing
+    expect(life([c(1, { hours: 50, h_in: 1, h_out: 2 }), c(1, { h_in: 1, h_out: 2.4 })]).grown).toEqual({ mm: 1.4, known: 1, of: 1 }); expect(life([c(1)]).grown).toBeNull();
+  });
   it('unknown hours are counted, never guessed', () => { const L = life([c(1, { hours: null }), c(2)]); expect([L.hours, L.unknownHours]).toEqual([100, 1]); });
-  it('nothing recorded', () => expect(life(null)).toMatchObject({ rows: [], last: 0, count: 0, hours: 0, missing: [], h: null, w: null }));
+  it('nothing recorded', () => expect(life(null)).toMatchObject({ rows: [], last: 0, count: 0, hours: 0, missing: [], h: null, w: null, grown: null }));
   it('short words', () => { expect(ranges([5, 1, 2, 3])).toBe('1–3, 5'); expect(cyclesText([2])).toBe('cycle 2'); expect(cyclesText([1, 2])).toBe('cycles 1–2'); expect(hoursText(1234.6)).toBe('1,235 h'); expect(hoursText(null)).toBe('—'); });
   it('says why a batch is offered', () => {
     const x = { same_run: true, same_machine: true, fits: true, pieces: 36 } as Candidate;

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { bestTab, listOf, molyGroups, type MolyRow, molyState, TILES, tileOf, tileSum, type Tower, viewTotal } from '@/lib/stockTower';
+import { bestTab, listOf, molyCount, molyGroups, type MolyRow, molyState, TILES, tileOf, tileSum, type Tower, viewTotal } from '@/lib/stockTower';
 
 const T = { tiles: { ok: { seed: { n: 5, ct: 1.5 }, block: { n: 2, ct: 3 }, chocolate: { n: 1, ct: 40 } } }, views: { stuck: { block: 3 }, nospec: { seed: 1, block: 1 } } } as unknown as Tower;
 describe('stock strip', () => {
+  it('moly tab: free of all that can be used', () => { expect(molyCount({ available: 134, in_use: 83 })).toBe('134/217'); expect(molyCount({ in_use: 2, scrapped: 5 })).toBe('0/2'); });
   it('every tile opens one list, and that list lights the same tile', () => {
     for (const [t] of TILES) for (const tab of ['seed', 'block', 'chocolate'] as const) { const l = listOf(t, tab); if (l) expect(tileOf(tab, l.status, l.view)).toBe(t); }
     expect(listOf('hold', 'chocolate')).toBeNull(); expect(tileOf('seed', 'scrapped', '')).toBeNull(); expect(tileOf('seed', 'all', 'stuck')).toBeNull();

@@ -154,6 +154,18 @@ export function logging(run: Reading[], startIso: string | null | undefined, now
   return { count: run.length, hours, every: run.length ? hours / run.length : null, longestGapH: gap / 3_600_000, gapFrom: gapAt ? new Date(gapAt).toISOString() : null, missing };
 }
 
+// "usual growth" (owner 25-12-2026: it read 1975.8 µm/h): only finished cycles that can say something about the machine count. Under 10 h, or over 40 µm an hour,
+// a height or an hour was written wrong (the factory grows 3 to 12). The middle one, never the average: one bad cycle cannot move it.
+export const RATE_MIN_H = 10, RATE_MAX = 40, RATE_FEWEST = 3;
+type RateRow = { avg_growth_rate?: unknown; run_hours?: unknown };
+/** a cycle's growth in µm an hour, or null when it does not count */
+export const goodRate = (c: RateRow) => { const r = num(c.avg_growth_rate), h = num(c.run_hours); return r !== null && r > 0.5 && r <= RATE_MAX && h !== null && h >= RATE_MIN_H ? r : null; };
+/** the middle growth of the newest runs that count (newest first in); null when fewer than 3 do */
+export function usualGrowth(runs: RateRow[], last = 10): { rate: number; n: number } | null {
+  const v = runs.map(goodRate).filter((x): x is number => x !== null).slice(0, last);
+  return v.length >= RATE_FEWEST ? { rate: quantile([...v].sort((a, b) => a - b), 0.5)!, n: v.length } : null;
+}
+
 /** where the run is heading, from this machine's own finished runs: typical length and growth rate */
 export function projection(o: { hours: number | null; startIso?: string | null; pastHours: number[]; pastRates: number[]; startHeight?: number | null }) {
   const sh = [...o.pastHours].sort((a, b) => a - b), sr = [...o.pastRates].sort((a, b) => a - b);

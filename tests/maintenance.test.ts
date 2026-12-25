@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { challanName, type DayReport, downFor, fromIstInput, goodsLine, isBack, istInput, lineFromPart, machineTag, outFor, partChoices, partGap, partLine, type PartLog, readyChoices, readyText, type RegPart, reportText, type RLine } from '@/lib/maintenance';
+import { addressUnder, challanName, type DayReport, downFor, fromIstInput, goodsLine, isBack, istInput, lineFromPart, machineTag, outFor, partChoices, partGap, partLine, type PartLog, readyChoices, readyText, type RegPart, reportText, type RLine } from '@/lib/maintenance';
 
 const now = +new Date('2026-12-24T10:00:00Z');   // 15:30 factory time
 const reg = (id: string, slot: string, status: RegPart['status'], machine_id: string | null, repaired = false): RegPart => ({ id, slot, status, machine_id, machine: machine_id, category: null, description: null, manufacturer: null, model: null, serial: id,
@@ -51,6 +51,10 @@ describe('maintenance workbench (0168)', () => {
 });
 
 describe('repair challans (0169)', () => {
+  it('does not print the city twice under the party', () => {
+    expect(addressUnder('Alicat Service Surat', 'Surat')).toBeNull(); expect(addressUnder('Alicat Service, SURAT', ' surat. \n')).toBeNull(); expect(addressUnder('Alicat', null)).toBeNull(); expect(addressUnder(null, 'Surat')).toBe('Surat');
+    expect(addressUnder('Alicat Service Surat', '12 Ring Road, Surat')).toBe('12 Ring Road, Surat'); expect(addressUnder('Alicat Service Surat', '12 Ring Road\nSurat')).toBe('12 Ring Road'); expect(addressUnder('Suratwala Pumps', 'Surat')).toBe('Surat');
+  });
   it('a line on paper: part, machine tag, make, model, serial, range', () => {
     expect(machineTag('PE08')).toBe('[PE-08]'); expect(machineTag(null)).toBe('');
     expect(goodsLine({ part_name: 'CH4 MFC', machine: 'PE08', make: 'Alicat', model: 'MC-100', serial: '123', rating: 'Range: 100 SCCM' })).toEqual({ head: 'CH4 MFC [PE-08]', sub: 'Alicat MC-100 · S/N 123 · Range 100 SCCM' });

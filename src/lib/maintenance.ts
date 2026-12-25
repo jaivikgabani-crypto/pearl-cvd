@@ -123,6 +123,11 @@ export function outFor(r: Pick<Repair, 'sent_at' | 'expected_back'>, now: number
   const days = Math.max(0, today - d(r.sent_at)); const late = r.expected_back ? Math.max(0, today - Math.floor(+new Date(`${r.expected_back}T00:00:00Z`) / 86_400_000)) : 0;
   return { days, late, text: `${days === 0 ? 'Sent today' : `${days} day${days === 1 ? '' : 's'} out`}${late ? ` · ${late} day${late === 1 ? '' : 's'} overdue` : ''}` };
 }
+/** the address under a party's name on a challan, without the lines the name already says ("Alicat Service Surat" / "Surat"); null = nothing left to print */
+export function addressUnder(name: string | null | undefined, address: string | null | undefined): string | null {
+  const plain = (t: string) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `; const has = plain(name ?? '');
+  return (address ?? '').split('\n').map((l) => l.trim()).filter((l) => plain(l).trim() && !has.includes(plain(l))).join('\n') || null;
+}
 /** the line on paper: part, model, serial, range, machine */
 export const goodsLine = (l: Pick<RLine, 'part_name' | 'make' | 'model' | 'serial' | 'rating' | 'machine'>) => ({ head: [l.part_name, machineTag(l.machine)].filter(Boolean).join(' '),
   sub: [[l.make, l.model].filter(Boolean).join(' '), l.serial ? `S/N ${l.serial}` : null, l.rating ? `Range ${l.rating.replace(/^Range:\s*/i, '')}` : null].filter(Boolean).join(' · ') });

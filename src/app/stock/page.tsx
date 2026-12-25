@@ -14,7 +14,7 @@ import MolyRegister from '@/components/MolyRegister';
 import StockTower from '@/components/StockTower';
 import { useReload } from '@/lib/answer';
 import { isPlainAdmin } from '@/lib/sop';
-import { listOf, tabCount, tileOf, type Tower, viewCount, VIEWS } from '@/lib/stockTower';
+import { listOf, molyCount, tabCount, tileOf, type Tower, viewCount, VIEWS } from '@/lib/stockTower';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
 import { isOwner } from '@/lib/desk';
 import { Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
@@ -205,7 +205,7 @@ export default function Stock() {
         {zones && <div className="p-3 pt-0"><StockZones /></div>}</details>}
       <Tabs value={tab} onChange={(t) => { const l = t !== 'moly' && t !== 'purchases' && tile ? listOf(tile, t) : null; setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(l?.status ?? (quick ? 'all' : 'available')); setBand(''); setF(l?.view ? { view: l.view } : quick ? { view: quick } : {}); setMeasures([]); }} items={[
         ['seed', `Seeds ${countIn('seed')}`], ['block', `Blocks ${countIn('block')}`],
-        ['chocolate', `Chocolates ${countIn('chocolate')}`], ['moly', `Moly ${sum?.totals.molies?.available ?? ''}`], ['purchases', 'Purchases']]} />
+        ['chocolate', `Chocolates ${countIn('chocolate')}`], ['moly', sum?.totals.molies ? <span key="moly" title="free / all molies">Moly {molyCount(sum.totals.molies)}<span className="sr-only"> free of all</span></span> : 'Moly'], ['purchases', 'Purchases']]} />
       {tab === 'chocolate' && canBuy && <Link href="/oldstock" className="press flex min-h-12 items-center justify-between rounded-2xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800">
         <span>+ Add old chocolate <span className="block text-xs font-normal text-slate-500">A chocolate from an earlier cycle that is not in the app yet</span></span><span aria-hidden>→</span></Link>}
       <div>

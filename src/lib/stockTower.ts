@@ -36,3 +36,5 @@ export function molyGroups(rows: MolyRow[], diam: (m: MolyRow) => number | null)
   const by = new Map<number, MolyRow[]>(); for (const m of rows) { const d = diam(m) ?? 0; by.set(d, [...(by.get(d) ?? []), m]); }
   return [...by].sort((a, b) => b[0] - a[0]).map(([d, list]) => ({ d, list: [...list].sort((a, b) => b.cycles - a.cycles || a.moly_no.localeCompare(b.moly_no, 'en', { numeric: true })), n: (s: MolyState) => list.filter((m) => molyState(m) === s).length }));
 }
+/** "134/217": free molies of all that can still be used (scrapped ones are gone) */
+export const molyCount = (by: Record<string, number>) => `${by.available ?? 0}/${Object.entries(by).reduce((a, [k, n]) => a + (k === 'scrapped' ? 0 : n), 0)}`;

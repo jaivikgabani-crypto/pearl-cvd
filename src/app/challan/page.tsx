@@ -13,7 +13,7 @@ import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Busy, Button, Empty, Loading, Page } from '@/components/ui';
 import RepairChallan, { type ChallanSite } from '@/components/maintenance/RepairChallan';
-import type { RLine } from '@/lib/maintenance';
+import { addressUnder, type RLine } from '@/lib/maintenance';
 import RouteLine from '@/components/RouteLine';
 import { LAB, place } from '@/lib/route';
 import { useSession } from '@/lib/session';
@@ -169,7 +169,7 @@ function ChallanInner() {
               <RouteLine r={{ from: place(LAB, j.issued_by), to: d.type === 'transfer' || j.outside ? place(j.to?.name ?? '—', j.outside && (d.type === 'laser' || d.type === 'polish') ? `outside ${d.type}` : null) : place(d.type === 'polish' ? 'Polish' : d.type === 'laser' ? 'Laser' : j.to?.name ?? '—', d.type === 'polish' || d.type === 'laser' ? j.to?.name : null), purpose: j.process || KIND[d.type] }} />
               <div className="grid gap-3 text-sm sm:grid-cols-3">
                 <div><span className="text-slate-500">Sent to</span><p className="font-semibold">{j.to?.name ?? '—'}{j.outside || d.type === 'transfer' ? '' : ' (in-house)'}</p>
-                  {j.to?.mobile && <p>{j.to.mobile}</p>}{j.to?.address && <p>{j.to.address}</p>}{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>
+                  {j.to?.mobile && <p>{j.to.mobile}</p>}<p className="whitespace-pre-line">{addressUnder(j.to?.name, j.to?.address)}</p>{j.to?.gstin && <p>GSTIN {j.to.gstin}</p>}</div>
                 <div><span className="text-slate-500">Process</span><p className="font-semibold">{j.process}</p>{j.batch_no && <p>Batch <PeCodes nos={j.batch_no.split(', ')} /></p>}{!!j.machines?.length && <p>Machine {j.machines.join(' + ')}</p>}
                   {j.rate != null && <p>Rate {j.rate} {j.rate_basis === 'per_piece' ? 'per piece' : 'per ct'}</p>}{j.vehicle_no && <p>Vehicle {j.vehicle_no}</p>}{j.expected_back && <p>Expected back {new Date(j.expected_back).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</p>}</div>
                 <div><span className="text-slate-500">Given by · taken by</span><p className="font-semibold">{j.issued_by ?? '—'} · {j.taken_by ?? '—'}</p>

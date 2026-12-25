@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logging, paramRows, pieceHealth, projection, remarkIssues, usualBand, verdict, type Reading } from '../src/lib/runInsight';
+import { goodRate, logging, paramRows, pieceHealth, projection, remarkIssues, usualBand, usualGrowth, verdict, type Reading } from '../src/lib/runInsight';
 
 const r = (h: number, v: Partial<Reading>): Reading => ({ id: `r${h}`, taken_at: new Date(Date.UTC(2026, 11, 10) + h * 3_600_000).toISOString(), ...v });
 
@@ -45,6 +45,19 @@ describe('logging + projection', () => {
     const p = projection({ hours: 100, startIso: r(0, {}).taken_at, pastHours: [180, 200, 220], pastRates: [6, 7, 8], startHeight: 2 });
     expect(p.typical).toBe(200); expect(p.rate).toBe(7); expect(p.grown).toBeCloseTo(0.7); expect(p.pct).toBe(50); expect(p.heightEnd).toBeCloseTo(3.4);
   });
+});
+
+describe('usual growth of a machine (25-12-2026: 1975.8 µm/h on the screen)', () => {
+  const c = (avg_growth_rate: number | string | null, run_hours: number | string | null = 150) => ({ avg_growth_rate, run_hours });
+  it('leaves out short cycles, impossible growth and unknown hours', () => {
+    expect([c(9.4), c('9.4', '10'), c(230.77, 3.99), c(82.1, 86), c(9, 9.9), c(9, null), c(0), c(-3), c(null)].map(goodRate)).toEqual([9.4, 9.4, null, null, null, null, null, null, null]);
+    expect(goodRate(c(40))).toBe(40); expect(goodRate(c(40.01))).toBeNull();
+  });
+  it('is the middle one of the newest 10 that count, not the average', () => {
+    expect(usualGrowth([c(9853, 2), c(8), c(10), c(9), c(35)])).toEqual({ rate: 9.5, n: 4 });
+    expect(usualGrowth([...Array(10).fill(c(8)), ...Array(9).fill(c(20))])).toEqual({ rate: 8, n: 10 });
+  });
+  it('says nothing with fewer than 3', () => { expect(usualGrowth([c(8), c(9), c(1975, 4)])).toBeNull(); expect(usualGrowth([])).toBeNull(); });
 });
 
 describe('Pieces check remark', () => {

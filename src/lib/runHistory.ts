@@ -16,7 +16,7 @@ const n = (v: number | null | undefined) => (v == null || !Number.isFinite(Numbe
 export type CycleRow = { kind: 'cycle'; c: StoryCycle; /** hours of the whole run up to and with this cycle */ sum: number | null; grown: number | null; rate: number | null; gain: number | null; /** the same cycle number stands in two batches */ twin: boolean };
 export type GapRow = { kind: 'gap'; from: number; to: number };
 export type Life = { rows: (CycleRow | GapRow)[]; last: number; count: number; hours: number; unknownHours: number; missing: number[]; eras: { era: Era; hours: number; nos: number[] }[];
-  h: [number, number] | null; w: [number, number] | null };
+  h: [number, number] | null; w: [number, number] | null; /** mm grown: each cycle's own growth added up (facing and polish between two cycles take height off, so last − first is too little) */ grown: { mm: number; known: number; of: number } | null };
 
 export function life(cycles: StoryCycle[] | null | undefined): Life {
   const cs = [...(cycles ?? [])].sort((a, b) => a.no - b.no || String(a.start ?? '').localeCompare(String(b.start ?? '')));
@@ -34,9 +34,12 @@ export function life(cycles: StoryCycle[] | null | undefined): Life {
     const e = eras[eras.length - 1]; if (e?.era === c.era) { e.hours += h; if (!e.nos.includes(c.no)) e.nos.push(c.no); } else eras.push({ era: c.era, hours: h, nos: [c.no] });
     prevNo = Math.max(prevNo, c.no); if (wout != null) prevW = wout;
   }
+  const g = new Map<number, number>(); for (const r of rows) if (r.kind === 'cycle' && r.grown != null && !r.c.running) g.set(r.c.no, Math.max(g.get(r.c.no) ?? -Infinity, r.grown));
+  const of = new Set(cs.filter((c) => !c.running).map((c) => c.no)).size + missing.length;
   const hs = cs.flatMap((c) => [n(c.h_in), n(c.h_out)]).filter((x): x is number => x != null && x > 0); const ws = cs.flatMap((c) => [n(c.w_in), n(c.w_out)]).filter((x): x is number => x != null && x > 0);
   return { rows, last: cs.length ? Math.max(...cs.map((c) => c.no)) : 0, count: seen.size, hours: Math.round(sum * 10) / 10, unknownHours: cs.filter((c) => !n(c.hours)).length, missing, eras,
-    h: hs.length > 1 ? [hs[0], hs[hs.length - 1]] : null, w: ws.length > 1 ? [ws[0], ws[ws.length - 1]] : null };
+    h: hs.length > 1 ? [hs[0], hs[hs.length - 1]] : null, w: ws.length > 1 ? [ws[0], ws[ws.length - 1]] : null,
+    grown: g.size ? { mm: Math.round([...g.values()].reduce((a, x) => a + x, 0) * 100) / 100, known: g.size, of } : null };
 }
 /** 1, 2, 3, 5 → "1–3, 5" */
 export function ranges(nos: number[]): string {
