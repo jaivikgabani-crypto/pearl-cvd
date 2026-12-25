@@ -154,3 +154,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-25 (night run, final check): polish board re-read after a polish save (new ghanti shows at once), Hold / Add / Swap stay open while acid boiling is due; 622 unit, SQL = main + 9 new suites, 72 click steps, 2568.89 KiB; PR opened.
 - 2026-12-25 (PR 144) 0174: older batches matched by their pieces with a look before linking, Fill cycle X from sheet one by one, workbench with four lists and archive; Make a batch with one piece list, height match, scan and one Save; usual growth as a median, mm grown, challan list on phones, molies free of all
 - 2026-12-25 (domains) app.pearllgd.com added next to pearllgd.com and www (wrangler routes, data Worker route), noindex + robots Disallow; 657 unit, build and deploy dry run OK.
+- 2026-12-25 (cutover) pearllgd.com + www moved to the public site (pearllgd-web); this app is only on app.pearllgd.com.

@@ -10,12 +10,10 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   // the dashboard's variables stay when a new version is deployed from Git
   "keep_vars": true,
-  // The app's home is app.pearllgd.com (owner 25-12-2026). A deploy REPLACES the domain list: a domain missing here is taken off this Worker,
-  // so pearllgd.com and www stay listed until the public site (repo pearllgd-web) takes them over.
+  // The app's home is app.pearllgd.com (owner 25-12-2026). pearllgd.com and www belong to the public site (Worker and repo pearllgd-web):
+  // never list them here, a deploy would take them back.
   "routes": [
-    { "pattern": "app.pearllgd.com", "custom_domain": true },
-    { "pattern": "pearllgd.com", "custom_domain": true },
-    { "pattern": "www.pearllgd.com", "custom_domain": true }
+    { "pattern": "app.pearllgd.com", "custom_domain": true }
   ],
   // with routes in this file both would default to off: keep the workers.dev address and the .cf-preview test copies
   "workers_dev": true,

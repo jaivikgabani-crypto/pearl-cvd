@@ -1,4 +1,4 @@
-// pearl-cvd-db: answers /api/db/* of app.pearllgd.com (and pearllgd.com) only (owner 22-12-2026). It runs next to Neon in Singapore (wrangler.jsonc: placement),
+// pearl-cvd-db: answers /api/db/* of app.pearllgd.com only (owner 22-12-2026). It runs next to Neon in Singapore (wrangler.jsonc: placement),
 // so the several round trips of one call happen there and the phone waits for one. The rest of the app stays close to the phones.
 import { forwardDb } from '../../src/lib/dbProxy';
 
