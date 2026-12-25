@@ -23,7 +23,7 @@ declare
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST rows phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into op;
@@ -94,6 +94,7 @@ begin
   -- R9 Start cycle: an added piece is refused; a smaller moly (Ø 40) with held piece 2 and new rows for it; sent again it changes nothing
   r := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', c2, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '50 hours', 'photos', ph, 'layout_version', 1, 'add', jsonb_build_array(jsonb_build_object('row', 9, 'col', 1, 'piece_type', 'seed', 'piece_id', sd[12]))));
   if r->>'error' like 'ADD_ONLY_IN_MAKE_A_BATCH%' and (select status from seeds where id = sd[12]) = 'available' and not exists (select 1 from cycles where id = c2) then passed := passed + 1; else failed := failed || ('R9a ' || r::text); end if;
+  update moly_types set diameter = 40 where id = (select mo.moly_type_id from batch_molies bm join molies mo on mo.id = bm.moly_id where bm.batch_id = b1 order by bm.position desc limit 1);   -- 0175: the Ø on the form is the moly's own
   r2 := jsonb_build_object('cycle_id', c2, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '50 hours', 'photos', ph, 'layout_version', 1, 'holder_size', 40, 'hold', '[{"cell_no":2,"reason":"x"}]'::jsonb) || pg_temp.pack(b1, array[2,3], less => 2);
   r := pg_temp.push('cycle.start', s_op, r2, now() - interval '50 hours'); r2 := pg_temp.push('cycle.start', s_op, r2);
   select * into bt from batches where id = b1;

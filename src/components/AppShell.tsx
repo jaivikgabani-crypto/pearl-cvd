@@ -219,7 +219,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <div className="kb-room pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">
             {bounced && station && <p role="status" className="mx-4 mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300 print:hidden">
               {pageName(bounced)} is not open for the {station === 'laser' ? 'Laser' : 'Polish'} desk, so {station === 'laser' ? 'Laser' : 'Polish'} is shown.</p>}
-            <ReceiveBanner />{children}</div>
+            <ReceiveBanner />{station && !stationAllows(station, path) ? null /* being sent to its own screen: the other page does not ask the server first */ : children}</div>
           <SavedAck />
           <CropHost />
           <FocusBar />

@@ -3,7 +3,7 @@
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA');
-  u uuid := gen_random_uuid(); dev uuid; op uuid; s_op uuid := gen_random_uuid();
+  u uuid := gen_random_uuid(); dev uuid; op uuid; s_op uuid := gen_random_uuid(); pp uuid; s_pp uuid := gen_random_uuid(); h uuid;
   m1 uuid := (select id from machines where code = 'PE05'); m2 uuid := (select id from machines where code = 'PE06');
   tpl uuid := (select id from checklist_templates where name = 'Machine Cleaning' and active order by site_id nulls last limit 1);
   run1 uuid := gen_random_uuid(); run2 uuid := gen_random_uuid();
@@ -16,10 +16,13 @@ declare
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST route phone') returning id into dev;
-  insert into people(name, role, home_site_id) values ('TEST Route', 'supervisor', masma) returning id into op;
+  update people set active = false where role = 'admin' and not coalesce(is_owner, false);   -- only TEST Route is the Lab Office here
+  insert into people(name, role, home_site_id) values ('TEST Route', 'admin', masma) returning id into op;
+  insert into people(name, role, home_site_id) values ('TEST Route polish', 'polish', masma) returning id into pp;
+  insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_pp, pp, dev, now() - interval '100 hours', now() + interval '1 hour');
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '100 hours', now() + interval '1 hour');
   select * into s1 from seeds where status = 'available' and site_id = masma and width is not null order by seed_no limit 1;
   select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
@@ -46,7 +49,7 @@ begin
 
   -- T1 chocolate to the laser: the batch shows "at laser"
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.issue', 'person_session_id', s_op, 'device_time', t0 + interval '41 hours',
-         'payload', jsonb_build_object('job_id', job, 'operation', 'facing', 'person_id', op, 'processes', '["Separate","Side DLC","Seed Remove"]'::jsonb,
+         'payload', jsonb_build_object('job_id', job, 'operation', 'facing', 'person_id', op, 'processes', '["Separate","Side DLC","Same Ht Facing","Seed Remove"]'::jsonb,
            'pieces', jsonb_build_array(jsonb_build_object('input_id', inp, 'piece_type', 'chocolate', 'piece_id', choc))))))->0;
   reset role; bj := floor_batch_json(bat); set local role authenticated;
   if r->>'status' = 'applied' and bj->'route'->>'at' = 'laser' then passed := passed + 1; else failed := failed || ('T1 ' || r::text || ' ' || coalesce(bj->>'route', '-')); end if;
@@ -54,7 +57,7 @@ begin
   -- T2 back from the laser as separate pieces (piece 3 cracked → held); no per-piece weights, total 2.8 ct
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'laser.receive_separate', 'person_session_id', s_op, 'device_time', t0 + interval '44 hours',
          'payload', jsonb_build_object('job_id', job, 'input_id', inp, 'total_weight', 2.8,
-           'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'height', 2.00), jsonb_build_object('cell_no', 2, 'height', 2.05),
+           'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'height', 2.00, 'weight', 1.5), jsonb_build_object('cell_no', 2, 'height', 2.05, 'weight', 1.3),
                                      jsonb_build_object('cell_no', 3, 'hold', true, 'reason', 'crack'))))))->0;
   reset role; bj := floor_batch_json(bat); set local role authenticated;
   if r->>'status' = 'applied' and (select status from chocolates where id = choc) = 'consumed' and (select output_type from cycles where id = cyc) = 'pieces'
@@ -93,9 +96,13 @@ begin
          'payload', jsonb_build_object('cycle_id', gen_random_uuid(), 'machine_id', m2, 'batch_id', bat, 'start_at', t0 + interval '46 hours', 'photos', photo))))->0;
   if r->>'status' <> 'applied' and r::text like '%BATCH_AT_POLISH%' then passed := passed + 1; else failed := failed || ('T5 ' || r::text); end if;
 
+  perform sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'handover.confirm', 'person_session_id', s_pp, 'device_time', t0 + interval '46 hours 30 minutes', 'payload', jsonb_build_object('id', pol))));
   -- T6 back from polish: heights after; route back in lab; history has "polished"
-  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_op, 'device_time', t0 + interval '47 hours',
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'polish.receive', 'person_session_id', s_pp, 'device_time', t0 + interval '47 hours',
          'payload', jsonb_build_object('job_id', pol, 'rows', jsonb_build_array(jsonb_build_object('cell_no', 1, 'after', 1.95), jsonb_build_object('cell_no', 2, 'after', 1.98))))))->0;
+  h := (select id from handovers where job_id = pol and kind = 'polish_return');   -- the Lab Office accepts it, then the acid boil
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'handover.confirm', 'person_session_id', s_op, 'device_time', t0 + interval '47 hours 10 minutes', 'payload', jsonb_build_object('id', h))))->0;
+  perform sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'acid.boil', 'person_session_id', s_op, 'device_time', t0 + interval '47 hours 20 minutes', 'payload', jsonb_build_object('id', gen_random_uuid(), 'job_id', pol, 'receiver_id', op))));
   reset role; bj := floor_batch_json(bat); set local role authenticated;
   if r->>'status' = 'applied' and bj->'route'->>'at' = 'lab' and (bj->'now_heights'->>'1')::numeric = 1.95 and jsonb_array_length(bj->'route'->'steps') = 2
      and exists (select 1 from piece_events where piece_id = (select block_id from batch_cells where batch_id = bat and cell_no = 1) and event_type = 'polished')

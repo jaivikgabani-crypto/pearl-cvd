@@ -5,6 +5,8 @@ import { kvGet, kvSet } from './db';
 const MAX_TRIES = 5, LOCK_MS = 5 * 60_000;
 type Tries = Record<string, { n: number; until?: number }>;
 
+/** "1 try left", "3 tries left" */
+export const triesText = (n: number | undefined) => `${n ?? 0} ${n === 1 ? 'try' : 'tries'} left`;
 export async function checkPinOffline(personId: string, pin: string, hash: string | null, now = Date.now()):
   Promise<{ ok: true } | { ok: false; error: 'LOCKED' | 'WRONG_PIN' | 'NO_PIN'; triesLeft?: number; until?: number }> {
   if (!hash) return { ok: false, error: 'NO_PIN' };

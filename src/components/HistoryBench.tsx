@@ -20,7 +20,7 @@ import { supabase } from '@/lib/supabase';
 import { useKept } from '@/lib/keep';
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: '2-digit' }) : '—');
-const box = 'h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm'; const hintOf = (b: { machine: string | null; run: string | null }) => ({ kind: 'batch' as const, machine: b.machine, run: b.run });
+const box = 'h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-sm'; const hintOf = (b: { machine: string | null; run: string | null; now?: string | null }) => ({ kind: 'batch' as const, machine: b.machine, run: b.run, on: b.now });
 const span = (lo: number, hi: number) => (lo === hi ? `cycle ${lo}` : `cycles ${lo}–${hi}`);
 const WHY = ['Nothing more to add', 'Test batch', 'Entered twice', 'Closed in Kodllin'];
 const TIP: Record<string, string> = { todo: 'In work here, but earlier cycles are missing.', open: 'Came from Kodllin and still grows there. Nothing is missing.', linked: 'Joined with their earlier cycles, or complete.', archived: 'Finished in Kodllin, or put away by hand. Still found by every search.' };
@@ -65,7 +65,7 @@ export default function HistoryBench() {
         <li key={r.batch_id} className={`surface space-y-2 rounded-2xl p-4 ${on ? 'ring-2 ring-sky-600' : ''}`} data-batch={r.batch_no ?? ''}>
           <div className="flex items-start justify-between gap-2">{canTick && <label className="-m-2 flex h-11 w-11 shrink-0 items-center justify-center"><input type="checkbox" className="h-6 w-6" checked={on} onChange={() => setSel(on ? sel!.filter((x) => x !== r.batch_id) : [...sel!, r.batch_id])} aria-label={`Tick ${r.batch_no ?? ''}`} /></label>}
             <Link href={`/batch?id=${r.batch_id}`} className="min-w-0 flex-1"><PeCode no={r.batch_no} hint={hintOf(r)} /></Link><span className="flex shrink-0 gap-1">{r.kodllin && <Pill tone="violet">Kodllin</Pill>}{r.live ? <Pill tone="green">In work</Pill> : <Pill>{r.status}</Pill>}</span></div>
-          <p className="text-sm tabular-nums text-slate-700">{[r.now && r.now !== r.machine ? `now on ${r.now}` : null, r.last != null && (r.first === r.last ? `cycle ${r.last}` : `cycles ${r.first}–${r.last}`), `from ${day(r.start)}`, r.pieces && `${r.pieces} pcs`, tab === 'archived' && r.hours ? hoursText(r.hours) : null].filter(Boolean).join(' · ')}</p>
+          <p className="text-sm tabular-nums text-slate-700">{[r.last != null && (r.first === r.last ? `cycle ${r.last}` : `cycles ${r.first}–${r.last}`), `from ${day(r.start)}`, r.pieces && `${r.pieces} pcs`, tab === 'archived' && r.hours ? hoursText(r.hours) : null].filter(Boolean).join(' · ')}</p>
           {r.archive && <p className="text-sm text-slate-700">Put away: {r.archive.reason}<span className="text-slate-600"> · {[r.archive.by, day(r.archive.at)].filter(Boolean).join(', ')}</span></p>}
           {r.twin && <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-sm text-amber-900">Also in stock as <Link href={`/batch?id=${r.twin.batch_id}`} className="font-semibold underline"><PeCode no={r.twin.batch_no} hint={hintOf(r.twin)} /></Link>: same machine, pieces, ct and end day. Probably one batch counted twice.</p>}
           {r.missing.length > 0 && <p className={`text-sm font-semibold ${r.live ? 'text-amber-900' : 'text-slate-600'}`}>{r.live ? `Missing: ${cyclesText(r.missing)}` : `Kodllin has no ${cyclesText(r.missing)}`}</p>}

@@ -68,6 +68,9 @@ export function rowsProblem(rows: number[], n: number, size: number, D: number):
 export const rowsPayload = (cells: (Slot & { id?: string })[], rows: number[], size: number) =>
   ({ layout: { rows, size }, cells: cells.map((c) => ({ cell_id: c.id, row: c.row, col: c.col, x: c.x, y: c.y })) });
 
+/** the saved holder Ø, when it can be one: a holder is wider than its piece. 0 mm, 5 mm or none = not known (the server has the same rule, 0175) */
+export const holderMm = (d: number | null | undefined, size: number) => (Number(d) > size && Number(d) <= 200 ? Number(d) : null);
+
 /** the radius of the moly as it is drawn, in the mm of the pieces: its own, or a little more when the numbers on paper (piece size, gap, rows) are
  *  tight, so every piece is drawn inside the circle (owner 24-12-2026). The Ø written under the drawing stays the real one. */
 export const drawnRadius = (cells: { x: number; y: number }[], size: number, D: number) => Math.max(D / 2, ...cells.map((c) => Math.hypot(Math.abs(c.x) + size / 2, Math.abs(c.y) + size / 2) + size * 0.08));
@@ -76,8 +79,8 @@ export const drawnRadius = (cells: { x: number; y: number }[], size: number, D: 
  *  saved mm is drawn as saved. An older one has only row and place: every row is centred on the moly at the piece size, and the group moves up or
  *  down only when that brings it closer to the circle. `D` is always the saved Ø (null Ø: `known` false, a circle just round the pieces). `real`: free places are drawn too but do not move the pieces. */
 export function placeCells<T extends Spot>(cells: T[], b: { seed_size: number | null; holder_size: number | null; layout?: Layout | null }, real: (c: T) => boolean = () => true): { cells: (T & Slot)[]; size: number; D: number; known: boolean } {
-  const wide = Math.max(1, ...cells.map((c) => Math.max(c.row, c.col))), known = Number(b.holder_size) > 0;
-  const size = Number(b.layout?.size) || Number(b.seed_size) || (known ? Number(b.holder_size) / wide : 10);
+  const wide = Math.max(1, ...cells.map((c) => Math.max(c.row, c.col))), mm = Number(b.layout?.size) || Number(b.seed_size);
+  const known = mm ? holderMm(b.holder_size, mm) != null : Number(b.holder_size) > 0; const size = mm || (known ? Number(b.holder_size) / wide : 10);
   const saved = (c: T) => c.x != null && c.y != null; const old = cells.filter((c) => !saved(c)), base = old.some(real) ? old.filter(real) : old;
   const mid = (v: number[]) => (Math.min(...v) + Math.max(...v)) / 2;
   const allCol = base.length ? mid(base.map((c) => c.col)) : 0, midRow = base.length ? mid(base.map((c) => c.row)) : 0; const cols = new Map<number, number[]>();

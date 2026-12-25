@@ -18,7 +18,7 @@ describe('batch name: machine / run (owner 10-12-2026)', () => {
     expect(batchName('PE09', null)).toBe('PE09');
     expect(batchName(null, 'DEC01-26')).toBe('DEC 01');
     expect(batchName(null, null)).toBe('');
-    expect(batchName('PE17', 'PE14/Nov01-26')).toBe('PE14 · NOV 01');   // started on PE14, now on PE17: its first machine for life
+    expect(batchName('PE17', 'PE14/Nov01-26')).toBe('PE17 · NOV 01 (from PE14)');   // started on PE14, now on PE17 (owner 25-12-2026)
     expect(nowOn('PE17', 'PE14/Nov01-26')).toBe('PE17');
     expect(nowOn('PE14', 'PE14/Nov01-26')).toBeNull(); expect(nowOn('PE14', 'Nov01-26')).toBeNull(); expect(nowOn('PE14', null)).toBeNull();
   });

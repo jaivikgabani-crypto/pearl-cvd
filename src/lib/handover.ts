@@ -24,7 +24,7 @@ export interface PolishItem { id: string; no: string; type: 'seed' | 'block' | '
 export interface PolishSent { id: string; job_id: string; by: string | null; admin_entry?: boolean; weight: number; weight_in: number | null; photos: string[]; items: PolishItem[] }
 export interface Handover { id: string; kind: HandoverKind; ref_no: string | null; sent_at: string; from: string | null; to: string | null; to_id: string; /** I may accept it: sent to me, or a laser issue when I am a laser person (0149) */ mine: boolean; /** sent to me by name */ to_me?: boolean; what: string | null;
   pieces: HandoverPiece[] | null; count: number; total_ct: number | null;
-  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null; /** who turned it down */ by?: string | null; send?: LaserSend; polish_send?: PolishSent }
+  status?: 'pending_receipt' | 'rejected'; reason?: string | null; from_id?: string | null; /** who turned it down */ by?: string | null; send?: LaserSend; polish_send?: PolishSent; /** 0175: the remark of the issue, the target seed height in µm */ note?: string | null; sr_target_um?: number | null }
 export interface Handovers { me: string | null; pending: Handover[]; people: { id: string; name: string; role: string }[] }
 
 export const KIND_LABEL: Record<HandoverKind, string> = { laser: 'Laser issue', polish: 'Polish issue', transfer: 'Transfer', owner: 'Owner issue',

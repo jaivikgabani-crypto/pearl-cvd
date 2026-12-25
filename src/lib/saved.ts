@@ -101,6 +101,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'stock.old_chocolate': return { level: 'big', title: 'Old chocolate added', sub: `${String(p.machine_code ?? '')} · ${String(p.weight ?? '')} ct · waiting for laser` };
     case 'repair.back': return { level: 'big', title: 'Repair received back', sub: String(p.repair_no ?? '') };
     case 'machine.photos': return { level: 'big', title: 'Photos saved', sub: `${n(p.photos)} photo${n(p.photos) === 1 ? '' : 's'}` };
+    case 'job.edit': return { level: 'small', title: p.dept === 'polish' ? 'Polish job corrected' : 'Laser job corrected', sub: 'Before and after are in the override log' };
     case 'laser.issue': return { level: 'big', title: 'Issued to laser', sub: pcs(n(p.pieces)) };
     case 'laser.machines': return { level: 'small', title: 'Machines saved', sub: String(p.job_no ?? '') };
     case 'laser.cancel': return { level: 'big', title: 'Laser job cancelled' };

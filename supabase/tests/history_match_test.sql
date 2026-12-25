@@ -23,7 +23,7 @@ begin
   insert into chocolates(id, chocolate_no, site_id, batch_id, height, weight, status) values (ch, 'CH_T9926', masma, b[6], 3.25, 120.5, 'available'), (ch2, 'CH_T9922', masma, b[2], 2.9, 90, 'consumed');
   insert into blocks(id, block_no, barcode, site_id, status) select bl[i], 'B_T992' || i, 'T992' || i, masma, 'consumed' from generate_series(1, 4) i;
   insert into blocks(id, block_no, barcode, site_id, status, parent_block_id) select kid[i], 'B_T993' || i, 'T993' || i, masma, 'in_batch', bl[i] from generate_series(3, 4) i;
-  insert into seeds(id, seed_no, barcode, site_id, status, from_block_id) values (harv, 'S_T994', 'T994', masma, 'in_batch', bl[1]);
+  insert into seeds(id, seed_no, barcode, site_id, status, from_block_id) values (harv, 'S_T9999994', 'T9999994', masma, 'in_batch', bl[1]);
   insert into batch_cells(batch_id, cell_no, "row", col, piece_type, block_id) select z, i, 1, i, 'block', bl[i] from generate_series(1, 4) i, unnest(b[1:2]) z union all select b[3], i, 1, i, 'block', case when i < 3 then bl[i] else kid[i] end from generate_series(1, 4) i;
   insert into batch_cells(batch_id, cell_no, "row", col, piece_type, seed_id) values (b[9], 1, 1, 1, 'seed', harv);
   insert into cycles(id, batch_id, machine_id, site_id, cycle_no, run_no, input_type, start_at, start_entered_at, end_at, run_hours, avg_batch_height, avg_growth, status, kodllin_id, weight_entering, output_chocolate_id)

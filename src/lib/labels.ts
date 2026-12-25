@@ -1,7 +1,8 @@
 'use client';
 // Hand-off of the pieces to print as labels (kept in sessionStorage for the /labels page).
 // Label 50 × 30 mm (owner 02-12-2026): QR code with the details (phones / 2D guns) + Code 128 barcode (1D guns) + readable text.
-import { originMachine, parseRunCode } from './peCode';
+import { leadMachine, parseRunCode } from './peCode';
+import { qrText } from './shortcode';
 export interface LabelItem { no: string; barcode: string | null; line2?: string; code?: string | null;
   weight?: number | string | null; pcs?: number | null; color?: string | null; run?: string | null; /** machine it last grew on (owner 09-12-2026) */ machine?: string | null; /** the packet it is kept in, PKT-3 (owner 15-12-2026) */ packet?: string | null; /** REJECT / OK: its own while on hold (0164), else its packet's */ tag?: string | null; length?: number | string | null; width?: number | string | null; height?: number | string | null }
 export function openLabels(items: LabelItem[], router: { push: (u: string) => void }) {
@@ -16,7 +17,7 @@ export const dimsText = (it: LabelItem) => (it.length != null || it.width != nul
 /** What the QR code holds: PEARL|<barcode>|<piece no>|<ct>|<L×W×H mm>. Scanning it opens the piece (see normalizeScan). */
 export function qrPayload(it: LabelItem) {
   const ct = f2(it.weight); const d = dimsText(it);
-  return ['PEARL', it.barcode ?? it.no, it.no, ct ? `${ct}ct` : '', d ? `${d.replace(/ × /g, 'x')}mm` : ''].join('|');
+  return qrText(['PEARL', it.barcode ?? it.no, it.no, ct ? `${ct}ct` : '', d ? `${d.replace(/ × /g, 'x')}mm` : ''].join('|'));
 }
 
 // ── Packet slip after the Result (owner 21-12-2026): the physical slip that travels with a chocolate to the laser ──
@@ -27,17 +28,17 @@ export type LaserPlan = (typeof LASER_PLAN)[number];
 export const LASER_PLAN_SHORT: Record<LaserPlan, string> = { Separate: 'SEP', 'Side DLC': 'DLC', 'Same Ht Facing': 'SHF', 'Seed Remove': 'SR' };
 /** who may set it: an operator, a shift incharge (supervisor) or an admin; never the owner, laser or polish */
 export const mayPlanLaser = (role: string | null | undefined, owner = false) => !owner && ['operator', 'supervisor', 'admin'].includes(role ?? '');
-/** "PE10/DEC03-26" or "DEC03-26" + machine PE10 → "CH · PE10-DEC03" (the QR on the slip) */
+/** "DEC03-26" + machine PE10 → "CH PE10-DEC03": the short name in plain letters (file names, the search in the pickers) */
 export function packetQr(machine: string | null | undefined, run: string | null | undefined): string {
-  const r = (run ?? '').toUpperCase(); const mc = (r.match(/\b(PE\d{2})\b/)?.[1] ?? machine ?? '').toUpperCase();
-  const mmm = r.match(/([A-Z]{3}\d{2})(?:-\d{2})?$/)?.[1] ?? r.replace(/^PE\d{2}\//, '');
-  return `CH · ${[mc, mmm].filter(Boolean).join('-')}`;
+  return `CH ${[leadMachine(machine, run), parseRunCode(run).key].filter(Boolean).join('-')}`;
 }
-/** the QR on a new slip (owner 23-12-2026): with the year and the cycle, "CH · PE10-DEC03-26 · C2", so two chocolates of one run are told apart.
- *  Slips printed before ("CH · PE10-DEC03") keep working: readScan() reads both. No run name to print: the chocolate's own number */
-export function slipQr(machine: string | null | undefined, run: string | null | undefined, cycle?: number | null, no?: string | null): string {
-  const r = parseRunCode(run); if (!r.key || !originMachine(machine, run)) return no ?? packetQr(machine, run);
-  return `CH · ${originMachine(machine, run)}-${r.key}${r.yy ? `-${r.yy}` : ''}${cycle ? ` · C${cycle}` : ''}`;
+/** the QR on a slip (owner 25-12-2026): plain letters only and the lot's own number at the end, "CH PE25-OCT01-26 C5 CH-1111". A USB scanner on Windows typed
+ *  the "·" of the old slips as "Â·", and two batches can have one machine and run now. The slips printed before ("CH · PE10-DEC03-26 · C2", "CH · PE10-DEC03")
+ *  keep working: readScan() reads them all. `no`: CH_1111; the batch no. for a lot of separate pieces (kind PK) */
+export function slipQr(machine: string | null | undefined, run: string | null | undefined, cycle?: number | null, no?: string | null, kind: 'CH' | 'PK' = 'CH'): string {
+  const r = parseRunCode(run); const own = no ? qrText(no.replace(/^CH_/, 'CH-')) : null;
+  if (!r.key || !leadMachine(machine, run)) return own ?? packetQr(machine, run);
+  return qrText([kind, `${leadMachine(machine, run)}-${r.key}${r.yy ? `-${r.yy}` : ''}`, cycle ? `C${cycle}` : null, own].filter(Boolean).join(' '));
 }
 /** DD/MM/YY in factory time */
 export const slipDate = (iso: string | null | undefined) => {

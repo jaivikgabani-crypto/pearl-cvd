@@ -27,6 +27,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { Button } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import LotFacts from '@/components/laser/LotFacts';
+import { SrBig } from '@/components/OpenJobCard';
 import Resend from '@/components/laser/Resend';
 import AdminEntry from '@/components/AdminEntry';
 import PolishFacts from '@/components/polish/PolishFacts';
@@ -79,6 +80,8 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
       <RouteLine r={handRoute(h)} />
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
+      {!!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
+      {h.note && <div className="mt-2 break-words rounded-xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {h.note}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}

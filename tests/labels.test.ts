@@ -18,10 +18,10 @@ describe('label QR (50 × 30 mm)', () => {
 });
 
 describe('packet slip (owner 21-12-2026)', () => {
-  it('QR reads CH · PE##-MMMNN', () => {
-    expect(packetQr('PE10', 'PE10/DEC03-26')).toBe('CH · PE10-DEC03');
-    expect(packetQr('PE04', 'MAY01-26')).toBe('CH · PE04-MAY01');
-    expect(packetQr('PE01', 'PE03/NOV02-26')).toBe('CH · PE03-NOV02');
+  it('the short name is plain letters: CH PE##-MMMNN, by the machine it is on', () => {
+    expect(packetQr('PE10', 'PE10/DEC03-26')).toBe('CH PE10-DEC03');
+    expect(packetQr('PE04', 'MAY01-26')).toBe('CH PE04-MAY01');
+    expect(packetQr('PE01', 'PE03/NOV02-26')).toBe('CH PE01-NOV02');
   });
   it('SD date is DD/MM/YY in factory time', () => { expect(slipDate('2026-12-20T20:48:00Z')).toBe('21/12/26'); expect(slipDate(null)).toBe('—'); });
   it('laser plan: operator, shift incharge, admin; never the owner', () => {

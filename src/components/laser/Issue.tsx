@@ -9,12 +9,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
 import ScanField from '@/components/ScanField';
 import WhyAgain from '@/components/WhyAgain';
+import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
+import SrTarget, { badTarget } from '@/components/SrTarget';
+import { parseTarget, SEED_REMOVE, seedStartText, srText } from '@/lib/seedHeight';
 import { repeats } from '@/lib/passes';
 import { numMatch } from '@/lib/numMatch';
 import { TwoSignOff } from '@/components/SignOff';
-import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo, type Pieces } from '@/lib/floor';
+import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo, type Pieces, refreshFloor } from '@/lib/floor';
 import { batchText } from '@/lib/batchName';
-import { type ChocRow, issueRank, type Laser } from '@/lib/laser';
+import { type ChocRow, issueRank, type Laser, LASER_PROCESSES } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -29,7 +32,7 @@ import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/ro
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
-import { dropPacketCodes, issueLabels, type PBox, type PItem, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
 type PieceRow = Pieces['blocks'][number];
@@ -42,7 +45,7 @@ const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final &
 // batches whose pieces wait in the lab: only those whose cycle ended in the last 30 days are listed; older ones are found by search (owner 09-12-2026)
 const RECENT_MS = 30 * 86_400_000;
 const recentEnd = (b: Batch) => Date.now() - new Date(b.last_cycle?.end_at ?? 0).getTime() <= RECENT_MS;
-const PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];   // Slice (owner 06-12-2026): a block cut into slices → new seeds
+const PROCESSES = LASER_PROCESSES;
 
 // a batch's loose blocks: never the seed's loading weight (start_weight). The floor list has no per-piece weight after a
 // separate-pieces cycle (weighed together), so each shows "—" and the total uses the cycle's weight
@@ -65,16 +68,20 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     if (c) return [{ piece_type: 'chocolate', piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null, box: c[12] ?? null }];
     return forBatch ? batchPicks(forBatch) : [];
   });
-  useEffect(() => {   // the batch arrived after the screen opened, or "Pick all" was tapped here: add its pieces (the chosen process stays)
-    if (!forBatch) return;
-    setPicked((p) => [...p, ...batchPicks(forBatch).filter((x) => !p.some((y) => y.piece_id === x.piece_id))]);
-  }, [forBatch]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [dropped, setDropped] = useDraftState<string[]>(DK, 'dropped', []);   // taken off the list by hand: never put back by a refresh
+  const [sr, setSr] = useDraftState(DK, 'sr', '');   // target seed height of Seed Remove, as typed
+  useEffect(() => { if (batchId) void refreshFloor(true); }, [batchId]);   // a piece put on hold or taken out a moment ago must not be on this list
+  useEffect(() => {   // the batch arrived or changed: its pieces come in, those that left it (held, swapped) go out (the chosen process stays)
+    if (!forBatch) return; const now = batchPicks(forBatch);
+    setPicked((p) => { const next = [...p.filter((x) => x.batch_no !== (forBatch.batch_no ?? null) || now.some((y) => y.piece_id === x.piece_id)), ...now.filter((x) => !dropped.includes(x.piece_id) && !p.some((y) => y.piece_id === x.piece_id))];
+      return next.length === p.length && next.every((x, k) => x === p[k]) ? p : next; });
+  }, [forBatch, dropped]); // eslint-disable-line react-hooks/exhaustive-deps
   const [issued, setIssued] = useState<{ id: string; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
   // packets (owner 20-12-2026): which picked blocks came from which packet, to split it (-A / -B) and print its labels after the issue
   const packets = usePacketBoard(); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
   const pickPacket = (box: PBox, items: PItem[]) => {
-    const add = items.filter((i) => !picked.some((p) => p.piece_id === i.id) && !issuedIds.has(i.id));
+    const add = items.filter((i) => !picked.some((p) => p.piece_id === i.id) && !issuedIds.has(i.id)); setDropped((d) => d.filter((x) => !add.some((i) => i.id === x)));
     setPicked((p) => [...p, ...add.map((i) => ({ piece_type: 'block' as const, piece_id: i.id, piece_no: i.no, code: i.code, weight: i.weight, length: i.length ?? null, width: i.width ?? null, height: i.height,
       batch_no: null, machine: i.machine, run: i.run }))]);
     setFromPkt((f) => ({ ...f, [box.id]: { box, ids: [...new Set([...(f[box.id]?.ids ?? []), ...add.map((i) => i.id)])] } })); setQ('');
@@ -114,15 +121,21 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const chocPcs = useChocPcs([...results, ...picked].filter((x) => x.piece_type === 'chocolate').map((x) => x.piece_id));
   // the laser plan chosen at the Result (0142): a picked chocolate pre-ticks its planned processes and fills Remarks (still editable)
   const planned = useRef(new Set<string>());
-  const chocIds = picked.filter((p) => p.piece_type === 'chocolate' && !planned.current.has(p.piece_id)).map((p) => p.piece_id).sort().join(',');
+  // pieces that still belong to a batch in the Lab (loose, or in a packet after the laser separated them) go on a job of that batch and come back to it
+  const home = useMemo(() => new Set((floor?.batches ?? []).filter(piecesInLab).flatMap((b) => b.cells.map((c) => c.piece_id)).filter((x): x is string => !!x)), [floor]);
+  const homes = picked.map((p) => (floor?.batches ?? []).find((b) => piecesInLab(b) && b.cells.some((c) => c.piece_id === p.piece_id)) ?? null); const mixed = new Set(homes.map((b) => b?.id ?? '')).size > 1;
+  const jobBatch = forBatch ?? (!mixed ? homes[0] ?? null : null); const planCycle = jobBatch?.last_cycle?.cycle_id ?? null;
+  const chocIds = [...picked.filter((p) => p.piece_type === 'chocolate').map((p) => p.piece_id), ...(planCycle ? [`cycle:${planCycle}`] : [])].filter((x) => !planned.current.has(x)).sort().join(',');
   useEffect(() => {
     if (!chocIds || !navigator.onLine) return; const ids = chocIds.split(','); ids.forEach((id) => planned.current.add(id));
-    void supabase().from('cycles').select('laser_plan, laser_remark').in('output_chocolate_id', ids).is('deleted_at', null).then(({ data }) => {
-      const rows = (data ?? []) as { laser_plan: string[] | null; laser_remark: string | null }[];
+    const chocs = ids.filter((x) => !x.startsWith('cycle:')), cyc = ids.filter((x) => x.startsWith('cycle:')).map((x) => x.slice(6));
+    void supabase().from('cycles').select('laser_plan, laser_remark, sr_target_um').or([chocs.length && `output_chocolate_id.in.(${chocs.join(',')})`, cyc.length && `id.in.(${cyc.join(',')})`].filter(Boolean).join(',')).is('deleted_at', null).then(({ data }) => {
+      const rows = (data ?? []) as { laser_plan: string[] | null; laser_remark: string | null; sr_target_um: number | null }[];
       const plan = [...new Set(rows.flatMap((x) => x.laser_plan ?? []))].filter((x) => PROCESSES.includes(x));
       const rem = rows.map((x) => x.laser_remark?.trim()).filter(Boolean).join(' · ');
       if (plan.length) setProcs((x) => [...new Set([...x, ...plan])]);
       if (rem) setNotes((n) => (n.trim() ? n : rem));
+      const um = rows.find((x) => x.sr_target_um)?.sr_target_um; if (um) setSr((x) => (x.trim() ? x : String(um)));
     });
   }, [chocIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const at = (x: Pick) => (x.piece_type === 'chocolate' || x.machine || x.run ? { machine: x.machine ?? null, run: x.run ?? null } : info[x.piece_no] ?? { machine: null, run: null });
@@ -134,10 +147,13 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const boxOf = useBoxOf();
   const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
   const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ct: p.weight, where: where ? from(p) : null });
+  const target = procs.includes(SEED_REMOVE) ? parseTarget(sr) : null;
+  // the seed's own height, where the target is chosen: one line when all are the same, else one for each lot
+  const grown = picked.filter((p) => p.piece_type !== 'seed'); const starts = useSeedStarts(grown.map((p) => p.piece_id)); const sameStart = new Set(grown.map((p) => { const s = starts[p.piece_id]; return s === undefined ? '' : seedStartText(s); })).size === 1;
   const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name;
   // the same process done before since the last cycle (0173): one more pass, with its reason
-  const lotBatch = forBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null); const again = repeats(lotBatch?.route?.steps, 'laser', procs);
-  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: procs.join(' + ') || 'choose the process' });
+  const lotBatch = jobBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null); const again = repeats(lotBatch?.route?.steps, 'laser', procs);
+  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', srText(target)].filter(Boolean).join(' · ') });
   const addPick = (r: Pick): ScanReply => {
     const name = peText(peShown(r.piece_no, r));
     if (issuedIds.has(r.piece_id)) return { ok: false, text: `${name} is already issued` };
@@ -147,14 +163,14 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const addScanned = async (raw: string): Promise<ScanReply> => {
     const all = [...laser.chocolates.map(chocPick), ...laserBlocks.map(blockPick), ...seeds.map(seedPick)]; const batches = (floor?.batches ?? []).filter((b) => piecesInLab(b) && b.last_cycle?.output === 'pieces');   // one chocolate still: its own label is the chocolate
     const bar = new Map([...laser.chocolates, ...laserBlocks, ...seeds].map((x) => [x[0], x[2]]));
-    const found = await askScan(raw, { pieces: all.map((p) => ({ id: p.piece_id, no: p.piece_no, type: p.piece_type, barcode: bar.get(p.piece_id), code: p.code, machine: p.machine, run: p.run })),
+    const found = await askScan(raw, { pieces: all.map((p) => ({ id: p.piece_id, no: p.piece_no, type: p.piece_type, batch: p.piece_type === 'chocolate' ? p.batch_no : null, barcode: bar.get(p.piece_id), code: p.code, machine: p.machine, run: p.run })),
       packets: scanPackets(packets, pcodes), batches: batches.map(scanBatch) });
     return replyOf(found, (h) => {
       if (h.t === 'piece') { const p = all.find((x) => x.piece_id === h.id)!; return { key: h.id, no: p.piece_no, hint: { machine: p.machine, run: p.run, size: p.length }, facts: facts(p), pick: () => addPick(p) }; }
-      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const free = b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id));
+      if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const { free, left } = packetFree(b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id)), home);
         const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
-        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: every piece is already in the list or issued` };
-          pickPacket(b, free); return { ok: true, text: `Added ${packetTitle(pcodes[h.id], b.box_no)} (${b.box_no}) · ${free.length} pcs · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
+        return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: ${left ? `nothing to issue, ${left}` : 'every piece is already in the list or issued'}` };
+          pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs${left ? ` (left out: ${left})` : ''} · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
       const b = batches.find((x) => x.id === h.id)!;   // separated: its loose pieces go together and come back to the batch
       return { key: h.id, no: b.batch_no ?? 'Batch', hint: batchHint(b), facts: `Separated · ${batchFacts(b, LAB)}`, pick: () => {
         if (batchId === b.id) return { ok: false, text: 'The pieces of this batch are already in the list' };
@@ -176,6 +192,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
+    const bad = badTarget(procs.includes(SEED_REMOVE), sr); if (bad) return setErr(bad);
+    if (!forBatch && mixed && homes.some(Boolean)) return setErr(`${batchTitle(homes.find(Boolean)!, 'A batch')}: the pieces of a batch go on their own issue. Take the others off this list.`);
     if (lotBatch?.route?.acid) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
     if (again && !why.trim()) return setErr('Say why it goes to the laser again.');
     setSigning(true);
@@ -186,7 +204,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       <DraftBar draft={DK} />
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Find pieces">
         <ScanField onCode={addScanned} start={pieces ? scan : undefined} count={picked.length} value={q} onText={setQ} placeholder="Scan, or type no., carat or size (1.25, 4.6, 200-250)" label="Search pieces" autoFocus />
-        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} onPick={pickPacket} />
+        <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} home={home} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
             <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
@@ -200,8 +218,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
         <ul className="mt-3 divide-y divide-slate-100">
-          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between gap-2 py-2 text-sm"><span className="min-w-0"><PeCode no={p.piece_no} hint={{ ...at(p), size: p.length }} /><span className="block break-words text-slate-600">{facts(p)}</span></span>
-            <button className="h-10 px-3 text-red-600" onClick={() => { setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id));
+          {picked.map((p) => <li key={p.piece_id} className="flex items-center justify-between gap-2 py-2 text-sm"><span className="min-w-0"><PeCode no={p.piece_no} hint={{ ...at(p), size: p.length }} /><span className="block break-words text-slate-600">{facts(p)}</span>{!sameStart && p.piece_type !== 'seed' && <SeedStartLine s={starts[p.piece_id]} />}</span>
+            <button className="h-10 px-3 text-red-600" onClick={() => { setDropped((d) => [...d, p.piece_id]); setPicked((x) => x.filter((y) => y.piece_id !== p.piece_id));
               setFromPkt((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => id !== p.piece_id) }]))); }} aria-label={`Remove ${p.piece_no}`}>✕</button></li>)}
         </ul>
       </section>
@@ -211,6 +229,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
           {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
             className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
+        {procs.includes(SEED_REMOVE) && <SrTarget value={sr} onChange={setSr} />}
+        {sameStart && <SeedStartLine s={starts[grown[0].piece_id]} />}
       </section>
       {again && <WhyAgain dept="laser" before={again} why={why} setWhy={setWhy} must />}
       {!forBatch && !picked.length && (floor?.batches ?? []).some((b) => piecesInLab(b) && recentEnd(b)) && (
@@ -263,8 +283,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
-          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, taken_by: taker?.id ?? null,
-          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(forBatch ? { batch_id: forBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
+          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...(procs.includes(SEED_REMOVE) ? { sr_target_um: target } : {}), taken_by: taker?.id ?? null,
+          pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(jobBatch ? { batch_id: jobBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
         const { splits, labels } = issueLabels(live, pcodes, { kind: 'laser', id: jobId });

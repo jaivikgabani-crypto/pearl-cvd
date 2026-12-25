@@ -1,4 +1,5 @@
 'use client';
+import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
 import { clearDraft, useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
@@ -33,7 +34,7 @@ const COLS = 'sm:grid-cols-[2.25rem_4.5rem_4rem_4rem_4rem_minmax(7rem,1fr)_5.5re
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 
 export default function Purchase() {
-  const DK = 'purchase';   // form draft on this phone (owner 16-12-2026)
+  const owner = useIsOwner(); const DK = 'purchase';   // form draft on this phone (owner 16-12-2026)
   const nk = useNumKeys(); const nkInt = useNumKeys('numeric');
   const { person, boot, online, can } = useSession(); const router = useRouter(); const { gate, pinEl } = usePinGate();
   const [kind, setKind] = useDraftState<'seed' | 'block' | 'moly' | 'consumable'>(DK, 'kind', 'seed');
@@ -168,6 +169,7 @@ export default function Purchase() {
     setBusy(false);
   };
 
+  if (owner) return <Page title="Purchase" back="/stock"><OwnerLooks what="A purchase" /></Page>;
   if (result) return (
     <main className="mx-auto max-w-2xl space-y-3 p-4">
       <h1 className="text-xl font-bold">Saved {result.purchase_no}</h1>

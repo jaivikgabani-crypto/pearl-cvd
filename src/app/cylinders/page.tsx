@@ -2,6 +2,7 @@
 // Gas cylinders for refilling (owner 09-12-2026: "challan for cylinder issue for refilling"): send empty cylinders to the
 // gas supplier with a printed challan, and mark them received back. Sending works offline (outbox, like every entry);
 // the list of what is out needs internet once and is then kept on the phone.
+import { useIsOwner } from '@/components/OwnerLooks';
 import Link from 'next/link';
 import { useNumKeys } from '@/lib/numkeys';
 import OneChallan from '@/components/OneChallan';
@@ -123,7 +124,7 @@ function CylindersInner() {
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null);
   const receiveId = sp.get('receive');
   const close = () => { setMode('list'); setSent(null); if (sp.toString()) router.replace('/cylinders'); void load(); };
-  const canWork = can('utility.entry') && !!person;
+  const owner = useIsOwner(); const canWork = can('utility.entry') && !!person && !owner;
   if (sent) return <Page title="Cylinders"><Issued type="cylinder" title="Sent for refilling" ids={[sent.id]} what={sent.what} done={close} /></Page>;
   if (!b) return <Page back title="Gas cylinders">{err ? <Empty>{err}</Empty> : <Loading text="Loading…" />}</Page>;
   const rec = receiveId ? b.refills.find((r) => r.id === receiveId) : null;

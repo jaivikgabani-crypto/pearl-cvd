@@ -62,11 +62,11 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
   return (
     <div className={className}>
       {!mini && <p className={edge} aria-label="Lower side">(L) LOWER</p>}
-      <svg ref={svg} viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} role="grid" aria-label={label} className="block w-full touch-manipulation select-none [-webkit-touch-callout:none]"
+      <svg ref={svg} viewBox={`${-R} ${-R} ${2 * R} ${2 * R}`} role="group" aria-label={label} className="block w-full touch-manipulation select-none [-webkit-touch-callout:none]"
         onPointerMove={move} onPointerUp={() => drop(true)} onPointerCancel={() => drop(false)} onContextMenu={(e) => { if (onMove) e.preventDefault(); }}>
         <circle cx={0} cy={0} r={rim} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} strokeDasharray={known ? undefined : `${D / 40} ${D / 40}`} />
         {cells.map((c) => (
-          <g key={`${c.row}-${c.col}`} role="gridcell" aria-label={c.aria} aria-selected={c.sel || undefined} aria-pressed={c.pressed} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
+          <g key={`${c.row}-${c.col}`} role={onTap && !mini ? 'button' : 'img'} aria-label={c.aria} aria-pressed={onTap && !mini ? c.pressed ?? (c.sel || undefined) : undefined} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
             className={`outline-none focus-visible:[&>rect]:stroke-sky-500 ${onTap ? 'cursor-pointer' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
             onPointerDown={(e) => down(e, c)} onClick={() => { if (moved.current) { moved.current = false; return; } onTap?.(c); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap?.(c); } }}>{square(c, c.x, c.y)}</g>))}

@@ -15,7 +15,7 @@ begin
   insert into people(name, role, home_site_id, is_owner) values ('TEST Own', 'admin', masma, true) returning id into own;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '400 hours', now() + interval '1 hour'), (s_own, own, dev, now() - interval '400 hours', now() + interval '1 hour'), (s_adm, adm, dev, now() - interval '400 hours', now() + interval '1 hour');
   for i in 1..9 loop insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values ('TEST/BP/' || i, '1999965' || lpad(i::text, 3, '0'), masma, 1.0, 10, 10, 0.30, 'available') returning id into x; sd := sd || x; end loop;
-  insert into molies(moly_no, site_id, status) values ('TBP-1', masma, 'available') returning id into mo;
+  insert into molies(moly_no, moly_type_id, site_id, status) values ('TBP-1', (select x.id from moly_types x where x.diameter = 80 and x.deleted_at is null order by x.code limit 1), masma, 'available') returning id into mo;
   insert into checklist_runs(id, machine_id, site_id, template_id, started_at, completed_at, status) values (rid, m1, masma, (select id from checklist_templates where name = 'Machine Cleaning' limit 1), now() - interval '300 hours', now() - interval '299 hours', 'completed');
   update machine_state set state = 'available', batch_id = null, cycle_id = null, checklist_run_id = rid where machine_id = m1;
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); perform pg_temp.ses(s_op);

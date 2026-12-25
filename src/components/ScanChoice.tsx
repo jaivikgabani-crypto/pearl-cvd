@@ -4,10 +4,11 @@
 import { PeCode } from '@/components/PeCode';
 import type { PeHint } from '@/lib/peNames';
 import type { Asked } from '@/lib/scanAsk';
+import type { OpenJob } from '@/lib/openJob';
 import type { ScanHit } from '@/lib/scanResolve';
 
 export interface ScanOption { key: string; no: string; hint?: PeHint; /** pieces · height · ct · place, and the route */ facts: string; pick: () => ScanReply }
-export interface ScanReply { ok: boolean; text: string; choose?: ScanOption[]; /** close the camera */ done?: boolean }
+export interface ScanReply { ok: boolean; text: string; choose?: ScanOption[]; /** close the camera */ done?: boolean; /** it is at the laser / polish now: its job under the answer (25-12-2026) */ job?: OpenJob }
 
 /** what findScan / askScan found → pick it, ask, or say why not */
 export function replyOf(f: Asked, option: (h: ScanHit) => ScanOption | null, none: string): ScanReply {
@@ -16,6 +17,7 @@ export function replyOf(f: Asked, option: (h: ScanHit) => ScanOption | null, non
     pick: () => { const r = opts.map((o) => o.pick()); const n = r.filter((x) => x.ok).length; return { ok: n > 0, text: n ? `Added ${n} ${n === 1 ? 'pc' : 'pcs'} of ${said}` : r[0].text }; } }] };
   if (f.sure && opts.length === 1) return opts[0].pick();
   if (opts.length) return { ok: false, text: f.note ?? (opts.length > 1 ? `${opts.length} share this code. Which one?` : `${said}: check that it is this one, then tap it.`), choose: opts };
+  if (f.job) return { ok: false, text: `${said} is ${f.job.dept === 'laser' ? 'at the laser' : 'at polish'} now.`, job: f.job };
   return { ok: false, text: f.note ?? `${said}: ${none}` };
 }
 

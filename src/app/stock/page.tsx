@@ -111,7 +111,9 @@ export default function Stock() {
   const admin = isPlainAdmin(person, boot); const [zones, setZones] = useState(false); const [fixing, setFixing] = useState(false);
   const { data: tower, reload: reTower } = useReload<Tower>(online ? 'stock_tower' : null, () => supabase().rpc('stock_tower'));
   const [page, setPage] = useKept('stock.page', 0); const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? memGet<Summary>('stock_sum') ?? null);
-  const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; total_value: number | null; party: { name: string } | null }[]>([]);
+  const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; party: { name: string } | null }[]>([]);
+  // prices: Owner and Admin only, by their own call (0175: the data API gives them to nobody). Never kept on the phone
+  const [prices, setPrices] = useState<Record<string, { total_value: number | null }>>({}); const mayPrice = owner || admin;
 
   useEffect(() => {
     // the fixed lists (sizes, colours, moly types) are read once per app session, the counts at most every 30 s (owner 09-12-2026: little load on the server)
@@ -137,10 +139,12 @@ export default function Stock() {
     if (!online || tab === 'moly') return;   // the moly register reads its own list
     const my = ++seq.current; setLoading(true);
     if (tab === 'purchases') {
-      const { data, error } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, total_value, party:parties(name)').order('created_at', { ascending: false }).limit(100);
+      const { data, error } = await supabase().from('purchases').select('id, purchase_no, purchase_date, kind, total_pcs, weight_ct, party:parties(name)').order('created_at', { ascending: false }).limit(100);
       if (my !== seq.current) return; setLoading(false);
       if (error) { setErr(error.message); return; }
-      setErr(null); setPurchases((data ?? []) as unknown as typeof purchases); return;
+      setErr(null); setPurchases((data ?? []) as unknown as typeof purchases);
+      if (mayPrice) void supabase().rpc('purchase_prices').then(({ data: v }) => { if (my === seq.current) setPrices((v ?? {}) as typeof prices); }); else setPrices({});
+      return;
     }
     const num = (k: string) => (f[k] !== undefined && f[k] !== '' && !Number.isNaN(Number(f[k])) ? Number(f[k]) : null);
     const pf = { wmin: num('wmin'), wmax: num('wmax'), lmin: num('lmin'), lmax: num('lmax'), dmin: num('dmin'), dmax: num('dmax'), hmin: num('hmin'), hmax: num('hmax'),
@@ -212,7 +216,7 @@ export default function Stock() {
       {tab === 'purchases' ? (
         <ul className="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm">
           {purchases.map((p) => <li key={p.id} className="flex flex-wrap justify-between gap-2 p-3"><span><b>{p.purchase_no}</b> · {p.kind} · {p.party?.name ?? ''}</span>
-            <span className="text-slate-600">{p.purchase_date.split('-').reverse().join('-')} · {p.total_pcs} pcs{p.weight_ct ? ` · ${p.weight_ct} ct` : ''}{p.total_value ? ` · ₹${p.total_value}` : ''}</span>
+            <span className="text-slate-600">{p.purchase_date.split('-').reverse().join('-')} · {p.total_pcs} pcs{p.weight_ct ? ` · ${p.weight_ct} ct` : ''}{prices[p.id]?.total_value ? ` · ₹${prices[p.id].total_value}` : ''}</span>
             {/* owner 20-12-2026: a batch from this purchase's available pieces, ticked and ready for Auto-arrange */}
             {(p.kind === 'seed' || p.kind === 'block') && !owner && can('floor.load_batch') && lotCode(p.purchase_no) && <Link href={`/batches?make=1&pick=${lotCode(p.purchase_no)}`}
               className="flex min-h-11 w-full items-center font-semibold text-sky-700 underline">Make a batch from these {p.total_pcs} pieces →</Link>}</li>)}

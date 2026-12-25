@@ -7,7 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
 import { PhotoStrip } from '@/components/Thumb';
-import { Button, Card, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
+import { Button, Card, Empty, Loading, Page, Pill, Stat, Tabs } from '@/components/ui';
 import { useGallery } from '@/lib/thumbs';
 import { hhmm } from '@/lib/floor';
 import { halfCols } from '@/lib/layout';
@@ -22,8 +22,10 @@ const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-I
 const t = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true }).toUpperCase() : '');
 const n2 = (v: unknown, unit = '') => (v == null || v === '' ? '' : `${Number(v).toFixed(2)}${unit}`);
 
-const rh = (r: any) => { const l = r?.cycles?.[r.cycles.length - 1]; return { kind: 'batch' as const, machine: r.ident_machine ?? r.machine, run: r.ident_run ?? l?.run_no ?? null, cycle: l?.cycle_no ?? null }; };
-const lastRun = (r: any) => Math.max(0, (r?.cycles?.length ?? 1) - 1);
+/** a cancelled start (an Admin's fix leaves it as cycle −1 or 0): a column of its own, never counted as a run (audit 25-12-2026) */
+const failed = (c: any) => c?.status === 'cancelled' || Number(c?.cycle_no) < 0;
+const rh = (r: any) => { const l = (r?.cycles ?? []).filter((c: any) => !failed(c)).pop(); return { kind: 'batch' as const, machine: r.ident_machine ?? r.machine, run: r.ident_run ?? l?.run_no ?? null, cycle: l?.cycle_no ?? null }; };
+const lastRun = (r: any) => { const cs: any[] = r?.cycles ?? []; for (let i = cs.length - 1; i > 0; i--) if (!failed(cs[i])) return i; return 0; };
 
 /** every photo of the batch above its sheet: growth side, seed side, sheet, plotting (owner 23-12-2026) */
 function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
@@ -46,6 +48,7 @@ function ResultInner() {
     if (!online || !q) return;
     void supabase().rpc('batch_result', { p_q: q }).then(({ data, error }) => { if (error) setErr(error.message); else { const was = memGet<any>(key); memSet(key, data); setR(data); if (!again && was?.cycles?.length !== (data as any)?.cycles?.length) setSel(lastRun(data)); } });   // after an Admin edit the same run stays open
   }, [q, online, again, key]);
+  if (!q) return <Page back title="Result sheet"><Empty>No batch chosen. Open a batch and tap Result sheet.</Empty></Page>;
   if (!online) return <p className="p-6">The result sheet needs internet.</p>;
   if (err) return <p className="p-6 text-red-600">{err}</p>;
   if (r === undefined) return <Loading text={`Loading ${q}…`} />;
@@ -54,7 +57,8 @@ function ResultInner() {
   if (!cyc.length) return <NewLayout r={r} />;   // a layout just made: no cycle yet, nothing to tabulate (was a blank page)
   // Kodllin's stored rate kept as is; flagged when it differs from the heights (owner 11-12-2026)
   const differs = (c: any) => c.kodllin && c.growth_rate != null && c.rate_from_heights != null && Math.abs(Number(c.growth_rate) - Number(c.rate_from_heights)) > 0.5;
-  const cols = cyc.map((_, i) => (i === 0 ? 'Main run' : `Re growth ${i}`));
+  const runs = cyc.filter((c) => !failed(c)).length, bad = cyc.length - runs; const cols = cyc.map((c, i) => { if (failed(c)) return 'Failed'; const k = cyc.slice(0, i).filter((x) => !failed(x)).length; return k === 0 ? 'Main run' : `Re growth ${k}`; });
+  const runText = `${runs} run${runs === 1 ? '' : 's'}${bad ? ` · ${bad} failed start${bad === 1 ? '' : 's'}` : ''}`;
   const rows: [string, (c: any) => string][] = [
     ['Start date', (c) => d(c.start_at)], ['Start time', (c) => t(c.start_at)], ['Approved by', (c) => c.started_by ?? ''],
     ['Close date', (c) => d(c.end_at)], ['Close time', (c) => t(c.end_at)], ['Approved by', (c) => c.ended_by ?? ''],
@@ -71,7 +75,7 @@ function ResultInner() {
   const finals = cells.map((x) => fin(x.id)).filter((v) => v != null).map(Number);
   const lo = Math.min(...finals), hi = Math.max(...finals);
   return (
-    <Page back title={<PeCode no={r.batch_no} hint={rh(r)} serial={false} />} sub={`${r.batch_no} · ${r.machine} · ${r.total_pieces} pcs · ${cyc.length} run${cyc.length === 1 ? '' : 's'}`}
+    <Page back title={<PeCode no={r.batch_no} hint={rh(r)} serial={false} />} sub={`${r.batch_no} · ${r.machine} · ${r.total_pieces} pcs · ${runText}`}
       action={<span className="no-print"><Button kind="secondary" onClick={() => void printDoc({ name: `Result ${r.batch_no}`, w: 297, h: 210, margin: 8 })}>Print</Button></span>}>
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
@@ -125,10 +129,10 @@ function ResultInner() {
       {/* paper copy: the full table only when printing */}
       <div className="mb-2 hidden items-center gap-3 border-b border-slate-300 pb-2 print:flex">
         <img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-14 w-auto" />
-        <div><p className="text-base font-bold">Growth result · <PeCode no={r.batch_no} hint={rh(r)} /></p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {cyc.length} run{cyc.length === 1 ? '' : 's'}</p></div>
+        <div><p className="text-base font-bold">Growth result · <PeCode no={r.batch_no} hint={rh(r)} /></p><p className="text-xs">{r.machine} · {r.total_pieces} pcs · {runText}</p></div>
       </div>
       <table className="result-print hidden w-full border-collapse text-[11px] print:table">
-        <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h) => <th key={h} className="border px-1 text-left">{h}</th>)}</tr></thead>
+        <thead><tr><th className="border px-1 text-left">Description</th>{cols.map((h, i) => <th key={i} className="border px-1 text-left">{h}</th>)}</tr></thead>
         <tbody>{rows.map(([label, f], i) => <tr key={i}><td className="border px-1">{label}</td>{cyc.map((cc, j) => <td key={j} className="border px-1">{f(cc)}</td>)}</tr>)}</tbody>
       </table>
     </Page>

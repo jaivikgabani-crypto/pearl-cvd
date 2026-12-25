@@ -1,4 +1,5 @@
 'use client';
+import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from 'next/navigation';
@@ -33,9 +34,19 @@ function MachineInner() {
   const top = past ?? (m?.batch ? { id: m.batch.id, no: m.batch.batch_no } : null);
   // the photos of the batch on it, right under the title (owner 16-12-2026, photo-first): overview only, forms keep the room
   const gallery = useGallery('batch', view === 'overview' ? top?.id : null);
+  const owner = useIsOwner();
   if (!floor) return <Loading text="Loading…" />;
   if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
+  const shut = owner && !['overview', 'photos', 'running'].includes(view);   // forms the server refuses from the owner
+  const down = view === 'start' && m.state === 'down';   // the server refuses a start on a machine in maintenance
+  if (shut || down) return (
+    <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4 lg:pb-10"><h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
+      {shut ? <OwnerLooks what="This form" back={back} /> : <section role="status" className="surface space-y-3 rounded-2xl p-5"><p className="text-lg font-semibold text-slate-900">{m.code} is in maintenance</p>
+        <p className="text-sm text-slate-700">End the maintenance first, then start the cycle.</p>
+        <Link href={`/maintenance?machine=${m.code}`} className="press flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-4 font-semibold text-white">Open maintenance</Link>
+        <button type="button" onClick={back} className="press min-h-12 w-full rounded-xl font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Back to {m.code}</button></section>}
+    </main>);
   return (
     <main className="mx-auto w-full max-w-2xl px-4 pb-6 pt-4 lg:pb-10">
       <div className="mb-4 flex items-center gap-3">

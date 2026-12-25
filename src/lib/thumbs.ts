@@ -133,7 +133,7 @@ export function photoCaption(p: { kind: string; entity_type?: string | null; cyc
   if (p.entity_type === 'batch' || (p.kind === 'plotting' && p.cycle_no == null)) return 'Plotting · Layout';
   const k = ({ plotting: 'Plotting', result: 'Result', result_growth: 'Growth side', result_seed: 'Seed side', result_sheet: 'Sheet', laser: 'Laser', polish: 'Polish', purchase: 'Purchase', piece: 'Piece', shutdown: 'Shut down', defect: 'Defect', condition: 'Condition check' } as Record<string, string>)[p.kind]
     ?? p.kind.charAt(0).toUpperCase() + p.kind.slice(1).replace(/_/g, ' ');
-  return p.cycle_no != null ? `${k} · Cycle ${p.cycle_no}` : k;
+  return p.cycle_no == null ? k : p.cycle_no < 0 ? `${k} · failed start` : `${k} · Cycle ${p.cycle_no}`;
 }
 /** result photos of a cycle: growth side, seed side, sheet (owner 23-12-2026); kind 'result' = saved before the slots */
 export const isResult = (kind: string) => kind === 'result' || kind.startsWith('result_');

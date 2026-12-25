@@ -1,4 +1,5 @@
-import { batchCode, codeSearch, machineCode, originMachine, splitShortcut } from './peCode';
+import { batchCode, codeSearch, fromMachine, machineCode, originMachine, splitShortcut } from './peCode';
+import { cleanScan, splitLabel } from './shortcode';
 /** The name a batch or chocolate goes by in the company: machine / run, e.g. "PE09 / May 01 ’26" (owner 10-12-2026:
  *  "any chocolate or batch is identified and communicated by its machine number and the run name only" — one name, one badge). */
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,15 +22,15 @@ function runLabelOf(r: string): { name: string; year: string | null } | null {
   if (!m || mi < 0) return { name: r.trim(), year: null };
   return { name: `${MONTHS[mi]} ${m[2].padStart(2, '0')}`, year: m[3] ? m[3].slice(-2) : null };
 }
-/** Pearl Exim standard (owner 23-12-2026, one name on every screen): "PE09 · MAY 01"; a moved batch keeps its first machine
- *  (PE24 + "PE27/JUL01-26" → "PE27 · JUL 01"), see nowOn for the machine it is on. */
-export const batchName = (machine?: string | null, run?: string | null): string => batchCode(machine, run);
-/** the machine it is on now, when that is not the one in its name */
+/** Pearl Exim standard (owner 23-12-2026, one name on every screen): "PE09 · MAY 01". A moved batch is called by the machine it is on, with its first
+ *  one behind it (owner 25-12-2026: PE24 + "PE27/JUL01-26" → "PE24 · JUL 01 (from PE27)"): two batches can have the same machine and run then. */
+export const batchName = (machine?: string | null, run?: string | null): string => { const f = fromMachine(machine, run); return `${batchCode(machine, run)}${f ? ` (from ${f})` : ''}`; };
+/** the machine it is on now, when it started on another one */
 export const nowOn = (machine?: string | null, run?: string | null) => { const m = machineCode(machine); return m && run && originMachine(machine, run) !== m ? m : null; };
-/** everything a batch name can be searched by: the code, the machine it is on, the run with its year as saved */
+/** everything a batch name can be searched by: the code, the machine it is on and the first one, the run with its year as saved */
 export const batchText = (machine?: string | null, run?: string | null) => [batchName(machine, run), machine, run].filter(Boolean).join(' ');
 /** Machine + run to show for a batch (owner 10-12-2026): its own name for life = the machine it first ran on + that run, with the machine
- *  it is on now in front when that is another one (PE07 · PE01 May 01). `here` = machine it is on / came from now. Null: no name saved. */
+ *  it is on now in front when that is another one (PE07 · PE01/MAY01-26). `here` = machine it is on / came from now. Null: no name saved. */
 export function batchTag(b: { ident_machine?: string | null; ident_run?: string | null } | null | undefined, here?: string | null): { machine: string | null; run: string } | null {
   if (!b?.ident_run) return null;
   const first = b.ident_machine ?? null; const now = here ?? first;
@@ -40,7 +41,8 @@ export const bareRun = (run?: string | null) => run?.replace(/^\s*(?:[A-Za-z]{1,
 /** Does a typed search find this batch name? Every word must match; "P09" also finds PE09; "0126" finds "01 ’26"; "september" finds Sep. */
 export function nameMatch(q0: string, ...texts: (string | null | undefined)[]): boolean {
   // a whole code ("PE27 · JUL 01 · C6", "B · PE27-JUL01 · 07/2"): its cycle and cell are not part of a batch's name, so they do not narrow here
-  let q = q0.replace(/(\bPE\d+\s*[-·]\s*[A-Z]{3}\s?\d{2}(?:-\d{2})?)(?:\s*·\s*(?:C\d+(?:-[A-Z-]+)?|\d{1,4}(?:\/[\d/-]+)?|MIX|TR))+\s*$/i, '$1');
+  if (splitLabel(q0).no) return codeSearch(q0, texts);   // a scanned slip of today carries the number
+  let q = cleanScan(q0).replace(/(\bPE\d+\s*[-·]\s*[A-Z]{3}\s?\d{2}(?:-\d{2})?)(?:\s*·\s*(?:C\d+(?:-[A-Z-]+)?|\d{1,4}(?:\/[\d/-]+)?|MIX|TR))+\s*$/i, '$1');
   // Pearl Exim codes (owner 19-12-2026, PR #3): a leading shortcut (ch, pk, fin, s20, hold, tr, mix…) narrows; "pe4 dec1" = "PE04 · Dec 01"
   const sc = splitShortcut(q);
   if (sc.tag) {

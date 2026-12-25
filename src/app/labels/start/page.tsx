@@ -6,7 +6,8 @@ import QRCode from 'qrcode';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { Button, Empty, Loading } from '@/components/ui';
-import { batchTag } from '@/lib/batchName';
+import { bareRun, batchTag } from '@/lib/batchName';
+import { fromMachine } from '@/lib/peCode';
 import { useFloor } from '@/lib/floor';
 import { molyLine, startQr, startWhen } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
@@ -22,8 +23,8 @@ type FloorMachine = NonNullable<ReturnType<typeof useFloor>['floor']>['machines'
 /** One 62 × 28.9 mm start label for a running machine. */
 function StartLabel({ m, origin }: { m: FloorMachine; origin: string }) {
   const c = m.cycle!; const b = m.batch!;
-  const run = (batchTag(b, m.code)?.run ?? c.run_no ?? b.ident_run ?? '').replace(/^PE\d{2}\//, '');
-  const runName = run.replace(/^([A-Z]{3})(\d{2})-(\d{2})$/i, '$1-$2-$3').toUpperCase();   // MAY02-26 → MAY-02-26
+  const full = batchTag(b, m.code)?.run ?? c.run_no ?? b.ident_run ?? ''; const from = fromMachine(m.code, full);
+  const runName = [bareRun(full)?.replace(/^([A-Z]{3})(\d{2})-(\d{2})$/i, '$1-$2-$3').toUpperCase(), from && `from ${from}`].filter(Boolean).join(' · ');   // MAY02-26 → MAY-02-26
   const hs = b.cells.map((x) => Number(c.start_heights?.[String(x.cell_no)] ?? x.start_height)).filter((h) => h > 0);
   const avgH = hs.length ? hs.reduce((a, h) => a + h, 0) / hs.length : null;
   const ct = Number(c.weight_entering ?? b.total_weight ?? 0);

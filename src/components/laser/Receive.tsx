@@ -10,6 +10,8 @@ import { ResultFigure } from '@/components/ResultThumb';
 import { useState } from 'react';
 import Passes from '@/components/Passes';
 import Send from '@/components/laser/Send';
+import JobEdit from '@/components/JobEdit';
+import OpenJobCard from '@/components/OpenJobCard';
 import { usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
 import { isOwner, mayAct } from '@/lib/desk';
@@ -44,13 +46,14 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4">
       <div className="flex items-center gap-3">
         <button onClick={() => (pick && lots.length > 1 ? setPick(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
-        <div><h1 className="text-2xl font-bold tracking-tight"><LotTitle lot={laserLot(job)} /></h1>
-          <p className="text-sm text-slate-500">{enter ? 'Enter work & send' : 'At the laser'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
+        <div><h1 className="text-2xl font-bold tracking-tight [&_.text-slate-500]:text-slate-600"><LotTitle lot={laserLot(job)} /></h1>
+          <p className="text-sm text-slate-600">{enter ? 'Enter work & send' : 'At the laser'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
         <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? 'Chocolate').code} />)}
+      <OpenJobCard rows j={{ dept: 'laser', ...job, machines: laser.job_machines?.[job.id] ?? [], accepted: laser.accepted?.[job.id] ?? null }} />
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
         : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
@@ -67,6 +70,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
         <button className="min-h-12 w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {
           await act('laser.vault_return', { id: uuid(), job_id: job.id, job_no: job.job_no, to_person: laser.vault_admins?.[0]?.id ?? null }, person!.id); void refreshLaser(true); })}>
           Return unused stock to Lab Office{laser.vault_admins?.[0] ? ` · ${laser.vault_admins[0].name} approves` : ''}</button>)}
+      {!job.pending && pending.length > 0 && <JobEdit job={{ dept: 'laser', ...job }} title={name} />}
       {isSup && pending.length > 0 && (askCancel
         ? <div className="flex gap-2"><input className="h-12 flex-1 rounded-xl border border-red-300 px-3" placeholder="Why cancel?" value={cancel} onChange={(e) => setCancel(e.target.value)} />
             <button disabled={!cancel.trim()} className="h-12 rounded-xl bg-red-600 px-4 font-semibold text-white disabled:opacity-40"

@@ -14,11 +14,11 @@ describe('station desk (audit P1-8)', () => {
     expect(deskOf(who('supervisor'), boot('laser'))).toBe('laser');   // everyone else still follows the device
     expect(deskOf(who('operator'), boot(null))).toBe('lab');
   });
-  it('one symmetric route table for laser and polish', () => {
+  it('one route table for laser and polish; the board of the other station is refused by the server, so it is not theirs', () => {
     for (const st of ['laser', 'polish'] as const) {
-      for (const p of ['/', '/laser', '/polish', '/sync', '/scan', '/help', '/receive', '/boxes', '/maintenance', '/more', '/laser?issue=1', '/labels/packet'])
+      for (const p of ['/', `/${st}`, `/${st}?job=1`, '/sync', '/scan', '/help', '/receive', '/boxes', '/maintenance', '/more', '/labels/packet'])
         expect(stationAllows(st, p), `${st} ${p}`).toBe(true);
-      for (const p of ['/machines', '/machine', '/stock', '/final', '/cylinders', '/batches', '/admin', '/laserx'])
+      for (const p of [st === 'laser' ? '/polish' : '/laser', st === 'laser' ? '/polish?job=1' : '/laser?issue=1', '/machines', '/machine', '/stock', '/final', '/cylinders', '/batches', '/admin', '/laserx'])
         expect(stationAllows(st, p), `${st} ${p}`).toBe(false);
     }
     expect(STATION_ROUTES).not.toContain('/final');

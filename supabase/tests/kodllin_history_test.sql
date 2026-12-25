@@ -27,7 +27,7 @@ begin
   update batches set ident_machine_id = m, ident_run = 'AUG07-25' where batches.id = k2;
   r := pg_temp.push('batch.load', s_op, jsonb_build_object('batch_id', b1, 'seed_size', 10, 'holder_size', 80, 'history', jsonb_build_array(k1, k2), 'cells',
     (select jsonb_agg(jsonb_build_object('cell_no', k, 'row', 1, 'col', k, 'piece_type', 'seed', 'piece_id', sd[k])) from generate_series(1, 3) k)), t - interval '30 days');
-  insert into molies(moly_no, site_id, status) values ('TKH-1', masma, 'available') returning molies.id into mo;
+  insert into molies(moly_no, moly_type_id, site_id, status) values ('TKH-1', (select x.id from moly_types x where x.diameter = 80 and x.deleted_at is null order by x.code limit 1), masma, 'available') returning molies.id into mo;
   insert into checklist_runs(id, machine_id, site_id, template_id, started_at, completed_at, status) values (rid, m, masma, (select checklist_templates.id from checklist_templates where name = 'Machine Cleaning' limit 1), t - interval '31 days', t - interval '30 days', 'completed');
   update machine_state set state = 'available', batch_id = null, cycle_id = null, checklist_run_id = rid where machine_id = m;
   j := pg_temp.push('cycle.start', s_op, jsonb_build_object('cycle_id', c1, 'batch_id', b1, 'machine_id', m, 'run_no', 'AUG07-25', 'start_at', t - interval '10 hours', 'moly_ids', jsonb_build_array(mo), 'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'x/1.jpg', 'kind', 'plotting'))), t - interval '10 hours');

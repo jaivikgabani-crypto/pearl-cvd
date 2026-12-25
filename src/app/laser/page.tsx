@@ -1,4 +1,5 @@
 'use client';
+import OwnerLooks from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
@@ -67,6 +68,7 @@ function LaserInner() {
   const job = laser.pending.find((j) => j.id === jobId);
   const close = () => { setTab('pending'); setPre(null); setJobId(null); setScan(undefined); if (fromLink || forBatch || piecesOf || deep) router.replace('/laser'); };
   if (job) return <Receive job={job} laser={laser} done={close} />;
+  if ((tab === 'issue' || tab === 'transfer') && isOwner(person, boot)) return <Page title="Laser"><OwnerLooks what={tab === 'issue' ? 'Issue to laser' : 'Department transfer'} back={close} /></Page>;
   if (forBatch && !fresh && !pre) return (
     <Page title="Issue to laser" action={<Button kind="ghost" onClick={close}>Close</Button>}>
       <div role="status" className="surface rounded-2xl p-6 text-center">

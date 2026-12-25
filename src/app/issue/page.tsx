@@ -34,6 +34,7 @@ function SlipInner() {
     return () => { stop = true; };
   }, [id, online, tries]);
 
+  if (!id) return <Page back title="Issue slip"><Empty>No slip chosen. Open it from Final pieces → Issue slips.</Empty></Page>;
   if (!online && !slip) return <Page back title="Issue slip"><Empty>The slip needs internet. The issue is saved on this phone and will be sent.</Empty></Page>;
   if (slip === undefined) return <Page back title="Issue slip"><p className="text-slate-500">{tries ? 'Sending the issue… the slip opens when it is saved.' : 'Loading…'}</p></Page>;
   if (slip === null) return <Page back title="Issue slip"><Empty>Slip not found.</Empty></Page>;

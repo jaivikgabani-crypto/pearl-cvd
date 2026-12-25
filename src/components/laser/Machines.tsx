@@ -6,6 +6,7 @@ import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { capTags } from '@/lib/peCode';
 import LotCard, { CardPill, LotList } from '@/components/LotCard';
 import { laserLot } from '@/components/LotTitle';
+import { srText } from '@/lib/seedHeight';
 import { Button, Empty } from '@/components/ui';
 
 export default function Machines({ laser, open, waiting, load }: { laser: LaserData; open?: (jobId: string) => void; waiting: (jobId: string) => boolean;
@@ -17,7 +18,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
     const all = laser.job_machines?.[j.id]; const put = load(j);
     const left = j.inputs.filter((i) => i.status === 'pending');
     return <LotCard key={j.id} onClick={open ? () => open(j.id) : undefined} lot={laserLot(j)} stats={laserStats(left, pcs)} work={j.processes?.length ? j.processes : [j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing']}
-      who={j.to} pills={all && all.length > 1 ? <CardPill tone="calm">On {machineLabel(all)}</CardPill> : undefined} refNo={j.job_no}
+      who={j.to} pills={<>{!!j.sr_target_um && <CardPill tone="calm"><b>{srText(j.sr_target_um)}</b></CardPill>}{all && all.length > 1 && <CardPill tone="calm">On {machineLabel(all)}</CardPill>}</>} refNo={j.job_no}
       foot={put && <div className="px-4 pb-3"><Button kind="secondary" full onClick={put}>{all?.length ? 'Machines' : '+ Machine'}</Button></div>} />;
   };
   return (

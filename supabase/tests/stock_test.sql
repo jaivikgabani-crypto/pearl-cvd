@@ -38,8 +38,10 @@ begin
   if r->>'purchase_no' = 'PUR/011226/' || lpad((seq_before + 1)::text, 4, '0')
      and r->'items'->0->>'no' = '011226/10/10/1.21-2.00/SC01/PS' || (seq_before + 1) || '_1'
      and r->'items'->1->>'no' like '%_2' and (r->'items'->0->>'barcode') ~ '^1\d{9}$'
-     and (select total_value from purchases where id = (r->>'purchase_id')::uuid) = round(2.53 * 50, 2)
   then passed := passed + 1; else failed := failed || ('T2 ' || r::text); end if;
+  -- T2b the value is price x carat; 0175: a phone's sign-in cannot read it
+  begin perform total_value from purchases where id = (r->>'purchase_id')::uuid; failed := failed || 'T2b price readable'::text; exception when insufficient_privilege then null; end;
+  reset role; if (select total_value from purchases where id = (r->>'purchase_id')::uuid) = round(2.53 * 50, 2) then passed := passed + 1; else failed := failed || 'T2b value'::text; end if; set local role authenticated;
 
   -- T3 the ledger recorded 'purchased' with the supervisor
   select * into s from seeds where seed_no = r->'items'->0->>'no';

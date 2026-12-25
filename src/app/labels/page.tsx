@@ -5,7 +5,7 @@ import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { packetTag } from '@/lib/packets';
 import { printDoc } from '@/lib/print';
-import { batchName } from '@/components/ui';
+import { batchCode, originMachine } from '@/lib/peCode';
 import { loadPeNames, usePeNames } from '@/lib/peNames';
 
 type Size = 'brother' | 'thermal' | 'a4';
@@ -107,13 +107,13 @@ export default function Labels() {
               </div>
               {/* the code leads; the DB number it is saved under (and that the QR holds) stays small under it */}
               <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? pe.code.split(' · ').map((x, k) => <span key={k}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{k < pe.code.split(' · ').length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
-              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}</div>}
+              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}{pe.from && ` · from ${pe.from}`}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
                 const extra = [[it.packet, it.tag].filter(Boolean).join(' · ') || null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];
                 // one name for the batch: machine · run, in one black block (owner 10-12-2026; was machine badge + run text, 09-12-2026)
                 // only when the code does not say it already (a purchased seed that has grown)
-                const name = pe.serial && !/^S\d/.test(pe.code) ? '' : batchName(it.machine, it.run);
+                const name = pe.serial && !/^S\d/.test(pe.code) ? '' : batchCode(originMachine(it.machine, it.run), it.run);
                 const dims = it.length == null && it.width == null ? (it.height != null ? `H ${Number(it.height).toFixed(2)} mm` : null) : dimsText(it) && `${dimsText(it)} mm`;
                 return <>{name && <div className="mt-[0.6mm] leading-none"><span aria-label={`Batch ${name}`} className="ink inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[8pt] font-black leading-[1.1] text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{name.replace(/\//g, '/\u200b')}</span></div>}{extra.length > 0 && <div className="mt-[0.3mm] flex flex-wrap gap-x-[1.2mm] gap-y-[0.3mm] text-[8pt] font-bold leading-none">{extra.map((x) => <span key={x} className="whitespace-nowrap">{x}</span>)}</div>}{dims && <div className="mt-[0.3mm] text-[7pt]">{dims}</div>}</>; })()}
             </div>

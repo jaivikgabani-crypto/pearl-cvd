@@ -10,7 +10,7 @@ declare
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST process flow') returning id into dev;
   update people set active = false where role = 'admin' and not coalesce(is_owner, false);   -- only TEST Admin is the Lab Office here
@@ -98,7 +98,7 @@ begin
   s2 := gen_random_uuid(); r := pg_temp.send(s_pol, 'polish.send', jsonb_build_object('send_id', s2, 'job_id', pj, 'layout_version', pg_temp.lv(bat), 'total_weight', 57, 'photos', pg_temp.photo(), 'rows', '[{"cell_no":2,"after":2.41},{"cell_no":3,"after":2.42}]'::jsonb), '50 minutes');
   perform pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', s2), '45 minutes');
   perform pg_temp.send(s_op, 'acid.boil', jsonb_build_object('id', gen_random_uuid(), 'job_id', q.id, 'receiver_id', p_op), '40 minutes') from polish_jobs q where q.batch_id = bat;
-  if r->>'status' = 'applied' and (select weight_in = 60 and weight = 57 from polish_sends where id = s2) and batch_route(bat)->>'at' = 'lab' and (batch_now_heights(bat)->>'1')::numeric = 2.4 and (batch_now_heights(bat)->>'3')::numeric = 2.42 and lot_weight_last(bat) = 85.4 and batch_weight_now(bat) = 90
+  if r->>'status' = 'applied' and (select weight_in = 60 and weight = 57 from polish_sends where id = s2) and batch_route(bat)->>'at' = 'lab' and (batch_now_heights(bat)->>'1')::numeric = 2.4 and (batch_now_heights(bat)->>'3')::numeric = 2.42 and lot_weight_last(bat) = 85.4 and batch_weight_now(bat) = 85.4   -- 0175: less what polish took off
      then passed := passed + 1; else failed := failed || ('F5 ' || r::text || coalesce(lot_weight_last(bat)::text, 'null') || ' ' || batch_weight_now(bat)); end if;
 
   -- F6 again to polish: a reason is needed; the new pass starts from what polish weighed, and the first pass keeps its own heights
