@@ -35,9 +35,10 @@ describe('whole history of a run', () => {
   it('short words', () => { expect(ranges([5, 1, 2, 3])).toBe('1–3, 5'); expect(cyclesText([2])).toBe('cycle 2'); expect(cyclesText([1, 2])).toBe('cycles 1–2'); expect(hoursText(1234.6)).toBe('1,235 h'); expect(hoursText(null)).toBe('—'); });
   it('says why a batch is offered', () => {
     const x = { same_run: true, same_machine: true, fits: true, pieces: 36 } as Candidate;
-    expect(why(x, 36)).toEqual({ t: 'same machine and run · same 36 pieces', strong: true });
+    expect(why(x, 36)).toEqual({ t: 'same machine and run · also 36 pieces', strong: true });
     expect(why({ ...x, same_machine: false, fits: false }, 30)).toEqual({ t: 'same run name, other machine · cycle numbers overlap', strong: false });
   });
+  it('pieces say more than the count or the name', () => { const x = { same_run: false, same_machine: false, fits: true, pieces: 30 } as Candidate; expect(why({ ...x, same: 28, line: 28 }, 28)).toEqual({ t: '28 of 28 the same pieces', strong: true }); expect(why({ ...x, same_run: true, same_machine: true, same: 0, line: 10 }, 28).strong).toBe(false); });
   it('the first cycle here goes on from the linked one; own cycles win', () => {
     expect(nextCycleNo({ cycles_done: 0, last_cycle: null, history_last: 3 })).toBe(4);
     expect(nextCycleNo({ cycles_done: 1, last_cycle: { cycle_no: 4 } as never, history_last: 7 })).toBe(5);
@@ -58,7 +59,7 @@ describe('cycles from the paper sheet', () => {
     expect(p({ start: '2026-11-05T08:00' })).toMatch(/cycle 2 ran from 1 Nov 26 to 8 Nov 26/); expect(p({ end: '2026-12-05T08:00' })).toMatch(/cycle 5 ran from 1 Dec 26\./);
   });
   it('sends IST times as they are on the sheet, empty boxes as unknown', () => {
-    expect(sheetPayload(r({ hours: '180', hIn: '2.6', note: ' page 4 ' }), fromIstInput)).toEqual({ no: 3, run_no: null, start_at: '2026-11-10T02:30:00.000Z', end_at: '2026-11-17T14:30:00.000Z', hours: 180, pieces: null, h_in: 2.6, h_out: null, w_in: null, w_out: null, note: 'page 4' });
+    expect(sheetPayload(r({ hours: '180', hIn: '2.6', note: ' page 4 ' }), fromIstInput)).toEqual({ no: 3, run_no: null, start_at: '2026-11-10T02:30:00.000Z', end_at: '2026-11-17T14:30:00.000Z', start_day: false, end_day: false, hours: 180, pieces: null, h_in: 2.6, h_out: null, w_in: null, w_out: null, note: 'page 4' });
     expect(sheetRow(c(3, { era: 'sheet', start: '2026-11-10T02:30:00Z', hours: 155, h_out: 3.7 }), istInput)).toMatchObject({ no: 3, start: '2026-11-10T08:00', hours: '155', own: true, hOut: '3.7', hIn: '' });
   });
 });
