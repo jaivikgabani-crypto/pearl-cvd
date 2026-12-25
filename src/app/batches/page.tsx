@@ -38,6 +38,8 @@ function BatchesInner() {
   const wantMake = params.get('make') === '1' || params.get('mode') === 'same' || params.get('continue') != null;
   const [making, setMaking] = useState(wantMake); const [mode, setMode] = useState<'new' | 'same'>(contKey != null || params.get('mode') === 'same' ? 'same' : 'new');
   const trialSet = useTrialIds(); const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
+  // the state tapped while searching (owner 25-12-2026): it narrows the hits, a second tap shows all states again. Its own memory: the state open without a search stays
+  const [hit, setHit] = useKept<Stage | null>('batches.hit', null);
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -94,8 +96,9 @@ function BatchesInner() {
   const live = STAGES.filter((st) => by(st.k).length);
   const auto = live.find((st) => by(st.k).some(late)) ?? live.find((st) => GROUP[st.k] === 'lab') ?? live[0];
   const cur = sel && by(sel).length ? sel : auto?.k ?? null;
-  const pick = (k: Stage) => { setSel(k); if (window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const shown = STAGES.filter((st) => (t ? true : st.k === cur));
+  const only = t && hit && by(hit).length ? hit : null;   // no hit left in that state: all of them again
+  const pick = (k: Stage) => { if (t) setHit(only === k ? null : k); else setSel(k); if (window.scrollY > 120) window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const shown = STAGES.filter((st) => (t ? !only || st.k === only : st.k === cur)); const olds = only ? stale.filter((c) => c.stage === only) : stale;
   return (
     <Page title="Batches" sub={[free ? `${free} machine${free > 1 ? 's' : ''} free` : 'no machine free', cached ? 'saved copy (offline)' : null].filter(Boolean).join(' · ')} wide
       action={can('floor.load_batch') ? <Button onClick={() => { setMaking(true); window.scrollTo(0, 0); }}>Make a batch</Button> : undefined}>
@@ -105,7 +108,7 @@ function BatchesInner() {
         {/* every state in view at once (owner 24-12-2026): even columns, two short rows on a phone, one on a computer; nothing is cut or scrolls away */}
         {live.length > 0 && <nav aria-label="Batch states" className="grid grid-cols-[repeat(var(--m),minmax(0,1fr))] gap-1.5 lg:grid-cols-[repeat(var(--d),minmax(0,1fr))]"
           style={{ '--m': live.length > 5 ? Math.ceil(live.length / 2) : live.length, '--d': live.length } as CSSProperties}>
-          {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = cur === st.k && !t;
+          {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = t ? only === st.k : cur === st.k;
             return <button key={st.k} type="button" onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
               className={`press relative flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-0.5 pb-1.5 pt-1 ${on ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
               <span className="flex items-center gap-1"><b className={`text-base leading-tight tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
@@ -114,7 +117,7 @@ function BatchesInner() {
               <span aria-hidden className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t-full ${BG[GROUP[st.k]]}`} />
             </button>; })}
         </nav>}
-        <div className="flex items-center gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
+        <div className="flex items-center gap-2"><input value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value.trim()) setHit(null); }} type="search" aria-label="Search batches" placeholder="Search: P09 May, batch, CH no."
           className="min-h-11 w-full min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base lg:max-w-sm" /><ViewToggle value={view} onChange={setView} /></div>
       </div>
       <div className="flex flex-col gap-5">
@@ -132,10 +135,10 @@ function BatchesInner() {
         })}
       </div>
       {/* old batches (idle over 30 days): no long list, only a count; a search finds them (owner 09-12-2026) */}
-      {stale.length > 0 && (t
-        ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-[15px] font-semibold text-slate-700">Old, not closed <span className="text-slate-500">{stale.length}</span></h2>
-            {rows(stale.slice(0, 30))}
-            {stale.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {stale.length}. Type more of the number to narrow it.</p>}</section>
+      {(t ? olds : stale).length > 0 && (t
+        ? <section aria-label="Old, not closed"><h2 className="mb-1.5 px-1 text-[15px] font-semibold text-slate-700">Old, not closed <span className="text-slate-500">{olds.length}</span></h2>
+            {rows(olds.slice(0, 30))}
+            {olds.length > 30 && <p className="px-1 pt-1 text-xs text-slate-500">Showing 30 of {olds.length}. Type more of the number to narrow it.</p>}</section>
         : <p className="px-1 text-sm text-slate-500" aria-label="Old batches">{all.filter(old).length} old batches (idle over 30 days) are not listed · search to open one.</p>)}
       {!cards.length && t && <Empty>No batch matches “{q}”.</Empty>}
       {!all.length && <Empty>No batch yet. Make one, then start it on a cleaned machine.</Empty>}
