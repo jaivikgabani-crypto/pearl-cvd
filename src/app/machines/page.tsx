@@ -12,6 +12,7 @@ import { fmtHours, hoursSince, type Machine, machineStatus, readingAge, useFloor
 import { clock, countdown, handoverSummary } from '@/lib/shiftHandover';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { prepView } from '@/lib/prepView';
 import { warmMachines } from '@/lib/warm';
 
 // owner 20-12-2026: one clean board for every role, PE01–PE30 in order, same-height cards, optional status filter pills
@@ -28,6 +29,8 @@ export default function MachinesPage() {
   const { floor, cached } = useFloor(); const { can, person, boot } = useSession();
   // owner 14-12-2026: the owner and admin open the machine's running view; the floor is asked: take the reading, or open the machine page
   const toReading = can('floor.reading') && !(person?.role === 'admin' || isOwner(person, boot));   // by role (21-12-2026): an admin on a shared Lab device too
+  // prep and shut-down progress on the tiles: CVD operator and Shift Incharge only (owner 25-12-2026); every other board stays as it was
+  const relay = (person?.role === 'operator' || person?.role === 'supervisor') && !isOwner(person, boot);
   const [now, setNow] = useState(() => Date.now()); const router = useRouter(); const [pick, setPick] = useState<Machine | null>(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // old links to the Growing batches view now go to Batches
@@ -59,7 +62,7 @@ export default function MachinesPage() {
             className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${!hand && filter === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
       <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} steps={floor?.checklist_steps} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
+        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
       </div>
       {picked && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>
         <div role="dialog" aria-label={`${picked.code}: what to do`} className="glass-sheet max-h-[88vh] w-full max-w-sm overflow-y-auto rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]" onClick={(e) => e.stopPropagation()}>

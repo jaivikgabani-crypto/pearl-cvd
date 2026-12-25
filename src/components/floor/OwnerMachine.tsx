@@ -10,7 +10,7 @@ import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
 import { type EditCell, heightGrid } from '@/lib/resultEdit';
 import Link from 'next/link';
-import { useEffect, useMemo, useReducer, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
@@ -26,6 +26,7 @@ import { useSession } from '@/lib/session';
 import { staffOf } from '@/lib/staff';
 import { Spark } from './RunningData';
 import ParamChart from './ParamChart';
+import PrepCard from './PrepCard';
 import HolderMap, { type HolderUi } from './HolderMap';
 import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, goodRate, type Reading, remarkEvents, rpPct, usualGrowth, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
@@ -514,12 +515,13 @@ function Fig({ k, v }: { k: string; v: React.ReactNode }) {
 /** the machine page's first screen: the owner and admin desks get the run view, the floor gets the next job (owner 14-12-2026) */
 export function MachineHome({ m, floor, go, onPast }: { m: Machine; floor: Floor; go: (v: View) => void; onPast?: (b: PastBatch) => void }) {
   const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false); const [hist, setHist] = useState<string | null>(null);
+  const [past, setPast] = useState(false); const tell = useCallback((b: PastBatch) => { setPast(!!b); onPast?.(b); }, [onPast]);
   // Phase 6 (owner 20-12-2026): one run story for owner, admin, shift incharge and operator; the floor gets it while a run is on the machine
   const owner = person?.role === 'admin' || isOwner(person, boot) || m.state === 'operational';   // by role (21-12-2026), not the device's desk
   // a past run opened from "Last 10 runs" on a machine in Prep needed / Idle / Maintenance (owner 20-12-2026)
   if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-sky-700">← Back to {m.code} now</button>
     <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} onPast={onPast} /></div>;
-  return owner && !floorScreen ? <OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} onPast={onPast} />
+  return owner && !floorScreen ? <div className="space-y-4">{!past && <PrepCard m={m} floor={floor} go={go} />}<OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} onPast={tell} /></div>
     : <div className="space-y-4"><Overview m={m} floor={floor} go={go} /><PastRuns m={m} open={setHist} /></div>;
 }
 

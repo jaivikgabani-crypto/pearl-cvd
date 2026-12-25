@@ -7,6 +7,7 @@ import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { cycleDefects, rpPct } from '@/lib/runInsight';
 import { readyText } from '@/lib/maintenance';
 import { byLine, clock, countdown, handoverOf, unreadFor } from '@/lib/shiftHandover';
+import type { PrepView } from '@/lib/prepView';
 
 
 export const READING_OVERDUE_H = 4;
@@ -17,8 +18,8 @@ const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
-export default function MachineTile({ m, now, href, onPick, me }: { m: Machine; now: number; href: string; /** the person looking: their own notes are not unread to them */ me?: string | null; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
-  /** the cleaning checklist steps (floor.checklist_steps): the count shows only the visible ones */ steps?: { step_no: number; title: string }[] }) {
+export default function MachineTile({ m, now, href, onPick, me, prep }: { m: Machine; now: number; href: string; /** the person looking: their own notes are not unread to them */ me?: string | null; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
+  /** prep, cleaning and shut-down progress: only for the CVD operator and the Shift Incharge (owner 25-12-2026) */ prep?: PrepView | null }) {
   const status = machineStatus(m);   // one status for every screen (audit P1-6)
   const shut = status === 'shut';   // owner 14-12-2026: shut down, waiting for the result
   // active methane hours as H:MM, the same depositionHours() as the machine page (owner 21-12-2026)
@@ -37,7 +38,8 @@ export default function MachineTile({ m, now, href, onPick, me }: { m: Machine; 
   const t = { tone: !shut && stoppedSince(m.cycle) ? 'amber' as Tone : shut ? 'blue' as Tone : status === 'available' ? 'neutral' as Tone : TONE[m.state], cls: down ? RED : WHITE };
   const off = !shut && !!stoppedSince(m.cycle); const state = shut ? 'Shut down' : off ? 'Methane off' : machineStatusLabel(m);   // short: the full words are on the machine page
   const cyc = status === 'running' || status === 'shut';
-  // owner 22-12-2026: the board is the reactors only; checklist progress, next steps and signers live on Today. Line 3 = the batch's run
+  // owner 22-12-2026: the board is the reactors only; checklist progress, next steps and signers live on Today (25-12-2026: for the CVD operator and
+  // the Shift Incharge the progress and the next step show here too, `prep`). Line 3 = the batch's run
   // without a machine code ("DEC 04 · C2"; a batch that started elsewhere keeps its own first machine, "PE01 · DEC 04", owner 23-12-2026) and the cycle it is on (or goes into next); line 4 = H:MM when growing
   const cycNo = cyc ? m.cycle?.cycle_no : b ? nextCycleNo(b) : null;
   const tag = nowOn(m.code, runNo) ? runNo : bareRun(runNo);
@@ -48,6 +50,7 @@ export default function MachineTile({ m, now, href, onPick, me }: { m: Machine; 
   const alerts: { t: string; c: string; /** one line only, with who and when under it */ by?: string }[] = [red ? { t: red, c: 'bg-red-500/10 text-red-700' } : null,
     late ? { t: none ? `No reading · ${read == null ? '—' : `${Math.floor(read)}h`}` : `Reading due · ${Math.floor(read!)}h`, c: 'bg-amber-500/10 text-amber-800' }
       : down ? { t: m.down_reason ?? 'Maintenance', c: 'bg-red-500/10 text-red-700' } : null].filter((x) => x !== null);
+  if (prep) alerts.push({ t: prep.short, by: `Next: ${prep.next}`, c: prep.kind === 'shutdown' ? 'bg-sky-500/10 text-sky-800' : 'bg-emerald-500/10 text-emerald-800' });
   // the handover (owner 24-12-2026): the plan that is on with its time left, and what was seen last with who wrote it; at most three lines so every card keeps its height
   const ho = handoverOf(m, now); const unread = unreadFor(ho, me); const plans = ho.items.filter((i) => i.plan); const p = plans.find((i) => i.plan!.kind === 'shut') ?? plans[0];
   if (p) { const c = p.plan!.kind === 'shut' ? countdown(p.plan!.due_at!, now) : null; alerts.push({ t: `${c ? `Shut ${c.t} · ${clock(p.plan!.due_at!)}` : p.text}${plans.length > 1 ? ` +${plans.length - 1}` : ''}`, c: c?.tone === 'red' ? 'bg-red-500/10 text-red-700' : c?.tone === 'amber' ? 'bg-amber-500/10 text-amber-800' : 'bg-sky-500/10 text-sky-800' }); }

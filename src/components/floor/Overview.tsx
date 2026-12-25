@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
+import PrepCard, { useMayPrep } from './PrepCard';
 import DownCard from '@/components/maintenance/DownCard';
 import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
@@ -59,10 +60,11 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   // owner 15-12-2026: the owner does not do floor work (cleaning, loading, start, readings, defects, shut down, photos): view only
   if (isOwner(person, boot)) actions.splice(0, actions.length, ...actions.filter((a) => a.view === 'running'));
 
-  const primary = actions.find((a) => a.primary);
+  // half-done prep or shut-down work stands on top with its own button (owner 25-12-2026): not a second one under it
+  const prep = useMayPrep(m, floor); const primary = actions.find((a) => a.primary && !(prep.may && a.view === prep.v?.view));
   // owner 14-12-2026: on a running machine the operator and supervisor see the run's past readings one tap away, under the main button
   const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
-  const others = actions.filter((a) => a !== primary && a !== runView);
+  const others = actions.filter((a) => a !== primary && a !== runView && !(a.primary && prep.may && a.view === prep.v?.view));
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
   const stopped = stoppedSince(m.cycle); const depH = m.state === 'operational' ? depositionHours(m.cycle) : null;
   const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · resume same cycle, or post-leak test → open the chamber → result` }
@@ -76,7 +78,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };
   return (
     <div className="space-y-5">
-      {!(m.state === 'down' && m.maintenance && !m.batch && !m.pending) && <Card>
+      <PrepCard m={m} floor={floor} go={go} />
+      {prep.v?.kind !== 'prep' && !(m.state === 'down' && m.maintenance && !m.batch && !m.pending) && <Card>
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             {/* owner 10-12-2026: run name and cycle no. stand out on a running machine */}
