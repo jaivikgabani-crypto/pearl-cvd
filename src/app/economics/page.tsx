@@ -73,10 +73,10 @@ export default function Economics() {
       <Section title="Reactor leaderboard">
         {!board ? <Loading text="Loading runs…" inline /> : !board.length ? <Empty>No finished run in this period.</Empty> : (
           <div className="surface overflow-x-auto rounded-2xl p-3"><table className="w-full min-w-[640px] text-left text-sm tabular-nums">
-            <thead className="text-xs text-slate-600"><tr><th className="py-1">Reactor</th><th>Runs</th><th>ct/hr</th><th>µm/h</th><th>Util.</th><th>Turnaround</th><th>kWh/ct</th><th>₹/ct</th></tr></thead>
+            <thead className="text-xs text-slate-600"><tr><th className="py-1">Reactor</th><th>Runs</th><th>ct/hr</th><th>µm/h (median)</th><th>Util.</th><th>Turnaround</th><th>kWh/ct</th><th>₹/ct</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{board.map((r) => <tr key={r.code}><td className="py-1.5 font-semibold">{r.code}</td><td>{r.runs}</td><td>{f(r.ctHr, 3)}</td>
               <td>{f(r.umH, 1)}</td><td>{f(r.util, 0, '%')}</td><td>{f(r.turnH, 1, ' h')}</td><td>{f(r.kwhCt, 1)}</td><td>{tariff > 0 ? f(r.rsCt, 0) : '—'}</td></tr>)}</tbody></table>
-            <p className="mt-2 text-xs text-slate-600">kW rating: 6 kW PE01/PE03, 10 kW PE25, 12 kW others × active deposition hours. Utilisation = deposition hours ÷ hours in the period.</p></div>)}
+            <p className="mt-2 text-xs text-slate-600">kW rating: 6 kW PE01/PE03, 10 kW PE25, 12 kW others × active deposition hours. Utilisation = deposition hours ÷ hours in the period. µm/h = the middle run of the period, runs of 10 h or more, as on the machine page.</p></div>)}
       </Section>
       <Section title="CVD → Laser → Polish loss waterfall">
         {!x ? <Loading text="Loading…" inline /> : <div className="surface space-y-2 rounded-2xl p-3">

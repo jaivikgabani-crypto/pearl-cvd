@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { type Machine, hoursSince, readingAge } from './floor';
 import { kvGet, kvSaveSoon } from './db';
-import { rpPct } from './runInsight';
+import { goodRate, quantile, rpPct } from './runInsight';
 import { supabase } from './supabase';
 
 /** alert limits (owner 20-12-2026) */
@@ -68,7 +68,8 @@ export const depHours = (c: CycleRow) => n(c.run_hours) ?? (c.start_at && c.end_
 export const gainCt = (c: CycleRow) => n(c.net_weight) ?? (n(c.output_weight) != null && n(c.weight_entering) != null ? n(c.output_weight)! - n(c.weight_entering)! : null);
 const mean = (xs: (number | null)[]) => { const v = xs.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
 export interface Board { code: string; runs: number; ctHr: number | null; umH: number | null; util: number | null; turnH: number | null; kwhCt: number | null; rsCt: number | null; ct: number; depH: number }
-/** reactor leaderboard over `days` (rows newest first; may start before the window for turnaround), best ct/hr first */
+/** reactor leaderboard over `days` (rows newest first; may start before the window for turnaround), best ct/hr first. µm/h is the middle run,
+ *  not the average (owner 25-12-2026), over the runs the machine page counts (goodRate: 10 h or more, a believable rate) */
 export function leaderboard(rows: CycleRow[], codeOf: (id: string) => string | undefined, o: { days: number; tariff: number; now: number; skip?: Set<string> }): Board[] {
   const since = o.now - o.days * 864e5; const by = new Map<string, CycleRow[]>();
   for (const c of rows) if (!o.skip?.has(c.batch_id)) by.set(c.machine_id, [...(by.get(c.machine_id) ?? []), c]);
@@ -80,7 +81,7 @@ export function leaderboard(rows: CycleRow[], codeOf: (id: string) => string | u
     const depH = inWin.reduce((a, c) => a + (depHours(c) ?? 0), 0); const ct = inWin.reduce((a, c) => a + (gainCt(c) ?? 0), 0);
     const gaps = inWin.map((c) => { const k = asc.indexOf(c); const p = asc[k - 1]; return p?.end_at && c.start_at ? (Date.parse(c.start_at) - Date.parse(p.end_at)) / 3_600_000 : null; }).filter((g) => g != null && g >= 0);
     const kwh = reactorKw(code) * depH;
-    out.push({ code, runs: inWin.length, ct, depH, ctHr: depH ? ct / depH : null, umH: mean(inWin.map((c) => n(c.avg_growth_rate))), util: (depH / (o.days * 24)) * 100,
+    out.push({ code, runs: inWin.length, ct, depH, ctHr: depH ? ct / depH : null, umH: quantile(inWin.map(goodRate).filter((x) => x !== null).sort((a, b) => a - b), 0.5), util: (depH / (o.days * 24)) * 100,
       turnH: mean(gaps), kwhCt: ct > 0 ? kwh / ct : null, rsCt: ct > 0 ? (kwh / ct) * o.tariff : null });
   }
   return out.sort((a, b) => (b.ctHr ?? -1) - (a.ctHr ?? -1));
