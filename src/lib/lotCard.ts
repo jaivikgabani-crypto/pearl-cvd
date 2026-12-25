@@ -6,10 +6,10 @@ import type { Lot, LotPiece } from './lot';
 export type CardKind = 'chocolate' | 'packet' | 'blocks' | 'seeds' | 'batch';
 /** all seeds = seeds; anything else separated = blocks */
 export const looseKind = (types: (string | null | undefined)[]): 'blocks' | 'seeds' => (types.length && types.every((t) => t === 'seed') ? 'seeds' : 'blocks');
-/** `polish`: what goes to polish is always separated, so a packet there is its blocks or seeds (its PK code still leads) */
-export function cardKind(lot: Lot | null, pieces: Pick<LotPiece, 'type'>[], polish?: boolean): CardKind {
+/** a packet is a packet everywhere, on Polish and Incoming too (owner 25-12-2026, replaces "blocks at polish" of 24-12) */
+export function cardKind(lot: Lot | null, pieces: Pick<LotPiece, 'type'>[]): CardKind {
   if (lot?.own.kind === 'chocolate') return 'chocolate';
-  return lot?.own.kind === 'packet' && !polish ? 'packet' : looseKind(pieces.map((p) => p.type));
+  return lot?.own.kind === 'packet' ? 'packet' : looseKind(pieces.map((p) => p.type));
 }
 /** The breakdown pills. One lot: "9 blocks" / "2 of 4 blocks" (a packet). Several: every lot says its own count, so they add up to PCS:
  *  "This packet: 2 blocks" + "+1 batch: 2 blocks" = 4 (it said "2 blocks" over "4 pcs"). */

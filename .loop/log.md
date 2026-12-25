@@ -155,3 +155,6 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-25 (PR 144) 0174: older batches matched by their pieces with a look before linking, Fill cycle X from sheet one by one, workbench with four lists and archive; Make a batch with one piece list, height match, scan and one Save; usual growth as a median, mm grown, challan list on phones, molies free of all
 - 2026-12-25 (domains) app.pearllgd.com added next to pearllgd.com and www (wrangler routes, data Worker route), noindex + robots Disallow; 657 unit, build and deploy dry run OK.
 - 2026-12-25 (cutover) pearllgd.com + www moved to the public site (pearllgd-web); this app is only on app.pearllgd.com.
+- 2026-12-25 (PR 145) Boxes & UI polish, no SQL: real box totals, lots by machine, packets in columns, working vs waiting lots, half-done prep on Machines; 684 unit, 56 screens.
+- 2026-12-25 (PR 146) 0175 + 0176: fixes of the 12-process audit (layout without Ø, moly check at Start, USB scanner text, packets to laser / polish, live weights, seed start, SR height, Edit job details); both applied to Neon.
+- 2026-12-25 (PR 147) 0177: "To put in box" with one Admin PIN (never blocks the laser), seeds in and out of packets, BOX-3 and BOX-4, PACKET at polish; 723 unit, SQL = main + 19 new, 13/13 e2e on a local stack, 92 screens, 2,610 KiB; not applied to Neon.

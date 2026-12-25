@@ -3,6 +3,7 @@
 // what needs the admin's attention (people without a PIN, machines down, entries that need review).
 // Owner 09-12-2026: "admin also can issue, take readings and do all tasks in process" — so the admin desk also holds
 // all the work: the lab (readings, cleaning, start), the laser and the polish, one tap to each action.
+import BoxWaiting from '@/components/boxes/BoxWaiting';
 import FinalApprovals from '@/components/FinalApproval';
 import { staffOf } from '@/lib/staff';
 import Link from 'next/link';
@@ -50,6 +51,7 @@ export default function AdminDesk({ now }: { now: number }) {
   return (
     <>
       <FinalApprovals />
+      <BoxWaiting />
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" lead={<Icon k="sync" tone="red" />} title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}

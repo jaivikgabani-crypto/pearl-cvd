@@ -17,7 +17,7 @@ import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thum
 /** the state a batch's cover photo depends on: it is asked again when a cycle starts or ends */
 const coverRev = (c: Card) => `${c.stage}:${c.batch.cycles_done}`;
 import { Button, Empty, Loading, nameMatch, Page, Pill } from '@/components/ui';
-import { batchTitle, floorNow, hoursSince, useFloor, batchHint } from '@/lib/floor';
+import { batchTitle, floorNow, hoursSince, loadedWeight, useFloor, batchHint } from '@/lib/floor';
 import { warmGalleries } from '@/lib/thumbs';
 import { type Card, flowCards, machineOf, runOf, type Stage, STAGES } from '@/lib/flow';
 import { useSession } from '@/lib/session';
@@ -83,9 +83,10 @@ function BatchesInner() {
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
     const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
+    const wt = loadedWeight(b);   // what it weighs now, not what was loaded once (25-12-2026)
     return <PhotoCard key={c.id} kind="batch" id={b.id} rev={coverRev(c)} href={`/batch?id=${b.id}`} label={c.title}
       title={<PeCode no={b.batch_no ?? c.title} hint={{ ...batchHint(b, c.machine), trial: trialIds.has(b.id) }} now />}
-      line={[b.total_weight ? `${Number(b.total_weight).toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
+      line={[wt ? `${wt.toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };
   const rows = (list: Card[]) => view === 'photos'

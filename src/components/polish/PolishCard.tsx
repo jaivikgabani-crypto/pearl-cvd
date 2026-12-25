@@ -15,7 +15,7 @@ export default function PolishCard({ j, at, now, limit, hand, on, href, onClick,
   const held = j.pieces.filter((x) => x.held).length;
   // the server takes only faced blocks of a batch (polish_faced_check, 0131); it does not check loose stock pieces, so those say nothing
   const faced = !!j.batch_id && j.pieces.some((p) => p.type === 'block');
-  return <LotCard waiting={!!hand} lot={polishLot(j, at)} polish stats={polishStats(j)} href={href} onClick={onClick} action={action} foot={foot || undefined}
+  return <LotCard waiting={!!hand} lot={polishLot(j, at)} stats={polishStats(j)} href={href} onClick={onClick} action={action} foot={foot || undefined}
     age={j.received_at ? { h: null, text: `Back ${backAt(j.received_at)}` } : { h: hoursSince(j.issued_at, now), limit }}
     chips={[faced && 'Faced', ...sideChips(j.sides_text), on]} who={j.to} refNo={j.job_no ?? 'New job (no. on sync)'}
     pills={(held > 0 || hand || j.part_of || j.rework) && <>

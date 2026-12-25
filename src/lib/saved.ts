@@ -94,7 +94,8 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.part': return { level: 'small', title: p.kind === 'change' ? 'Change noted' : 'Part change saved', sub: String(p.part_name ?? '') };
     case 'repair.send': return { level: 'big', title: 'Sent for repair', sub: String(p.party_name ?? '') };
     case 'box.create': return { level: 'big', title: p.purpose === 'packet' ? 'Packet made' : 'Box created', sub: String(p.name ?? '') };
-    case 'box.put': return p.block_ids ? { level: 'big', title: 'Put in packet', sub: `${(p.block_ids as unknown[]).length} block(s)` }
+    case 'box.confirm': return { level: 'big', title: 'In the box', sub: `${n(p.lots)} lot${n(p.lots) === 1 ? '' : 's'}` };
+    case 'box.put': return p.block_ids || p.seed_ids ? { level: 'big', title: 'Pieces put in', sub: [n(p.block_ids) && `${n(p.block_ids)} block(s)`, n(p.seed_ids) && `${n(p.seed_ids)} seed(s)`].filter(Boolean).join(' + ') }
       : { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
     case 'box.edit': return { level: 'small', title: 'Box rules saved', sub: '' };
     case 'box.take': return { level: 'small', title: 'Taken out of box', sub: '' };
