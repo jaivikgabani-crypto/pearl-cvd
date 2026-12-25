@@ -14,10 +14,10 @@ declare
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST hold phone') returning id into dev;
-  insert into people(name, role, home_site_id) values ('TEST Hold', 'supervisor', masma) returning id into op;
+  insert into people(name, role, home_site_id) values ('TEST Hold', 'admin', masma) returning id into op;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '100 hours', now() + interval '1 hour');
   select * into s1 from seeds where status = 'available' and site_id = masma and width is not null order by seed_no limit 1;
   select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
@@ -39,7 +39,7 @@ begin
          'payload', jsonb_build_object('cycle_id', cyc, 'machine_id', m1, 'batch_id', bat, 'start_at', t0, 'photos', photo))))->0;
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '30 hours',
          'payload', jsonb_build_object('cycle_id', cyc, 'end_at', t0 + interval '30 hours', 'reason_id', reason, 'photos', '[{"id":"00000000-0000-4000-8000-0000000000d2","path":"y"}]'::jsonb,
-           'free_machine', true, 'is_final', false, 'result', 'pieces',
+           'free_machine', true, 'is_final', false, 'result', 'pieces', 'pieces_weight', 5.8,
            'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 2.10), jsonb_build_object('cell_no', 2, 'final', 1.40), jsonb_build_object('cell_no', 3, 'final', 2.30))))))->0;
   -- cycle 2 starts with piece 2 held (height not suited)
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', t0 + interval '35 hours',
@@ -69,7 +69,7 @@ begin
   -- T5 cycle 2 ends; piece 3 is held by hand, then goes back into the waiting batch (its spot is free)
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '60 hours',
          'payload', jsonb_build_object('cycle_id', cyc2, 'end_at', t0 + interval '60 hours', 'reason_id', reason, 'photos', '[{"id":"00000000-0000-4000-8000-0000000000d3","path":"z"}]'::jsonb,
-           'free_machine', true, 'is_final', false, 'result', 'pieces',
+           'free_machine', true, 'is_final', false, 'result', 'pieces', 'pieces_weight', 5.8,
            'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 2.90), jsonb_build_object('cell_no', 3, 'final', 3.00))))))->0;
   reset role; update batch_cells set held_at_cycle = 3, hold_reason = 'check' where batch_id = bat and cell_no = 3; set local role authenticated;
   c3 := (select id from batch_cells where batch_id = bat and cell_no = 3);

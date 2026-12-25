@@ -13,10 +13,10 @@ begin
   insert into people(name, role, home_site_id) values ('TEST Sup', 'admin', masma) returning id into sup;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_sup, sup, dev, now() - interval '400 hours', now() + interval '1 hour');
   for i in 1..9 loop insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values ('TEST/M/' || i, '1999966' || lpad(i::text, 3, '0'), masma, 1.0, 10, 10, 0.30, 'available') returning id into x; sd := sd || x; end loop;
-  insert into molies(moly_no, site_id, status) values ('TM-ok', masma, 'available') returning id into mo_ok;
-  insert into molies(moly_no, site_id, status, kodllin_id) values ('TM-kod', masma, 'in_use', 999001) returning id into mo_kod;
-  insert into molies(moly_no, site_id, status) values ('TM-busy', masma, 'in_use') returning id into mo_busy;
-  insert into molies(moly_no, site_id, status) values ('TM-scrap', masma, 'scrapped') returning id into mo_scrap;
+  insert into molies(moly_no, moly_type_id, site_id, status) values ('TM-ok', (select x.id from moly_types x where x.diameter = 80 and x.deleted_at is null order by x.code limit 1), masma, 'available') returning id into mo_ok;
+  insert into molies(moly_no, moly_type_id, site_id, status, kodllin_id) values ('TM-kod', (select x.id from moly_types x where x.diameter = 60 and x.deleted_at is null order by x.code limit 1), masma, 'in_use', 999001) returning id into mo_kod;
+  insert into molies(moly_no, moly_type_id, site_id, status) values ('TM-busy', (select x.id from moly_types x where x.diameter = 80 and x.deleted_at is null order by x.code limit 1), masma, 'in_use') returning id into mo_busy;
+  insert into molies(moly_no, moly_type_id, site_id, status) values ('TM-scrap', (select x.id from moly_types x where x.diameter = 80 and x.deleted_at is null order by x.code limit 1), masma, 'scrapped') returning id into mo_scrap;
   insert into checklist_runs(id, machine_id, site_id, template_id, started_at, completed_at, status) values (rid, m1, masma, (select id from checklist_templates where name = 'Machine Cleaning' limit 1), now() - interval '300 hours', now() - interval '299 hours', 'completed');
   update machine_state set state = 'available', batch_id = null, cycle_id = null, checklist_run_id = rid where machine_id = m1;
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true); perform set_config('request.headers', json_build_object('x-person-session', s_sup)::text, true);
@@ -39,8 +39,10 @@ begin
   r2 := pg_temp.push('cycle.start', s_sup, jsonb_build_object('cycle_id', c1, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '100 hours', 'photos', ph, 'moly_ids', jsonb_build_array(mo_scrap)), now() - interval '100 hours');
   h := (select jsonb_object_agg(e->>'moly_no', coalesce(e->>'was_used', '-')) from jsonb_array_elements(floor_snapshot()->'molies') e where e->>'moly_no' like 'TM-%');
   if r->>'error' like 'MOLY_NOT_AVAILABLE%' and r2->>'error' like 'MOLY_NOT_AVAILABLE%' and h = '{"TM-ok":"-","TM-kod":"true"}'::jsonb then passed := passed + 1; else failed := failed || ('M3 ' || r::text || r2::text || h::text); end if;
-  r := pg_temp.push('cycle.start', s_sup, jsonb_build_object('cycle_id', c1, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '100 hours', 'photos', ph, 'moly_ids', jsonb_build_array(mo_kod), 'holder_size', 30), now() - interval '100 hours');
-  if r->>'status' = 'applied' and (select holder_size from batches where id = b1) = 30 and exists (select 1 from batch_molies where batch_id = b1 and moly_id = mo_kod)
+  r := pg_temp.push('cycle.start', s_sup, jsonb_build_object('cycle_id', c1, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '100 hours', 'photos', ph, 'moly_ids', jsonb_build_array(mo_kod), 'holder_size', 30), now() - interval '100 hours');   -- 0175: the Ø typed on the form is not the moly's: refused
+  if r->>'error' like 'HOLDER_IS_NOT_THE_MOLY%' and not exists (select 1 from cycles where id = c1) then passed := passed + 1; else failed := failed || ('M4a ' || r::text); end if;
+  r := pg_temp.push('cycle.start', s_sup, jsonb_build_object('cycle_id', c1, 'machine_id', m1, 'batch_id', b1, 'start_at', now() - interval '100 hours', 'photos', ph, 'moly_ids', jsonb_build_array(mo_kod), 'holder_size', 60), now() - interval '100 hours');
+  if r->>'status' = 'applied' and (select holder_size from batches where id = b1) = 60 and exists (select 1 from batch_molies where batch_id = b1 and moly_id = mo_kod)
      and not exists (select 1 from jsonb_array_elements(floor_snapshot()->'molies') e where e->>'moly_no' = 'TM-kod') then passed := passed + 1; else failed := failed || ('M4 ' || r::text || (select holder_size from batches where id = b1)::text); end if;
 
   -- M5 the next cycle keeps the batch's moly; two pieces are held at its start

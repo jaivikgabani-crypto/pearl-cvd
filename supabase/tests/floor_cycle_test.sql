@@ -7,13 +7,13 @@ declare
   mach uuid := (select id from machines where code = 'PE05');
   s1 seeds; s2 seeds; s3 seeds; s4 seeds; moly uuid;
   run uuid := gen_random_uuid(); bat uuid := gen_random_uuid(); cyc uuid := gen_random_uuid(); cyc2 uuid := gen_random_uuid();
-  r jsonb; c cycles; ms machine_state; n int; t0 timestamptz := now() - interval '209.55 hours';
+  r jsonb; c cycles; ms machine_state; n int; t0 timestamptz := now() - interval '211 hours';
   passed int := 0; failed text[] := '{}';
   item jsonb;
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST floor phone') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into op;
@@ -23,7 +23,8 @@ begin
   select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
   select * into s3 from seeds where status = 'available' and site_id = masma and width is not null and id not in (s1.id, s2.id) order by seed_no limit 1;
   select * into s4 from seeds where status = 'available' and site_id = masma and width is not null and id not in (s1.id, s2.id, s3.id) order by seed_no limit 1;
-  select id into moly from molies where status = 'available' and site_id = masma limit 1;
+  update seeds set height = 1.0 where id in (s1.id, s2.id, s3.id); update seeds set height = 0.9 where id = s4.id;   -- a start height comes from the piece itself (owner 16-12-2026): a typed one is ignored
+  select mo.id into moly from molies mo join moly_types mt on mt.id = mo.moly_type_id where mo.status = 'available' and mo.site_id = masma and mt.diameter = 80 limit 1;
   update machine_state set state = 'prep_needed', batch_id = null, cycle_id = null, checklist_run_id = null where machine_id = mach;
 
   perform set_config('request.jwt.claims', json_build_object('sub', u, 'role', 'authenticated')::text, true);
@@ -93,10 +94,10 @@ begin
          'payload', jsonb_build_object('cycle_id', gen_random_uuid(), 'machine_id', mach, 'start_at', t0, 'photos', '[]'::jsonb))))->0;
   if r->>'error' like 'PLOTTING_PHOTO_REQUIRED%' then passed := passed + 1; else failed := failed || ('T9 ' || r::text); end if;
 
-  -- T10 start entered 209 h late → operational, late reason defaults to "Entered late"; start heights overridden to 1.00
+  -- T10 start entered 209 h late → operational, late reason defaults to "Entered late"; typed start heights are ignored, the seeds' own 1.00 count
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
-         'payload', jsonb_build_object('cycle_id', cyc, 'machine_id', mach, 'start_at', t0, 'run_no', 'PE05/DEC01-26', 'microscope_by', sup,
-           'start_heights', '[{"cell_no":1,"start":1.0},{"cell_no":2,"start":1.0},{"cell_no":3,"start":1.0}]'::jsonb,
+         'payload', jsonb_build_object('cycle_id', cyc, 'machine_id', mach, 'start_at', t0, 'run_no', 'PE05/DEC91-26', 'microscope_by', sup,
+           'start_heights', '[{"cell_no":1,"start":1.7},{"cell_no":2,"start":1.7},{"cell_no":3,"start":1.7}]'::jsonb,
            'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'MASMA/test/plot.jpg', 'taken_at', t0))))))->0;
   select * into ms from machine_state where machine_id = mach;
   select * into c from cycles where id = cyc;
@@ -147,23 +148,22 @@ begin
     r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'checklist.step', 'person_session_id', s_op, 'device_time', now() - interval '20 minutes',
            'payload', jsonb_build_object('run_id', run, 'step_no', i, 'done_by', op))));
   end loop;
+  item := jsonb_build_object('cycle_id', cyc2, 'machine_id', mach, 'start_at', now() - interval '5 minutes',
+           'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'MASMA/test/plot2.jpg')));
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
-         'payload', jsonb_build_object('cycle_id', cyc2, 'machine_id', mach, 'start_at', now() - interval '5 minutes',
-           'hold', '[{"cell_no": 2, "reason": "Defect"}]'::jsonb,
-           'add', jsonb_build_array(jsonb_build_object('row', 5, 'col', 5, 'piece_type', 'seed', 'piece_id', s4.id, 'start', 0.9)),
-           'photos', jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'MASMA/test/plot2.jpg'))))))->0;
+         'payload', item || jsonb_build_object('add', jsonb_build_array(jsonb_build_object('row', 5, 'col', 5, 'piece_type', 'seed', 'piece_id', s4.id, 'start', 0.9))))))->0;
+  if r->>'error' like 'ADD_ONLY_IN_MAKE_A_BATCH%' and (select status from seeds where id = s4.id) = 'available' then passed := passed + 1; else failed := failed || ('T15a ' || r::text); end if;   -- pieces are added in Make a batch only
+  -- T15b hold pcs at a re-growth: only when the pieces are separate, not while they are joined in one chocolate
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(),
+         'payload', item || jsonb_build_object('hold', '[{"cell_no": 2, "reason": "Defect"}]'::jsonb))))->0;
+  if r->>'error' like 'HOLD_NEEDS_SEPARATE_PIECES%' and (select held_at_cycle from batch_cells where batch_id = bat and cell_no = 2) is null and not exists (select 1 from cycles where id = cyc2) then passed := passed + 1; else failed := failed || ('T15b ' || r::text); end if;
+  r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.start', 'person_session_id', s_op, 'device_time', now(), 'payload', item)))->0;
   select * into c from cycles where id = cyc2;
   if c.cycle_no = 2 and c.input_type = 'chocolate' and c.input_chocolate_id is not null and c.late_start_reason is null
-     and (select avg(h.start_height) from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.added_at_cycle = 1) = 2.55   -- cells 1 and 3 start at their last finals (2.5, 2.6); cell 2 is held
+     and (select avg(h.start_height) from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.added_at_cycle = 1) = 2.60   -- each cell starts at its last final (2.5, 2.7, 2.6)
      and (select status from chocolates where id = c.input_chocolate_id) = 'in_machine'
      and exists (select 1 from piece_events where piece_id = c.input_chocolate_id and event_type = 'loaded')
   then passed := passed + 1; else failed := failed || format('T15 no=%s it=%s ic=%s late=%s avg=%s st=%s ev=%s', c.cycle_no, c.input_type, c.input_chocolate_id is not null, c.late_start_reason, (select avg(h.start_height) from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.added_at_cycle = 1), (select status from chocolates where id = c.input_chocolate_id), exists (select 1 from piece_events where piece_id = c.input_chocolate_id and event_type = 'loaded')); end if;
-  -- T15b hold / add pcs at a re-growth: cell 2 held (Defect) and out of the run; new seed in a free spot as cell 4 from 0.90 mm
-  if (select held_at_cycle = 2 and hold_reason = 'Defect' from batch_cells where batch_id = bat and cell_no = 2)
-     and not exists (select 1 from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 2)
-     and (select h.start_height from cycle_cell_heights h join batch_cells bc on bc.id = h.cell_id where h.cycle_id = cyc2 and bc.cell_no = 4 and bc.seed_id = s4.id and bc.added_at_cycle = 2) = 0.9
-     and (select status from seeds where id = s4.id) = 'in_batch' and (select total_pieces from batches where id = bat) = 3
-  then passed := passed + 1; else failed := failed || ('T15b hold/add ' || r::text); end if;
 
   -- T16 state log recorded every change with the person
   select count(*) into n from machine_state_log where machine_id = mach and at >= t0 - interval '3 hours' and person_id is not null;

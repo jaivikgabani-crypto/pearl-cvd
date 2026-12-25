@@ -72,7 +72,9 @@ begin
 
   -- T6 new codes scan, spaced or not, with or without the year; the moved batch and PE24's own JUL91 never mix
   e := ''; if scan_lookup('CH · PE27-JUL91 · C6')->>'id' is distinct from c1::text then e := e || 'ch '; end if;
-  if scan_lookup('CH · PE24-JUL91')->>'id' is distinct from c2::text then e := e || 'ch24 '; end if;
+  -- 0176: the batch from PE27 runs on PE24 now, so this name is of two chocolates: a list to choose from; the cycle tells them apart
+  if scan_lookup('CH · PE24-JUL91')->>'type' is distinct from 'choose' or pg_temp.nos(scan_lookup('CH · PE24-JUL91')->'options') is distinct from 'CH_99002,CH_99001' then e := e || 'ch24 '; end if;
+  if scan_lookup('CH · PE24-JUL91 · C2')->>'id' is distinct from c2::text or scan_lookup('CH · PE24-JUL91 · C6')->>'id' is distinct from c1::text then e := e || 'ch24-cycle '; end if;
   if scan_lookup('FIN · PE24-JUL91 · C2') is not null then e := e || 'fin24 '; end if;
   if scan_lookup('ch pe27-jul91-26')->>'id' is distinct from c1::text then e := e || 'ch-year '; end if;
   if scan_lookup('CH · PE27-JUL91-27') is not null then e := e || 'other year '; end if;

@@ -16,10 +16,10 @@ declare
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
   execute $t$create function pg_temp.test_moly() returns trigger language plpgsql security definer set search_path to 'public' as $f$ declare m uuid; begin
-    insert into molies(moly_no, site_id, status) values ('TEST-' || new.id, new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
+    insert into molies(moly_no, moly_type_id, site_id, status) values ('TEST-' || new.id, (select x.id from moly_types x where x.diameter = coalesce(new.holder_size, 80) and x.deleted_at is null order by x.code limit 1), new.site_id, 'in_use') returning id into m; insert into batch_molies(batch_id, moly_id, position) values (new.id, m, 1); return new; end $f$ $t$;
   execute 'create trigger zz_test_moly after insert on batches for each row execute function pg_temp.test_moly()';
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST batches phone') returning id into dev;
-  insert into people(name, role, home_site_id) values ('TEST Op', 'supervisor', masma) returning id into op;
+  insert into people(name, role, home_site_id) values ('TEST Op', 'admin', masma) returning id into op;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, op, dev, now() - interval '100 hours', now() + interval '1 hour');
   select * into s1 from seeds where status = 'available' and site_id = masma and width is not null order by seed_no limit 1;
   select * into s2 from seeds where status = 'available' and site_id = masma and width is not null and id <> s1.id order by seed_no limit 1;
@@ -73,7 +73,7 @@ begin
   -- T4 final cycle as separate pieces: the pieces are finished (ready for final details and issue to owner, owner 05-12-2026) with their grown height; batch completed
   r := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', 'cycle.end', 'person_session_id', s_op, 'device_time', t0 + interval '48 hours',
          'payload', jsonb_build_object('cycle_id', cyc2, 'end_at', t0 + interval '48 hours', 'reason_id', reason, 'photos', '[{"id":"00000000-0000-4000-8000-0000000000b3","path":"z"}]'::jsonb,
-           'free_machine', true, 'is_final', true, 'result', 'pieces',
+           'free_machine', true, 'is_final', true, 'result', 'pieces', 'pieces_weight', 4.0,
            'heights', jsonb_build_array(jsonb_build_object('cell_no', 1, 'final', 3.00), jsonb_build_object('cell_no', 2, 'final', 3.10))))))->0;
   if r->>'status' = 'applied' and (select weight_entering from cycles where id = cyc2) = 3.1 and (select status from batches where id = bat) = 'completed'
      and (select k.status || ' ' || k.height from blocks k join batch_cells bc on bc.block_id = k.id where bc.batch_id = bat and bc.cell_no = 1) = 'finished 3.00'

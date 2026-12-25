@@ -7,7 +7,7 @@ declare
   s_day uuid := gen_random_uuid(); s_night uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_adm uuid := gen_random_uuid(); s_own uuid := gen_random_uuid(); s_op uuid := gen_random_uuid(); s_pol uuid := gen_random_uuid();
   a jsonb[]; b uuid[]; l2 uuid := (select id from laser_machines where code = 'L02'); l5 uuid := (select id from laser_machines where code = 'L05'); l8 uuid := (select id from laser_machines where code = 'L08');
   j1 uuid := gen_random_uuid(); j2 uuid := gen_random_uuid(); j3 uuid := gen_random_uuid(); j4 uuid := gen_random_uuid(); j5 uuid := gen_random_uuid(); j6 uuid := gen_random_uuid();
-  j7 uuid := gen_random_uuid(); inp uuid; r jsonb; n int; ct0 numeric; ct1 numeric; passed int := 0; failed text[] := '{}';
+  j7 uuid := gen_random_uuid(); inp uuid; r jsonb; n int; ct0 numeric; ct1 numeric; ct_l numeric; busy_l text[]; passed int := 0; failed text[] := '{}';
 begin
   insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST laser machines') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Day', 'laser', masma) returning id into p_day;
@@ -32,6 +32,10 @@ begin
   create or replace function pg_temp.issue(j uuid, blk uuid[], procs jsonb, to_p uuid, to_party uuid, extra jsonb default '{}') returns jsonb language sql as $f$
     select jsonb_build_object('job_id', j, 'operation', 'facing', 'person_id', to_p, 'party_id', to_party, 'processes', procs, 'taken_by', to_p,
       'pieces', (select jsonb_agg(jsonb_build_object('piece_type', 'block', 'piece_id', x, 'input_id', gen_random_uuid())) from unnest(blk) x)) || extra $f$;
+
+  perform set_config('request.headers', json_build_object('x-person-session', s_adm)::text, true);   -- what is really at the laser now, so a copy with live jobs counts too
+  ct_l := coalesce((select (z->>'ct')::numeric from jsonb_array_elements(stock_zones(null)->'zones') z where (z->>'zone')::int = 3), 0);
+  busy_l := array(select m->>'code' from jsonb_array_elements(station_efficiency('laser', 30)->'machines') m where (m->>'busy')::boolean);
 
   -- M1 issue without a machine; nothing can be set before the laser accepts
   r := pg_temp.send(s_adm, 'laser.issue', pg_temp.issue(j1, array[b[1], b[2]], '["Same Ht Facing"]', p_day, null));
@@ -73,14 +77,14 @@ begin
   select count(*) into n from audit_log a join laser_job_machines x on x.id = a.row_id where a.table_name = 'laser_job_machines' and x.job_id = j1 and a.person_id in (p_day, p_night, p_sup, p_adm) and a.device_id = dev;
   if n >= 7 then passed := passed + 1; else failed := failed || ('M7 audit rows ' || n); end if;
 
-  -- M8 stock zones: 2 pieces of 10 ct on 3 machines are 2 pieces and 20 ct, under one label
+  -- M8 stock zones: 2 pieces of 10 ct on 3 machines are 2 pieces and 20 ct, under one label (beside what is really at the laser: ct_l)
   perform set_config('request.headers', json_build_object('x-person-session', s_adm)::text, true);
   r := stock_zones(null);
-  if (select (z->>'ct')::numeric from jsonb_array_elements(r->'zones') z where (z->>'zone')::int = 3) = 20 then passed := passed + 1; else failed := failed || ('M8 ' || left(r::text, 500)); end if;
+  if (select (z->>'ct')::numeric from jsonb_array_elements(r->'zones') z where (z->>'zone')::int = 3) - ct_l = 20 then passed := passed + 1; else failed := failed || ('M8 ' || left(r::text, 500)); end if;
 
   -- M9 busy machines and the credit: accepted by Night, so the efficiency row is Night's, not the named Day person
   r := station_efficiency('laser', 30);
-  if (select count(*) from jsonb_array_elements(r->'machines') m where (m->>'busy')::boolean) = 3
+  if (select count(*) from jsonb_array_elements(r->'machines') m where (m->>'busy')::boolean and not m->>'code' = any(busy_l)) = 3 - (select count(*) from unnest(busy_l) c where c in ('L02', 'L05', 'L08'))
      and exists (select 1 from jsonb_array_elements(r->'rows') x where x->>'operator' = 'TEST Night') and not exists (select 1 from jsonb_array_elements(r->'rows') x where x->>'operator' = 'TEST Day')
      then passed := passed + 1; else failed := failed || ('M9 ' || left(r::text, 500)); end if;
 
