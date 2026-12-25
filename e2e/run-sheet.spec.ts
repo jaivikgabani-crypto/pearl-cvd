@@ -8,6 +8,8 @@ test('run sheet entry: machine board → machine → action form @run-sheet', as
   await pickPerson(page);
   await page.goto('/machines');
   await page.getByText(env.machine, { exact: true }).first().click();
+  // a Running machine asks first: Add reading, or open the machine
+  const whole = page.getByRole('dialog').locator(`a[href="/machine?code=${env.machine}"]`); if (await shows(whole, 3_000)) await whole.click();
   await expect(page.getByRole('heading', { level: 1, name: env.machine })).toBeVisible();
   await expectAccessible(page);
   const action = page.getByRole('button', { name: /Start cycle|Add reading|Make a new batch here|Cleaning checklist|Continue checklist/ }).first();

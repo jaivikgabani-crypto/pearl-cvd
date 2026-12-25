@@ -12,7 +12,7 @@ test('piece receive: laser job → enter work & send @piece-receive', async ({ p
   const atLaser = page.getByRole('heading', { name: /At the laser \((\d+)\)/ });
   const n = Number((await atLaser.textContent().catch(() => ''))?.match(/\((\d+)\)/)?.[1] ?? 0);
   test.skip(n === 0, 'no jobs at the laser on staging');
-  await atLaser.locator('xpath=ancestor::section[1]').getByRole('button').first().click();
+  await atLaser.locator('xpath=following-sibling::ul[1]').getByRole('button').first().click();
   await expect(page.getByRole('heading', { level: 1, name: /^(?!Laser$)/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Send.* · PIN$/ }).or(page.getByText('With the laser.')).or(page.getByText(/The work can be entered after that/)).or(page.getByText(/Its own group photo/)).first()).toBeVisible();
   await expect(page.getByRole('button', { name: /^Receive\b/ })).toHaveCount(0);
