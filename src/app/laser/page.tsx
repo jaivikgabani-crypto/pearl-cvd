@@ -22,7 +22,7 @@ import { ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLas
 import { laserStats, listStats, useChocPcs } from '@/lib/lotFacts';
 import { usePacketBoard } from '@/lib/packets';
 import { boxPlace } from '@/lib/route';
-import LotCard, { LotList } from '@/components/LotCard';
+import LotCard, { LotBanner, LotList } from '@/components/LotCard';
 import { ChocCard } from '@/components/StockCards';
 import LotTitle, { laserLot } from '@/components/LotTitle';
 import { Button, Empty, Loading, Page, Tabs } from '@/components/ui';
@@ -99,14 +99,14 @@ function LaserInner() {
   const jobRow = (j: LaserJob) => {
     const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const choc = j.inputs.find((i) => i.piece_type === 'chocolate'); const go = can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined;
-    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside}
+    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
       lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? 'Chocolate'} /> : undefined}
       // name = what is in the job (owner 23-12-2026); the LJ no. is only for paperwork, small at the end
       work={j.processes?.length ? j.processes : [OP[j.operation]]} who={j.outside ? null : j.to} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job (no. on sync)'}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={go && (op || j.outside) ? { onClick: go } : undefined} />} />;
   };
   return (
-    <Page title="Laser" sub={`${at.length} job${at.length === 1 ? '' : 's'} at the laser${at.length < laser.pending.length ? ` · ${laser.pending.length - at.length} to accept` : ''}${late ? ` · ${late} late` : ''}`}
+    <Page wide title="Laser" sub={`${at.length} job${at.length === 1 ? '' : 's'} at the laser${at.length < laser.pending.length ? ` · ${laser.pending.length - at.length} to accept` : ''}${late ? ` · ${late} late` : ''}`}
       action={can('laser.issue') ? <Button onClick={() => setTab('issue')}>Issue</Button> : undefined}>
       <ProcessSwitch on="laser" />
       <StationScan dept="laser" kinds={(h) => ofKinds([h], DEPT_KINDS.laser).length > 0} onHand={setHand} onJob={setJobId} onIssue={can('laser.issue') ? (raw) => { setPre(null); setScan(raw); setTab('issue'); } : undefined}
@@ -115,28 +115,29 @@ function LaserInner() {
       <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}
-      {tab === 'pending' && <h2 className="text-[15px] font-semibold text-slate-700">At the laser ({at.length})</h2>}
-      {tab === 'pending' && at.some((j) => j.outside) && <WhoChips value={who} onChange={setWho} />}
-      {tab === 'pending' && (at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList>{at.filter((j) => whoKeeps(who, j.outside)).map(jobRow)}</LotList>)}
+      {tab === 'pending' && <section aria-label="At the laser">
+        <LotBanner on="work" title="At the laser" count={at.length} note="Issued and accepted: these are being worked on." />
+        {at.some((j) => j.outside) && <div className="mb-2"><WhoChips value={who} onChange={setWho} /></div>}
+        {at.length === 0 ? <Empty>Nothing at the laser.</Empty> : <LotList cols>{at.filter((j) => whoKeeps(who, j.outside)).map(jobRow)}</LotList>}
+      </section>}
       {tab === 'pending' && toAccept.length > 0 && (
         <section aria-label="Waiting to accept">
-          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting to accept ({toAccept.length})</h2>
-          <LotList>{toAccept.map(jobRow)}</LotList>
+          <LotBanner on="wait" title="Waiting to accept" count={toAccept.length} note="Issued, but the laser has not taken them with a PIN yet." />
+          <LotList cols>{toAccept.map(jobRow)}</LotList>
         </section>)}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (
         <section aria-label={LASER_BOX_LABEL[ISSUE_FIRST_BOX]}>
-          <h2 className="mb-1 text-[15px] font-semibold text-slate-700">{LASER_BOX_LABEL[ISSUE_FIRST_BOX]} ({first.length + firstPkts.length})</h2>
-          <p className="mb-2 text-sm text-slate-600">Issue these first{hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in BOX-1 · Hold for laser` : ''}.</p>
-          <LotList>{first.map(chocRow)}{firstPkts.map((b) => (
-            <LotCard key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxPlace(ISSUE_FIRST_BOX)]}
+          <LotBanner on="wait" title={LASER_BOX_LABEL[ISSUE_FIRST_BOX]} count={first.length + firstPkts.length} note={`Issue these first${hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in BOX-1 · Hold for laser` : ''}.`} />
+          <LotList cols>{first.map(chocRow)}{firstPkts.map((b) => (
+            <LotCard waiting key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxPlace(ISSUE_FIRST_BOX)]}
               refNo={`${b.name ? `${b.name} · ` : ''}scan the packet label to issue`}
               onClick={can('laser.issue') ? () => { setPre(null); setTab('issue'); } : undefined} action={can('laser.issue') ? 'Issue →' : undefined} />))}</LotList>
         </section>)}
       {tab === 'pending' && !op && <HoldList now={now} laser={laser} issuedIds={issuedIds} box1 onPick={can('laser.issue') ? (id) => { setPre(id); setTab('issue'); } : undefined} pieces={can('laser.issue')} />}
       {tab === 'pending' && !op && waiting.length > 0 && (
         <section aria-label="Waiting for laser">
-          <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Waiting for laser, not in a box ({waiting.length})</h2>
-          <LotList>{waiting.map(chocRow)}</LotList>
+          <LotBanner on="wait" title="Waiting for laser, not in a box" count={waiting.length} />
+          <LotList cols>{waiting.map(chocRow)}</LotList>
         </section>)}
       {tab === 'pending' && !op && older.length > 0 && (
         // no long list (owner 09-12-2026): only recently ended cycles are listed; older chocolates are issued by scanning their QR label or searching
