@@ -17,7 +17,7 @@ Parameters:
     Type: CommaDelimitedList
     # Cloudflare addresses (owner 13-12-2026): pick "pearllgd" as the workers.dev name when making the Cloudflare account;
     # the second one is the test branch's preview copy. See docs/cloudflare-setup.md.
-    Default: https://pearllgd.com,https://www.pearllgd.com,https://pearl-cvd.vercel.app,https://pearl-cvd.pearllgd.workers.dev,https://test-real-batch-replay-pearl-cvd.pearllgd.workers.dev
+    Default: https://app.pearllgd.com,https://pearllgd.com,https://www.pearllgd.com,https://pearl-cvd.vercel.app,https://pearl-cvd.pearllgd.workers.dev,https://test-real-batch-replay-pearl-cvd.pearllgd.workers.dev
     Description: Web addresses of the app that may upload and show photos
   LockDays:
     Type: Number

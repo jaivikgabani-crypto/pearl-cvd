@@ -1,7 +1,7 @@
 # Daily workflow: change → live in minutes (owner 14-12-2026)
 
-Stack: code on GitHub `main` → Cloudflare Workers Builds (one build at a time, ~1.5 min) → pearllgd.com.
-Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Supabase (via pearllgd.com/api/sb).
+Stack: code on GitHub `main` → Cloudflare Workers Builds (one build at a time, ~1.5 min) → app.pearllgd.com.
+Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Supabase (via app.pearllgd.com/api/sb).
 
 ## Rules
 1. **One change, one branch, one ship.** Branch from fresh `main`; keep the tree clean (no stray files, no half-done migrations).
@@ -16,7 +16,7 @@ Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Su
    of a branch, add or change the file `.cf-preview` in a commit (`date > .cf-preview`) and push: Cloudflare builds it at
    `https://<branch-with-dashes>-pearl-cvd.pearllgd.workers.dev`. Phones pick up a new live version within a minute.
 6. The Cloudflare deploy command is `npm run cf:release` (data Worker, then app; one-time setup: `docs/cloudflare-setup.md` section 5).
-   "Is it live?": `bash scripts/ship.sh --verify`, or open https://pearllgd.com/api/version (the commit id). Don't wait on timers.
+   "Is it live?": `bash scripts/ship.sh --verify`, or open https://app.pearllgd.com/api/version (the commit id). Don't wait on timers.
 
 ## Commands
 | Step | Command | Pass looks like |
@@ -27,9 +27,9 @@ Data on Neon (sleeps after 5 min idle, no keep-alive), photos on R2, login on Su
 | Verify the live app only | `bash scripts/ship.sh --verify` | build id = `git rev-parse origin/main` |
 
 ## 30-second live check
-- https://pearllgd.com/api/version → `{"build":"<commit>"}` equals the commit you shipped.
+- https://app.pearllgd.com/api/version → `{"build":"<commit>"}` equals the commit you shipped.
 - Cloudflare → Workers & Pages → pearl-cvd → **Deployments**: latest = your commit, status Success.
-- Phone: open pearllgd.com, sign in, open one machine, open one photo.
+- Phone: open app.pearllgd.com, sign in, open one machine, open one photo.
 - Database: Neon → SQL editor → `select name from _migrations order by name desc limit 3;` shows your migration.
 
 ## When something fails (exit codes of ship.sh)

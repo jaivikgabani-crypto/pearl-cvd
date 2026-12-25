@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
   // the app then). Keep the copies fetched ahead of time for a day, not 5 minutes: on weak floor signal, a tap after 5 minutes had to fetch
   // the screen again and did nothing until it came (owner 10-12-2026: installed app "taps do nothing / slow").
   experimental: { staleTimes: { static: 86_400 } },
+  // An internal app: never in a search engine (owner 25-12-2026). Files from public/ are served without Next.js, see public/_headers.
+  headers: async () => [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }],
 };
 
 // Sentry: source maps upload only when SENTRY_AUTH_TOKEN/ORG/PROJECT are set (CI/Vercel); otherwise the build is unchanged.

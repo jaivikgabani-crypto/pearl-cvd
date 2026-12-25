@@ -11,6 +11,7 @@
   "preview_urls": false,
   // a route wins over the app's custom domain for these paths only; removing it hands them back to the app's own api/db route
   "routes": [
+    { "pattern": "app.pearllgd.com/api/db/*", "zone_name": "pearllgd.com" },
     { "pattern": "pearllgd.com/api/db/*", "zone_name": "pearllgd.com" },
     { "pattern": "www.pearllgd.com/api/db/*", "zone_name": "pearllgd.com" }
   ],

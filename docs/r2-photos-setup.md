@@ -25,6 +25,7 @@ The bucket → **Settings** → **CORS policy** → **Add CORS policy** → past
 [
   {
     "AllowedOrigins": [
+      "https://app.pearllgd.com",
       "https://pearllgd.com",
       "https://www.pearllgd.com",
       "https://pearl-cvd.pearllgd.workers.dev",

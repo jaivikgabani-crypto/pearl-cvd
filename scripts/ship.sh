@@ -9,7 +9,7 @@
 # or CLOUDFLARE_API_TOKEN. Without either, it checks the live /api/version only.
 set -uo pipefail
 CF_ACCOUNT=${CF_ACCOUNT:-290182ecfce075f3df4af1e975407160}; WORKER_TAG=${WORKER_TAG:-49437af5321244948f0b2b9eb2dff20b}
-LIVE=${LIVE:-https://pearllgd.com}; MAX_MIN=${MAX_MIN:-8}
+LIVE=${LIVE:-https://app.pearllgd.com}; MAX_MIN=${MAX_MIN:-8}
 die() { local code=$1; shift; echo "STOP ($code): $*" >&2; exit "$code"; }
 run() { echo "+ $*"; "$@"; local c=$?; [ $c -eq 0 ] || die $c "'$*' failed (exit $c)"; }
 cf() { if [ -n "${CLOUDFLARE_API_TOKEN:-}" ]; then curl -sS -m 20 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4$1";
