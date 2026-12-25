@@ -1,4 +1,4 @@
-// Where the pieces of a new batch come from (owner 24-12-2026): back from polish first, then stock, and what is still on its way.
+// Where the pieces of a new batch come from (owner 24-12-2026): back from polish first, then stock (pickPieces.ts).
 import type { PieceRow, Pieces } from './floor';
 import type { Card } from './flow';
 import { bandFits, sizeFits } from './pieceSearch';
@@ -32,21 +32,7 @@ export function returnGroups(raw: PolishReturn[], pieces: Pieces | null, used: S
     return { ...g, list, ct: list.reduce((s, x) => s + Number(x.row[3] ?? 0), 0), unweighed: list.filter((x) => !(Number(x.row[3]) > 0)).length, heights: spread(list.map((x) => x.row[6])), otherSize: list.filter((x) => !fitsSeed(x.row, ss)).length };
   }).filter((g) => g.list.length > 0);
 }
-/** colours of the free pieces, most pieces first */
-export function colours(pieces: Pieces | null): [string, number][] {
-  const n = new Map<string, number>(); for (const r of [...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])]) if (r[10]) n.set(r[10], (n.get(r[10]) ?? 0) + 1);
-  return [...n].sort((a, b) => b[1] - a[1]);
-}
-
 const MONTH = 30 * 86_400_000;
-export type ComingKey = 'hold' | 'laser' | 'polish';
-export const COMING: Record<ComingKey, string> = { hold: 'Hold for laser', laser: 'At laser', polish: 'At polish' };
-/** batches on their way back to the lab, longest wait first; left idle over 30 days they are not coming */
-export function comingSoon(cards: Card[], now: number): { k: ComingKey; list: Card[] }[] {
-  const of = (c: Card): ComingKey | null => (c.stage === 'ended' ? 'hold' : c.stage === 'laser' ? 'laser' : c.stage === 'polish' ? 'polish' : null);
-  const live = cards.filter((c) => of(c) && c.since && now - Date.parse(c.since) < MONTH).sort((a, b) => String(a.since).localeCompare(String(b.since)));
-  return (['polish', 'laser', 'hold'] as const).map((k) => ({ k, list: live.filter((c) => of(c) === k) }));
-}
 /** whole batches back from polish: they go in again as they are (Same-batch continuation), newest first */
 export const backWhole = (cards: Card[], now: number) => cards.filter((c) => c.stage === 'polished' && c.since && now - Date.parse(c.since) < MONTH).sort((a, b) => String(b.since).localeCompare(String(a.since)));
 export const cardHeights = (c: Card) => spread(Object.values(c.batch.now_heights ?? c.batch.last_cycle?.final_heights ?? {}));

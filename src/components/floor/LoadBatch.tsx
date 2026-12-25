@@ -16,8 +16,9 @@ import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import HistoryPicker from '@/components/HistoryPicker';
 import { type Candidate, cyclesText } from '@/lib/runHistory';
-import { oddOnes, spread } from '@/lib/batchSources';
-import PieceSources, { Guide, type Kind, type Source } from './PieceSources';
+import { oddOnes, type Pick, spread, spreadText } from '@/lib/batchSources';
+import { closest, leftText, middle, sizeOf } from '@/lib/pickPieces';
+import PieceSources from './PieceSources';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
@@ -42,7 +43,7 @@ const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 type FullCell = Cell & { piece_id: string; start_length?: number | null; x: number; y: number };
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
-/** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces come ticked, any size */
+/** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces are put on the holder, any size */
 export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string }) {
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
@@ -56,14 +57,13 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const [cells, setCells] = useDraftState<FullCell[]>(DK, 'cells', []);
   // the rows set by hand, e.g. 4-6-6-6-6-4 (owner 23-12-2026); null = the best fit. off = places not used
   const [rowsSet, setRowsSet] = useDraftState<number[] | null>(DK, 'rows', null); const [off, setOff] = useDraftState<string[]>(DK, 'off', []);
-  const [undo, setUndo] = useState<{ layout: Layout; cells: FullCell[] } | null>(null);
+  // every step can be taken back, one by one: the last one is the "Undo" in the bar on top and on the holder
+  const [past, setPast] = useState<{ layout: Layout; cells: FullCell[]; seed: string }[]>([]);
+  // pieces moved by hand, or rows read from the photo: later pieces go to the free places and leave those where they are
+  const [byHand, setByHand] = useDraftState(DK, 'byHand', false); const [sizeTyped, setSizeTyped] = useDraftState(DK, 'sizeTyped', false); const [edit, setEdit] = useState(false); const [note, setNote] = useState<string | null>(null);
   const [picking, setPicking] = useState<{ row: number; col: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
-  const [hMin, setHMin] = useDraftState(DK, 'hMin', ''); const [hMax, setHMax] = useDraftState(DK, 'hMax', ''); const [kind, setKind] = useDraftState<Kind>(DK, 'kind', 'all');
-  const [sizeF, setSizeF] = useDraftState<'seed' | 'any'>(DK, 'sizeF', 'seed'); const [q1, setQ1] = useDraftState(DK, 'q1', ''); const [colour, setColour] = useDraftState(DK, 'colour', '');
-  const [src, setSrc] = useDraftState<Source>(DK, 'src', pick ? 'stock' : 'polish');   // back from polish first (owner 24-12-2026)
-  const [tick, setTick] = useState<Record<string, { type: 'seed' | 'block'; row: PieceRow }>>({});
   // the batch's name (owner 10-12-2026): machine + run name, e.g. PE01 MAY01-26. Optional here since 24-12-2026: a batch made ahead of a shutdown may not have its
   // machine yet; it then takes the name of the machine it starts on
   const runFor = (id: string) => { const mm = floor.machines.find((x) => x.id === id); return mm ? suggestRunNo(mm.code, mm.runs_this_month).replace(/^[^/]*\//, '') : ''; };
@@ -97,10 +97,12 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   // size or the moly change, else go to the nearest free one; the rest do not fit (warned, never dropped silently)
   const { slots, placed, overflow } = useMemo(() => fillHolder(cells, layout), [cells, layout]);
   const empty = slots.length - placed.length;
-  const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
+  const undo = past.at(-1) ?? null; const setUndo = (x: { layout: Layout; cells: FullCell[] } | null) => setPast((p) => (x ? [...p.slice(-19), { ...x, seed: seedSize }] : p.slice(0, -1)));
+  const setHolder = (next: FullCell[], l?: Layout | null) => { setErr(null); setNote(null); setByHand(next.length > 0); setCells(next); if (l !== undefined) { setRowsSet(l && l.rows.join() !== best.join() ? l.rows : null); setOff(l?.off ?? []); } };
+  const takeBack = () => { if (!undo) return; setErr(null); setNote(null); setSeedSize(undo.seed); setCells(undo.cells); setRowsSet(undo.layout.rows.join() === rowsOf(gridCells(Number(undo.seed), D).cells).join() ? null : undo.layout.rows); setOff(undo.layout.off ?? []); if (!undo.cells.length) setByHand(false); setPast((p) => p.slice(0, -1)); };
   /** rows read from the plotting photo (0162): the pieces go into them in their number order, left → right, top → bottom; Undo takes them back */
   const readRows = (rows: number[]) => { const s = rowSlots(rows, ss); setUndo({ layout, cells }); setHolder([...placed.map((c, i) => (s[i] ? { ...c, ...s[i] } : c)), ...overflow], { rows, size: ss, off: [] }); };
-  const usedIds = useMemo(() => new Set(cells.map((c) => c.piece_id)), [cells]);
+  const usedAt = useMemo(() => new Map([...overflow, ...placed].map((c) => [c.piece_id, c.cell_no])), [overflow, placed]); const usedIds = useMemo(() => new Set(usedAt.keys()), [usedAt]);
   // the total ct can always be typed (0160); pieces weighed together at the laser have no ct of their own (0157), so the sum is then only a part of it
   const unweighed = placed.filter((c) => !(Number(c.start_weight) > 0)).length; const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
   const typed = readWeight(typedW); const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
@@ -115,21 +117,29 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
   const add = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
     const here = picking; const g = slots.find((x) => x.row === here.row && x.col === here.col); if (!g) return;
-    const next = nextEmptyCell(slots, here, (r, c) => !!at(r, c));
+    const next = nextEmptyCell(slots, here, (r, c) => !!at(r, c)); setUndo({ layout, cells }); setByHand(true);
     setCells((cs) => [...cs, { cell_no: g.cell_no, row: g.row, col: g.col, x: g.x, y: g.y, piece_type: type, piece_id: p[0], piece_no: p[1],
       start_weight: p[3], start_length: p[4], start_width: p[5], start_height: p[6] }]);
     setAdded(`Added ${peShown(p[1], { machine: p[8], run: p[9], size: p[4] }).code} · cell ${g.cell_no}${next ? ' · next empty cell picked' : ' · grid full'}`);
     setPicking(next ? { row: next.row, col: next.col } : null);
   };
-  const ticked = Object.values(tick);
-  const arrange = (extra: { type: 'seed' | 'block'; row: PieceRow }[]) => {
-    const all = [...placed.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no, start_weight: c.start_weight, start_length: c.start_length, start_width: c.start_width, start_height: c.start_height, height: c.start_height })),
-      ...extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_length: row[4], start_width: row[5], start_height: row[6], height: row[6] }))];
-    const out = autoArrange(all, ss, D, slots);
-    if (!out) return setErr(`Too many pieces for this layout (${all.length} pieces, ${slots.length} places).`);
-    setErr(null); setUndo({ layout, cells }); setCells(numberCells(out.map((c) => ({ cell_no: c.cell_no, row: c.row, col: c.col, x: c.x, y: c.y, piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no,
-      start_weight: c.start_weight, start_length: (c as { start_length?: number | null }).start_length ?? lenOf.get(c.piece_id) ?? null, start_width: c.start_width, start_height: c.start_height })))); setTick({});
+  const cellOf = (c: Cell & { x: number; y: number; start_length?: number | null }): FullCell => ({ cell_no: c.cell_no, row: c.row, col: c.col, x: c.x, y: c.y, piece_type: c.piece_type, piece_id: c.piece_id!, piece_no: c.piece_no,
+    start_weight: c.start_weight, start_length: c.start_length ?? lenOf.get(c.piece_id!) ?? null, start_width: c.start_width, start_height: c.start_height });
+  /** lowest in the centre, highest at the edge; pieces placed by hand stay where they are and only the free places are filled */
+  const arrange = (extra: Pick[], again = false): boolean => {
+    // the first pieces say which seed size this batch has, unless somebody typed one
+    const s0 = !cells.length && !sizeTyped ? sizeOf(extra) : null; const size = s0 && s0 < D ? s0 : ss; const to = size === ss ? slots : fillHolder([], { rows: rowsOf(gridCells(size, D).cells), size, off: [] }).slots;
+    const keep = byHand && !again; const old = placed.map((c) => ({ ...c, height: c.start_height }));
+    const fresh = extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_length: row[4], start_width: row[5], start_height: row[6], height: row[6] }));
+    const out = keep ? autoArrange(fresh, size, D, to.filter((x) => !at(x.row, x.col))) : autoArrange([...old, ...fresh] as typeof fresh, size, D, to);
+    if (!out) { setErr(`Too many pieces for this layout (${placed.length + extra.length} pieces, ${to.length} places).`); return false; }
+    setErr(null); setNote(null); setUndo({ layout, cells }); if (again) setByHand(false); if (size !== ss) { setSeedSize(String(size)); setRowsSet(null); setOff([]); }
+    const all = [...(keep ? placed : []), ...out.map((c) => cellOf(c as unknown as FullCell))]; setCells([...numberCells(all), ...overflow]); return true;
   };
+  /** free places for these pieces: on an empty holder they bring their own seed size */
+const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D ? gridCells(s, D).cells.length : 0)), [D]);
+  const roomFor = (list: Pick[]) => { const s = !cells.length && !sizeTyped ? sizeOf(list) : null; return (s && fits[s]) || Math.max(0, empty); };
+  const addPieces = (list: Pick[], left: Pick[], from: string) => { if (!arrange(list)) return false; if (from) setNote(`Added ${list.length} from ${from}${left.length ? `. ${leftText(left)}` : ''}`); return true; };
   const placedH = placed.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
   const shade = (h: number | null) => { if (h == null || maxH <= minH) return 'hsl(199, 89%, 40%)'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${44 - t * 20}%)`; };   // 44 → 24 % light: white numbers stay ≥ 3:1
 
@@ -137,25 +147,24 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     setErr(null);
     if (!person) return;
     if (identMid && !identRun.trim()) return setErr(`Pick the run name for ${identCode}, or leave the machine open.`);
-    if (ticked.length) return setErr(`${ticked.length} ticked piece${ticked.length === 1 ? ' is' : 's are'} not on the holder yet: place them, or untick them.`);
     if (dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
     if (!sizeOk) return setErr('Seed size must be smaller than the holder Ø (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this holder: remove them or check the holder Ø.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
-    if (empty) {   // the saved numbers have no gaps: the person sees the final numbers before signing
-      setOff([...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))]); setUndo({ layout, cells });
-      return setErr(`${empty} empty place${empty === 1 ? '' : 's'} switched off, so the numbers now run 1–${placed.length}. Check them on the holder, then save again.`); }
     // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. The molies are asked for at Start cycle.
     if (!photos.length) return setErr('Take the plotting photo.');
+    // the saved numbers have no gaps: empty places are switched off with the save, and the PIN screen shows the numbers as they will be (one Save, owner 25-12-2026)
+    const offNow = empty ? [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))] : off; const last = fillHolder(placed, { ...layout, off: offNow }); const final = last.placed;
     gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...weightPayload('total_weight', typedW), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
-      layout: { rows: layout.rows, size: ss, off }, cells: placed, photos,   // x / y: mm from the holder's centre (0153)
+      layout: { rows: layout.rows, size: ss, off: offNow }, cells: final, photos,   // x / y: mm from the holder's centre (0153)
       ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial,
       ...(history.length ? { history: history.map((x) => x.batch_id), history_last: Math.max(...history.map((x) => x.hi)) } : {}) }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     { const run = identMid ? identRun.trim().toUpperCase() : null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode || null, run }, machine: identCode || null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
-    done(); });
+    done(); }, undefined, empty ? <div className="flex items-center gap-3 rounded-xl bg-slate-500/5 p-3 text-left text-sm" aria-label="Final numbers"><HolderGrid mini D={D} size={ss} label="Numbers as they are saved" className="w-28 shrink-0" cells={final.map((c) => ({ ...c, no: c.cell_no, look: c.piece_type, aria: `Place ${c.cell_no}` }))} />
+      <p><b>{final.length} pieces, numbered 1–{final.length}.</b> The {empty} empty place{empty === 1 ? ' gets' : 's get'} no number.</p></div> : undefined);
   };
 
   // this batch goes on from an older one, often a Kodllin batch (owner 24-12-2026): its cycles are linked, the first cycle here gets the next number and the run keeps its name
@@ -180,25 +189,30 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
     return { mixed: keys.size > 1, text: originBreakdown(rows), from: top?.[1] ? batchCode(...(top[0].split('|') as [string, string])).replace(' · ', ' ') : '',
       reuse: counts.length ? [...by].sort((a, b) => a[0] - b[0]).map(([n, k]) => `${k} × ${n === 0 ? 'new' : `used ${n}×`}`).join(' · ') : null };
   }, [placed, pieces, reuse]);
-  const cellsLeft = Math.max(0, empty);
-  // from a purchase: its lot in the stock tab, every size, with all its free pieces that fit ticked
-  const picked = useRef(false);
+  // from a purchase, or from pieces ticked in Stock: they go on the holder at once, as many as fit, closest in height; Undo takes them off. Only once: the draft remembers it
+  const [picked, setPicked] = useDraftState(DK, 'picked', '');
   useEffect(() => {
-    if (!pick || picked.current || !pieces) return; picked.current = true; setSrc('stock'); setSizeF('any');
-    // pick=selected: the pieces ticked in Stock (24-12-2026), else a purchase's lot code
-    const ids = pick === 'selected' ? new Set(kept<string[]>('batch.pick', [])) : null; if (!ids) setQ1(pick);
-    const byLot = pieceFilter({ hMin: '', hMax: '', size: null, q: ids ? '' : pick }); const ok = (row: Parameters<typeof byLot>[0]) => (ids ? ids.has(row[0]) : byLot(row)); const list = [...pieces.seeds.filter(ok).map((row) => ({ type: 'seed' as const, row })), ...pieces.blocks.filter(ok).map((row) => ({ type: 'block' as const, row }))];
-    setTick(Object.fromEntries(list.sort((a, b) => Number(a.row[6] ?? Infinity) - Number(b.row[6] ?? Infinity)).slice(0, cellsLeft).map((x) => [x.row[0], x])));
-  }, [pick, pieces, cellsLeft]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const hsOn = placed.map((c) => c.start_height); const sp = spread(hsOn); const odd = sp?.wide ? oddOnes(placed) : [];
-  const tickedCt = ticked.reduce((n, x) => n + Number(x.row[3] ?? 0), 0); const over = placed.length + ticked.length - slots.length;
+    if (!pick || !pieces) return; const key = pick === 'selected' ? kept<string[]>('batch.pick', []).join() : pick; if (picked === key) return; setPicked(key);
+    const ids = pick === 'selected' ? new Set(kept<string[]>('batch.pick', [])) : null; const byLot = pieceFilter({ hMin: '', hMax: '', size: null, q: ids ? '' : pick }); const ok = (row: PieceRow) => !usedIds.has(row[0]) && (ids ? ids.has(row[0]) : byLot(row));
+    const list: Pick[] = [...pieces.seeds.filter(ok).map((row) => ({ type: 'seed' as const, row })), ...pieces.blocks.filter(ok).map((row) => ({ type: 'block' as const, row }))]; if (!list.length) return;
+    const { take, left } = closest(list, roomFor(list), middle(placed.map((c) => c.start_height))); if (take.length) addPieces(take, left, ids ? 'the ticked pieces' : `purchase ${pick}`);
+  }, [pick, pieces, picked]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const hsOn = placed.map((c) => c.start_height); const sp = spread(hsOn); const odd = sp?.wide ? oddOnes(placed) : []; const mid = middle(hsOn); const full = slots.length ? Math.min(100, (placed.length / slots.length) * 100) : 0;
   return (
     <div className="space-y-4" data-kb-context={['Batch', identCode, identRun.trim()].filter(Boolean).join(' · ')}>
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
-        <h3 className="font-semibold">1 · Machine and holder</h3>
+      <div className="under-bar solid-bar sticky z-20 -mx-4 px-4 py-2 sm:mx-0 sm:rounded-2xl" aria-label="Batch so far">
+        <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
+          <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-sky-700 underline">{edit ? 'Close' : 'Edit'}</button></div>
+        <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctText : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
+          <button type="button" disabled={!undo} onClick={takeBack} className="press min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 disabled:opacity-40">Undo</button></div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${overflow.length ? 'bg-red-600' : full === 100 ? 'bg-emerald-600' : 'bg-sky-600'}`} style={{ width: `${full}%` }} /></div>
+        {note && <p role="status" className="mt-1.5 text-sm font-medium text-emerald-900">{note}</p>}
+        {!note && sp?.wide && <p role="status" className="mt-1.5 text-sm font-medium text-amber-800">Heights are {sp.gap.toFixed(2)} mm apart: check they grow together.</p>}
+      </div>
+      {edit && <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
         <label className="block text-sm font-medium">Target machine <span className="font-normal text-slate-500">(optional)</span>
           <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Target machine" onChange={(e) => setMachine(e.target.value)}>
             <option value="">Not decided yet</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.state === 'operational' && x.cycle ? `growing ${hhmm(depositionHours(x.cycle))} h` : STATE_LABEL[x.state].toLowerCase()}</option>)}</select></label>
@@ -212,26 +226,22 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
           <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}
         <div className="grid grid-cols-2 gap-3">
           <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
-          <Num label="Seed size" unit="mm" value={seedSize} onChange={setSeedSize} /></div>
+          <Num label="Seed size" unit="mm" value={seedSize} onChange={(v) => { setSizeTyped(true); setSeedSize(v); }} /></div>
         {holders.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Usual holders">{holders.map((d) => <button key={d} type="button" aria-pressed={D === d} onClick={() => setHolderSize(String(d))}
           className={`min-h-11 rounded-full px-4 text-sm font-semibold tabular-nums ${D === d ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>Ø {d}</button>)}</div>}
         {sizeOk && grid.cells.length > 0 ? <p className="text-sm text-slate-700" aria-label="Moly fit">Ø {D} mm takes <b className="tabular-nums text-slate-900">{grid.cells.length} pcs</b> of {ss}×{ss} mm · rows <span className="tabular-nums">{best.join('-')}</span>{mach?.batch && Number(mach.batch.holder_size) > 0 ? ` · ${identCode} has Ø ${Number(mach.batch.holder_size)} now` : ''}</p>
           : <p className="text-sm text-red-700">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
-      </section>
+      </section>}
+      {!edit && dupRun && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : 'saved'}. Tap Edit and pick the next run no.</p>}
 
-      <Guide n={placed.length} ticked={ticked} places={slots.length} hs={hsOn} ct={placed.length || ticked.length ? (ticked.length ? `${(totalW + tickedCt).toFixed(2)} ct` : ctText) : '0 ct'}>
-        {ticked.length > 0 && <button type="button" disabled={over > 0} onClick={() => arrange(ticked)} className="press mt-2 h-12 w-full rounded-xl bg-sky-700 font-semibold text-white disabled:opacity-40">Place {ticked.length} on the holder</button>}
-      </Guide>
-
-      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Which pieces">
-        <h3 className="mb-2 font-semibold">2 · Which pieces</h3>
-        <PieceSources floor={floor} pieces={pieces} seedSize={ss} used={usedIds} room={cellsLeft} tick={tick} setTick={setTick} src={src} setSrc={setSrc} target={sp ? (sp.min + sp.max) / 2 : null}
-          f={{ hMin, setHMin, hMax, setHMax, kind, setKind, sizeF, setSizeF, q: q1, setQ: setQ1, colour, setColour }} />
+      <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces">
+        <h3 className="mb-2 font-semibold">1 · Pieces</h3>
+        <PieceSources floor={floor} pieces={pieces} seedSize={ss} sizeFixed={cells.length > 0 || sizeTyped} used={usedAt} room={Math.max(0, empty)} roomFor={roomFor} target={mid} add={addPieces} />
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="mb-2 flex items-baseline justify-between">
-          <h3 className="font-semibold">3 · Holder</h3>
+          <h3 className="font-semibold">2 · Holder</h3>
           <span className="text-sm text-slate-600">Tap an empty place to add one piece</span>
         </div>
         {odd.length > 0 && <div role="status" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">Heights do not match: piece{odd.length === 1 ? '' : 's'} <b>{odd.map((c) => `${c.cell_no} (${Number(c.start_height).toFixed(2)})`).join(', ')}</b> {odd.length === 1 ? 'is' : 'are'} far from the rest.
@@ -251,19 +261,10 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         {sizeOk && grid.cells.length > 0 ? (
           <div className="overflow-x-auto">
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
-            <HolderEditor D={D} layout={layout} best={best} cells={cells} onChange={setHolder} undo={undo} setUndo={setUndo} label="Batch grid" picking={picking}
+            <HolderEditor D={D} layout={layout} best={best} cells={cells} onChange={setHolder} undo={null} setUndo={setUndo} label="Batch grid" picking={picking}
               look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
-            {placed.length > 1 && <button type="button" onClick={() => arrange([])} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
-            {/* summary strip (owner 20-12-2026): pieces, carats and average height of the layout, live as pieces go in */}
-            {placed.length > 0 && (() => { const hs = placed.map((c) => Number(c.start_height)).filter((x) => x > 0);
-              const avg = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
-              return <div className="mx-auto mt-2 grid w-full max-w-[420px] grid-cols-3 gap-2" aria-label="Layout summary">
-                {([['Total pieces', `${placed.length} pcs`, null], ['Total carats', typed || !unweighed ? `${totalW.toFixed(2)} ct` : '—', typed || !unweighed ? null : `${unweighed} not weighed`],
-                  ['Average height', avg != null ? `${avg.toFixed(2)} mm` : '—', hs.length ? `${Math.min(...hs).toFixed(2)}–${Math.max(...hs).toFixed(2)} mm` : null]] as const).map(([k, v, sub]) => (
-                  <div key={k} className="rounded-xl bg-sky-500/10 px-2 py-2 text-center ring-1 ring-inset ring-sky-500/30">
-                    <div className="text-[11px] font-medium text-sky-900">{k}</div><div className="text-lg font-bold tabular-nums text-slate-900">{v}</div>
-                    {sub && <div className="text-[11px] tabular-nums text-slate-600">{sub}</div>}</div>))}</div>; })()}
-            {empty > 0 && placed.length > 0 && <p className="mt-1 text-center text-xs font-medium text-slate-600">{empty} place{empty === 1 ? '' : 's'} empty</p>}
+            {placed.length > 1 && <button type="button" onClick={() => arrange([], true)} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
+            {empty > 0 && placed.length > 0 && <p className="mt-1 text-center text-xs font-medium text-slate-600">{empty} place{empty === 1 ? '' : 's'} empty: {empty === 1 ? 'it gets' : 'they get'} no number when you save</p>}
             {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.</p>}
           </div>
         ) : null}
@@ -286,7 +287,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <h3 className="font-semibold">4 · Weight and plotting photo</h3>
+        <h3 className="font-semibold">3 · Weight and plotting photo</h3>
         <StartWeight value={typedW} onChange={setTypedW} calc={known || null} unweighed={unweighed}
           from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
           note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
@@ -295,7 +296,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <h3 className="font-semibold">5 · Recipe and notes</h3>
+        <h3 className="font-semibold">4 · Recipe and notes</h3>
         <label className="block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
@@ -322,7 +323,7 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
 
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
-        filters={{ hMin, setHMin, hMax, setHMax, kind, setKind }} seedSize={ss > 0 ? ss : undefined} note={added}
+        seedSize={ss > 0 ? ss : undefined} note={added}
         cover={<DepositionLine n={placed.length} dep={dep} diameter={D} />}
         map={<HolderGrid mini D={D} size={ss} label="Grid: tap an empty cell to fill it" className="mx-auto w-32 shrink-0" onTap={(g) => { if (!at(g.row, g.col)) setPicking({ row: g.row, col: g.col }); }}
           cells={slots.map((g) => { const c = at(g.row, g.col); return { ...g, no: g.cell_no, look: c ? c.piece_type : picking.row === g.row && picking.col === g.col ? 'target' : 'empty', aria: `${c ? 'Filled' : 'Empty'} place ${g.cell_no}` }; })} />} />}
@@ -331,18 +332,17 @@ export default function LoadBatch({ m, floor, pieces, done, pick }: { m?: Machin
 }
 
 const PICK_MODE = 'pearl-picker-mode';
-type Filters = { hMin: string; setHMin: (v: string) => void; hMax: string; setHMax: (v: string) => void; kind: Kind; setKind: (v: Kind) => void };
+type Kind = 'all' | 'seed' | 'block';
 /** Pick the piece for a cell. Redesign plan 16-12-2026: Type / search or Scan QR (the choice is remembered), it stays open for the
  *  next cell (`note` says what was added), and it finds pieces by number, label, carat / size ("2.5", "10x10") or machine · run.
  *  Owner 16-12-2026: it opens with the keyboard closed (the keyboard comes only when the search box is tapped), the live grid (`map`)
  *  stays in view at the top, a filter bar (size · height · type) lists matching pieces lowest first without typing, and the page
  *  behind keeps its scroll position. It is a dialog: typing in it never scrolls the grid page behind it. */
-export function PiecePicker({ pieces, used, onPick, onClose, cellNo, filters, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
-  onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; /** shared with the page (Make a batch); else its own, starting at hMin / hMax */
-  filters?: Filters; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string }) {
+export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
+  onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string }) {
   const head = title ?? `Cell ${cellNo}: which piece?`;
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
-  const { hMin, setHMin, hMax, setHMax, kind, setKind } = filters ?? { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
+  const { hMin, setHMin, hMax, setHMax, kind, setKind } = { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
     setHMax: (v: string) => setOwn((o) => ({ ...o, hMax: v })), setKind: (v: Kind) => setOwn((o) => ({ ...o, kind: v })) };
   const [q, setQ] = useState(''); const ref = useRef<HTMLInputElement>(null); const nk = useNumKeys();
   const [mode, setModeRaw] = useState<'type' | 'scan'>(() => { try { return localStorage.getItem(PICK_MODE) === 'scan' ? 'scan' : 'type'; } catch { return 'type'; } });

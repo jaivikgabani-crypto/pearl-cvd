@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { backWhole, colours, comingSoon, oddOnes, type PolishReturn, returnGroups, spread, spreadText } from '../src/lib/batchSources';
+import { backWhole, oddOnes, type PolishReturn, returnGroups, spread, spreadText } from '../src/lib/batchSources';
 import type { PieceRow, Pieces } from '../src/lib/floor';
 import type { Card } from '../src/lib/flow';
 
@@ -25,11 +25,9 @@ describe('heights', () => {
     const c = [1.2, 1.25, 1.3, 1.22, 2.1].map((start_height, i) => ({ start_height, i })); expect(oddOnes(c).map((x) => x.i)).toEqual([4]); expect(oddOnes(c.slice(0, 2))).toEqual([]);
   });
 });
-it('colours, most first', () => expect(colours(pieces)).toEqual([['D', 3], ['E', 1]]));
-describe('coming soon', () => {
+describe('whole batches back from polish', () => {
   const now = Date.parse('2026-12-24T10:00:00Z'); const card = (id: string, stage: Card['stage'], since: string) => ({ id, stage, since, batch: {} }) as unknown as Card;
   const cards = [card('a', 'ended', '2026-12-23T10:00:00Z'), card('b', 'laser', '2026-12-22T10:00:00Z'), card('c', 'polish', '2026-12-23T10:00:00Z'), card('d', 'polish', '2026-12-21T10:00:00Z'), card('old', 'polish', '2026-10-01T10:00:00Z'), card('p', 'polished', '2026-12-24T01:00:00Z'), card('g', 'growing', '2026-12-24T01:00:00Z')];
-  it('polish first, longest wait first, nothing idle for a month', () => expect(comingSoon(cards, now).map((x) => [x.k, x.list.map((c) => c.id)])).toEqual([['polish', ['d', 'c']], ['laser', ['b']], ['hold', ['a']]]));
   it('whole batches back', () => expect(backWhole(cards, now).map((c) => c.id)).toEqual(['p']));
 });
 describe('hold, add and swap live on the batch (owner 24-12-2026)', () => {
