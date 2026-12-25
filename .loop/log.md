@@ -144,3 +144,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-25 oneoff: MT/0012 closed at 25-12 00:00 IST, PE02 down -> prep_needed via maintenance_end (scripts/oneoff/2026-12-25_close_pe02_mt0012_idle.sql)
 - 2026-12-25 oneoff: new batch P1157 = PE02 TR01-26 ready for C1 (4 purchased seeds S20386-S20389, 2-2, 11.500 ct bulk, no cycle; recipe / moly / holder blank) (scripts/oneoff/2026-12-25_onboard_pe02_tr01_26_ready.sql)
 - 2026-12-25 oneoff: PE08/P00344 C5 backfilled as ended 25-12 02:00-08:43 "Center Red", 3 readings, NO result yet (status completed: a result-due cycle would hold PE08) (scripts/oneoff/2026-12-25_backfill_pe08_p00344_c5_ended.sql)
+- 2026-12-25 oneoff: PE08/P00344 run of 25-12 02:00-08:43 marked FAILED (completed -> cancelled, cycle_no 5 -> -1 so the next start can be cycle 5; kept visible) (scripts/oneoff/2026-12-25_mark_pe08_p00344_c5_failed.sql)
