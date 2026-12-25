@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { photoLinks } from '@/lib/photos';
+import { originalLink, photoLinks } from '@/lib/photos';
 
 export interface GalleryPhoto { src: string; full?: string | null; alt: string; /** store path: the original is asked for when it is opened */ path?: string | null }
 
@@ -67,7 +67,7 @@ export default function PhotoView({ src, full, alt, className = 'h-12 w-12', onE
   const fallback = (bad = false) => { free();
     if (queued && !bad && tries < TRIES) { setTries((t) => t + 1); return; }
     if (alt2 && !useFull) setUseFull(true);
-    else if (path && !orig && !useFull) void photoLinks([path], 'original').then((r) => { if (r[path]) { setOrig(r[path]); setUseFull(true); } else onError?.(); });
+    else if (path && !orig && !useFull) void originalLink(path).then((url) => { if (url) { setOrig(url); setUseFull(true); } else onError?.(); });
     else onError?.(); };
   const show = (e: React.MouseEvent) => {
     e.preventDefault(); e.stopPropagation();

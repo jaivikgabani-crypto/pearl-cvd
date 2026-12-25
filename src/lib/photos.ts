@@ -110,6 +110,9 @@ export async function photoLinks(paths: string[], variant: 'preview' | 'original
   return out;
 }
 
+/** the full photo's link; null when there is none or the network is down (never throws, PEARL-CVD-C) */
+export const originalLink = async (path: string): Promise<string | null> => (await photoLinks([path], 'original').catch(() => ({} as Record<string, string>)))[path] ?? null;
+
 const sha256 = async (b: Blob) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', await b.arrayBuffer()))));
 const imageType = (b: Blob) => (['image/png', 'image/webp'].includes(b.type) ? b.type : 'image/jpeg');
 

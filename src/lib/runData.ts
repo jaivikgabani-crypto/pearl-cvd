@@ -114,7 +114,7 @@ export function useRunData(m: Machine, pick?: string | null, people?: { id: stri
         .then(({ data: hr }) => { if (!stop && hr) patch({ hist: hr as Reading[] }); });
       const paths = [...new Set(raw.ph.map((p) => p.storage_path))];
       // previews only (owner 22-12-2026, iPhone half-drawn thumbnails): the full original is asked for when a photo is opened (PhotoView `path`)
-      if (paths.length) void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); });
+      if (paths.length) void photoLinks(paths).then((urls) => { if (!stop) patch({ urls }); }).catch(() => undefined);   // offline: no photo
     })().catch(() => undefined);
     return () => { stop = true; };
   }, [m.id, pick]); // eslint-disable-line react-hooks/exhaustive-deps -- the snapshot's cycle and the people list seed the first read only

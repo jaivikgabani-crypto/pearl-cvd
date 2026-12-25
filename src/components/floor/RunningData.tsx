@@ -83,7 +83,7 @@ export default function RunningData({ m }: { m: Machine }) {
   useEffect(() => {
     const paths = [...new Set([...(d?.photos ?? []), ...machinePh].map((p) => p.storage_path))].filter((p) => !urls[p]);
     if (!paths.length) return;
-    void photoLinks(paths).then((u) => setUrls((x) => ({ ...x, ...u })));
+    void photoLinks(paths).then((u) => setUrls((x) => ({ ...x, ...u }))).catch(() => undefined);   // offline: no photo
     // the full originals only when a photo is opened (PhotoView path), not for every thumbnail (owner 22-12-2026)
   }, [d, machinePh]); // eslint-disable-line react-hooks/exhaustive-deps
 
