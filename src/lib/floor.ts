@@ -369,9 +369,10 @@ export function refusedText(reason: string): string {
   if (/NO_VALID_PERSON_SESSION/.test(reason)) return SIGN_IN_ENDED;
   if (/duplicate key/i.test(reason)) return `The server could not give this a new number (${reason}). Tell the supervisor.`;
   // CODE (plain words): the words are for the person, the code stays in the outbox entry (0149)
-  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
+  const said = /^(?:ADMIN_ONLY|REASON_REQUIRED|FINAL_LOCKED|OUTPUT_LOCKED|WEIGHT_LOCKED|ALREADY_DECIDED|NEXT_CYCLE_STARTED|END_AFTER_NEXT_START|END_BEFORE_LAST_RESUME|OWNER_READ_ONLY|CUT_BLOCK_NEEDS_PIECES|OUTSIDE_LASER_JOB|LASER_JOB_CLOSED|NOT_ACCEPTED_YET|LOT_IN_VAULT|LAYOUT_CHANGED|PACKET_FIRST|TOO_MANY_LOTS|LAYOUT_INCOMPLETE|HOLDER_SIZE_REQUIRED|HOLDER_IS_NOT_THE_MOLY|MOLY_NO_DIAMETER|MOLY_WRONG_SIZE|NO_WHOLE_CHOCOLATE|JOB_CLOSED|LASER_ALREADY_ISSUED|LASER_PLAN_ROLE|POLISH_SIDE|PROCESS_REQUIRED|SR_TARGET|NUMBERS_MUST_STAY|HOLD_NEEDS_SEPARATE_PIECES|HOLD_REASON_REQUIRED|ALREADY_ON_HOLD|NOT_ON_HOLD|BATCH_IS_GROWING|AT_LASER|ALREADY_AT_POLISH|FINAL_BATCH|NO_PIECES|PLACE_REQUIRED|ADD_ONLY_IN_MAKE_A_BATCH|PLACE_GONE|FIX_[A-Z_]+|PIECE_BUSY|UNKNOWN_MOLY|MOLY_ON_A_BATCH|MOLY_NOT_AVAILABLE|RUN_NAME_TAKEN|START_HAS_RESULT|START_TOO_OLD|BATCH_HAS_GROWN|BATCH_NOT_WAITING|NO_CYCLE_YET|CYCLE_NOT_FOUND|HISTORY_LOOP|HISTORY_EMPTY|HISTORY_LATER|SHEET_[A-Z_]+|ARCHIVE_[A-Z]+|BATCH_FINISHED|DEFECT_NOT_REPORTED|ROLE_LOCKED|LASER_ONLY|POLISH_ONLY|CORRECT_AND_RESEND|NOT_IN_THIS_LOT|WEIGHT_TOO_HIGH|POLISH_JOB_IS_[A-Z]+|NO_LAB_OFFICE_ADMIN|FACED_ONLY|SEPARATE_FIRST|GROUP_PHOTO_REQUIRED|HEIGHT_REQUIRED|HEIGHT_CANNOT_GROW|WEIGHT_REQUIRED|TOTAL_WEIGHT_REQUIRED|TOTAL_WEIGHT_TOO_SMALL|SEED_REQUIRED|POLISH_PERSON_REQUIRED|WHERE_TO_REQUIRED|ONE_CHOCOLATE_PER_SEND|PLAN_NEEDS_TIME|CYCLE_NOT_RUNNING|NOT_IN_MAINTENANCE|NOTHING_TO_SAVE|DONOR_REQUIRED|PART_REQUIRED|PART_NOT_FOUND|PART_ALREADY_HERE|PART_NOT_THERE|PART_ON_OTHER_MACHINE|PART_AT_REPAIR|ALREADY_AT_REPAIR|CHALLAN_NO_WRONG|CHALLAN_NO_TAKEN|NO_PARTS) \(([\s\S]+)\)$/.exec(reason.trim());
   if (said) return `${said[1][0].toUpperCase()}${said[1].slice(1)}.`;
   if (/^NOTHING_CHANGED/.test(reason)) return 'Nothing was changed: the saved result already says this.';
+  if (/^NOTHING_TO_CONFIRM/.test(reason)) return `Nothing to confirm any more. ${reason.replace(/^\w+\s*\(?|\)$/g, '')}`;
   if (/^UNKNOWN_KIND/.test(reason)) return 'The server does not know this action. Update the app, then try again.';
   return reason.replace(/_/g, ' ');
 }
@@ -396,7 +397,7 @@ const saving = (on: boolean) => window.dispatchEvent(new CustomEvent('pearl-savi
  *  the store), then sync_push with a 20 s limit. Applied → green "Saved ✓", the form's draft is cleared and the live lists reload.
  *  Refused / no answer → red card and SaveRefused is thrown, so the form stays as it is. */
 export async function act(kind: string, payload: Record<string, unknown>, personSessionId: string, at = new Date(),
-                          then?: Pick<Ack, 'ask' | 'next'> | null, opts: { draft?: string | null; attempt?: string } = {}) {
+                          then?: Pick<Ack, 'ask' | 'next'> | null, opts: { draft?: string | null; attempt?: string; /** the server's own answer to this save */ onResult?: (r: unknown) => void } = {}) {
   if (!navigator.onLine) fail(NO_INTERNET, 'OFFLINE');
   // a sign-in that has ended (or ends within a minute) would be refused by the server: ask for the PIN first
   const ps = await kvGet<{ id: string; expiresAt: string }>('person_session');
@@ -423,6 +424,7 @@ export async function act(kind: string, payload: Record<string, unknown>, person
     attempts.delete(key);
     if (r!.status !== 'applied') fail(refusedText(r!.error ?? r!.status), r!.error ?? r!.status);
     if (opts.draft) clearDraft(opts.draft);
+    opts.onResult?.(r!.result);
     const a = then === null ? null : ackFor(kind, payload);
     if (a) announce({ ...(then?.next?.length ? { ...a, ...then } : a), state: 'confirmed' });
     const n = resultNumbers(r!.result); announceNumbers(n.made, n.seeds, n.renamed, kind === 'laser.send' ? String(payload.to_name ?? '') : undefined);

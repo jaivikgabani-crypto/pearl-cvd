@@ -20,9 +20,9 @@ describe('lot card', () => {
     expect(chips(b('B1', 'B2'))).toEqual([]); expect(chips(b('B1', 'B2', 'D1'))).toEqual(['This batch: 2 blocks', '+1 batch: 1 block']);
     expect(chips(b('X1', 'X2', 'X3'))).toEqual(['+2 blocks']); expect(lotChips(null)).toEqual([]);
   });
-  it('type: chocolate, packet, separated blocks or seeds; polish has only separated pieces', () => {
-    const kind = (ps: LotPiece[], polish?: boolean) => cardKind(lotOf(ps, info), ps, polish);
-    expect(kind([{ type: 'chocolate', no: 'CH_1' }])).toBe('chocolate'); expect(kind(b('A1', 'A2'))).toBe('packet'); expect(kind(b('A1', 'A2'), true)).toBe('blocks');
+  it('type: chocolate, packet, separated blocks or seeds; a packet is a packet at polish too', () => {
+    const kind = (ps: LotPiece[]) => cardKind(lotOf(ps, info), ps);
+    expect(kind([{ type: 'chocolate', no: 'CH_1' }])).toBe('chocolate'); expect(kind(b('A1', 'A2'))).toBe('packet');
     expect(kind(b('B1'))).toBe('blocks'); expect(kind(s('S1', 'S2'))).toBe('seeds'); expect(looseKind(['seed', 'block'])).toBe('blocks');
   });
   it('three numbers in the order of the type, "—" when not known', () => {

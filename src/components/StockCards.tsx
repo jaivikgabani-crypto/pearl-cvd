@@ -1,7 +1,8 @@
 'use client';
 // Lots in the lab that wait for the laser or polish, as cards (owner 24-12-2026), always with the waiting look: a chocolate of the laser board, a batch between two cycles.
-import LotCard from '@/components/LotCard';
+import LotCard, { CardPill } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
+import { NOT_IN_BOX } from '@/lib/boxWaiting';
 import { type Batch, batchHint, hoursSince, lastCycleNo } from '@/lib/floor';
 import type { ChocRow } from '@/lib/laser';
 import { facedBatch, looseKind } from '@/lib/lotCard';
@@ -12,9 +13,10 @@ const ended = (iso: string | null | undefined, now: number) => { const h = iso ?
   return { h, text: `Ended ${h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`} ago` }; };
 type Go = { href?: string; onClick?: () => void };
 
-export function ChocCard({ c, pcs, now, href, onClick }: { c: ChocRow; pcs: (id: string) => number | null; now: number } & Go) {
+export function ChocCard({ c, pcs, now, href, onClick, notIn }: { c: ChocRow; pcs: (id: string) => number | null; now: number; /** no Admin has confirmed it in its box (0177); it can be issued all the same */ notIn?: boolean } & Go) {
   return <LotCard waiting kind="chocolate" title={<PeCode no={c[1]} hint={{ machine: c[11], run: c[14] }} />} stats={chocStats(c, pcs)} age={ended(c[10], now)}
-    chips={[c[12] && boxPlace(c[12]), c[7] && 'Final']} refNo={c[8]} href={href} onClick={onClick} action={href || onClick ? 'Issue →' : undefined} />;
+    chips={[c[12] && boxPlace(c[12]), c[7] && 'Final']} refNo={c[8]} href={href} onClick={onClick} action={href || onClick ? 'Issue →' : undefined}
+    pills={notIn && <CardPill tone="wait">{NOT_IN_BOX}</CardPill>} />;
 }
 /** `whole`: still one chocolate, not separated yet: it has the chocolate's name */
 export function BatchCard({ b, now, href, onClick, action, whole, note }: { b: Batch; now: number; action?: string; whole?: boolean; note?: string } & Go) {

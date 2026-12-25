@@ -88,7 +88,7 @@ function ShiftHead({ g, all, now, live }: { g: ReturnType<typeof byShiftGroup<En
   const s = shiftSummary(all); const pill = 'rounded-md px-1.5 py-0.5 font-medium tabular-nums';
   return <header className="rounded-xl bg-slate-500/10 px-3 py-2">
     <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-900">{g.kind === 'day' ? '☀' : '☾'} {g.kind === 'day' ? 'Day' : 'Night'} · {dayName(g.from, now)}
-      <span className="text-xs font-normal tabular-nums text-slate-600">{SHIFT_HOURS[g.kind]}</span>{live && <span className="ml-auto rounded-full bg-emerald-600 px-2 py-0.5 text-[11px] font-semibold text-white">Now</span>}</p>
+      <span className="text-xs font-normal tabular-nums text-slate-600">{SHIFT_HOURS[g.kind]}</span>{live && <span className="ml-auto rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">Now</span>}</p>
     <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-700">
       {s.readings > 0 && <span className={`${pill} bg-white`}>{s.readings} reading{s.readings > 1 ? 's' : ''}</span>}{s.temp && <span className={`${pill} bg-white`}>{s.temp} °C</span>}
       {s.changes > 0 && <span className={`${pill} bg-sky-500/10 text-sky-900`}>{s.changes} change{s.changes > 1 ? 's' : ''}</span>}

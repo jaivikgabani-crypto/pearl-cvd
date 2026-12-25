@@ -1,0 +1,35 @@
+'use client';
+// "To put in box" (owner 25-12-2026, 0177): new chocolates, new packets and held pieces wait here until an Admin has pasted the label, put the lot in its
+// box and confirmed it with their PIN. The laser issue never waits for it: an issued lot leaves the list by itself.
+import { useEffect } from 'react';
+import { useReload } from './answer';
+import { piecesOnly } from './boxView';
+import type { HoldTag } from './hold';
+import type { PeHint } from './peNames';
+import { supabase } from './supabase';
+
+export type WaitLot = { key: string; kind: 'chocolate' | 'packet' | 'pieces' | 'held'; id: string; no: string; batch_id: string | null; batch_no: string | null; cycle_id: string | null; machine: string | null; run: string | null;
+  pcs: number | null; ct: number | null; /** '?' = held, not marked OK / REJECT yet */ hold: HoldTag | '?' | null; at: string; box_id: string | null; packet_id: string | null; packet_no: string | null; /** the box it is meant for */ to_box: string | null; /** "PE12 AUG01-26": names a new packet */ ident?: string | null;
+  cells: string[] | null; blocks: string[] | null; seeds: string[] | null };
+export type WaitBox = { id: string; box_no: string; name: string | null; purpose: 'laser' | 'final' | 'any' };
+export type Waiting = { lots: WaitLot[]; boxes: WaitBox[] };
+export type Confirmed = { confirmed: number; already: boolean; lots: { key: string; no: string; box_no: string; packet_id?: string; packet_no?: string }[]; skipped: { no: string; why: string }[] };
+
+/** read again after every save, so a lot that was just issued or confirmed is gone from the list */
+export function useBoxWaiting(): { data: Waiting | null; reload: () => Promise<void> } {
+  const { data, reload } = useReload<Waiting>('box_waiting', () => supabase().rpc('box_waiting'));
+  useEffect(() => { const f = () => void reload(); window.addEventListener('pearl-saved', f); return () => window.removeEventListener('pearl-saved', f); }, [reload]);
+  return { data, reload };
+}
+/** what a person has to do first: choose OK / REJECT, or make the packet of the held pieces */
+export const firstStep = (l: WaitLot): 'decide' | 'packet' | null => (l.hold === '?' ? 'decide' : l.kind === 'held' && !l.box_id && !l.packet_id ? 'packet' : null);
+/** BOX-3 and BOX-4 never take a whole chocolate */
+export const boxesFor = (l: WaitLot, boxes: WaitBox[]) => boxes.filter((b) => l.kind !== 'chocolate' || !piecesOnly(b));
+/** the box chosen for a lot, else the one it is meant for */
+export const boxFor = (l: WaitLot, boxes: WaitBox[], chosen?: string): WaitBox | null => boxesFor(l, boxes).find((b) => (chosen ? b.id === chosen : b.box_no === l.to_box)) ?? null;
+/** where its label is printed */
+export const labelHref = (l: WaitLot): string | null => (l.packet_id ? `/boxes?box=${l.packet_id}&print=label` : l.cycle_id ? `/labels/packet?cycle=${l.cycle_id}` : null);
+/** ids of the chocolates and packets that lie in no box yet: the "Not in the box yet" tag */
+export const waitingIds = (w: Waiting | null) => new Set((w?.lots ?? []).flatMap((l) => (l.kind === 'chocolate' ? [l.id] : l.packet_id ? [l.packet_id] : [])));
+export const lotHint = (l: WaitLot): PeHint => (l.kind === 'pieces' || l.kind === 'held' ? { kind: 'batch', machine: l.machine, run: l.run, on: l.machine } : { machine: l.machine, run: l.run });
+export const NOT_IN_BOX = 'Not in the box yet';

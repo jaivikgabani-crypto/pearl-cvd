@@ -6,6 +6,7 @@ import ShiftActivity from '@/components/desk/ShiftActivity';
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import AdminDesk, { ShiftDesk } from '@/components/desk/AdminDesk';
+import BoxWaiting from '@/components/boxes/BoxWaiting';
 import FinalApprovals from '@/components/FinalApproval';
 import Incoming from '@/components/Incoming';
 import LabDesk from '@/components/desk/LabDesk';
@@ -46,6 +47,7 @@ export default function Today() {
       {view === 'owner' && <OwnerDesk now={now} />}
       {/* owner 22-12-2026: readings and the relay cards first, for the Shift Incharge too; the vault queue and alerts below */}
       {view === 'lab' && (shift || rank === 'owner') && <FinalApprovals />}
+      {view === 'lab' && (shift || rank === 'owner') && <BoxWaiting />}
       {view === 'lab' && <LabDesk now={now} />}
       {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
       {/* who signed what this shift: Today (LabDesk) has it below the relay cards; the Owner and Admin desks get it here */}

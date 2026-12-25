@@ -5,6 +5,7 @@ import LotCard, { CardPill, LotList } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { Empty, Tabs } from '@/components/ui';
 import { type BoxLot, ct, inLotFilter, type Item, type LotFilter, lotMatch, tagOf } from '@/lib/boxView';
+import { NOT_IN_BOX } from '@/lib/boxWaiting';
 import { useKept } from '@/lib/keep';
 import { usePeNames } from '@/lib/peNames';
 
@@ -18,8 +19,8 @@ export function SearchIn({ what, value, onChange, shown }: { what: 'box' | 'pack
   </div>;
 }
 
-/** `pills`: All | CH | PK. `onTake`: only for who may change boxes, and never for a seed (box.take does not know seeds yet) */
-export default function BoxContents({ boxId, lots, pills, onTake }: { boxId: string; lots: BoxLot[]; pills: boolean; onTake?: (i: Item) => void }) {
+/** `pills`: All | CH | PK. `onTake`: only for who may change boxes. `notIn`: lots no Admin has confirmed in the box yet (0177) */
+export default function BoxContents({ boxId, lots, pills, onTake, notIn }: { boxId: string; lots: BoxLot[]; pills: boolean; onTake?: (i: Item) => void; notIn?: Set<string> }) {
   const [q, setQ] = useKept(`boxes.in.${boxId}`, ''); const [f, setF] = useState<LotFilter>('all');
   const name = usePeNames(lots.map((l) => l.no)); const n = (k: LotFilter) => lots.filter((l) => inLotFilter(l, k)).length;
   const say = (no: string, i?: Item) => name(no, i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length });
@@ -31,7 +32,7 @@ export default function BoxContents({ boxId, lots, pills, onTake }: { boxId: str
     {list.length === 0 ? <Empty>{q.trim() ? `Nothing in this box matches “${q.trim()}”.` : 'None in this box.'}</Empty> : <LotList cols>{list.map((l) => (
       <LotCard key={l.id} kind={CARD[l.kind]} title={<PeCode no={l.no} hint={{ machine: l.item?.machine ?? l.machine, run: l.run, cell: l.item?.cell, size: l.item?.length }} />} stats={l.stats} statsAs="packet"
         chips={[l.packet && tagOf(l.packet), ...l.chips]} refNo={l.packet?.name ?? null} href={l.packet ? `/boxes?box=${l.id}` : `/piece?q=${encodeURIComponent(l.no)}`}
-        pills={(l.item?.misfit || l.item?.hold) && <>{l.item.misfit && <CardPill tone="no">Does not fit: {l.item.misfit}</CardPill>}{l.item.hold && <CardPill tone={l.item.hold === 'REJECT' ? 'no' : 'calm'}>On hold: {l.item.hold}</CardPill>}</>}
-        foot={onTake && l.item && l.kind !== 'SR' ? <div className="flex justify-end border-t border-slate-200 pr-2"><button type="button" className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(l.item!)}>Take out</button></div> : undefined} />))}</LotList>}
+        pills={(notIn?.has(l.id) || l.item?.misfit || l.item?.hold) && <>{notIn?.has(l.id) && <CardPill tone="wait">{NOT_IN_BOX}</CardPill>}{l.item?.misfit && <CardPill tone="no">Does not fit: {l.item.misfit}</CardPill>}{l.item?.hold && <CardPill tone={l.item.hold === 'REJECT' ? 'no' : 'calm'}>On hold: {l.item.hold}</CardPill>}</>}
+        foot={onTake && l.item ? <div className="flex justify-end border-t border-slate-200 pr-2"><button type="button" className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(l.item!)}>Take out</button></div> : undefined} />))}</LotList>}
   </section>;
 }

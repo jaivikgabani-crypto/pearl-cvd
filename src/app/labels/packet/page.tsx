@@ -9,6 +9,7 @@ import QRCode from 'qrcode';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { SeedStartLine } from '@/components/SeedStart';
+import { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import { usePinGate } from '@/components/SignOff';
 import SrTarget, { badTarget } from '@/components/SrTarget';
 import { Button, Empty, Loading } from '@/components/ui';
@@ -135,6 +136,7 @@ function PacketInner() {
       </div>
       <p className="no-print text-xs text-slate-600">{z.label} · margins None · scale 100%</p>
       <Label s={s} size={size} />
+      {!s.issued && <ConfirmBox match={(l) => l.cycle_id === s.cycle_id} />}
       {saved && <p role="status" className="no-print rounded-2xl bg-emerald-600 p-4 text-lg font-semibold text-white">✓ Laser plan saved · {saved}</p>}
       {!s.issued && person && mayPlanLaser(person.role, owner) && <PlanEditor key={`${s.plan.join()}|${s.remark}|${s.sr_target_um}`} s={s} reload={load} saved={setSaved} />}
       {s.issued && <p className="no-print text-sm text-slate-600">Issued to the laser: change the processes there.</p>}

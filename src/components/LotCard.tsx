@@ -38,7 +38,7 @@ export const LotBanner = ({ on, title, count, note }: { on: 'work' | 'wait'; tit
   </div>);
 
 export interface LotCardProps {
-  /** the pieces in it: gives the name, the type and the breakdown pills … */ lot?: LotSource; /** at polish everything is separated */ polish?: boolean;
+  /** the pieces in it: gives the name, the type and the breakdown pills … */ lot?: LotSource;
   /** … or, for a single thing, its type and name */ kind?: CardKind; title?: ReactNode;
   stats: Stats; /** the figures in the order and words of this kind: a box lists chocolates and packets together */ statsAs?: CardKind; /** more pills under the name: box, stage, faced, side */ chips?: (string | null | false | undefined)[];
   /** hours since; `limit` = late after it; `text` instead of the hours */ age?: { h: number | null; limit?: number; text?: string };
@@ -47,9 +47,9 @@ export interface LotCardProps {
   /** buttons under the card, outside its tap target */ foot?: ReactNode; /** a hand-over card: its facts, pieces and buttons */ children?: ReactNode;
 }
 
-export default function LotCard({ lot, polish, kind: given, title, stats, statsAs, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, waiting, foot, children }: LotCardProps) {
+export default function LotCard({ lot, kind: given, title, stats, statsAs, chips = [], age, href, onClick, action, lead, work = [], who, pills, refNo, outside, waiting, foot, children }: LotCardProps) {
   const [l] = useLots([lot ?? { pieces: [] }]);
-  const kind = given ?? cardKind(l, lot?.pieces ?? [], polish); const k = KIND[kind]; const late = ageTone(age?.h ?? null, age?.limit);
+  const kind = given ?? cardKind(l, lot?.pieces ?? []); const k = KIND[kind]; const late = ageTone(age?.h ?? null, age?.limit);
   const tags = [...lotChips(l), ...chips.filter((x): x is string => !!x)];
   const since = (at = '') => (age && (age.text || age.h != null) ? <span className={`${PILL} ml-auto text-right tabular-nums ${AGE[late]} ${at}`}>{age.text ?? fmtHours(age.h)}{late !== 'calm' && ' · late'}</span> : null);
   // without pills under the name a phone has no room beside it: the age goes to the end of the last line instead of a line of its own

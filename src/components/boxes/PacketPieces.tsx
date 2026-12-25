@@ -14,7 +14,7 @@ const mm = (v: number | null | undefined) => (v == null || !(Number(v) > 0) ? '�
 const STATUS: Record<string, string> = { available: 'In stock', in_batch: 'In a batch', finished: 'Finished' };
 const hint = (i: Item): PeHint => ({ machine: i.machine, run: i.run, cell: i.cell, size: i.length });
 
-/** `onTake`: only for who may change boxes. Blocks only: the server's box.take does not know seeds yet, it would say saved and change nothing */
+/** `onTake`: only for who may change boxes */
 export default function PacketPieces({ box, onTake }: { box: Box; onTake?: (i: Item) => void }) {
   const [q, setQ] = useKept(`boxes.in.${box.id}`, ''); const all = inPkt(box); const name = usePeNames(all.map((i) => i.no));
   const list = all.map((i, k) => ({ i, k })).filter(({ i }) => pieceMatch(q, i, name(i.no, hint(i))));
@@ -33,7 +33,7 @@ export default function PacketPieces({ box, onTake }: { box: Box; onTake?: (i: I
           <span className="col-start-2 row-start-2 text-sm tabular-nums text-slate-700 lg:col-auto lg:row-auto lg:text-right" aria-label="Length, width, height">{mm(i.length)} × {mm(i.width)} × {mm(i.height)}<span className="text-slate-500 lg:hidden"> mm</span></span>
           <span className="col-start-3 row-start-1 text-right font-semibold tabular-nums text-slate-900 lg:col-auto lg:row-auto" aria-label="Weight">{i.weight != null ? Number(i.weight).toFixed(2) : '–'}<span className="text-xs font-normal text-slate-500 lg:hidden"> ct</span></span>
           <span className="col-start-2 row-start-3 flex flex-wrap items-center gap-1 lg:col-auto lg:row-auto">{i.color && <Pill>{i.color}</Pill>}{st && <Pill>{st}</Pill>}{i.hold && <Pill tone={i.hold === 'REJECT' ? 'red' : 'green'}>On hold: {i.hold}</Pill>}</span>
-          <span className="col-start-3 row-start-2 text-right lg:col-auto lg:row-auto">{onTake && !seed && <button type="button" className="relative z-10 -my-1 h-10 pl-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(i)}>Take out</button>}</span>
+          <span className="col-start-3 row-start-2 text-right lg:col-auto lg:row-auto">{onTake && <button type="button" className="relative z-10 -my-1 h-10 pl-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(i)}>Take out</button>}</span>
         </li>; })}</ul>
     </div>}
   </section>;

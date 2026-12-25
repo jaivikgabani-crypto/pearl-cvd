@@ -5,7 +5,8 @@
 // Packets (owner 15-12-2026): a plastic packet holding the blocks separated from one chocolate (PKT-1 …) is a box with purpose
 // 'packet': only blocks go in it, its label lists nothing but scanning it shows every block with weight and height.
 // ?box=<id> or ?no=BOX-3 / PKT-2 opens one box · &print=label | list prints the box label (50 × 30 mm) or the contents sheet (A4).
-import { peShown, usePeNames } from '@/lib/peNames';
+import { type PeHint, peShown, usePeNames } from '@/lib/peNames';
+import type { HoldTag } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
 import { useRouter, useSearchParams } from 'next/navigation';
 import QRCode from 'qrcode';
@@ -22,14 +23,16 @@ import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
+import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
 import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
 import BoxContents from '@/components/boxes/BoxContents';
+import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import PacketPieces from '@/components/boxes/PacketPieces';
 import { type Box, boxLots, boxTotals, ct, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, piecesOnly, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
 import type { PeInfo } from '@/lib/peCode';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
-type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null };
+type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null; seed?: boolean; hold?: HoldTag | null; length?: number | null; width?: number | null };
 // box rules (owner 09-12-2026): what may go in a box
 const PURPOSE: Record<Purpose, { label: string; rule: string }> = {
   laser: { label: 'Hold for laser', rule: 'Only chocolates waiting for their laser job: cycle ended (intermediate) and final chocolates waiting for seed removal' },
@@ -39,23 +42,27 @@ const PURPOSE: Record<Purpose, { label: string; rule: string }> = {
 const BOX_KINDS: Purpose[] = ['laser', 'final', 'any'];
 const PIECES_ONLY = { label: 'Separated blocks and seeds', rule: 'Only separated blocks and seeds, in their packets. No whole chocolates' };   // BOX-3 and BOX-4 (owner 25-12-2026)
 const ruleOf = (b: Box | null) => (piecesOnly(b) ? PIECES_ONLY : PURPOSE[b?.purpose ?? 'any']);
-/** scanned / typed blocks, chocolates (C1073: its separated blocks), batches (P1091), or any Pearl Exim code (B · PE04-DEC01 · 07) → blocks in the lab */
+/** scanned / typed blocks, chocolates (C1073: its separated blocks), batches (P1091), seeds (S20140), or any Pearl Exim code (B · PE04-DEC01 · 07) → the blocks and seeds */
 const findBlocks = async (raw: string, boxes: Box[]) => {
   const typed = /^PEARL/i.test(raw.trim()) ? [normalizeScan(raw), parseLabel(raw)?.no ?? ''].filter(Boolean) : splitCodes(raw); const missing: string[] = [];
-  // packet_find knows only the old numbers: a Pearl Exim code is looked up first (pe_lookup, 0158); a packet's code stands for the blocks in it
+  // packet_find knows only the old numbers: a Pearl Exim code is looked up first (pe_lookup, 0158); a packet's code stands for the pieces in it
   const nos = await Promise.all(typed.map(async (c) => {
     const q = peQuery(c); if (!q) return [/^C\d+$/i.test(c) ? fromShortCode(c) : c];
     const { data, error } = await supabase().rpc('pe_lookup', { p_q: q }); if (error) return null;
-    const got = ((data ?? []) as PeInfo[]).flatMap((i) => (i.kind === 'packet' ? (boxes.find((b) => b.box_no === i.no)?.items ?? []).map((x) => x.no) : [i.no])); if (!got.length) missing.push(c); return got; }));
+    const got = ((data ?? []) as PeInfo[]).flatMap((i) => (i.kind === 'packet' ? boxes.filter((b) => b.box_no === i.no).flatMap(inPkt).map((x) => x.no) : [i.no])); if (!got.length) missing.push(c); return got; }));
   if (nos.some((x) => !x)) return null;
   const { data, error } = await supabase().rpc('packet_find', { p_codes: [...new Set(nos.flat() as string[])] });
   if (error) return null;
-  const r = data as { blocks: Found[]; missing: string[] }; const no = [...missing, ...r.missing]; const seed = (c: string) => /^SR?\d/i.test(c);
-  return { blocks: r.blocks, missing: [no.some((c) => !seed(c)) && `Not found: ${no.filter((c) => !seed(c)).map((c) => peShown(c).code).join(', ')}`,
-    no.some(seed) && `Seeds cannot be put in a packet here yet: ${no.filter(seed).map((c) => peShown(c).code).join(', ')}`].filter(Boolean).join(' · ') };
+  const r = data as { blocks: Found[]; seeds?: Found[]; missing: string[] }; const no = [...missing, ...r.missing];
+  return { blocks: [...r.blocks, ...(r.seeds ?? []).map((x) => ({ ...x, seed: true }))], missing: no.length ? `Not found: ${no.map((c) => peShown(c).code).join(', ')}` : '' };
 };
-const foundName = (f: Found) => peShown(f.no, { run: f.run }).code;
-const foundItem = (f: Found): Item => ({ id: f.id, type: 'block', no: f.no, code: f.code, weight: f.weight, pcs: 1, height: f.height, color: null, run: f.run, machine: null, ended: null });
+const foundHint = (f: Found): PeHint => ({ run: f.run, size: f.length });
+const foundName = (f: Found) => peShown(f.no, foundHint(f)).code;
+const foundItem = (f: Found): Item => ({ id: f.id, type: f.seed ? 'seed' : 'block', no: f.no, code: f.code, weight: f.weight, pcs: 1, height: f.height, color: null, run: f.run, machine: null, ended: null, length: f.length, width: f.width, hold: f.hold });
+const idsOf = (fs: Found[]) => ({ block_ids: fs.filter((f) => !f.seed).map((f) => f.id), seed_ids: fs.filter((f) => f.seed).map((f) => f.id) });
+/** the pieces out of every packet and box, on this phone's copy */
+const without = (b: Box, ids: Set<string>): Box => ({ ...b, items: b.items.filter((i) => !ids.has(i.id)), seeds: b.seeds?.filter((i) => !ids.has(i.id)) });
+const withIn = (b: Box, fs: Found[]): Box => ({ ...b, items: [...b.items, ...fs.filter((f) => !f.seed).map(foundItem)], seeds: [...(b.seeds ?? []), ...fs.filter((f) => f.seed).map(foundItem)] });
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 // organised by machine number (owner 09-12-2026): PE01, PE02 … then the chocolate number
 const byMachine = (a: Item, b: Item) => (a.machine ?? '~').localeCompare(b.machine ?? '~', undefined, { numeric: true }) || a.no.localeCompare(b.no, undefined, { numeric: true });
@@ -71,6 +78,8 @@ function useBoxes() {
     memSet('boxes', data); setBoxes(data as Box[]); setErr(''); kvSaveSoon({ boxes: data });
   }, []);
   useEffect(() => { void load(); }, [load]);
+  // saved from the "To put in box" list (a new packet, a lot in its box): the boxes are read again
+  useEffect(() => { const f = () => void load(); window.addEventListener('pearl-saved', f); return () => window.removeEventListener('pearl-saved', f); }, [load]);
   const local = useCallback((f: (b: Box[]) => Box[]) => { const next = f(memGet<Box[]>('boxes') ?? []); memSet('boxes', next); setBoxes(next); setTimeout(() => void load(), 4000); setTimeout(() => void load(), 12000); }, [load]);
   return { boxes, err, local };
 }
@@ -185,7 +194,7 @@ function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box
 function Boxes() {
   const sp = useSearchParams(); const router = useRouter();
   const { person, can, boot } = useSession(); const { laser } = useLaser(); const { gate, pinEl } = usePinGate();
-  const { boxes, err, local } = useBoxes();
+  const { boxes, err, local } = useBoxes(); const notIn = waitingIds(useBoxWaiting().data);
   const [adding, setAdding] = useState<string[]>([]); const [scan, setScan] = useState(''); const [msg, setMsg] = useState('');
   const [newBox, setNewBox] = useState<{ name: string; location: string; purpose: Purpose; auto: boolean } | null>(null);
   const [rules, setRules] = useState<{ name: string; purpose: Purpose; auto: boolean } | null>(null);
@@ -217,6 +226,7 @@ function Boxes() {
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 50 × 30 mm · margins None · scale 100%</p>}
       {print === 'label' ? <BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : undefined} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
+      {print === 'label' && isPkt(box) && <div className="mt-4"><ConfirmBox match={(l) => l.packet_id === box.id} /></div>}
     </main>);
 
   // a scanned / typed chocolate (label QR, barcode, C1004 or CH_1004) → its id among the chocolates in stock
@@ -261,23 +271,23 @@ function Boxes() {
   const p = ruleOf(box); const kept = box && !isPkt(box) ? packetsOf(boxes ?? [], box.id) : []; const total = box ? boxTotals(box, kept) : null;
   const lots = box && !isPkt(box) ? boxLots(box, kept, codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; }) : [];
 
-  // ── packets: blocks only ──
+  // ── packets, BOX-3 and BOX-4: blocks and seeds ──
   const addBlocks = async (raw: string) => {
     if (!raw.trim()) return; setBusy(true); const r = await findBlocks(raw, boxes ?? []); setBusy(false); setScan('');
     if (!r) { setMsg('Could not look that up. Check the internet and try again.'); return; }
-    const ok = r.blocks.filter((f) => f.in_lab && !box?.items.some((i) => i.id === f.id)); const away = r.blocks.filter((f) => !f.in_lab);
+    const ok = r.blocks.filter((f) => f.in_lab && !(box && inPkt(box).some((i) => i.id === f.id))); const away = r.blocks.filter((f) => !f.in_lab);
     setBlk((a) => [...a, ...ok.filter((f) => !a.some((x) => x.id === f.id))]);
     setMsg([r.missing, away.length && `Not in the lab: ${away.map((f) => `${foundName(f)} (${f.status.replace(/_/g, ' ')})`).join(', ')}`].filter(Boolean).join(' · '));
   };
-  const putBlocks = () => box && person && blk.length && gate(`Put ${blk.length} block${blk.length === 1 ? '' : 's'} in ${box.box_no}`, async () => {
-    await act('box.put', { box_id: box.id, block_ids: blk.map((f) => f.id) }, person.id);
+  const putBlocks = () => box && person && blk.length && gate(`Put ${words(idsOf(blk).block_ids.length, idsOf(blk).seed_ids.length)} in ${box.box_no}`, async () => {
+    await act('box.put', { box_id: box.id, ...idsOf(blk) }, person.id);
     const moved = new Set(blk.map((f) => f.id));
-    local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: [...b.items, ...blk.map(foundItem)] } : { ...b, items: b.items.filter((i) => !moved.has(i.id)) })));
+    local((bs) => bs.map((b) => (b.id === box.id ? withIn(without(b, moved), blk) : without(b, moved))));
     setBlk([]);
   });
   const takeBlock = (i: Item) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
-    await act('box.take', { block_ids: [i.id] }, person.id);
-    local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: b.items.filter((x) => x.id !== i.id) } : b)));
+    await act('box.take', i.type === 'seed' ? { seed_ids: [i.id] } : { block_ids: [i.id] }, person.id);
+    local((bs) => bs.map((b) => (b.id === box.id ? without(b, new Set([i.id])) : b)));
   });
   const lookPkt = async () => {
     if (!newPkt?.code.trim()) return; setBusy(true); const r = await findBlocks(newPkt.code, boxes ?? []); setBusy(false);
@@ -293,12 +303,26 @@ function Boxes() {
   });
   const makePkt = () => newPkt && person && gate('New packet', async () => {
     const id = uuid(); const found = newPkt.found ?? [];
-    await act('box.create', { box_id: id, name: newPkt.name.trim() || null, location_id: newPkt.location || null, purpose: 'packet', block_ids: found.map((f) => f.id) }, person.id);
+    await act('box.create', { box_id: id, name: newPkt.name.trim() || null, location_id: newPkt.location || null, purpose: 'packet', ...idsOf(found) }, person.id);
     const moved = new Set(found.map((f) => f.id));
-    local((bs) => [...bs.map((b) => ({ ...b, items: b.items.filter((i) => !moved.has(i.id)) })), { id, box_no: 'PKT (no. on sync)', name: newPkt.name.trim() || null,
-      location: laser?.locations.find((l) => l.id === newPkt.location)?.name ?? null, note: null, purpose: 'packet', auto_fill: false, items: found.map(foundItem) }]);
+    local((bs) => [...bs.map((b) => without(b, moved)), withIn({ id, box_no: 'PKT (no. on sync)', name: newPkt.name.trim() || null,
+      location: laser?.locations.find((l) => l.id === newPkt.location)?.name ?? null, note: null, purpose: 'packet', auto_fill: false, items: [] }, found)]);
     setNewPkt(null); router.replace(`/boxes?box=${id}`);
   });
+
+  // blocks and seeds alike, in a packet or straight into BOX-3 / BOX-4 (owner 25-12-2026)
+  const putForm = box && edit && <section className="surface space-y-2 rounded-2xl p-4" aria-label="Put pieces in">
+    <h2 className="font-semibold">Put blocks or seeds in this {isPkt(box) ? 'packet' : 'box'}</h2>
+    <form onSubmit={(e) => { e.preventDefault(); void addBlocks(scan); }} className="flex gap-2">
+      <input className={input} value={scan} onChange={(e) => setScan(e.target.value)} aria-label="Scan or type block or seed" placeholder="Scan block or seed label, or type B22408, S20140, C1073 …" autoFocus />
+      <Button type="submit" disabled={busy}>Add</Button></form>
+    {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
+    {blk.length > 0 && <>
+      <List>{blk.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={foundHint(f)} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}</>}
+        sub={[f.seed && 'Seed', f.hold && `On hold: ${f.hold}`, f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run, f.box_no && `now in ${f.box_no}: will move here`].filter(Boolean).join(' · ')}
+        right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setBlk((a) => a.filter((x) => x.id !== f.id))}>Remove</button>} />)}</List>
+      <Button big full onClick={putBlocks}>Put {words(blk.filter((f) => !f.seed).length, blk.filter((f) => f.seed).length)} in {isPkt(box) ? pktTitle(box) : boxName(box)} · sign with PIN</Button></>}
+  </section>;
 
   if (box && isPkt(box)) return (
     <Page back wide title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
@@ -314,19 +338,8 @@ function Boxes() {
       <label className="surface flex items-center gap-3 rounded-2xl p-3"><span className="shrink-0 font-semibold">Kept in</span>
         <select className={input} value={box.in_box_id ?? ''} disabled={!edit} onChange={(e) => keepIn(e.target.value)} aria-label="Box the packet is kept in">
           <option value="">Not in a box</option>{(boxes ?? []).filter((x) => !isPkt(x)).map((x) => <option key={x.id} value={x.id}>{title(x)}</option>)}</select></label>
-      <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950">Plastic packet of separated blocks. A block leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
-      {edit && <section className="surface space-y-2 rounded-2xl p-4" aria-label="Put blocks in this packet">
-        <h2 className="font-semibold">Put blocks in this packet</h2>
-        <form onSubmit={(e) => { e.preventDefault(); void addBlocks(scan); }} className="flex gap-2">
-          <input className={input} value={scan} onChange={(e) => setScan(e.target.value)} aria-label="Scan or type block" placeholder="Scan block label, or B · PE04-DEC01 · 07, B22408, C1073 …" autoFocus />
-          <Button type="submit" disabled={busy}>Add</Button></form>
-        {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
-        {blk.length > 0 && <>
-          <List>{blk.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={{ run: f.run }} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}</>}
-            sub={[f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run, f.box_no && `now in ${f.box_no}: will move here`].filter(Boolean).join(' · ')}
-            right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setBlk((a) => a.filter((x) => x.id !== f.id))}>Remove</button>} />)}</List>
-          <Button big full onClick={putBlocks}>Put {blk.length} in {pktTitle(box)} · sign with PIN</Button></>}
-      </section>}
+      <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950">Plastic packet of separated blocks and seeds. A piece leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
+      {putForm}
       <PacketPieces key={box.id} box={box} onTake={edit ? takeBlock : undefined} />
       {pinEl}
     </Page>);
@@ -347,7 +360,7 @@ function Boxes() {
       <section className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950" aria-label="Box rule">
         <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-sky-700 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
         <p>{p.rule}.</p>
-        <p className="mt-1 text-xs">{piecesOnly(box) ? `Pieces come in with their packet: open the packet and choose ${boxName(box)} under “Kept in”.`
+        <p className="mt-1 text-xs">{piecesOnly(box) ? `Pieces come in with their packet (open the packet and choose ${boxName(box)} under “Kept in”), or scan them here.`
           : `${box.auto_fill ? 'New chocolates go in by themselves when a cycle ends (or old stock is added).' : 'Chocolates go in when scanned here.'} Issued to the laser → out of the box; a cancelled laser job puts it back.`}</p>
         {piecesOnly(box) && !!total?.ch && <p role="alert" className="mt-1 font-semibold text-amber-800">{total.ch === 1 ? 'A whole chocolate is' : `${total.ch} whole chocolates are`} in this box: take {total.ch === 1 ? 'it' : 'them'} out.</p>}
         {rules && <div className="mt-2 space-y-2">
@@ -371,7 +384,8 @@ function Boxes() {
               right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setAdding((a) => a.filter((x) => x !== id))}>Remove</button>} />; })}</List>
           <Button big full onClick={save}>Put {adding.length} in {boxName(box)} · sign with PIN</Button></>}
       </section>}
-      <BoxContents key={box.id} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} />
+      {piecesOnly(box) && putForm}
+      <BoxContents key={box.id} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} />
       {pinEl}
     </Page>);
 
@@ -383,6 +397,7 @@ function Boxes() {
     <Page back title="Boxes & packets" sub="Where the chocolates and separated blocks are kept">
       {err && <p role="alert" className="text-sm text-amber-800">{err}</p>}
       {noParam && boxes && !box && <p role="alert" className="text-sm text-amber-800">{noParam} not found.</p>}
+      <BoxWaiting />
       {edit && !newBox && !newPkt && <div className="grid grid-cols-2 gap-2">
         <Button full onClick={() => setNewBox({ name: '', purpose: 'any', auto: false, location: laser?.locations.find((l) => /laser/i.test(l.name))?.id ?? '' })}>+ New box</Button>
         <Button kind="secondary" full onClick={() => setNewPkt({ code: '', name: '', location: '', found: null, msg: '' })}>+ New packet</Button></div>}
@@ -404,10 +419,10 @@ function Boxes() {
             <input className={input} value={newPkt.code} onChange={(e) => setNewPkt({ ...newPkt, code: e.target.value, found: null })} aria-label="Chocolate, batch or blocks" placeholder="Chocolate (C1073), batch, blocks or a code" autoFocus />
             <Button type="submit" disabled={busy}>Find</Button></form>
           {newPkt.msg && <p role="alert" className="text-sm text-amber-800">{newPkt.msg}</p>}
-          {newPkt.found && (newPkt.found.length ? <List>{newPkt.found.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={{ run: f.run }} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ' · not weighed'}</>}
+          {newPkt.found && (newPkt.found.length ? <List>{newPkt.found.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={foundHint(f)} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ' · not weighed'}</>}
             sub={[f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run].filter(Boolean).join(' · ')}
             right={<button className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setNewPkt({ ...newPkt, found: newPkt.found!.filter((x) => x.id !== f.id) })}>Remove</button>} />)}</List>
-            : <p className="text-sm text-slate-600">No blocks in the lab for that. You can still make an empty packet and scan blocks into it.</p>)}
+            : <p className="text-sm text-slate-600">No blocks or seeds in the lab for that. You can still make an empty packet and scan pieces into it.</p>)}
           <input className={input} value={newPkt.name} onChange={(e) => setNewPkt({ ...newPkt, name: e.target.value })} aria-label="Packet name" placeholder="Name (e.g. PE04 MAY01-26 · C1073)" />
           <select className={input} value={newPkt.location} onChange={(e) => setNewPkt({ ...newPkt, location: e.target.value })} aria-label="Where is the packet">
             <option value="">Where is the packet…</option>{(laser?.locations ?? []).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</select>

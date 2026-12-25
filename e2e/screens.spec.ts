@@ -14,11 +14,22 @@ const text = (page: Page, t: string | RegExp) => expect(page.getByText(t).filter
 const none = (page: Page, t: string | RegExp) => expect(page.getByText(t).filter({ visible: true })).toHaveCount(0);
 const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; act?: (page: Page) => Promise<void> }[] = [
   { name: 'boxes', role: 'supervisor', path: '/boxes', act: async (p) => { await text(p, '5 chocolates + 2 packets'); await text(p, /3 packets · 22 blocks \+ 2 seeds/); await none(p, /0 chocolates/); await text(p, /Packets in no box/); } },
-  { name: 'box-1', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByText('BOX-1').first().click(); await text(p, 'PKT-2'); await expect(p.getByRole('searchbox').first()).toBeVisible(); } },
-  { name: 'box-3', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByText('BOX-3').first().click(); await text(p, 'PKT-21'); await none(p, /Put chocolates in this box/); } },
-  { name: 'packet', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByText('BOX-3').first().click(); await p.getByText('PKT-21').first().click(); await text(p, 'Take out'); } },
+  { name: 'box-1', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('link', { name: /^BOX-1/ }).click(); await text(p, 'PKT-2'); await expect(p.getByRole('searchbox').first()).toBeVisible(); } },
+  { name: 'box-3', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('link', { name: /^BOX-3/ }).click(); await text(p, 'PKT-21'); await none(p, /Put chocolates in this box/); } },
+  { name: 'packet', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('link', { name: /^BOX-3/ }).click(); await p.getByText('PKT-21').first().click(); await text(p, 'Take out'); } },
+  // "To put in box" and seeds like blocks (0177)
+  { name: 'box-waiting', role: 'admin', path: '/boxes', act: async (p) => { const w = p.locator('[data-box-waiting]'); await text(p, 'To put in box (6)'); await w.getByRole('button', { name: 'Show all 6' }).click(); await text(p, 'Make packet + label'); await text(p, 'Mark OK / REJECT');
+    await expect(w.getByLabel(/^Box for CH/).first().locator('option')).toHaveText(['BOX-1', 'BOX-2']); await w.getByRole('button', { name: 'Select all' }).click(); await text(p, 'Confirm 4 in box · Admin PIN'); } },
+  { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('button', { name: 'Lab', exact: true }).or(p.getByRole('tab', { name: 'Lab', exact: true })).click(); await text(p, 'To put in box (6)'); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
+  { name: 'box-waiting-today', role: 'admin', path: '/', act: async (p) => text(p, 'To put in box (6)') },
+  { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.getByRole('button', { name: /Confirm 1 in box/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
+  { name: 'packet-label-box', role: 'supervisor', path: '/boxes?box=PKT-22&print=label', act: async (p) => { await text(p, 'Put in box'); await text(p, 'In BOX-3 · Admin PIN'); } },
+  { name: 'cycle-label-box', role: 'supervisor', path: '/labels/packet?cycle=cy62', act: async (p) => text(p, 'In BOX-1 · Admin PIN') },
+  { name: 'box-1-not-in', role: 'supervisor', path: '/boxes?box=BOX-1', act: async (p) => text(p, 'Not in the box yet') },
+  { name: 'seed-put-in', role: 'supervisor', path: '/boxes?box=PKT-21', act: async (p) => { await expect(p.locator('[data-piece="S20117"]').getByRole('button', { name: 'Take out' })).toBeVisible(); await p.getByLabel('Scan or type block or seed').fill('S20140'); await p.getByRole('button', { name: 'Add', exact: true }).click(); await text(p, /Put 1 seed in/); } },
+  { name: 'seed-box-4', role: 'supervisor', path: '/boxes?box=BOX-4', act: async (p) => { await p.getByLabel('Scan or type block or seed').fill('S20140'); await p.getByRole('button', { name: 'Add', exact: true }).click(); await text(p, 'Put 1 seed in BOX-4'); } },
   { name: 'laser', role: 'supervisor', path: '/laser', act: async (p) => { await text(p, 'At the laser'); await text(p, 'Waiting to accept'); } },
-  { name: 'polish', role: 'supervisor', path: '/polish', act: async (p) => { await text(p, 'At polish'); await text(p, 'Waiting for polish'); } },
+  { name: 'polish', role: 'supervisor', path: '/polish', act: async (p) => { await text(p, 'At polish'); await text(p, 'Waiting for polish'); await expect(p.getByText('Packet', { exact: true }).filter({ visible: true }).first()).toBeVisible(); } },
   { name: 'machine-prep', role: 'operator', path: '/machine?code=PE12', act: async (p) => { await text(p, 'Prep · 4 of 5 steps done'); await text(p, 'Continue prep'); await none(p, /Clean · free/); } },
   { name: 'machine-shut', role: 'operator', path: '/machine?code=PE07', act: async (p) => { await text(p, 'Shut down · 2 of 3 steps done'); await text(p, 'Continue shutdown'); } },
   { name: 'machine-prep-owner', role: 'owner', path: '/machine?code=PE12', act: async (p) => { await text(p, 'Prep · 4 of 5 steps done'); await none(p, 'Continue prep'); } },
