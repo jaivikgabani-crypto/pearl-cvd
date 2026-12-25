@@ -1,6 +1,6 @@
 // Run Feed (owner 24-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
 //  - steady: a reading with nothing to look at ("Okay", plan "continue", no change, nothing newly outside the usual) → folded in a strip
-//  - highlights: everything else · one filter chip per question the owner asks
+//  - highlights: everything else, but a small trim (≤ 10 %) goes in the strip too (owner 25-12-2026) · one filter chip per question the owner asks
 //  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
 import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
@@ -14,6 +14,12 @@ export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?
   defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
   /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;
   /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null } };
+
+/** a change that counts on the story bar and in Highlights (owner 25-12-2026): more than 10 % of the old value, or turned on / off (from or to 0) */
+export const BIG_CHANGE = 0.1;
+export const bigChange = (d: Pick<Delta, 'from' | 'to'>) => (d.from === 0) !== (d.to === 0) || Math.abs(d.to - d.from) > Math.abs(d.from) * BIG_CHANGE + 1e-9;
+/** a reading with small trims and nothing else to look at: a card in All, folded into the strip in Highlights */
+export const minorTrim = (e: FeedEntry) => e.type === 'reading' && e.changes.length > 0 && !e.changes.some(bigChange) && !e.lines.length && !e.crossed?.length && !e.defects?.length && !e.events?.length && (!e.plan || e.plan.go);
 
 const IST_MS = 5.5 * 3_600_000;
 export type FeedShift = { key: string; kind: 'day' | 'night'; /** start of the shift, ms */ from: number };
@@ -73,13 +79,13 @@ export function inFilter(e: FeedEntry, f: FeedFilter): boolean {
   if (f === 'sop') return SOP.includes(e.type);
   return e.type === 'defect' || e.type === 'recipe' || !!e.defects?.length || !!e.events?.length || (!!e.plan && !e.plan.go);
 }
-export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f) && (f !== 'highlights' || !e.quiet)).length;
+export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f) && (f !== 'highlights' || !(e.quiet || minorTrim(e)))).length;
 
-/** quiet readings that follow each other become one strip */
+/** quiet readings (and small trims) that follow each other become one strip */
 export function withStrips<E extends FeedEntry>(list: E[]): (E | { strip: E[]; id: string })[] {
   const out: (E | { strip: E[]; id: string })[] = [];
   for (const e of list) { const g = out.at(-1);
-    if (!e.quiet) out.push(e); else if (g && 'strip' in g) g.strip.push(e); else out.push({ strip: [e], id: `strip-${e.id}` }); }
+    if (!e.quiet && !minorTrim(e)) out.push(e); else if (g && 'strip' in g) g.strip.push(e); else out.push({ strip: [e], id: `strip-${e.id}` }); }
   return out;
 }
 
@@ -103,7 +109,7 @@ export type Milestone = { id: string; at: string; kind: ArcKind; n: number; bad:
 const kindOf = (e: FeedEntry): ArcKind | null =>
   e.type === 'start' || e.type === 'recipe' || e.type === 'stop' || e.type === 'resume' || e.type === 'heat' || e.type === 'shutdown' || e.type === 'result' ? e.type
     : e.type === 'leak' ? (e.badges?.some((b) => b.tone === 'red') ? 'leak' : null) : e.type === 'stage' ? (e.tag === 'Escalation' ? 'escalation' : null)
-      : e.defects?.length || e.events?.length ? 'defect' : e.changes.length ? 'change' : e.plan && !e.plan.go ? 'plan' : null;
+      : e.defects?.length || e.events?.length ? 'defect' : e.changes.some(bigChange) ? 'change' : e.plan && !e.plan.go ? 'plan' : null;
 /** the milestones of the run, oldest first */
 export function storyArc(entries: FeedEntry[]): Milestone[] {
   const out: (Milestone & { s: string })[] = [];
