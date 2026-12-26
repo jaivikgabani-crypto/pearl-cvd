@@ -7,21 +7,24 @@ import { DEFAULT_TITLE, labelLine } from '@/lib/finalBlocks';
 
 export const LABEL_MM = { w: 62, h: 28.9 };
 const PT = 96 / 72;
-/** text as large as fits its box: one line from `max` down to `min` pt, then (lines 3) wrapped and smaller until it fits */
-function Fit({ children, text, max, min, lines = 1, maxMm, className = '' }: { children?: ReactNode; text: string; max: number; min: number; lines?: 1 | 3; maxMm?: number; className?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
+/** text as large as fits its box: one line from `max` down to `min` pt, then (lines 2, 3) wrapped and smaller, down to `floor` pt, until it fits; what still does not fit ends in "…" */
+export function Fit({ children, text, max, min, lines = 1, floor = 4, maxMm, className = '' }: { children?: ReactNode; text: string; max: number; min: number; lines?: 1 | 2 | 3; floor?: number; maxMm?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null); const full = useRef<{ text: string; end: string } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return;
     const fit = () => {
       const room = el.clientWidth; if (!room) return;
       const set = (pt: number, wrap: boolean) => { el.style.fontSize = `${pt}pt`; el.style.whiteSpace = wrap ? 'normal' : 'nowrap'; };
+      const end = el.lastChild; const words = end instanceof Text ? (full.current?.text === text ? full.current.end : end.data) : ''; if (end instanceof Text) { full.current = { text, end: words }; end.data = words; }
       set(max, false); const one = Math.floor(Math.min(max, max * (room / el.scrollWidth)) * 10) / 10;
       if (one >= min || lines === 1) { set(one, false); return; }
       const tall = (maxMm ?? 99) * (96 / 25.4);
-      for (let pt = min + 2; pt >= 4; pt -= 0.25) { set(pt, true); if (el.scrollWidth <= room && el.scrollHeight <= Math.min(tall, pt * PT * 1.05 * 3 + 1)) return; }
+      for (let pt = lines === 3 ? min + 2 : min; pt >= floor; pt -= 0.25) { set(pt, true); if (el.scrollWidth <= room && el.scrollHeight <= Math.min(tall, pt * PT * 1.05 * lines + 1)) return; }
+      // too long at the smallest size: fewer words and "…", as real letters (a line-clamp's dots are missing in the iPhone PDF, and half a remark must show that it is one)
+      if (lines === 2 && end instanceof Text) for (let n = words.length - 1; n > 0 && el.scrollHeight > Math.min(tall, floor * PT * 1.05 * lines + 1); n--) end.data = `${words.slice(0, n).trimEnd()}…`;
     };
     fit(); void document.fonts?.ready.then(fit);
-  }, [text, max, min, lines, maxMm]);
+  }, [text, max, min, lines, floor, maxMm]);
   return <div ref={ref} className={`w-full [overflow-wrap:anywhere] ${className}`} style={{ lineHeight: 1.05 }}>{children ?? text}</div>;
 }
 
@@ -46,6 +49,6 @@ export function PacketLabel({ title, pcs, carats }: { title: string; pcs: number
 export const LABEL_PRINT_CSS = `@media print { header, nav, .no-print { display: none !important }
   html, body { margin: 0 !important; padding: 0 !important; width: ${LABEL_MM.w}mm; height: ${LABEL_MM.h - 0.2}mm !important; min-height: 0 !important; overflow: hidden !important; background: #fff !important }
   .label-paper { padding: 0 !important; margin: 0 !important; background: none !important; border-radius: 0 !important }
-  .label, .label * { color: #000 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact }
+  .label, .label * { print-color-adjust: exact; -webkit-print-color-adjust: exact }
   .label { position: absolute; left: 0; top: 0; z-index: 1; background: #fff !important; margin: 0 !important; break-inside: avoid } [data-label-logo] { filter: none !important }
   @page { size: ${LABEL_MM.w}mm ${LABEL_MM.h}mm; margin: 0 } }`;
