@@ -74,7 +74,7 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
     <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}>
       {found && <p className="px-5 py-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
       {/* pieces, ct and height are the three numbers of the card (24-12-2026, was a "Total" line under the pieces) */}
-      <LotCard lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
+      <LotCard byPiece={polish} lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
         chips={[facedBy(h.send?.processes) && 'Faced', ...(polish ? sideChips(h.what).map((x) => x[0].toUpperCase() + x.slice(1)) : [])]}
         pills={head && <CardPill tone={h.status === 'rejected' ? 'no' : 'wait'}>{head}</CardPill>}>
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}

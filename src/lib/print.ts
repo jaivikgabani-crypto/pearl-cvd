@@ -40,6 +40,25 @@ export async function printDoc(spec: PrintSpec): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+/** where a tall sheet is cut into pages: never through a block that fits on one page (a machine's entry, a row, the signatures), but just above it.
+ *  An entry longer than a page is cut between its rows. All numbers in the same unit; answers the start of each page. (owner 26-12-2026: the iPhone PDF cut lines in half) */
+export function pageStarts(total: number, page: number, blocks: [top: number, bottom: number][]): number[] {
+  const starts = [0]; const fits = blocks.filter(([a, z]) => z - a <= page && z > a);
+  for (let top = 0; top + page < total - 0.5;) {
+    let cut = top + page;
+    for (;;) { const hit = fits.filter(([a, z]) => a < cut - 0.5 && z > cut + 0.5 && a > top + 0.5); if (!hit.length) break; cut = Math.min(...hit.map(([a]) => a)); }
+    starts.push(cut); top = cut;
+  }
+  return starts;
+}
+
+/** what must stay whole on a page: everything its own print style keeps whole, plus rows, list items, paragraphs, headings and pictures */
+function keepWhole(el: HTMLElement): [number, number][] {
+  const y0 = el.getBoundingClientRect().top;
+  return Array.from(el.querySelectorAll<HTMLElement>('*')).filter((x) => /^(TR|LI|P|H1|H2|H3|DL|IMG|FIGURE)$/.test(x.tagName) || getComputedStyle(x).breakInside.startsWith('avoid'))
+    .map((x) => { const r = x.getBoundingClientRect(); return [r.top - y0, r.bottom - y0] as [number, number]; });
+}
+
 /** the page as it prints: every @media print rule applied to the screen for a moment, then each page drawn to an image */
 export async function makePdf(spec: PrintSpec): Promise<File> {
   const { domToCanvas } = await import('modern-screenshot');
@@ -54,6 +73,8 @@ export async function makePdf(spec: PrintSpec): Promise<File> {
   };
   for (const s of Array.from(document.styleSheets)) { try { walk(s.cssRules, false); } catch { /* other-origin sheet */ } }
   const tmp = document.createElement('style'); tmp.textContent = css.join('\n'); document.head.appendChild(tmp);
+  // the dark palette is for the screen only: without this a phone in dark mode drew light grey words on the white page
+  const theme = document.documentElement.dataset.theme; document.documentElement.dataset.theme = 'light';
   const main = document.querySelector('main') as HTMLElement | null;
   const old = main?.getAttribute('style') ?? null;
   if (main) main.style.cssText += `;width:${cw}mm!important;max-width:none!important;padding:0!important;margin:0!important`;
@@ -68,9 +89,10 @@ export async function makePdf(spec: PrintSpec): Promise<File> {
       const wmm = Math.min(cw, el.offsetWidth * pxmm);
       const scale = Math.min(4, Math.max(2, 2400 / Math.max(1, el.offsetWidth)));   // ~300 dpi on A4, sharper on small labels
       const canvas = await domToCanvas(el, { scale, backgroundColor: '#ffffff' });
-      const perMm = canvas.width / wmm; const sliceH = Math.floor(ch * perMm);
-      for (let top = 0; top < canvas.height; top += sliceH) {
-        const hpx = Math.min(sliceH, canvas.height - top);
+      const perMm = canvas.width / wmm; const sliceH = Math.floor(ch * perMm); const k = canvas.height / Math.max(1, el.offsetHeight);
+      const starts = canvas.height > sliceH ? pageStarts(canvas.height, sliceH, keepWhole(el).map(([a, z]) => [Math.floor(a * k), Math.ceil(z * k)])).map(Math.floor) : [0];
+      for (const [i, top] of starts.entries()) {
+        const hpx = Math.min(sliceH, (starts[i + 1] ?? canvas.height) - top);
         if (top > 0 && hpx < perMm * 2) break;                       // a sliver of blank edge
         const c = document.createElement('canvas'); c.width = canvas.width; c.height = hpx;
         const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, -top);
@@ -79,7 +101,7 @@ export async function makePdf(spec: PrintSpec): Promise<File> {
     }
     return new File([pdf(pages, c2px(pages))], `${spec.name.replace(/[\\/:*?"<>|]+/g, '-')}.pdf`, { type: 'application/pdf' });
   } finally {
-    tmp.remove();
+    tmp.remove(); if (theme == null) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme;
     if (main) { if (old == null) main.removeAttribute('style'); else main.setAttribute('style', old); }
   }
 }

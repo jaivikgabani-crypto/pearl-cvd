@@ -2,11 +2,12 @@
 // A lot that is at the laser or at polish now (owner 25-12-2026): machine, processes, target seed height, remark, who issued it and how long ago, and
 // one button to its job. Shown wherever its label is scanned: Issue, Scan, the piece and batch page.
 import { useEffect, useState } from 'react';
+import { useSeedStarts } from '@/components/SeedStart';
 import { Button } from '@/components/ui';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { fetchOpenJob, mayOpenJob, type OpenJob } from '@/lib/openJob';
 import { sideLabel } from '@/lib/polish';
-import { targetText } from '@/lib/seedHeight';
+import { seedStartText, targetText } from '@/lib/seedHeight';
 import { useSession } from '@/lib/session';
 
 /** asked again when the id changes; undefined = still asking */
@@ -17,24 +18,26 @@ export function useOpenJob(type: 'packet' | 'piece' | 'batch', id: string | null
 }
 /** the target height, large: the first thing the laser must read */
 export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-violet-600 px-3 py-2 text-white"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
-/** `rows` only: on the job's own page, where the button would lead to itself */
-export default function OpenJobCard({ j, rows }: { j: OpenJob; rows?: boolean }) {
-  const { person, can } = useSession(); const laser = j.dept === 'laser'; const at = laser ? 'the laser' : 'polish'; const h = hoursSince(j.issued_at);
-  const machines = j.machines?.map((m) => (m.name && m.name !== m.code ? `${m.code} ${m.name}` : m.code)).join(' + ');
-  const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3 py-1"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="min-w-0 break-words text-right font-semibold text-slate-900">{v}</dd></div>;
+const PILL = 'inline-block rounded-full px-2.5 py-1 text-[13px] font-semibold';
+/** `rows` only: on the job's own page, where the button would lead to itself. `seed`: the chocolate, block or batch, for the height of its mother seed */
+export default function OpenJobCard({ j, rows, seed }: { j: OpenJob; rows?: boolean; seed?: string | null }) {
+  const { person, can } = useSession(); const laser = j.dept === 'laser'; const h = hoursSince(j.issued_at); const by = j.accepted?.by; const start = useSeedStarts([laser ? seed : null]);
+  const row = (k: string, v: React.ReactNode) => <div className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-x-2"><dt className="text-slate-600">{k}</dt><dd className="flex min-w-0 flex-wrap items-center gap-1.5 break-words font-semibold text-slate-900">{v}</dd></div>;
+  const none = (t: string) => <span className="font-normal text-slate-600">{t}</span>;
   return (
-    <section aria-label={laser ? 'Open laser job' : 'Open polish job'} className="space-y-2 rounded-2xl bg-white p-4 text-sm text-slate-900 shadow-sm ring-1 ring-slate-900/5">
-      {!rows && <h2 className="font-semibold">At {at} now{j.outside ? ' (outside party)' : ''}</h2>}
+    <section aria-label={laser ? 'Open laser job' : 'Open polish job'} className="space-y-3 rounded-2xl bg-white p-4 text-sm text-slate-900 shadow-sm ring-1 ring-slate-900/5">
+      {!rows && <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">At {laser ? 'the laser' : 'polish'} now{j.outside ? ' (outside party)' : ''}</h2>{j.job_no && <span className="rounded-full bg-slate-500/10 px-2.5 py-1 text-xs tabular-nums text-slate-700">{j.job_no}</span>}</div>}
       {!!j.sr_target_um && <SrBig um={j.sr_target_um} />}
-      <dl className="divide-y divide-slate-100">
-        {row(laser ? 'Machine' : 'Ghanti', machines || (j.outside ? 'outside' : 'not chosen yet'))}
-        {laser ? row('Processes', j.processes?.length ? j.processes.join(' + ') : '—') : row('Side', j.side ? sideLabel(j.side) : '—')}
-        {row('Remarks', j.notes || '—')}
-        {row('Issued by', [j.by ?? '—', j.to && `to ${j.to}`].filter(Boolean).join(' '))}
-        {row('Issued', `${new Date(j.issued_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}${h != null ? ` · ${fmtHours(h)} ago` : ''}`)}
-        {!j.outside && row('Accepted', j.accepted?.by ? `by ${j.accepted.by}` : 'not yet')}
-        {(j.pcs != null || j.ct != null) && !rows && row('In the job', [j.pcs != null && `${j.pcs} ${j.pcs === 1 ? 'lot' : 'lots'}`, j.ct != null && `${Number(j.ct).toFixed(2)} ct`, j.job_no].filter(Boolean).join(' · '))}
+      <dl className="space-y-2">
+        {/* the name once when the person it went to accepted it; two names when somebody else did */}
+        {row(j.outside ? 'Party' : 'With', j.outside ? j.to ?? '—' : <>{(!by || by !== j.to) && (j.to ?? '—')}<span className={`${PILL} ${by ? 'bg-emerald-500/15 text-emerald-800' : 'bg-amber-400/20 text-amber-900'}`}>{by ? `Accepted · ${by}` : 'Waiting to accept'}</span></>)}
+        {row(laser ? 'Machine' : 'Ghanti', j.machines?.length ? j.machines.map((m) => <span key={m.code} className={`${PILL} bg-sky-500/10 text-sky-900`}>{m.name && m.name !== m.code ? `${m.code} ${m.name}` : m.code}</span>) : none(j.outside ? 'outside' : 'not chosen yet'))}
+        {laser ? row('Work', j.processes?.length ? j.processes.map((p) => <span key={p} className={`${PILL} bg-slate-500/10 text-slate-800`}>{p}</span>) : none('—')) : row('Side', j.side ? <span className={`${PILL} bg-slate-500/10 text-slate-800`}>{sideLabel(j.side)}</span> : none('—'))}
+        {laser && seed && start[seed] !== undefined && row('Seed C1', seedStartText(start[seed]))}
+        {(j.pcs != null || j.ct != null) && !rows && row('In the job', [j.pcs != null && `${j.pcs} ${j.pcs === 1 ? 'lot' : 'lots'}`, j.ct != null && `${Number(j.ct).toFixed(2)} ct`].filter(Boolean).join(' · '))}
+        {j.notes && row('Remarks', <span className="font-normal">{j.notes}</span>)}
       </dl>
-      {!rows && mayOpenJob(j, person?.role, can) && <Button full href={`/${j.dept}?job=${j.id}`}>Open {j.dept} job</Button>}
+      <p className="border-t border-slate-500/15 pt-2 text-xs text-slate-600">Issued {new Date(j.issued_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}{h != null ? ` · ${fmtHours(h)} ago` : ''}{j.by ? ` · by ${j.by}` : ''}</p>
+      {!rows && mayOpenJob(j, person?.role, can) && <Button full href={`/${j.dept}?job=${j.id}`}>Open {j.job_no ?? `${j.dept} job`} →</Button>}
     </section>);
 }

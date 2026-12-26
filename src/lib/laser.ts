@@ -52,8 +52,10 @@ export const allInVault = (l: Pick<Laser, 'vault'>, j: LaserJob) => (l.vault?.[j
 export function jobStand(j: Pick<LaserJob, 'outside'>, hand: { status?: string; to?: string | null } | null | undefined, acc: { by: string | null } | undefined): { text: string; tone: 'wait' | 'ok' | 'no' } | null {
   if (hand?.status === 'rejected') return { text: 'Not accepted: sent back', tone: 'no' };
   if (hand) return { text: j.outside ? `Waiting for ${hand.to ?? 'receiver'} approval` : 'Waiting for Laser approval', tone: 'wait' };
-  return acc?.by ? { text: `Accepted by ${acc.by}`, tone: 'ok' } : null;
+  return acc?.by ? { text: `Accepted · ${acc.by}`, tone: 'ok' } : null;
 }
+/** the person it was issued to, when the status line does not say that name already (owner 26-12-2026: one name once); another person's accept keeps both */
+export const jobFor = (j: Pick<LaserJob, 'outside' | 'to'>, acc: { by: string | null } | undefined) => (j.outside || acc?.by === j.to ? null : j.to);
 
 export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
   const l: Laser = structuredClone(base);

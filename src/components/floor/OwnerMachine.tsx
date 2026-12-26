@@ -169,6 +169,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
       const crossed = told && was ? FLOOR_PARAMS.map((p) => p.key).filter((k) => !SETTING_KEYS.includes(k) && num(r[k]) !== null && num(was[k]) !== null && !!band(k, num(r[k]), stepOf(k)).out && !band(k, num(was[k]), stepOf(k)).out).map(delta) : [];
       if (told) prev = r;
       out.push({ id: r.id, at: r.taken_at, type: isRep ? 'defect' : 'reading', by: byOf(r), lines, changes, crossed, defects, events, plan, photos: phOf(r.id), vals: { temp: num(r.temp), power: num(r.power) },
+        params: told ? CHANGE_KEYS.flatMap((k) => { const v = num(r[k]); return v === null ? [] : [{ k, v }]; }) : undefined,
         quiet: !isRep && !lines.length && !changes.length && !crossed.length && !defects.length && !events.length && (!plan || plan.go) });
     }
     for (const c of mb?.recipe_changes ?? []) if (c.at >= (cyc.start_at ?? '')) out.push({ id: `rc${c.at}`, at: c.at, type: 'recipe', by: c.by, changes: [], photos: [], quiet: false,

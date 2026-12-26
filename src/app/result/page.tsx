@@ -84,8 +84,11 @@ function ResultInner() {
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
           <div className="grid grid-cols-2 gap-2">
+            {/* the height it ended with is what everybody asks first (owner 26-12-2026); the server's figure, the same as over the piece map */}
+            {c.avg_final_hg != null && <div className="surface col-span-2 flex items-end justify-between gap-3 p-4" aria-label="Avg height"><div><p className="text-sm text-slate-600">Avg height</p><p className="text-4xl font-bold leading-tight tabular-nums">{n2(c.avg_final_hg)} <span className="text-xl font-semibold">mm</span></p></div>
+              {finals.length > 1 && hi > lo && <p className="pb-1 text-right text-sm tabular-nums text-slate-600">lowest <b className="text-slate-900">{n2(lo)}</b><br />highest <b className="text-slate-900">{n2(hi)}</b></p>}</div>}
             <Stat label="Growth rate" value={n2(c.growth_rate) || '—'} sub={differs(c) ? `µm/h · Kodllin figure, differs from heights (${n2(c.rate_from_heights)})` : 'µm/h'} />
-            <Stat label="Growth" value={c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '—'} sub={c.avg_initial_hg != null ? `${n2(c.avg_initial_hg)} → ${n2(c.avg_final_hg)} mm` : 'mm'} />
+            <Stat label="Growth" value={c.avg_growth_hg != null ? `+${n2(c.avg_growth_hg)}` : '—'} sub={c.avg_initial_hg != null ? `mm · started at ${n2(c.avg_initial_hg)}` : 'mm'} />
             <Stat label="Run time" value={c.run_hours != null ? hhmm(Number(c.run_hours)) : '—'} sub="hours" />
             <Stat label="Weight" value={n2(c.final_wt) || '—'} sub={c.initial_wt != null ? `in ${n2(c.initial_wt)} ct` : 'ct'} />
           </div>
@@ -101,7 +104,7 @@ function ResultInner() {
       </div>
       {c && finals.length > 0 && (
         <section className="min-w-0 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-900/5 print:hidden">
-          <h2 className="mb-2 text-sm font-semibold text-slate-600">Final height of each piece · {cols[sel]}</h2>
+          <h2 className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-sm font-semibold text-slate-600"><span>Final height of each piece · {cols[sel]}</span>{c.avg_final_hg != null && <span className="text-base font-bold tabular-nums text-slate-900">Avg {n2(c.avg_final_hg)} mm</span>}</h2>
           {/* owner 19-12-2026: a wide moly scrolls inside the card instead of running off the phone */}
           <div className="w-full min-w-0 overflow-x-auto">
             <div className="min-w-0"><p className="text-center text-[11px] font-bold text-slate-500">(L) LOWER</p>

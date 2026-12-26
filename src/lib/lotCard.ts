@@ -3,18 +3,21 @@ import { f2, type Stats } from './facts';
 import type { Batch } from './floor';
 import type { Lot, LotPiece } from './lot';
 
-export type CardKind = 'chocolate' | 'packet' | 'blocks' | 'seeds' | 'batch';
+export type CardKind = 'chocolate' | 'packet' | 'blocks' | 'seeds' | 'mixed' | 'batch';
 /** all seeds = seeds; anything else separated = blocks */
 export const looseKind = (types: (string | null | undefined)[]): 'blocks' | 'seeds' => (types.length && types.every((t) => t === 'seed') ? 'seeds' : 'blocks');
-/** a packet is a packet everywhere, on Polish and Incoming too (owner 25-12-2026, replaces "blocks at polish" of 24-12) */
+/** what is polished leads at polish (owner 26-12-2026, replaces "packet at polish" of 25-12): blocks, seeds or both; the packet is a pill beside it */
+export const pieceKind = (types: (string | null | undefined)[]): CardKind => (types.length && types.every((t) => t === 'chocolate') ? 'chocolate' : types.includes('seed') && types.includes('block') ? 'mixed' : looseKind(types));
+/** a packet is a packet everywhere else */
 export function cardKind(lot: Lot | null, pieces: Pick<LotPiece, 'type'>[]): CardKind {
   if (lot?.own.kind === 'chocolate') return 'chocolate';
   return lot?.own.kind === 'packet' ? 'packet' : looseKind(pieces.map((p) => p.type));
 }
 /** The breakdown pills. One lot: "9 blocks" / "2 of 4 blocks" (a packet). Several: every lot says its own count, so they add up to PCS:
  *  "This packet: 2 blocks" + "+1 batch: 2 blocks" = 4 (it said "2 blocks" over "4 pcs"). */
-export function lotChips(l: Lot | null): string[] {
-  if (!l) return []; const { own, rest } = l; const packed = own.kind === 'packet' || own.kind === 'batch';
+export function lotChips(l: Lot | null, kind?: CardKind): string[] {
+  if (!l) return []; if (kind && kind !== 'packet' && l.own.kind === 'packet' && !l.own.of && !l.rest.length && !l.own.words.includes('+')) return [];   // "BLOCKS" and the pieces are on the card already
+  const { own, rest } = l; const packed = own.kind === 'packet' || own.kind === 'batch';
   const mine = own.of ? `${own.n} of ${own.of} ${own.words.includes('+') ? 'pieces' : own.words.replace(/^\d+ /, '').replace(/s?$/, 's')}` : own.words;
   return [packed && rest.length ? `This ${own.kind}: ${mine}` : own.kind === 'packet' ? mine : null,
     ...rest.map((r) => (r.kind === 'packet' || r.kind === 'batch' ? `+${r.groups} ${r.kind === 'batch' && r.groups > 1 ? 'batches' : `${r.kind}${r.groups > 1 ? 's' : ''}`}: ${r.words}` : `+${r.words}`))].filter((x): x is string => !!x);

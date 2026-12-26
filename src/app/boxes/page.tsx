@@ -4,7 +4,7 @@
 // in by scanning their labels (or typing C1004); a chocolate leaves its box by itself when it is issued to the laser.
 // Packets (owner 15-12-2026): a plastic packet holding the blocks separated from one chocolate (PKT-1 …) is a box with purpose
 // 'packet': only blocks go in it, its label lists nothing but scanning it shows every block with weight and height.
-// ?box=<id> or ?no=BOX-3 / PKT-2 opens one box · &print=label | list prints the box label (50 × 30 mm) or the contents sheet (A4).
+// ?box=<id> or ?no=BOX-3 / PKT-2 opens one box · &print=label | list prints the label (62 × 28.9 mm) or the contents sheet (A4).
 import { type PeHint, peShown, usePeNames } from '@/lib/peNames';
 import type { HoldTag } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
@@ -25,11 +25,13 @@ import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
 import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
 import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
+import { LABEL_MM, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
+import { packetLot, runTight, runWords } from '@/lib/lotLabel';
 import BoxContents from '@/components/boxes/BoxContents';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import PacketPieces from '@/components/boxes/PacketPieces';
 import { type Box, boxLots, boxTotals, ct, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, piecesOnly, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
-import type { PeInfo } from '@/lib/peCode';
+import { packetCode, type PeInfo } from '@/lib/peCode';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
 type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null; seed?: boolean; hold?: HoldTag | null; length?: number | null; width?: number | null };
@@ -92,47 +94,18 @@ function Qr({ value, className }: { value: string; className: string }) {
 
 /** a packet by its code; a storage box (BOX-3) has no code, its number is its name */
 const boxName = (b: Box) => (isPkt(b) ? peShown(b.box_no).code : b.box_no);
-/** packet label (owner 15-12-2026): machine number + run name highlighted (the company knows a packet by them), total weight, pieces (very important), average height */
-function PacketLabel({ b, code }: { b: Box; code?: string }) {
-  // one batch: machine number on top, the run name under it (batch_ident starts with the machine: not repeated)
-  const keys = [...new Map(b.items.filter((i) => i.run || i.machine).map((i) => [`${i.machine}|${i.run}`, i])).values()];
-  const one = keys.length === 1 ? keys[0] : null;
-  const mc = one?.machine ?? null; const run = one?.run && mc && one.run.startsWith(`${mc} `) ? one.run.slice(mc.length + 1).replace(/^[·\s]+/, '') : one?.run ?? null;
-  const all = inPkt(b); const tag = tagOf(b);
-  const hs = all.map((i) => Number(i.height) || 0).filter((x) => x > 0);
-  return (
-    <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black">
-      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
-      <div className="min-w-0 flex-1 leading-none">
-        <div className="flex items-center justify-between gap-[0.5mm]"><span className="min-w-0 truncate text-[7pt] font-black">{code ?? boxName(b)}</span><span className="flex items-center gap-[0.5mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[4.5pt] font-bold tracking-[0.04em]">PEARL EXIM</span></span></div>
-        {keys.length > 0 && <div className="mt-[0.8mm] rounded-[0.6mm] bg-black px-[0.8mm] py-[0.6mm] font-black leading-[1.1] text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
-          {one ? <>{mc && <div className="text-[11pt]">{mc}</div>}{run && <div className="whitespace-nowrap text-[7.5pt]">{run}</div>}</> : <div className="text-[9pt]">{keys.length} batches</div>}</div>}
-        {/* REJECT / OK of its held pieces, else from the packet's name, so two packets of one batch are told apart (owner 24-12-2026) */}
-        {tag && !keys.length && <div aria-label="Sorted as" className="mt-[0.8mm] rounded-[0.6mm] border-[0.5mm] border-black px-[0.8mm] py-[0.4mm] text-center text-[11pt] font-black leading-none">{tag}</div>}
-        <div className="mt-[0.8mm] text-[10pt] font-black">{ct(all).toFixed(2)} ct</div>
-        <div className="mt-[0.6mm] flex items-center gap-[1mm] whitespace-nowrap text-[10pt] font-black">{all.length} pcs{tag && keys.length > 0 && <span aria-label="Sorted as" className="rounded-[0.5mm] border-[0.4mm] border-black px-[0.5mm] text-[7.5pt] leading-[1.15]">{tag}</span>}</div>
-        {!!b.seeds?.length && <div className="mt-[0.4mm] whitespace-nowrap text-[6pt] font-bold">{pieceWord(b)}</div>}
-        <div className="mt-[0.6mm] text-[7pt] font-bold">Avg H {hs.length ? (hs.reduce((t, x) => t + x, 0) / hs.length).toFixed(2) : '–'} mm</div>
-      </div>
-    </div>);
+/** the label stuck on a packet or a storage box (owner 26-12-2026: both on the 62 × 28.9 mm roll): scan it to see what is inside */
+function BoxLabel({ b, code, from, chocolate }: { b: Box; code: string; /** the machine it started on */ from: string | null; /** the chocolate its pieces were cut from */ chocolate: string | null }) {
+  const qr = `PEARLBOX|${b.id}|${b.box_no}`;
+  if (!isPkt(b)) return <StoreBoxLabel qr={qr} no={b.box_no} title={b.name} place={b.location} />;
+  return <PacketLabel b={b} qr={qr} code={code} from={from} chocolate={chocolate} />;
 }
-
-/** the label stuck on the box (50 × 30 mm): scan it to see what is inside */
-function BoxLabel({ b, code }: { b: Box; code?: string }) {
-  if (isPkt(b)) return <PacketLabel b={b} code={code} />;
-  // a packet label carries one more line (pcs · ct): smaller QR and text so it all fits in 30 mm (owner 15-12-2026)
-  const pkt = isPkt(b);
-  return (
-    <div className="label mx-auto flex h-[30mm] w-[50mm] items-center gap-[1.5mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.5mm]">
-      <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className={`${pkt ? 'h-[23mm] w-[23mm]' : 'h-[26mm] w-[26mm]'} shrink-0`} />
-      <div className="min-w-0 flex-1 leading-tight">
-        <div className="mb-[0.6mm] flex items-center gap-[0.8mm]"><img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[3mm] w-auto" /><span className="whitespace-nowrap text-[6pt] font-bold tracking-[0.06em]">PEARL EXIM</span></div>
-        <div className={`${pkt ? 'text-[12pt]' : 'text-[13pt]'} font-black leading-none`}>{boxName(b)}</div>
-        {b.name && <div className={`mt-[0.6mm] line-clamp-2 ${pkt ? 'text-[7pt]' : 'text-[8pt]'} font-bold leading-tight`}>{b.name}</div>}
-        {pkt && <div className="mt-[0.6mm] whitespace-nowrap text-[7pt] font-bold">{b.items.length} pcs · {ct(b.items).toFixed(2)} ct</div>}
-        <div className={`mt-[0.6mm] ${pkt ? 'whitespace-nowrap text-[5.5pt]' : 'text-[7pt]'}`}>{pkt ? 'Scan: blocks inside' : 'Scan to see the pieces inside'}</div>
-      </div>
-    </div>);
+function PacketLabel({ b, qr, code: known, from, chocolate }: { b: Box; qr: string; code: string; from: string | null; chocolate: string | null }) {
+  // a packet of seeds only: the server names a packet by its blocks, so its run comes from the seeds themselves
+  const seeds = b.items.length ? [] : b.seeds ?? []; const name = usePeNames(seeds.map((i) => i.no)); const grown = seeds.map((i) => ({ i: name(i.no, i).info, s: i })).map(({ i, s }) => ({ machine: i?.now_machine ?? i?.machine ?? s.machine, run: i?.run ?? s.run, cycle: i?.cycle }));
+  const code = known === b.box_no && grown[0]?.run && grown.every((g) => g.run === grown[0].run && g.machine === grown[0].machine) ? packetCode(grown[0].machine, grown[0].run, { cycle: grown[0].cycle }) : known;
+  const l = packetLot(b, chocolate); const run = l.lots > 1 ? `${l.lots} batches` : runWords(code);
+  return <LotLabel kind={l.kind} qr={qr} caption={l.lots > 1 ? b.box_no : runTight(code)} run={run} from={l.lots > 1 ? null : from} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} />;
 }
 
 /** A4 sheet of what is in the box, to keep with it */
@@ -216,16 +189,16 @@ function Boxes() {
 
   if (print && box) return (
     <main className="mx-auto w-full max-w-5xl px-4 pb-6 pt-4">
-      <style>{`@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
-        .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important } .label { border: none !important; border-radius: 0 !important }
-        ${print === 'label' ? '@page { size: 50mm 30mm; margin: 0 } .label { height: 29mm !important }' : '@page { size: A4; margin: 10mm }'} }`}</style>
+      <style>{print === 'label' ? LOT_PRINT_CSS : `@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
+        .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important }
+        @page { size: A4; margin: 10mm } }`}</style>
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">{isPkt(box) ? 'Packet' : 'Box'} {print === 'label' ? 'label' : 'contents'} · {isPkt(box) ? pktTitle(box) : boxName(box)}</h1>
         <Button kind="ghost" onClick={() => router.replace(`/boxes?box=${box.id}`)}>Back</Button>
-        <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: 50, h: 30, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
+        <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: LABEL_MM.w, h: LABEL_MM.h, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
-      {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 50 × 30 mm · margins None · scale 100%</p>}
-      {print === 'label' ? <BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : undefined} /> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
+      {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 62 × 28.9 mm · margins None · scale 100%</p>}
+      {print === 'label' ? <LabelPaper><BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : box.box_no} from={isPkt(box) ? pname(box.box_no).from ?? null : null} chocolate={codes[box.id]?.chocolate ?? null} /></LabelPaper> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
       {print === 'label' && isPkt(box) && <div className="mt-4"><ConfirmBox match={(l) => l.packet_id === box.id} /></div>}
     </main>);
 

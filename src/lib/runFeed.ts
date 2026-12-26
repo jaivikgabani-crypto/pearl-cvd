@@ -1,6 +1,7 @@
 // Run Feed (owner 24-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
-//  - steady: a reading with nothing to look at ("Okay", plan "continue", no change, nothing newly outside the usual) → folded in a strip
-//  - highlights: everything else, but a small trim (≤ 10 %) goes in the strip too (owner 25-12-2026) · one filter chip per question the owner asks
+//  - every reading is written out with all its values (owner 26-12-2026; before, the steady ones were folded into a strip)
+//  - steady: a reading with nothing to look at ("Okay", plan "continue", no change, nothing newly outside the usual); it and a small trim (≤ 10 %) are left
+//    out of Highlights only · one filter chip per question the owner asks
 //  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
 import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
@@ -9,16 +10,16 @@ export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'le
 export type Delta = { k: string; from: number; to: number; /** the new value against this machine's usual range */ out?: 'high' | 'low' | null; band?: string };
 export type DefectChip = { label: string; n: number | null; pieces?: number[]; serious: boolean };
 export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: Tone }[];
-  changes: Delta[]; photos: P[]; /** nothing to look at: folded into a strip */ quiet: boolean;
+  changes: Delta[]; photos: P[]; /** nothing to look at: not in Highlights */ quiet: boolean;
   badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string;
   defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
   /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;
-  /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null } };
+  /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null }; /** everything typed in the reading, in the order of the form */ params?: { k: string; v: number }[] };
 
 /** a change that counts on the story bar and in Highlights (owner 25-12-2026): more than 10 % of the old value, or turned on / off (from or to 0) */
 export const BIG_CHANGE = 0.1;
 export const bigChange = (d: Pick<Delta, 'from' | 'to'>) => (d.from === 0) !== (d.to === 0) || Math.abs(d.to - d.from) > Math.abs(d.from) * BIG_CHANGE + 1e-9;
-/** a reading with small trims and nothing else to look at: a card in All, folded into the strip in Highlights */
+/** a reading with small trims and nothing else to look at: in All, not in Highlights */
 export const minorTrim = (e: FeedEntry) => e.type === 'reading' && e.changes.length > 0 && !e.changes.some(bigChange) && !e.lines.length && !e.crossed?.length && !e.defects?.length && !e.events?.length && (!e.plan || e.plan.go);
 
 const IST_MS = 5.5 * 3_600_000;
@@ -71,23 +72,16 @@ export function bandOf(hist: Reading[]) {
 }
 
 export type FeedFilter = 'highlights' | 'all' | 'defects' | 'photos' | 'sop';
-export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'highlights', label: 'Highlights' }, { k: 'all', label: 'All' }, { k: 'defects', label: 'Defects & Plans' }, { k: 'photos', label: 'Photos' }, { k: 'sop', label: 'SOP & Leaks' }];
+export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'highlights', label: 'Highlights' }, { k: 'defects', label: 'Defects & Plans' }, { k: 'photos', label: 'Photos' }, { k: 'sop', label: 'SOP & Leaks' }];
 const SOP: EType[] = ['stage', 'leak', 'clean', 'heat', 'stop', 'resume'];
 export function inFilter(e: FeedEntry, f: FeedFilter): boolean {
-  if (f === 'all' || f === 'highlights') return true;   // highlights keeps the quiet ones too: they are drawn as one strip
+  if (f === 'all') return true;
+  if (f === 'highlights') return !(e.quiet || minorTrim(e));
   if (f === 'photos') return e.photos.length > 0;
   if (f === 'sop') return SOP.includes(e.type);
   return e.type === 'defect' || e.type === 'recipe' || !!e.defects?.length || !!e.events?.length || (!!e.plan && !e.plan.go);
 }
-export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f) && (f !== 'highlights' || !(e.quiet || minorTrim(e)))).length;
-
-/** quiet readings (and small trims) that follow each other become one strip */
-export function withStrips<E extends FeedEntry>(list: E[]): (E | { strip: E[]; id: string })[] {
-  const out: (E | { strip: E[]; id: string })[] = [];
-  for (const e of list) { const g = out.at(-1);
-    if (!e.quiet && !minorTrim(e)) out.push(e); else if (g && 'strip' in g) g.strip.push(e); else out.push({ strip: [e], id: `strip-${e.id}` }); }
-  return out;
-}
+export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f)).length;
 
 /** low–high of the values given, or the one value ("905–912", "3200") */
 export function span(xs: (number | null | undefined)[]): string | null {
@@ -120,6 +114,11 @@ export function storyArc(entries: FeedEntry[]): Milestone[] {
   }
   const t = out.map((m) => Date.parse(m.at)); const all = Math.max(1, (t.at(-1) ?? 0) - (t[0] ?? 0));
   return out.map((m, i) => ({ id: m.id, at: m.at, kind: m.kind, n: m.n, bad: m.bad, gap: i ? (t[i] - t[i - 1]) / all : 0 }));
+}
+/** under which dots the date is written (owner 26-12-2026): the first of each factory day, and the last one, so the bar scrolled to its end always shows a date */
+export function dateShown(arc: { at: string }[]): boolean[] {
+  const day = (iso: string) => Math.floor((Date.parse(iso) + IST_MS) / 86_400_000);
+  return arc.map((m, i) => !i || i === arc.length - 1 || day(m.at) !== day(arc[i - 1].at));
 }
 /** a number typed or read, or null */
 export const val = (r: Reading, k: string) => num(r[k]);

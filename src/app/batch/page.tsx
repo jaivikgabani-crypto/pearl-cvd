@@ -134,10 +134,10 @@ function BatchInner() {
         onClick={() => offerCrop({ batchId: id, batchNo: d?.batch_no ?? null, hint: bat ? batchHint(bat, m) : { kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo }, machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, photos: cropable })}>
         ✂ Crop blocks from a photo</button>}
       {/* 1. where it is and the one next step (owner 05-12-2026: simple, not cluttered) */}
-      <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} />
+      <NextStep b={bat} m={m} wait={wait} card={card} waitH={waitH} free={free} id={id} can={can} laserJob={job?.dept === 'laser' ? job.id : null} />
 
       {/* at the laser or polish: machine, processes, target height, remarks (owner 25-12-2026) */}
-      {job && <OpenJobCard j={job} />}
+      {job && <OpenJobCard j={job} seed={id} />}
 
       {/* 2. one compact summary instead of four tiles + a colour section */}
       <Card className="space-y-3">
@@ -150,7 +150,7 @@ function BatchInner() {
         </div>
         {colours.some(([c]) => c !== 'Not set') && <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3"><span className="mr-1 text-xs font-medium text-slate-600">Colour</span>
           {colours.map(([c, n]) => <Pill key={c} tone={c === 'Not set' ? 'neutral' : 'blue'}>{c} · {n}</Pill>)}</div>}
-        {bat && bat.cycles_done > 0 && seedStart !== undefined && <div className="border-t border-slate-100 pt-3"><SeedStartLine s={seedStart} /></div>}
+        {bat && bat.cycles_done > 0 && seedStart !== undefined && job?.dept !== 'laser' && <div className="border-t border-slate-100 pt-3"><SeedStartLine s={seedStart} /></div>}
         {made?.made_by && <p className="border-t border-slate-100 pt-3 text-sm text-slate-600" aria-label="Made by">Made by <b>{made.made_by}</b></p>}
         {/* labels (owner 21-12-2026): the start label of the running cycle; the packet label of the last result */}
         {(run || (bat?.cycles_done ?? 0) > 0) && <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 print:hidden">
@@ -219,7 +219,7 @@ const Mini = ({ label, value, sub }: { label: string; value: React.ReactNode; su
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 /** The top card: where the batch is now, what was done since the last cycle, and one clear next step (others as small links). */
-function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null; m: Machine | null; wait: Batch | null; card: FlowCard | null; waitH: number | null; free: Machine[]; id: string; can: (c: string) => boolean }) {
+function NextStep({ b, m, wait, card, waitH, free, id, can, laserJob }: { b: Batch | null; m: Machine | null; wait: Batch | null; card: FlowCard | null; waitH: number | null; free: Machine[]; id: string; can: (c: string) => boolean; /** the open laser job of this batch */ laserJob?: string | null }) {
   const lc = wait?.last_cycle; const pieces = lc?.output === 'pieces'; const choc = !pieces ? lc?.chocolate : null;
   const chocNo = choc?.chocolate_no ?? lc?.chocolate?.chocolate_no ?? null; const cname = usePeNames([chocNo]);
   if (!b) return null;
@@ -237,7 +237,7 @@ function NextStep({ b, m, wait, card, waitH, free, id, can }: { b: Batch | null;
     if (r?.at === 'polish' && can('polish.work')) acts.push({ label: 'Open the polish job', href: `/polish?job=${r.polish_job?.id ?? ''}` });
     if (choc?.status === 'available' && !lc?.is_final && can('laser.issue')) acts.push({ label: laserBack
       ? `Send ${chocName} to laser to separate` : `Send ${chocName} to laser`, href: choc.id ? `/laser?issue=${choc.id}` : '/laser' });
-    if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: '/laser' });
+    if (r?.at === 'laser' && pieces && can('laser.receive')) acts.push({ label: 'Open the laser job', href: laserJob ? `/laser?job=${laserJob}` : '/laser' });
     if (r?.at !== 'polish' && pieces && !polishBack && can('polish.work')) acts.push({ label: 'Send to polish', href: `/polish?batch=${wait.id}` });   // separate pieces only (server: SEPARATE_FIRST)
     // one more pass, with its reason; the first one keeps its own heights and ct (0173)
     if (r?.at === 'lab' && !r.acid && pieces && polishBack && !lc?.is_final && can('polish.work')) acts.push({ label: 'Polish again', href: `/polish?batch=${wait.id}` });

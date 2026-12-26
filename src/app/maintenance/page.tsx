@@ -125,17 +125,20 @@ const downMsg = (b: Board, code: string, what: string) => isRunning(b, code)
 function MaintenanceInner() {
   const sp = useSearchParams(); const router = useRouter(); const { can, person, boot } = useSession();
   const [days, setDays] = useKept<Days>('maintenance.days', '30'); const { b, err, load, local } = useBoard(days); const { parts, loadParts } = useParts();
-  const [mode, setMode] = useState<'list' | 'part' | 'repair'>(sp.get('part') !== null ? 'part' : sp.get('repair') !== null ? 'repair' : 'list');
+  // the address says which form is open (owner 26-12-2026: Change part / To repair did nothing from this screen), so the phone's Back closes it too
+  const mode = sp.get('part') !== null ? 'part' : sp.get('repair') !== null ? 'repair' : 'list';
   const [sent, setSent] = useState<{ id: string; what: string } | null>(null); const [now, setNow] = useState(() => Date.now()); useEffect(() => { const t = setInterval(() => setNow(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const only = sp.get('machine'); const receiveId = sp.get('receive');
-  const close = () => { setMode('list'); setSent(null); if (sp.get('part') !== null || sp.get('repair') !== null || receiveId) router.replace(only ? `/maintenance?machine=${only}` : '/maintenance'); void load(); setTimeout(() => void loadParts(), 4000); };
+  if (sent && mode !== 'repair') setSent(null);   // left with Back: the finished form is not kept
+  const link = (form: 'part' | 'repair', code: string) => `/maintenance?${only ? `machine=${only}&` : ''}${form}=${code}`;
+  const close = () => { setSent(null); if (mode !== 'list' || receiveId) router.replace(only ? `/maintenance?machine=${only}` : '/maintenance'); void load(); setTimeout(() => void loadParts(), 4000); };
   const canWork = can('machine.maintenance') && !!person && !isOwner(person, boot);
   if (sent) return <Page title="Maintenance"><Issued type="repair" title="Sent for repair" ids={[sent.id]} what={sent.what} done={close} /></Page>;
   if (!b) return <Page back title="Maintenance">{err ? <p className="text-red-600" role="alert">{err}</p> : <Loading text="Loading…" />}</Page>;
   const codeOf = (c: string | null) => b.machines.find((m) => m.code === c)?.id ?? '';
-  if (mode === 'part' && canWork) return <Page title="Log part / change" action={<Button kind="ghost" onClick={close}>Close</Button>}><PartForm machines={b.machines} parts={parts} machine={codeOf(sp.get('part') || only)} openId={(id) => b.events.find((e) => e.machine_id === id && e.open)?.id ?? null}
+  if (mode === 'part' && canWork) return <Page title="Log part / change" action={<Button kind="ghost" onClick={close}>Close</Button>}><PartForm key={sp.get('part')} machines={b.machines} parts={parts} machine={codeOf(sp.get('part') || only)} openId={(id) => b.events.find((e) => e.machine_id === id && e.open)?.id ?? null}
     notDown={(id) => { const c = notDown(b, id); return c ? downMsg(b, c, 'log the part') : null; }} picker={(v, set) => <MachinePick b={b} value={v} set={set} />} done={(p) => { local((x) => ({ ...x, parts: [p, ...x.parts] })); close(); }} /></Page>;
-  if (mode === 'repair' && canWork) return <Page title="Send for repair" action={<Button kind="ghost" onClick={close}>Close</Button>}><RepairSend machines={b.machines} parts={parts} parties={b.parties} next={b.next_challan ?? null} machine={codeOf(sp.get('repair') || only)} done={(x) => { local((y) => ({ ...y, repairs: [x.repair, ...y.repairs] })); setSent({ id: x.id, what: x.what }); }} /></Page>;
+  if (mode === 'repair' && canWork) return <Page title="Send for repair" action={<Button kind="ghost" onClick={close}>Close</Button>}><RepairSend key={sp.get('repair')} machines={b.machines} parts={parts} parties={b.parties} next={b.next_challan ?? null} machine={codeOf(sp.get('repair') || only)} done={(x) => { local((y) => ({ ...y, repairs: [x.repair, ...y.repairs] })); setSent({ id: x.id, what: x.what }); }} /></Page>;
   const rec = receiveId ? b.repairs.find((r) => r.id === receiveId) : null;
   if (rec && rec.status === 'out' && canWork) return (
     <Page title={`${challanName(rec)} back`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=repair&ids=${rec.id}&back=/maintenance`}>Challan</Button><Button kind="ghost" onClick={close}>Close</Button></span>}>
@@ -167,16 +170,16 @@ function MaintenanceInner() {
         [open.filter((e) => !e.expected_at || readyText(e.expected_at, now)?.late).length, 'No / late date', 'text-amber-800'], [out.length, 'At repair', 'text-slate-900']] as const).map(([n, t, c]) => (
         <div key={t} className="surface rounded-2xl px-1 py-2 text-center"><p className={`text-xl font-bold tabular-nums ${n ? c : 'text-slate-500'}`}>{n}</p><p className="text-[11px] leading-tight text-slate-600">{t}</p></div>))}</div>}
       <div className="grid grid-cols-2 gap-2"><Button full kind="secondary" href={`/maintenance/report?day=${todayIst(now)}`}>Daily report</Button>
-        {canWork ? <Button full kind="secondary" onClick={() => setMode('repair')}>Send for repair</Button> : <Button full kind="secondary" href="/machines">Machines</Button>}</div>
+        {canWork ? <Button full kind="secondary" href={link('repair', only ?? '')}>Send for repair</Button> : <Button full kind="secondary" href="/machines">Machines</Button>}</div>
       {rec && rec.status === 'back' && <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900" role="status">{challanName(rec)} is already received back.</p>}
       <Section title={`In maintenance now (${open.length})`}>
         {open.length === 0 ? <Empty>No machine is in maintenance.</Empty> : <div className="grid gap-3">{[...open].sort((a, z) => a.started_at.localeCompare(z.started_at)).map((e) => (
-          <DownCard key={e.id} e={e} now={now} logs={(b.logs ?? []).filter((l) => l.maintenance_id === e.id)} parts={b.parts.filter((p) => p.maintenance_id === e.id)} canWork={canWork} canEnd={!!person && can('floor.machine_status') && !isOwner(person, boot)}
+          <DownCard key={e.id} e={e} now={now} logs={(b.logs ?? []).filter((l) => l.maintenance_id === e.id)} parts={b.parts.filter((p) => p.maintenance_id === e.id)} link={link} canWork={canWork} canEnd={!!person && can('floor.machine_status') && !isOwner(person, boot)}
             startLog={sp.get('log') === e.machine} onLog={(l) => local((x) => ({ ...x, logs: [l, ...(x.logs ?? [])], events: x.events.map((y) => (y.id === e.id ? { ...y, blocker: l.blocker === null ? y.blocker : l.blocker || null, expected_at: l.expected_at ?? y.expected_at } : y)) }))}
             onEnd={(note) => local((x) => ({ ...x, events: x.events.map((y) => (y.id === e.id ? { ...y, open: false, ended_at: new Date().toISOString(), end_note: note || null, hours: liveHours(y.started_at) } : y)) }))} />))}</div>}
       </Section>
       {(b.missing ?? []).filter((x) => !mId || x.machine_id === mId).length > 0 && <Section title="Parts missing on a machine"><List>{(b.missing ?? []).filter((x) => !mId || x.machine_id === mId).map((x) => (
-        <Row key={`${x.machine}${x.slot}`} href={b.machines.find((y) => y.id === x.machine_id)?.state === 'down' ? `/maintenance?part=${x.machine}` : `/machine?code=${x.machine}`} tone="amber" wrap title={<span>{x.machine} has no {x.slot}</span>} sub={`Given to ${x.to ?? 'another machine'} on ${day(x.at)}${x.serial ? ` · ${x.serial}` : ''}`} />))}</List></Section>}
+        <Row key={`${x.machine}${x.slot}`} href={b.machines.find((y) => y.id === x.machine_id)?.state === 'down' ? link('part', x.machine) : `/machine?code=${x.machine}`} tone="amber" wrap title={<span>{x.machine} has no {x.slot}</span>} sub={`Given to ${x.to ?? 'another machine'} on ${day(x.at)}${x.serial ? ` · ${x.serial}` : ''}`} />))}</List></Section>}
       <Section title={`Out for repair (${out.length})`}>
         {out.length === 0 ? <Empty>No part is out for repair.</Empty> : <div className="grid gap-3">{[...out].sort((a, z) => outFor(z, now).late - outFor(a, now).late || a.sent_at.localeCompare(z.sent_at)).map((r) => { const o = outFor(r, now); const got = r.lines.filter(isBack).length; return (
           <article key={r.id} aria-label={challanName(r)} className={`surface rounded-2xl border-l-4 p-4 ${o.late ? 'border-red-500' : 'border-amber-500'}`}>

@@ -1,8 +1,7 @@
 'use client';
 // Packet label after the Result (owner 21-12-2026, pre-launch): the physical slip that travels with the chocolate, as a crisp black-on-white
-// bordered grid: QR (CH · PE##-MMMNN), M/C No, SD Date, Run No, Run Hrs (H:MM), Pcs Qty, Avg Ht, Growth Rate, WT, the planned laser
-// processes (✓ when chosen, an empty box when not) and Remarks. Brother 62 × 28.9 mm by default; a larger slip and an A4 grid print
-// every field without clipping. The laser plan can be changed here until the laser issue (operator / shift incharge / admin, PIN).
+// label: QR, run, pieces, average height, weight, SD date, run hours, growth rate, the planned laser processes (✓ when chosen, an empty box when not)
+// and Remarks. Brother 62 × 28.9 mm by default (components/labels/LotLabel.tsx, owner 26-12-2026); a larger slip and an A4 grid print every field in full. The laser plan can be changed here until the laser issue (operator / shift incharge / admin, PIN).
 import { usePeNames } from '@/lib/peNames';
 import { fromMachine, leadMachine, packetCode, parseRunCode } from '@/lib/peCode';
 import QRCode from 'qrcode';
@@ -14,6 +13,9 @@ import { usePinGate } from '@/components/SignOff';
 import SrTarget, { badTarget } from '@/components/SrTarget';
 import { Button, Empty, Loading } from '@/components/ui';
 import { act, hhmm } from '@/lib/floor';
+import { LabelPaper, LotLabel, LOT_PRINT_CSS } from '@/components/labels/LotLabel';
+import { lotStats, runLine, runTight, runWords } from '@/lib/lotLabel';
+import { cyclePacket, usePacketBoard, usePacketCodes } from '@/lib/packets';
 import { LASER_PLAN, LASER_PLAN_SHORT, mayPlanLaser, packetQr, slipDate, slipQr } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
 import { parseTarget, SEED_REMOVE, type SeedStart, seedStartText, srText, umToMm } from '@/lib/seedHeight';
@@ -54,7 +56,13 @@ function useSlip(cycleId: string) {
   return { s, err, load };
 }
 
-function Label({ s, size }: { s: Slip; size: Size }) {
+/** separate pieces: once the BOX-1 confirm made their packet, a label printed again carries its PKT number */
+function PiecesLabel({ s, size }: { s: Slip; size: Size }) {
+  const packets = usePacketBoard() ?? []; const near = packets.filter((p) => p.items.some((i) => i.run === s.run)); const codes = usePacketCodes(near.map((p) => p.id));
+  return <Label s={s} size={size} packet={cyclePacket(s, near, codes)} />;
+}
+
+function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: string | null }) {
   // the lead machine is the one it came off; "from PE26" when the batch had moved, so two batches of one machine and run are told apart (25-12-2026)
   const pe = usePeNames([s.no])(s.no, { machine: s.machine, run: s.run, cycle: s.cycle, trial: s.trial });
   const words = s.kind === 'chocolate' ? pe.code : packetCode(s.machine, s.run, { cycle: s.cycle, trial: s.trial }); const first = fromMachine(s.first_machine, s.run) ?? leadMachine(s.first_machine, s.run); const from = first !== leadMachine(s.machine, s.run) ? first : null;
@@ -63,22 +71,16 @@ function Label({ s, size }: { s: Slip; size: Size }) {
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runShort(s.run)], ['Run Hrs', hhmm(hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.height, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.ct, 2)} ct`]];
   if (size === 'brother') return (
-    <div className="label mx-auto flex h-[28.9mm] w-[62mm] items-stretch gap-[1mm] overflow-hidden border-[0.3mm] border-[#000] bg-[#fff] p-[0.8mm] text-[#000]">
-      <div className="flex flex-col items-center justify-center"><Qr value={qr} mm={17} /><div className="mt-[0.3mm] max-w-[17mm] text-center text-[5pt] font-black leading-[1.05]">{words}{from && <span className="font-bold"> (from {from})</span>}</div></div>
-      <div className="flex min-w-0 flex-1 flex-col justify-between leading-none">
-        <div className="grid grid-cols-2 border-l-[0.2mm] border-t-[0.2mm] border-[#000] text-[5.2pt]">{cells.map(([k, v]) => (
-          <div key={k} className="flex min-w-0 justify-between gap-[0.5mm] border-b-[0.2mm] border-r-[0.2mm] border-[#000] px-[0.5mm] py-[0.35mm]"><span className="shrink-0">{k === 'Growth Rate' ? 'GR' : k}</span><b className="truncate">{v}</b></div>))}</div>
-        <div className="flex gap-[1.2mm] text-[5.5pt] font-bold">{LASER_PLAN.map((k) => <span key={k} className="flex items-center gap-[0.4mm]"><Box on={s.plan.includes(k)} />{k === SEED_REMOVE && sr ? sr : LASER_PLAN_SHORT[k]}</span>)}</div>
-        <div className="flex gap-[1.2mm] text-[5.5pt]"><span className="shrink-0">Seed C1 <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></span><span className="min-w-0 truncate"><b>Rmk:</b> {s.remark || ''}</span></div>
-      </div>
-    </div>);
+    <LotLabel kind={s.kind === 'chocolate' ? 'chocolate' : 'blocks'} qr={qr} caption={runTight(words)} run={runWords(words)} from={from} own={packet ?? s.no} stats={lotStats(s.kind === 'chocolate' ? 'chocolate' : 'blocks', { pcs: s.pcs }, s.height, s.ct)}
+      spec={runLine(s.sd, hours, s.rate)} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
+      foot={<>C1 <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></>} remark={s.remark} />);
   const big = size === 'a4';
   return (
     <div className={`label mx-auto bg-[#fff] text-[#000] ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-[#000]`}>
       <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
         <Qr value={qr} mm={big ? 34 : 20} />
         <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{words}{from && <span className="text-[0.6em] font-bold"> from {from}</span>}</div>
-          <div className="font-bold">Pearl CVD · packet{s.no ? ` · ${s.no}` : ''}</div></div>
+          <div className="font-bold">Pearl CVD · packet{packet ?? s.no ? ` · ${packet ?? s.no}` : ''}</div></div>
       </div>
       <div className="grid grid-cols-4">{cells.map(([k, v]) => (
         <div key={k} className={`border-b-[0.3mm] border-r-[0.3mm] border-[#000] ${big ? 'px-[2mm] py-[2mm]' : 'px-[1mm] py-[0.8mm]'} [&:nth-child(4n)]:border-r-0`}>
@@ -110,6 +112,8 @@ function PlanEditor({ s, reload, saved }: { s: Slip; reload: () => Promise<void>
   </section>);
 }
 
+const Paper = ({ size, children }: { size: Size; children: React.ReactNode }) => (size === 'brother' ? <LabelPaper>{children}</LabelPaper> : <>{children}</>);
+
 function PacketInner() {
   const sp = useSearchParams(); const cycleId = sp.get('cycle') ? `cycle:${sp.get('cycle')}` : sp.get('batch') ? `batch:${sp.get('batch')}` : '';
   const { s, err, load } = useSlip(cycleId);
@@ -123,7 +127,7 @@ function PacketInner() {
   const z = SIZES[size];
   return (
     <main className="mx-auto w-full max-w-3xl space-y-4 px-4 pb-6 pt-4">
-      <style>{`@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
+      <style>{size === 'brother' ? LOT_PRINT_CSS : `@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
         .min-h-dvh { min-height: 0 !important } main { padding: 0 !important; margin: 0 !important; max-width: none !important }
         .label, .label * { color: #000 !important; background: #fff !important; print-color-adjust: exact; -webkit-print-color-adjust: exact }
         ${size === 'a4' ? '@page { size: A4 portrait; margin: 10mm }' : `@page { size: ${z.w}mm ${z.h}mm; margin: 0 } .label { margin: 0 !important; break-inside: avoid }`} }`}</style>
@@ -135,7 +139,7 @@ function PacketInner() {
         <button onClick={() => void printDoc({ name: `Packet ${packetQr(s.machine ?? s.first_machine, s.run)}`, w: z.w, h: z.h, margin: size === 'a4' ? 10 : 0, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
       </div>
       <p className="no-print text-xs text-slate-600">{z.label} · margins None · scale 100%</p>
-      <Label s={s} size={size} />
+      {s.kind === 'chocolate' ? <Paper size={size}><Label s={s} size={size} /></Paper> : <Paper size={size}><PiecesLabel s={s} size={size} /></Paper>}
       {!s.issued && <ConfirmBox match={(l) => l.cycle_id === s.cycle_id} />}
       {saved && <p role="status" className="no-print rounded-2xl bg-emerald-600 p-4 text-lg font-semibold text-white">✓ Laser plan saved · {saved}</p>}
       {!s.issued && person && mayPlanLaser(person.role, owner) && <PlanEditor key={`${s.plan.join()}|${s.remark}|${s.sr_target_um}`} s={s} reload={load} saved={setSaved} />}

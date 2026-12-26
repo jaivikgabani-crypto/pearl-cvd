@@ -1,6 +1,6 @@
 'use client';
 // The Run Feed of a machine's run (owner 24-12-2026): the story bar on top (tap a dot → that moment), filter chips, then the run shift by
-// shift on one rail: what changed, what was found, what is planned. Readings with nothing to look at are folded into one strip.
+// shift on one rail: what changed, what was found, what is planned. Every reading stands there with all its values (owner 26-12-2026).
 // All rules live in lib/runFeed.ts; this file only draws.
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
@@ -8,7 +8,7 @@ import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
-import { type ArcKind, byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filterCount, FILTERS, inFilter, shiftOf, shiftSummary, span, storyArc, withStrips } from '@/lib/runFeed';
+import { type ArcKind, byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filterCount, FILTERS, inFilter, shiftOf, shiftSummary, storyArc, dateShown } from '@/lib/runFeed';
 import type { Photo } from '@/lib/runData';
 
 export type Entry = FeedEntry<Photo>;
@@ -31,25 +31,24 @@ const TZ = 'Asia/Kolkata';
 const clock = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const dayName = (ms: number, now: number) => { const k = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }); const d = (w?: 'short') => new Date(ms).toLocaleDateString('en-IN', { timeZone: TZ, weekday: w, day: '2-digit', month: 'short' });
   return k(ms) === k(now) ? `Today, ${d()}` : k(ms) === k(now - 864e5) ? `Yesterday, ${d()}` : d('short'); };
-const fromTo = (a: string, b: string) => { const x = clock(a), y = clock(b); return `${x.slice(-2) === y.slice(-2) ? x.slice(0, -3) : x} → ${y}`; };
 const ago = (iso: string, now: number) => { const h = (now - Date.parse(iso)) / 3_600_000; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 
 type Pics = { urls: Record<string, string>; full: Record<string, string>; code: string };
 type LabelOf = (k: string) => string;
 
 export default function RunFeed({ entries, running, now, label, unit, ...pics }: { /** oldest first */ entries: Entry[]; running: boolean; now: number; label: LabelOf; unit: LabelOf } & Pics) {
-  const [f, setF] = useState<FeedFilter>('highlights'); const [more, setMore] = useState(false); const [hit, setHit] = useState<string | null>(null);
+  const [f, setF] = useState<FeedFilter>('all'); const [more, setMore] = useState(false); const [hit, setHit] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const list = useMemo(() => [...entries].reverse(), [entries]); const arc = useMemo(() => storyArc(entries), [entries]);
   const groups = useMemo(() => byShiftGroup(list.filter((e) => inFilter(e, f))), [list, f]);
   const shown = more ? groups : groups.slice(0, 4); const cur = shiftOf(now).key;
   // a dot on the bar: make sure its entry is on the page, then bring it to the middle and light it up for a moment
-  const go = (id: string) => { if (!entries.some((e) => e.id === id && inFilter(e, f))) setF('highlights'); setMore(true); setHit(id);
+  const go = (id: string) => { if (!entries.some((e) => e.id === id && inFilter(e, f))) setF('all'); setMore(true); setHit(id);
     setTimeout(() => box.current?.querySelector(`[data-entry="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); setTimeout(() => setHit(null), 2600); };
   return <div ref={box} className="space-y-3">
     {arc.length > 1 && <StoryBar arc={arc} running={running} on={hit} go={go} />}
     <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]" role="group" aria-label="Filter the feed">
-      {FILTERS.map((x) => { const n = filterCount(list, x.k); return <button key={x.k} type="button" aria-pressed={f === x.k} disabled={!n && x.k !== 'all' && x.k !== 'highlights'} onClick={() => { setF(x.k); setMore(false); }}
+      {FILTERS.map((x) => { const n = filterCount(list, x.k); return <button key={x.k} type="button" aria-pressed={f === x.k} disabled={!n && x.k !== 'all'} onClick={() => { setF(x.k); setMore(false); }}
         className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${f === x.k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'} disabled:opacity-60`}>
         {x.label}<span className={`text-xs font-medium tabular-nums ${f === x.k ? 'text-white' : 'text-slate-600'}`}>{n}</span></button>; })}
     </div>
@@ -58,28 +57,28 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
       <ShiftHead g={g} all={list.filter((e) => shiftOf(e.at).key === g.key)} now={now} live={running && g.key === cur} />
       <ol className="relative mt-2 space-y-2.5 pl-9">
         <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-0.5 rounded bg-slate-500/20" />
-        {(f === 'highlights' ? withStrips(g.e) : g.e.map((e) => (e.quiet ? { strip: [e], id: `one-${e.id}` } : e))).map((e) => 'strip' in e
-          ? <Strip key={e.id} list={e.strip} open={f === 'photos'} label={label} unit={unit} {...pics} />
-          : <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
+        {g.e.map((e) => <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
       </ol>
     </section>)}
     {groups.length > shown.length && <button type="button" onClick={() => setMore(true)} className="h-11 w-full rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Show {groups.length - shown.length} earlier shift{groups.length - shown.length > 1 ? 's' : ''}</button>}
   </div>;
 }
 
-/** "24 Dec · 5:04 AM" (owner 25-12-2026: the exact moment under every dot, was the date only) */
-const moment = (iso: string) => `${new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' })} · ${clock(iso).toUpperCase()}`;
+const dayOf = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' });
+/** "24 Dec · 5:04 AM": the exact moment, for the reader; on the screen the date stands over the time (owner 26-12-2026) */
+const moment = (iso: string) => `${dayOf(iso)} · ${clock(iso).toUpperCase()}`;
 /** the run in one line, left = start, right = now; the space between two dots follows the hours between them */
 function StoryBar({ arc, running, on, go }: { arc: ReturnType<typeof storyArc>; running: boolean; on: string | null; go: (id: string) => void }) {
-  return <div className="surface overflow-x-auto px-3 py-3 [scrollbar-width:thin]" role="group" aria-label="Run story: tap a moment" ref={(el) => { if (el && !el.dataset.end) { el.dataset.end = '1'; el.scrollLeft = el.scrollWidth; } }}>
-    <ol className="flex min-w-full items-start">{arc.map((m, i) => { const a = ARC[m.kind]; const off = arc[i - 1]?.kind === 'stop' || arc[i - 1]?.kind === 'shutdown';
+  const dated = dateShown(arc);
+  return <div className="surface overflow-x-auto py-3 [scrollbar-width:thin]" role="group" aria-label="Run story: tap a moment" ref={(el) => { if (el && !el.dataset.end) { el.dataset.end = '1'; el.scrollLeft = el.scrollWidth; } }}>
+    <ol className="flex w-max min-w-full items-start px-4">{arc.map((m, i) => { const a = ARC[m.kind]; const off = arc[i - 1]?.kind === 'stop' || arc[i - 1]?.kind === 'shutdown';
       return <li key={m.id} className="flex items-start" style={{ flexGrow: i ? Math.max(0.02, m.gap) : 0 }}>
-        {i > 0 && <span aria-hidden className={`pointer-events-none -mx-5 mt-[17px] h-1 flex-1 rounded ${off ? 'bg-amber-500/50' : 'bg-emerald-600/50'}`} style={{ minWidth: Math.round(46 + m.gap * 70) }} />}
-        <button type="button" onClick={() => go(m.id)} aria-label={`${a.t}${m.n > 1 ? ` ×${m.n}` : ''}, ${moment(m.at)}`} className="press flex w-[94px] shrink-0 flex-col items-center gap-1 text-center">
+        {i > 0 && <span aria-hidden className={`pointer-events-none -mx-[22px] mt-[17px] h-1 flex-1 rounded ${off ? 'bg-amber-500/50' : 'bg-emerald-600/50'}`} style={{ minWidth: Math.round(48 + m.gap * 70) }} />}
+        <button type="button" onClick={() => go(m.id)} aria-label={`${a.t}${m.n > 1 ? ` ×${m.n}` : ''}, ${moment(m.at)}`} className="press flex w-20 shrink-0 flex-col items-center gap-1 text-center">
           <span className={`relative grid h-9 w-9 place-items-center rounded-full ring-1 ring-inset ${m.bad && m.kind === 'defect' ? RD : a.dot} ${on === m.id ? 'outline outline-2 outline-offset-2 outline-sky-600' : ''}`}><Glyph k={a.ic} className="h-[18px] w-[18px]" />
             {m.n > 1 && <span className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-slate-900 px-1 text-[10px] font-bold leading-none text-white">{m.n}</span>}</span>
-          <span className="text-[11px] font-semibold leading-tight text-slate-800">{a.t}</span><span className="whitespace-nowrap text-[11px] leading-none tabular-nums text-slate-600">{moment(m.at)}</span></button></li>; })}
-      {running && <li className="flex items-start" style={{ flexGrow: 0.05 }}><span aria-hidden className="pointer-events-none -ml-5 mt-[17px] h-1 min-w-8 flex-1 rounded bg-emerald-600/50" />
+          <span className="text-[11px] font-semibold leading-tight text-slate-800">{a.t}</span><span className="whitespace-nowrap text-[11px] leading-[1.25] tabular-nums text-slate-600"><span className="block" data-day={dated[i] || undefined}>{dated[i] ? dayOf(m.at) : '—'}</span><span className="block font-medium text-slate-700">{clock(m.at).toUpperCase()}</span></span></button></li>; })}
+      {running && <li className="flex items-start" style={{ flexGrow: 0.05 }}><span aria-hidden className="pointer-events-none -ml-[22px] mt-[17px] h-1 min-w-10 flex-1 rounded bg-emerald-600/50" />
         <span className="flex w-10 shrink-0 flex-col items-center gap-1"><span className="grid h-9 w-9 place-items-center"><span className="h-3.5 w-3.5 rounded-full bg-emerald-600 ring-4 ring-emerald-600/25 motion-safe:animate-pulse" /></span><span className="text-[11px] font-semibold leading-tight text-emerald-800">Now</span></span></li>}
     </ol></div>;
 }
@@ -99,20 +98,11 @@ function ShiftHead({ g, all, now, live }: { g: ReturnType<typeof byShiftGroup<En
 
 const Dot = ({ look }: { look: Look }) => <span aria-hidden className={`absolute -left-9 top-2.5 grid h-7 w-7 place-items-center rounded-full ring-1 ring-inset ${look.dot}`} style={{ backgroundClip: 'padding-box' }}><Glyph k={look.ic} className="h-4 w-4" /></span>;
 
-/** quiet readings of a shift in one line; a tap opens them. Small trims (≤ 10 %) are counted on the line and named inside */
-function Strip({ list, open: start, label, unit, urls, full, code }: { list: Entry[]; open?: boolean; label: LabelOf; unit: LabelOf } & Pics) {
-  const [open, setOpen] = useState(!!start); const a = list.at(-1)!, b = list[0]; const n = list.length; const ph = list.reduce((x, e) => x + e.photos.length, 0);
-  const trims = list.reduce((x, e) => x + e.changes.length, 0); const temp = span(list.map((e) => e.vals?.temp)), pw = span(list.map((e) => e.vals?.power));
-  return <li className="relative" data-entry={n === 1 ? b.id : undefined}><span aria-hidden className="absolute -left-[26px] top-[15px] h-2 w-2 rounded-full bg-emerald-600 ring-4 ring-emerald-600/15" />
-    <button type="button" onClick={() => setOpen((x) => !x)} aria-expanded={open} className="press flex min-h-10 w-full items-center gap-2 rounded-xl px-3 py-1.5 text-left text-[13px] text-slate-700 ring-1 ring-inset ring-slate-500/15">
-      <span className="min-w-0 flex-1"><b className="font-semibold text-slate-900">{n > 1 ? `${n} steady readings` : 'Steady reading'}</b> <span className="whitespace-nowrap tabular-nums">{n > 1 ? fromTo(a.at, b.at) : clock(b.at)}</span>
-        <span className="block text-xs tabular-nums text-slate-600">{[n === 1 ? b.by : null, temp && `${temp} °C`, pw && `${pw} W`, trims ? `${trims} small change${trims > 1 ? 's' : ''}` : null, ph ? `${ph} photo${ph > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ') || 'nothing written'}</span></span>
-      <span aria-hidden className={`text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`}>›</span></button>
-    {open && <ul className="mt-1 divide-y divide-slate-500/10 px-3">{list.map((e) => <li key={e.id} className="flex items-center gap-2 py-1.5 text-xs text-slate-700">
-      <span className="min-w-0 flex-1"><b className="font-semibold tabular-nums text-slate-900">{clock(e.at)}</b>{e.by ? ` · ${e.by}` : ''}<span className="block tabular-nums text-slate-600">{[e.vals?.temp != null ? `${fmtN(e.vals.temp)} °C` : null, e.vals?.power != null ? `${fmtN(e.vals.power)} W` : null, e.changes.length ? null : 'Okay'].filter(Boolean).join(' · ')}</span>
-        {e.changes.length > 0 && <span className="block tabular-nums text-sky-800">{e.changes.map((d) => `${label(d.k)} ${fmtN(d.from)} → ${fmtN(d.to)} ${unit(d.k)}`.trim()).join(' · ')}</span>}</span>
-      {e.photos.length > 0 && <span className="flex gap-1" data-photo-group>{e.photos.slice(0, 3).map((p) => <PhotoView key={p.id} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} reading ${clock(e.at)}`} className="block h-11 w-11" />)}</span>}</li>)}</ul>}
-  </li>;
+/** every value of a reading, small and in columns; what was changed since the one before is blue, what left the usual range amber */
+function Values({ e, label, unit }: { e: Entry; label: LabelOf; unit: LabelOf }) {
+  if (!e.params?.length) return null; const moved = new Map([...e.changes, ...(e.crossed ?? [])].map((d) => [d.k, d.out ? 'text-amber-800' : 'text-sky-800']));
+  return <dl className="grid grid-cols-3 gap-x-3 gap-y-1 border-t border-slate-500/15 pt-2 text-xs sm:grid-cols-5" aria-label="All values">{e.params.map((p) => (
+    <div key={p.k} className="min-w-0"><dt className="truncate text-[11px] leading-tight text-slate-600">{label(p.k)}</dt><dd className={`whitespace-nowrap font-semibold tabular-nums ${moved.get(p.k) ?? 'text-slate-900'}`}>{fmtN(p.v)} <span className="text-[11px] font-normal text-slate-600">{unit(p.k)}</span></dd></div>))}</dl>;
 }
 
 /** one parameter moved: name, old → new, by how much; amber when the new value is outside this machine's usual */
@@ -131,7 +121,7 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; n
   const k = LOOK[e.type]; const [all, setAll] = useState(false); const cap = e.type === 'result' || all ? 99 : 6; const warn = e.defects?.length || e.events?.length;
   const look = e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
   return <li data-entry={e.id} className="relative"><Dot look={look} />
-    <div className={`surface space-y-2 p-3 transition-shadow ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
+    <div className={`surface space-y-2 p-3 transition-shadow ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${k.tag}`}>{entryTitle(e)}</b>
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
         <span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></p>
@@ -139,6 +129,7 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; n
       {e.type === 'recipe' ? <div className="rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900">{e.lines.map((l, i) => <p key={i} className={i ? '' : 'font-semibold'}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}</div>
         : e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
       {(e.changes.length > 0 || !!e.crossed?.length) && <ul className="space-y-1">{e.changes.map((c) => <DeltaRow key={c.k} d={c} label={label} unit={unit} />)}{e.crossed?.map((c) => <DeltaRow key={`x${c.k}`} d={c} label={label} unit={unit} crossed />)}</ul>}
+      <Values e={e} label={label} unit={unit} />
       {e.plan && (e.plan.go ? <p className="text-xs text-slate-600">Plan: {e.plan.t}</p>
         : <p className="flex items-start gap-2 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
       {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}

@@ -15,17 +15,18 @@ const STATUS: Record<string, string> = { available: 'In stock', in_batch: 'In a 
 const hint = (i: Item): PeHint => ({ machine: i.machine, run: i.run, cell: i.cell, size: i.length });
 
 /** `onTake`: only for who may change boxes */
-export default function PacketPieces({ box, onTake }: { box: Box; onTake?: (i: Item) => void }) {
-  const [q, setQ] = useKept(`boxes.in.${box.id}`, ''); const all = inPkt(box); const name = usePeNames(all.map((i) => i.no));
+/** `mark`: pieces found by a search outside this packet, tinted. `bare`: no search field of its own */
+export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; onTake?: (i: Item) => void; mark?: Set<string>; bare?: boolean }) {
+  const [q0, setQ] = useKept(`boxes.in.${box.id}`, ''); const q = bare ? '' : q0; const all = inPkt(box); const name = usePeNames(all.map((i) => i.no));
   const list = all.map((i, k) => ({ i, k })).filter(({ i }) => pieceMatch(q, i, name(i.no, hint(i))));
   if (!all.length) return <Empty>Packet is empty.</Empty>;
   return <section aria-label="In this packet" className="space-y-3">
-    <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ct(list.map((x) => x.i)).toFixed(2)} ct`} />
+    {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ct(list.map((x) => x.i)).toFixed(2)} ct`} />}
     {list.length === 0 ? <Empty>Nothing in this packet matches “{q.trim()}”.</Empty> : <div className="surface overflow-hidden">
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>
       <ul className="divide-y divide-slate-200">{list.map(({ i, k }) => { const seed = i.type === 'seed'; const st = i.status ? STATUS[i.status] ?? i.status.replace(/_/g, ' ') : null;
-        return <li key={i.id} data-piece={i.no} className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 active:bg-slate-500/10 ${COLS}`}>
+        return <li key={i.id} data-piece={i.no} className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 active:bg-slate-500/10 ${mark?.has(i.id) ? 'bg-sky-500/15' : ''} ${COLS}`}>
           <span className="self-start pt-0.5 text-right text-sm font-semibold tabular-nums text-slate-500 lg:self-auto lg:pt-0" aria-label="Serial number">{k + 1}</span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${seed ? 'bg-emerald-500/10 text-emerald-800 ring-1 ring-inset ring-emerald-600/40' : 'bg-emerald-700 text-white'}`}>{seed ? 'Seed' : 'Block'}</span>
