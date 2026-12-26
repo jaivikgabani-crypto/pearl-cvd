@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lotKind, lotStats, packetLot, runTight, runWords } from '@/lib/lotLabel';
+import { lotKind, lotStats, packetLot, runLine, runTight, runWords } from '@/lib/lotLabel';
 import { cyclePacket, type PacketInfo, type PBox } from '@/lib/packets';
 import type { Box, Item } from '@/lib/boxView';
 
@@ -10,11 +10,12 @@ describe('the 62 × 28.9 mm lot label', () => {
   it('blocks, seeds or both', () => { expect([lotKind(3, 0), lotKind(0, 2), lotKind(3, 2), lotKind(0, 0)]).toEqual(['blocks', 'seeds', 'mixed', 'blocks']); });
   it('the run without the CH / PK the colour block says already', () => {
     expect(runWords('CH · PE12-TR01 · C1')).toBe('PE12 · TR01 · C1'); expect(runWords('PK · PE04-MAY01 · C1-B')).toBe('PE04 · MAY01 · C1-B'); expect(runWords('PKT-41')).toBe('PKT-41'); expect(runTight('CH · PE12-TR01 · C1 · TR')).toBe('PE12-TR01 C1 TR'); });
-  it('seeds are in µm with mm beside it, chocolates and blocks in mm', () => {
-    expect(lotStats('seeds', { pcs: 8 }, 0.5, 1.2)[1]).toEqual({ label: 'AVG HT · 0.50 mm', value: '500', unit: 'µm' }); expect(lotStats('chocolate', { pcs: 30 }, 3.6, 242.25).map((s) => s.value)).toEqual(['30', '3.60', '242.25']); expect(lotStats('blocks', { pcs: null }, null, null).map((s) => s.value)).toEqual(['—', '—', '—']); });
+  it('every number with its unit: seeds in µm, chocolates and blocks in mm', () => { const t = (x: { value: string; unit: string }[]) => x.map((s) => `${s.value} ${s.unit}`);
+    expect(t(lotStats('seeds', { pcs: 28 }, 0.5, 5.88))).toEqual(['28 sd', '500 µm', '5.88 ct']); expect(t(lotStats('chocolate', { pcs: 30 }, 3.2, 242.25))).toEqual(['30 pcs', '3.20 mm', '242.25 ct']); expect(t(lotStats('blocks', { pcs: null }, null, null))).toEqual(['— pcs', '— mm', '— ct']); });
+  it('the run line', () => { expect(runLine('2026-12-26T06:00:00Z', 197, 9.8)).toBe('26/12 · 197h · 9.8 µm/h'); expect(runLine(null, null, null)).toBe('—'); });
   it('a mixed packet says both counts and the height of its blocks only', () => {
     const l = packetLot(box([it0({}), it0({ id: 'y', height: 1.4 })], [it0({ id: 's', type: 'seed', height: 0.5 })], { name: 'REJECT · PE12' }), 'CH_1062');
-    expect(l.kind).toBe('mixed'); expect(l.stats[0].value).toBe('2 + 1'); expect(l.stats[1]).toMatchObject({ value: '1.30', label: 'AVG HT BLOCKS' }); expect(l.stats[2].value).toBe('4.50'); expect(l.lots).toBe(1); expect(l.spec).toBe('24/12/26 · 10×10 mm · From CH_1062'); });
+    expect(l.kind).toBe('mixed'); expect(l.stats.map((x) => `${x.value} ${x.unit}`)).toEqual(['2 pcs', '1 sd', '1.30 mm', '4.50 ct']); expect(l.lots).toBe(1); expect(packetLot(box([it0({ hold: 'OK' })], [], { in_box_no: 'BOX-4' }), null).lead).toBe('OK · BOX-4'); expect(l.spec).toBe('24/12/26 · 10×10 mm · From CH_1062'); });
   it('counts the batches in a packet', () => { expect(packetLot(box([it0({}), it0({ machine: 'PE13' })], []), null).lots).toBe(2); });
 });
 

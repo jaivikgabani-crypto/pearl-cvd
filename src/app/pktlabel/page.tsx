@@ -2,7 +2,7 @@
 // Packet labels after an issue (owner 20-12-2026): Brother 62 × 28.9 mm, one per packet part (-A issued, -B stays, or the whole packet).
 // The labels come from the confirmation card on /laser or /polish via sessionStorage (they are made from what was just issued).
 import { useEffect, useState } from 'react';
-import { LabelLogo, LabelPaper, LOTS_PRINT_CSS, LotLabel } from '@/components/labels/LotLabel';
+import { LabelPaper, LOTS_PRINT_CSS, LotLabel } from '@/components/labels/LotLabel';
 import { Button, Empty } from '@/components/ui';
 import { slipDate } from '@/lib/labels';
 import { lotStats, runTight, runWords } from '@/lib/lotLabel';
@@ -24,6 +24,6 @@ export default function PacketLabels() {
       <p className="no-print mb-3 text-xs text-slate-500">Brother 62 × 28.9 mm · margins None · scale 100%</p>
       {!labels.length && <Empty>No labels to print. Open them again from the issue card.</Empty>}
       <div className="space-y-3 print:space-y-0">{labels.map((l, i) => <LabelPaper key={i}><LotLabel kind="blocks" qr={l.qr} caption={runTight(l.code)} run={runWords(l.code)} own={l.no && l.no !== l.code ? l.no : null}
-        stats={lotStats('blocks', { pcs: l.pcs }, l.avgH, l.ct)} spec={[today, l.machine, l.run].filter(Boolean).join(' · ')} line={l.tag} foot={<LabelLogo />} /></LabelPaper>)}</div>
+        stats={lotStats('blocks', { pcs: l.pcs }, l.avgH, l.ct)} lead={l.tag} spec={[today, ...(/^PK · /.test(l.code) ? [] : [l.machine, l.run])].filter(Boolean).join(' · ')} /></LabelPaper>)}</div>
     </main>);
 }

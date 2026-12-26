@@ -14,7 +14,7 @@ import SrTarget, { badTarget } from '@/components/SrTarget';
 import { Button, Empty, Loading } from '@/components/ui';
 import { act, hhmm } from '@/lib/floor';
 import { LabelPaper, LotLabel, LOT_PRINT_CSS } from '@/components/labels/LotLabel';
-import { lotStats, runTight, runWords } from '@/lib/lotLabel';
+import { lotStats, runLine, runTight, runWords } from '@/lib/lotLabel';
 import { cyclePacket, usePacketBoard, usePacketCodes } from '@/lib/packets';
 import { LASER_PLAN, LASER_PLAN_SHORT, mayPlanLaser, packetQr, slipDate, slipQr } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
@@ -72,8 +72,8 @@ function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: strin
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.height, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.ct, 2)} ct`]];
   if (size === 'brother') return (
     <LotLabel kind={s.kind === 'chocolate' ? 'chocolate' : 'blocks'} qr={qr} caption={runTight(words)} run={runWords(words)} from={from} own={packet ?? s.no} stats={lotStats(s.kind === 'chocolate' ? 'chocolate' : 'blocks', { pcs: s.pcs }, s.height, s.ct)}
-      spec={`SD ${slipDate(s.sd)} · ${hhmm(hours)} h · GR ${f(s.rate, 1)} µm/h`} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
-      foot={<>Seed C1: <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></>} remark={s.remark} />);
+      spec={runLine(s.sd, hours, s.rate)} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
+      foot={<>C1 <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></>} remark={s.remark} />);
   const big = size === 'a4';
   return (
     <div className={`label mx-auto bg-[#fff] text-[#000] ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-[#000]`}>

@@ -25,7 +25,7 @@ import { printDoc } from '@/lib/print';
 import { isOwner } from '@/lib/desk';
 import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
 import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
-import { LABEL_MM, LabelLogo, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
+import { LABEL_MM, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
 import { packetLot, runTight, runWords } from '@/lib/lotLabel';
 import BoxContents from '@/components/boxes/BoxContents';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
@@ -105,7 +105,7 @@ function PacketLabel({ b, qr, code: known, from, chocolate }: { b: Box; qr: stri
   const seeds = b.items.length ? [] : b.seeds ?? []; const name = usePeNames(seeds.map((i) => i.no)); const grown = seeds.map((i) => ({ i: name(i.no, i).info, s: i })).map(({ i, s }) => ({ machine: i?.now_machine ?? i?.machine ?? s.machine, run: i?.run ?? s.run, cycle: i?.cycle }));
   const code = known === b.box_no && grown[0]?.run && grown.every((g) => g.run === grown[0].run && g.machine === grown[0].machine) ? packetCode(grown[0].machine, grown[0].run, { cycle: grown[0].cycle }) : known;
   const l = packetLot(b, chocolate); const run = l.lots > 1 ? `${l.lots} batches` : runWords(code);
-  return <LotLabel kind={l.kind} qr={qr} caption={l.lots > 1 ? b.box_no : runTight(code)} run={run} from={l.lots > 1 ? null : from} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} tag={l.tag} box={b.in_box_no} foot={<LabelLogo />} remark={b.note} />;
+  return <LotLabel kind={l.kind} qr={qr} caption={l.lots > 1 ? b.box_no : runTight(code)} run={run} from={l.lots > 1 ? null : from} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} />;
 }
 
 /** A4 sheet of what is in the box, to keep with it */
