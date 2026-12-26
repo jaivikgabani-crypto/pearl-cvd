@@ -1,0 +1,34 @@
+name: Sandbox reset
+# Empties the SANDBOX database and fills it again with dummy data (docs/sandbox.md on branch `sandbox`). Started by hand only.
+# It runs the script of the `sandbox` branch with main's migrations, uses only SANDBOX_* secrets, and the script refuses
+# every database but the sandbox one. The live database and its secrets are not used here.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sandbox-reset
+  cancel-in-progress: false
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with: { ref: sandbox, fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 20 }
+      - name: Take main's migrations
+        run: git checkout origin/main -- supabase/migrations
+      - name: Install pg
+        run: |
+          mkdir -p "$RUNNER_TEMP/pg" && cd "$RUNNER_TEMP/pg" && echo '{}' > package.json && npm i -s --no-audit --no-fund pg@8
+          mkdir -p "$GITHUB_WORKSPACE/node_modules" && cp -r "$RUNNER_TEMP/pg/node_modules/." "$GITHUB_WORKSPACE/node_modules/"
+      - name: Reset and seed the sandbox
+        env:
+          SANDBOX_DATABASE_URL: ${{ secrets.SANDBOX_DATABASE_URL }}
+          SANDBOX_DEVICE_PASSWORD: ${{ secrets.SANDBOX_DEVICE_PASSWORD }}
+          SANDBOX_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SANDBOX_SUPABASE_SERVICE_ROLE_KEY }}
+          PHOTOS_S3_ACCESS_KEY_ID: ${{ secrets.SANDBOX_PHOTOS_ACCESS_KEY_ID }}
+          PHOTOS_S3_SECRET_ACCESS_KEY: ${{ secrets.SANDBOX_PHOTOS_SECRET_ACCESS_KEY }}
+        run: node --no-warnings scripts/sandbox_reset.mjs
