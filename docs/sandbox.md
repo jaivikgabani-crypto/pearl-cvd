@@ -2,7 +2,7 @@
 
 **https://pearl-cvd-sandbox.pearllgd.workers.dev** — orange strip `SANDBOX · TEST DATA — NOT LIVE`, "TEST" on every label.
 Nothing here is live: own Neon project `pearl-cvd-sandbox`, own R2 bucket `pearl-photos-sandbox`, staging Supabase for sign-in.
-It is built from the branch `sandbox`: to try the newest app code, merge `main` into `sandbox` and push.
+It is built from the branch `sandbox`: to try the newest app code, merge `main` into `sandbox` and push (every push builds).
 
 ## Sign in
 | Device login | Who can use it | Why |
