@@ -26,7 +26,7 @@ function Report() {
   const loose = r?.parts.filter((p) => !r.machines.some((m) => m.code === p.machine)) ?? [];
   return (
     <Page back="/maintenance" title="Daily report" sub={dayTitle(day)}>
-      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 12mm } .report { box-shadow: none !important; padding: 0 !important; background: #fff !important } .job { break-inside: avoid } }'}</style>
+      <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4; margin: 12mm } .report { box-shadow: none !important; padding: 0 !important; background: #fff !important } .job, .signs, .report tr, .report li, .report header { break-inside: avoid; page-break-inside: avoid } .report h2 { break-after: avoid } .report :is(.text-slate-500, .text-slate-600, .text-slate-700) { color: #0f172a !important } .report :is(.border-slate-100, .border-slate-200, .border-slate-300) { border-color: #64748b !important } }'}</style>
       <div className="no-print space-y-2">
         <div className="grid grid-cols-[3rem_1fr_3rem] gap-2"><Button kind="secondary" ariaLabel="Day before" onClick={() => go(shift(day, -1))}>‹</Button>
           <input type="date" className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-center font-semibold" value={day} max={today} onChange={(e) => e.target.value && go(e.target.value)} aria-label="Day of the report" />
@@ -57,7 +57,7 @@ function Report() {
           {loose.length > 0 && <section className="job border-t border-slate-200 pt-3"><h2 className="text-base font-bold">Parts on other machines</h2><ul>{loose.map((p) => <li key={p.id} className="py-1"><b>{p.machine}</b> · {partLine(p).title}<span className="block text-xs text-slate-600">{[partLine(p).sub, time(p.at), p.by].filter(Boolean).join(' · ')}</span></li>)}</ul></section>}
           {r.repairs.length > 0 && <section className="job border-t border-slate-200 pt-3"><h2 className="text-base font-bold">Repairs</h2><ul>{r.repairs.map((x) => <li key={x.repair_no + x.what} className="py-1"><b>{challanName(x)}</b> {x.what === 'sent' ? 'sent to' : 'back from'} {x.party ?? '—'}
             <span className="block text-xs text-slate-600">{(x.lines ?? []).map((l) => [goodsLine(l).head, l.serial, x.what === 'sent' ? l.problem : l.back_ok === false ? 'not repaired' : l.back_to === 'machine' ? `fitted on ${l.back_machine}` : l.back_to === 'spare' ? 'to spare stock' : null].filter(Boolean).join(' ')).join(' · ')}{x.what === 'back' && x.cost != null ? ` · ₹${x.cost}` : ''}</span></li>)}</ul></section>}
-          <div className="grid grid-cols-2 gap-8 pt-8 text-xs text-slate-600 max-sm:hidden print:grid!"><p className="border-t border-slate-400 pt-1">Prepared by</p><p className="border-t border-slate-400 pt-1">Checked by</p></div>
+          <div className="signs grid grid-cols-2 gap-8 pt-8 text-xs text-slate-600 max-sm:hidden print:grid!"><p className="border-t border-slate-400 pt-1">Prepared by</p><p className="border-t border-slate-400 pt-1">Checked by</p></div>
         </article>)}
     </Page>);
 }

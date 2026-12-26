@@ -51,7 +51,7 @@ function ReadySheet({ e, close, done }: { e: MEvent; close: () => void; done: (n
   </Sheet>{pinEl}</>);
 }
 
-export default function DownCard({ e, logs, parts, now, canWork, canEnd, onLog, onEnd, startLog }: { e: MEvent; logs: WorkLog[]; parts: PartLog[]; now: number; canWork: boolean; canEnd: boolean; onLog: (l: WorkLog) => void; onEnd: (note: string) => void; startLog?: boolean }) {
+export default function DownCard({ e, logs, parts, now, canWork, canEnd, onLog, onEnd, startLog, link = (form, code) => `/maintenance?machine=${code}&${form}=${code}` }: { e: MEvent; logs: WorkLog[]; parts: PartLog[]; now: number; canWork: boolean; canEnd: boolean; onLog: (l: WorkLog) => void; onEnd: (note: string) => void; startLog?: boolean; /** the address of a form for this machine; from its own screen it closes to that machine's maintenance */ link?: (form: 'part' | 'repair', code: string) => string }) {
   const [sheet, setSheet] = useState<'log' | 'ready' | null>(startLog ? 'log' : null); const [all, setAll] = useState(false);
   const r = readyText(e.expected_at, now); const work = logs.filter((l) => l.work || l.photos.length); const last = work[0];
   // one story, newest first: work, parts, and what the machine waited for
@@ -72,7 +72,7 @@ export default function DownCard({ e, logs, parts, now, canWork, canEnd, onLog, 
       {story.length > (last ? 1 : 0) && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-1 min-h-11 text-sm font-semibold text-sky-700">{all ? 'Show less' : `All ${story.length} entries`}</button>}
       {(canWork || canEnd) && <div className="mt-3 grid grid-cols-2 gap-2">
         {canWork && <Button full onClick={() => setSheet('log')}>Work log</Button>}{canEnd && <Button full kind="secondary" onClick={() => setSheet('ready')}>Ready again</Button>}
-        {canWork && <><Button full kind="secondary" href={`/maintenance?part=${e.machine}`}>Change part</Button><Button full kind="secondary" href={`/maintenance?repair=${e.machine}`}>To repair</Button></>}</div>}
+        {canWork && <><Button full kind="secondary" href={link('part', e.machine)}>Change part</Button><Button full kind="secondary" href={link('repair', e.machine)}>To repair</Button></>}</div>}
     </article>
     {/* outside the card: its glass would trap a full-screen sheet */}
     {sheet === 'log' && <WorkLogSheet e={e} close={() => setSheet(null)} done={(l) => { setSheet(null); onLog(l); }} />}

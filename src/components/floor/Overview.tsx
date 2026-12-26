@@ -129,8 +129,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
                       setAskDown(false); setCode(''); setDownReason(''); })}>Put in maintenance</Button></div></li>
               : <Row onClick={() => setAskDown(true)} lead={<ActIcon k="down" />} title="Put in maintenance" sub="Vacuum issue, power, magnetron, service…" chevron={false} />)}
             {m.state === 'down' && !m.maintenance && can('machine.maintenance') && <>
-              <Row href={`/maintenance?part=${m.code}`} lead={<ActIcon k="part" />} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
-              <Row href={`/maintenance?repair=${m.code}`} lead={<ActIcon k="repair" />} title="Send part for repair" sub="With a returnable challan" /></>}
+              <Row href={`/maintenance?machine=${m.code}&part=${m.code}`} lead={<ActIcon k="part" />} title="Log part changed" sub="Part replaced with serial numbers, or any change on the machine" />
+              <Row href={`/maintenance?machine=${m.code}&repair=${m.code}`} lead={<ActIcon k="repair" />} title="Send part for repair" sub="With a returnable challan" /></>}
             {(can('machine.maintenance') || can('floor.machine_status')) && <Row href={`/maintenance?machine=${m.code}`} lead={<ActIcon k="history" />} title="Maintenance history" sub="Parts & serial numbers, hours, repairs" />}
           </List>
         </Section>)}
