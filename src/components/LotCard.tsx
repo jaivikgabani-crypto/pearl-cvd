@@ -99,7 +99,7 @@ export default function LotCard({ lot, kind: given, title, stats, statsAs, chips
   const cls = 'block w-full py-2.5 pl-5 pr-4 text-left'; const tap = `${cls} transition-colors duration-75 active:bg-slate-500/10`;
   const Tag = children === undefined ? 'li' : 'div';
   return (
-    <Tag data-lot={kind} data-waiting={waiting || undefined} className={`surface relative overflow-hidden ${outside ? OUTSIDE_EDGE : ''} ${waiting ? 'outline-1 -outline-offset-1 outline-dashed outline-slate-400' : ''}`}>
+    <Tag data-lot={kind} data-waiting={waiting || undefined} className={`${open ? 'lg:col-span-full ' : ''}surface relative overflow-hidden ${outside ? OUTSIDE_EDGE : ''} ${waiting ? 'outline-1 -outline-offset-1 outline-dashed outline-slate-400' : ''}`}>
       <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 ${k.edge} ${waiting ? 'opacity-50' : ''}`} />
       {href ? <Link href={href} className={tap}>{body}</Link> : onClick ? <button type="button" onClick={onClick} aria-expanded={open} className={tap}>{body}</button> : <div className={cls}>{body}</div>}
       {children && <div className="pb-4 pl-5 pr-4">{children}</div>}
