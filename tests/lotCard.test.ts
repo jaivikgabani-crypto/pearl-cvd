@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { lotOf, type LotPiece } from '../src/lib/lot';
-import { ageTone, cardKind, facedBatch, lotChips, looseKind, sideChips, statCells } from '../src/lib/lotCard';
+import { ageTone, cardKind, facedBatch, lotChips, looseKind, pieceKind, sideChips, statCells } from '../src/lib/lotCard';
 import { handStats, polishStats } from '../src/lib/lotFacts';
 import type { PeInfo } from '../src/lib/peCode';
 import type { PolishJob } from '../src/lib/polish';
@@ -24,6 +24,13 @@ describe('lot card', () => {
     const kind = (ps: LotPiece[]) => cardKind(lotOf(ps, info), ps);
     expect(kind([{ type: 'chocolate', no: 'CH_1' }])).toBe('chocolate'); expect(kind(b('A1', 'A2'))).toBe('packet');
     expect(kind(b('B1'))).toBe('blocks'); expect(kind(s('S1', 'S2'))).toBe('seeds'); expect(looseKind(['seed', 'block'])).toBe('blocks');
+  });
+  it('at polish: what is polished leads, the packet beside it (owner 26-12-2026)', () => {
+    const t = (ps: LotPiece[]) => pieceKind(ps.map((p) => p.type)); expect([t(b('A1')), t(s('S1')), t([...b('A1'), ...s('S1')]), t([{ type: 'chocolate', no: 'CH_1' }])]).toEqual(['blocks', 'seeds', 'mixed', 'chocolate']);
+    const l = (ps: LotPiece[]) => { const x = lotOf(ps, info)!; return [x.packets, x.from]; };
+    expect(l(b('A1', 'A2'))).toEqual([['PKT-5'], []]); expect(l(b('C1', 'A1', 'A2'))).toEqual([['PKT-5', 'PKT-6'], []]); expect(l(b('B1'))).toEqual([[], []]);
+    expect(lotOf(b('Z'), () => ({ kind: 'block', no: 'Z', pk: { no: 'PKT-9', n: 4 } }))!.from).toEqual(['PKT-9']);   // one block taken out of a packet
+    expect(lotChips(lotOf(b('A1', 'A2'), info), 'blocks')).toEqual([]); expect(lotChips(lotOf(b('C1'), info), 'blocks')).toEqual(['1 of 4 blocks']);
   });
   it('three numbers in the order of the type, "—" when not known', () => {
     const line = (k: Parameters<typeof statCells>[0], x: Parameters<typeof statCells>[1]) => statCells(k, x).map((c) => `${c.label} ${c.value}`);

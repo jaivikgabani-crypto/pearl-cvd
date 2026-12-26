@@ -246,6 +246,7 @@ html[data-theme="dark"] :is(.bg-slate-800, .bg-slate-900, .bg-slate-950) { backg
 html[data-theme="dark"] :is(.bg-slate-500, .bg-slate-600) { background-color: #48484a; }
 html[data-theme="dark"] :is(.bg-red-500, .bg-red-600, .bg-red-700) { background-color: #bd453f; }
 html[data-theme="dark"] :is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700) { background-color: #2d8556; }
+html[data-theme="dark"] :is(.bg-teal-500, .bg-teal-700) { background-color: #22817f; }
 html[data-theme="dark"] :is(.bg-amber-500, .bg-amber-700, .bg-amber-900) { background-color: #a5711f; }
 html[data-theme="dark"] :is(.bg-sky-500, .bg-sky-600, .bg-sky-700) { background-color: #2f6aad; }
 html[data-theme="dark"] :is(.bg-violet-500, .bg-violet-600, .bg-indigo-500) { background-color: #6957b5; }

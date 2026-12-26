@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { jobStand } from '../src/lib/laser';
+import { jobFor, jobStand } from '../src/lib/laser';
 import type { Boot } from '../src/lib/session';
 import { onlyOne, pickedOr, staffFor, staffName, staffOf } from '../src/lib/staff';
 
@@ -30,7 +30,8 @@ describe('laser job status (0149)', () => {
   const job = { outside: false } as never; const out = { outside: true } as never;
   it('waits for the laser, then says who accepted', () => {
     expect(jobStand(job, { status: 'pending_receipt', to: 'Laser Day' }, undefined)?.text).toBe('Waiting for Laser approval');
-    expect(jobStand(job, null, { by: 'Laser Night' })?.text).toBe('Accepted by Laser Night');
+    expect(jobStand(job, null, { by: 'Laser Night' })?.text).toBe('Accepted · Laser Night');
+    expect(jobFor({ outside: false, to: 'Laser Night' }, { by: 'Laser Night' })).toBeNull(); expect(jobFor({ outside: false, to: 'Laser Day' }, { by: 'Laser Night' })).toBe('Laser Day'); expect(jobFor({ outside: false, to: 'Laser Day' }, undefined)).toBe('Laser Day');
     expect(jobStand(job, { status: 'rejected' }, undefined)?.tone).toBe('no'); expect(jobStand(out, null, undefined)).toBeNull();
   });
 });

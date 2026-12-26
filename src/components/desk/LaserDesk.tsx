@@ -6,12 +6,12 @@ import LotCard, { LotList } from '@/components/LotCard';
 import { ChocCard } from '@/components/StockCards';
 import { laserLot } from '@/components/LotTitle';
 import { Button, Empty, Loading, Section, Stat } from '@/components/ui';
-import JobWho from '@/components/laser/JobWho';
+import JobWho, { jobTask } from '@/components/laser/JobWho';
 import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineSheet';
 import { hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
-import { LASER_BOX_LABEL, type LaserJob, useLaser } from '@/lib/laser';
+import { jobFor, LASER_BOX_LABEL, type LaserJob, useLaser } from '@/lib/laser';
 import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { useSession } from '@/lib/session';
 
@@ -36,7 +36,7 @@ export default function LaserDesk({ now }: { now: number }) {
     const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
     return <LotCard key={j.id} href={href} lot={laserLot(j)} stats={laserStats(left, pcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside}
-      work={j.processes?.length ? j.processes : [j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing']} who={j.outside ? null : j.to} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job'}
+      task={jobTask(j, j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing')} who={jobFor(j, laser.accepted?.[j.id])} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job'}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={href && (op || j.outside) ? { href } : undefined} />} />;
   };
   return (

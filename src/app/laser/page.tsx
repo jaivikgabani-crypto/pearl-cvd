@@ -13,13 +13,13 @@ import Incoming from '@/components/Incoming';
 import OneChallan from '@/components/OneChallan';
 import { ResultPeek } from '@/components/ResultThumb';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
-import JobWho from '@/components/laser/JobWho';
+import JobWho, { jobTask } from '@/components/laser/JobWho';
 import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineSheet';
 import { WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 import { hoursSince } from '@/lib/floor';
 import { DEPT_KINDS, ofKinds, useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
-import { ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
+import { jobFor, ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
 import { laserStats, listStats, useChocPcs } from '@/lib/lotFacts';
 import { usePacketBoard } from '@/lib/packets';
 import { boxPlace } from '@/lib/route';
@@ -104,7 +104,7 @@ function LaserInner() {
     return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
       lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? 'Chocolate'} /> : undefined}
       // name = what is in the job (owner 23-12-2026); the LJ no. is only for paperwork, small at the end
-      work={j.processes?.length ? j.processes : [OP[j.operation]]} who={j.outside ? null : j.to} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job (no. on sync)'}
+      task={jobTask(j, OP[j.operation])} who={jobFor(j, laser.accepted?.[j.id])} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job (no. on sync)'}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={go && (op || j.outside) ? { onClick: go } : undefined} />} />;
   };
   return (
