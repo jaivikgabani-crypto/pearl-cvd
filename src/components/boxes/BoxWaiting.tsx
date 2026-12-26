@@ -45,7 +45,7 @@ function useMakePacket() {
   return { make: can('stock.boxes') && !isOwner(person, boot) ? make : null, pinEl };
 }
 
-const sub = (l: WaitLot) => [l.kind === 'pieces' ? 'Separate pieces' : l.kind === 'held' ? 'Held pieces' : null, l.pcs ? `${l.pcs} pcs` : null, l.ct ? `${Number(l.ct).toFixed(2)} ct` : null].filter(Boolean).join(' · ');
+const sub = (l: WaitLot) => [l.kind === 'pieces' ? 'Separate pieces' : l.kind === 'held' ? 'Held pieces' : null, l.pcs ? `${l.pcs} pcs` : null, l.ct ? `${l.about ? '≈ ' : ''}${Number(l.ct).toFixed(2)} ct` : null].filter(Boolean).join(' · ');
 const Tag = ({ l }: { l: WaitLot }) => (l.hold ? <Pill tone={l.hold === 'REJECT' ? 'red' : l.hold === 'OK' ? 'green' : 'amber'}>{l.hold === '?' ? 'OK or REJECT?' : l.hold}</Pill> : null);
 const link = 'flex min-h-11 items-center px-1 text-sm font-semibold text-sky-700 underline';
 function BoxSelect({ l, boxes, value, onChange }: { l: WaitLot; boxes: WaitBox[]; value: string; onChange: (id: string) => void }) {

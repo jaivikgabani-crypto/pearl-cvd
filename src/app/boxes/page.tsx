@@ -22,7 +22,8 @@ import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
-import { isOwner } from '@/lib/desk';
+import { isOwner, mayAct } from '@/lib/desk';
+import { ctNum, ctText, weigh, type Weighed } from '@/lib/facts';
 import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
 import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
 import { LABEL_MM, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
@@ -30,7 +31,7 @@ import { packetLot, runTight, runWords } from '@/lib/lotLabel';
 import BoxContents from '@/components/boxes/BoxContents';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import PacketPieces from '@/components/boxes/PacketPieces';
-import { type Box, boxLots, boxTotals, ct, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, piecesOnly, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
+import { type Box, boxLots, boxTotals, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, piecesOnly, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
 import { packetCode, type PeInfo } from '@/lib/peCode';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
@@ -110,17 +111,17 @@ function PacketLabel({ b, qr, code: known, from, chocolate }: { b: Box; qr: stri
 
 /** A4 sheet of what is in the box, to keep with it */
 /** one row of a box's contents list (owner 20-12-2026): chocolates AND the packets kept in the box, numbered 1…N in one table */
-type SheetRow = { key: string; kind: 'CH' | 'PK'; code: string; machine: string | null; run: string | null; pcs: number; ct: number; h: number | null; color: string | null };
+type SheetRow = { key: string; kind: 'CH' | 'PK'; code: string; machine: string | null; run: string | null; pcs: number; w: Weighed[]; h: number | null; color: string | null };
 const tagged = (kind: 'CH' | 'PK', c: string) => (/^(CH|PK)\s*·/.test(c) ? c : `${kind} · ${c}`);
 /** chocolates + packets in the box's stock-list order (0135 box_manifest Sr No., e.g. BOX-1), the rest after it by machine. The run falls
  *  back to the stock list's lot: old Kodllin chocolates (e.g. CH_476 · PE24) have no run on their cycle, so the column printed blank. */
 function sheetRows(b: Box, packets: Box[], manifest: ManifestRow[] | null, info: Record<string, PacketInfo>): SheetRow[] {
   const chRow = (i: Item, m?: ManifestRow): SheetRow => ({ key: i.id, kind: 'CH', code: tagged('CH', m?.code ?? peShown(i.no, i).code), machine: i.machine ?? m?.machine ?? null, run: i.run ?? m?.lot ?? null,
-    pcs: i.pcs ?? m?.pcs ?? 0, ct: Number(i.weight ?? 0), h: i.height != null ? Number(i.height) : null, color: i.color && i.color !== 'WHITE' ? i.color : null });
+    pcs: i.pcs ?? m?.pcs ?? 0, w: [i], h: i.height != null ? Number(i.height) : null, color: i.color && i.color !== 'WHITE' ? i.color : null });
   const pkRow = (p: Box, m?: ManifestRow): SheetRow => { const its = inPkt(p); const hs = its.map((x) => Number(x.height)).filter((x) => x > 0); const pi = info[p.id];
     const code = m?.code ?? packetTitle(pi, p.box_no);
     return { key: p.id, kind: 'PK', code: tagged('PK', /^PKT-/i.test(code) && p.name ? p.name : code), machine: pi?.machine ?? m?.machine ?? null, run: pi?.run ?? m?.lot ?? null,
-      pcs: its.length, ct: ct(its), h: hs.length ? Math.round((hs.reduce((a, x) => a + x, 0) / hs.length) * 100) / 100 : null, color: null }; };
+      pcs: its.length, w: its, h: hs.length ? Math.round((hs.reduce((a, x) => a + x, 0) / hs.length) * 100) / 100 : null, color: null }; };
   const out: SheetRow[] = []; const seen = new Set<string>();
   for (const m of manifest ?? []) {
     if (m.kind === 'chocolate') { const i = b.items.find((x) => x.id === m.chocolate_id); if (i && !seen.has(i.id)) { out.push(chRow(i, m)); seen.add(i.id); } }
@@ -134,13 +135,13 @@ function sheetRows(b: Box, packets: Box[], manifest: ManifestRow[] | null, info:
 function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box; packets?: Box[]; manifest?: ManifestRow[] | null; info?: Record<string, PacketInfo> }) {
   const rows = isPkt(b) ? [] : sheetRows(b, packets, manifest, info);
   const nCh = rows.filter((r) => r.kind === 'CH').length, nPk = rows.length - nCh;
-  const allPcs = rows.reduce((t, r) => t + r.pcs, 0), allCt = Math.round(rows.reduce((t, r) => t + r.ct, 0) * 100 + 1e-6) / 100;
+  const allPcs = rows.reduce((t, r) => t + r.pcs, 0), allCt = ctText(weigh(rows.flatMap((r) => r.w)));
   return (
     <div className="sheet mx-auto max-w-[190mm] bg-white p-4 text-[10pt] text-black">
       <div className="mb-3 flex items-center gap-3 border-b border-black pb-2">
         <Qr value={`PEARLBOX|${b.id}|${b.box_no}`} className="h-[22mm] w-[22mm] shrink-0" />
         <div className="flex-1"><div className="text-[16pt] font-black">{title(b)}</div>
-          <div>{isPkt(b) ? `${tagOf(b) ? `${tagOf(b)} · ` : ''}${pieceWord(b)} · ${ct(inPkt(b)).toFixed(2)} ct` : `${rows.length} items (${nCh} CH + ${nPk} PK) · ${allPcs.toLocaleString('en-IN')} pcs · ${allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ct`}{b.location ? ` · ${b.location}` : ''}</div>
+          <div>{isPkt(b) ? `${tagOf(b) ? `${tagOf(b)} · ` : ''}${pieceWord(b)} · ${ctText(weigh(inPkt(b)))}` : `${rows.length} items (${nCh} CH + ${nPk} PK) · ${allPcs.toLocaleString('en-IN')} pcs · ${allCt}`}{b.location ? ` · ${b.location}` : ''}</div>
           <div className="text-[8pt]">Printed {new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} · scan the code for the latest list</div></div>
         <img src="/logo-mark.svg" alt="" width={653} height={847} className="h-[14mm] w-auto" />
       </div>
@@ -149,17 +150,17 @@ function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box
         <tbody>{inPkt(b).map((i, k) => (
           <tr key={i.id} className="border-b border-slate-300">
             <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold"><PeCode no={i.no} hint={{ machine: i.machine, run: i.run }} /></td><td className="pr-2">{i.run ?? ''}</td>
-            <td className="pr-2">{i.weight != null ? Number(i.weight).toFixed(2) : ''}</td><td>{i.height != null ? Number(i.height).toFixed(2) : ''}</td></tr>))}
-          <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={3}>Total {pieceWord(b)}</td><td>{ct(inPkt(b)).toFixed(2)}</td><td /></tr></tbody>
+            <td className="pr-2">{ctNum([i])}</td><td>{i.height != null ? Number(i.height).toFixed(2) : ''}</td></tr>))}
+          <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={3}>Total {pieceWord(b)}</td><td>{ctText(weigh(inPkt(b)))}</td><td /></tr></tbody>
       </table> : <table className="w-full border-collapse text-left">
         <thead><tr className="border-b border-black">{['#', 'Chocolate / packet', 'Machine', 'Run', 'Pcs', 'Weight ct', 'H mm', 'Colour'].map((h) => <th key={h} className="py-1 pr-2">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, k) => (
           <tr key={r.key} className="border-b border-slate-300">
             <td className="py-1 pr-2">{k + 1}</td><td className="py-1 pr-2 font-bold">{r.code}</td><td className="pr-2">{r.machine ?? ''}</td><td className="pr-2">{r.run ?? ''}</td>
-            <td className="pr-2">{r.pcs || ''}</td><td className="pr-2">{r.ct.toFixed(2)}</td><td className="pr-2">{r.h != null ? r.h.toFixed(2) : ''}</td>
+            <td className="pr-2">{r.pcs || ''}</td><td className="pr-2">{ctNum(r.w)}</td><td className="pr-2">{r.h != null ? r.h.toFixed(2) : ''}</td>
             <td>{r.color ?? ''}</td></tr>))}
           <tr className="border-t-2 border-black font-bold"><td className="py-1" colSpan={4}>Total {rows.length} items ({nCh} CH + {nPk} PK)</td><td>{allPcs.toLocaleString('en-IN')}</td>
-            <td>{allCt.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td colSpan={2} /></tr></tbody>
+            <td>{allCt}</td><td colSpan={2} /></tr></tbody>
       </table>}
     </div>);
 }
@@ -241,6 +242,7 @@ function Boxes() {
     await act('box.edit', { box_id: box.id, name: rules.name.trim() || null, purpose: rules.purpose, auto_fill: rules.auto }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, name: rules.name.trim() || null, purpose: rules.purpose, auto_fill: rules.auto } : b))); setRules(null);
   });
+  const pw = weigh(box ? inPkt(box) : []);
   const p = ruleOf(box); const kept = box && !isPkt(box) ? packetsOf(boxes ?? [], box.id) : []; const total = box ? boxTotals(box, kept) : null;
   const lots = box && !isPkt(box) ? boxLots(box, kept, codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; }) : [];
 
@@ -300,9 +302,11 @@ function Boxes() {
   if (box && isPkt(box)) return (
     <Page back wide title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Packet totals">
-        {([['Pieces', String(inPkt(box).length)], ['Total ct', ct(inPkt(box)).toFixed(2)], ['Avg ct', inPkt(box).length ? (ct(inPkt(box)) / inPkt(box).length).toFixed(2) : '–']] as const).map(([k, v]) => (
+        {([['Pieces', String(inPkt(box).length)], ['Total ct', ctNum(inPkt(box))], pw.missing && pw.ct != null ? ['Not weighed', String(pw.missing)] : ['Avg ct', pw.ct == null ? '—' : (pw.ct / inPkt(box).length).toFixed(2)]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
+      {/* Lab Office (owner 26-12-2026): straight from the packet to Issue to polish, every piece picked */}
+      {inPkt(box).length > 0 && person && person.role !== 'polish' && mayAct(person.role, isOwner(person, boot), 'polish.work') && can('polish.work') && <Button big full href={`/polish?packet=${box.id}`}>Issue to polish</Button>}
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print packet label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
@@ -322,7 +326,7 @@ function Boxes() {
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
         {/* owner 20-12-2026: totals include the packets in the box (25-12-2026: and the seeds in them) */}
         {total && ([piecesOnly(box) ? ['Packets', String(total.pk)] : [total.pk ? `${total.ch} CH + ${total.pk} PK` : 'Chocolates', String(total.ch + total.pk)],
-          [piecesOnly(box) && total.pcs ? words(total.blocks, total.seeds) : 'Pieces', String(total.pcs)], ['Total ct', total.ct.toFixed(2)]] as const).map(([k, v]) => (
+          [piecesOnly(box) && total.pcs ? words(total.blocks, total.seeds) : 'Pieces', String(total.pcs)], ['Total ct', ctText(total.ct).replace(/ ct\b/, '')]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -364,7 +368,7 @@ function Boxes() {
 
   const inNoBox = loosePackets(boxes ?? []), loose = inNoBox.filter((b) => inPkt(b).length), bare = inNoBox.length - loose.length; const found = (boxes ?? []).filter(isPkt).filter((b) => packetMatch(pq, codes[b.id], b.box_no, inPkt(b).flatMap((i) => [i.no, i.code])));
   // title = the self-decoding code; custody / job info (e.g. the name LJ/0043 · Paresh) on the line under it, never in the title
-  const pktRow = (b: Box) => <Row key={b.id} href={`/boxes?box=${b.id}`} title={pktTitle(b)} sub={[`${inPkt(b).length} pcs · ${ct(inPkt(b)).toFixed(2)} ct`, b.in_box_no ? `in ${b.in_box_no}` : null, b.location, b.name,
+  const pktRow = (b: Box) => <Row key={b.id} href={`/boxes?box=${b.id}`} title={pktTitle(b)} sub={[`${inPkt(b).length} pcs · ${ctText(weigh(inPkt(b)))}`, b.in_box_no ? `in ${b.in_box_no}` : null, b.location, b.name,
     pktTitle(b) !== b.box_no ? b.box_no : null].filter(Boolean).join(' · ')} />;
   return (
     <Page back title="Boxes & packets" sub="Where the chocolates and separated blocks are kept">

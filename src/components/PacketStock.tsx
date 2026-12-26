@@ -7,7 +7,8 @@ import PacketPieces from '@/components/boxes/PacketPieces';
 import LotCard, { CardPill, LotList } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { Empty } from '@/components/ui';
-import { type Box, boxLots, ct, inPkt, type Item, lotMatch, pieceMatch, tagOf, words } from '@/lib/boxView';
+import { ctText, weigh } from '@/lib/facts';
+import { type Box, boxLots, inPkt, type Item, lotMatch, pieceMatch, tagOf, words } from '@/lib/boxView';
 import { useKept } from '@/lib/keep';
 import { usePacketCodes } from '@/lib/packets';
 import { type PeHint, usePeNames } from '@/lib/peNames';
@@ -26,7 +27,7 @@ export default function PacketStock({ packets, q, elsewhere }: { /** null = stil
   // a piece's number was typed: its packet opens by itself, the piece is tinted
   const found = (l: (typeof lots)[number]) => (s.replace(/\W/g, '').length < 4 ? [] : l.parts.filter((i) => pieceMatch(s, i, say(i.no, i)))); const auto = !!s && lots.length === 1 && found(lots[0]).length > 0 && shut !== s;
   return <section aria-label="Packets" className="space-y-3">
-    <p aria-live="polite" className="text-sm text-slate-600">{lots.length} packet{lots.length === 1 ? '' : 's'}{parts.length ? ` · ${words(parts.length - seeds, seeds)} · ${ct(parts).toFixed(2)} ct` : ''}</p>
+    <p aria-live="polite" className="text-sm text-slate-600">{lots.length} packet{lots.length === 1 ? '' : 's'}{parts.length ? ` · ${words(parts.length - seeds, seeds)} · ${ctText(weigh(parts))}` : ''}</p>
     {!lots.length && <Empty>{s ? `No packet matches “${s}”, and no piece in one.` : 'No packets yet.'}</Empty>}
     {!!s && !lots.length && <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">Search “{s}” in {([['block', 'Blocks'], ['seed', 'Seeds'], ['chocolate', 'Chocolates']] as const).map(([k, w]) => <button key={k} type="button" onClick={() => elsewhere(k)} className="press min-h-11 rounded-full bg-white px-4 font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">{w}</button>)}</div>}
     <LotList cols>{lots.map((l) => { const p = l.packet!, tag = tagOf(p); const on = open.includes(l.id) || auto; const hit = on && s ? found(l) : [];

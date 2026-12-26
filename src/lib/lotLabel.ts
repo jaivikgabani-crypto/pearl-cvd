@@ -1,6 +1,7 @@
 // What a lot's 62 × 28.9 mm label says (owner 26-12-2026): chocolate, blocks and seeds are told apart from arm's length. Pure rules, drawn by components/labels/LotLabel.tsx.
 import type { Box } from './boxView';
-import { ct, inPkt, sizeText, tagOf } from './boxView';
+import { inPkt, sizeText, tagOf } from './boxView';
+import { ctStats } from './facts';
 import { slipDate } from './labels';
 
 export type LotKind = 'chocolate' | 'blocks' | 'seeds' | 'mixed';
@@ -13,16 +14,16 @@ export const runTight = (code: string) => code.replace(/^(CH|PK) · /, '').repla
 
 const mean = (v: (number | null | undefined)[]) => { const h = v.map(Number).filter((x) => x > 0); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
 /** pieces, average height, weight, each with its unit and no word over it. Seeds are measured in µm (the laser's unit); a mixed packet gives the height of its blocks */
-export function lotStats(kind: LotKind, n: { pcs: number | null; blocks?: number; seeds?: number }, mm: number | null, carats: number | null): Stat[] {
+export function lotStats(kind: LotKind, n: { pcs: number | null; blocks?: number; seeds?: number }, mm: number | null, carats: number | null, about = false): Stat[] {
   return [...(kind === 'mixed' ? [{ value: String(n.blocks), unit: 'pcs' }, { value: String(n.seeds), unit: 'sd' }] : [{ value: n.pcs == null ? '—' : String(n.pcs), unit: kind === 'seeds' ? 'sd' : 'pcs' }]),
-    mm == null ? { value: '—', unit: 'mm' } : kind === 'seeds' ? { value: String(Math.round(mm * 1000)), unit: 'µm' } : { value: mm.toFixed(2), unit: 'mm' }, { value: carats == null ? '—' : carats.toFixed(2), unit: 'ct' }];
+    mm == null ? { value: '—', unit: 'mm' } : kind === 'seeds' ? { value: String(Math.round(mm * 1000)), unit: 'µm' } : { value: mm.toFixed(2), unit: 'mm' }, { value: carats == null ? '—' : `${about ? '≈' : ''}${carats.toFixed(2)}`, unit: 'ct' }];
 }
 /** "26/12 · 197h · 9.8 µm/h": seed-down day, run hours, growth rate at the end of a cycle */
 export const runLine = (sd: string | null, hours: number | null, rate: number | null) => [sd ? slipDate(sd).slice(0, 5) : null, hours == null ? null : `${Math.round(hours)}h`, rate == null ? null : `${Number(rate).toFixed(1)} µm/h`].filter(Boolean).join(' · ') || '—';
 /** everything on the label of a packet in stock */
 export function packetLot(b: Box, from: string | null) {
-  const blocks = b.items.length, seeds = b.seeds?.length ?? 0; const kind = lotKind(blocks, seeds); const all = inPkt(b); const main = kind === 'mixed' ? b.items : all;
+  const blocks = b.items.length, seeds = b.seeds?.length ?? 0; const kind = lotKind(blocks, seeds); const all = inPkt(b); const main = kind === 'mixed' ? b.items : all; const w = ctStats(all);
   const sizes = [...new Set(all.map((i) => sizeText(i.length, i.width)).filter(Boolean))]; const lots = new Set(all.filter((i) => i.run || i.machine).map((i) => `${i.machine}|${i.run}`)).size;
-  return { kind, lots, lead: [tagOf(b), b.in_box_no].filter(Boolean).join(' · ') || null, stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), ct(all)),
+  return { kind, lots, lead: [tagOf(b), b.in_box_no].filter(Boolean).join(' · ') || null, stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
     spec: [b.created_at ? slipDate(b.created_at) : null, sizes.length ? `${sizes.length > 2 ? `${sizes.length} sizes` : sizes.join(', ')}${sizes.length > 2 ? '' : ' mm'}` : null, from ? `From ${from}` : null].filter(Boolean).join(' · ') };
 }
