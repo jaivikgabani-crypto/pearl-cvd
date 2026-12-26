@@ -14,10 +14,13 @@ export function titleFrom(root: ParentNode, path: string): string | null {
   return c.textContent?.replace(/\s+/g, ' ').trim() || null;
 }
 
+// the sandbox copy says so in the tab too (docs/sandbox.md)
+const APP = process.env.NEXT_PUBLIC_SANDBOX === '1' ? 'SANDBOX · Pearl CVD' : 'Pearl CVD';
+
 export function usePageTitle(path: string) {
   useEffect(() => {
     let raf = 0;
-    const apply = () => { raf = 0; const t = titleFrom(document, path); const want = t ? `${t} · Pearl CVD` : 'Pearl CVD'; if (document.title !== want) document.title = want; };
+    const apply = () => { raf = 0; const t = titleFrom(document, path); const want = !t ? APP : t === 'Pearl CVD' && APP !== t ? APP : `${t} · ${APP}`; if (document.title !== want) document.title = want; };
     const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(apply); });
     apply(); mo.observe(document.body, { subtree: true, childList: true, characterData: true });
     return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf); };

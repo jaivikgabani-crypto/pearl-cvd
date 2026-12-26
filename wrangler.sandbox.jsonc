@@ -1,0 +1,21 @@
+// The SANDBOX copy of the app: https://pearl-cvd-sandbox.pearllgd.workers.dev (docs/sandbox.md). Test data only.
+// A file of its own, never an `env` section of wrangler.jsonc: an env section would inherit that file's `routes`
+// and take app.pearllgd.com. No routes here, ever (tests/sandboxGuard.test.ts).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pearl-cvd-sandbox",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "keep_vars": true,
+  "workers_dev": true,
+  "preview_urls": false,
+  // not secret; the three secrets (Supabase staging service key, R2 sandbox key id and key) are set in the dashboard
+  "vars": {
+    "PHOTOS_S3_BUCKET": "pearl-photos-sandbox",
+    "PHOTOS_S3_REGION": "auto",
+    "PHOTOS_S3_ENDPOINT": "https://290182ecfce075f3df4af1e975407160.r2.cloudflarestorage.com"
+  },
+  "observability": { "enabled": true }
+}

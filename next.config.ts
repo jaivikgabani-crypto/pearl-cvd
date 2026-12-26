@@ -1,5 +1,13 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import type { NextConfig } from "next";
+import sandbox from "./scripts/sandbox/config.json";
+
+// The sandbox build (docs/sandbox.md) may only talk to the sandbox database and the staging sign-in: anything else stops it.
+if (process.env.NEXT_PUBLIC_SANDBOX === "1"
+  && (process.env.NEXT_PUBLIC_DATA_API_URL !== sandbox.dataApiUrl || process.env.NEXT_PUBLIC_SUPABASE_URL !== sandbox.supabaseUrl))
+  throw new Error("SANDBOX build refused: the data or sign-in address is not the sandbox one (scripts/sandbox/config.json)");
+if (process.env.WRANGLER_CI_OVERRIDE_NAME === "pearl-cvd-sandbox" && process.env.NEXT_PUBLIC_SANDBOX !== "1")
+  throw new Error("SANDBOX Worker: set its Cloudflare build command to `npm run cf:build:sandbox`");
 
 // one id per deploy: a phone still running an older copy finds out and reloads (owner 09-12-2026: "app is stuck, not responding to clicks")
 // set once here: the build runs this file in several workers, which inherit the value (a fresh Date.now() each would differ)

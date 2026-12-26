@@ -17,6 +17,8 @@ export const photoKey = (path: string, v: Variant) => (v === 'preview' ? `previe
 export function s3Config() {
   const bucket = process.env.PHOTOS_S3_BUCKET, id = process.env.PHOTOS_S3_ACCESS_KEY_ID, secret = process.env.PHOTOS_S3_SECRET_ACCESS_KEY;
   if (!bucket || !id || !secret) return null;
+  // the sandbox copy (docs/sandbox.md) never signs a link into the live photo bucket, whatever the dashboard says
+  if (process.env.NEXT_PUBLIC_SANDBOX === '1' && bucket !== 'pearl-photos-sandbox') return null;
   const region = process.env.PHOTOS_S3_REGION || 'ap-south-1';
   // R2 (or a local MinIO) sets the endpoint; plain AWS S3 uses its regional address, path style
   const endpoint = process.env.PHOTOS_S3_ENDPOINT || `https://s3.${region}.amazonaws.com`;

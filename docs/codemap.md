@@ -12,7 +12,7 @@
 - dashboard: `src/app/dashboard/page.tsx` (one `dashboard` RPC, p_days 7/30/90, needs `reports.view`, cached for offline); home desks `src/app/page.tsx` + `src/components/desk/*`.
 
 ## Gotchas
-- Every save goes through the outbox first (`act()` in `src/lib/floor.ts`); UI shows the projected state before the server confirms.
+- Every save goes through the outbox first (`act()` in `src/lib/floor.ts`); UI shows the projected state before the server confirms. Sandbox copy (branch `sandbox`, dummy data, reset = `scripts/sandbox_reset.mjs`): docs/sandbox.md.
 - `next.config.ts` sets NEXT_PUBLIC_BUILD from VERCEL_GIT_COMMIT_SHA; phones on an old build reload via `/api/version`.
 - Code comments carry dated owner decisions ("owner 02-12-2026"); don't undo them in a fix.
 - `npm run lint` has ~13 warnings in `test-data/` and `scripts/`; 0 errors is the bar.

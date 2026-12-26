@@ -1,0 +1,9 @@
+{
+  "dbHost": "ep-ancient-fire-bsjysnm4.c-7.ap-southeast-1.aws.neon.tech",
+  "dataApiUrl": "https://ep-ancient-fire-bsjysnm4.apirest.c-7.ap-southeast-1.aws.neon.tech/neondb",
+  "supabaseUrl": "https://dgfsnnhvpjharlkdfbyl.supabase.co",
+  "photosBucket": "pearl-photos-sandbox",
+  "appUrl": "https://pearl-cvd-sandbox.pearllgd.workers.dev",
+  "liveDbEndpoints": ["ep-divine-credit-bifzxg03", "ep-solitary-mountain-bi73ico5", "ep-spring-mountain-bie5mml9"],
+  "liveSupabaseRef": "xtffygsdztlrtzdlfkbh"
+}
