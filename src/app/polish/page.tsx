@@ -32,7 +32,7 @@ function PolishInner() {
   const op = person?.role === 'polish';   // polish operator: no waiting list (owner 09-12-2026), and no Issue (0159)
   const mayIssue = !op && can('polish.work');
   const sp = useSearchParams(); const router = useRouter();
-  const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null ? null : false));
+  const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null || sp.get('packet') ? null : false)); const packet = sp.get('packet');
   const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
@@ -51,21 +51,21 @@ function PolishInner() {
       });
   }, [jobBatches, online]);
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
-  const waiting = waitingForPolish(floor.batches ?? []).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
+  const open = board?.open ?? []; const recent = board?.recent ?? [];
+  const waiting = waitingForPolish(floor.batches ?? [], [...open, ...recent]).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
   const jobMR = (id: string | null): MR => { if (!id) return { machine: null, run: null }; if (mr[id]) return mr[id];
     const lc = (floor.batches ?? []).find((b) => b.id === id)?.last_cycle; return { machine: lc?.machine ?? null, run: lc?.run_no ?? null }; };
-  const open = board?.open ?? []; const recent = board?.recent ?? [];
   const leave = () => { setIssue(false); setJobId(null); setScan(undefined); if (sp.toString()) router.replace('/polish'); };
 
   // "Send to polish" on a batch page also works for a batch polished before (a second polish)
   const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
     && b.last_cycle?.output === 'pieces') : null;
-  const again = (floor.batches ?? []).filter((b) => b.cells.length > 0 && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
+  const again = (floor.batches ?? []).filter((b) => b.cells.length > 0 && !waiting.some((w) => w.id === b.id) && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
   if (issue && mayIssue && !pre && !fresh) return <Loading text="Loading the batch…" />;
   if (issue !== false && mayIssue) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
-    <PolishIssue key={issue ?? 'new'} scan={scan} waiting={choices} polished={again} pieces={pieces} preselect={issue} done={leave} ghantis={board?.ghantis ?? []} /></Page>;
+    <PolishIssue key={issue ?? packet ?? 'new'} scan={scan} waiting={choices} polished={again} pieces={pieces} preselect={issue} packet={packet} ready={fresh} out={open} done={leave} /></Page>;
   const job = [...open, ...recent].find((j) => j.id === jobId); const enter = op && job?.status === 'issued' && !handWait(job.id);
   if (job) return <Page title={<LotTitle lot={polishLot(job, jobMR(job.batch_id))} />} sub={`${enter ? 'Enter work & send to Lab' : 'Polish job'}${job.job_no ? ` · ${job.job_no}` : ''}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
     <PolishReceive job={job} batch={(floor.batches ?? []).find((b) => b.id === job.batch_id) ?? null} done={leave} /></Page>;

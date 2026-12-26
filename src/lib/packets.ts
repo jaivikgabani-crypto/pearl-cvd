@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { codeSearch, keptLetter, leadMachine, packetCode, splitLetter } from './peCode';
 import { STATUS_WORD } from './adminFix';
+import { ctStats, type Weighed } from './facts';
 import { qrText } from './shortcode';
 import { supabase } from './supabase';
 
@@ -60,8 +61,8 @@ export function usePacketCodes(ids: string[]): Record<string, PacketInfo> {
 export const dropPacketCodes = (ids: string[]) => ids.forEach((id) => cache.delete(id));
 
 // ---- packets as pickable stock on /laser and /polish issue (owner 20-12-2026) ----
-export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null; /** where it is, and OK / REJECT while it is on hold */ status?: string | null; hold?: string | null };
-export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[] };
+export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null; /** where it is, and OK / REJECT while it is on hold */ status?: string | null; hold?: string | null; type?: 'block' | 'seed'; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
+export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[]; seeds?: PItem[] };
 
 /** the pieces of a packet that can be issued now, and in plain words why the others stay: the server refuses them after the PIN (audit 25-12-2026, PKT-17 = 17 REJECT
  *  pieces). `home`: pieces of the batches that stand separated in the Lab, they go with their batch */
@@ -95,12 +96,16 @@ const packetsIn = (l: PBox[] | null) => l?.filter((b) => b.purpose === 'packet')
 export function usePacketBoard(): PBox[] | null { const all = useBoxBoard(); return useMemo(() => packetsIn(all), [all]); }
 /** the storage box a piece is in now, through its packet too; null = in no box */
 export function useBoxOf(): (id: string) => string | null {
-  const all = useBoxBoard(); return useMemo(() => { const m = new Map<string, string | null>(); for (const b of all ?? []) for (const i of b.items) m.set(i.id, b.purpose === 'packet' ? b.in_box_no ?? null : b.box_no); return (id: string) => m.get(id) ?? null; }, [all]);
+  const all = useBoxBoard(); return useMemo(() => { const m = new Map<string, string | null>(); for (const b of all ?? []) for (const i of [...b.items, ...(b.seeds ?? [])]) m.set(i.id, b.purpose === 'packet' ? b.in_box_no ?? null : b.box_no); return (id: string) => m.get(id) ?? null; }, [all]);
+}
+/** the lot a piece in a box or packet was weighed with (0178) */
+export function useLotOf(): (id: string | null | undefined) => Weighed['lot'] {
+  const all = useBoxBoard(); return useMemo(() => { const m = new Map((all ?? []).flatMap((b) => [...b.items, ...(b.seeds ?? [])]).map((i) => [i.id, i.lot])); return (id) => (id ? m.get(id) : null); }, [all]);
 }
 
 /** one label to print after an issue (Brother 62 × 28.9 mm) */
-export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number; avgH: number | null; tag: string; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string };
-const sumCt = (xs: PItem[]) => Math.round(xs.reduce((t, i) => t + Number(i.weight ?? 0), 0) * 100 + 1e-6) / 100;
+export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number | null; about?: boolean; avgH: number | null; tag: string; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string };
+const labelCt = (xs: PItem[]) => { const w = ctStats(xs); return { ct: w.ct == null ? null : Number(w.ct), about: w.about }; };
 const avgH = (xs: PItem[]) => { const h = xs.map((i) => Number(i.height) || 0).filter((x) => x > 0); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
 
 /** after an issue: the packet splits to make (partial issue) and the labels to offer: -A (issued) + -B (stays), or the whole packet */
@@ -112,13 +117,13 @@ export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, c
     if (!ids.length) continue;
     const info = codes[box.id]; const seq = info?.split_seq ?? 0; const out = box.items.filter((i) => ids.includes(i.id)); const left = box.items.filter((i) => !ids.includes(i.id));
     const one = out.find((i) => i.machine || i.run) ?? null; const base = { no: box.box_no, machine: info?.machine ?? one?.machine ?? null, run: info?.run ?? one?.run ?? null };
-    if (!left.length) { labels.push({ ...base, group: box.id, part: 'whole', code: packetTitle(info, box.box_no), qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: 'Issued · whole packet' }); continue; }
+    if (!left.length) { labels.push({ ...base, group: box.id, part: 'whole', code: packetTitle(info, box.box_no), qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: out.length, ...labelCt(out), avgH: avgH(out), tag: 'Issued · whole packet' }); continue; }
     splits.push({ box_id: box.id, expect_seq: seq });
     const L = nextSplit(seq); const has = !!info && (!!info.machine || !!info.run);
     const issuedCode = has ? packetTitle(info, box.box_no, L.issued) : `${box.box_no}-${L.issued}`;
     const keptCode = has ? packetTitle(info, box.box_no, L.kept) : `${box.box_no}-${L.kept}`;
-    labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code: issuedCode, qr: qrText(`PEARLJOB|${job.kind}|${job.id}|${issuedCode}`), pcs: out.length, ct: sumCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
-    labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: left.length, ct: sumCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
+    labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code: issuedCode, qr: qrText(`PEARLJOB|${job.kind}|${job.id}|${issuedCode}`), pcs: out.length, ...labelCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
+    labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: `PEARLBOX|${box.id}|${box.box_no}`, pcs: left.length, ...labelCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
   }
   return { splits, labels };
 }

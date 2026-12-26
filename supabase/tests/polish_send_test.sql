@@ -175,6 +175,7 @@ begin
   perform set_config('request.headers', json_build_object('x-person-session', s_adm)::text, true); y := polish_board();
   if y::text not like '%dia_no%' and exists (select 1 from jsonb_array_elements(y->'recent') e where e->>'id' = pj::text and (e#>>'{pieces,0,pre}')::numeric = 2.52) then passed := passed + 1; else failed := failed || ('P17 ' || left(y::text, 400)); end if;
   -- P18 ct in: unknown when only part of a batch is at polish and a piece has no ct of its own; the sum when each has one
+  update weighed_lot_pieces set is_current = false where piece_id in (select piece_id from polish_job_pieces where job_id in (pj, pj2));   -- 0178: as before that polish weighed them
   update polish_jobs set status = 'issued' where id = pj2; update batches set layout_version = layout_version where id = bat;
   if polish_weight_in(pj2) = 20 and polish_weight_in(pj) = 90 then n := 1; else n := 0; end if;
   delete from polish_job_pieces where job_id = pj and cell_no = 3;
