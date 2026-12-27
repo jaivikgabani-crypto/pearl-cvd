@@ -163,3 +163,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-27 (PR 152, draft) Laser and Polish flow, migration 0179 (tested on a local database only, NOT applied): approval before polish, parts of a packet (-A/-B), drafts on the server, µm tables, packet card, paged history, Final to laser; staging e2e NOT run (no keys here).
 - 2026-12-27 (PR 153, draft) Vault boxes by role, `/packet`, calm stock colours, `PE20/PE22` names, barcode gun, black vector QR; migration 0180 `vault_naming` tested on a local database only, NOT applied. Photo-first grid, backlog reconcile, picker reasons, challans and parties moved to PR 154.
 27-12-2026 pr154: plot photo first, real rows on result, after-cycle strip, new numbers on green tick, backlog laser reconcile (0181, not applied to live); 9 screen tests already fail on main
+- 2026-12-27 ship #154: 0181 dry run + apply on Neon OK, merged 529cb3b, live verified, CI check green, Sentry clean.
