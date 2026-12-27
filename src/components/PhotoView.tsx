@@ -222,7 +222,7 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
           <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-1/2 -translate-y-1/2 text-2xl`}>›</button>
         </>}
       </div>
-      {tray && <><div aria-hidden className="fixed inset-0 z-[61] bg-[rgba(0,0,0,0.5)]" onClick={(e) => { e.stopPropagation(); setTray(false); }} /><ShareTray list={list} start={i} get={bytes} close={() => setTray(false)} /></>}
+      {tray && <ShareTray list={list} start={i} get={bytes} close={() => setTray(false)} />}
       {/* ✕ on the backdrop's corner, never on the photo, so it can't sit on ‹ › of a small photo */}
       <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[61]`}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>

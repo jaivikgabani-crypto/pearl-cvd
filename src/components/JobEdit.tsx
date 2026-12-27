@@ -2,7 +2,7 @@
 // "Edit job details" (owner 25-12-2026): a plain Admin, never the owner, corrects an open laser or polish job in place, with PIN and reason. The job, its
 // pieces and its hand-over stay as they are; before and after are kept in admin_overrides (server job_edit, 0175).
 import { useState } from 'react';
-import Sheet from '@/components/Sheet';
+import Sheet from '@/components/ui/Sheet';
 import { usePinGate } from '@/components/SignOff';
 import { AimFields, aimOf, aimSaved, type AimText, badAim } from '@/components/SrTarget';
 import { Button } from '@/components/ui';

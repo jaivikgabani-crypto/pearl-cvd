@@ -12,7 +12,7 @@ export function ShareIcon({ share }: { share: boolean }) {
 /** on this device the button shares (phone) or saves (computer) */
 export const useShares = () => useState(sharesFiles)[0];
 
-export default function SharePhoto({ alt, get, count, className = '' }: { alt: string; /** the files that go, sharpest copy that can be reached; null = one of them could not be loaded */ get: () => Promise<File[] | null>; /** the tray: how many are ticked */ count?: number; className?: string }) {
+export default function SharePhoto({ alt, get, count, primary, className = '' }: { /** the one action of a sheet (ShareTray); otherwise a viewer-bar button */ primary?: boolean; alt: string; /** the files that go, sharpest copy that can be reached; null = one of them could not be loaded */ get: () => Promise<File[] | null>; /** the tray: how many are ticked */ count?: number; className?: string }) {
   const share = useShares(); const [st, setSt] = useState<St>('idle'); const files = useRef<File[] | null>(null); const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const tap = async () => {
@@ -24,7 +24,7 @@ export default function SharePhoto({ alt, get, count, className = '' }: { alt: s
   };
   const word = st === 'again' ? 'Ready: tap to send' : st === 'many' ? 'Too many at once: tick fewer' : st === 'bad' ? `${count && count > 1 ? 'Not all loaded' : 'No photo'}: try again` : st === 'busy' ? 'Loading…' : `${share ? 'Share' : 'Download'}${count == null ? '' : ` (${count})`}`;
   return (
-    <button type="button" disabled={count === 0} onClick={(e) => { e.stopPropagation(); void tap(); }} aria-label={`${word} · ${alt}`} aria-busy={st === 'busy'} className={`${barBtn} ${className} ${st === 'again' ? 'bg-[#047857]' : ''}`}>
-      {st === 'busy' ? <span aria-hidden className="block h-4 w-4 animate-spin rounded-full border-2 border-[rgba(255,255,255,0.3)] border-t-[#fff]" /> : <ShareIcon share={share} />}{word}
+    <button type="button" disabled={count === 0} onClick={(e) => { e.stopPropagation(); void tap(); }} aria-label={`${word} · ${alt}`} aria-busy={st === 'busy'} className={primary ? `press flex h-12 items-center justify-center gap-1.5 rounded-xl px-3 font-medium ${st === 'again' ? 'btn-ok' : 'btn-liquid'} ${className}` : `${barBtn} ${className} ${st === 'again' ? 'bg-[#047857]' : ''}`}>
+      {st === 'busy' ? <span aria-hidden className="block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" /> : <ShareIcon share={share} />}{word}
     </button>);
 }

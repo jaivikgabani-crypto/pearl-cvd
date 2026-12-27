@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import MolyPicker from '@/components/floor/MolyPicker';
 import Num from '@/components/Num';
 import { PeCode } from '@/components/PeCode';
-import Sheet from '@/components/Sheet';
+import Sheet from '@/components/ui/Sheet';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Loading } from '@/components/ui';
 import { type FixRow, pieceForm, pieceSet, STATUS_WORD } from '@/lib/adminFix';

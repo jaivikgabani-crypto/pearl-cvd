@@ -68,6 +68,9 @@ const hasValues = (r: Reading) => CHANGE_KEYS.some((k) => num(r[k]) !== null);
 type Act = { label: string; sub?: string; view: View; ic?: string };
 type Tab = 'story' | 'params' | 'photos';
 // the SOP step names (0130) as the Run Feed shows them
+/** the title of a stage in the Run Feed; chamber_load and condition_check are "Chamber prep", the escalation steps "Escalation" */
+const STAGE_TITLE: Record<string, string> = { chamber_open: 'Chamber open', o2_treatment: 'O₂', backside_clean: 'Back-side cleaning', submit_vault: 'Vault handover', submit_laser: 'Laser handover',
+  change_moly: 'Rework', change_pieces: 'Rework', interchange: 'Rework' };
 const STAGE: Record<string, string> = { chamber_load: 'Chamber load', condition_check: 'Condition & particle check', change_moly: 'Rework · change moly', change_pieces: 'Rework · change piece(s)',
   interchange: 'Rework · interchange positions', o2_treatment: 'O₂ treatment', h2_run: 'Escalation · H₂ run', oring: 'Escalation · O-ring clean / replace', plasma_on: 'Escalation · O-Ring + Plasma on',
   plasma_off: 'Escalation · plasma off', maintenance_transfer: 'Escalation · sent to Maintenance', chamber_open: 'Chamber open — lot condition', backside_clean: 'Back-side carbon cleaning',
@@ -193,7 +196,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
     // chamber prep, O₂, escalations, chamber open … (SOP steps, 0130) with the signer
     for (const g of feed?.stages ?? []) { const bad = g.result === 'fail'; const esc = /^(h2_run|oring|plasma_on|plasma_off|maintenance_transfer)$/.test(g.stage);
       const round = g.stage === 'o2_treatment' && g.data?.round ? ` · round ${g.data.round}${g.data.minutes ? ` (${g.data.minutes} min)` : ''}` : '';
-      out.push({ id: `st${g.id}`, at: g.at, type: 'stage', tag: g.stage === 'chamber_open' ? 'Chamber open' : esc ? 'Escalation' : g.stage === 'o2_treatment' ? 'O₂' : 'Chamber prep', by: g.by ?? null, changes: [],
+      out.push({ id: `st${g.id}`, at: g.at, type: 'stage', tag: esc ? 'Escalation' : STAGE_TITLE[g.stage] ?? 'Chamber prep', by: g.by ?? null, changes: [],
         photos: ph.filter((x) => x.entity_type === 'cycle_stage' && x.entity_id === g.id), photoLabel: g.stage === 'chamber_open' ? 'Chamber open — lot condition' : g.stage === 'condition_check' ? 'Condition check' : undefined, quiet: false,
         badges: g.stage === 'condition_check' ? [{ t: bad ? 'Fail' : 'Pass', tone: bad ? 'red' : 'green' }] : esc ? [{ t: 'Escalation', tone: 'amber' }] : undefined,
         lines: [{ t: `${STAGE[g.stage] ?? g.stage}${round} · signed${g.by ? ` by ${g.by}` : ''}`, tone: bad ? 'red' : esc ? 'amber' : undefined }, ...(g.note ? [{ t: String(g.note), tone: 'quote' as const }] : [])] }); }
