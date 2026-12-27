@@ -12,7 +12,8 @@ import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { Busy, Button, Empty, Loading, Page } from '@/components/ui';
-import RepairChallan, { type ChallanSite } from '@/components/maintenance/RepairChallan';
+import RepairChallan from '@/components/maintenance/RepairChallan';
+import PearlChallan, { type ChallanSite, type ChallanTo } from '@/components/PearlChallan';
 import { addressUnder, type RLine } from '@/lib/maintenance';
 import RouteLine from '@/components/RouteLine';
 import { LAB, place } from '@/lib/route';
@@ -25,9 +26,9 @@ import { announce } from '@/lib/saved';
 
 type Piece = { job?: string; piece_no: string; type: string; cell_no?: number | null; side?: string | null; weight: number | null; length: number | null; width: number | null; height: number | null };
 type Job = { id: string; job_no: string | null; challan_no: string | null; issued_at: string; status: string; process: string; outside: boolean;
-  to: { name: string; mobile?: string | null; address?: string | null; gstin?: string | null } | null; issued_by: string | null; taken_by: string | null; /** in-house laser only: every machine it ran on (0150) */ machines?: string[];
+  to: ChallanTo; issued_by: string | null; taken_by: string | null; /** in-house laser only: every machine it ran on (0150) */ machines?: string[];
   rate: number | null; rate_basis: string | null; notes: string | null; batch_no: string | null; pieces: Piece[];
-  vehicle_no?: string | null; expected_back?: string | null; cylinders?: { job?: string; type: string; qty: number; nos: string | null; back: number | null }[];
+  vehicle_no?: string | null; expected_back?: string | null; cylinders?: { job?: string; type: string; qty: number; nos: string | null; back: number | null; name?: string | null; amount?: number | null }[];
   parts?: (RLine & { job?: string })[] };
 type Kind = 'laser' | 'polish' | 'transfer' | 'cylinder' | 'repair';
 type Data = { type: Kind; site: ChallanSite | null; jobs: Job[] };
@@ -39,7 +40,8 @@ const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x
 function combine(jobs: Job[]): Job {
   const no = (j: Job) => j.job_no ?? j.challan_no ?? '';
   const last = [...jobs].sort((a, b) => b.issued_at.localeCompare(a.issued_at))[0];
-  return { ...last, id: 'combined', job_no: null, challan_no: null, process: uniq(jobs.flatMap((j) => j.process.split(' · '))).join(' · '),
+  return { ...last, id: 'combined', job_no: null, challan_no: null, // the parts below keep their own job number
+    process: uniq(jobs.flatMap((j) => j.process.split(' · '))).join(' · '),
     batch_no: uniq(jobs.map((j) => j.batch_no)).join(', ') || null, issued_by: uniq(jobs.map((j) => j.issued_by)).join(', ') || null,
     taken_by: uniq(jobs.map((j) => j.taken_by)).join(', ') || null, machines: uniq(jobs.flatMap((j) => j.machines ?? [])), vehicle_no: uniq(jobs.map((j) => j.vehicle_no)).join(', ') || null,
     notes: uniq(jobs.map((j) => j.notes)).join(' · ') || null, rate: uniq(jobs.map((j) => j.rate?.toString())).length === 1 ? jobs[0].rate : null,
@@ -157,12 +159,23 @@ function ChallanInner() {
           // repairs: the paper challan of the owner, one A4 page (24-12-2026); its photos follow on a page of their own
           if (d.type === 'repair') return <div key={src.map((x) => x.id).join(',')} className="space-y-3"><RepairChallan site={d.site} d={{ ids: src.map((x) => ({ id: x.id, no: x.job_no ?? '' })), no: many ? src.map((x) => x.challan_no ?? x.job_no).join(', ') : j.challan_no ?? j.job_no ?? '—', date: j.issued_at, status: j.status, to: j.to, taken_by: j.taken_by,
               vehicle_no: j.vehicle_no, expected_back: j.expected_back, notes: j.notes, parts: src.flatMap((x) => x.parts ?? []) }} /><div className="challan-photos"><ChallanPhotos kind={d.type} jobIds={src.map((x) => x.id)} addTo={src[0].id} /></div></div>;
+          // gas refill: the official Pearl Exim A4 challan (27-12-2026). A refill of before 0182 has no challan number and shows its CY number.
+          if (d.type === 'cylinder') {
+            const lines = (j.cylinders ?? []).map((c, k) => ({ key: String(k), head: c.name ?? c.type, qty: c.qty, rate: c.amount ?? null, total: c.amount == null ? null : c.amount * c.qty,
+              sub: [c.name && c.name !== c.type ? c.type : null, c.nos && `Cylinder no. ${c.nos}`, many && c.job].filter(Boolean).join(' · ') || null, note: j.status === 'back' ? `Came back: ${c.back ?? c.qty}` : null }));
+            return <div key={src.map((x) => x.id).join(',')} className="space-y-3">
+              <PearlChallan site={d.site} d={{ no: src.map((x) => x.challan_no ?? x.job_no).filter(Boolean).join(', ') || '—', ref: src.some((x) => x.challan_no) ? nos.join(', ') : null, refLabel: 'Refill No', date: j.issued_at, heading: 'Returnable · empty cylinders for refilling',
+                  purpose: 'Purpose: Gas Refill. Empty cylinders sent for refilling, to be returned filled. Not for sale.', status: j.status === 'back' ? 'Received back' : null, to: j.to, lines, unit: 'cylinder',
+                  after: [j.taken_by && `Taken by ${j.taken_by}.`, j.vehicle_no && `Vehicle ${j.vehicle_no}.`, j.notes].filter(Boolean).join(' ') }}
+                codes={src.filter((x) => x.job_no).map((x) => <JobCodes key={x.id} small kind="cylinder" id={x.id} no={x.job_no ?? ''} />)} />
+              <div className="challan-photos"><ChallanPhotos kind={d.type} jobIds={src.map((x) => x.id)} addTo={src[0].id} /></div></div>;
+          }
           return (
             <article key={src.map((x) => x.id).join(',')} className="challan space-y-4 rounded-2xl bg-white p-4 shadow-sm print:rounded-none print:p-0 print:shadow-none">
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3">
                 <div className="flex items-start gap-3"><img src="/logo.svg" alt="Pearl Exim" width={1340} height={1230} className="h-24 w-auto shrink-0" /><div><p className="text-lg font-bold">{d.site?.company ?? 'Pearl Exim'}</p>
                   <p className="text-sm text-slate-600">{[d.site?.name, d.site?.address].filter(Boolean).join(' · ')}{d.site?.gstin ? ` · GSTIN ${d.site.gstin}` : ''}</p></div></div>
-                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : d.type === 'cylinder' ? 'empty cylinders for refilling · returnable' : 'for job work · not for sale'}</p>
+                <div className="sm:text-right"><p className="text-xl font-bold">Delivery challan</p><p className="text-sm text-slate-600">{d.type === 'transfer' ? 'internal transfer · not for sale' : 'for job work · not for sale'}</p>
                   <p className="font-mono">{many ? nos.join(', ') : j.challan_no ?? j.job_no ?? '—'}</p>{j.challan_no && j.job_no && <p className="text-xs text-slate-500">Job {j.job_no}</p>}<p className="text-sm text-slate-600">{when}</p></div>
               </div>
               {/* the same way of saying it as on the screens (owner 23-12-2026); a challan is a record, so its pieces come from the Lab Office */}
@@ -178,13 +191,7 @@ function ChallanInner() {
               {many ? <div className="flex flex-wrap gap-x-6 gap-y-3">{src.filter((x) => x.job_no ?? x.challan_no).map((x) => <JobCodes key={x.id} small kind={d.type} id={x.id} no={x.job_no ?? x.challan_no ?? ''} />)}
                   <p className="w-full text-xs text-slate-500">Scan a job&apos;s code in the app to receive that job.</p></div>
                 : (j.challan_no ?? j.job_no) && <JobCodes kind={d.type} id={j.id} no={j.job_no ?? j.challan_no ?? ''} />}
-              {d.type === 'cylinder' ? (
-                <table className="w-full border-collapse text-sm">
-                  <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500"><th className="py-1.5 pr-2">#</th>{many && <th className="pr-2">Lot</th>}<th className="pr-2">Cylinder</th><th className="pr-2 text-right">Qty</th><th>Cylinder numbers</th>{j.status === 'back' && <th className="text-right">Back</th>}</tr></thead>
-                  <tbody>{(j.cylinders ?? []).map((c, k) => <tr key={k} className="border-b border-slate-100"><td className="py-1.5 pr-2">{k + 1}</td>{many && <td className="pr-2 font-mono text-xs">{c.job}</td>}<td className="pr-2 font-semibold">{c.type}</td>
-                    <td className="pr-2 text-right tabular-nums">{c.qty}</td><td className="text-slate-600">{c.nos ?? '—'}</td>{j.status === 'back' && <td className="text-right tabular-nums">{c.back ?? c.qty}</td>}</tr>)}</tbody>
-                  <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={many ? 3 : 2}>Total</td><td className="pr-2 text-right tabular-nums">{(j.cylinders ?? []).reduce((a, c) => a + c.qty, 0)}</td><td colSpan={2} /></tr></tfoot>
-                </table>) : <div className="overflow-x-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-sm">
                   <thead><tr className="border-b-2 border-slate-300 text-left text-xs uppercase text-slate-500">
                     <th className="py-1.5 pr-2">#</th>{many && <th className="pr-2">Job</th>}<th className="pr-2">Piece</th>{d.type === 'polish' && <th className="pr-2">Cell · side</th>}
@@ -197,7 +204,7 @@ function ChallanInner() {
                   <tfoot><tr className="border-t-2 border-slate-300 font-semibold"><td className="py-1.5" colSpan={(d.type === 'polish' ? 3 : 2) + (many ? 1 : 0)}>{j.pieces.length} piece{j.pieces.length === 1 ? '' : 's'}</td>
                     <td className="pr-2 text-right tabular-nums">{ct > 0 ? ct.toFixed(2) : '—'}</td><td /></tr></tfoot>
                 </table>
-              </div>}
+              </div>
               {j.notes && <p className="text-sm"><span className="text-slate-500">Remarks:</span> {j.notes}</p>}
               <ChallanPhotos kind={d.type} jobIds={src.map((x) => x.id)} addTo={src[0].id} />
               <div className="grid grid-cols-2 gap-8 pt-10 text-sm">
