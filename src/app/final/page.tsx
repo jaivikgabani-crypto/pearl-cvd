@@ -1,13 +1,14 @@
 'use client';
 // Final pieces (owner 05-12-2026): after the final cycle (about 6–7 mm) the chocolate is separated at the laser (remove DLC, sometimes facing).
 // Each piece keeps its number and becomes a finished piece. Its final details are recorded one piece at a time (colour,
-// stress, grade, note; weight and L × W × H are read-only, from cycle end or the laser, owner 16-12-2026), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
+// stress, grade, note, and its own ct and L × W × H: the only place where they are measured per piece, owner 27-12-2026), then pieces are issued to an owner (there can be several owners) with a numbered slip that can be printed.
 import { useIsOwner } from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
+import Num from '@/components/Num';
 import { Button, Card, Empty, List, Loading, Page, Pill, Row, Section } from '@/components/ui';
 import StepSaved from '@/components/StepSaved';
 import { act } from '@/lib/floor';
@@ -30,7 +31,9 @@ type Board = { batches: FBatch[]; owners: Opt[]; colors: Opt[]; stresses: Opt[];
 
 const f2 = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFixed(2));
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
-const ready = (p: FPiece) => p.status === 'finished' && !!p.final_at;
+const SIZE = [['length', 'Length', 'mm'], ['width', 'Width', 'mm'], ['height', 'Height', 'mm'], ['weight', 'Weight', 'ct']] as const;
+const sized = (p: Pick<FPiece, (typeof SIZE)[number][0]>) => SIZE.every(([k]) => Number(p[k]) > 0);   // 0184: nothing goes to an owner without them
+const ready = (p: FPiece) => p.status === 'finished' && !!p.final_at && sized(p);
 
 function FinalInner() {
   const { online, person, can: canP } = useSession(); const owner = useIsOwner(); const can = (k: string) => !owner && canP(k); const sp = useSearchParams(); const router = useRouter();
@@ -107,34 +110,36 @@ function FinalInner() {
     </Page>);
 }
 
-type Det = { color_id: string; stress_id: string; grade: string; note: string };
+type Det = { color_id: string; stress_id: string; grade: string; note: string; length: string; width: string; height: string; weight: string };
 const s = (v: number | string | null | undefined) => (v == null ? '' : String(v));
 
 function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; done: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const pieces = useMemo(() => batch.pieces.filter((p) => p.status === 'finished'), [batch]);
-  // grading only (owner 16-12-2026): weight and L × W × H are shown as cycle end / the laser recorded them, never typed here
+  // owner 27-12-2026 (0184): each piece is measured and weighed on its own here, filled in with what is known
   const [ver] = useState(batch.layout_version ?? 0);   // the piece numbers this form was opened with (0153)
   const [rows, setRows] = useState<Record<number, Det>>(() => Object.fromEntries(pieces.map((p) => [p.cell_no, {
-    color_id: s(p.color_id), stress_id: s(p.stress_id), grade: s(p.grade), note: s(p.note) }])));
-  const [ok, setOk] = useState<Set<number>>(() => new Set(pieces.filter((p) => p.final_at).map((p) => p.cell_no)));
-  const [at, setAt] = useState(() => (pieces.find((p) => !p.final_at) ?? pieces[0])?.cell_no ?? 0);
+    color_id: s(p.color_id), stress_id: s(p.stress_id), grade: s(p.grade), note: s(p.note), length: s(p.length), width: s(p.width), height: s(p.height), weight: s(p.weight) }])));
+  const [ok, setOk] = useState<Set<number>>(() => new Set(pieces.filter((p) => p.final_at && sized(p)).map((p) => p.cell_no)));
+  const [at, setAt] = useState(() => (pieces.find((p) => !p.final_at || !sized(p)) ?? pieces[0])?.cell_no ?? 0);
   const [msg, setMsg] = useState<string | null>(null); const [last, setLast] = useState<number | null>(null);
   if (!person || !pieces.length) return <Empty>No finished piece in this batch.</Empty>;
   const p = pieces.find((x) => x.cell_no === at) ?? pieces[0]; const r = rows[p.cell_no];
   const set = (k: keyof Det, v: string) => setRows((x) => ({ ...x, [p.cell_no]: { ...x[p.cell_no], [k]: v } }));
   const next = () => {
+    const miss = SIZE.filter(([k]) => !(Number(r[k]) > 0)).map(([, l]) => l.toLowerCase()); if (miss.length) return setMsg(`Piece ${p.cell_no}: enter its ${miss.join(', ')}.`);
+    if (Number(r.height) > 20) return setMsg(`Piece ${p.cell_no}: ${r.height} mm height cannot be right. Type mm, like 6.24.`);
     setMsg(null);
     const okNow = new Set(ok).add(p.cell_no); setOk(okNow); setLast(p.cell_no);
     const n = pieces.find((x) => !okNow.has(x.cell_no) && x.cell_no > p.cell_no) ?? pieces.find((x) => !okNow.has(x.cell_no));
     if (n) setAt(n.cell_no);
   };
   const save = () => {
-    const list = pieces.filter((x) => ok.has(x.cell_no));
+    const list = pieces.filter((x) => ok.has(x.cell_no)); const bad = list.find((x) => SIZE.some(([k]) => !(Number(rows[x.cell_no][k]) > 0))); if (bad) { setAt(bad.cell_no); return setMsg(`Piece ${bad.cell_no}: enter its length, width, height and weight.`); }
     gate(`Final details · ${batch.batch_no}`, async () => {
-      await act('final.details', { batch_id: batch.batch_id, layout_version: ver, rows: list.map((x) => {
+      await act('final.details', { batch_id: batch.batch_id, layout_version: ver, sizes: true, rows: list.map((x) => {
         const d = rows[x.cell_no];
-        return { cell_no: x.cell_no, color_id: d.color_id || null, stress_id: d.stress_id || null, grade: d.grade.trim() || null, note: d.note.trim() || null };
+        return { cell_no: x.cell_no, color_id: d.color_id || null, stress_id: d.stress_id || null, grade: d.grade.trim() || null, note: d.note.trim() || null, length: Number(d.length), width: Number(d.width), height: Number(d.height), weight: Number(d.weight) };
       }) }, person.id);
       done();
     });
@@ -154,11 +159,8 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
         {last != null && last !== p.cell_no && <StepSaved k={last} text={`Piece ${last} saved`} />}</div>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <div><h2 className="text-lg font-bold">Entering piece {p.cell_no}</h2><p className="break-all text-xs text-slate-500"><PeCode no={p.piece_no} />{p.start_height != null ? ` · loaded at ${f2(p.start_height)} mm` : ''}</p></div>
-        <dl className="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3" aria-label="Weight and size (read-only)">
-          {([['Weight', p.weight, 'ct'], ['Height', p.height, 'mm'], ['Length', p.length, 'mm'], ['Width', p.width, 'mm']] as const).map(([l, v, u]) => (
-            <div key={l}><dt className="text-xs text-slate-600">{l}</dt><dd className="tabular-nums text-lg font-semibold text-slate-900">{v != null ? `${f2(v)} ${u}` : '–'}</dd></div>))}
-          <p className="col-span-2 text-xs text-slate-600">From the cycle end or the laser. Weight and size cannot be changed here.</p>
-        </dl>
+        <div role="group" aria-label="Size and weight"><p className="mb-2 text-sm text-slate-600">Measure this piece and weigh it on its own. What is known is filled in.</p>
+          <div className="grid grid-cols-2 gap-3">{SIZE.map(([k, l, u]) => <Num key={k} label={l} ariaLabel={`Piece ${p.cell_no} ${l.toLowerCase()} (${u})`} unit={u} value={r[k]} onChange={(v) => { setMsg(null); set(k, v); }} />)}</div></div>
         {chips(board.colors, 'color_id', 'Colour')}
         {chips(board.stresses, 'stress_id', 'Stress')}
         <div className="grid grid-cols-2 gap-3">

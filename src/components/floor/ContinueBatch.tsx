@@ -53,12 +53,12 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
   const [id] = useState(() => uuid());   // one id: Save again after a dropped connection is the same continuation
   const [weight, setWeight] = useState(() => prefill(first).weight); const [hs, setHs] = useState<Record<string, string>>(() => prefill(first).hs);
-  const [hold, setHold] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]);
+  const [hold, setHold] = useState<Record<number, string>>({}); const [own, setOwn] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [rows, setRows] = useState<number[] | null>(null); const [dia, setDia] = useState(''); const [seedIn, setSeedIn] = useState('');   // new rows after a re-pack (0162); Ø and seed size only for an old batch without them
   const [err, setErr] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null); useGun(box, false);
   const pick = (x: string) => {
-    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setRows(null); setDia(''); setSeedIn(''); setErr(null); setScan(false); setQ('');
+    const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setOwn({}); setRows(null); setDia(''); setSeedIn(''); setErr(null); setScan(false); setQ('');
     setVer(layoutVer(nb)); const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
   };
   const hits = list.filter((x) => contMatches(x, q));
@@ -81,6 +81,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
     if (!active.length) return setErr('Every piece is held: nothing goes back in.');
     const open = cells.filter((c) => hold[c.cell_no] != null && !holdParts(hold[c.cell_no]).tag);
     if (open.length) return setErr(`Held piece ${open.map((c) => c.cell_no).join(', ')}: tap OK or REJECT.`);
+    const light = cells.filter((c) => hold[c.cell_no] != null && !(Number(own[c.cell_no]) > 0)); if (light.length) return setErr(`Held piece ${light.map((c) => c.cell_no).join(', ')}: weigh it on its own and enter its ct.`);   // it leaves the group (0184)
     const miss = active.filter((c) => !(Number(hs[String(c.cell_no)]) > 0));
     if (miss.length) return setErr(`Enter the height of piece ${miss.map((c) => c.cell_no).join(', ')}.`);
     if (!photos.length) return setErr('Take the plotting photo.');
@@ -89,7 +90,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
     gate(`Continue ${batchTitle(b)}`, async () => {
       await act('batch.continue', { id, batch_id: b.id, layout_version: ver, total_weight: Number(weight),
         heights: Object.fromEntries(active.map((c) => [String(c.cell_no), Number(hs[String(c.cell_no)])])),
-        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: holdParts(r).tag ? holdText(holdParts(r).tag!, holdParts(r).why) : r.trim() || null })), photos,
+        hold: Object.entries(hold).map(([n, r]) => ({ cell_no: Number(n), reason: holdParts(r).tag ? holdText(holdParts(r).tag!, holdParts(r).why) : r.trim() || null, weight: Number(own[Number(n)]) })), photos,
         ...(packed ? { ...rowsPayload(packed, rows!, size), ...(savedD ? {} : { holder_size: D }) } : {}) }, person!.id);
       const hint = batchHint(b); offerCrop({ batchId: b.id, batchNo: b.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(b) + 1, after: true });   // block photos (owner 24-12-2026)
       done();
@@ -143,7 +144,8 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
                       onChange={(e) => setHs({ ...hs, [String(c.cell_no)]: e.target.value })} />}
                   {loose && <button type="button" className="h-12 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-300"
                     onClick={() => { const n = { ...hold }; if (held) delete n[c.cell_no]; else n[c.cell_no] = ''; setHold(n); }}>{held ? 'Put back' : 'Hold'}</button>}</div>
-                  {held && <div className="mt-2"><HoldPick value={holdParts(hold[c.cell_no]).tag} label={`Held piece ${c.cell_no} is`} onChange={(t) => setHold({ ...hold, [c.cell_no]: `${t} · ${holdParts(hold[c.cell_no]).why}` })} /></div>}
+                  {held && <div className="mt-2 space-y-2"><HoldPick value={holdParts(hold[c.cell_no]).tag} label={`Held piece ${c.cell_no} is`} onChange={(t) => setHold({ ...hold, [c.cell_no]: `${t} · ${holdParts(hold[c.cell_no]).why}` })} />
+                    <Num label="Its own weight (ct)" ariaLabel={`Held piece ${c.cell_no} own weight (ct)`} unit="ct" value={own[c.cell_no] ?? ''} onChange={(v) => setOwn({ ...own, [c.cell_no]: v })} /></div>}
                 </li>); })}
             </ul>
           </div>

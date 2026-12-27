@@ -34,9 +34,20 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Heights of a plotted holder (`HeightEntry`): the map stays above the keyboard with the cell in use marked.
 - Only search, scan, PIN and sign-in boxes have no bar (`plainBox`). Checked by `tests/focus.test.ts` and the "keyboard" tests in `e2e/screens.spec.ts` (small and large phone, iPhone and Android way).
 
+## Measurement standard (owner 27-12-2026, permanent, 0184)
+What is measured where; the server checks the same. Never add a box that asks for more, never let one of the compulsory ones be skipped.
+- **Height of every piece: always.** Make a batch (filled in from the piece's last laser / polish height, the operator checks or corrects it; the corrected one is the batch's `start_height`, stock keeps its own), Cycle result, Laser (pre and post facing), Polish (before and after).
+- **Total ct of the group: always, at every hand-over or process step.** Laser output, Polish output, Make a batch (Total Starting Weight), Cycle result. One scale reading of all pieces together; the calculated ct beside it is only a check.
+- **ct and L × W of a single piece: never** in Make a batch, growth cycles, Laser, Polish. L × W comes from the purchase lot or the holder's seed size.
+- **Own ct of a piece only when it leaves its group:** held / rejected (Hold and Swap in a batch, Continue batch, Polish, laser approval), or at Final. **Final** records own L × W × H + ct per piece; without them it is not ready and `owner.issue` refuses it.
+- **Part of a packet on the holder:** Make a batch shows the optional box "Remaining weight in PKT-… (ct)" for each packet that keeps pieces: one reading of all that stays, blocks and seeds together. Entered: the packet is exact and "Taken out" shows before − after. Left empty: a share of a lot weighed together is an estimate, always "≈ … about", never shown as weighed. A reading counts only for the pieces it was made of; when they changed it is not used, and that is said.
+- **Lineage stays per piece** when packets are mixed and weighed as one: `batch_cells.seed_id / block_id` + `from_box_id`, the packets in `batches.sources` ("From packets" on the batch page). Rules: `src/lib/partialPick.ts`, `batch_load_measured()`; weights of lots only through `weigh()` / `pieces_ct()`.
+
 ## Run Feed and photos (owner 27-12-2026, permanent)
 - CVD operators and Shift Incharges may read every run (`/machine?code=PE07&do=feed`, `mayRunFeed`), read only: no work buttons, no corrections, never ₹ or the owner's reports on it.
-- Every photo opens in `PhotoView`; its Share / Download button (`SharePhoto`, `src/lib/sharePhoto.ts`) sends the picture as a file. Never build a second viewer or share button.
+- Every photo opens in `PhotoView`. **Small photos never carry a share icon**: the one Share button (Download on a computer) is in the full-screen viewer. Never build a second viewer or share button.
+- One photo: Share sends it at once. A group of 2 or more: Share opens the tray (`ShareTray`) with ALL photos of the group, the opened one ticked, "Select all" in one tap, and "Share (N)" sends them as files in ONE message. So a screen that shows only some photos of a group gives `PhotoView` the whole `gallery`.
+- Ticked photos load while the person chooses (iOS opens its sheet only right after a tap); too late = "Ready: tap to send"; a phone that cannot share files, and a computer, downloads them (`src/lib/sharePhoto.ts`).
 
 ## Laser (owner 27-12-2026, permanent): one set of rules, `src/lib/laserRules.ts`
 Every laser screen, check, height table, packet and the polish gate asks this file; no screen keeps its own list of processes (`tests/laserRules.test.ts` runs all 31 combinations). The server says the same in `laser_lot` / `laser_send_go`: change both together.

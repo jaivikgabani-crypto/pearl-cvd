@@ -5,7 +5,7 @@ import { parseUm, umText, unitMistake } from './laserLot';
 import type { PolishJob, PolishPiece } from './polish';
 
 /** as typed, by piece number; heights in µm (0179: they were mm) */
-export interface PolishWork { pre: Record<string, string>; after: Record<string, string>; dia: Record<string, string>; held: Record<number, string> }
+export interface PolishWork { pre: Record<string, string>; after: Record<string, string>; dia: Record<string, string>; held: Record<number, string>; /** a held piece leaves the group: its own ct (0184) */ heldCt?: Record<string, string> }
 const ct = (v: string | undefined) => (v && Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 /** never turned into µm by itself: 3.24 in this table is a mistake to point out */
 const um = (v: string | undefined) => parseUm(v, true); const mm = (v: number | null) => (v == null ? null : v / 1000);
@@ -27,11 +27,13 @@ export function sendProblem(pieces: PolishPiece[], w: PolishWork, total: string,
   // polish only takes material off (owner 07-12-2026)
   const up = go.filter((x) => um(w.after[x.cell_no])! > um(initialH(w, x))!); if (up.length) return `Piece ${nos(up)}: height after polish is more than before. Polish cannot add height: measure again.`;
   if (!ct(total)) return 'Enter the total ct of all pieces together.';
+  const kept = pieces.filter((x) => w.held[x.cell_no]); const light = kept.filter((x) => !ct(w.heldCt?.[x.cell_no])); if (light.length) return `Weigh held piece ${nos(light)} on its own and enter its ct.`;
+  if (go.length && kept.reduce((n, x) => n + ct(w.heldCt?.[x.cell_no])!, 0) >= ct(total)!) return 'The held pieces cannot weigh as much as all pieces together: check the ct.';
   if (!photos) return 'Take the group photo: every piece clearly in it.';
   return null;
 }
 /** saved in mm. `op`: only the polish operator's own entry carries Dia # */
-export const sendRows = (pieces: PolishPiece[], w: PolishWork, op: boolean) => pieces.map((x) => (w.held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: w.held[x.cell_no], before: mm(um(initialH(w, x))) }
+export const sendRows = (pieces: PolishPiece[], w: PolishWork, op: boolean) => pieces.map((x) => (w.held[x.cell_no] ? { cell_no: x.cell_no, hold: true, reason: w.held[x.cell_no], before: mm(um(initialH(w, x))), weight: ct(w.heldCt?.[x.cell_no]) }
   : { cell_no: x.cell_no, before: mm(um(initialH(w, x))), after: mm(um(w.after[x.cell_no])), ...(op ? { dia_no: w.dia[x.cell_no]?.trim() || null } : {}) }));
 /** by Dia #, the pieces without one last */
 export const byDie = <T extends { cell_no: number }>(pieces: T[], dia: Record<string, string>) => { const d = (x: T) => (dia[x.cell_no] ?? '').trim();

@@ -2,8 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { originalLink, photoLinks } from '@/lib/photos';
-import { photoBytes } from '@/lib/sharePhoto';
-import SharePhoto from './SharePhoto';
+import { photoBytes, photoFile } from '@/lib/sharePhoto';
+import SharePhoto, { barBtn, ShareIcon, useShares } from './SharePhoto';
+import ShareTray from './ShareTray';
 
 export interface GalleryPhoto { src: string; full?: string | null; alt: string; /** store path: the original is asked for when it is opened */ path?: string | null }
 
@@ -140,7 +141,9 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
     });
     return () => { live = false; ctl.abort(); };
   }, [i, cur.full, cur.src, sharp, tries]);
-  const bytes = async () => { const f = cur.full; return (f && (got[f]?.blob ?? await photoBytes(f))) || photoBytes(cur.src); };
+  /** the sharpest copy of a photo of the group that can be reached, as bytes */
+  const bytes = async (k: number, signal?: AbortSignal) => { const p = list[k]; const f = p.full || (p.path ? fulls[p.path] ?? await originalLink(p.path) : null); return (f && (got[f]?.blob ?? await photoBytes(f, signal))) || photoBytes(p.src, signal); };
+  const [tray, setTray] = useState(false); const shares = useShares();
   useEffect(() => {   // the photos one swipe away are ready too
     if (n < 2) return;
     for (const d of [-1, 1]) { const p = list[(i + d + n) % n]; if (p?.src) new Image().src = p.src; }
@@ -150,11 +153,11 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   // the preview failed / is cut: go straight to the full original; only when that fails too, say so (Retry)
   const toFull = () => { if (!sharp[i] && cur.full && cur.full !== cur.src) setSharp((s) => ({ ...s, [i]: true })); else setSeen((m) => ({ ...m, [key]: 'bad' })); };
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+    const key = (e: KeyboardEvent) => { if (tray) { if (e.key === 'Escape') setTray(false); return; } if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
-  }, [close, go]);
+  }, [close, go, tray]);
   // zoom to scale s2 keeping the point (cx, cy) (relative to the box centre) under the finger / cursor
   const zoomAt = (s2: number, cx: number, cy: number, from = z) => {
     const s = Math.min(MAX, Math.max(1, s2)); if (s === 1) return { s: 1, x: 0, y: 0 };
@@ -210,13 +213,16 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
           <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
           {n > 1 && <span className="tabular-nums text-[rgba(255,255,255,0.75)]" aria-live="polite">{i + 1} / {n}</span>}
           {z.s > 1 && <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="min-h-9 rounded-lg border border-[rgba(255,255,255,0.5)] px-2.5">1×</button>}
-          {state === 'ok' && <SharePhoto key={i} alt={cur.alt} get={bytes} />}
+          {/* one photo goes at once; of a group the person ticks which ones go together (owner 27-12-2026) */}
+          {state === 'ok' && (n > 1 ? <button type="button" onClick={() => setTray(true)} aria-haspopup="true" aria-expanded={tray} aria-label={`${shares ? 'Share' : 'Download'} · ${cur.alt}`} className={barBtn}><ShareIcon share={shares} />{shares ? 'Share' : 'Download'}</button>
+            : <SharePhoto alt={cur.alt} get={async () => { const b = await bytes(i); return b && [photoFile(b, cur.alt)]; }} />)}
         </div>
         {n > 1 && <>
           <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-1/2 -translate-y-1/2 text-2xl`}>‹</button>
           <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-1/2 -translate-y-1/2 text-2xl`}>›</button>
         </>}
       </div>
+      {tray && <><div aria-hidden className="fixed inset-0 z-[61] bg-[rgba(0,0,0,0.5)]" onClick={(e) => { e.stopPropagation(); setTray(false); }} /><ShareTray list={list} start={i} get={bytes} close={() => setTray(false)} /></>}
       {/* ✕ on the backdrop's corner, never on the photo, so it can't sit on ‹ › of a small photo */}
       <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[61]`}>
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>

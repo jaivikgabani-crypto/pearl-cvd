@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mayRunFeed } from '@/lib/runFeed';
-import { photoBytes, photoFile, sendPhoto, sharesFiles } from '@/lib/sharePhoto';
+import { photoBytes, photoFile, sendPhotos, sharesFiles, uniqueNames } from '@/lib/sharePhoto';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 const jpg = new Blob(['abc'], { type: 'image/jpeg' });
@@ -21,12 +21,22 @@ describe('share or download a photo', () => {
     vi.stubGlobal('navigator', {}); expect(sharesFiles()).toBe(false);
   });
   it('the picture alone goes to the share sheet', async () => {
-    const share = vi.fn(async () => {}); phone(share); const f = photoFile(jpg, 'a'); expect(await sendPhoto(f)).toBe('done'); expect(share).toHaveBeenCalledWith({ files: [f] });
+    const share = vi.fn(async () => {}); phone(share); const f = photoFile(jpg, 'a'); expect(await sendPhotos([f])).toBe('done'); expect(share).toHaveBeenCalledWith({ files: [f] });
+  });
+  it('several pictures go together in one message; more than the phone takes is said, never cut', async () => {
+    const share = vi.fn(async () => {}); phone(share); const f = uniqueNames([photoFile(jpg, 'PE07 Reading 9:05'), photoFile(jpg, 'PE07 Reading 9:05'), photoFile(jpg, 'b')]);
+    expect(f.map((x) => x.name)).toEqual(['PE07-Reading-9-05.jpg', 'PE07-Reading-9-05-2.jpg', 'b.jpg']); expect(f[1].size).toBe(3);
+    expect(await sendPhotos(f)).toBe('done'); expect(share).toHaveBeenCalledOnce(); expect(share).toHaveBeenCalledWith({ files: f });
+    phone(share, true, false); expect(await sendPhotos(f, true)).toBe('many'); expect(share).toHaveBeenCalledOnce();
+  });
+  it('a computer saves every picture, one after the other', async () => {
+    vi.useFakeTimers(); const a = page(); expect(await sendPhotos([photoFile(jpg, 'a'), photoFile(jpg, 'b'), photoFile(jpg, 'c')], false)).toBe('done');
+    expect(a.click).toHaveBeenCalledTimes(1); vi.advanceTimersByTime(600); expect(a.click).toHaveBeenCalledTimes(3); vi.useRealTimers();
   });
   it('closing the sheet does nothing more; a late sheet asks for a new tap; any other fault downloads', async () => {
     const a = page(); const f = photoFile(jpg, 'a');
-    phone(async () => { throw err('AbortError'); }); expect(await sendPhoto(f)).toBe('done'); phone(async () => { throw err('NotAllowedError'); }); expect(await sendPhoto(f)).toBe('again'); expect(a.click).not.toHaveBeenCalled();
-    phone(async () => { throw err('DataError'); }); expect(await sendPhoto(f)).toBe('done'); expect(a.click).toHaveBeenCalledOnce(); expect(a.download).toBe('a.jpg');
+    phone(async () => { throw err('AbortError'); }); expect(await sendPhotos([f])).toBe('done'); phone(async () => { throw err('NotAllowedError'); }); expect(await sendPhotos([f])).toBe('again'); expect(a.click).not.toHaveBeenCalled();
+    phone(async () => { throw err('DataError'); }); expect(await sendPhotos([f])).toBe('done'); expect(a.click).toHaveBeenCalledOnce(); expect(a.download).toBe('a.jpg');
   });
   it('a kept copy the browser refuses is asked for anew; an error page is never a photo', async () => {
     const get = vi.fn().mockRejectedValueOnce(new TypeError('cors')).mockResolvedValueOnce(new Response(jpg)); vi.stubGlobal('fetch', get);

@@ -34,15 +34,15 @@ const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semi
 interface Draft extends PolishWork { ver: number; total: string; photos: PhotoRef[]; /** the pieces that go now; null = all */ some: number[] | null }
 const without = <T,>(o: Record<string | number, T>, gone: number[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone.includes(Number(k))));
 
-function Hold({ x, held, set, close }: { x: PolishPiece; held?: string; set: (r: string | null) => void; close: () => void }) {
-  const [tag, setTag] = useState<HoldTag | null>(null); const [why, setWhy] = useState('');
+function Hold({ x, held, ct, setCt, set, close }: { x: PolishPiece; held?: string; /** its own ct: it leaves the group (0184) */ ct: string; setCt: (v: string) => void; set: (r: string | null) => void; close: () => void }) {
+  const [tag, setTag] = useState<HoldTag | null>(null); const [why, setWhy] = useState(''); const own = <Num label="Its own weight (ct)" ariaLabel={`Held piece ${x.cell_no} own weight (ct)`} unit="ct" value={ct} onChange={setCt} />;
   return (
     <div role="group" aria-label={`Piece ${x.cell_no}: hold`} className="space-y-2 rounded-xl bg-slate-500/5 p-3 text-sm">
       <p>{x.no && <PeCode no={x.no} />} <span className="text-slate-600">{sideLabel(x.side)}</span></p>
-      {held ? <button type="button" onClick={() => { set(null); close(); }} className="press min-h-11 font-semibold text-sky-700 underline">Take off hold</button> : <>
+      {held ? <>{own}<button type="button" onClick={() => { set(null); close(); }} className="press min-h-11 font-semibold text-sky-700 underline">Take off hold</button></> : <>
         <HoldPick value={tag} onChange={setTag} />
-        {tag && <div className="flex gap-2"><input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={80} placeholder="Why? e.g. chip" aria-label={`Why is piece ${x.cell_no} held`} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" />
-          <button type="button" disabled={!why.trim()} onClick={() => { set(holdText(tag, why)); close(); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Hold</button></div>}</>}
+        {tag && own}{tag && <div className="flex gap-2"><input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={80} placeholder="Why? e.g. chip" aria-label={`Why is piece ${x.cell_no} held`} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" />
+          <button type="button" disabled={!why.trim() || !(Number(ct) > 0)} onClick={() => { set(holdText(tag, why)); close(); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Hold</button></div>}</>}
       <button type="button" onClick={close} className="press min-h-11 font-semibold text-sky-700 underline">Close</button>
     </div>);
 }
@@ -70,7 +70,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
       await act('polish.send', { send_id: sid, job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, total_weight: t, photos: w.photos, count: n, rows: sendRows(job.pieces, w, op), ...(part ? { cells: job.pieces.map((x) => x.cell_no), left } : {}), ...(reason ? { override_reason: reason } : {}) },
         person!.id, undefined, undefined, { onResult: (x) => { r = x as typeof r; } });
       const packets = (r as { packets?: PacketBrief[] } | null)?.packets ?? []; dropPacketCodes(packets.map((p) => p.id)); const gone = job.pieces.map((x) => x.cell_no);
-      d.sent(part ? { ...blank, pre: without(w.pre, gone), after: without(w.after, gone), dia: without(w.dia, gone), held: without(w.held, gone) as Record<number, string> } : null); setSid(uuid());
+      d.sent(part ? { ...blank, pre: without(w.pre, gone), after: without(w.after, gone), dia: without(w.dia, gone), held: without(w.held, gone) as Record<number, string>, heldCt: without(w.heldCt ?? {}, gone) } : null); setSid(uuid());
       onSent({ title: 'Sent to Lab Office Vault', facts: `${n} pcs · ${t.toFixed(2)} ct${job.weight_in != null ? ` (${part ? 'about ' : ''}${Number(job.weight_in).toFixed(2)} ct before)` : ''}`, waits: ['Waits for the PIN of the Lab Office.'], packets, left: part ? left : 0 });
     });
   };
@@ -101,9 +101,9 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
                 {held ? <span className="text-right text-sm font-bold text-red-700">ON HOLD</span> : <UmBox col="a" tidy={(v) => v.trim()} label={`Piece ${k} height after polish (µm)`} value={w.after[k] ?? ''} bad={unitMistake(a, b) || (a != null && b != null && a > b)} onChange={(v) => put((s) => ({ after: { ...s.after, [k]: v } }))} />}
                 {held ? <span /> : <Off b={b} a={a} />}
               </div>
-              {held && <p className="text-xs text-red-700">{held}</p>}
+              {held && <p className="text-xs text-red-700">{held}{Number(w.heldCt?.[k]) > 0 ? ` · ${Number(w.heldCt![k]).toFixed(2)} ct` : ' · tap the number and enter its ct'}</p>}
               {!held && preOff(w, x) && <p className="text-right text-xs text-amber-900">Laser said {Math.round(Number(x.before) * 1000)} µm</p>}
-              {open === x.cell_no && <Hold x={x} held={held} close={() => setOpen(null)} set={(r) => put((s) => { const c = { ...s.held }; if (r) c[x.cell_no] = r; else delete c[x.cell_no]; return { held: c }; })} />}
+              {open === x.cell_no && <Hold x={x} held={held} ct={w.heldCt?.[k] ?? ''} setCt={(v) => put((s) => ({ heldCt: { ...s.heldCt, [k]: v } }))} close={() => setOpen(null)} set={(r) => put((s) => { const c = { ...s.held }; if (r) c[x.cell_no] = r; else delete c[x.cell_no]; return { held: c }; })} />}
             </div>); })}
         </div>
         {off.length > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check piece {off.map((x) => x.cell_no).join(', ')}.</b> The height before polish is more than 5% away from what the laser measured. You can still send it.</p>}
@@ -116,6 +116,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
       <section className={`${card} space-y-2`} aria-label="Weight">
         <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => put({ total: v })} />
         {job.weight_in != null && <p className="text-sm text-slate-600">{part ? 'About ' : ''}{Number(job.weight_in).toFixed(3)} ct went to polish{part ? ` for these ${n} (their share of ${Number(whole.weight_in).toFixed(3)} ct)` : ''}. The new total takes its place.</p>}
+        {nh > 0 && <p className="text-sm text-slate-600">Weigh the held piece{nh === 1 ? '' : 's'} with the others. {nh === 1 ? 'Its' : 'Their'} own ct is then taken off by itself.</p>}
         {warn && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check the scale.</b> {warn} You can still send it.</p>}
         <LossNote l={loss} />
       </section>
