@@ -16,7 +16,7 @@ const kind = (r: Row): { label: string; pe: boolean } | null => {
     case 'owner_issues': return { label: 'Issue', pe: false };
     case 'dept_transfers': return { label: 'Transfer', pe: false };
     case 'repair_jobs': return { label: r.col === 'challan_no' ? 'Challan' : 'Repair', pe: false };
-    case 'cylinder_refills': return { label: 'Refill', pe: false };
+    case 'cylinder_refills': return { label: r.col === 'challan_no' ? 'Challan' : 'Refill', pe: false };
     case 'machine_maintenance': return { label: 'Maintenance', pe: false };
     default: return null;
   }
