@@ -43,7 +43,7 @@ export default function Approve({ h, go, reject }: { h: Handover; go: (x: Record
               <button type="button" aria-pressed={!!w} onClick={() => set(x.id, w ? null : {})} aria-label={`Hold piece ${x.cell_no ?? k + 1}`} className={`press h-11 rounded-lg text-xs font-semibold ${w ? 'bg-red-600 text-white' : 'text-slate-700 ring-1 ring-inset ring-slate-300'}`}>{w ? 'On hold' : 'Hold'}</button></div>
             {w && <div className="space-y-2 rounded-xl bg-red-500/5 p-3"><HoldPick value={w.tag} onChange={(tag) => set(x.id, { tag })} label="Held piece is" />
               <input value={w.why} onChange={(e) => set(x.id, { why: e.target.value })} maxLength={80} placeholder="Why? e.g. crack" aria-label="Why is it held" className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" />
-              {!(Number(x.weight) > 0) && <label className="block text-sm font-medium">Its own ct<input {...nk} data-kb-unit="ct" value={w.ct} onChange={(e) => set(x.id, { ct: clean(e.target.value) })} aria-label="Held piece ct" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 tabular-nums" /></label>}
+              {!(Number(x.weight) > 0) && <label className="block text-sm font-medium">Its own ct<input {...nk} value={w.ct} onChange={(e) => set(x.id, { ct: clean(e.target.value) })} aria-label="Held piece ct" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 tabular-nums" /></label>}
               <p className="text-xs text-slate-600">It goes to the Lab Office Vault, not to polish.</p></div>}
           </li>); })}</ul>
       </section>

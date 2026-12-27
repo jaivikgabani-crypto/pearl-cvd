@@ -9,7 +9,7 @@ export function Field({ label, unit, error, className = '', ...input }: FieldPro
   return (
     <label className={`block text-sm font-medium ${className}`}>{label}
       <span className={`ui-field mt-1 flex items-center rounded-xl ${error ? 'ui-bad' : ''}`}>
-        <input {...input} data-kb-unit={unit} aria-invalid={!!error || undefined} className="h-12 w-full min-w-0 rounded-xl px-3 text-base" />
+        <input {...input} aria-invalid={!!error || undefined} className="h-12 w-full min-w-0 rounded-xl px-3 text-base" />
         {unit && <span className="ui-ink-2 pr-3 text-sm">{unit}</span>}
       </span>
       {error && <span role="alert" className="mt-1 block text-sm text-red-700">{error}</span>}

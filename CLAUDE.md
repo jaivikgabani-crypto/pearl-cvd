@@ -29,10 +29,10 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - How: `sync_push` returns `created` (0181, trigger `note_created`); `act()` puts it on the card (`src/lib/newNumbers.ts`). A new numbered table needs its trigger in a migration and its line in `madeGroups`. A save outside `act()` passes `made` to `announce()` itself. `tests/greenTickGuard.test.ts` checks this.
 
 ## Keyboard (owner 27-12-2026, permanent)
-- The phone keyboard never hides the box being filled or what is typed in it. Every box that opens a keyboard sits in the free part above it, and the bar on top of the keyboard says the field, the machine / lot, the live value with its unit, and ← Done Next. It works by itself (`watchKeyboard` in `src/lib/focus.ts`, `src/components/FocusBar.tsx`): never build a second bar, never `scrollIntoView` a box yourself.
-- A new form gives: `data-kb-context` on the form (which machine / lot), an `aria-label` per box that names the piece ("Piece 4 post-facing height (µm)"), `data-kb-unit`, `useNumKeys()` for numbers. Bars at the bottom get `kb-unstick`; one that stays on top gets `under-bar` + `data-kb-top`; what must be seen with the box (a holder map) goes with it in one `data-kb-block`.
-- Heights of a plotted holder (`HeightEntry`): the map stays above the keyboard with the cell in use marked.
-- Only search, scan, PIN and sign-in boxes have no bar (`plainBox`). Checked by `tests/focus.test.ts` and the "keyboard" tests in `e2e/screens.spec.ts` (small and large phone, iPhone and Android way).
+- The phone keyboard never hides the box being filled or what is typed in it. **No bar of our own over the keyboard** (owner, PR 160): it collided with Safari's address pill and its ∧ ∨ ✓ row. The box is scrolled into the free part with 96 px clear under it (`CLEAR` in `src/lib/focus.ts`), checked again while the keyboard slides in. It works by itself (`watchKeyboard`): never float anything above the keyboard, never `scrollIntoView` a box yourself.
+- A new form gives: an `aria-label` per box that names the piece ("Piece 4 post-facing height (µm)") and `useNumKeys()` for numbers; Enter / Next goes to the next box. Bars at the bottom get `kb-unstick`; one that stays on top gets `under-bar` + `data-kb-top`; what must be seen with the box (a holder map) goes with it in one `data-kb-block`.
+- Heights of a plotted holder (`HeightEntry`): the map is pinned at the top of the visible part, the box right under it, the cell in use marked.
+- Checked by `tests/focus.test.ts` and the "keyboard" tests in `e2e/screens.spec.ts` (small and large phone, iPhone and Android way).
 
 ## Measurement standard (owner 27-12-2026, permanent, 0184)
 What is measured where; the server checks the same. Never add a box that asks for more, never let one of the compulsory ones be skipped.
@@ -46,6 +46,7 @@ What is measured where; the server checks the same. Never add a box that asks fo
 ## Run Feed and photos (owner 27-12-2026, permanent)
 - CVD operators and Shift Incharges may read every run (`/machine?code=PE07&do=feed`, `mayRunFeed`), read only: no work buttons, no corrections, never ₹ or the owner's reports on it.
 - Every photo opens in `PhotoView`. **Small photos never carry a share icon**: the one Share button (Download on a computer) is in the full-screen viewer. Never build a second viewer or share button.
+- The viewer is black and edge to edge (PR 160): swipe between photos, pinch or double tap to zoom (5×), one tap hides the bars, a pull down closes. `PhotoCrop` zooms with two fingers (4×), never changing what is saved. Finger maths only in `src/lib/photoGesture.ts`.
 - One photo: Share sends it at once. A group of 2 or more: Share opens the tray (`ShareTray`) with ALL photos of the group, the opened one ticked, "Select all" in one tap, and "Share (N)" sends them as files in ONE message. So a screen that shows only some photos of a group gives `PhotoView` the whole `gallery`.
 - Ticked photos load while the person chooses (iOS opens its sheet only right after a tap); too late = "Ready: tap to send"; a phone that cannot share files, and a computer, downloads them (`src/lib/sharePhoto.ts`).
 
@@ -62,7 +63,7 @@ Every laser screen, check, height table, packet and the polish gate asks this fi
 - Issues (laser, polish, dept transfer, owner, old Kodllin) and Receives (back from laser / polish, vault) are two tabs, never one list; `issue_history(p_dir)` filters on the server (0183).
 
 ## Pearl UI v1 (owner 27-12-2026, permanent): `docs/design-system.md`, tokens `src/styles/tokens.css`
-- 4 neutral layers, no navy: L0 canvas #F3F5F8 / #0B0D10, L1 solid cards and tables #FFFFFF / #14171C (no blur), L2 glass chrome (top bar, tabs, FocusBar, StickyBar), L3 sheets #FFFFFF / #1C2026.
+- 4 neutral layers, no navy: L0 canvas #F3F5F8 / #0B0D10, L1 solid cards and tables #FFFFFF / #14171C (no blur), L2 glass chrome (top bar, tabs, StickyBar), L3 sheets #FFFFFF / #1C2026.
 - One solid monochrome primary `<Button>` per screen or sheet. Disabled is always hollow and faded, never a grey block. Red only for destructive / hold / reject; emerald / amber / red stay factory status.
 - New sheets and dialogs use `Sheet`, inputs `Field` / `NumField`, filter rows `FilterBar`, floating process headers `StickyBar` (`src/components/ui`). Radii xl / 2xl / t-3xl; buttons and inputs h-12, chips h-11.
 - No share icon or overlay on a thumbnail. Guard: `tests/designSystemGuard.test.ts`.

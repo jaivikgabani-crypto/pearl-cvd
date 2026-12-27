@@ -3,9 +3,7 @@
 // A big box for the current cell (its start height and the growth shown live), Next / Enter moves on,
 // and a small holder map shows which cells are done; tap any cell on the map to jump to it.
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { KbBar } from '@/components/FocusBar';
-import { centreAboveKeyboard } from '@/lib/focus';
+import { showAboveKeyboard } from '@/lib/focus';
 import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 import { heightTone, trayAverage } from '@/lib/heightCheck';
@@ -27,14 +25,14 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
   const isDone = (c: C) => !!values[String(c.cell_no)] || !!held?.[c.cell_no];
   const firstEmpty = order.findIndex((c) => !isDone(c));
   const [i, setI] = useState(firstEmpty < 0 ? 0 : firstEmpty); const nk = useNumKeys();
-  const ref = useRef<HTMLInputElement>(null); const [typing, setTyping] = useState(false); const [half, setHalf] = useState('');   // "4." reads as empty on an iPhone: the bar keeps showing 4
+  const ref = useRef<HTMLInputElement>(null);
   // the "taken" note after each Next: stays until the next value is saved, so the operator sees it was taken and a new piece is up
   const [saved, setSaved] = useState<{ n: number; v: string; k: number } | null>(null);
   const cur = order[Math.min(i, order.length - 1)];
   const done = order.filter(isDone).length;
   const [askHold, setAskHold] = useState(false); const [reason, setReason] = useState(''); const [holdAs, setHoldAs] = useState<HoldTag | null>(null);   // OK or REJECT (owner 24-12-2026)
   const allDone = done === order.length;
-  useEffect(() => { setHalf(''); ref.current?.focus({ preventScroll: true }); ref.current?.select(); centreAboveKeyboard(ref.current); }, [i]);
+  useEffect(() => { ref.current?.focus({ preventScroll: true }); ref.current?.select(); showAboveKeyboard(ref.current); }, [i]);
   if (!cur) return null;
   const v = values[String(cur.cell_no)] ?? ''; const s = start(cur.cell_no);
   const growth = v !== '' && Number(v) > 0 ? Number(v) - s : null;
@@ -54,9 +52,6 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
 
   return (
     <div className="space-y-3" aria-label="Final heights" data-no-ack>
-      {/* while typing (22-12-2026): which cell this is and what is typed, just above the keyboard, with the moves within reach of the thumb */}
-      {typing && createPortal(<KbBar field={`${label === 'piece' ? 'Piece' : 'Cell'} #${cur.cell_no}`} context={`${done}/${order.length} done`} value={v || half} unit="mm" was={s > 0 ? `start ${f2(s)}` : undefined} first={i === 0} last={i === order.length - 1}
-        prev={() => setI(Math.max(0, i - 1))} next={next} done={() => ref.current?.blur()} prevLabel={`Previous ${label}`} />, document.body)}
       <div className="flex items-baseline justify-between text-sm font-medium">
         <span>{what} per {label}</span>
         <span className={allDone ? 'font-semibold text-emerald-700' : 'text-slate-600'}>{done} of {order.length} done</span>
@@ -66,15 +61,15 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
       <div className="flex h-8 items-center">{saved && <StepSaved k={saved.k} text={`${label === 'piece' ? 'Piece' : 'Cell'} ${saved.n} saved · ${saved.v} mm`} />}</div>
 
       <div data-kb-block className="kb-entry flex flex-col gap-3">
-      {/* holder map: green = entered, blue ring = now, tap to jump. Under the box; above it and smaller while the keyboard is up, so the place of the
-          piece is always seen (owner 27-12-2026, .kb-entry in globals.css) */}
+      {/* holder map: green = entered, ring = now, tap to jump. Under the box; while the keyboard is up it is pinned above the box and smaller, so the
+          place of the piece is always seen (owner 27-12-2026, .kb-entry in globals.css) */}
       <div className="kb-map order-last mx-auto grid w-full max-w-[340px] gap-1" style={{ gridTemplateColumns: `repeat(${map.cols}, minmax(0, 1fr))`, '--map-ratio': map.cols / 2 / map.rows } as CSSProperties} aria-label="Holder map">
         {order.map((c) => {
           const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c); const high = higher.includes(c); const tone = toneOf(c);
           return (
-            <button key={c.cell_no} type="button" style={map.at(spots[order.indexOf(c)])} onMouseDown={(e) => { if (typing) e.preventDefault(); }} onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
+            <button key={c.cell_no} type="button" style={map.at(spots[order.indexOf(c)])} onMouseDown={(e) => { if (document.activeElement === ref.current) e.preventDefault(); }} onClick={() => setI(order.indexOf(c))} aria-current={isCur || undefined} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`@container flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-slate-900 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
+                ${isCur ? 'kb-cur ring-2 ring-slate-900 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="kb-val text-[9px] font-normal">hold</span> : val && <span className="kb-val text-[9px] font-normal">{val}</span>}
             </button>);
         })}
@@ -88,8 +83,8 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
         </div>
         {note?.(cur.cell_no) && <p className="text-sm font-medium text-slate-900">{note(cur.cell_no)}</p>}
         <div className="mt-2 flex items-center rounded-xl border-2 border-slate-900 bg-white">
-          <input ref={ref} data-own-enter data-kb-center onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
-            value={v} onChange={(e) => { setHalf(e.target.validity.badInput ? v || half : ''); onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, '')); }}
+          <input ref={ref} data-own-enter data-kb-center {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
+            value={v} onChange={(e) => { onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, '')); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
           <span className="pr-4 text-lg text-slate-500">mm</span>

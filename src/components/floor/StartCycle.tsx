@@ -235,7 +235,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
     setSigning(true);
   };
   return (
-    <div className="space-y-4" data-kb-context={`${m.code} · Start ${batchTitle(batch)}`}>
+    <div className="space-y-4">
       <h2 className="text-lg font-bold">Start cycle {cycleNo} · {fromPieces ? 'separate pieces' : isChoc ? <PeCode no={m.batch.last_cycle?.chocolate?.chocolate_no ?? 'chocolate'} hint={{ machine: m.batch.ident_machine, run: m.batch.ident_run, cycle: m.batch.last_cycle?.cycle_no }} /> : 'batch'}</h2>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* run name at the top, highlighted and filled in (owner 10-12-2026: "the batch always has the run name ... with the machine number");

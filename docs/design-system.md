@@ -6,7 +6,7 @@ Tokens: `src/styles/tokens.css`. Primitives: `src/components/ui/`. Guard: `tests
 |---|---|---|---|
 | L0 `--l0` | page | #F3F5F8 | #0B0D10 |
 | L1 `--l1` (`.surface`) | cards, lists, tables: solid, 1px hairline, **no blur** | #FFFFFF | #14171C |
-| L2 `--l2` (`.lg`, `.lg-bar`) | top bar, tab bar, FocusBar, StickyBar: liquid glass with a rim | white 72% | #1C2026 74% |
+| L2 `--l2` (`.lg`, `.lg-bar`) | top bar, tab bar, StickyBar: liquid glass with a rim | white 72% | #1C2026 74% |
 | L3 `--l3` (`<Sheet>`) | sheets and dialogs over `--scrim` | #FFFFFF | #1C2026 |
 
 Ink: `--ink-1` 95%, `--ink-2` 65%, `--ink-3` 45%, `--ink-off` 40% (disabled), `--hairline`. Weight stays 600 at most; numbers `tabular-nums`.
@@ -35,7 +35,8 @@ Button label crossfade (`Swap`), a short shake on a wrong PIN or a field error, 
 ## Locked exceptions
 Emerald / amber / red = factory status. The 4 KindPill tints (Chocolate, Blocks, Seeds, Packet). Outline BoxMark. `@media print` is #000 on #fff (62 mm labels, A4 challans).
 Status badges and dots, charts and the holder map may keep their colours; camera, photo viewer and croppers are full-screen black. Each is listed by line in the guard.
-Photos never carry a share icon on the thumbnail; Share is in the full-screen viewer.
+Photos never carry a share icon on the thumbnail; Share is in the full-screen viewer (black, edge to edge; its bars fade on a tap).
+Nothing of ours floats above the phone keyboard: the field bar was removed in PR 160.
 
 ## Status
 Phase 1 (PR 158): tokens, primitives, ShareTray, SignOff, PinPad, SavedAck, HoldPick.

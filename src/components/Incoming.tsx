@@ -69,7 +69,6 @@ function PieceRow({ x, together }: { x: HandoverPiece; /** weighed as one lot: n
 export function HandoverItem({ h, children, open: opened = true, found }: { h: Handover; children?: React.ReactNode; open?: boolean; /** its label was scanned: opened and marked */ found?: boolean }) {
   const open = opened || !!found;
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
-  const [lot] = useLotTexts([handLot(h)]);
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
   const polish = h.kind === 'polish' || h.kind === 'polish_return';
   const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.gate ? (h.to_me === false && h.to ? `Sent to ${h.to} · you may approve it too` : 'Your approval') : h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
@@ -89,7 +88,7 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && !(h.gate && h.mine) && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
-      <div data-kb-context={lot}>{children}</div>
+      {children}
     </LotCard></div>);
 }
 

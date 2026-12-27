@@ -12,7 +12,7 @@ export default function DeviceSetup() {
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [show, setShow] = useState(false);
   useEffect(() => { if (ready && signedIn) router.replace('/'); }, [ready, signedIn, router]);
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
+    <main className="kb-room mx-auto flex min-h-dvh max-w-sm flex-col justify-center p-6">
       <img src="/logo.svg" alt="Pearl Exim · lab-grown diamonds" width={1340} height={1230} className="mx-auto mb-4 h-40 w-auto" />
       <h1 className="text-center text-2xl font-bold">Pearl CVD</h1>
       <p className="mb-6 text-slate-600">Sign in this phone or PC once with its device account. After that, each person uses their own PIN.</p>
