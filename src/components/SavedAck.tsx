@@ -5,6 +5,8 @@
 //  No tick on single fields (owner 05-12-2026): forms with many boxes are confirmed once, on save. One-at-a-time entry shows StepSaved.
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { PeCodes } from '@/components/PeCode';
+import { madeTitle } from '@/lib/newNumbers';
 import { ACK_KEY, type Ack } from '@/lib/saved';
 import { Spinner } from '@/components/ui';
 
@@ -37,7 +39,7 @@ export default function SavedAck() {
   }, []);
   const close = () => { setBig(null); try { sessionStorage.removeItem(ACK_KEY); } catch { /* storage blocked */ } };
   // a card with details stays longer; one with something important marked (a defect, a plan) stays until OK
-  useEffect(() => { if (!big || big.next?.length || big.keep) return; const t = setTimeout(close, Math.max(1200, (big.lines?.length ? 5000 : 2600) - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
+  useEffect(() => { if (!big || big.next?.length || big.keep) return; const t = setTimeout(close, Math.max(1200, (big.made?.length ? 8000 : big.lines?.length ? 5000 : 2600) - (Date.now() - big.k))); return () => clearTimeout(t); }, [big]);
   useEffect(() => { if (!small) return; const t = setTimeout(() => setSmall(null), 2000); return () => clearTimeout(t); }, [small]);
   useEffect(() => { if (!fail?.href) return; const t = setTimeout(() => setFail(null), 9000); return () => clearTimeout(t); }, [fail]);
 
@@ -71,6 +73,11 @@ export default function SavedAck() {
         </svg>
         <p className="mt-4 text-2xl font-bold text-slate-900">{big.title}</p>
         {big.sub && <p className="mt-1 text-slate-600">{big.sub}</p>}
+        {big.made?.length ? <div className="mt-4 max-h-[36dvh] space-y-2 overflow-y-auto" aria-label="New numbers">
+          {big.made.map((g) => <div key={g.label} className="rounded-xl bg-slate-500/10 px-3 py-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">{madeTitle(g)}</p>
+            <p className={`break-words font-bold text-slate-900 ${g.nos.length > 3 ? 'text-base' : 'text-xl'}`}>{g.pe ? <PeCodes nos={g.nos} max={40} /> : g.nos.join(', ')}</p></div>)}
+        </div> : null}
         {big.lines?.length ? <div className="mt-4 text-left" aria-label={big.head ?? 'Marked'}>
           {big.head && <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600">{big.head}</p>}
           <ul className="space-y-1.5">{big.lines.map((l, i) => <li key={i} className={`rounded-xl px-3 py-2 text-sm font-medium ${TONE[l.tone ?? 'plain']}`}>{l.text}</li>)}</ul></div> : null}

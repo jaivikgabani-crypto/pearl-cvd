@@ -15,8 +15,9 @@ import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { offerCrop } from '@/lib/cropJob';
 import { useGun } from '@/lib/gun';
-import { act, type Batch, batchTitle, canContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
-import { holderMm, layoutVer, packRows, rowsFree, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
+import HolderGrid from '@/components/HolderGrid';
+import { act, type Batch, batchTitle, canContinue, whyNotContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
+import { holderMm, layoutVer, packRows, rowsFree, rowsOf, rowsPayload, rowsProblem, placeCells } from '@/lib/layout';
 import Num from '@/components/Num';
 import RowsPanel from './RowsPanel';
 import { uuid } from '@/lib/outbox';
@@ -46,6 +47,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
   const { person, online, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const list = contSort((floor.batches ?? []).filter(canContinue));
   const [first] = useState(() => contFind(list, initial));
+  const hidden = initial && !first ? contFind(floor.batches ?? [], initial) : null;   // a link to a batch that cannot be continued says why
   const [bid, setBid] = useState(first?.id ?? ''); const [ver, setVer] = useState(() => layoutVer(first));   // the piece numbers it was picked with (0153)
   const b = list.find((x) => x.id === bid) ?? null;
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);
@@ -70,6 +72,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
   const loose = b?.last_cycle?.output === 'pieces';   // Hold only for separate pieces (0162, as the server): a joined chocolate goes back whole
   const size = Number(b?.layout?.size) || Number(b?.seed_size) || Number(seedIn) || 0, savedD = holderMm(b?.holder_size, size), D = savedD ?? (Math.round(Number(dia)) || 0);
   const mayRows = !!b && loose && active.length > 0 && active.every((c) => c.id) && rowsFree(b.layout, active.length);
+  const g = b && active.length ? placeCells(active, b) : null;
   const mayPhoto = online && can('stock.purchase') && cells.some((c) => c.piece_id);   // piece_add_photos needs stock.purchase (same as the batch page)
   const save = () => {
     setErr(null);
@@ -117,8 +120,13 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
                 className="press w-full rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-sky-300">{card(x)}</button></li>)}
               {!hits.length && <li className="p-2 text-sm text-slate-500">No batch matches “{q}”.</li>}
             </ul></>}
+        {!b && hidden && whyNotContinue(hidden) && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><PeCode no={hidden.batch_no} hint={batchHint(hidden)} />: {whyNotContinue(hidden)}</p>}
         {!list.length && <p className="text-sm text-slate-500">No batch is back in the lab after a cycle.</p>}
         {b && <>
+          {/* the plotting photo leads the layout (owner 27-12-2026) */}
+          <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
+          {g && <HolderGrid D={g.D} known={g.known} size={g.size} label="Holder as plotted" className="mx-auto w-full max-w-[420px]" cells={g.cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no,
+            main: Number(hs[String(c.cell_no)]) > 0 ? Number(hs[String(c.cell_no)]).toFixed(2) : null, look: c.piece_type === 'seed' ? 'seed' as const : 'block' as const, aria: `Piece ${c.cell_no}` }))} />}
           <label className="block text-sm font-medium">Total weight (ct)
             <input className={input} {...nk} value={weight} onChange={(e) => setWeight(e.target.value)} aria-label="Total weight (ct)" /></label>
           <div>
@@ -139,7 +147,6 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
                 </li>); })}
             </ul>
           </div>
-          <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
           {mayRows && <>{!savedD && <Num label="Holder Ø" unit="mm" value={dia} onChange={setDia} />}{!b.seed_size && <Num label="Seed size" unit="mm" value={seedIn} onChange={setSeedIn} />}
             <RowsPanel cells={active.map((c) => ({ id: c.id, cell_no: c.cell_no, piece_type: c.piece_type, height: hs[String(c.cell_no)] }))} size={size} D={D} photos={photos} rows={rows} start={rowsOf(active)} onRows={setRows}
               why={active.length < cells.length ? 'Pieces are held. If the others were packed again, set their rows; left empty, every piece stays on its place.' : 'Set the rows if the pieces were packed again. Left empty, every piece stays on its place.'} /></>}

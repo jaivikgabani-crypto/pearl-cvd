@@ -24,6 +24,10 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - "After cycle N" uses `lastCycleNo()`, never `cycles_done`.
 - `tests/peCodeGuard.test.ts` fails CI when a screen shows a raw number first. Fix the screen; add to its `ALLOW` list only when the thing has no Pearl Exim code, with the reason.
 
+## Green tick (owner 27-12-2026, permanent)
+- Whenever a save creates a new number or record (CH_, PKT-, P1xxx, LJ/, PJ/, S seeds, B blocks, challan, MT/, transfer, refill…), the green-tick card MUST show the exact new code(s), Pearl Exim code first, and print buttons MUST name what they print ("Print chocolate label" for a chocolate, "Print packet label" for a packet or separate pieces).
+- How: `sync_push` returns `created` (0181, trigger `note_created`); `act()` puts it on the card (`src/lib/newNumbers.ts`). A new numbered table needs its trigger in a migration and its line in `madeGroups`. A save outside `act()` passes `made` to `announce()` itself. `tests/greenTickGuard.test.ts` checks this.
+
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
 - Free tools detect problems, AI only fixes. Run tests/lint/typecheck/Lighthouse/advisors first and work from their output; never browse code to "look for bugs".

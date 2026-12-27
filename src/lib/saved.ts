@@ -2,6 +2,7 @@
 //  · 'small' — one value among many (a step signed, one height): a short toast at the bottom.
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
+import type { MadeGroup } from './newNumbers';
 import { EVENTS, ISSUES } from './runInsight';
 import { plansText } from './shiftHandover';
 export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string;
@@ -13,6 +14,8 @@ export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string
   ask?: string; next?: { label: string; href: string }[];
   /** what was marked, restated (owner 14-12-2026: "5 pcs cracked", "plan: shut down in 2 h"); `head` names it ("Marked for PE01") */
   head?: string; lines?: AckLine[];
+  /** the numbers this save made (0181), shown large with their Pearl Exim codes */
+  made?: MadeGroup[];
   /** stays until tapped OK (something important was marked) */
   keep?: boolean };
 export type AckLine = { text: string; tone?: 'red' | 'amber' | 'sky' };
@@ -68,6 +71,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'cycle.start': return { level: 'big', title: 'Cycle started', sub: 'Plotting photo and settings saved' };
     case 'cycle.shutdown': return { level: 'big', title: 'Shut down', sub: 'Waiting for the result: open the chamber, take the lot out, then enter the heights' };
     case 'cycle.end': return { level: 'big', title: 'Cycle ended', sub: `${n(p.heights)} heights saved · ${p.result === 'pieces' ? 'separate pieces' : 'chocolate'}${p.is_final ? (p.final_approved_by ? ' · Final, approved by Admin' : ' · Final waits for the Admin') : ''}` };
+    case 'backlog.laser': return { level: 'big', title: 'Recorded as done at laser', sub: p.outcome === 'sliced' ? `Sliced into ${String(p.seeds)} seeds · free stock` : p.destination === 'batch' ? 'The pieces stay with their batch' : p.destination === 'final' ? 'The pieces are in Final stock' : 'The pieces are in free stock' };
     case 'result.edit': return { level: 'big', title: 'Result corrected', sub: `Logged for the owner · ${String(p.reason ?? '')}` };
     case 'final.approve': return { level: 'big', title: 'Final approved', sub: 'The batch is finished' };
     case 'final.keep': return { level: 'big', title: 'Kept for the next cycle', sub: 'It can be started now' };

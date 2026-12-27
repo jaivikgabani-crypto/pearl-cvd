@@ -248,6 +248,11 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           <h3 className="font-semibold">2 · Holder</h3>
           <span className="text-sm text-slate-600">Tap an empty place to add one piece</span>
         </div>
+        {/* the plotting photo leads the layout (owner 27-12-2026): the rows below are set and checked against it */}
+        <div className="mb-3 space-y-2">
+          <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
+          {sizeOk && photos.length > 0 && <ReadRows photos={photos} n={placed.length} now={layout.rows} hand={!!rowsSet} onRows={readRows} anyCount />}
+        </div>
         {odd.length > 0 && <div role="status" className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">Heights do not match: piece{odd.length === 1 ? '' : 's'} <b>{odd.map((c) => `${c.cell_no} (${Number(c.start_height).toFixed(2)})`).join(', ')}</b> {odd.length === 1 ? 'is' : 'are'} far from the rest.
           <button type="button" onClick={() => { setUndo({ layout, cells }); setCells((cs) => cs.filter((c) => !odd.some((o) => o.piece_id === c.piece_id))); }} className="mt-1.5 block min-h-11 rounded-full bg-white px-3 font-semibold ring-1 ring-amber-300">Take {odd.length === 1 ? 'it' : 'them'} out</button></div>}
         {(() => {   // lab seeds (sliced / seed removed) need facing at the laser and polish on both sides before cycle 1 (owner 06-12-2026)
@@ -291,12 +296,10 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
-        <h3 className="font-semibold">3 · Weight and plotting photo</h3>
+        <h3 className="font-semibold">3 · Weight</h3>
         <StartWeight value={typedW} onChange={setTypedW} calc={known || null} unweighed={unweighed}
           from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
           note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
-        <PhotoInput label="Plotting photo" kind="plotting" value={photos} onChange={setPhotos} required />
-        {sizeOk && photos.length > 0 && <ReadRows photos={photos} n={placed.length} now={layout.rows} hand={!!rowsSet} onRows={readRows} anyCount />}
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
