@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { boxTitle, knownBox, roleOf } from '@/lib/boxRole';
 import { useGun } from '@/lib/gun';
-import { useBoxBoard, useBoxOf } from '@/lib/packets';
+import { ctNum, ctText, weigh } from '@/lib/facts';
+import { useBoxBoard, useBoxOf, useLotOf } from '@/lib/packets';
 import { PeCode } from '@/components/PeCode';
 import Scanner from '@/components/Scanner';
 import { Empty, Pill } from '@/components/ui';
@@ -105,11 +106,11 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
 
 /** one free piece; the tap puts it on the holder */
 function Line({ x, room, one }: { x: Pick; room: number; one: (x: Pick) => void }) {
-  const [, no, , ct, l, w, h, origin, machine, run, colour] = x.row; const code = peShown(no, { machine, run, size: l }).code;
+  const [id, no, , weight, l, w, h, origin, machine, run, colour] = x.row; const ct = ctNum([{ weight, lot: useLotOf()(id) }]); const code = peShown(no, { machine, run, size: l }).code;
   return (
     <li><button type="button" disabled={room <= 0} onClick={() => one(x)} aria-label={`Add ${code} ${no}`} className="press flex min-h-14 w-full items-center gap-3 py-1.5 text-left disabled:opacity-50">
       <span className={`w-12 shrink-0 text-lg font-bold tabular-nums ${oddHeight(h) ? 'text-sm text-amber-800' : ''}`}>{h != null ? Number(h).toFixed(2) : '—'}</span>
-      <span className="min-w-0 flex-1"><PeCode no={no} hint={{ machine, run, size: l }} /><span className="block text-xs text-slate-600">{[`${ct ?? '—'} ct`, `${l ?? '—'} × ${w ?? '—'} mm`, /^white$/i.test(colour ?? '') ? null : colour?.toLowerCase()].filter(Boolean).join(' · ')}</span>
+      <span className="min-w-0 flex-1"><PeCode no={no} hint={{ machine, run, size: l }} /><span className="block text-xs text-slate-600">{[`${ct} ct`, `${l ?? '—'} × ${w ?? '—'} mm`, /^white$/i.test(colour ?? '') ? null : colour?.toLowerCase()].filter(Boolean).join(' · ')}</span>
         {oddHeight(h) && <span className="block text-xs font-medium text-amber-800">Height to check</span>}{origin && <span className="block text-xs font-medium text-amber-800">Lab seed · {origin}</span>}</span>
       <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-700 text-xl font-semibold leading-none text-white">+</span></button></li>);
 }
@@ -117,13 +118,13 @@ function Line({ x, room, one }: { x: Pick; room: number; one: (x: Pick) => void 
 /** pieces that belong together: one tap puts them on the holder */
 function GroupCard({ g, open, setOpen, room, roomFor, target, add, one }: { g: StockGroup; open: boolean; setOpen: () => void; room: number; roomFor: (list: Pick[]) => number; target: number | null; add: (g: StockGroup) => void; one: (x: Pick) => void }) {
   const n = g.list.length; const { take, left } = closest(g.list, roomFor(g.list), target); const far = target != null && g.mid != null && Math.abs(g.mid - target) > 0.4; const pending = !!g.ret?.pending; const [max, setMax] = useState(40);
-  const kept = useBoxOf()(g.list[0]?.row[0] ?? ''); const at = kept && kept !== g.no ? boxTitle(knownBox(kept)) : null;
+  const lotOf = useLotOf(); const kept = useBoxOf()(g.list[0]?.row[0] ?? ''); const at = kept && kept !== g.no ? boxTitle(knownBox(kept)) : null;
   const sub = g.kind === 'polish' ? [`${ago(g.ret!.at)} from polish`, g.ret!.after_cycle && !/ C\d+$/.test(title(g)) ? `after cycle ${g.ret!.after_cycle}` : null, g.name, g.ret!.job_no] : g.kind === 'box' ? [g.name ?? 'packet', at] : g.kind === 'run' ? ['in stock'] : g.kind === 'lot' ? ['purchased'] : [];
   return (
     <article className={`rounded-2xl p-3 ring-1 ring-inset ${g.kind === 'polish' ? 'bg-emerald-500/[0.07] ring-emerald-600/25' : 'bg-slate-50 ring-slate-900/10'}`} aria-label={`Group ${title(g)}`}>
       <div className="flex items-start justify-between gap-2"><p className="min-w-0 font-semibold">{(g.kind === 'polish' || g.kind === 'box') && g.no ? <PeCode no={g.no} hint={g.kind === 'polish' ? { kind: 'batch', machine: g.machine, run: g.run } : undefined} serial={false} /> : title(g)}<span className="block text-xs font-normal text-slate-600">{sub.filter(Boolean).join(' · ')}</span></p>
         <p className="shrink-0 text-right"><b className="text-lg tabular-nums leading-none">{n}</b> <span className="text-xs text-slate-600">pcs</span></p></div>
-      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums text-slate-800"><b>{spreadText(g.heights)}</b><span>{g.ct ? `${g.ct.toFixed(2)} ct` : 'ct not known'}{g.ct && g.unweighed ? ` + ${g.unweighed} not weighed` : ''}</span>
+      <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums text-slate-800"><b>{spreadText(g.heights)}</b><span>{ctText(weigh(g.list.map((x) => ({ weight: x.row[3], lot: lotOf(x.row[0]) }))))}</span>
         {far ? <Pill tone="amber">{Math.abs(g.mid! - target!).toFixed(2)} mm {g.mid! > target! ? 'higher' : 'lower'} than the holder</Pill> : g.heights?.wide && <Pill tone="amber">{g.heights.gap.toFixed(2)} mm apart</Pill>}{g.odd > 0 && <Pill tone="amber">{g.odd} height{g.odd === 1 ? '' : 's'} to check</Pill>}</p>
       {pending ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Not accepted in the lab yet. Accept it first (Today → To receive).</p>
         : <div className="mt-2 flex gap-2"><button type="button" disabled={!take.length} onClick={() => add(g)} className={`press min-h-12 min-w-0 flex-1 rounded-xl px-3 font-semibold disabled:opacity-40 ${far ? 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300' : 'bg-sky-700 text-white'}`}>{room <= 0 ? 'Holder is full' : !take.length ? 'Add one by one' : left.length ? `Add ${take.length} closest` : n === 1 ? 'Add it' : `Add all ${n}`}</button>

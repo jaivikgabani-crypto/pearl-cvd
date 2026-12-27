@@ -3,6 +3,7 @@
 // batch change. Start cycle just starts the batch as it is. Same right as starting a cycle; the owner only looks.
 import { useMemo, useState } from 'react';
 import HoldPick from '@/components/HoldPick';
+import Num from '@/components/Num';
 import HolderGrid from '@/components/HolderGrid';
 import { PeCode } from '@/components/PeCode';
 import { usePinGate } from '@/components/SignOff';
@@ -28,7 +29,7 @@ export const piecesOpen = (b: Batch): 'yes' | 'joined' | 'no' => {
 export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held: HeldPiece[]; pieces: Pieces | null; /** read the batch again */ saved: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [sel, setSel] = useState<Cell | null>(null); const [spot, setSpot] = useState<Spot | null>(null); const [picking, setPicking] = useState<'swap' | 'add' | null>(null);
-  const [step, setStep] = useState<'hold' | 'swap' | null>(null); const [as, setAs] = useState<HoldTag | null>(null); const [why, setWhy] = useState<string | null>(null);
+  const [step, setStep] = useState<'hold' | 'swap' | null>(null); const [as, setAs] = useState<HoldTag | null>(null); const [why, setWhy] = useState<string | null>(null); const [own, setOwn] = useState('');
   const next = nextCycleNo(b); const grown = b.cycles_done > 0; const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
   const hOf = (c: Cell) => { const v = Number(now[String(c.cell_no)] ?? c.start_height); return v > 0 ? v : null; };
   const free = useMemo<Spot[]>(() => freeSlots(b.cells, b, b.layout?.rows?.length ? [] : serverGridCells(Number(b.seed_size) || 10, Math.floor(Number(b.holder_size) || 80)).cells), [b]);
@@ -37,14 +38,14 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
   const open = piecesOpen(b); if (open === 'no') return null;
   if (open === 'joined') return <Card><h2 className="font-semibold">Hold, add or swap pieces</h2><p className="mt-1 text-sm text-slate-700">The pieces are joined in one chocolate. Separate it at the laser first, then a piece can be held or swapped here.</p></Card>;
   const hs = spread(b.cells.map(hOf)); const back = held.filter((h) => h.cell_id && !h.left && h.held_at_cycle === next);
-  const close = () => { setSel(null); setSpot(null); setPicking(null); setStep(null); setAs(null); setWhy(null); };
+  const close = () => { setSel(null); setSpot(null); setPicking(null); setStep(null); setAs(null); setWhy(null); setOwn(''); };
   const save = (title: string, op: 'hold' | 'unhold' | 'add' | 'swap', p: Record<string, unknown>) => gate(title, async () => {
     await act('batch.pieces', { op, batch_id: b.id, layout_version: layoutVer(b), ...p }, person.id, new Date(), undefined, { attempt: ['batch.pieces', op, p.cell_id, p.piece_id, p.row, p.col].join('|') });
     close(); saved(); });
   const put = (t: 'seed' | 'block', r: PieceRow) => {
     const what = { piece_type: t, piece_id: r[0] };
     if (picking === 'add' && spot) return save(`Add a piece · ${batchTitle(b, 'batch')}`, 'add', { row: spot.row, col: spot.col, x: spot.x ?? null, y: spot.y ?? null, ...what });
-    if (picking === 'swap' && sel) save(`Swap piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'swap', { cell_id: sel.id, ...what, ...(as ? { reason: holdText(as, why) } : {}) });
+    if (picking === 'swap' && sel) save(`Swap piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'swap', { cell_id: sel.id, ...what, ...(as ? { reason: holdText(as, why), weight: Number(own) } : {}) });
   };
   const target = hs ? (hs.min + hs.max) / 2 : null;
   return (<>
@@ -63,7 +64,7 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
       {grown && (b.changed?.held || b.changed?.added) ? <p role="note" className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200">The pieces changed since cycle {next - 1}, so the batch gets a new number when cycle {next} starts. Weigh what goes in at the start.</p> : null}
     </Card>
       {sel && !picking && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={close}>
-        <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Piece ${sel.cell_no}`}>
+        <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Piece ${sel.cell_no}`} data-kb-context={`${batchTitle(b, 'batch')} · piece ${sel.cell_no}`}>
           <h3 className="text-lg font-bold">Piece {sel.cell_no}</h3>
           <p className="mb-4 text-sm text-slate-700"><PeCode no={sel.piece_no} hint={sel.piece_type === 'block' ? batchHint(b) : undefined} /><span className="block text-slate-600">{[sel.piece_type, hOf(sel) != null && `${hOf(sel)!.toFixed(2)} mm`, sel.start_weight != null && !grown && `${Number(sel.start_weight).toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></p>
           {!step ? <div className="space-y-2">
@@ -75,7 +76,9 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
             <HoldPick value={as} onChange={setAs} />
             <p className="mb-2 mt-4 text-sm font-medium">Why</p>
             <div className="grid grid-cols-2 gap-2">{WHY.map((w) => <button key={w} type="button" aria-pressed={why === w} onClick={() => setWhy(w)} className={`h-12 rounded-xl font-semibold ${why === w ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>{w}</button>)}</div>
-            <button type="button" disabled={!as || !why} onClick={() => (step === 'swap' ? setPicking('swap') : save(`Hold piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'hold', { cell_id: sel.id, reason: holdText(as!, why) }))}
+            {/* it leaves its group, so it needs a ct of its own (0184) */}
+            <Num className="mt-4" label="Its own weight (ct)" ariaLabel={`Piece ${sel.cell_no} own weight (ct)`} unit="ct" value={own} onChange={setOwn} />
+            <button type="button" disabled={!as || !why || !(Number(own) > 0)} onClick={() => (step === 'swap' ? setPicking('swap') : save(`Hold piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'hold', { cell_id: sel.id, reason: holdText(as!, why), weight: Number(own) }))}
               className="mt-4 h-14 w-full rounded-2xl bg-sky-700 font-semibold text-white disabled:opacity-40">{step === 'swap' ? 'Next: pick the new piece' : 'Hold · sign with PIN'}</button></>}
           <button type="button" onClick={close} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
         </div></div>}

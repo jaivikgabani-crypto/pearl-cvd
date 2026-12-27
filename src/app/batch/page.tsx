@@ -1,4 +1,5 @@
 'use client';
+import FromPackets from '@/components/batch/FromPackets';
 import { usePeNames, peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
@@ -191,6 +192,8 @@ function BatchInner() {
                 <span className="block truncate text-xs text-slate-500">{[p.type, p.from_seed && `from seed ${pname(p.from_seed).code}`, p.color, p.weight != null && `${f2(p.weight)} ct`].filter(Boolean).join(' · ')}</span>
                 <span className="mt-1 flex flex-wrap gap-1">{(run || stage) && <Pill tone={run ? 'green' : 'blue'}>{run ? 'Growing' : stage!.label}</Pill>}{seedOf(p) != null && <SeedBadge attached={seedOf(p)!} />}</span></span></li>))}</ul>
         </details>)}
+
+      {id && <FromPackets id={id} online={online} />}
 
       {/* 5. every cycle of this run: Kodllin, paper sheet and this app (owner 24-12-2026) */}
       <RunHistory type="batch" id={id} pieces={inMachine.length || bat?.total_pieces} canLink={can('floor.load_batch')} canSheet={person?.role === 'admin'} />

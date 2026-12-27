@@ -3,7 +3,7 @@
 //   NEXT_PUBLIC_SUPABASE_URL=https://mock.invalid NEXT_PUBLIC_SUPABASE_ANON_KEY=mock npm run build && npm start
 //   E2E_MOCK=1 E2E_SHOTS=/tmp/shots npx playwright test screens --trace off
 import fs from 'node:fs';
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CONTRAST } from './helpers';
 import { type MockRole, mockServer, openAs, PIN, SAVED } from './mock/data';
 
@@ -132,7 +132,14 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'packet-laser', role: 'laser', path: '/packet?no=PKT-21&print=label', act: async (p) => { await expect(p.getByRole('button', { name: 'Print', exact: true })).toBeVisible(); } },
   { name: 'boxes-laser', role: 'laser', path: '/boxes', act: async (p) => { await none(p, 'Rejection Box'); } },
   { name: 'make-batch-packet', role: 'supervisor', path: '/batches?make=1', act: async (p) => { const q = p.getByRole('region', { name: 'Pieces', exact: true }).getByRole('searchbox'); await q.fill('PKT-43'); await q.press('Enter'); await text(p, /Add all/); await text(p, 'Loading Box'); } },
-  { name: 'batch-moved', role: 'admin', path: '/batch?id=b20', act: async (p) => { await text(p, 'PE20/PE22 · MAY 03'); await none(p, /from PE22/); } },
+  // 0184: part of a packet, the own size at Final, the own ct of a held piece
+  { name: 'make-batch-part', role: 'supervisor', path: '/batches?make=1', act: async (p) => { const r = p.getByRole('region', { name: 'Pieces', exact: true }); await r.getByRole('searchbox').fill('PKT-36'); await r.getByRole('button', { name: 'Pieces', exact: true }).first().click(); await r.getByRole('button', { name: /^Add B/ }).first().click(); await text(p, '7 stay'); await p.getByLabel(/ remaining weight \(ct\)$/).fill('5'); await text(p, /Check the scale/); } },
+  { name: 'final-size', role: 'admin', path: '/final?do=details&batch=fb1', act: async (p) => { await text(p, '1 of 3 done'); await text(p, 'Entering piece 2'); await p.getByRole('button', { name: /^Save piece 2/ }).click(); await text(p, 'Piece 2: enter its length, width, weight.');
+    for (const [k, v] of [['length (mm)', '10.2'], ['width (mm)', '9.8'], ['weight (ct)', '5.2']]) await p.getByLabel(`Piece 2 ${k}`).fill(v); await p.getByRole('button', { name: /^Save piece 2/ }).click(); await text(p, '2 of 3 done'); await p.getByRole('button', { name: /^Save final details/ }).click(); await pin(p);
+    await expect.poll(() => lastSaved('final.details')).toMatchObject({ sizes: true, rows: [{ cell_no: 1, weight: 5.1 }, { cell_no: 2, length: 10.2, width: 9.8, height: 6.22, weight: 5.2 }] }); } },
+  { name: 'polish-hold', role: 'polish', path: '/polish?job=pj1', act: async (p) => { await p.getByRole('button', { name: 'Piece 1: hold or more' }).click(); const h = p.getByRole('group', { name: 'Piece 1: hold', exact: true }); await h.getByRole('button', { name: 'REJECT' }).click(); await h.getByLabel('Why is piece 1 held').fill('chip'); await expect(h.getByRole('button', { name: 'Hold', exact: true })).toBeDisabled();
+    await h.getByLabel('Held piece 1 own weight (ct)').fill('4.9'); await h.getByRole('button', { name: 'Hold', exact: true }).click(); await text(p, /chip · 4.90 ct/); await text(p, /Weigh the held piece with the others/); } },
+  { name: 'batch-moved', role: 'admin', path: '/batch?id=b20', act: async (p) => { await text(p, 'PE20/PE22 · MAY 03'); await none(p, /from PE22/); await text(p, 'From packets'); await text(p, /4 pcs stayed: 7.70 ct \(weighed\)/); await text(p, /about, not weighed/); } },
   { name: 'scan', role: 'supervisor', path: '/scan', act: async (p) => { await text(p, /barcode gun|camera/i); } },
   { name: 'economics', role: 'admin', path: '/economics', act: async (p) => { await text(p, 'µm/h (median)'); } },
 ];
@@ -182,6 +189,11 @@ test.describe('keyboard', () => {
       await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Previous box' }).click(); await expect(z).toBeFocused();
       await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Done' }).click(); await expect(z).not.toBeFocused();
     });
+    test('make a batch: heights, the total and what stays in the packet', async ({ page: p, baseURL }) => {
+      await open(p, 'supervisor', '/batches?make=1', baseURL!); const pieces = p.getByRole('region', { name: 'Pieces', exact: true }); await pieces.getByRole('searchbox').fill('PKT-36'); await pieces.getByRole('button', { name: 'Pieces', exact: true }).first().click(); for (let k = 0; k < 2; k++) await pieces.getByRole('button', { name: /^Add B/ }).first().click();
+      let first = true; for (const [l, v] of [[/^Piece \d+ height \(mm\)$/, '3.12'], ['Total Starting Weight (ct)', '2.8'], [/ remaining weight \(ct\)$/, '9.4']] as const) { const b = p.getByLabel(l).last(); await b.focus(); if (first) await up(p); first = false; await b.fill(''); await p.keyboard.type(v); await p.waitForTimeout(900); await seen(p, b, v); }
+      await shot(p, 'part-packet');
+    });
     test('cycle result: the holder map stays above the keyboard from cell to cell', async ({ page: p, baseURL }) => {
       await open(p, 'supervisor', '/machine?code=PE23', baseURL!); const go = p.getByRole('button', { name: /make (the )?result|enter result/i }).first(); await go.click(); if (!(await p.getByLabel('Holder map').isVisible().catch(() => false))) await go.click({ timeout: 3000 }).catch(() => {}); const map = p.getByLabel('Holder map'); await expect(map).toBeVisible(); const n = await map.getByRole('button').count(); const box = p.locator('input[data-kb-center]'); await box.focus(); await up(p);
       for (const k of [1, 2, n]) { if (k === n) await map.getByRole('button').last().click(); await expect(box).toBeFocused(); await p.keyboard.type(`3.${k}`); await p.waitForTimeout(700); await seen(p, box, `3.${k}`); await expect(p.locator('[data-kb-bar]')).toContainText(`#${k}`);
@@ -200,18 +212,48 @@ test.describe('run feed and its photos', () => {
     await p.goto('/machine?code=PE12'); await p.getByRole('button', { name: /^Run Feed/ }).click(); await expect(p).toHaveURL(/code=PE12/); await none(p, 'Work on this machine');
   });
   test('laser cannot open it', async ({ page: p, baseURL }) => { await go(p, 'laser', '/machine?code=PE09&do=feed', baseURL!); await expect(p.getByRole('heading', { name: 'Laser', exact: true })).toBeVisible(); await expect(p.getByRole('tabpanel', { name: 'Run Feed' })).toHaveCount(0); });
-  test('phone: the picture itself goes to the share sheet, from the feed and from the viewer', async ({ browser, baseURL }) => {
-    const c = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await c.newPage(); type Sent = { sent: string[] };
-    await p.addInitScript(() => { const w = window as unknown as Sent; w.sent = []; navigator.canShare = () => true; navigator.share = async (d) => { w.sent.push(`${Object.keys(d ?? {})} ${d?.files?.[0].name} ${d?.files?.[0].type} ${d?.files?.[0].size}`); }; });
-    const sent = () => p.evaluate(() => (window as unknown as Sent).sent); await go(p, 'operator', '/machine?code=PE09&do=feed', baseURL!);
-    const b = p.getByRole('button', { name: /^Share · PE09 Reading/ }).first(); await b.scrollIntoViewIfNeeded(); await b.tap(); await expect.poll(async () => (await sent()).length).toBe(1); await expect(p.getByRole('dialog')).toHaveCount(0);
-    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/feed-share.png` });
-    await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Share/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(2); await expect(v).toBeVisible();
-    for (const x of await sent()) expect(x).toMatch(/^files PE09-Reading-[\w-]+\.png image\/png \d{4,}$/); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/viewer-share.png` }); await c.close();
+  type Sent = { sent: string[] };
+  const phone = async (browser: Browser, baseURL: string, share = 'ok') => { const c = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await c.newPage();
+    await p.addInitScript((how) => { const w = window as unknown as Sent; w.sent = []; let late = how === 'late'; navigator.canShare = () => true;
+      navigator.share = async (d) => { if (late) { late = false; throw new DOMException('x', 'NotAllowedError'); } w.sent.push((d?.files ?? []).map((f) => `${Object.keys(d ?? {})} ${f.name} ${f.type} ${f.size}`).join('|')); }; }, share);
+    await go(p, 'operator', '/machine?code=PE09&do=feed', baseURL); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().scrollIntoViewIfNeeded(); return { c, p, sent: () => p.evaluate(() => (window as unknown as Sent).sent) }; };
+  test('phone: no share button on a small photo; in the viewer the ticked photos go in one message', async ({ browser, baseURL }) => {
+    const { c, p, sent } = await phone(browser, baseURL!); await expect(p.getByRole('button', { name: /^Share/ })).toHaveCount(0); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/feed.png` });
+    await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Share · / }).tap(); const tray = v.getByRole('group', { name: 'Photos to share' }); const box = tray.getByRole('checkbox');
+    await expect(box).toHaveCount(2); await expect(box.nth(0)).toBeChecked(); await expect(box.nth(1)).not.toBeChecked(); expect(await sent()).toEqual([]);
+    await tray.getByRole('button', { name: 'Select all' }).tap(); await expect(box.nth(1)).toBeChecked(); await expect(tray.getByText('Ready to send')).toBeVisible(); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/tray.png` });
+    await tray.getByRole('button', { name: /^Share \(2\)/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(1); const files = (await sent())[0].split('|'); expect(files).toHaveLength(2); expect(new Set(files.map((x) => x.split(' ')[1])).size).toBe(2);
+    for (const x of files) expect(x).toMatch(/^files PE09-Reading-[\w-]+\.png image\/png \d{4,}$/);
+    await tray.getByRole('button', { name: 'Clear all' }).tap(); await expect(tray.getByRole('button', { name: /^Share \(0\)/ })).toBeDisabled(); await box.nth(1).tap(); await tray.getByRole('button', { name: /^Share \(1\)/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(2);
+    await tray.getByRole('button', { name: 'Back' }).tap(); await expect(tray).toHaveCount(0); await expect(v).toBeVisible(); await c.close();
   });
-  test('computer: the same button saves the file', async ({ page: p, baseURL }) => {
-    await p.setViewportSize({ width: 1280, height: 800 }); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click();
-    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('dialog').getByRole('button', { name: /^Download/ }).click()]); expect(d.suggestedFilename()).toMatch(/^PE09-Reading-.*\.png$/);
+  test('phone: a share sheet that came too late asks for one more tap', async ({ browser, baseURL }) => {
+    const { c, p, sent } = await phone(browser, baseURL!, 'late'); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Share · / }).tap();
+    await v.getByRole('button', { name: /^Share \(1\)/ }).tap(); await v.getByRole('button', { name: /^Ready: tap to send/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(1); await c.close();
+  });
+  test('computer: the same button saves the files', async ({ page: p, baseURL }) => {
+    await p.setViewportSize({ width: 1280, height: 800 }); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Download · / }).click();
+    await v.getByRole('button', { name: 'Select all' }).click(); const names: string[] = []; p.on('download', (d) => names.push(d.suggestedFilename())); await v.getByRole('button', { name: /^Download \(2\)/ }).click(); await expect.poll(() => names.length).toBe(2);
+    expect(new Set(names).size).toBe(2); for (const n of names) expect(n).toMatch(/^PE09-Reading-.*\.png$/);
+  });
+});
+
+// one measurement standard (0184, 27-12-2026): heights filled in and checked, one compulsory total, a packet opened for a part of it
+test.describe('make a batch from a part of a packet', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const pick = async (p: Page, base: string) => { await mockServer(p, base); await openAs(p, 'supervisor', 'light', '/batches?make=1'); const pieces = p.getByRole('region', { name: 'Pieces', exact: true }), q = pieces.getByRole('searchbox');
+    await q.fill('PKT-36'); await pieces.getByRole('button', { name: 'Pieces', exact: true }).first().click(); for (let k = 0; k < 2; k++) await pieces.getByRole('button', { name: /^Add B/ }).first().click(); };
+  test('height, total and what stays in the packet', async ({ page: p, baseURL }) => {
+    await pick(p, baseURL!); const h = p.getByLabel(/^Piece \d+ height \(mm\)$/).first(); const save = p.getByRole('button', { name: /^Save batch \(2 pcs\)/ }); await expect(h).not.toHaveValue(''); await expect(p.getByLabel(/^Piece \d+ (length|width|weight)/)).toHaveCount(0); await photo(p); const alert = p.getByRole('alert');
+    await h.fill(''); await save.click(); await expect(alert.filter({ hasText: 'Enter the height of piece' })).toBeVisible(); await h.fill('3240'); await save.click(); await expect(alert.filter({ hasText: 'cannot be right' })).toBeVisible(); await h.fill('3.11');
+    await save.click(); await expect(alert.filter({ hasText: 'Weigh all the pieces together' })).toBeVisible(); await p.getByLabel('Total Starting Weight (ct)').fill('2.8');
+    const left = p.getByRole('group', { name: /^Left in / }); await expect(left).toHaveCount(1); await expect(left).toContainText('6 stay'); const box = left.getByLabel(/ remaining weight \(ct\)$/); await box.fill('900'); await expect(left.getByRole('alert')).toContainText('the whole packet was'); await box.fill('9.4'); await expect(left).toContainText('Taken out:');
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/part-packet.png`, fullPage: true }); await save.click(); await pin(p); await expect.poll(() => lastSaved('batch.load')).toMatchObject({ heights_checked: true, total_weight: 2.8, packets: [{ box_no: 'PKT-36', left_ct: 9.4 }] });
+    const x = lastSaved('batch.load'); expect(x.packets[0].left).toHaveLength(6); expect(x.cells.map((c: { start_height: number }) => c.start_height)).toContain(3.11);
+  });
+  test('one piece more: the reading is asked again; left empty nothing is sent', async ({ page: p, baseURL }) => {
+    await pick(p, baseURL!); const left = p.getByRole('group', { name: /^Left in / }); await left.getByLabel(/ remaining weight \(ct\)$/).fill('9.4'); await p.getByRole('region', { name: 'Pieces', exact: true }).getByRole('button', { name: /^Add B/ }).first().click();
+    await expect(left).toContainText('5 stay'); await expect(left.getByLabel(/ remaining weight \(ct\)$/)).toHaveValue(''); await expect(left).toContainText('weigh the packet again'); await photo(p); await p.getByLabel('Total Starting Weight (ct)').fill('4.2'); await p.getByRole('button', { name: /^Save batch/ }).click(); await pin(p); await expect.poll(() => lastSaved('batch.load')).toBeTruthy(); expect(lastSaved('batch.load').packets).toBeUndefined();
   });
 });
 

@@ -13,12 +13,13 @@ import { BatchName, nameMatch } from '@/components/ui';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { numMatch } from '@/lib/numMatch';
+import { focusNextField } from '@/lib/focus';
 import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import HistoryPicker from '@/components/HistoryPicker';
 import { type Candidate, cyclesText } from '@/lib/runHistory';
 import { oddOnes, type Pick, spread, spreadText } from '@/lib/batchSources';
-import { closest, leftText, middle, sizeOf } from '@/lib/pickPieces';
+import { closest, leftText, middle, oddHeight, sizeOf } from '@/lib/pickPieces';
 import PieceSources from './PieceSources';
 import Num from '@/components/Num';
 import { KindPill } from '@/components/KindPill';
@@ -33,7 +34,11 @@ import { uuid } from '@/lib/outbox';
 import HolderEditor from './HolderEditor';
 import { ReadRows } from './RowsPanel';
 import StartWeight from './StartWeight';
-import { readWeight, weightPayload } from '@/lib/startWeight';
+import { readWeight } from '@/lib/startWeight';
+import PartPackets from './PartPackets';
+import { ctText } from '@/lib/facts';
+import { useBoxBoard, useLotOf } from '@/lib/packets';
+import { holderCt, type LeftRead, packetsPayload, partPicks, readLeft } from '@/lib/partialPick';
 import HolderGrid from '@/components/HolderGrid';
 import { fromShortCode, normalizeScan, shortCode } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -51,7 +56,7 @@ export default function LoadBatch(p: LoadProps) { return useIsOwner() ? <OwnerLo
 function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
-  const { person } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const nk = useNumKeys();
   const [recipe, setRecipe] = useDraftState(DK, 'recipe', floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useDraftState(DK, 'seedSize', '10'); const [holderSize, setHolderSize] = useDraftState(DK, 'holderSize', '80');
   const [diag, setDiag] = useDraftState(DK, 'diag', '');
@@ -107,12 +112,15 @@ function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
   /** rows read from the plotting photo (0162): the pieces go into them in their number order, left → right, top → bottom; Undo takes them back */
   const readRows = (rows: number[]) => { const s = rowSlots(rows, ss); setUndo({ layout, cells }); setHolder([...placed.map((c, i) => (s[i] ? { ...c, ...s[i] } : c)), ...overflow], { rows, size: ss, off: [] }); };
   const usedAt = useMemo(() => new Map([...overflow, ...placed].map((c) => [c.piece_id, c.cell_no])), [overflow, placed]); const usedIds = useMemo(() => new Set(usedAt.keys()), [usedAt]);
-  // the total ct can always be typed (0160); pieces weighed together at the laser have no ct of their own (0157), so the sum is then only a part of it
-  const unweighed = placed.filter((c) => !(Number(c.start_weight) > 0)).length; const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
-  const typed = readWeight(typedW); const known = placed.reduce((s, c) => s + (c.start_weight ?? 0), 0);
-  const totalW = typed ?? known; const ctText = typed || !unweighed ? `${totalW.toFixed(2)} ct` : known ? `${known.toFixed(2)} ct + ${unweighed} not weighed` : 'ct not known';
+  // one total ct of all pieces is compulsory (0184); the calculated one beside it knows lots weighed together and what stays in an opened packet
+  const board = useBoxBoard(), lotOf = useLotOf(); const [leftRead, setLeftRead] = useDraftState<LeftRead>(DK, 'left_ct', {}); const parts = useMemo(() => partPicks(board, usedIds), [board, usedIds]);
+  const calc = holderCt(placed.map((c) => ({ id: c.piece_id, weight: c.start_weight, lot: lotOf(c.piece_id) })), parts, leftRead); const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
+  const typed = readWeight(typedW); const ctNow = typed ? `${typed.toFixed(2)} ct` : ctText(calc);
+  // the height every piece starts with: filled in from its last laser / polish height, put right here by who measures it (0184)
+  const [hText, setHText] = useDraftState<Record<string, string>>(DK, 'heights', {});
+  const setHeight = (id: string, t: string) => { setErr(null); setHText((x) => ({ ...x, [id]: t })); const v = Number(t); setCells((cs) => cs.map((c) => (c.piece_id === id ? { ...c, start_height: t.trim() && v > 0 ? v : null } : c))); };
   // deposition area: piece length × width over the moly area (the holder Ø)
-  const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]);
+  const lenOf = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r[4]])), [pieces]); const stock = useMemo(() => new Map([...(pieces?.seeds ?? []), ...(pieces?.blocks ?? [])].map((r) => [r[0], r])), [pieces]);
   // deposition: Σ L × W of the placed pieces (seed size² when L or W is empty) over π (holder Ø / 2)², live as pieces are added
   const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), D, ss > 0 ? ss : undefined);
   const at = (r: number, c: number) => placed.find((x) => x.row === r && x.col === c);
@@ -157,9 +165,14 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     if (!placed.length) return setErr('Put at least one piece in the grid.');
     // needed details (owner 07-12-2026): the plotting photo; who made it = who signs with the PIN. The molies are asked for at Start cycle.
     if (!photos.length) return setErr('Take the plotting photo.');
+    // 0184: a height for every piece and one total ct; L × W and the ct of a single piece are never asked here
+    const noH = placed.filter((c) => !(Number(c.start_height) > 0)); if (noH.length) return setErr(`Enter the height of piece ${noH.map((c) => c.cell_no).join(', ')}.`);
+    const badH = placed.find((c) => oddHeight(c.start_height) || Number(c.start_height) < 0.05); if (badH) return setErr(`Piece ${badH.cell_no}: ${badH.start_height} mm cannot be right. Type mm, like 3.24.`);
+    if (!typed) return setErr('Weigh all the pieces together and enter the Total Starting Weight.');
+    const badLeft = parts.map((x) => ({ x, r: readLeft(x, leftRead) })).find(({ r }) => r.problem); if (badLeft) return setErr(`Remaining weight in ${peShown(badLeft.x.no).code}: ${badLeft.r.problem}. Correct it, or leave it empty.`);
     // the saved numbers have no gaps: empty places are switched off with the save, and the PIN screen shows the numbers as they will be (one Save, owner 25-12-2026)
     const offNow = empty ? [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))] : off; const last = fillHolder(placed, { ...layout, off: offNow }); const final = last.placed;
-    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, ...weightPayload('total_weight', typedW), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
+    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, total_weight: typed, heights_checked: true, ...packetsPayload(parts, leftRead), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off: offNow }, cells: final, photos,   // x / y: mm from the holder's centre (0153)
@@ -210,7 +223,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       <div className="under-bar solid-bar sticky z-20 -mx-4 px-4 py-2 sm:mx-0 sm:rounded-2xl" aria-label="Batch so far">
         <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
           <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-sky-700 underline">{edit ? 'Close' : 'Edit'}</button></div>
-        <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctText : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
+        <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctNow : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
           <button type="button" disabled={!undo} onClick={takeBack} className="press min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 disabled:opacity-40">Undo</button></div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${overflow.length ? 'bg-red-600' : full === 100 ? 'bg-emerald-600' : 'bg-sky-600'}`} style={{ width: `${full}%` }} /></div>
         {note && <p role="status" className="mt-1.5 text-sm font-medium text-emerald-900">{note}</p>}
@@ -277,18 +290,13 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
             {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Green = block.</p>}
           </div>
         ) : null}
-        {placed.length > 0 && (
-          <ol className="mt-3 max-h-96 divide-y divide-slate-100 overflow-y-auto text-sm" aria-label="Size of each piece">
-            {/* read-only (owner 16-12-2026): size and ct come from stock; only purchase, cycle end, laser and polish change them */}
-            {placed.map((c) => {
-              const len = c.start_length ?? lenOf.get(c.piece_id) ?? null;
-              const v = (x: number | null | undefined) => (x != null && Number(x) > 0 ? Number(x).toFixed(2) : '–');
-              const miss = ([['L', len], ['W', c.start_width], ['H', c.start_height], ['ct', c.start_weight]] as const).filter(([, x]) => !(Number(x) > 0)).map(([l]) => l);
-              return <li key={c.piece_id} className="flex flex-wrap items-baseline justify-between gap-x-2 py-2" aria-label={`Piece ${c.cell_no} size`}><span><b>{c.cell_no}.</b> <PeCode no={c.piece_no} /></span>
-                <span className="tabular-nums text-slate-700">{v(len)} × {v(c.start_width)} × {v(c.start_height)} mm · {v(c.start_weight)} ct
-                  {miss.length > 0 && <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800">missing {miss.join(', ')}</span>}</span></li>;
-            })}
-          </ol>)}
+        {placed.length > 0 && <div className="mt-3"><h4 className="text-sm font-semibold">Height of each piece (mm)</h4>
+          <p className="text-xs text-slate-600">Filled in from the last laser or polish height. Check them, and correct what you measure differently.</p>
+          <ol className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3" aria-label="Height of each piece">{placed.map((c) => { const row = stock.get(c.piece_id), was = row?.[6]; const moved = was != null && Number(was) > 0 && Number(c.start_height) > 0 && Math.abs(Number(was) - Number(c.start_height)) > 0.004; const bad = !(Number(c.start_height) > 0) || oddHeight(c.start_height); return (
+            <li key={c.piece_id} className="min-w-0"><span className="flex min-w-0 items-baseline gap-1 text-xs"><b className="text-sm">{c.cell_no}.</b><PeCode no={c.piece_no} hint={{ machine: row?.[8], run: row?.[9], size: row?.[4] }} serial={false} /></span>
+              <input {...nk} value={hText[c.piece_id] ?? (Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : '')} onChange={(e) => setHeight(c.piece_id, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNextField(e.currentTarget); } }}
+                enterKeyHint="next" data-kb-unit="mm" aria-label={`Piece ${c.cell_no} height (mm)`} aria-invalid={bad} className={`mt-0.5 h-12 w-full min-w-0 rounded-xl border bg-white px-3 text-right text-lg tabular-nums ${bad ? 'border-amber-500' : 'border-slate-300'}`} />
+              {moved && <span className="block text-right text-xs text-sky-800">was {Number(was).toFixed(2)}</span>}</li>); })}</ol></div>}
       </section>
 
       {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
@@ -297,9 +305,9 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <h3 className="font-semibold">3 · Weight</h3>
-        <StartWeight value={typedW} onChange={setTypedW} calc={known || null} unweighed={unweighed}
-          from={unweighed ? `${placed.length - unweighed} of ${placed.length} pieces, ${unweighed} not weighed on ${unweighed === 1 ? 'its' : 'their'} own` : `sum of ${placed.length} piece${placed.length === 1 ? '' : 's'}`}
-          note={unweighed ? 'Weigh all the pieces together and type the total.' : 'Weigh all the pieces together. Left empty, the calculated weight is used.'} />
+        <StartWeight required value={typedW} onChange={(v) => { setErr(null); setTypedW(v); }} calc={calc.ct} about={calc.about} unweighed={calc.missing}
+          from={calc.missing ? `${placed.length - calc.missing} of ${placed.length} pieces, ${calc.missing} not weighed` : `${placed.length} piece${placed.length === 1 ? '' : 's'}`} note="Weigh all the pieces together, once, and type the total." />
+        <PartPackets parts={parts} read={leftRead} onRead={(f) => { setErr(null); setLeftRead(f); }} />
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">

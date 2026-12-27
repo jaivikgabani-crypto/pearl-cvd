@@ -32,16 +32,20 @@ describe('before the PIN', () => {
     const at = (v: string) => preOff({ pre: { 1: v } }, piece(1, 3)); expect(at('3150')).toBe(false); expect(at('3160')).toBe(true); expect(at('2840')).toBe(true); expect(at('3')).toBe(false); expect(preOff({ pre: { 1: '3000' } }, piece(1, null))).toBe(false);
   });
   it('sorted by Die No.: numbers as numbers, the ones without at the end', () => expect(byDie([piece(1), piece(2), piece(3), piece(4)], { 1: '10', 2: '', 3: '2', 4: '10' }).map((x) => x.cell_no)).toEqual([3, 1, 4, 2]));
-  it('a held piece needs no height', () => expect(sendProblem([piece(1, null), ...pieces.slice(1)], work({ held: { 1: 'crack' }, after: { 2: '2400', 3: '2400' } }), '85', 1)).toBeNull());
+  it('a held piece needs no height', () => expect(sendProblem([piece(1, null), ...pieces.slice(1)], work({ held: { 1: 'crack' }, heldCt: { 1: '2.2' }, after: { 2: '2400', 3: '2400' } }), '85', 1)).toBeNull());
   it('more ct than was issued is a warning only, and only when the issued ct is known', () => {
     expect(ctWarning('90.5', 90)).toBe('90.500 ct is 0.500 ct more than the 90.000 ct that went to polish.'); expect(sendProblem(pieces, work(), '900', 1)).toBeNull();
     expect(ctWarning('90', 90)).toBeNull(); expect(ctWarning('90', null)).toBeNull(); expect(ctWarning('', 90)).toBeNull();
   });
 });
 
+it('a held piece leaves the group: its own ct is needed and is less than the total (0184)', () => {
+  const h = (heldCt: Record<string, string>) => sendProblem(pieces, work({ held: { 3: 'chip' }, heldCt }), '85', 1);
+  expect(h({})).toMatch(/Weigh held piece 3 on its own/); expect(h({ 3: '85' })).toMatch(/cannot weigh as much/); expect(h({ 3: '3.1' })).toBeNull();
+});
 describe('what is saved', () => {
   it('Dia # goes only with the polish operator’s own entry', () => {
-    expect(sendRows(pieces, work({ held: { 3: 'chip' } }), true)).toEqual([{ cell_no: 1, before: 2.5, after: 2.4, dia_no: '7' }, { cell_no: 2, before: 2.5, after: 2.41, dia_no: null }, { cell_no: 3, hold: true, reason: 'chip', before: 2.5 }]);
+    expect(sendRows(pieces, work({ held: { 3: 'chip' }, heldCt: { 3: '3.1' } }), true)).toEqual([{ cell_no: 1, before: 2.5, after: 2.4, dia_no: '7' }, { cell_no: 2, before: 2.5, after: 2.41, dia_no: null }, { cell_no: 3, hold: true, reason: 'chip', before: 2.5, weight: 3.1 }]);
     expect(JSON.stringify(sendRows(pieces, work(), false))).not.toContain('dia_no');
   });
   it('a correction sends only what was changed', () => {

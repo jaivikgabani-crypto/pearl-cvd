@@ -24,7 +24,7 @@ export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; on
   if (!all.length) return <Empty>Packet is empty.</Empty>;
   return <section aria-label="In this packet" className="space-y-3">
     {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ctText(weigh(list.map((x) => x.i)))}`} />}
-    {all.some((i) => i.lot) && <p className="px-1 text-sm text-slate-600">Weighed together: the total is exact, ≈ is a piece’s share of it.</p>}
+    {all.some((i) => i.lot) && <p className="px-1 text-sm text-slate-600">{weigh(all).about ? <><b className="text-amber-800">≈ about: the total is an estimate.</b> Pieces were taken out and the rest was not weighed.</> : 'Weighed together: the total is exact, ≈ is a piece’s share of it.'}</p>}
     {list.length === 0 ? <Empty>Nothing in this packet matches “{q.trim()}”.</Empty> : <div className="surface overflow-hidden">
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>

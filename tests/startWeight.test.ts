@@ -27,8 +27,8 @@ describe('total starting weight (0160)', () => {
     expect(weightPayload('total_weight', ' 40 ')).toEqual({ total_weight: 40 });
     for (const t of ['', '  ', '0', '0.0001', '-4', '.', '1.2.3']) { expect(weightPayload('start_weight', t)).toEqual({}); expect(readWeight(t)).toBeNull(); }
   });
-  it('both forms send it', () => {
-    expect(fs.readFileSync('src/components/floor/LoadBatch.tsx', 'utf8')).toMatch(/act\('batch\.load', \{[^\n]*\.\.\.weightPayload\('total_weight', typedW\)/);
+  it('Make a batch always sends the total and the checked heights (0184), Start cycle what was typed', () => {
+    expect(fs.readFileSync('src/components/floor/LoadBatch.tsx', 'utf8')).toMatch(/act\('batch\.load', \{[^\n]*total_weight: typed, heights_checked: true, \.\.\.packetsPayload\(/);
     expect(fs.readFileSync('src/components/floor/StartCycle.tsx', 'utf8')).toMatch(/act\('cycle\.start', \{[^\n]*\.\.\.weightPayload\('start_weight', startW\)/);
   });
 });
