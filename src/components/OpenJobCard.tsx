@@ -7,7 +7,7 @@ import { Button } from '@/components/ui';
 import { fmtHours, hoursSince } from '@/lib/floor';
 import { fetchOpenJob, mayOpenJob, type OpenJob } from '@/lib/openJob';
 import { sideLabel } from '@/lib/polish';
-import { seedStartText, targetText } from '@/lib/seedHeight';
+import { seedStartText, targetText, targetWord } from '@/lib/seedHeight';
 import { useSession } from '@/lib/session';
 
 /** asked again when the id changes; undefined = still asking */
@@ -18,6 +18,16 @@ export function useOpenJob(type: 'packet' | 'piece' | 'batch', id: string | null
 }
 /** the target height, large: the first thing the laser must read */
 export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-violet-600 px-3 py-2 text-white"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
+/** what was issued, in the biggest letters of the page (owner 27-12-2026): every process, the height after the laser, how many slices per block */
+export function IssuedWork({ processes, target, slices }: { processes: string[]; target?: number | null; slices?: number | null }) {
+  return (
+    <section aria-label="Issued work" className="space-y-2 rounded-2xl bg-violet-600 p-4 text-white">
+      <p className="text-xs font-semibold uppercase tracking-wide">Issued for</p>
+      <p className="flex flex-wrap gap-2">{processes.map((p) => <b key={p} className="rounded-xl bg-white/20 px-3 py-1 text-xl">{p}</b>)}</p>
+      {(!!target || !!slices) && <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-white/30 pt-2">
+        {!!target && <span className="text-sm">{targetWord(processes)} <b className="text-xl tabular-nums">{targetText(target)}</b></span>}{!!slices && <span className="text-sm">Slices per block <b className="text-xl tabular-nums">{slices}</b></span>}</p>}
+    </section>);
+}
 const PILL = 'inline-block rounded-full px-2.5 py-1 text-[13px] font-semibold';
 /** `rows` only: on the job's own page, where the button would lead to itself. `seed`: the chocolate, block or batch, for the height of its mother seed */
 export default function OpenJobCard({ j, rows, seed }: { j: OpenJob; rows?: boolean; seed?: string | null }) {
@@ -27,7 +37,7 @@ export default function OpenJobCard({ j, rows, seed }: { j: OpenJob; rows?: bool
   return (
     <section aria-label={laser ? 'Open laser job' : 'Open polish job'} className="space-y-3 rounded-2xl bg-white p-4 text-sm text-slate-900 shadow-sm ring-1 ring-slate-900/5">
       {!rows && <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold">At {laser ? 'the laser' : 'polish'} now{j.outside ? ' (outside party)' : ''}</h2>{j.job_no && <span className="rounded-full bg-slate-500/10 px-2.5 py-1 text-xs tabular-nums text-slate-700">{j.job_no}</span>}</div>}
-      {!!j.sr_target_um && <SrBig um={j.sr_target_um} />}
+      {!rows && laser && (j.target_um || j.slices_per) ? <IssuedWork processes={j.processes ?? []} target={j.target_um} slices={j.slices_per} /> : !!j.sr_target_um && !rows && <SrBig um={j.sr_target_um} />}
       <dl className="space-y-2">
         {/* the name once when the person it went to accepted it; two names when somebody else did */}
         {row(j.outside ? 'Party' : 'With', j.outside ? j.to ?? '—' : <>{(!by || by !== j.to) && (j.to ?? '—')}<span className={`${PILL} ${by ? 'bg-emerald-500/15 text-emerald-800' : 'bg-amber-400/20 text-amber-900'}`}>{by ? `Accepted · ${by}` : 'Waiting to accept'}</span></>)}

@@ -9,9 +9,11 @@ import { PeCode } from '@/components/PeCode';
 import Passes from '@/components/Passes';
 import RosterPicker from '@/components/RosterPicker';
 import { usePinGate } from '@/components/SignOff';
+import { JobPackets } from '@/components/PacketCard';
+import type { Sent } from '@/components/SentLot';
 import PolishSend from '@/components/polish/Send';
 import { isOwner, mayAct } from '@/lib/desk';
-import { act, type Batch } from '@/lib/floor';
+import { act } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type PolishJob, sideLabel, usePolish } from '@/lib/polish';
 import { type HRange, jobHeights } from '@/lib/polishSend';
@@ -42,7 +44,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
     </>);
 }
 
-export default function PolishReceive({ job, batch, done }: { job: PolishJob; batch: Batch | null; done: () => void }) {
+export default function PolishReceive({ job, done, onSent }: { job: PolishJob; done: () => void; onSent: (s: Sent) => void }) {
   const [name] = useLotTexts([polishLot(job)]); const { board } = usePolish(); const ghantis = board?.ghantis ?? []; const on = board?.extra?.[job.id]?.ghanti ?? null; const [pickOn, setPickOn] = useState(false);
   const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState(''); const [reason, setReason] = useState('');
@@ -58,13 +60,14 @@ export default function PolishReceive({ job, batch, done }: { job: PolishJob; ba
   return (
     <div className="space-y-4">
       {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{op ? <><b>Accept this lot first</b> (on top of Polish). You can enter the work after that.</> : <><b>Waiting for {w.to ?? 'the polish person'} to accept</b> on their phone. The work can be entered after that.</>}</p>}
+      {!job.pending && !job.id.includes(':') && <JobPackets job={job.id} />}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
       {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
         <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-sky-700">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
         {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={[]} value={ghantis.find((g) => g.code === on)?.id ?? ''}
           onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id).catch(() => {}); setPickOn(false); }} />}
       </section>}
-      {enter ? <PolishSend job={job} batch={batch} reason={reason || undefined} done={done} /> : <>
+      {enter ? <PolishSend job={job} reason={reason || undefined} onSent={onSent} /> : <>
         {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
         <JobView job={job} status={status} /></>}
       {!job.pending && <Passes type="polish_job" id={job.id} but={open ? job.id : undefined} folded title={open ? 'Earlier passes of this lot' : 'All passes of this lot'} />}

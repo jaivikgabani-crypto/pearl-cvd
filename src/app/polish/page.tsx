@@ -7,12 +7,14 @@ import { BatchCard } from '@/components/StockCards';
 import LotTitle, { polishLot } from '@/components/LotTitle';
 import OneChallan from '@/components/OneChallan';
 import Incoming from '@/components/Incoming';
+import IssueHistory from '@/components/IssueHistory';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import StationScan from '@/components/StationScan';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import PolishIssue from '@/components/polish/Issue';
 import PolishReceive from '@/components/polish/Receive';
+import SentLot, { type Sent } from '@/components/SentLot';
 import AcidBoil from '@/components/polish/AcidBoil';
 import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { DEPT_KINDS, ofKinds, useHandovers } from '@/lib/handover';
@@ -33,7 +35,7 @@ function PolishInner() {
   const mayIssue = !op && can('polish.work');
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null || sp.get('packet') ? null : false)); const packet = sp.get('packet');
-  const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>();
+  const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>(); const [sent, setSent] = useState<Sent | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // machine and run of each polish job's batch (owner 10-12-2026): its cycle before polish, read from cycles (old batches are not on the floor)
@@ -66,9 +68,10 @@ function PolishInner() {
   if (issue && mayIssue && !pre && !fresh) return <Loading text="Loading the batch…" />;
   if (issue !== false && mayIssue) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
     <PolishIssue key={issue ?? packet ?? 'new'} scan={scan} waiting={choices} polished={again} pieces={pieces} preselect={issue} packet={packet} ready={fresh} out={open} done={leave} /></Page>;
+  if (sent) return <SentLot s={sent} where="polish" next={open.some((j) => j.id === jobId) ? () => setSent(null) : undefined} done={() => { setSent(null); leave(); }} />;
   const job = [...open, ...recent].find((j) => j.id === jobId); const enter = op && job?.status === 'issued' && !handWait(job.id);
   if (job) return <Page title={<LotTitle lot={polishLot(job, jobMR(job.batch_id))} />} sub={`${enter ? 'Enter work & send to Lab' : 'Polish job'}${job.job_no ? ` · ${job.job_no}` : ''}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>
-    <PolishReceive job={job} batch={(floor.batches ?? []).find((b) => b.id === job.batch_id) ?? null} done={leave} /></Page>;
+    <PolishReceive job={job} done={leave} onSent={(s) => { setSent(s); window.scrollTo({ top: 0 }); }} /></Page>;
 
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS).length;
   return (
@@ -109,6 +112,7 @@ function PolishInner() {
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
           <LotList cols>{recent.map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} onClick={() => setJobId(j.id)} />)}</LotList>
         </section>)}
+      <IssueHistory only="polish" title="Issue and receive history" />
     </Page>);
 }
 

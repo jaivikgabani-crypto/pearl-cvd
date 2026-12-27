@@ -33,6 +33,12 @@ begin
     perform set_config('request.headers', json_build_object('x-person-session', s)::text, true);
     o := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', kd, 'payload', p, 'device_time', now() - ago, 'person_session_id', s)));
     return o->0; end $f$;
+  -- 0179: a lot of the laser goes to polish after a Shift Incharge or an Admin released it: send + release, one answer
+  create or replace function pg_temp.send_pol(s uuid, s_app uuid, p jsonb, ago interval default '0') returns jsonb language plpgsql as $f$
+  declare o jsonb := pg_temp.send(s, 'laser.send', p, ago); e jsonb; begin
+    if o->>'status' <> 'applied' then return o; end if;
+    e := pg_temp.send(s_app, 'handover.confirm', jsonb_build_object('id', o#>>'{result,gate_id}', 'side', coalesce(p->>'side', 'growth')), ago); if e->>'status' <> 'applied' then return e; end if;
+    return jsonb_set(o, '{result}', (e->'result') || (o->'result')); end $f$;
   create or replace function pg_temp.photo() returns jsonb language sql as $f$ select jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'x/' || gen_random_uuid() || '.jpg')) $f$;
   -- a batch of 3 seeds grown once into one chocolate of 100 ct
   create or replace function pg_temp.choc(s uuid, m_code text, tag int) returns jsonb language plpgsql as $f$
@@ -66,7 +72,7 @@ begin
 
   -- a batch grown once, separated and faced at the laser (90 ct, 2.5 mm), sent to polish and accepted
   c1 := pg_temp.choc(s_adm, 'PE07', 1); bat := (c1->>'batch')::uuid; j := gen_random_uuid(); inp := pg_temp.issue(s_sup, s_las, j, 'chocolate', array[(c1->>'choc')::uuid], '["Separate","Same Ht Facing"]', p_las);
-  r := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', gen_random_uuid(), 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
+  r := pg_temp.send_pol(s_las, s_sup, jsonb_build_object('send_id', gen_random_uuid(), 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
     'work', jsonb_build_array(jsonb_build_object('input_id', inp, 'kind', 'separate', 'layout_version', pg_temp.lv(bat), 'total_weight', 90, 'rows', pg_temp.rows3()))));
   pj := (r->'result'->>'polish_job_id')::uuid; sid := gen_random_uuid();
   x := jsonb_build_object('send_id', sid, 'job_id', pj, 'layout_version', pg_temp.lv(bat), 'total_weight', 85, 'photos', pg_temp.photo(),
@@ -152,7 +158,7 @@ begin
   a := array[pg_temp.send(s_pol, 'polish.issue', y || jsonb_build_object('job_id', gen_random_uuid())), pg_temp.send(s_las, 'polish.issue', y || jsonb_build_object('job_id', gen_random_uuid())), pg_temp.send(s_sup, 'polish.issue', y || jsonb_build_object('job_id', pj2), '20 minutes'),
              pg_temp.send(s_adm, 'polish.issue', jsonb_build_object('job_id', pj3, 'side', 'growth', 'issued_to', p_pol, 'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', b[3]))), '20 minutes')];
   perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2)); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj3));
-  if a[1]->>'error' like 'ROLE_LOCKED%' and a[2]->>'error' like 'ROLE_LOCKED%' and a[3]->>'status' = 'applied' and a[4]->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('P13 ' || a::text); end if;
+  if a[1]->>'error' like 'ROLE_LOCKED%' and a[2]->>'error' like 'APPROVAL_NEEDED%' and a[3]->>'status' = 'applied' and a[4]->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('P13 ' || a::text); end if;
 
   -- P14 admin entry with a reason: logged as polish_entry, no Dia #, a held piece, more ct than known is saved (a warning on the phone, never a stop); accepted at once
   sid := gen_random_uuid();

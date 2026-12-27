@@ -6,7 +6,8 @@ import type { Handover } from '@/lib/handover';
 import { lossOf } from '@/lib/passes';
 import { type HRange, lotHeights } from '@/lib/polishSend';
 
-const range = (r: HRange) => (r.max - r.min > 0.0005 ? `${r.min.toFixed(2)}–${r.max.toFixed(2)}` : null);
+const um = (mm: number) => String(Math.round(mm * 1000));   // the same unit polish typed (0179)
+const range = (r: HRange) => (r.max - r.min > 0.0005 ? `${um(r.min)}–${um(r.max)}` : null);
 export default function PolishFacts({ h }: { h: Handover }) {
   const s = h.polish_send!; const { before, after } = lotHeights(s.items); const held = s.items.filter((x) => x.held);
   const loss = lossOf({ dept: 'polish', wi: s.weight_in, wo: s.weight, pcs: s.items.length, hb: before?.avg, ha: after?.avg });
@@ -18,8 +19,8 @@ export default function PolishFacts({ h }: { h: Handover }) {
         {row('Pieces', `${s.items.length} ${s.items.length === 1 ? 'pc' : 'pcs'}${held.length ? ` · ${held.length} on hold` : ''}`)}
         {row('Total ct', `${Number(s.weight).toFixed(3)} ct`)}
         {row('Ct that went to polish', s.weight_in != null ? `${Number(s.weight_in).toFixed(3)} ct` : 'not weighed')}
-        {after && row('Height', `${s.items.length - held.length > 1 ? 'avg ' : ''}${before ? `${before.avg.toFixed(3)} → ` : ''}${after.avg.toFixed(3)} mm`)}
-        {after && (range(after) || (before && range(before))) && row('Range', `${before ? `${range(before) ?? before.avg.toFixed(2)} → ` : ''}${range(after) ?? after.avg.toFixed(2)} mm`)}
+        {after && row('Height', `${s.items.length - held.length > 1 ? 'avg ' : ''}${before ? `${um(before.avg)} → ` : ''}${um(after.avg)} µm`)}
+        {after && (range(after) || (before && range(before))) && row('Range', `${before ? `${range(before) ?? um(before.avg)} → ` : ''}${range(after) ?? um(after.avg)} µm`)}
         {s.by && row('Entered by', `${s.by}${s.admin_entry ? ' (admin, for polish)' : ''}`)}
       </dl>
       <LossNote l={loss} on="accept" />

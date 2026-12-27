@@ -93,7 +93,7 @@ export const inLotFilter = (l: BoxLot, f: LotFilter) => f === 'all' || (l.kind =
 const measure = (q: string): 'mm' | 'ct' | 'any' | null => { const t = q.toLowerCase().replace(/\s/g, ''); const m = t.match(/^\d+(?:\.\d+)?(?:[-–]\d+(?:\.\d+)?)?(mm|cts?)?$/);
   return !m ? null : m[1] === 'mm' ? 'mm' : m[1] ? 'ct' : /[.\-–]/.test(t) ? 'any' : null; };
 const has = (q: string, texts: (string | null | undefined)[]) => { const n = normCode(q); return !!n && texts.some((t) => !!t && normCode(t).includes(n)); };
-const PACKET_NO = /^(?:pkt|packet)[\s-]*0*(\d+)$/i;
+const PACKET_NO = /^(?:pkt|packet)[\s-]*0*(\d+(?:-[a-z]{1,2})?)$/i;
 
 type Named = { code: string; info: PeInfo | null };
 /** one piece: its code, B22408, its machine / run, size, height or carat. `name`: its Pearl Exim code (peShown) */

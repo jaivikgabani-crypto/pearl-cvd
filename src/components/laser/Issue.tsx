@@ -10,8 +10,8 @@ import Issued from '@/components/Issued';
 import ScanField from '@/components/ScanField';
 import WhyAgain from '@/components/WhyAgain';
 import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
-import SrTarget, { badTarget } from '@/components/SrTarget';
-import { parseTarget, SEED_REMOVE, seedStartText, srText } from '@/lib/seedHeight';
+import { AimFields, aimOf, badAim } from '@/components/SrTarget';
+import { aimText, SEED_REMOVE, seedStartText, SR_MAX } from '@/lib/seedHeight';
 import { repeats } from '@/lib/passes';
 import { numMatch } from '@/lib/numMatch';
 import { TwoSignOff } from '@/components/SignOff';
@@ -69,7 +69,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     return forBatch ? batchPicks(forBatch) : [];
   });
   const [dropped, setDropped] = useDraftState<string[]>(DK, 'dropped', []);   // taken off the list by hand: never put back by a refresh
-  const [sr, setSr] = useDraftState(DK, 'sr', '');   // target seed height of Seed Remove, as typed
+  const [sr, setSr] = useDraftState(DK, 'sr', ''); const [per, setPer] = useDraftState(DK, 'per', '');   // target height (Slice, Seed Remove, Facing) and slices per block, as typed
   useEffect(() => { if (batchId) void refreshFloor(true); }, [batchId]);   // a piece put on hold or taken out a moment ago must not be on this list
   useEffect(() => {   // the batch arrived or changed: its pieces come in, those that left it (held, swapped) go out (the chosen process stays)
     if (!forBatch) return; const now = batchPicks(forBatch);
@@ -148,13 +148,13 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
   const lotOf = useLotOf();
   const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ...ctStats([{ weight: p.weight, lot: lotOf(p.piece_id) }]), where: where ? from(p) : null });
-  const target = procs.includes(SEED_REMOVE) ? parseTarget(sr) : null;
+  const { um: target, slices } = aimOf(procs, sr, per);
   // the seed's own height, where the target is chosen: one line when all are the same, else one for each lot
   const grown = picked.filter((p) => p.piece_type !== 'seed'); const starts = useSeedStarts(grown.map((p) => p.piece_id)); const sameStart = new Set(grown.map((p) => { const s = starts[p.piece_id]; return s === undefined ? '' : seedStartText(s); })).size === 1;
   const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name;
   // the same process done before since the last cycle (0173): one more pass, with its reason
   const lotBatch = jobBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null); const again = repeats(lotBatch?.route?.steps, 'laser', procs);
-  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', srText(target)].filter(Boolean).join(' · ') });
+  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', aimText(procs, target, slices)].filter(Boolean).join(' · ') });
   const addPick = (r: Pick): ScanReply => {
     const name = peText(peShown(r.piece_no, r));
     if (issuedIds.has(r.piece_id)) return { ok: false, text: `${name} is already issued` };
@@ -194,7 +194,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
     if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
-    const bad = badTarget(procs.includes(SEED_REMOVE), sr); if (bad) return setErr(bad);
+    const bad = badAim(procs, sr, per); if (bad) return setErr(bad);
     if (!forBatch && mixed && homes.some(Boolean)) return setErr(`${batchTitle(homes.find(Boolean)!, 'A batch')}: the pieces of a batch go on their own issue. Take the others off this list.`);
     if (lotBatch?.route?.acid) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
     if (again && !why.trim()) return setErr('Say why it goes to the laser again.');
@@ -231,7 +231,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
           {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
             className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
-        {procs.includes(SEED_REMOVE) && <SrTarget value={sr} onChange={setSr} />}
+        <AimFields procs={procs} h={sr} setH={setSr} n={per} setN={setPer} />
         {sameStart && <SeedStartLine s={starts[grown[0].piece_id]} />}
       </section>
       {again && <WhyAgain dept="laser" before={again} why={why} setWhy={setWhy} must />}
@@ -285,7 +285,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
-          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...(procs.includes(SEED_REMOVE) ? { sr_target_um: target } : {}), taken_by: taker?.id ?? null,
+          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...(target ? { target_um: target } : {}), ...(slices ? { slices_per: slices } : {}), ...(procs.includes(SEED_REMOVE) ? { sr_target_um: target && target <= SR_MAX ? target : null } : {}), taken_by: taker?.id ?? null,
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(jobBatch ? { batch_id: jobBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));

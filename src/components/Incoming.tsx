@@ -26,8 +26,10 @@ import { supabase } from '@/lib/supabase';
 import { useNumKeys } from '@/lib/numkeys';
 import { Button } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
+import Approve from '@/components/laser/Approve';
 import LotFacts from '@/components/laser/LotFacts';
-import { SrBig } from '@/components/OpenJobCard';
+import { IssuedWork, SrBig } from '@/components/OpenJobCard';
+import { PacketCards } from '@/components/PacketCard';
 import Resend from '@/components/laser/Resend';
 import AdminEntry from '@/components/AdminEntry';
 import PolishFacts from '@/components/polish/PolishFacts';
@@ -69,22 +71,23 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
   const [lot] = useLotTexts([handLot(h)]);
   const p = (h.pieces ?? []).map((x) => { const s = h.send?.items.find((y) => !y.rest && y.no === x.no); return s ? { ...x, before: x.before ?? s.before, height: s.after ?? x.height } : x; });
   const polish = h.kind === 'polish' || h.kind === 'polish_return';
-  const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
+  const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.gate ? (h.to_me === false && h.to ? `Sent to ${h.to} · you may approve it too` : 'Your approval') : h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
   return (
     <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}>
       {found && <p className="px-5 py-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
       {/* pieces, ct and height are the three numbers of the card (24-12-2026, was a "Total" line under the pieces) */}
-      <LotCard byPiece={polish} lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
+      <LotCard byPiece={polish} lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(h.gate ? 'To polish: approval' : KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
         chips={[facedBy(h.send?.processes) && 'Faced', ...(polish ? sideChips(h.what).map((x) => x[0].toUpperCase() + x.slice(1)) : [])]}
         pills={head && <CardPill tone={h.status === 'rejected' ? 'no' : 'wait'}>{head}</CardPill>}>
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
       <RouteLine r={handRoute(h)} />
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
-      {!!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
+      {h.kind === 'laser' && (h.target_um || h.slices_per) ? <div className="mt-2"><IssuedWork processes={h.what?.split(', ') ?? []} target={h.target_um} slices={h.slices_per} /></div> : !!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
+      {!!h.packets?.length && <div className="mt-2"><PacketCards list={h.packets} /></div>}
       {h.note && <div className="mt-2 break-words rounded-xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {h.note}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
-      {open && p.length > 0 && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
+      {open && p.length > 0 && !(h.gate && h.mine) && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
       <div data-kb-context={lot}>{children}</div>
     </LotCard></div>);
 }
@@ -193,6 +196,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
           ) : (
             h.kind === 'polish_return' && !h.polish_send ? <PolishBack h={h} accept={(w, note) => run('handover.confirm', `Accept ${amount(h)} · ${w} ct`, { id: h.id, ref_no: h.ref_no, weight: w, note }, h)}
               reject={() => setMode({ id: h.id, m: 'reject' })} />
+            : h.gate === 'polish' ? <Approve h={h} go={(x, title) => run('handover.confirm', title, { id: h.id, ref_no: h.ref_no, ...x })} reject={() => setMode({ id: h.id, m: 'reject' })} />
             : h.kind === 'laser' ? <LaserAccept h={h} accept={(m) => run('handover.confirm', `Accept ${amount(h)}`, { id: h.id, ref_no: h.ref_no, ...(m.length ? { machine_ids: m } : {}) })}
               reject={() => setMode({ id: h.id, m: 'reject' })} />
             : <div className="mt-3 grid gap-2">
@@ -234,7 +238,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
           <p className="text-sm text-slate-500">The next step for these is blocked until the receiver accepts on their own phone.</p>
           {order(others.filter((h) => h.status !== 'rejected')).map((h) => (
             <HandoverItem key={h.id} h={h} found={h.id === focus} open={false}>
-              {plainAdmin && (mode?.id === h.id && mode.m === 'override' ? (
+              {plainAdmin && !h.gate && (mode?.id === h.id && mode.m === 'override' ? (
                 <ReasonBox id={`ovr-${h.id}`} label={`Why can ${h.to ?? 'the receiver'} not accept?`} placeholder="e.g. on leave today, phone broken" button="Accept as admin"
                   onBack={() => setMode(null)} onGo={(why) => run('handover.override', `Admin accept for ${h.to ?? 'receiver'}`, { id: h.id, ref_no: h.ref_no, reason: why })} />
               ) : <div className="mt-3"><Button kind="secondary" full onClick={() => setMode({ id: h.id, m: 'override' })}>Receiver missing · Admin override</Button></div>)}

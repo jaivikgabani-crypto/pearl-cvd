@@ -19,7 +19,7 @@ const soon = <T,>(p: PromiseLike<T>, ms = 5000): Promise<T | null> => Promise.ra
 
 /** the packets of the board with their code (packet_codes), as findScan wants them; the letter of a split packet comes from there too */
 export const scanPackets = (list: PBox[] | null, codes: Record<string, PacketInfo>): ScanPacket[] => (list ?? []).filter((b) => b.items.length > 0).map((b) => { const c = codes[b.id];
-  return { id: b.id, no: b.box_no, machine: c?.machine ?? b.items[0].machine, now_machine: c?.now_machine, run: c?.run ?? b.items[0].run, cycle: c?.cycle, split_seq: c?.split_seq }; });
+  return { id: b.id, no: b.box_no, machine: c?.machine ?? b.items[0].machine, now_machine: c?.now_machine, run: c?.run ?? b.items[0].run, cycle: c?.cycle, split_seq: c?.split_seq, letter: c?.letter }; });
 export const scanBatch = (b: Batch): ScanBatch => ({ id: b.id, no: b.batch_no, machine: b.ident_machine ?? b.last_cycle?.machine, now_machine: b.last_cycle?.machine, run: b.ident_run ?? b.last_cycle?.run_no, cycle: lastCycleNo(b) || null, chocolate: b.last_cycle?.chocolate?.chocolate_no });
 
 export async function askScan(raw: string, on: ScanOn): Promise<Asked> {

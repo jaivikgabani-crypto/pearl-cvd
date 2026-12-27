@@ -7,6 +7,8 @@ import Issue from '@/components/laser/Issue';
 import LossReport from '@/components/laser/LossReport';
 import Receive from '@/components/laser/Receive';
 import Register from '@/components/laser/Register';
+import SentLot, { type Sent } from '@/components/SentLot';
+import IssueHistory from '@/components/IssueHistory';
 import Transfer from '@/components/laser/Transfer';
 import Machines from '@/components/laser/Machines';
 import Incoming from '@/components/Incoming';
@@ -33,7 +35,7 @@ import StationScan from '@/components/StationScan';
 import { keep, kept, useKept } from '@/lib/keep';
 import { isOwner, mayAct } from '@/lib/desk';
 
-type Tab = 'pending' | 'issue' | 'transfer' | 'register' | 'loss' | 'machines';
+type Tab = 'history' | 'pending' | 'issue' | 'transfer' | 'register' | 'loss' | 'machines';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
 function LaserInner() {
@@ -44,11 +46,11 @@ function LaserInner() {
   const sp = useSearchParams(); const router = useRouter(); const fromLink = sp.get('issue'); const piecesOf = sp.get('pieces');
   // ?new=1 · ?tab=transfer|register · ?job=<id> (from the laser desk, owner 08-12-2026)
   const tabParam = sp.get('tab'); const deep = sp.get('new') !== null || !!tabParam || !!sp.get('job');
-  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' || tabParam === 'machines' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
+  const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' || tabParam === 'history' || tabParam === 'machines' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
   const packets = usePacketBoard();   // packets in BOX-2 (issue first) are listed on top of Pending
   // the list tab (Pending / Register / Loss report) comes back after opening a job and pressing Back (owner 14-12-2026)
-  useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss' || tab === 'machines') keep('laser.tab', tab); }, [tab]);
-  const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>();
+  useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss' || tab === 'history' || tab === 'machines') keep('laser.tab', tab); }, [tab]);
+  const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>(); const [sent, setSent] = useState<Sent | null>(null);
   const [pre, setPre] = useState<string | null>(fromLink); const mayLoad = useMayLoad(); const [sheet, setSheet] = useState<string | null>(null);
   // ?batch=<no>&end=<iso> (asked right after ending a cycle): wait for that new chocolate to reach the server, then open Issue with it
   const forBatch = sp.get('batch'); const forEnd = sp.get('end');
@@ -67,7 +69,8 @@ function LaserInner() {
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const job = laser.pending.find((j) => j.id === jobId);
   const close = () => { setTab('pending'); setPre(null); setJobId(null); setScan(undefined); if (fromLink || forBatch || piecesOf || deep) router.replace('/laser'); };
-  if (job) return <Receive job={job} laser={laser} done={close} />;
+  if (sent) return <SentLot s={sent} where="the laser" next={laser.pending.some((j) => j.id === jobId) ? () => setSent(null) : undefined} done={() => { setSent(null); close(); }} />;
+  if (job) return <Receive job={job} laser={laser} done={close} onSent={(s) => { setSent(s); window.scrollTo({ top: 0 }); }} />;
   if ((tab === 'issue' || tab === 'transfer') && isOwner(person, boot)) return <Page title="Laser"><OwnerLooks what={tab === 'issue' ? 'Issue to laser' : 'Department transfer'} back={close} /></Page>;
   if (forBatch && !fresh && !pre) return (
     <Page title="Issue to laser" action={<Button kind="ghost" onClick={close}>Close</Button>}>
@@ -114,7 +117,7 @@ function LaserInner() {
       <StationScan dept="laser" kinds={(h) => ofKinds([h], DEPT_KINDS.laser).length > 0} onHand={setHand} onJob={setJobId} onIssue={can('laser.issue') ? (raw) => { setPre(null); setScan(raw); setTab('issue'); } : undefined}
         jobs={laser.pending.map((j) => ({ id: j.id, no: j.job_no, pieces: j.inputs.filter((i) => i.status === 'pending').map((i) => ({ id: i.piece_id, no: i.piece_no, type: i.piece_type, code: i.code, machine: i.machine, run: i.run })) }))} />
       <Incoming compact noScan focus={hand} kinds={DEPT_KINDS.laser} />
-      <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
+      <Tabs value={tab} onChange={setTab} items={[['pending', `Pending (${laser.pending.length})`], ['machines', 'Machines'], ['history', 'History'], ['register', 'Register'], ...(can('reports.view') ? [['loss', 'Loss report']] as [Tab, string][] : [])]} />
       {tab === 'pending' && isOwner(person, boot) && <OwnerEfficiency station="laser" />}
       {/* active jobs first (owner 20-12-2026): At the laser sits right under the tabs, the lists still to issue come after it */}
       {tab === 'pending' && <section aria-label="At the laser">
@@ -157,6 +160,7 @@ function LaserInner() {
       {tab === 'machines' && <Button kind="secondary" full href="/load">Waiting times and machine load</Button>}
       {tab === 'machines' && <Machines laser={laser} open={can('laser.receive') || can('laser.supervise') ? setJobId : undefined} waiting={(id) => !!handWait(id)} load={(j) => (mayLoad(laser, j, !!handWait(j.id)) ? () => setSheet(j.id) : undefined)} />}
       {tab === 'register' && <Register />}
+      {tab === 'history' && <IssueHistory only="laser" />}
       {tab === 'loss' && <LossReport />}
       {onSheet && <MachineSheet job={onSheet} laser={laser} close={() => setSheet(null)} />}
     </Page>

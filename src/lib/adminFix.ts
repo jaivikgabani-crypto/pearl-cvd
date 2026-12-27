@@ -40,8 +40,8 @@ export function pieceGroups(o: unknown, n: unknown, moly = false): { text: strin
 const run = (a: number[]) => (a.length ? (a.length === 1 ? `cycle ${a[0]}` : `cycles ${Math.min(...a)}–${Math.max(...a)}`) : 'no cycle');
 const back = (n: unknown) => { const v = (n as Record<string, unknown> | null)?.['back in stock']; return v == null ? null : `${v} piece${Number(v) === 1 ? '' : 's'} back in stock`; };
 /** before → after of the batch-level corrections, in one line */
-const JOB_NAME: Record<string, string> = { processes: 'processes', sr_target_um: 'seed height', side: 'side', notes: 'remarks' };
-const jobSaid = (k: string, v: unknown) => (v == null || v === '' ? '—' : k === 'processes' ? (v as string[]).join(' + ') || '—' : k === 'sr_target_um' ? targetText(Number(v)) : k === 'side' ? (v === 'both' ? 'both sides' : `${String(v)} side`) : `“${String(v)}”`);
+const JOB_NAME: Record<string, string> = { processes: 'processes', sr_target_um: 'seed height', target_um: 'target height', slices_per: 'slices per block', side: 'side', notes: 'remarks' };
+const jobSaid = (k: string, v: unknown) => (v == null || v === '' ? '—' : k === 'processes' ? (v as string[]).join(' + ') || '—' : k === 'sr_target_um' || k === 'target_um' ? targetText(Number(v)) : k === 'side' ? (v === 'both' ? 'both sides' : `${String(v)} side`) : `“${String(v)}”`);
 export function fixText(r: Pick<Fix, 'kind' | 'old' | 'new'> & { field?: string | null }, when: (iso: string) => string): string | null {
   const o = (r.old ?? {}) as Record<string, unknown>; const n = (r.new ?? {}) as Record<string, unknown>; const name = (x: Record<string, unknown>) => (x.run ? batchCode(x.machine as string, x.run as string) : 'no name');
   if (r.field === JOB) return Object.keys(JOB_NAME).filter((k) => k in o || k in n).map((k) => `${JOB_NAME[k]} ${jobSaid(k, o[k])} → ${jobSaid(k, n[k])}`).join(' · ');

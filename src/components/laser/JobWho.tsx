@@ -3,7 +3,7 @@
 // the night person, so both see every job and either may accept it; the card says who did. What to do (processes, SR, remark) is the card's `task` row.
 import type { Handover } from '@/lib/handover';
 import { jobStand, machineLabel, type Laser, type LaserJob } from '@/lib/laser';
-import { srText } from '@/lib/seedHeight';
+import { aimText } from '@/lib/seedHeight';
 import { OutsideBadge } from './Outside';
 
 // the pills sit in the footer line of LotCard, so they wrap with the rest of it
@@ -14,9 +14,10 @@ export default function JobWho({ job, laser, hand }: { job: LaserJob; laser: Las
   return <span className="contents">
     {job.outside && <OutsideBadge party={job.to} />}
     {st && <span className={`${PILL} ${TONE[st.tone]}`}>{st.text}</span>}
+    {job.draft && <span className={`${PILL} bg-violet-500/10 text-violet-800`}>Work started{job.draft.by ? ` · ${job.draft.by}` : ''}</span>}
     {on && <span className={`${PILL} bg-sky-500/10 text-sky-900`}>On {on}</span>}
     {v && <span className={`${PILL} bg-sky-500/10 text-sky-900`}>{v.in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}
   </span>;
 }
 /** the row that says what to do */
-export const jobTask = (j: LaserJob, or: string) => ({ work: j.processes?.length ? j.processes : [or], sr: srText(j.sr_target_um), note: j.notes });
+export const jobTask = (j: LaserJob, or: string) => ({ work: j.processes?.length ? j.processes : [or], sr: aimText(j.processes, j.target_um ?? j.sr_target_um, j.slices_per), note: j.notes });

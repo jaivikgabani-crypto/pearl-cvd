@@ -8,25 +8,38 @@ import { Button } from '@/components/ui';
 import Link from 'next/link';
 import { ResultFigure } from '@/components/ResultThumb';
 import { useState } from 'react';
+import { JobPackets } from '@/components/PacketCard';
 import Passes from '@/components/Passes';
-import Send from '@/components/laser/Send';
+import Send, { type LaserDraft } from '@/components/laser/Send';
+import type { Sent } from '@/components/SentLot';
+import { lotsOf } from '@/lib/laserLot';
+import { useServerDraft } from '@/lib/serverDraft';
 import JobEdit from '@/components/JobEdit';
-import OpenJobCard from '@/components/OpenJobCard';
+import OpenJobCard, { IssuedWork } from '@/components/OpenJobCard';
 import { usePinGate } from '@/components/SignOff';
 import { act } from '@/lib/floor';
 import { isOwner, mayAct } from '@/lib/desk';
 import { useHandovers } from '@/lib/handover';
-import { refreshLaser, returnerOf, machineLabel, type Laser, type LaserJob, piecesText } from '@/lib/laser';
+import { refreshLaser, machineLabel, type Laser, type LaserInput, type LaserJob, piecesText } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
 
-export default function Receive({ job, laser, done }: { job: LaserJob; laser: Laser; done: () => void }) {
+/** the lots of the job and the form of the one picked; the typed work of the whole job is one draft on the server (0179) */
+function LaserWork({ job, laser, lots, lot, pick, onSent, reason }: { job: LaserJob; laser: Laser; lots: LaserInput[][]; lot: LaserInput[] | null; pick: (id: string) => void; onSent: (s: Sent) => void; reason?: string }) {
+  const d = useServerDraft<LaserDraft>('laser', job.id, {});
+  if (lot) return <Send key={lot[0].id} job={job} laser={laser} pieces={lot} d={d} onSent={onSent} reason={reason} />;
+  return <>{lots.map((l) => { const part = l[0].piece_type !== 'chocolate' && !!l[0].part_of; return (
+    <button key={l[0].id} onClick={() => { pick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
+      <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? <PeCode no={l[0].piece_no} hint={l[0]} /> : part ? 'Rest of the chocolate' : 'Loose pieces'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">{part ? 'The first part was sent already' : 'Its own group photo and destination'}</span></span><span aria-hidden>→</span></button>); })}</>;
+}
+
+export default function Receive({ job, laser, done, onSent }: { job: LaserJob; laser: Laser; done: () => void; onSent: (s: Sent) => void }) {
   const { person } = useSession();
   const pending = job.inputs.filter((i) => i.status === 'pending');
-  // a lot = one chocolate, or the blocks together (each lot has its own group photo and confirmation, 0157)
-  const lots = [...pending.filter((i) => i.piece_type === 'chocolate').map((i) => [i]), pending.filter((i) => i.piece_type !== 'chocolate')].filter((l) => l.length);
+  // a lot = one chocolate, what is left of one, or the loose pieces together (each lot has its own group photo and confirmation, 0157, 0179)
+  const lots = lotsOf(pending);
   const [pick, setPick] = useState<string | null>(null); const lot = lots.length === 1 ? lots[0] : lots.find((l) => l[0].id === pick) ?? null;
   const [cancel, setCancel] = useState(''); const [askCancel, setAskCancel] = useState(false);
   const { gate, pinEl } = usePinGate();
@@ -47,12 +60,14 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
       <div className="flex items-center gap-3">
         <button onClick={() => (pick && lots.length > 1 ? setPick(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
         <div><h1 className="text-2xl font-bold tracking-tight [&_.text-slate-500]:text-slate-600"><LotTitle lot={laserLot(job)} /></h1>
-          <p className="text-sm text-slate-600">{enter ? 'Enter work & send' : 'At the laser'} · {job.processes?.length ? job.processes.join(' + ') : OP[job.operation]} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
+          <p className="text-sm text-slate-600">{enter ? 'Enter work & send' : 'At the laser'} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
         <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
         <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? 'Chocolate').code} />)}
+      <IssuedWork processes={job.processes?.length ? job.processes : [OP[job.operation]]} target={job.target_um ?? job.sr_target_um} slices={job.slices_per} />
+      {!job.pending && <JobPackets job={job.id} />}
       <OpenJobCard rows j={{ dept: 'laser', ...job, machines: laser.job_machines?.[job.id] ?? [], accepted: laser.accepted?.[job.id] ?? null }} />
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
@@ -61,10 +76,7 @@ export default function Receive({ job, laser, done }: { job: LaserJob; laser: La
               await act('laser.vault_withdraw', { job_id: job.id, job_no: job.job_no }, person!.id); void refreshLaser(true); })}>Withdraw from vault · Laser PIN</button>}</div>
         : !enter && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With the laser.</b> The laser enters the work and sends it; it then comes to Polish or the Lab Office Vault to accept.</p>}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for the laser.</b> Reason: {reason}</p>}
-      {enter && !lot && lots.map((l) => (
-        <button key={l[0].id} onClick={() => { setPick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
-          <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? <PeCode no={l[0].piece_no} hint={l[0]} /> : 'Blocks'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">Its own group photo and destination</span></span><span aria-hidden>→</span></button>))}
-      {enter && lot && <Send key={lot[0].id} job={job} laser={laser} pieces={lot} reason={reason || undefined} done={() => (lots.length > 1 || lot.length > 1 ? setPick(null) : done())} />}
+      {enter && <LaserWork job={job} laser={laser} lots={lots} lot={lot} pick={setPick} onSent={onSent} reason={reason || undefined} />}
       {!job.pending && <Passes type="laser_job" id={job.id} but={job.id} folded title="Earlier passes of this lot" />}
       {ready && can('laser.receive') && pending.length > 0 && (
         <button className="min-h-12 w-full px-3 py-2 rounded-xl border border-slate-300 font-medium text-slate-700" onClick={() => gate('Return unused stock to Lab Office', async () => {

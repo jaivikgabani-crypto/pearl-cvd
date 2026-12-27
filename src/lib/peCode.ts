@@ -78,6 +78,7 @@ export interface PeInfo {
   kind: 'batch' | 'chocolate' | 'packet' | 'block' | 'seed'; id?: string; no: string; serial?: string | null; status?: string | null; machine?: string | null; run?: string | null; cycle?: number | null;
   cell?: number | null; child?: string | null; size?: number | null; harvested?: boolean; final?: boolean; trial?: boolean; mixed?: boolean; batch_id?: string; batch_no?: string | null;
   now?: { batch_id?: string; batch_no?: string | null; machine?: string | null; now_machine?: string | null; run?: string | null; cell?: number | null }; now_machine?: string | null; split_seq?: number; name?: string | null;
+  /** a packet that is a part of another (0179): its own letter, PKT-41-A, and what it holds */ letter?: string | null; holds?: string | null;
   /** a block's packet (0159): `in` = it is in it now, else it left it; n = blocks in it now / that left it and are still about */ pk?: { no: string; in?: boolean; n: number };
 }
 /** THE name of a batch / chocolate / packet / block / seed on every screen and label (owner 23-12-2026). Null: nothing is known beyond its own
@@ -88,7 +89,7 @@ export function peName(i: PeInfo | null | undefined): string | null {
   if (!known) return null; const on = i.now_machine ?? i.machine;
   if (i.kind === 'batch') return batchCode(on, i.run, o);
   if (i.kind === 'chocolate') return chocolateCode(on, i.run, o);
-  if (i.kind === 'packet') return packetCode(on, i.run, { ...o, split: [keptLetter(i.split_seq ?? 0), /\bhold\b/i.test(i.name ?? '') ? 'HOLD' : null].filter(Boolean).join('-') || null });
+  if (i.kind === 'packet') return packetCode(on, i.run, { ...o, split: [i.letter ?? keptLetter(i.split_seq ?? 0), /\bhold\b/i.test(i.name ?? '') ? 'HOLD' : null].filter(Boolean).join('-') || null });
   return i.final ? finalCode(i.machine, i.run) : blockCode(i.machine, i.run, i.cell, i.child);
 }
 /** "PE26": where a batch, chocolate or packet started, when it is called by another machine. Shown beside every such name ("from PE26") */

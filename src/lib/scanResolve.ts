@@ -36,7 +36,7 @@ export function readScan(scanned: string): Scan {
   const half = raw.match(/^PEARLPKT[^A-Za-z0-9]+([0-9a-f-]{36})[^A-Za-z0-9]+(.+)$/i); if (half) return { ...base, said: half[2], pe: readPe(half[2]), oldHalf: true };
   const box = raw.match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})(?:[^A-Za-z0-9]+(.+))?$/i); if (box) return { ...base, said: box[2] ?? 'this box', box: { id: box[1].toLowerCase(), no: (box[2] ?? '').toUpperCase() } };
   const job = parseChallan(raw); if (job) return { ...base, said: job.no || 'this challan', pe: readPe(job.no), job: { kind: job.kind ?? null, id: job.id ?? null, no: job.no } };
-  const bn = raw.match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i); if (bn) { const no = `${bn[1].toUpperCase()}-${bn[2]}`; return { ...base, said: no, box: { id: null, no } }; }
+  const bn = raw.match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})(?:-([A-Z]{1,2}))?$/i); if (bn) { const no = `${bn[1].toUpperCase()}-${bn[2]}${bn[3] ? `-${bn[3].toUpperCase()}` : ''}`; return { ...base, said: no, box: { id: null, no } }; }
   const slip = splitLabel(raw), code = normalizeScan(raw), label = parseLabel(raw), seed = code.match(/^SR?(?:08|8|10|20)[\s·-]+S?(\d{3,9})$/i); const pe = label ? null : readPe(code);
   if (pe) return { ...base, said: code, pe };
   // a slip of today: its number decides; the name stays for the screens where the lot travels under another number (its pieces, after "Separate")
@@ -47,7 +47,7 @@ export function readScan(scanned: string): Scan {
 
 type Info = (no: string) => PeInfo | null;
 export interface ScanPiece { id: string; no: string; /** a chocolate: the number of its batch */ batch?: string | null; type: 'chocolate' | 'block' | 'seed'; barcode?: string | null; code?: string | null; machine?: string | null; run?: string | null }
-export interface ScanPacket { id: string; no: string; machine?: string | null; now_machine?: string | null; run?: string | null; cycle?: number | null; split_seq?: number }
+export interface ScanPacket { id: string; no: string; machine?: string | null; now_machine?: string | null; run?: string | null; cycle?: number | null; split_seq?: number; letter?: string | null }
 export interface ScanBatch { id: string; no: string | null; /** the first one */ machine?: string | null; /** where it is / was last */ now_machine?: string | null; run?: string | null; cycle?: number | null; chocolate?: string | null }
 export type ScanHit = { t: 'piece' | 'packet' | 'batch'; id: string };
 /** `sure`: exactly one, nothing left to check. `ask`: the server can tell more (cycle or cell not known on this phone) */
@@ -78,7 +78,7 @@ export function findScan(s: Scan, on: { pieces: ScanPiece[]; packets?: ScanPacke
   }
   const pe = s.pe; if (!pe) return none();
   if (pe.kind === 'PK') {
-    const mine = packets.filter((p) => sameRun(pe, p.machine, p.run, p.now_machine) && (pe.cycle == null || p.cycle == null || p.cycle === pe.cycle)); const letter = (p: ScanPacket) => keptLetter(p.split_seq ?? 0);
+    const mine = packets.filter((p) => sameRun(pe, p.machine, p.run, p.now_machine) && (pe.cycle == null || p.cycle == null || p.cycle === pe.cycle)); const letter = (p: ScanPacket) => p.letter ?? keptLetter(p.split_seq ?? 0);
     const same = mine.filter((p) => letter(p) === pe.split);
     if (same.length) return { hits: same.map((p) => ({ t: 'packet', id: p.id })), sure: same.length === 1 && same[0].split_seq != null && (pe.cycle == null || same[0].cycle != null) };
     // a half that no packet is now: -A left it, or the label is from before a later split. Never the other half by itself

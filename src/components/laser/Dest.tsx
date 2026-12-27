@@ -1,37 +1,29 @@
 'use client';
-// Where the lot goes after the laser (0157): Polish or the Lab Office Vault; the person there confirms with their own PIN.
-import { useState } from 'react';
+// Where blocks and seeds go after the laser, each on its own (0157, 0179): Polish waits for the approval of an Admin or a Shift Incharge first,
+// who also chooses the side; the Lab Office Vault confirms with its own PIN.
 import { type Dest as To } from '@/lib/laserSend';
-import { SIDES, type Side } from '@/lib/polish';
+import type { Kind } from '@/lib/laserLot';
 import type { Staff } from '@/lib/staff';
 
-export default function Dest({ dest, setDest, workers, to, setTo, side, setSide, no, admin, cells, per, setPer }: { dest: To | null; setDest: (d: To) => void; workers: Staff[]; to: string; setTo: (id: string) => void;
-  side: Side; setSide: (s: Side) => void; /** why it cannot go to polish */ no: string | null; /** who receives in the Lab Office */ admin: string | null; /** piece numbers whose side may differ */ cells?: number[]; per?: Record<number, Side>; setPer?: (p: Record<number, Side>) => void }) {
-  const [other, setOther] = useState(false); const name = workers.find((w) => w.id === to)?.name;
-  const box = (on: boolean) => `min-h-20 rounded-2xl border-2 px-3 py-2 text-left disabled:opacity-60 ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`;
-  const sub = (on: boolean) => `block text-xs ${on ? 'text-slate-300' : 'text-slate-600'}`;
+const WORD: Record<Kind, string> = { blocks: 'Blocks', seeds: 'Seeds' };
+export default function Dest({ kinds, go, setGo, no, admin, approvers, approver, setApprover }: { kinds: Kind[]; go: Partial<Record<Kind, To>>; setGo: (k: Kind, d: To) => void; /** why a kind cannot go to polish */ no: Partial<Record<Kind, string | null>>;
+  /** who receives in the Lab Office */ admin: string | null; approvers: Staff[]; approver: string; setApprover: (id: string) => void }) {
+  const box = (on: boolean) => `min-h-16 rounded-2xl border-2 px-3 py-2 text-left disabled:opacity-60 ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`;
+  const sub = (on: boolean) => `block text-xs ${on ? 'text-slate-300' : 'text-slate-600'}`; const polish = kinds.some((k) => go[k] === 'polish');
   return (
     <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Send to">
-      <h2 className="font-semibold">Send to</h2>
-      <div className="grid grid-cols-2 gap-2" role="group" aria-label="Send to">
-        <button type="button" aria-pressed={dest === 'polish'} disabled={!!no} onClick={() => setDest('polish')} className={box(dest === 'polish')}>
-          <span className="block font-semibold">Polish</span><span className={sub(dest === 'polish')}>{name ? `${name} confirms` : 'Polish confirms'}</span></button>
-        <button type="button" aria-pressed={dest === 'lab'} onClick={() => setDest('lab')} className={box(dest === 'lab')}>
-          <span className="block font-semibold">Lab Office Vault</span><span className={sub(dest === 'lab')}>{admin ? `${admin} confirms` : 'Lab Office confirms'}</span></button>
-      </div>
-      {no && <p className="text-sm text-amber-900">{no}</p>}
-      {dest === 'polish' && <>
-        {workers.length !== 1 && <select className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to (polish)">
-          <option value="">{workers.length ? 'Given to (polish)…' : 'No active polish person: add one in Admin → People'}</option>
-          {workers.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
-        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Polish side">{SIDES.map((x) => (
-          <button key={x.v} type="button" aria-pressed={side === x.v} onClick={() => { setSide(x.v); setPer?.({}); }} className={`min-h-14 rounded-xl border-2 px-2 py-1.5 text-left ${side === x.v ? 'border-sky-600 bg-sky-50' : 'border-slate-200 bg-white'}`}>
-            <span className="block text-sm font-semibold">{x.label}</span><span className="block text-[11px] leading-tight text-slate-600">{x.hint}</span></button>))}</div>
-        {!!cells?.length && setPer && <button type="button" onClick={() => setOther((o) => !o)} aria-expanded={other} className="min-h-11 text-sm font-medium text-sky-700 underline">A piece needs a different side</button>}
-        {other && setPer && <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Side per piece">{(cells ?? []).map((n) => (
-          <li key={n} className="flex items-center justify-between gap-2 px-3 py-1 text-sm"><span>Piece {n}</span>
-            <select value={per?.[n] ?? side} onChange={(e) => setPer({ ...per, [n]: e.target.value as Side })} aria-label={`Side for piece ${n}`} className="h-11 rounded-xl border border-slate-300 bg-white px-2">
-              {SIDES.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}</select></li>))}</ul>}
-      </>}
+      {kinds.map((k) => { const l = kinds.length > 1 ? `Send the ${k} to` : 'Send to'; return <div key={k} className="space-y-2">
+        <h2 className="font-semibold">{l}</h2>
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label={l}>
+          <button type="button" aria-pressed={go[k] === 'polish'} disabled={!!no[k]} onClick={() => setGo(k, 'polish')} className={box(go[k] === 'polish')}><span className="block font-semibold">Polish</span><span className={sub(go[k] === 'polish')}>after approval</span></button>
+          <button type="button" aria-pressed={go[k] === 'lab'} onClick={() => setGo(k, 'lab')} className={box(go[k] === 'lab')}><span className="block font-semibold">Lab Office Vault</span><span className={sub(go[k] === 'lab')}>{admin ? `${admin} confirms` : 'Lab Office confirms'}</span></button>
+        </div>
+        {no[k] && <p className="text-sm text-amber-900">{kinds.length > 1 ? `${WORD[k]}: ` : ''}{no[k]}</p>}
+      </div>; })}
+      {polish && <div className="space-y-2"><h2 className="font-semibold">Who approves it?</h2>
+        {approvers.length ? <div className="flex flex-wrap gap-2" role="group" aria-label="Who approves it">{approvers.map((a) => (
+          <button key={a.id} type="button" aria-pressed={approver === a.id} onClick={() => setApprover(a.id)} className={`min-h-12 rounded-xl border-2 px-3 py-1 text-left text-sm font-semibold ${approver === a.id ? 'border-sky-600 bg-sky-50 text-sky-900' : 'border-slate-200 bg-white'}`}>{a.name}<span className="block text-xs font-normal text-slate-600">{a.role === 'admin' ? 'Admin' : 'Shift Incharge'}</span></button>))}</div>
+          : <p className="text-sm text-amber-900">No other Admin or Shift Incharge is active: add one in Admin → People.</p>}
+        <p className="text-sm text-slate-600">If they are away, any other Shift Incharge or Admin can approve it with their PIN.</p></div>}
     </section>);
 }
