@@ -54,7 +54,7 @@ export default function DailySheet() {
   });
   const count = (s: St) => rows.filter((r) => r.st === s).length;
   const cell = 'border border-[#000] px-[1.2mm] align-middle';
-  const field = 'w-full bg-transparent outline-none focus:bg-sky-50 print:p-0';
+  const field = 'w-full bg-transparent outline-none focus:bg-slate-500/10 print:p-0';
   return (
     <main className="mx-auto w-full max-w-[210mm] px-2 pb-6 pt-3">
       <style>{`@media print { header, nav, .no-print { display: none !important } html, body { margin: 0 !important; padding: 0 !important; background: #fff !important }
@@ -66,7 +66,7 @@ export default function DailySheet() {
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
         <button type="button" aria-pressed={fill} onClick={() => setFill(!fill)} className="press h-12 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">{fill ? 'Clear last-reading values' : 'Fill from last reading'}</button>
         <button onClick={() => { setNow(new Date()); setTimeout(() => void printDoc({ name: `Daily sheet ${now.toISOString().slice(0, 10)}`, w: 210, h: 297, margin: 8, pages: '.sheet' }), 50); }}
-          className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print A4</button>
+          className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print A4</button>
       </div>
       <p className="no-print mb-2 text-sm text-slate-600">Power (W) and Remarks print blank to write by pen, or type them here first. Run hours are counted to the print moment.</p>
       <div className="sheet bg-[#fff] p-1 text-[#000]">

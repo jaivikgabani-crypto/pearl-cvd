@@ -1,4 +1,7 @@
 'use client';
+import StickyBar from '@/components/ui/StickyBar';
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { peShown } from '@/lib/peNames';
 import { PeCode, PeCodes } from '@/components/PeCode';
@@ -220,22 +223,22 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
-      <div className="under-bar solid-bar sticky z-20 -mx-4 px-4 py-2 sm:mx-0 sm:rounded-2xl" aria-label="Batch so far">
+      <StickyBar label="Batch so far">
         <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
-          <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-sky-700 underline">{edit ? 'Close' : 'Edit'}</button></div>
+          <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-slate-900 underline">{edit ? 'Close' : 'Edit'}</button></div>
         <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctNow : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
           <button type="button" disabled={!undo} onClick={takeBack} className="press min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 disabled:opacity-40">Undo</button></div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${overflow.length ? 'bg-red-600' : full === 100 ? 'bg-emerald-600' : 'bg-sky-600'}`} style={{ width: `${full}%` }} /></div>
         {note && <p role="status" className="mt-1.5 text-sm font-medium text-emerald-900">{note}</p>}
         {!note && sp?.wide && <p role="status" className="mt-1.5 text-sm font-medium text-amber-800">Heights are {sp.gap.toFixed(2)} mm apart: check they grow together.</p>}
-      </div>
-      {edit && <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
+      </StickyBar>
+      {edit && <section className="ui-reveal space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
         <label className="block text-sm font-medium">Target machine <span className="font-normal text-slate-500">(optional)</span>
           <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Target machine" onChange={(e) => setMachine(e.target.value)}>
             <option value="">Not decided yet</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.state === 'operational' && x.cycle ? `growing ${hhmm(depositionHours(x.cycle))} h` : STATE_LABEL[x.state].toLowerCase()}</option>)}</select></label>
         {identMid ? <div className="rounded-xl bg-slate-50 p-3 text-sm">
           <div className="flex min-w-0 items-center justify-between gap-2"><span className="font-medium">Batch name</span>{identRun.trim() ? <BatchName machine={identCode} run={identRun.trim().toUpperCase()} size="md" /> : null}</div>
-          <details className="mt-1"><summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-sky-700">Change the run name</summary>
+          <details className="mt-1"><summary className="flex min-h-10 cursor-pointer items-center text-sm font-medium text-slate-900 underline">Change the run name</summary>
             <RunPicker value={identRun} onChange={(v) => { setRunTouched(true); setIdentRun(v); }} fallback={runFor(identMid)} />
             <p className="mt-1 text-xs text-slate-600">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p></details>
         </div> : <p className="text-xs text-slate-600">Without a machine the batch waits under Batches → Layout and takes its name from the machine it starts on.</p>}
@@ -245,7 +248,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
           <Num label="Seed size" unit="mm" value={seedSize} onChange={(v) => { setSizeTyped(true); setSeedSize(v); }} /></div>
         {holders.length > 1 && <div className="flex flex-wrap gap-2" role="group" aria-label="Usual holders">{holders.map((d) => <button key={d} type="button" aria-pressed={D === d} onClick={() => setHolderSize(String(d))}
-          className={`min-h-11 rounded-full px-4 text-sm font-semibold tabular-nums ${D === d ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>Ø {d}</button>)}</div>}
+          className={`min-h-11 rounded-full px-4 text-sm font-semibold tabular-nums ${D === d ? 'ui-picked' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>Ø {d}</button>)}</div>}
         {sizeOk && grid.cells.length > 0 ? <p className="text-sm text-slate-700" aria-label="Moly fit">Ø {D} mm takes <b className="tabular-nums text-slate-900">{grid.cells.length} pcs</b> of {ss}×{ss} mm · rows <span className="tabular-nums">{best.join('-')}</span>{mach?.batch && Number(mach.batch.holder_size) > 0 ? ` · ${identCode} has Ø ${Number(mach.batch.holder_size)} now` : ''}</p>
           : <p className="text-sm text-red-700">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
       </section>}
@@ -285,7 +288,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
             {/* placement on the moly as on the paper drawing: (L) lower side on top, (F) front at the bottom; drawn to scale in mm */}
             <HolderEditor D={D} layout={layout} best={best} cells={cells} onChange={setHolder} undo={null} setUndo={setUndo} label="Batch grid" picking={picking}
               look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
-            {placed.length > 1 && <button type="button" onClick={() => arrange([], true)} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
+            {placed.length > 1 && <button type="button" onClick={() => arrange([], true)} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
             {empty > 0 && placed.length > 0 && <p className="mt-1 text-center text-xs font-medium text-slate-600">{empty} place{empty === 1 ? '' : 's'} empty: {empty === 1 ? 'it gets' : 'they get'} no number when you save</p>}
             {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Green = block.</p>}
           </div>
@@ -296,7 +299,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
             <li key={c.piece_id} className="min-w-0"><span className="flex min-w-0 items-baseline gap-1 text-xs"><b className="text-sm">{c.cell_no}.</b><PeCode no={c.piece_no} hint={{ machine: row?.[8], run: row?.[9], size: row?.[4] }} serial={false} /></span>
               <input {...nk} value={hText[c.piece_id] ?? (Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : '')} onChange={(e) => setHeight(c.piece_id, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNextField(e.currentTarget); } }}
                 enterKeyHint="next" data-kb-unit="mm" aria-label={`Piece ${c.cell_no} height (mm)`} aria-invalid={bad} className={`mt-0.5 h-12 w-full min-w-0 rounded-xl border bg-white px-3 text-right text-lg tabular-nums ${bad ? 'border-amber-500' : 'border-slate-300'}`} />
-              {moved && <span className="block text-right text-xs text-sky-800">was {Number(was).toFixed(2)}</span>}</li>); })}</ol></div>}
+              {moved && <span className="block text-right text-xs text-slate-900">was {Number(was).toFixed(2)}</span>}</li>); })}</ol></div>}
       </section>
 
       {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
@@ -321,7 +324,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           : <><b className="font-medium">Goes on from an older batch?</b><span className="block text-slate-600">Link its Kodllin cycles, so the cycle numbers run on.</span></>}</p>
           <button type="button" onClick={() => setLinking(true)} className="press min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300">{history.length ? 'Change' : 'Link'}</button></div>
         {linking && <HistoryPicker batchId={null} start={history.length ? '' : origin.from} pieces={placed.length || null} ticked={history} onTick={tickHistory} close={() => setLinking(false)}
-          footer={<button type="button" onClick={() => setLinking(false)} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">{history.length ? `Use ${history.length} batch${history.length === 1 ? '' : 'es'}` : 'Close'}</button>} />}
+          footer={<button type="button" onClick={() => setLinking(false)} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">{history.length ? `Use ${history.length} batch${history.length === 1 ? '' : 'es'}` : 'Close'}</button>} />}
         <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
         <details>
           <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-slate-600">More details (optional)</summary>
@@ -334,7 +337,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         <p className="text-xs text-slate-600">The molies are picked at Start cycle.</p>
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={() => void save()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Save batch ({placed.length} pcs)</button>
+      <button onClick={() => void save()} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Save batch ({placed.length} pcs)</button>
 
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
@@ -363,14 +366,12 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
   const [mode, setModeRaw] = useState<'type' | 'scan'>(() => { try { return localStorage.getItem(PICK_MODE) === 'scan' ? 'scan' : 'type'; } catch { return 'type'; } });
   const setMode = (v: 'type' | 'scan') => { setModeRaw(v); try { localStorage.setItem(PICK_MODE, v); } catch { /* storage blocked */ } };
   const [fitSeed, setFitSeed] = useState(!!seedSize); const [scanMsg, setScanMsg] = useState<string | null>(null);
-  const view = () => ({ top: window.visualViewport?.offsetTop ?? 0, h: window.visualViewport?.height ?? window.innerHeight });
-  const [box, setBox] = useState(view);
-  useEffect(() => {   // the page behind stays still (same scroll when the picker or the keyboard closes); the sheet fits what is visible
+  useEffect(() => {   // the page behind stays still (same scroll when the picker or the keyboard closes); Sheet fits what is visible
     const y = window.scrollY; const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const vv = window.visualViewport;
-    const fit = () => { setBox(view()); if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); };
-    vv?.addEventListener('resize', fit); vv?.addEventListener('scroll', fit);
-    return () => { document.body.style.overflow = prev; vv?.removeEventListener('resize', fit); vv?.removeEventListener('scroll', fit);
+    const hold = () => { if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y); };
+    vv?.addEventListener('resize', hold); vv?.addEventListener('scroll', hold);
+    return () => { document.body.style.overflow = prev; vv?.removeEventListener('resize', hold); vv?.removeEventListener('scroll', hold);
       window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); };
   }, []);
   const ql = q.trim().toLowerCase();
@@ -394,15 +395,11 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
     const b = hit(pieces?.blocks ?? []); if (b) return ['block', b] as const;
     const sd = hit(pieces?.seeds ?? []); return sd ? (['seed', sd] as const) : null;
   };
-  const tab = (on: boolean) => `min-h-11 flex-1 rounded-lg text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'text-slate-700'}`;
-  const chip = (on: boolean) => `min-h-10 shrink-0 rounded-full border px-3 text-sm font-medium ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 text-slate-700'}`;
+  const tab = (on: boolean) => `min-h-11 flex-1 rounded-lg text-sm font-semibold ${on ? 'ui-picked' : 'text-slate-700'}`;
+  const chip = (on: boolean) => `min-h-10 shrink-0 rounded-full border px-3 text-sm font-medium ${on ? 'ui-picked' : 'border-slate-300 text-slate-700'}`;
   const hBox = 'h-10 w-16 shrink-0 rounded-lg border border-slate-300 bg-white px-2 text-sm';
   return (
-    <div className="fixed inset-x-0 z-50 flex flex-col items-center justify-end bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:justify-center" style={{ top: box.top, height: box.h }}
-      role="dialog" aria-modal="true" aria-label={head}>
-      <div className="flex w-full max-w-lg flex-col glass-sheet sheet-up rounded-t-3xl p-3 sm:rounded-3xl" style={{ height: Math.min(Math.round(box.h * 0.94), 780), background: 'var(--color-white)' }}>{/* solid: the busy grid behind never shows through */}
-        <div className="flex items-center justify-between"><h3 className="text-lg font-bold">{head}</h3>
-          <button onClick={onClose} className="min-h-12 px-3 font-semibold text-slate-700">{note ? 'Done' : 'Cancel'}</button></div>
+    <Sheet label={head} title={head} tall onScrim={null} action={<Button kind="ghost" onClick={onClose}>{note ? 'Done' : 'Cancel'}</Button>}>
         <div className="kb-hide">{cover}</div>
         <div className="mb-2 flex items-center gap-3">
           <div className="kb-hide shrink-0">{map}</div>
@@ -446,8 +443,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
             {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
           </ul>
         </>}
-      </div>
-    </div>
+    </Sheet>
   );
 }
 

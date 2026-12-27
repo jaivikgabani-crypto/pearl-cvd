@@ -1,4 +1,5 @@
 'use client';
+import Sheet from '@/components/ui/Sheet';
 import HistoryBench from '@/components/HistoryBench';
 import { loginProblem, isMobile } from '@/lib/login';
 import { useNumKeys } from '@/lib/numkeys';
@@ -6,7 +7,7 @@ import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import UtilityForms from '@/components/admin/UtilityForms';
-import { Busy, Loading, Page, Tabs } from '@/components/ui';
+import { Loading, Page, Tabs, Swap } from '@/components/ui';
 import { roleLabel } from '@/components/PersonPicker';
 import { useSession, type Role } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -20,7 +21,7 @@ type Area_ = 'lab' | 'laser' | 'polish' | 'admin' | 'owner';
 interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area_id: string | null }
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
 const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
-const btn = 'h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-50';
+const btn = 'h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-50';
 
 export default function Admin() {
   const { refreshBoot, can } = useSession();
@@ -213,10 +214,8 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
   if (person.role === 'admin') return null;
   return (<>
     <button className="min-h-12 rounded-xl border border-slate-300 px-3 text-sm" onClick={() => setOpen(true)}>Rights</button>
-    {open && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
-      <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-4 sm:rounded-3xl">
-        <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-bold">Rights · {person.name} ({roleLabel[person.role] ?? person.role})</h2>
-          <button onClick={() => setOpen(false)} className="min-h-12 px-3 text-slate-500">Close</button></div>
+    {open && <Sheet label={`Rights · ${person.name}`} title={`Rights · ${person.name} (${roleLabel[person.role] ?? person.role})`} close={() => setOpen(false)}>
+      <div>
         <p className="mb-3 text-xs text-slate-500">Grey = from the role. Tap to switch a right on or off just for this person; &ldquo;reset&rdquo; goes back to the role.</p>
         {[...new Set(perms.map((x) => x.grp))].map((g) => (
           <div key={g} className="mb-3"><div className="mb-1 text-xs font-semibold text-slate-600">{g}</div>
@@ -228,12 +227,12 @@ function RightsButton({ person, done, setMsg }: { person: Person; done: Done; se
                     className={`h-8 w-14 shrink-0 rounded-full p-1 transition ${on ? (hasOver ? 'bg-emerald-600' : 'bg-emerald-300') : (hasOver ? 'bg-red-500' : 'bg-slate-300')}`}>
                     <span className={`block h-6 w-6 rounded-full bg-white transition ${on ? 'translate-x-6' : ''}`} /></button>
                   <span className="flex-1 text-sm">{x.label}</span>
-                  {hasOver && <button className="text-xs text-sky-700 underline" onClick={() => void setRight(x.code, null)}>reset</button>}
+                  {hasOver && <button className="text-xs text-slate-900 underline" onClick={() => void setRight(x.code, null)}>reset</button>}
                 </div>);
             })}
           </div>))}
       </div>
-    </div>}
+    </Sheet>}
   </>);
 }
 
@@ -373,7 +372,7 @@ function MachineRow({ m, areas, done, setMsg }: { m: Machine; areas: Area[]; don
       <input className="h-11 w-20 rounded-lg border border-slate-300 px-2" {...nk} placeholder="kW" value={kw} onChange={(e) => setKw(e.target.value)} aria-label={`${m.code} kW`} />
       <select className="h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-2" value={area} onChange={(e) => setArea(e.target.value)} aria-label={`${m.code} area`}>
         <option value="">No area</option>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-      <button disabled={!dirty} className="h-11 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-30" onClick={async () => {
+      <button disabled={!dirty} className="h-11 rounded-lg btn-liquid px-3 text-sm font-semibold disabled:opacity-30" onClick={async () => {
         const { error } = await supabase().from('machines').update({ capacity_kw: kw === '' ? null : Number(kw), area_id: area || null }).eq('id', m.id);
         if (error) setMsg(error.message); else await done(`${m.code} saved.`);
       }}>Save</button>
@@ -405,7 +404,7 @@ function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => vo
         <div className="flex gap-2" role="group" aria-label="Device kind">
           {(['shared', 'personal'] as const).map((m) => <button type="button" key={m} aria-pressed={v.mode === m}
             onClick={() => set({ ...v, mode: m, roles: m === 'shared' ? AREA_ROLES[v.area] ?? [] : [], person_id: m === 'shared' ? '' : v.person_id })}
-            className={`h-11 flex-1 rounded-xl font-semibold ${v.mode === m ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}>{m === 'shared' ? 'Shared (floor)' : 'Personal mobile'}</button>)}
+            className={`h-11 flex-1 rounded-xl font-semibold ${v.mode === m ? 'ui-picked' : 'border border-slate-300 bg-white'}`}>{m === 'shared' ? 'Shared (floor)' : 'Personal mobile'}</button>)}
         </div>)}
       {v.area && v.mode === 'personal' && (
         <label className="block text-sm font-medium">Whose device
@@ -422,7 +421,7 @@ function DeviceSetupFields({ v, set, people }: { v: Setup; set: (s: Setup) => vo
 
 // what each kind of device shows (owner 09-12-2026 "explain how different screen people appear")
 const GUIDE: { k: string; title: string; who: string; opens: string; bar: string; tone: string }[] = [
-  { k: 'lab-shared', title: 'Lab · shared floor phone / PC', tone: 'border-sky-500',
+  { k: 'lab-shared', title: 'Lab · shared floor phone / PC', tone: 'border-slate-900',
     who: 'The list of names shows only the ticked roles (usually lab operators and the plant head, and the admin if ticked). Each person taps their name and types their own PIN. The owner never appears here.',
     opens: 'Lab desk: machines to start or end, readings due, batches waiting in the lab.',
     bar: 'Today · Machines · Batches · Laser · Stock (a place shows only if that person has the right). The rest is under More.' },
@@ -490,9 +489,9 @@ function DeviceRow({ d, login, people, siteName, done, setMsg, act, mine, busy, 
       {mine ? <p className="mt-2 text-xs text-slate-500">You are using this device now. To switch it off or remove it, do it from another phone or PC.</p>
         : <div className="mt-2 flex flex-wrap gap-2">
         {d.active
-          ? <button disabled={!!busy} className="h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-800 disabled:opacity-50" onClick={() => void act(d, 'off')}>{busy === 'off' ? 'Switching off…' : 'Switch off'}</button>
-          : <button disabled={!!busy} className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-800 disabled:opacity-50" onClick={() => void act(d, 'on')}>{busy === 'on' ? 'Switching on…' : 'Switch on'}</button>}
-        <button disabled={!!busy} className="h-10 rounded-xl px-3 text-sm font-semibold text-red-700 underline disabled:opacity-50" onClick={() => void act(d, 'remove')}>{busy === 'remove' ? 'Removing…' : 'Remove'}</button>
+          ? <button disabled={!!busy} className="h-10 rounded-xl border border-red-200 px-3 text-sm font-semibold text-red-800 disabled:opacity-50" onClick={() => void act(d, 'off')}><Swap on={busy === 'off'} busy="Switching off…">Switch off</Swap></button>
+          : <button disabled={!!busy} className="h-10 rounded-xl border border-slate-300 px-3 text-sm font-semibold text-slate-800 disabled:opacity-50" onClick={() => void act(d, 'on')}><Swap on={busy === 'on'} busy="Switching on…">Switch on</Swap></button>}
+        <button disabled={!!busy} className="h-10 rounded-xl px-3 text-sm font-semibold text-red-700 underline disabled:opacity-50" onClick={() => void act(d, 'remove')}><Swap on={busy === 'remove'} busy="Removing…">Remove</Swap></button>
       </div>}
       {err && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm font-semibold text-red-800">{err}</p>}
       {d.active && <DevicePassword d={d} />}
@@ -532,7 +531,7 @@ function DevicePassword({ d }: { d: Device }) {
         : <div className="flex flex-wrap items-center gap-2">
           <input className="h-10 w-44 rounded-xl border border-slate-300 px-3 font-mono" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false}
             aria-label={`New password for ${d.label}`} value={pw} onChange={(e) => setPw(e.target.value)} />
-          <button disabled={busy} className="h-10 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white disabled:opacity-50" onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
+          <button disabled={busy} className="h-10 rounded-xl btn-liquid px-3 text-sm font-semibold disabled:opacity-50" onClick={() => void save()}><Swap on={busy} busy="Saving…">Save</Swap></button>
           <button className="h-10 px-2 text-sm underline" onClick={() => setOpen(false)}>Cancel</button></div>}
       {err && <p role="alert" className="mt-2 rounded-xl bg-red-50 p-2 text-sm font-semibold text-red-800">{err}</p>}
     </div>);
@@ -630,7 +629,7 @@ function Devices({ sites, devices, people, siteName, done, setMsg }: { sites: Si
             placeholder="e.g. laser-phone-1 or 98250 12345" required value={email} onChange={(e) => setEmail(e.target.value)} />
           <span className="block text-xs font-normal text-slate-500">No email needed. Typed once on that phone with the password; after that each person uses their PIN.</span></label>
         <input className={input} type="password" placeholder="Password (8+ characters)" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button disabled={busy} className={btn}>{busy ? <Busy>Creating…</Busy> : 'Create device'}</button>
+        <button disabled={busy} className={btn}><Swap on={busy} busy="Creating…">Create device</Swap></button>
         {err && <p ref={errRef} role="alert" className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800">{err}</p>}
       </form>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">

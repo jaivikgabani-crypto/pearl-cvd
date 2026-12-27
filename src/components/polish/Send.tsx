@@ -29,7 +29,7 @@ import { useServerDraft } from '@/lib/serverDraft';
 import { useSession } from '@/lib/session';
 
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
-const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`;
+const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'ui-picked' : 'border-slate-200 bg-white text-slate-700'}`;
 /** `ver`: the piece numbers it was typed with (0153) */
 interface Draft extends PolishWork { ver: number; total: string; photos: PhotoRef[]; /** the pieces that go now; null = all */ some: number[] | null }
 const without = <T,>(o: Record<string | number, T>, gone: number[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone.includes(Number(k))));
@@ -39,11 +39,11 @@ function Hold({ x, held, ct, setCt, set, close }: { x: PolishPiece; held?: strin
   return (
     <div role="group" aria-label={`Piece ${x.cell_no}: hold`} className="space-y-2 rounded-xl bg-slate-500/5 p-3 text-sm">
       <p>{x.no && <PeCode no={x.no} />} <span className="text-slate-600">{sideLabel(x.side)}</span></p>
-      {held ? <>{own}<button type="button" onClick={() => { set(null); close(); }} className="press min-h-11 font-semibold text-sky-700 underline">Take off hold</button></> : <>
+      {held ? <>{own}<button type="button" onClick={() => { set(null); close(); }} className="press min-h-11 font-semibold text-slate-900 underline">Take off hold</button></> : <>
         <HoldPick value={tag} onChange={setTag} />
         {tag && own}{tag && <div className="flex gap-2"><input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={80} placeholder="Why? e.g. chip" aria-label={`Why is piece ${x.cell_no} held`} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" />
-          <button type="button" disabled={!why.trim() || !(Number(ct) > 0)} onClick={() => { set(holdText(tag, why)); close(); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Hold</button></div>}</>}
-      <button type="button" onClick={close} className="press min-h-11 font-semibold text-sky-700 underline">Close</button>
+          <button type="button" disabled={!why.trim() || !(Number(ct) > 0)} onClick={() => { set(holdText(tag, why)); close(); }} className="h-12 rounded-xl btn-liquid px-4 font-semibold disabled:opacity-40">Hold</button></div>}</>}
+      <button type="button" onClick={close} className="press min-h-11 font-semibold text-slate-900 underline">Close</button>
     </div>);
 }
 
@@ -108,7 +108,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         </div>
         {off.length > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check piece {off.map((x) => x.cell_no).join(', ')}.</b> The height before polish is more than 5% away from what the laser measured. You can still send it.</p>}
         <HeightsPaste um cellNos={job.pieces.filter((x) => !w.held[x.cell_no]).map((x) => x.cell_no)} onFill={(v) => put((s) => ({ after: { ...s.after, ...Object.fromEntries(Object.entries(v).map(([k, y]) => [k, String(parseUm(y) ?? '')])) } }))} />
-        <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium text-sky-700">Same height before for all</summary>
+        <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium text-slate-900 underline">Same height before for all</summary>
           <div className="flex items-end gap-2"><label className="flex-1 font-medium">Before µm<UmBox label="Height before polish for all (µm)" value={allPre} onChange={(v) => setAllPre(clean(v))} tidy={(v) => v.trim()} /></label>
             <button type="button" disabled={!um(allPre) || unitMistake(um(allPre))} onClick={() => { put({ pre: Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre])) }); setAllPre(''); }} className="h-12 rounded-xl border border-slate-300 bg-white px-4 font-medium disabled:opacity-40">Fill all</button></div></details>
         {op && <p className="text-xs text-slate-600">Die No. is optional. Only polish sees it.</p>}
@@ -122,7 +122,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
       </section>
       <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put({ photos: v })} required /></section>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 py-2 text-lg font-semibold text-white disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
+      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
       {pinEl}
     </div>);
 }

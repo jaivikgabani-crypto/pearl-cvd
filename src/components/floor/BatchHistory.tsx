@@ -16,8 +16,8 @@ export function historyStatus(b: { running?: boolean; status?: string; cycles?: 
   if (b.status === 'completed') return { t: 'completed', c: 'bg-slate-100 text-slate-600' };
   if (where === 'At laser') return { t: 'at laser', c: 'bg-violet-100 text-violet-800' };
   if (where === 'At polish') return { t: 'at polish', c: 'bg-violet-100 text-violet-800' };
-  if ((b.cycles ?? 0) > 0 || b.last_end) return { t: 'cycle ended', c: 'bg-sky-100 text-sky-800' };
-  return { t: b.status === 'growing' ? 'loaded' : b.status ?? '—', c: 'bg-sky-100 text-sky-800' };
+  if ((b.cycles ?? 0) > 0 || b.last_end) return { t: 'cycle ended', c: 'bg-slate-500/10 text-slate-900' };
+  return { t: b.status === 'growing' ? 'loaded' : b.status ?? '—', c: 'bg-slate-500/10 text-slate-900' };
 }
 const d = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: '2-digit' }) : '');
 

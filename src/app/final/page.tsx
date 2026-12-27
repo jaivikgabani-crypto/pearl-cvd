@@ -83,7 +83,7 @@ function FinalInner() {
             <Card key={b.batch_id} className="space-y-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0"><span className="flex min-w-0 text-lg"><PeCode no={b.batch_no} hint={bh(b)} serial={false} now /></span>
-                  <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-sky-800 underline">Result sheet</Link> · <span className="text-slate-500">{b.batch_no}</span> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
+                  <p className="text-xs text-slate-500"><Link href={`/result?q=${encodeURIComponent(b.batch_no ?? '')}`} className="font-medium text-slate-900 underline">Result sheet</Link> · <span className="text-slate-500">{b.batch_no}</span> · cycle {b.cycle_no} final · ended {day(b.end_at)}</p></div>
                 {chocOpen ? <Pill tone={ch!.status === 'at_laser' ? 'violet' : 'amber'}>{ch!.status === 'at_laser' ? 'At laser' : 'Chocolate in lab'}</Pill>
                   : fin.length ? <Pill tone={det === fin.length ? 'green' : 'blue'}>{det === fin.length ? `${fin.length} ready to issue` : `Details ${det} of ${fin.length}`}</Pill>
                   : iss ? <Pill tone="green">All issued</Pill> : <Pill>—</Pill>}
@@ -148,7 +148,7 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
   const chips = (opts: Opt[], k: 'color_id' | 'stress_id', label: string) => (
     <div role="group" aria-label={label}><p className="mb-1 text-sm font-medium">{label}</p><div className="flex flex-wrap gap-1.5">{opts.map((o) => (
       <button key={o.id} type="button" aria-pressed={r[k] === o.id} onClick={() => set(k, r[k] === o.id ? '' : o.id)}
-        className={`min-h-10 rounded-full border px-3 text-sm ${r[k] === o.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>{o.name}</button>))}</div></div>);
+        className={`min-h-10 rounded-full border px-3 text-sm ${r[k] === o.id ? 'ui-picked' : 'border-slate-200 bg-white'}`}>{o.name}</button>))}</div></div>);
   return (
     <div className="space-y-4" data-no-ack data-kb-context={`${batch.batch_no ?? 'Final'} · piece ${p.cell_no}`}>
       <div className="flex flex-wrap gap-1.5" aria-label="Pieces">{pieces.map((x) => (
@@ -168,9 +168,9 @@ function FinalDetails({ batch, board, done }: { batch: FBatch; board: Board; don
           <label className="block text-sm font-medium">Note<input aria-label="Note" value={r.note} onChange={(e) => set('note', e.target.value)} className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="optional" /></label>
         </div>
         {msg && <p className="text-sm font-medium text-red-600" role="alert">{msg}</p>}
-        <button type="button" onClick={next} className="h-12 w-full rounded-xl bg-sky-700 font-semibold text-white">{ok.has(p.cell_no) ? 'Update piece' : 'Save piece'} {p.cell_no} · next</button>
+        <button type="button" onClick={next} className="h-12 w-full rounded-xl btn-liquid font-semibold">{ok.has(p.cell_no) ? 'Update piece' : 'Save piece'} {p.cell_no} · next</button>
       </section>
-      <button disabled={!ok.size} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">
+      <button disabled={!ok.size} onClick={save} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-40">
         Save final details · {ok.size} pc{ok.size === 1 ? '' : 's'} · PIN</button>
       {pinEl}
     </div>);
@@ -209,9 +209,9 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
         <div role="group" aria-label="Owner" className="flex flex-wrap gap-2">
           {board.owners.map((o) => (
             <button key={o.id} type="button" aria-pressed={!newOwner && owner === o.id} onClick={() => { setNewOwner(false); setOwner(o.id); }}
-              className={`min-h-12 rounded-2xl border px-4 font-medium ${!newOwner && owner === o.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>{o.name}</button>))}
+              className={`min-h-12 rounded-2xl border px-4 font-medium ${!newOwner && owner === o.id ? 'ui-picked' : 'border-slate-200 bg-white'}`}>{o.name}</button>))}
           <button type="button" aria-pressed={newOwner} onClick={() => setNewOwner(true)}
-            className={`min-h-12 rounded-2xl border border-dashed px-4 font-medium ${newOwner ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>+ New owner</button>
+            className={`min-h-12 rounded-2xl border border-dashed px-4 font-medium ${newOwner ? 'ui-picked' : 'border-slate-300 bg-white'}`}>+ New owner</button>
         </div>
         {newOwner && <input autoFocus aria-label="Owner name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Owner name" className="h-12 w-full rounded-xl border border-slate-300 px-3" />}
       </section>
@@ -222,7 +222,7 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
           return (
             <div key={g.b.batch_id}>
               <div className="mb-1 flex items-center justify-between"><span className="text-sm"><PeCode no={g.b.batch_no} hint={bh(g.b)} /></span>
-                <button type="button" className="text-sm text-sky-700 underline" onClick={() => setPick((x) => { const n = new Set(x); for (const i of ids) { if (allOn) n.delete(i); else n.add(i); } return n; })}>{allOn ? 'None' : 'All'}</button></div>
+                <button type="button" className="text-sm text-slate-900 underline" onClick={() => setPick((x) => { const n = new Set(x); for (const i of ids) { if (allOn) n.delete(i); else n.add(i); } return n; })}>{allOn ? 'None' : 'All'}</button></div>
               <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">{g.ps.map((p) => (
                 <li key={p.piece_id}><label className="flex min-h-12 items-center gap-3 px-3 py-2">
                   <input type="checkbox" className="h-5 w-5" checked={pick.has(p.piece_id)} onChange={() => toggle(p.piece_id)} aria-label={`Piece ${p.cell_no} ${p.piece_no}`} />
@@ -242,7 +242,7 @@ function IssueForm({ board, batchId, done }: { board: Board; batchId: string | n
           <b className="block text-3xl tabular-nums text-slate-900">{f2(ct)}</b><span className="text-xs text-slate-500">ct</span></div>
       </div>
       {msg && <p className="text-sm font-medium text-red-600" role="alert">{msg}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Issue {chosen.length} pcs · {f2(ct)} ct{ownerName ? ` to ${ownerName}` : ''} · PIN</button>
+      <button onClick={go} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Issue {chosen.length} pcs · {f2(ct)} ct{ownerName ? ` to ${ownerName}` : ''} · PIN</button>
       {pinEl}
     </div>);
 }

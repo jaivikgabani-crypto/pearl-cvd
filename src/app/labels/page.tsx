@@ -85,7 +85,7 @@ export default function Labels() {
         <select className="h-12 rounded-xl border border-slate-300 px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
           <option value="brother">Brother 62 × 28.9 mm</option><option value="thermal">Thermal 50 × 30 mm</option><option value="a4">A4 sheet, 3 across</option></select>
         <span className="hidden text-xs text-slate-500 sm:inline">Print dialog: paper {size === 'brother' ? '62 × 28.9' : '50 × 30'} mm · margins None · scale 100%</span>
-        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white disabled:opacity-40">Print</button>
+        <button onClick={() => void printDoc(size === 'brother' ? { name: `Labels ${items.length}`, w: 62, h: 28.9, pages: '.label' } : size === 'thermal' ? { name: `Labels ${items.length}`, w: 50, h: 30, pages: '.label' } : { name: `Labels ${items.length}`, w: 210, h: 297, margin: 8, pages: '.sheet' })} disabled={!items.length || !named} className="h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-40">Print</button>
       </div>
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}

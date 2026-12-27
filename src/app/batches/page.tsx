@@ -58,7 +58,7 @@ function BatchesInner() {
       {/* two modes (owner 19-12-2026, PR #3): a new / mixed batch, or the same batch back in after a cycle (weight + heights + photo only) */}
       <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Make a batch">
         {(['new', 'same'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
-          className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>
+          className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>
           {k === 'new' ? 'New / mixed batch' : 'Same-batch continuation'}</button>)}
       </div>
       {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} /> : <ContinueBatch key={contKey ?? ''} floor={floor} done={stop} initial={contKey} />}
@@ -111,9 +111,9 @@ function BatchesInner() {
           style={{ '--m': live.length > 5 ? Math.ceil(live.length / 2) : live.length, '--d': live.length } as CSSProperties}>
           {live.map((st) => { const n = by(st.k).length; const l = by(st.k).filter(late).length; const on = t ? only === st.k : cur === st.k;
             return <button key={st.k} type="button" onClick={() => pick(st.k)} aria-pressed={on} aria-label={`${st.label} ${n}${l ? `, ${l} late` : ''}`}
-              className={`press relative flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-0.5 pb-1.5 pt-1 ${on ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
-              <span className="flex items-center gap-1"><b className={`text-base leading-tight tabular-nums ${on ? 'text-white' : 'text-slate-900'}`}>{n}</b>
-                {l > 0 && <span className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums leading-4 ${on ? 'bg-red-600 text-white' : 'bg-red-500/15 text-red-700'}`}>{l} late</span>}</span>
+              className={`press relative flex min-h-12 min-w-0 flex-col items-center justify-center overflow-hidden rounded-xl px-0.5 pb-1.5 pt-1 ${on ? 'ui-picked' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-900/10'}`}>
+              <span className="flex items-center gap-1"><b className={`text-base leading-tight tabular-nums text-slate-900`}>{n}</b>
+                {l > 0 && <span className={`rounded-full px-1.5 text-[10px] font-semibold tabular-nums leading-4 bg-red-500/15 text-red-700`}>{l} late</span>}</span>
               <span className="max-w-full text-center text-[11px] font-medium leading-tight">{st.short}</span>
               <span aria-hidden className={`absolute inset-x-3 bottom-0 h-[3px] rounded-t-full ${BG[GROUP[st.k]]}`} />
             </button>; })}

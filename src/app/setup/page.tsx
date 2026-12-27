@@ -3,7 +3,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { loginEmail } from '@/lib/login';
 import { useSession } from '@/lib/session';
-import { Busy } from '@/components/ui';
+import { Swap } from '@/components/ui';
 
 export default function DeviceSetup() {
   const { signInDevice, signedIn, ready } = useSession();
@@ -35,7 +35,7 @@ export default function DeviceSetup() {
           </span>
         </label>
         {err && <p className="text-sm text-red-600" role="alert">{err}</p>}
-        <button disabled={busy} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Signing in…</Busy> : 'Sign in device'}</button>
+        <button disabled={busy} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50"><Swap on={busy} busy="Signing in…">Sign in device</Swap></button>
       </form>
     </main>
   );

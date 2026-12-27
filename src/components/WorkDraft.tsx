@@ -7,13 +7,13 @@ export default function WorkDraft({ d }: { d: Pick<ServerDraft<object>, 'state' 
   if (d.state === 'conflict' && d.other) return (
     <div role="alert" className="space-y-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-300">
       <p><b>{d.other.by ?? 'Another phone'} changed this work{d.other.at ? ` at ${clock(d.other.at)}` : ''}.</b> Your entries on this phone are different. Which should stay?</p>
-      <div className="grid grid-cols-2 gap-2"><button type="button" onClick={d.useTheirs} className="min-h-12 rounded-xl bg-slate-900 px-3 font-semibold text-white">Use {d.other.by ? `${d.other.by}’s` : 'theirs'}</button>
+      <div className="grid grid-cols-2 gap-2"><button type="button" onClick={d.useTheirs} className="min-h-12 rounded-xl btn-liquid px-3 font-semibold">Use {d.other.by ? `${d.other.by}’s` : 'theirs'}</button>
         <button type="button" onClick={d.keepMine} className="min-h-12 rounded-xl border border-amber-300 bg-white px-3 font-semibold text-slate-900">Keep mine</button></div>
     </div>);
   const warn = d.state === 'offline' || d.state === 'closed';
   return (
     <div className={`flex min-h-11 items-center justify-between gap-2 rounded-xl px-3 py-1 text-sm ${warn ? 'bg-amber-50 text-amber-900' : 'bg-slate-500/5 text-slate-700'}`}>
       <span role="status">{d.state === 'clean' && d.at ? `Saved work opened · ${d.by ? `${d.by}, ` : ''}${clock(d.at)}` : d.state === 'saved' && d.at ? `Progress saved · ${clock(d.at)}` : SAYS[d.state]}</span>
-      {d.state !== 'closed' && <button type="button" onClick={() => void d.save()} disabled={d.state === 'saving' || d.state === 'loading'} className="press min-h-11 shrink-0 px-2 font-semibold text-sky-700 underline disabled:opacity-50">Save progress</button>}
+      {d.state !== 'closed' && <button type="button" onClick={() => void d.save()} disabled={d.state === 'saving' || d.state === 'loading'} className="press min-h-11 shrink-0 px-2 font-semibold text-slate-900 underline disabled:opacity-50">Save progress</button>}
     </div>);
 }

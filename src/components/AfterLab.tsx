@@ -24,7 +24,7 @@ function WhichBox({ h, whole }: { h: Handover; whole: boolean }) {
   const { person } = useSession(); const boxes = useBoxWaiting().data?.boxes.filter((b) => b.role && !(whole && piecesOnly(b))) ?? []; const { may, askAdmin, adminEl } = useAdminPin();
   const [to, setTo] = useState(''); const [said, setSaid] = useState<string | null>(null); const [made, setMade] = useState<{ id: string; no: string }[]>([]); const b = boxes.find((x) => x.id === to);
   if (!boxes.length || !may || !person) return null;
-  if (said) return <div className="space-y-1 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-800"><p className="font-semibold">{said}</p>{made.map((m) => <p key={m.id}>Its packet <PeCode no={m.no} />: <Link href={`/packet?id=${m.id}&print=label`} className="font-semibold text-sky-700 underline">Print the label</Link></p>)}</div>;
+  if (said) return <div className="space-y-1 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-800"><p className="font-semibold">{said}</p>{made.map((m) => <p key={m.id}>Its packet <PeCode no={m.no} />: <Link href={`/packet?id=${m.id}&print=label`} className="font-semibold text-slate-900 underline">Print the label</Link></p>)}</div>;
   return <div className="space-y-2" data-which-box><h3 className="text-sm font-semibold text-slate-700">Which box does it go in?</h3>
     <BoxPick boxes={boxes} value={to} none="Keep out to issue or batch now" onChange={setTo} />
     <Button full kind="secondary" disabled={!to} onClick={() => askAdmin(b ? `Put it in ${boxTitle(b)}` : 'Keep it out of the boxes', async (admin) => {

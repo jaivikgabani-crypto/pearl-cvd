@@ -25,7 +25,7 @@ function BoxLabels() {
         <h1 className="mr-auto text-2xl font-bold">All labels{box.no ? ` in ${box.no}` : ''} · {rows.length}</h1>
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
         {rows.length > 0 && <button onClick={() => void printDoc({ name: `Labels ${box.no || 'box'} Sr 1-${rows.length}`, w: 62, h: 28.9, pages: '.label' })}
-          className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print all {rows.length}</button>}
+          className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print all {rows.length}</button>}
       </div>
       <p className="no-print mb-3 text-xs text-slate-500">Brother QL-820NWB · 62 × 28.9 mm · margins None · scale 100% · Sr No. order. Scan a label in the app to open it.</p>
       {!rows.length && <Empty>This box has no stock list yet.</Empty>}

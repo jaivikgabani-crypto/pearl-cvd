@@ -1,9 +1,11 @@
 'use client';
 // Bulk Import Images (owner 20-12-2026): pick many photos (JPG / PNG / HEIC / WEBP) or a .zip, match them to the pieces by number
 // or code, check the grid (Piece # · file → new standard name · thumbnail), fix unmatched / duplicate ones, then import.
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { duplicateTargets, expandFiles, type ImageMatch, type ImageTarget, matchImages } from '@/lib/bulkImages';
-import { Busy } from '@/components/ui';
+import { Swap } from '@/components/ui';
 
 export default function BulkImages({ targets, onImport, disabled, hint }:
   { targets: ImageTarget[]; onImport: (items: { target: ImageTarget; file: File; name: string }[]) => Promise<string | void>; disabled?: boolean; hint?: string }) {
@@ -42,14 +44,14 @@ export default function BulkImages({ targets, onImport, disabled, hint }:
       {msg && <p role="status" className="mt-1 text-sm text-emerald-700">{msg}</p>}
       {err && !list && <p role="alert" className="mt-1 text-sm font-medium text-red-600">{err}</p>}
       {list && (
-        <div role="dialog" aria-modal="true" aria-label="Check images before import" className="fixed inset-0 z-50 flex flex-col bg-white">
-          <header className="flex items-center gap-2 border-b border-slate-200 p-3">
-            <h2 className="mr-auto text-lg font-semibold">Check {list.length} image(s)</h2>
-            <button type="button" onClick={() => setList(null)} className="h-11 rounded-xl border border-slate-300 px-4">Cancel</button>
-          </header>
-          <p className="px-3 pt-2 text-sm text-slate-600">{ok.length} ready{unmatched ? ` · ${unmatched} unmatched (skipped unless you pick a piece)` : ''}{dups.size ? ` · ${dups.size} piece(s) have two photos: pick the right piece or Skip` : ''}.
+        <Sheet label="Check images before import" title={`Check ${list.length} image(s)`} onScrim={null} action={<Button kind="ghost" onClick={() => setList(null)}>Cancel</Button>}
+          footer={<>
+            {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
+            <Button big full disabled={busy || !ok.length || dups.size > 0} onClick={() => void go()}><Swap on={busy} busy="Importing…">{`Import ${ok.length} Images`}</Swap></Button>
+          </>}>
+          <p className="text-sm text-slate-600">{ok.length} ready{unmatched ? ` · ${unmatched} unmatched (skipped unless you pick a piece)` : ''}{dups.size ? ` · ${dups.size} piece(s) have two photos: pick the right piece or Skip` : ''}.
             {hint ? ` ${hint}` : ''}{skipped.length ? ` Not images, skipped: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 ? '…' : ''}.` : ''}</p>
-          <ul className="flex-1 divide-y divide-slate-100 overflow-y-auto p-3">
+          <ul className="divide-y divide-slate-100">
             {list.map((m) => {
               const t = m.target ? byKey.get(m.target) : undefined; const dup = !!m.target && dups.has(m.target);
               return (
@@ -67,11 +69,6 @@ export default function BulkImages({ targets, onImport, disabled, hint }:
                   </span></li>);
             })}
           </ul>
-          <footer className="space-y-2 border-t border-slate-200 p-3">
-            {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
-            <button type="button" disabled={busy || !ok.length || dups.size > 0} onClick={() => void go()}
-              className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Importing…</Busy> : `Import ${ok.length} Images`}</button>
-          </footer>
-        </div>)}
+        </Sheet>)}
     </div>);
 }

@@ -2,6 +2,7 @@
 // Detailed parameter chart (owner 20-12-2026): tap a parameter row on /machine → Parameters to see the whole run at full size:
 // labelled Y values, run hours on X, the set point next to the actual where there is one, tap a point for its time / value / who,
 // and a newest-first reading log under it (time, value, change, operator).
+import Sheet from '@/components/ui/Sheet';
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { fmtN, num, type Reading } from '@/lib/runInsight';
@@ -43,13 +44,10 @@ export default function ParamChart({ p, readings, startAt, byOf, onClose }: { p:
 
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`${p.label} chart`} className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" onClick={onClose}>
-      <div className="surface max-h-[92dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl p-4 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-2 flex items-start gap-2">
-          <div className="min-w-0 flex-1"><h2 className="text-lg font-semibold">{p.label}{p.unit ? <span className="text-sm font-normal text-slate-600"> · {p.unit}</span> : null}</h2>
-            <p className="text-xs text-slate-600">{pts.length} readings · X = run hours{hasSet ? ' · dashed = set point' : ''}</p></div>
-          <button type="button" onClick={onClose} aria-label="Close chart" className="flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">✕</button>
-        </div>
+    <Sheet label={`${p.label} chart`} width="max-w-xl" close={onClose} sub={`${pts.length} readings · X = run hours${hasSet ? ' · dashed = set point' : ''}`}
+      title={<>{p.label}{p.unit ? <span className="text-sm font-normal text-slate-600"> · {p.unit}</span> : null}</>}
+      action={<button type="button" onClick={onClose} aria-label="Close chart" className="press btn-ghost flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl">✕</button>}>
+      <div>
         {pts.length < 1 ? <p className="p-3 text-sm text-slate-700">No value written for {p.label} in this run.</p> : <>
           <div className="rounded-xl bg-slate-500/5 p-1">
             <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full touch-manipulation" role="img" aria-label={`${p.label} over the run`}>
@@ -63,7 +61,7 @@ export default function ParamChart({ p, readings, startAt, byOf, onClose }: { p:
               {s && <line x1={X(s.h)} x2={X(s.h)} y1={T} y2={H - B} className="text-sky-800" stroke="currentColor" strokeOpacity={0.4} />}
             </svg>
           </div>
-          <p className="mt-2 min-h-10 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900" aria-live="polite">
+          <p className="mt-2 min-h-10 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900" aria-live="polite">
             {s ? <><b className="tabular-nums">{fmtN(s.v)}{p.unit ? ` ${p.unit}` : ''}</b>{s.s !== null ? ` · set ${fmtN(s.s)}` : ''} · {when(s.at)} · hour {s.h.toFixed(1)}{s.by ? ` · ${s.by}` : ''}</> : 'Tap a point to see its time, value and who wrote it.'}</p>
           <h3 className="mt-3 px-1 text-sm font-semibold text-slate-700">Reading log · newest first</h3>
           <ul className="mt-1 divide-y divide-slate-500/10 text-sm">
@@ -73,5 +71,5 @@ export default function ParamChart({ p, readings, startAt, byOf, onClose }: { p:
               <span className={`text-right text-xs tabular-nums ${x.d ? (x.d > 0 ? 'text-emerald-800' : 'text-amber-800') : 'text-slate-500'}`}>{x.d === null ? 'first' : x.d === 0 ? '±0' : `${x.d > 0 ? '▲' : '▼'} ${fmtN(Math.abs(x.d))}`}</span></li>)}
           </ul></>}
       </div>
-    </div>, document.body);
+    </Sheet>, document.body);
 }

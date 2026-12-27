@@ -1,4 +1,5 @@
 'use client';
+import Sheet from '@/components/ui/Sheet';
 import { PeCode } from '@/components/PeCode';
 import { FinalDecide } from '@/components/FinalApproval';
 import RunPicker from '@/components/RunPicker';
@@ -63,7 +64,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
     <div className="space-y-3 rounded-2xl bg-white p-5 shadow-sm">
       <h2 className="text-lg font-bold">No batch waiting</h2>
       <p className="text-sm text-slate-600">Make a batch in Batches first, then start it on {m.code}.</p>
-      <Link href="/batches?make=1" className="flex h-12 items-center justify-center rounded-xl bg-slate-900 font-semibold text-white">Make a batch</Link>
+      <Link href="/batches?make=1" className="flex h-12 items-center justify-center rounded-xl btn-liquid font-semibold">Make a batch</Link>
     </div>);
   const choose = (id: string, sure = false) => {
     // switching away from the batch whose prep is signed here asks first: its signed steps stay with it, the new batch starts its prep again
@@ -83,7 +84,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
     return (
       <button key={b.id} type="button" aria-pressed={on} onClick={() => (on ? setOpen((x) => !x) : choose(b.id))}
         aria-label={`Batch ${b.batch_no ?? 'new'}${b.ident_run ? ` · ${batchTitle(b, '')}` : ''} · cycle ${nextCycleNo(b)}${prep ? ` · ${prep.label}` : ''}`}
-        className={`press block min-h-14 w-full rounded-xl px-3 py-2 text-left ring-1 ring-inset ${on ? 'bg-sky-500/5 ring-2 ring-sky-600' : 'bg-white ring-slate-200'}`}>
+        className={`press block min-h-14 w-full rounded-xl px-3 py-2 text-left ring-1 ring-inset ${on ? 'bg-slate-500/10 ring-2 ring-slate-900' : 'bg-white ring-slate-200'}`}>
         <span className="flex min-w-0 items-center gap-2">
           <span className="flex min-w-0 items-baseline gap-2"><PeCode no={b.batch_no ?? 'New batch (number on sync)'} hint={batchHint(b)} now /></span>
           <span className="shrink-0 rounded-md bg-slate-500/10 px-1.5 py-0.5 text-xs font-semibold text-slate-800">C{nextCycleNo(b)}</span>
@@ -99,21 +100,17 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
         <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pick batch">
           <div className="mb-2 flex items-center gap-2"><h2 className="flex-1 font-semibold">Which batch goes in {m.code}?</h2>
             {/* the list folds to the chosen batch so the start form is right below it, no scrolling past every batch (owner 12-12-2026) */}
-            {!open ? <button type="button" onClick={() => setOpen(true)} className="press flex h-11 shrink-0 items-center rounded-full bg-sky-500/10 px-4 text-sm font-medium text-sky-800">Change · {choices.length}</button>
+            {!open ? <button type="button" onClick={() => setOpen(true)} className="press flex h-11 shrink-0 items-center rounded-full bg-slate-500/10 px-4 text-sm font-medium text-slate-900">Change · {choices.length}</button>
               : null}</div>
           {batch && row(batch)}
           {/* the list opens as a bottom sheet (owner 21-12-2026) so the checklist below stays where it is; search and scan on top */}
-          {open && <div className="fixed inset-0 z-[60] flex items-end bg-black/60" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }}>
-           <div role="dialog" aria-modal="true" aria-label={`Which batch goes in ${m.code}?`} onClick={(e) => e.stopPropagation()}
-            style={{ maxHeight: 'min(85dvh, calc(100dvh - var(--kb-inset, 0px) - 1rem))', marginBottom: 'var(--kb-inset, 0px)' }}
-            className="flex max-h-[85dvh] w-full flex-col gap-3 rounded-t-3xl bg-white p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)] shadow-xl">
-            <div className="flex items-center gap-2"><h2 className="flex-1 font-semibold">Batch for {m.code} · {choices.length}</h2>
-              <button type="button" onClick={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }} className="press flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
+          {open && <Sheet label={`Which batch goes in ${m.code}?`} title={`Batch for ${m.code} · ${choices.length}`} z="z-[60]" tall close={() => { setOpen(false); setQ(''); setScan(false); setAskSwitch(null); }}>
+           <div className="flex min-h-0 flex-1 flex-col gap-3">
             <div className="flex gap-2">
               <input ref={search} className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
                 placeholder="Search PE23, P1084, CH/PK…" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
-                className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button></div>
+                className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button></div>
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('Ready for the barcode gun'); search.current?.focus(); }}
               onCode={(c, raw) => { const named = labelBatch(raw); const h = contFind(choices, named ? raw : c);
                 if (h) choose(h.id); else { setQ(named ? '' : c); setScan(false); setScanMsg(named ? `${named} is not waiting to start (running, Final or finished). Pick another batch below.` : `${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
@@ -133,7 +130,7 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
               {blocked.length > 0 && (searching || showBlocked ? group('Cannot start yet', blocked)
                 : <button type="button" onClick={() => setShowBlocked(true)} className="min-h-10 px-1 text-sm font-medium text-amber-800 underline">Show {blocked.length} that cannot start yet</button>)}
               {!hits.length && <p className="px-1 text-sm text-slate-600">No batch matches “{q}”.</p>}
-            </div></div></div>}
+            </div></div></Sheet>}
         </section>)}
       {batch && batchWhere(batch).blocked
         ? <div className="rounded-2xl bg-amber-50 p-5 text-amber-900" role="alert"><p className="font-semibold">{batchTitle(batch)} cannot start yet</p><p className="mt-1 text-sm">{batchWhere(batch).blocked}</p>
@@ -293,9 +290,9 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3><span className="text-sm text-slate-600">Run pcs <b>{active.length}</b></span></div>
             <HolderGrid D={g.D} known={g.known} size={g.size} label="Pieces this run" className="mx-auto w-full max-w-[420px]" cells={g.cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y,
               no: c.cell_no, main: Number(heights[String(c.cell_no)]) > 0 ? Number(heights[String(c.cell_no)]).toFixed(2) : null, look: c.piece_type, aria: `Cell ${c.cell_no}` }))} />
-            {changed && <p className="mt-2 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">
+            {changed && <p className="mt-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300" role="note">
               {[changed.held && `${changed.held} held`, changed.added && `${changed.added} added`].filter(Boolean).join(', ')} since cycle {cycleNo - 1}, so this batch gets a <b>new batch number</b> when the cycle starts. {m.batch.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch)} /> : 'The old number'} stays in its history.</p>}
-            {fromPieces && <p className="mt-2 text-sm text-slate-600">To hold, add or swap a piece, <Link href={`/batch?id=${batch.id}`} className="font-semibold text-sky-700 underline">open the batch</Link> before you start.</p>}
+            {fromPieces && <p className="mt-2 text-sm text-slate-600">To hold, add or swap a piece, <Link href={`/batch?id=${batch.id}`} className="font-semibold text-slate-900 underline">open the batch</Link> before you start.</p>}
             <div className="mt-3"><DepositionBar dep={dep} diameter={depD} approx source={topD ? 'top moly' : 'holder'} seed={seed} /></div>
           </section>);
       })()}

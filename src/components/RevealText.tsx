@@ -18,6 +18,6 @@ export default function RevealText({ children, text, className = '' }: { childre
         onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
         onClick={(e) => { if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'mouse') return;
           if (open || cut()) { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); } }}>{children}</span>
-      {open && <span role="tooltip" className="absolute left-0 top-full z-30 mt-1 w-max max-w-[min(18rem,80vw)] whitespace-normal break-words rounded-lg bg-slate-900 px-2 py-1 text-xs font-medium text-white shadow-lg">{full}</span>}
+      {open && <span role="tooltip" className="absolute left-0 top-full z-30 mt-1 w-max max-w-[min(18rem,80vw)] whitespace-normal break-words rounded-lg ui-solid px-2 py-1 text-xs font-medium shadow-lg">{full}</span>}
     </span>);
 }

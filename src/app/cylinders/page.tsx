@@ -102,7 +102,7 @@ function Send({ board, done }: { board: Board; done: (sent: { id: string; what: 
               <p className="pb-3 text-right text-sm"><span className="text-slate-600">Total </span><b className="text-base tabular-nums">{lineTotal(r) == null ? '—' : rupees(lineTotal(r)!)}</b></p>
             </div>
           </div>))}
-        <button type="button" onClick={() => setRows((x) => [...x, newRow()])} className="min-h-11 text-sm font-semibold text-sky-700">+ Another cylinder type</button>
+        <button type="button" onClick={() => setRows((x) => [...x, newRow()])} className="min-h-11 text-sm font-semibold text-slate-900 underline">+ Another cylinder type</button>
         <p className="flex justify-between border-t border-slate-200 pt-3 text-sm font-semibold"><span>Total amount · {total} cylinder{total === 1 ? '' : 's'}</span><span className="text-base tabular-nums">{rupees(grand)}</span></p>
       </section>
       <section className="surface grid gap-2 rounded-2xl p-4 sm:grid-cols-2">

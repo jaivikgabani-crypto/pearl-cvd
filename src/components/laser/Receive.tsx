@@ -31,7 +31,7 @@ function LaserWork({ job, laser, lots, lot, pick, onSent, reason }: { job: Laser
   const d = useServerDraft<LaserDraft>('laser', job.id, {});
   if (lot) return <Send key={lot[0].id} job={job} laser={laser} pieces={lot} d={d} onSent={onSent} reason={reason} />;
   return <>{lots.map((l) => { const part = l[0].piece_type !== 'chocolate' && !!l[0].part_of; return (
-    <button key={l[0].id} onClick={() => { pick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-sky-200 bg-sky-50 p-3 text-left text-slate-900">
+    <button key={l[0].id} onClick={() => { pick(l[0].id); window.scrollTo({ top: 0 }); }} className="press flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border-2 border-slate-300 bg-slate-500/10 p-3 text-left text-slate-900">
       <span className="min-w-0"><span className="block font-semibold">{l[0].piece_type === 'chocolate' ? <PeCode no={l[0].piece_no} hint={l[0]} /> : part ? 'Rest of the chocolate' : 'Loose pieces'} · {piecesText(l)}</span><span className="block text-sm text-slate-600">{part ? 'The first part was sent already' : 'Its own group photo and destination'}</span></span><span aria-hidden>→</span></button>); })}</>;
 }
 
@@ -61,7 +61,7 @@ export default function Receive({ job, laser, done, onSent }: { job: LaserJob; l
         <button onClick={() => (pick && lots.length > 1 ? setPick(null) : done())} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100" aria-label="Back">←</button>
         <div><h1 className="text-2xl font-bold tracking-tight [&_.text-slate-500]:text-slate-600"><LotTitle lot={laserLot(job)} /></h1>
           <p className="text-sm text-slate-600">{enter ? 'Enter work & send' : 'At the laser'} · {job.to}{job.outside ? ' (outside party)' : ''}{laser.job_machines?.[job.id]?.length ? ` · on ${machineLabel(laser.job_machines[job.id])}` : ''} · {piecesText(pending)}{job.job_no ? ` · ${job.job_no}` : ''}</p></div>
-        <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-sky-700 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
+        <Link href={`/challan?type=laser&ids=${job.id}&back=/laser`} className="press ml-auto shrink-0 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">Challan</Link>
       </div>
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
@@ -71,10 +71,10 @@ export default function Receive({ job, laser, done, onSent }: { job: LaserJob; l
       <OpenJobCard rows j={{ dept: 'laser', ...job, machines: laser.job_machines?.[job.id] ?? [], accepted: laser.accepted?.[job.id] ?? null }} />
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>
         : vaultWait ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Waiting for Lab Office approval</b> of {vault!.pending} unused pc{vault!.pending === 1 ? '' : 's'} sent back to the vault.</p>
-        : inVault ? <div className="grid gap-2 rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
-            {can('laser.receive') && <button className="press h-12 rounded-xl bg-sky-700 font-semibold text-white" onClick={() => gate('Withdraw from Lab Office Vault', async () => {
+        : inVault ? <div className="grid gap-2 rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900"><p><b>{vault!.in_vault} pc{vault!.in_vault === 1 ? '' : 's'} in the Lab Office Vault</b> (reserved for this job). Take them back when a machine is free.</p>
+            {can('laser.receive') && <button className="press h-12 rounded-xl btn-liquid font-semibold" onClick={() => gate('Withdraw from Lab Office Vault', async () => {
               await act('laser.vault_withdraw', { job_id: job.id, job_no: job.job_no }, person!.id); void refreshLaser(true); })}>Withdraw from vault · Laser PIN</button>}</div>
-        : !enter && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With the laser.</b> The laser enters the work and sends it; it then comes to Polish or the Lab Office Vault to accept.</p>}
+        : !enter && <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>With the laser.</b> The laser enters the work and sends it; it then comes to Polish or the Lab Office Vault to accept.</p>}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for the laser.</b> Reason: {reason}</p>}
       {enter && <LaserWork job={job} laser={laser} lots={lots} lot={lot} pick={setPick} onSent={onSent} reason={reason || undefined} />}
       {!job.pending && <Passes type="laser_job" id={job.id} but={job.id} folded title="Earlier passes of this lot" />}

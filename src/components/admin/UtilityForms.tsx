@@ -4,7 +4,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { refreshUtility, type FieldType, type UField, type UForm, useUtility } from '@/lib/utility';
-import { Busy, Loading } from '@/components/ui';
+import { Loading, Swap } from '@/components/ui';
 
 const input = 'h-11 w-full rounded-xl border border-slate-300 bg-white px-3';
 const TYPES: [FieldType, string][] = [['number', 'Number'], ['pair', 'Two numbers (200/6.8)'], ['yesno', 'Yes / No'], ['select', 'Choice'], ['text', 'Text']];
@@ -39,7 +39,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
   if (!util) return <Loading text="Loading…" />;
   if (!d) return (
     <div className="space-y-2">
-      <button onClick={() => edit()} className="h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">+ New reading form</button>
+      <button onClick={() => edit()} className="h-12 w-full rounded-xl btn-liquid font-semibold">+ New reading form</button>
       <ul className="divide-y divide-slate-100 rounded-2xl bg-white shadow-sm">{util.forms.map((f) => (
         <li key={f.id}><button onClick={() => edit(f)} className="flex min-h-14 w-full items-center justify-between px-3 text-left">
           <span><b>{f.icon} {f.name}</b><span className="block text-xs text-slate-500">{f.fields.length} fields{f.unit_label ? ` · ${f.units.length} ${f.unit_label.toLowerCase()}s` : ''} · {Number(f.every_hours) ? `every ${f.every_hours} h` : 'no reminder'}</span></span>
@@ -80,7 +80,7 @@ export default function UtilityForms({ setMsg }: { setMsg: (m: string | null) =>
       <button onClick={() => setD({ ...d, fields: [...d.fields, blankField()] })} className="h-11 w-full rounded-xl border border-dashed border-slate-400">+ Add field</button>
       <div className="flex gap-2">
         <button onClick={() => setD(null)} className="h-12 flex-1 rounded-xl border border-slate-300 bg-white font-semibold">Cancel</button>
-        <button disabled={busy} onClick={() => void save()} className="h-12 flex-[2] rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save form'}</button>
+        <button disabled={busy} onClick={() => void save()} className="h-12 flex-[2] rounded-xl btn-liquid font-semibold disabled:opacity-50"><Swap on={busy} busy="Saving…">Save form</Swap></button>
       </div>
     </div>
   );

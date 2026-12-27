@@ -24,7 +24,7 @@ import { normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
 import { keepPage, keptPage, seenRow } from '@/lib/pieceSeen';
 import { supabase } from '@/lib/supabase';
-import { BatchName, Busy, Loading, Pill } from '@/components/ui';
+import { BatchName, Loading, Pill, Swap } from '@/components/ui';
 import { EV } from '@/lib/events';
 import RouteLine from '@/components/RouteLine';
 import { eventRoute } from '@/lib/route';
@@ -52,7 +52,7 @@ function LineageRow({ s, here }: { s: any; here?: boolean }) {
     <span><KindPill kind={kindOf(s.type)} />{' '}
       {here ? <PeCode no={s.no} hint={nm} /> : <Link href={link(s.code ?? s.no)} className="underline decoration-sky-700"><PeCode no={s.no} hint={nm} /></Link>}
       <span className="block text-xs text-slate-600">{[how, where, s.height != null && `h ${Number(s.height)} mm`].filter(Boolean).join(' · ')}</span>
-      {s.packet?.id && <Link href={`/packet?id=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in <PeCode no={s.packet.no} /></Link>}</span>
+      {s.packet?.id && <Link href={`/packet?id=${s.packet.id}`} className="block text-xs font-semibold text-slate-900 underline">in <PeCode no={s.packet.no} /></Link>}</span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
 }
 
@@ -72,7 +72,7 @@ function Separated({ rows }: { rows: any[] }) {
       <li key={r.id} className="flex min-h-12 items-center justify-between gap-2 py-1.5">
         <span className="min-w-0"><Link href={link(r.no)} className="underline decoration-sky-700"><PeCode no={r.no} /></Link>
           <span className="block text-xs text-slate-600">{r.weight != null ? `${Number(r.weight)} ct` : '— ct'} · h {r.height != null ? `${Number(r.height)} mm` : '—'}
-            {r.packet?.id && <> · <Link href={`/packet?id=${r.packet.id}`} className="font-semibold text-sky-700 underline">{name(r.packet.no).code}</Link></>}</span></span>
+            {r.packet?.id && <> · <Link href={`/packet?id=${r.packet.id}`} className="font-semibold text-slate-900 underline">{name(r.packet.no).code}</Link></>}</span></span>
         <Pill tone={STATUS_TONE[r.status] ?? 'neutral'}>{String(r.status ?? '').replace(/_/g, ' ')}</Pill></li>))}</ul>
   </section>);
 }
@@ -179,19 +179,19 @@ function PieceInner() {
 
       <section className="grid grid-cols-1 gap-2 rounded-2xl bg-white p-4 text-sm shadow-sm ring-1 ring-slate-900/5">
         {p.origin?.lab && <div>Came from: <b>Lab</b> · {p.origin.block_no
-          ? <>Sliced from block <Link className="font-semibold text-sky-700 underline" href={link(p.origin.block_no)}><PeCode no={p.origin.block_no} /></Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
+          ? <>Sliced from block <Link className="font-semibold text-slate-900 underline" href={link(p.origin.block_no)}><PeCode no={p.origin.block_no} /></Link>{p.origin.batch_no ? <> · {p.origin.text.split(' · ').slice(1).join(' · ')}</> : null}</>
           : p.origin.text}</div>}
         {grown?.machine && <div>{data.type === 'seed' ? 'Grown on' : pname(no).info?.now ? 'Now in' : 'Grown on'}: <MachineBadge m={grown.machine} run={grown.run} /></div>}
         {p.purchase && <div>Purchase (from outside): <b>{p.purchase.purchase_no}</b> · {p.purchase.date} · {p.purchase.party ?? ''}</div>}
         {data.type === 'chocolate' && <BoxLine no={no} />}
-        {p.batch && <div>Batch: <PeCode no={p.batch.batch_no} hint={{ kind: 'batch', machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no }} /> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-sky-700 underline">Result sheet</Link></div>}
-        {p.parent && <div>Parent block: <Link className="font-semibold text-sky-700 underline" href={link(p.parent.no)}><PeCode no={p.parent.no} /></Link></div>}
-        {p.seed && <div>Seed: <Link className="font-semibold text-sky-700 underline" href={link(p.seed.no)}><PeCode no={p.seed.no} /></Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
-        {p.chocolate && <div>From chocolate: <Link className="font-semibold text-sky-700 underline" href={link(p.chocolate.no)}><PeCode no={p.chocolate.no} /></Link></div>}
+        {p.batch && <div>Batch: <PeCode no={p.batch.batch_no} hint={{ kind: 'batch', machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no }} /> · <Link href={`/result?q=${encodeURIComponent(p.batch.batch_no)}`} className="font-medium text-slate-900 underline">Result sheet</Link></div>}
+        {p.parent && <div>Parent block: <Link className="font-semibold text-slate-900 underline" href={link(p.parent.no)}><PeCode no={p.parent.no} /></Link></div>}
+        {p.seed && <div>Seed: <Link className="font-semibold text-slate-900 underline" href={link(p.seed.no)}><PeCode no={p.seed.no} /></Link> ({p.seed.status}){p.seed_separated ? ' · separated' : ''}</div>}
+        {p.chocolate && <div>From chocolate: <Link className="font-semibold text-slate-900 underline" href={link(p.chocolate.no)}><PeCode no={p.chocolate.no} /></Link></div>}
         {p.grow_count != null && data.type !== 'chocolate' && <div>Grown {p.grow_count} time{p.grow_count === 1 ? '' : 's'}</div>}
         {p.scrap_reason && <div className="text-red-700">Scrap reason: {p.scrap_reason}</div>}
         {(data.children ?? []).length > 0 && <div>{data.type === 'seed' ? 'Blocks grown on it' : 'Child pieces'}: {data.children.map((c: any) => (
-          <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-sky-700 underline"><PeCode no={c.no} /></Link>))}</div>}
+          <Link key={c.no} href={link(c.no)} className="mr-2 inline-block font-semibold text-slate-900 underline"><PeCode no={c.no} /></Link>))}</div>}
         <button onClick={() => openLabels([{ no, barcode: p.barcode, line2: `${p.weight ?? p.current_weight ?? ''} ct`, code: p.short_code, weight: p.weight ?? p.current_weight, pcs: data.type === 'chocolate' ? p.total_pieces ?? null : null, color: p.color ?? null, length: p.length, width: p.width, height: p.height }], router)} className="mt-1 h-11 rounded-xl border border-slate-300">Print label</button>
       </section>
 
@@ -225,7 +225,7 @@ function PieceInner() {
 
       {(data.type === 'seed' || data.type === 'block') && !!person && can('stock.purchase') && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <PhotoInput label={`Add a photo of this ${data.type}`} kind="piece" value={newPh} onChange={setNewPh} />
-        {newPh.length > 0 && <button disabled={phBusy} className="mt-2 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50" onClick={async () => {
+        {newPh.length > 0 && <button disabled={phBusy} className="mt-2 h-12 w-full rounded-xl btn-liquid font-semibold disabled:opacity-50" onClick={async () => {
           setPhBusy(true); setMsg(null);
           await uploadPendingPhotos().catch(() => 0);
           if (!(await photosUploaded(newPh.map((x) => x.id)))) { setPhBusy(false); return setMsg('The photo could not be uploaded. Check the internet and try again.'); }
@@ -233,7 +233,7 @@ function PieceInner() {
           setPhBusy(false);
           if (error) return setMsg(error.message.replace(/_/g, ' '));
           setNewPh([]); announce({ level: 'small', title: 'Photo saved' }); void load();
-        }}>{phBusy ? <Busy>Saving…</Busy> : `Save ${newPh.length} photo${newPh.length > 1 ? 's' : ''}`}</button>}
+        }}><Swap on={phBusy} busy="Saving…">{`Save ${newPh.length} photo${newPh.length > 1 ? 's' : ''}`}</Swap></button>}
       </section>}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">

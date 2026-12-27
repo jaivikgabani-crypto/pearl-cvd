@@ -40,12 +40,12 @@ function RelayCard({ r, me, owner, now }: { r: Relay; me: string | null; owner: 
     <span className="flex min-w-0 items-center gap-2">
       <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-base"><b className="shrink-0">{r.m.code}</b>
         {run && <><span aria-hidden className="text-slate-400">·</span><BatchName run={run} asTitle /></>}{c ? <span className="shrink-0 text-sm font-semibold text-slate-600">· C{c}</span> : null}</span>
-      <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${r.tone === 'post' ? 'bg-sky-500/10 text-sky-900' : r.tone === 'clean' ? 'bg-slate-500/10 text-slate-800' : 'bg-emerald-500/15 text-emerald-800'}`}><Glyph k={r.tone === 'post' ? 'end' : r.tone === 'clean' ? 'checklist' : 'pre'} className="h-3.5 w-3.5" />{r.label}</span></span>
+      <span className={`flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${r.tone === 'post' ? 'bg-slate-500/10 text-slate-900' : r.tone === 'clean' ? 'bg-slate-500/10 text-slate-800' : 'bg-emerald-500/15 text-emerald-800'}`}><Glyph k={r.tone === 'post' ? 'end' : r.tone === 'clean' ? 'checklist' : 'pre'} className="h-3.5 w-3.5" />{r.label}</span></span>
     <span className="mt-1 block text-[15px] font-semibold text-slate-900">Next: {r.next}</span>
     <span className="mt-1 flex items-end gap-2">
       <span className={`min-w-0 flex-1 text-sm ${r.stalled ? 'text-amber-900' : 'text-slate-600'}`}>{r.last ? <>Left off: {r.last.what ? `${r.last.what} · ` : ''}{who ? `${who} · ` : ''}<span className="whitespace-nowrap">{agoShort(r.last.at, now)}</span></> : begun ? `${r.done} step${r.done > 1 ? 's' : ''} signed` : 'Not started yet'}
         {r.stalled && !r.last && <b className="block">Idle {r.idleMin < 60 ? `${Math.round(r.idleMin)} min` : `${Math.floor(r.idleMin / 60)} h ${Math.round(r.idleMin % 60)} min`}</b>}</span>
-      <span className="flex min-h-11 shrink-0 items-center rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">{owner ? 'View →' : begun ? 'Pick up →' : 'Start →'}</span></span>
+      <span className="flex min-h-11 shrink-0 items-center rounded-xl ui-solid px-3 text-sm font-semibold">{owner ? 'View →' : begun ? 'Pick up →' : 'Start →'}</span></span>
   </Link>;
 }
 
@@ -107,7 +107,7 @@ export default function LabDesk({ now }: { now: number }) {
       {/* who signed what this shift (owner 22-12-2026): full for Shift Incharge / Admin / Owner, one folded line for operators */}
       <ShiftActivity now={now} compact={!lead} />
 
-      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-sky-700">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={m.code} sub={[m.down_reason ?? 'Down', m.maintenance?.blocker].filter(Boolean).join(' · ')} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
+      {down.length > 0 && <Section title={`In maintenance (${down.length})`} action={<Link href="/maintenance" className="text-sm font-semibold text-slate-900 underline">Maintenance →</Link>}><List>{down.sort(byCode).map((m) => <Row key={m.id} href={`/machine?code=${m.code}`} lead={<Icon k="maintenance" tone="red" />} title={m.code} sub={[m.down_reason ?? 'Down', m.maintenance?.blocker].filter(Boolean).join(' · ')} right={fmtHours(hoursSince(m.since, now))} />)}</List></Section>}
 
       {can('floor.checklist') && toClean.length > 0 && <Section title={`To clean (${toClean.length})`}>
         <Chips items={toClean.sort(byCode).map((m) => ({ code: m.code, href: `/machine?code=${m.code}&do=checklist`, note: 'to clean', tone: 'bg-amber-50 ring-amber-200' }))} /></Section>}

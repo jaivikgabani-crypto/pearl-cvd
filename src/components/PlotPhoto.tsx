@@ -17,7 +17,7 @@ export default function PlotPhoto({ photo, src, alt }: { /** a photo of this for
     <div className={big ? 'space-y-2' : 'flex items-center gap-3'} aria-label="Plotting photo" role="group">
       <PhotoView src={url} path={path} alt={alt} fit={big ? 'contain' : 'cover'} className={big ? 'block h-[min(70vh,24rem)] w-full rounded-xl bg-slate-500/10' : 'block h-20 w-20 shrink-0 rounded-xl'} />
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 text-sm">
-        <button type="button" aria-expanded={big} onClick={() => setBig(!big)} className="press min-h-11 rounded-xl px-3 font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">{big ? 'Make it small' : 'Show large here'}</button>
+        <button type="button" aria-expanded={big} onClick={() => setBig(!big)} className="press min-h-11 rounded-xl px-3 font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">{big ? 'Make it small' : 'Show large here'}</button>
         <span className="text-xs text-slate-600">Tap the photo for full screen and zoom.</span></div>
     </div>);
 }

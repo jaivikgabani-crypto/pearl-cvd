@@ -14,7 +14,7 @@ import { useSession } from '@/lib/session';
 import LogPhotos from './LogPhotos';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-800 ring-slate-300'}`;
+const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 
 /** "What was done today": the work, what it waits for, when it is ready, photos */
 export function WorkLogSheet({ e, close, done }: { e: MEvent; close: () => void; done: (l: WorkLog) => void }) {
@@ -69,7 +69,7 @@ export default function DownCard({ e, logs, parts, now, canWork, canEnd, onLog, 
       {last && !all && <div className="mt-3 flex items-start gap-3"><div className="min-w-0 flex-1 text-sm"><p className="line-clamp-2 text-slate-800">{last.work ?? 'Photos'}</p><p className="text-xs text-slate-600">{[last.by, mday(last.at)].filter(Boolean).join(' · ')}</p></div><LogPhotos paths={last.photos} alt={`${e.machine} work`} max={1} /></div>}
       {all && <ol className="mt-3 space-y-3 border-l-2 border-slate-200 pl-3" aria-label="Work so far">{story.map((x) => <li key={x.id} className="text-sm">
         <p className="text-xs text-slate-600">{[mday(x.at), x.by].filter(Boolean).join(' · ')}</p>{x.t && <p className="font-medium text-slate-900">{x.t}</p>}{x.s && <p className="text-slate-700">{x.s}</p>}<LogPhotos paths={x.ph} alt={`${e.machine} work`} /></li>)}</ol>}
-      {story.length > (last ? 1 : 0) && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-1 min-h-11 text-sm font-semibold text-sky-700">{all ? 'Show less' : `All ${story.length} entries`}</button>}
+      {story.length > (last ? 1 : 0) && <button type="button" onClick={() => setAll(!all)} aria-expanded={all} className="mt-1 min-h-11 text-sm font-semibold text-slate-900 underline">{all ? 'Show less' : `All ${story.length} entries`}</button>}
       {(canWork || canEnd) && <div className="mt-3 grid grid-cols-2 gap-2">
         {canWork && <Button full onClick={() => setSheet('log')}>Work log</Button>}{canEnd && <Button full kind="secondary" onClick={() => setSheet('ready')}>Ready again</Button>}
         {canWork && <><Button full kind="secondary" href={link('part', e.machine)}>Change part</Button><Button full kind="secondary" href={link('repair', e.machine)}>To repair</Button></>}</div>}

@@ -1,11 +1,13 @@
 'use client';
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
 import { clearDraft, useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
 import { announce } from '@/lib/saved';
 import { useNumKeys } from '@/lib/numkeys';
-import { Busy, Loading, Page } from '@/components/ui';
+import { Loading, Page, Swap } from '@/components/ui';
 import { usePinGate } from '@/components/SignOff';
 import PhotoInput from '@/components/PhotoInput';
 import BulkImages from '@/components/BulkImages';
@@ -178,10 +180,10 @@ export default function Purchase() {
       <ul className="max-h-[50dvh] divide-y divide-slate-100 overflow-y-auto rounded-2xl bg-white text-sm shadow-sm">
         {result.items.map((it) => <li key={it.no} className="flex justify-between gap-2 p-2"><span><PeCode no={it.no} /></span><span className="text-slate-500">{it.barcode ?? ''}</span></li>)}</ul>
       {pieceKind && <button onClick={() => openLabels(result.items.map((i, k) => { const r = rows.filter((x) => x.weight)[k]; return { no: i.no, barcode: i.barcode ?? null, line2: `${i.weight} ct`, code: shortCode(kind === 'block' ? 'block' : 'seed', i.barcode), weight: i.weight, length: r?.length, width: r?.width, height: r?.height }; }), router)}
-        className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print {result.items.length} labels</button>}
+        className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Print {result.items.length} labels</button>}
       {/* one tap to a batch of these pieces (owner 20-12-2026): /batches opens Make a batch with them ticked, ready for Auto-arrange */}
       {pieceKind && can('floor.load_batch') && lotCode(result.purchase_no) && <button onClick={() => router.push(`/batches?make=1&pick=${lotCode(result.purchase_no)}`)}
-        className="h-14 w-full rounded-2xl bg-sky-700 text-lg font-semibold text-white">Make a batch from these {result.items.length} pieces →</button>}
+        className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Make a batch from these {result.items.length} pieces →</button>}
       <button onClick={() => { setResult(null); setRows([blank]); setPhotos([]); }} className="h-12 w-full rounded-xl border border-slate-300 bg-white">New purchase</button>
     </main>);
 
@@ -191,7 +193,7 @@ export default function Purchase() {
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="What are you buying">
         {([['seed', 'Seeds'], ['block', 'Blocks'], ['moly', 'Moly'], ['consumable', 'Other items']] as const).map(([k, l]) => (
           <button key={k} onClick={() => setKind(k)} aria-pressed={kind === k}
-            className={`h-14 rounded-2xl text-lg font-semibold ${kind === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{l}</button>))}
+            className={`h-14 rounded-2xl text-lg font-semibold ${kind === k ? 'ui-picked' : 'border border-slate-200 bg-white'}`}>{l}</button>))}
       </div>
       <section className="grid grid-cols-2 gap-3 rounded-2xl bg-white p-4 shadow-sm sm:grid-cols-4">
         <label className="text-sm font-medium">Date<input type="date" className={`${input} mt-1`} value={date} onChange={(e) => setDate(e.target.value)} /></label>
@@ -234,7 +236,7 @@ export default function Purchase() {
           <button className="h-11 rounded-xl border border-slate-300 px-4" onClick={applyPaste}>Add pasted rows</button></details>
         {fileInfo && <p role="status" className="mt-1 text-sm text-emerald-700">{fileInfo}</p>}
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-sky-500/10 px-3 py-2 text-sm tabular-nums text-slate-800 ring-1 ring-inset ring-sky-500/20" aria-label="Lot summary">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-slate-500/10 px-3 py-2 text-sm tabular-nums text-slate-800 ring-1 ring-inset ring-slate-500/25" aria-label="Lot summary">
           <b>{filledRows.length} {noun}{filledRows.length === 1 ? '' : 's'}</b><span>{totalW.toFixed(3)} ct</span><span>Avg H {avgHt != null ? avgHt.toFixed(2) : '—'} mm</span>
           <span>{withPhoto}/{filledRows.length} photos</span>{kind === 'seed' && <span className={noBand ? 'font-semibold text-amber-800' : ''}>{noBand} missing band</span>}
           {big && <button type="button" onClick={() => { setEditAll((x) => !x); setRows((rs) => rs.map((r) => ({ ...r, edit: false }))); }} aria-pressed={editAll}
@@ -256,7 +258,7 @@ export default function Purchase() {
                 <span className="text-xs font-semibold text-slate-500">#{i + 1}</span><b>{r.weight}</b><span>{r.length || '–'}</span><span>{r.width || '–'}</span><span>{r.height || '–'}</span>
                 <span className="col-span-3 truncate text-slate-700 sm:col-span-1">{masters.bands.find((b) => b.id === (r.size_band_id || bandFor(r.height)))?.label ?? '—'}</span>
                 <span>{code(masters.colors, r.color_id)}</span><span>{code(masters.stress, r.stress_id)}</span>{photoBtn}
-                <button type="button" className="h-10 rounded-lg text-sm font-semibold text-sky-800" aria-label={`Edit row ${i + 1}`} onClick={() => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, edit: true } : x)))}>Edit</button>
+                <button type="button" className="h-10 rounded-lg text-sm font-semibold text-slate-900" aria-label={`Edit row ${i + 1}`} onClick={() => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, edit: true } : x)))}>Edit</button>
               </div>);
             return (
               <div key={i} className={`grid grid-flow-row-dense grid-cols-6 items-center gap-1.5 border-t border-slate-100 px-2 py-1.5 ${COLS}`} aria-label={`Row ${i + 1}`}>
@@ -278,11 +280,10 @@ export default function Purchase() {
         </div>
       </section>}
       {/* one row's photos, opened from its 📷 / "1 ✓" badge (owner 20-12-2026: no full photo box inside every row) */}
-      {pieceKind && photoRow != null && rows[photoRow] && <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 sm:items-center" role="dialog" aria-label={`Row ${photoRow + 1} photos`} onClick={() => setPhotoRow(null)}>
-        <div className="surface w-full max-w-md space-y-3 rounded-2xl bg-white p-4 shadow-lg" onClick={(e) => e.stopPropagation()}>
-          <h3 className="font-semibold">Row #{photoRow + 1} · {rows[photoRow].weight || '—'} ct</h3>
-          <PhotoInput label={`Row ${photoRow + 1} photo`} kind="piece" value={rows[photoRow].photos ?? []} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === photoRow ? { ...x, photos: v } : x)))} />
-          <button type="button" onClick={() => setPhotoRow(null)} className="h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">Done</button></div></div>}
+      {pieceKind && photoRow != null && rows[photoRow] && <Sheet label={`Row ${photoRow + 1} photos`} title={`Row #${photoRow + 1} · ${rows[photoRow].weight || '—'} ct`} width="max-w-md" close={() => setPhotoRow(null)} action={null}
+        footer={<Button full onClick={() => setPhotoRow(null)}>Done</Button>}>
+        <PhotoInput label={`Row ${photoRow + 1} photo`} kind="piece" value={rows[photoRow].photos ?? []} onChange={(v) => setRows((rs) => rs.map((x, j) => (j === photoRow ? { ...x, photos: v } : x)))} />
+      </Sheet>}
       {pieceKind && <section className="rounded-2xl bg-white p-4 shadow-sm">
         <PhotoInput label={`Photo of the purchased ${kind === 'block' ? 'blocks' : 'seeds'}`} kind="purchase" value={photos} onChange={setPhotos} required={!rows.filter((r) => r.weight).every((r) => r.photos?.length)} />
         <p className="mt-1 text-xs text-slate-500">Shown on every piece of this purchase. Not needed when every row has its own photo (📷 on the row). Needs internet to save.</p></section>}
@@ -305,12 +306,12 @@ export default function Purchase() {
       </section>}
 
       {/* sticky Save bar (owner 20-12-2026): live summary + what is still missing, no scrolling past the list */}
-      <div className="kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
+      <div className="ui-nest kb-unstick solid-bar sticky bottom-3 z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10">
         {pieceKind && <p className="flex flex-wrap gap-x-3 px-1 text-sm tabular-nums text-slate-700" aria-label="Save summary"><b>{filledRows.length} {noun}{filledRows.length === 1 ? '' : 's'} · {totalW.toFixed(3)} ct</b>
           {noBand > 0 && <span className="font-semibold text-amber-800">{noBand} missing size band</span>}
           {noPhoto > 0 && <span className="font-semibold text-amber-800">{noPhoto} without photo{photos.length ? '' : ' (or add one purchase photo)'}</span>}</p>}
         {err && <p className="px-1 text-sm font-medium text-red-600" role="alert">{err}</p>}
-        <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Save purchase'}</button>
+        <button disabled={busy} onClick={() => void submit()} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50"><Swap on={busy} busy="Saving…">Save purchase</Swap></button>
       </div>
       {pinEl}
     </Page>

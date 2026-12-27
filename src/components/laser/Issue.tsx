@@ -215,13 +215,13 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set([...picked.map((p) => p.piece_id), ...issuedIds])} home={home} onPick={pickPacket} />
         {oldBatches.length > 0 && <ul className="mt-1 divide-y divide-slate-100 rounded-xl border border-slate-200" aria-label="Older batches found">{oldBatches.map((b) => (
           <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 px-3 py-2">
-            <span><span className="mr-2 rounded bg-sky-700 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
+            <span><span className="mr-2 rounded ui-solid px-1.5 py-0.5 text-[10px] font-bold uppercase">batch</span><PeCode no={b.batch_no ?? 'New batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
               <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
-            <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>}
+            <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
             <KindPill kind={kindOf(r.piece_type)} className="mr-2" />
-            {issueRank(r.box) === 0 && <span className="mr-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">issue first</span>}
+            {issueRank(r.box) === 0 && <span className="mr-2 rounded bg-slate-500/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-900">issue first</span>}
             <PeCode no={r.piece_no} hint={{ ...at(r), size: r.length }} /><span className="block break-words text-sm text-slate-600">{facts(r)}</span>{(r.batch_no || r.length) && <span className="block text-xs text-slate-500">{[r.batch_no, r.length ? `${r.length}×${r.width ?? '—'} mm` : null].filter(Boolean).join(' · ')}</span>}</button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && !oldBatches.length && <p className="mt-2 text-sm text-slate-500">No available piece for {op === 'pkt' ? 'PKT (final chocolates and blocks)' : 'facing (chocolates between cycles and blocks)'}.</p>}
@@ -235,12 +235,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         <h2 className="font-semibold">Process</h2>
         <div className="grid gap-2" role="group" aria-label="Usual groups">
           {PRESETS.filter((x) => presetFits(x, types)).map((x) => { const on = presetOf(procs, types, done0) === x.id; return <button key={x.id} type="button" onClick={() => setProcs(on ? [] : x.procs)} aria-pressed={on}
-            className={`press min-h-12 rounded-xl px-4 py-2 text-left font-semibold ${on ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{[...needed(x.procs, types, done0), x.name].join(' + ')}</button>; })}
+            className={`press min-h-12 rounded-xl px-4 py-2 text-left font-semibold ${on ? 'ui-picked' : 'border border-slate-200 bg-white'}`}>{[...needed(x.procs, types, done0), x.name].join(' + ')}</button>; })}
         </div>
         <p className="text-sm text-slate-600">Or one by one:</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
           {LASER_PROCESSES.map((pr) => <button key={pr} type="button" disabled={must.includes(pr)} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
-            className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
+            className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'ui-picked' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
         {must.length > 0 && <p className="text-sm text-slate-600">A chocolate that is sliced needs {must.join(' and ')} first: added by itself.</p>}
         <AimFields procs={procs} v={aim} set={(x) => { if (x.face !== undefined) setFace(x.face); if (x.seed !== undefined) setSr(x.seed); if (x.n !== undefined) setPer(x.n); }} note={avg && <>
@@ -256,7 +256,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
             <li key={b.id}><Link href={`/laser?pieces=${b.id}`} className="flex min-h-14 items-center justify-between gap-2 py-2">
               <span><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /> · {b.cells.filter((c) => c.piece_type === 'block' && c.piece_id).length} pcs
                 <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
-              <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>
+              <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>
         </section>)}
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Operator">
         {/* in-house laser is the usual way; an outside party is rare (owner 09-12-2026), so it is a small link */}
@@ -272,7 +272,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
           {/* 1-tap operator chips (owner 21-12-2026): the laser staff on the current IST shift first; the rest / on leave behind a toggle */}
           <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Issue to">
             {opsShown.map((o) => <button key={o.id} type="button" role="radio" aria-checked={to === o.id} onClick={() => setTo(to === o.id ? '' : o.id)}
-              className={`min-h-12 rounded-xl px-4 text-left font-semibold ring-1 ring-inset ${to === o.id ? 'bg-sky-700 text-white ring-sky-700' : onShift(o, shiftNow) ? 'bg-white text-slate-900 ring-sky-300' : 'bg-white text-slate-600 ring-slate-300'}`}>
+              className={`min-h-12 rounded-xl px-4 text-left font-semibold ring-1 ring-inset ${to === o.id ? 'ui-picked' : onShift(o, shiftNow) ? 'bg-white text-slate-900 ring-slate-300' : 'bg-white text-slate-600 ring-slate-300'}`}>
               {to === o.id ? '✓ ' : ''}{o.name}{onLeave(o) ? <span className="ml-1 text-xs font-normal"> · on leave</span> : !onShift(o, shiftNow) ? <span className="ml-1 text-xs font-normal"> · {SHIFT_LABEL[o.shift as Shift] ?? ''}</span> : null}</button>)}
           </div>
           {opsHidden > 0 && <button type="button" onClick={() => setAllOps(!allOps)} aria-pressed={allOps} className="min-h-11 text-sm font-semibold text-slate-600 underline underline-offset-2">
@@ -287,13 +287,13 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         </div>}
         <input className={input} placeholder="Remarks (e.g. H.T. OK)" aria-label="Remarks" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
-      {forBatch && <p className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200" role="note">Loose pieces of <b>{batchTitle(forBatch, 'the batch')}</b> after cycle {lastCycleNo(forBatch)}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
+      {forBatch && <p className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300" role="note">Loose pieces of <b>{batchTitle(forBatch, 'the batch')}</b> after cycle {lastCycleNo(forBatch)}: they come back to this batch, and the heights after the laser become the next start heights.</p>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026); above the floating bottom bar on a phone (24-12-2026) */}
-      <div className="kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
+      <div className="ui-nest kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
         <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {totalText}{together != null ? ' (weighed together)' : ''}</p>
         {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
-        <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
+        <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>
       {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to, allowedRoles: ['laser'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
         const jobId = uuid();

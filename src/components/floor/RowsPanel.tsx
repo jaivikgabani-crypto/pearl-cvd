@@ -5,7 +5,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import HolderGrid from '@/components/HolderGrid';
 import PlotPhoto from '@/components/PlotPhoto';
-import { Busy } from '@/components/ui';
+import { Swap } from '@/components/ui';
 import { type Layout, packRows, rowsProblem } from '@/lib/layout';
 import type { PhotoRef } from '@/lib/photos';
 import { readRows } from '@/lib/readRows';
@@ -32,7 +32,7 @@ export function ReadRows({ photos, n, now, hand, onRows, anyCount }: { photos: P
       : <div role="alert" className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">The photo shows <b className="tabular-nums">{got.join('-')}</b> = {sum(got)} pieces, but {n} go in. Check the pieces and the photo.
         {anyCount && !same(got) && link(`Use ${got.join('-')} anyway`)}</div>)}
     {err && <p role="status" className="text-sm text-slate-700">{err}</p>}
-    <button type="button" disabled={busy} onClick={() => setAgain((x) => x + 1)} className="press min-h-11 w-full rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300 disabled:opacity-60">{busy ? <Busy>Reading the rows from the photo…</Busy> : 'Read the rows again'}</button>
+    <button type="button" disabled={busy} onClick={() => setAgain((x) => x + 1)} className="press min-h-11 w-full rounded-xl px-4 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300 disabled:opacity-60"><Swap on={busy} busy="Reading the rows from the photo…">Read the rows again</Swap></button>
   </div>;
 }
 

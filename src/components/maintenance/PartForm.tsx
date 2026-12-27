@@ -11,8 +11,8 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const tile = (on: boolean) => `press min-h-14 rounded-2xl px-3 py-2 text-left ring-1 ring-inset ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-900 ring-slate-300'}`;
-const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-800 ring-slate-300'}`;
+const tile = (on: boolean) => `press min-h-14 rounded-2xl px-3 py-2 text-left ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-900 ring-slate-300'}`;
+const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 const L = ({ t, children }: { t: string; children: React.ReactNode }) => <label className="block"><span className="mb-1 block text-sm font-semibold">{t}</span>{children}</label>;
 
 export default function PartForm({ machines, openId, parts, machine, notDown, picker, done }: { machines: { id: string; code: string; state: string }[]; openId: (machineId: string) => string | null; parts: RegPart[]; machine: string;

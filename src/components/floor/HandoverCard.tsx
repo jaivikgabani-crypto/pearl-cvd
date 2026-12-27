@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Glyph } from '@/components/Icon';
 import { usePinGate } from '@/components/SignOff';
-import { Busy } from '@/components/ui';
+import { Swap } from '@/components/ui';
 import { act, type Machine } from '@/lib/floor';
 import { isOwner } from '@/lib/desk';
 import { byLine, cellNos, countdown, handoverOf, NO_PLAN, planGap, planPayload, type Plan, seenLine, unreadFor } from '@/lib/shiftHandover';
@@ -26,9 +26,9 @@ export default function HandoverCard({ m, act: canAct, quiet }: { m: Machine; /*
     gate(`Plan for ${m.code}`, async (who) => { await act('plan.add', { machine_id: m.id, cycle_id: m.cycle?.id, ...planPayload(plan), signed_by: who.id }, person!.id); setAdding(false); setPlan(NO_PLAN); }); };
   const iAmLast = h.last?.by_id === person?.id;
   return (<>
-    <section aria-label="Shift handover" className={`rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ${unread ? 'ring-2 ring-sky-600/60' : 'ring-slate-900/5'}`}>
-      <div className="flex items-center gap-2"><Glyph k="handover" className="h-5 w-5 shrink-0 text-sky-700" /><h3 className="min-w-0 flex-1 font-semibold">Shift handover</h3>
-        {unread && <span className="rounded-full bg-sky-700 px-2 py-0.5 text-xs font-semibold text-white">Unread</span>}</div>
+    <section aria-label="Shift handover" className={`rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ${unread ? 'ring-2 ring-slate-900' : 'ring-slate-900/5'}`}>
+      <div className="flex items-center gap-2"><Glyph k="handover" className="h-5 w-5 shrink-0 text-slate-900" /><h3 className="min-w-0 flex-1 font-semibold">Shift handover</h3>
+        {unread && <span className="rounded-full ui-solid px-2 py-0.5 text-xs font-semibold">Unread</span>}</div>
       {h.items.length === 0 && <p className="mt-1 text-sm text-slate-600">Nothing to hand over · continue running</p>}
       <ul className="mt-1 divide-y divide-slate-100">{h.items.map((i) => { const c = i.plan?.due_at ? countdown(i.plan.due_at, now) : null; return <li key={i.id} className="py-2">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[15px]"><span className={`font-semibold ${i.serious ? 'text-red-700' : 'text-slate-900'}`}>{i.text}</span>{c && <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums ${TONE[c.tone]}`}>{c.t}</span>}</p>
@@ -36,11 +36,11 @@ export default function HandoverCard({ m, act: canAct, quiet }: { m: Machine; /*
           {mayAct && i.plan && <>{i.plan.kind !== 'shut' && <button type="button" onClick={() => close(i.id, 'done', i.text)} className="min-h-9 rounded-lg px-3 text-sm font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/40">Done</button>}
             <button type="button" onClick={() => close(i.id, 'cancelled', i.text)} className="min-h-9 rounded-lg px-3 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">Cancel</button></>}</div></li>; })}</ul>
       {h.last && <div className="mt-1 flex items-center gap-2 border-t border-slate-100 pt-2"><p className={`min-w-0 flex-1 text-xs font-medium ${h.seen.length ? 'text-emerald-800' : 'text-amber-800'}`}>{h.seen.length ? '✓ ' : ''}{seenLine(h)}</p>
-        {mine && !iAmLast && !h.seen.some((s) => s.by_id === person?.id) && <button type="button" disabled={busy} onClick={() => void seen()} className="press min-h-11 shrink-0 rounded-xl bg-sky-700 px-4 text-sm font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : '✓ Got it'}</button>}</div>}
+        {mine && !iAmLast && !h.seen.some((s) => s.by_id === person?.id) && <button type="button" disabled={busy} onClick={() => void seen()} className="press min-h-11 shrink-0 rounded-xl btn-liquid px-4 text-sm font-semibold disabled:opacity-50"><Swap on={busy} busy="Saving…">✓ Got it</Swap></button>}</div>}
       {err && !adding && <p className="mt-1 text-sm font-medium text-red-700" role="alert">{err}</p>}
       {mayAct && (adding ? <div className="mt-2 space-y-2"><PlanPicker m={{ ...m, handover: null }} value={plan} onChange={(p) => { setPlan(p); setErr(''); }} title="New plan" />{err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
         <div className="flex gap-2"><button type="button" onClick={() => { setAdding(false); setPlan(NO_PLAN); setErr(''); }} className="h-12 flex-1 rounded-xl font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">Back</button>
-          <button type="button" onClick={add} className="h-12 flex-[2] rounded-xl bg-slate-900 font-semibold text-white">Save plan · PIN</button></div></div>
-        : <button type="button" onClick={() => setAdding(true)} className="mt-1 min-h-11 text-sm font-semibold text-sky-700">+ Add a plan for the next shift</button>)}
+          <button type="button" onClick={add} className="h-12 flex-[2] rounded-xl btn-liquid font-semibold">Save plan · PIN</button></div></div>
+        : <button type="button" onClick={() => setAdding(true)} className="mt-1 min-h-11 text-sm font-semibold text-slate-900 underline">+ Add a plan for the next shift</button>)}
     </section>{pinEl}</>);
 }

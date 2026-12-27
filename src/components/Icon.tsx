@@ -66,14 +66,14 @@ const P: Record<string, string> = {
 const SLATE = 'bg-slate-100 text-slate-700';
 const T: Record<string, string> = {
   machines: 'bg-emerald-50 text-emerald-700', heat: 'bg-emerald-50 text-emerald-700', reactor: 'bg-emerald-50 text-emerald-700', run: 'bg-indigo-50 text-indigo-700', start: 'bg-emerald-50 text-emerald-700',
-  batches: 'bg-sky-50 text-sky-700', load: 'bg-sky-50 text-sky-700', reading: 'bg-sky-50 text-sky-700', scan: 'bg-sky-50 text-sky-700', devices: 'bg-sky-50 text-sky-700',
+  batches: 'bg-slate-500/10 text-slate-900', load: 'bg-slate-500/10 text-slate-900', reading: 'bg-slate-500/10 text-slate-900', scan: 'bg-slate-500/10 text-slate-900', devices: 'bg-slate-500/10 text-slate-900',
   laser: 'bg-violet-50 text-violet-700', photos: 'bg-violet-50 text-violet-700', vault: 'bg-violet-50 text-violet-700', parties: 'bg-violet-50 text-violet-700', polish: 'bg-fuchsia-50 text-fuchsia-700', labels: 'bg-fuchsia-50 text-fuchsia-700',
   stock: 'bg-amber-50 text-amber-700', boxes: 'bg-amber-50 text-amber-700', receive: 'bg-amber-50 text-amber-700', defect: 'bg-amber-50 text-amber-700', override: 'bg-amber-50 text-amber-700', purchase: 'bg-emerald-50 text-emerald-700',
   dashboard: 'bg-indigo-50 text-indigo-700', result: 'bg-indigo-50 text-indigo-700', final: 'bg-indigo-50 text-indigo-700', people: 'bg-indigo-50 text-indigo-700', growth: 'bg-emerald-50 text-emerald-700', economics: 'bg-emerald-50 text-emerald-700',
   utilities: 'bg-cyan-50 text-cyan-700', cylinders: 'bg-cyan-50 text-cyan-700', forms: 'bg-cyan-50 text-cyan-700', pre: 'bg-cyan-50 text-cyan-700',
   maintenance: 'bg-orange-50 text-orange-700', part: 'bg-orange-50 text-orange-700', repair: 'bg-orange-50 text-orange-700',
   hold: 'bg-rose-50 text-rose-700', end: 'bg-rose-50 text-rose-700', down: 'bg-rose-50 text-rose-700', signout: 'bg-rose-50 text-rose-700',
-  sync: 'bg-emerald-50 text-emerald-700', back: 'bg-emerald-50 text-emerald-700', checklist: 'bg-emerald-50 text-emerald-700', admin: 'bg-slate-900 text-white',
+  sync: 'bg-emerald-50 text-emerald-700', back: 'bg-emerald-50 text-emerald-700', checklist: 'bg-emerald-50 text-emerald-700', admin: 'ui-solid',
 };
 /** the tint says how urgent it is instead of what it is */
 const TONE = { red: 'bg-red-500/10 text-red-700', amber: 'bg-amber-400/25 text-amber-900', green: 'bg-emerald-500/10 text-emerald-800', blue: 'bg-sky-500/10 text-sky-800', violet: 'bg-violet-500/10 text-violet-800' } as const;

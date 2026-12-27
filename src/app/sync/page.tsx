@@ -34,7 +34,7 @@ export default function SyncPage() {
           : <p className="mt-1 font-medium text-emerald-800">Online-only mode active — every save goes straight to the server.</p>}
         {/* always tappable while entries wait: it checks the server itself, the phone's offline flag can be stale (plan 16-12-2026) */}
         {pending.length > 0 && <button disabled={busy || !online} onClick={async () => { setBusy(true); setErr(await syncNow()); setBusy(false); }}
-                className="mt-3 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Send the older entries now' : 'Reconnect to send them'}</button>}
+                className="mt-3 h-12 w-full rounded-xl btn-liquid font-semibold disabled:opacity-40">{busy ? <Busy>Syncing…</Busy> : online ? 'Send the older entries now' : 'Reconnect to send them'}</button>}
         {/* a photo that would not upload holds only the entries of its own batch / machine; try it again here (owner 16-12-2026) */}
         {photos > 0 && <button disabled={busy || !online} onClick={async () => { setBusy(true); const n = await uploadPendingPhotos().catch(() => 0); setErr((await syncNow()) ?? (n ? null : 'The photo could not be uploaded yet. Check the internet and try again.')); setBusy(false); }}
           className="mt-2 h-12 w-full rounded-xl border border-slate-300 bg-white font-semibold text-slate-900 disabled:opacity-40">Retry photo upload ({photos})</button>}
@@ -49,7 +49,7 @@ export default function SyncPage() {
             <div className="text-red-800">{c.error}</div>
             <div className="mt-2 flex gap-2">
               <button disabled={busy} onClick={async () => { setBusy(true); await retryConflict(c.client_id); setErr(await syncNow()); setBusy(false); }}
-                className="min-h-11 rounded-lg bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Retry</button>
+                className="min-h-11 rounded-lg btn-liquid px-4 font-semibold disabled:opacity-40">Retry</button>
               <button onClick={() => void dismissConflict(c.client_id)} className="min-h-11 rounded-lg border border-red-300 bg-white px-3">Dismiss</button></div>
           </li>))}</ul>
       </section>}

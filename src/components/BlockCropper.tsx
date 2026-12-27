@@ -31,7 +31,7 @@ const outline = (b: Block): Pt[] => b.q.flatMap((p, i) => { const c = b.c[i]; re
 const pts = (ps: Pt[]) => ps.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' ');
 const middle = (q: Pt[]): Pt => [q.reduce((s, p) => s + p[0], 0) / 4, q.reduce((s, p) => s + p[1], 0) / 4];
 const btn = 'press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold disabled:opacity-50';
-const ghost = 'btn-glass text-slate-900', on = 'bg-slate-900 text-white';
+const ghost = 'btn-glass text-slate-900', on = 'ui-picked';
 
 export default function BlockCropper({ job, onClose, hidden = false }: { job: CropJob; onClose: () => void; hidden?: boolean }) {
   const { boot, can, person } = useSession(); const { gate, pinEl } = usePinGate();
@@ -182,7 +182,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
               <div className="flex gap-2"><button type="button" onClick={() => setRowsAsk(false)} className={`${btn} flex-1 ${ghost}`}>Cancel</button>
                 <button type="button" onClick={saveRows} disabled={!!busy || total !== cells.length} className={`${btn} flex-1 ${on}`}>Save rows · PIN</button></div></div>
               : <button type="button" onClick={() => setRowsAsk(true)} disabled={!!busy || total !== cells.length} className={`${btn} w-full ${ghost}`}>Save rows to batch</button>)}
-          <button type="button" onClick={() => void save()} disabled={!!busy || !right || (!known && total !== cells.length)} className="press h-14 w-full rounded-2xl btn-sky text-lg font-semibold text-white disabled:opacity-50">{!blocks ? 'Save all' : known ? `Save all ${blocks.length} blocks` : `Rows are right · save ${blocks.length} blocks`}</button>
+          <button type="button" onClick={() => void save()} disabled={!!busy || !right || (!known && total !== cells.length)} className="press h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">{!blocks ? 'Save all' : known ? `Save all ${blocks.length} blocks` : `Rows are right · save ${blocks.length} blocks`}</button>
         </>}
       </div>
       {pinEl}

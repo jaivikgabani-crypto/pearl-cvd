@@ -27,7 +27,7 @@ export default function HistoryPicker({ batchId, start = '', pieces, ticked, onT
       {rows === null && !err ? <Loading text="Looking…" inline /> : <ul className="space-y-2" aria-label="Older batches">
         {!q && !!rows?.length && <li className="text-sm font-semibold text-slate-700">Looks like the same run</li>}
         {show.map((c) => { const w = why(c, pieces); return (
-          <li key={c.batch_id}><label className={`flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl p-3 ring-1 ring-inset ${on(c) ? 'bg-sky-500/10 ring-sky-600' : 'bg-white ring-slate-200'}`}>
+          <li key={c.batch_id}><label className={`flex min-h-14 cursor-pointer items-start gap-3 rounded-2xl p-3 ring-1 ring-inset ${on(c) ? 'bg-slate-500/10 ring-slate-900' : 'bg-white ring-slate-200'}`}>
             <input type="checkbox" className="mt-0.5 h-6 w-6 shrink-0" checked={on(c)} onChange={() => onTick(c)} aria-label={`${c.batch_no ?? ''} ${span(c.lo, c.hi)}`} />
             <span className="min-w-0 flex-1"><span className="flex flex-wrap items-center gap-x-2 gap-y-0.5"><PeCode no={c.batch_no} hint={{ kind: 'batch', machine: c.machine, run: c.run }} />{c.kodllin && <Pill tone="violet">Kodllin</Pill>}{w.strong && <Pill tone="green">Best match</Pill>}</span>
               <span className="mt-0.5 block text-sm font-medium text-slate-800">{span(c.lo, c.hi)}{c.n < c.hi - c.lo + 1 ? ` (${c.n} of them)` : ''} · {hoursText(c.hours)}</span>

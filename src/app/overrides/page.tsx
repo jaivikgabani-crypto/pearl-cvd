@@ -24,7 +24,7 @@ const changed = (a: unknown, b: unknown) => { const x = (a ?? {}) as Record<stri
 /** the pieces of a correction by their company code; many alike stay folded */
 function Nos({ nos, moly }: { nos: string[]; moly?: boolean }) {
   const list = <ul className="mt-0.5 flex flex-wrap gap-x-3 gap-y-1">{nos.map((x) => <li key={x}>{moly ? <span className="break-all font-mono text-xs text-slate-700">{x}</span> : <Link href={`/piece?q=${encodeURIComponent(x)}`} className="inline-flex min-h-8 items-center underline decoration-sky-700"><PeCode no={x} /></Link>}</li>)}</ul>;
-  return nos.length > 3 ? <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-sky-700">{nos.length} {moly ? 'molies' : 'pieces'}</summary>{list}</details> : list;
+  return nos.length > 3 ? <details><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-900 underline">{nos.length} {moly ? 'molies' : 'pieces'}</summary>{list}</details> : list;
 }
 function What({ r }: { r: Fix }) {
   const line = 'tabular-nums text-slate-800';
@@ -49,9 +49,9 @@ export default function Overrides() {
         <p className="text-sm font-medium text-slate-600">Last 7 days</p>
         <p className="flex flex-wrap items-baseline gap-x-2"><b className="text-3xl tabular-nums text-slate-900">{d.week}</b><span className="text-sm text-slate-700">{d.before || d.week ? (more === 0 ? 'the same as the week before' : `${Math.abs(more)} ${more > 0 ? 'more' : 'fewer'} than the week before`) : 'nothing was overridden'}</span></p>
         <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="What to show">{FIX_GROUPS.filter(([k]) => d.counts[k] > 0 || rows.some((r) => groupOf(r.kind, r.field) === k)).map(([k, label]) => <button key={k} type="button" aria-pressed={g === k} onClick={() => setG(g === k ? '' : k)}
-          className={`press min-h-11 rounded-full px-3.5 text-sm font-semibold ${g === k ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300'}`}>{label} <span className="tabular-nums opacity-80">{d.counts[k]}</span></button>)}</div>
+          className={`press min-h-11 rounded-full px-3.5 text-sm font-semibold ${g === k ? 'ui-picked' : 'bg-white text-slate-700 ring-1 ring-inset ring-slate-300'}`}>{label} <span className="tabular-nums opacity-80">{d.counts[k]}</span></button>)}</div>
       </section>}
-      {isPlainAdmin(person, boot) && <p className="text-sm text-slate-700">To put something right, open the piece, the batch or the moly and tap Correct. For many pieces at once, tick them in <Link href="/stock" className="font-semibold text-sky-700 underline">Stock</Link>.</p>}
+      {isPlainAdmin(person, boot) && <p className="text-sm text-slate-700">To put something right, open the piece, the batch or the moly and tap Correct. For many pieces at once, tick them in <Link href="/stock" className="font-semibold text-slate-900 underline">Stock</Link>.</p>}
       {rows?.length === 0 && <Empty>No overrides yet.</Empty>}
       {d?.days.map(({ day, list }) => <section key={day} aria-label={dayName(day)}>
         <h2 className="mb-1.5 flex items-baseline justify-between px-1 text-sm font-semibold text-slate-700"><span>{dayName(day)}</span><span className="tabular-nums">{list.length}</span></h2>

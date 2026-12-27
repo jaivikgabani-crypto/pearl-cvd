@@ -43,8 +43,8 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 flex-1 text-sm" aria-label="Rows"><b className="tabular-nums">{rows.join('-')}</b> <span className="text-slate-600">· {slots.length} places</span></p>
-        {undo && <button type="button" onClick={() => { onChange(undo.cells, undo.layout); setUndo(null); setSel(null); }} className="press min-h-11 rounded-xl px-3 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Undo</button>}
-        <button type="button" aria-expanded={rowsOn} onClick={() => { setRowsOn(!rowsOn); setSel(null); }} className={`press min-h-11 rounded-xl px-3 text-sm font-semibold ring-1 ring-inset ${rowsOn ? 'bg-slate-900 text-white ring-slate-900' : 'text-slate-900 ring-slate-300'}`}>{rowsOn ? 'Rows done' : 'Change rows'}</button>
+        {undo && <button type="button" onClick={() => { onChange(undo.cells, undo.layout); setUndo(null); setSel(null); }} className="press min-h-11 rounded-xl px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Undo</button>}
+        <button type="button" aria-expanded={rowsOn} onClick={() => { setRowsOn(!rowsOn); setSel(null); }} className={`press min-h-11 rounded-xl px-3 text-sm font-semibold ring-1 ring-inset ${rowsOn ? 'ui-picked' : 'text-slate-900 ring-slate-300'}`}>{rowsOn ? 'Rows done' : 'Change rows'}</button>
       </div>
       {rowsOn && <div className="space-y-2 rounded-xl bg-slate-500/5 p-3" aria-label="Pieces per row">
         <RowSteps rows={rows} onChange={setRows}>
@@ -53,7 +53,7 @@ export default function HolderEditor<T extends Piece>({ D, layout, best, cells, 
         <p className="text-xs text-slate-600">Tap an empty place on the holder to switch it off or on.</p>
       </div>}
       <HolderGrid D={D} size={size} cells={shown} label={label} onTap={tap} onMove={(a, b) => move(a, b)} className="mx-auto w-full max-w-[420px] lg:max-w-[520px]" />
-      <div className="min-h-11" aria-live="polite">{chosen ? <div className="flex items-center gap-2 rounded-xl bg-sky-500/10 px-3 py-1 text-sm text-sky-900">
+      <div className="min-h-11" aria-live="polite">{chosen ? <div className="flex items-center gap-2 rounded-xl bg-slate-500/10 px-3 py-1 text-sm text-slate-900">
           <p className="min-w-0 flex-1"><b>{chosen.cell_no} · <PeCode no={chosen.piece_no} /></b> · {mm(chosen.start_height)} mm. Tap where it goes; a taken place swaps.</p>
           {onEmpty && <button type="button" onClick={() => { keep(); onChange([...(placed as T[]).filter((c) => c !== chosen), ...overflow]); setSel(null); }} className="press min-h-11 shrink-0 px-2 font-semibold text-red-700">Take out</button>}
           <button type="button" onClick={() => setSel(null)} className="press min-h-11 shrink-0 px-2 font-semibold">Cancel</button></div>

@@ -8,7 +8,7 @@ import { uuid } from '@/lib/outbox';
 import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { ageHours, isDue, type UField, type UForm } from '@/lib/utility';
-import { Busy, Spinner } from '@/components/ui';
+import { Spinner, Swap } from '@/components/ui';
 
 /** One utility reading: big tiles + number pad (like machine readings), chips for yes/no and choices; warns when nothing changed. */
 export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: string | null; onDone: (nextUnitId?: string) => void }) {
@@ -60,11 +60,11 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         <input className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3 text-base text-slate-900" value={v[f.key]} onChange={(e) => setV((s) => ({ ...s, [f.key]: e.target.value }))} /></label>);
     const opts = f.type === 'yesno' ? ['NO', 'YES'] : f.options ?? [];
     return (
-      <div key={f.key} className={`col-span-2 rounded-2xl border-2 bg-white p-3 shadow-sm sm:col-span-3 ${ch ? 'border-sky-500' : 'border-transparent'}`} role="group" aria-label={f.label}>
+      <div key={f.key} className={`col-span-2 rounded-2xl border-2 bg-white p-3 shadow-sm sm:col-span-3 ${ch ? 'border-slate-900' : 'border-transparent'}`} role="group" aria-label={f.label}>
         <span className="mb-2 block text-sm font-medium text-slate-500">{f.label}</span>
         <div className="flex flex-wrap gap-2">{opts.map((o) => (
           <button key={o} onClick={() => setV((s) => ({ ...s, [f.key]: s[f.key] === o ? '' : o }))} aria-pressed={v[f.key] === o}
-            className={`h-12 min-w-16 rounded-xl px-4 font-semibold ${v[f.key] === o ? (f.type === 'yesno' && o === 'YES' ? 'bg-red-600 text-white' : 'bg-slate-900 text-white') : 'bg-slate-100'}`}>{o}</button>))}</div>
+            className={`h-12 min-w-16 rounded-xl px-4 font-semibold ${v[f.key] === o ? (f.type === 'yesno' && o === 'YES' ? 'bg-red-600 text-white' : 'ui-picked') : 'bg-slate-100'}`}>{o}</button>))}</div>
       </div>);
   };
 
@@ -77,7 +77,7 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
       </div>
       {units.length > 1 && <div className="flex gap-1.5 overflow-x-auto" aria-label={form.unit_label ?? 'Unit'}>{units.map((u) => (
         <button key={u.id} onClick={() => onDone(u.id)} aria-current={u.id === unitId}
-          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${u.id === unitId ? 'bg-slate-900 text-white' : isDue(form, form.last.find((l) => l.unit_id === u.id)) ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-900'}`}>{u.name}</button>))}</div>}
+          className={`h-10 shrink-0 rounded-full px-3 text-sm font-semibold ${u.id === unitId ? 'ui-picked' : isDue(form, form.last.find((l) => l.unit_id === u.id)) ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-900'}`}>{u.name}</button>))}</div>}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{shown.map(tile)}</div>
       {extra.length > 0 && <button onClick={() => setMore((x) => !x)} className="text-sm font-medium text-slate-500 underline">{more ? 'Show fewer' : `More values (${extra.length})`}</button>}
@@ -95,16 +95,16 @@ export default function Entry({ form, unitId, onDone }: { form: UForm; unitId: s
         <div className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4" role="alert">
           <p className="mb-3 font-semibold text-amber-900">Nothing changed since the last reading. Save the same values anyway?</p>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
+            <button disabled={saving} onClick={() => void save(confirm.next, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white"><Swap on={saving} busy="Saving…">Save anyway</Swap></button>
             <button onClick={() => { setConfirm(null); if (padOrder[0]) setTimeout(() => refs.current[padOrder[0]]?.focus(), 0); }} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Change values</button>
           </div>
         </div>
       ) : (
         <div className="space-y-2">
-          <button disabled={saving} onClick={() => void save(!!nextUnit)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
+          <button disabled={saving} onClick={() => void save(!!nextUnit)} className="flex h-16 w-full items-center justify-between rounded-2xl btn-liquid px-5 text-left text-lg font-semibold disabled:opacity-50">
             <span>{nextUnit ? `Save & next: ${nextUnit.name}` : 'Save'}<span className="block text-xs font-normal text-slate-300">{changed.length ? `${changed.length} changed` : repeat && last ? 'nothing changed yet' : ''}</span></span>
             {saving ? <Spinner size={22} current /> : <span aria-hidden>{nextUnit ? '→' : '✓'}</span>}</button>
-          {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">{saving ? <Busy>Saving…</Busy> : 'Save only'}</button>}
+          {nextUnit && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600"><Swap on={saving} busy="Saving…">Save only</Swap></button>}
         </div>)}
 
       {pinEl}

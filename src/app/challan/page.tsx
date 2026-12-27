@@ -11,7 +11,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import JsBarcode from 'jsbarcode';
 import QRCode from 'qrcode';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { Busy, Button, Empty, Loading, Page } from '@/components/ui';
+import { Button, Empty, Loading, Page, Swap } from '@/components/ui';
 import RepairChallan from '@/components/maintenance/RepairChallan';
 import PearlChallan, { type ChallanSite, type ChallanTo } from '@/components/PearlChallan';
 import { addressUnder, type RLine } from '@/lib/maintenance';
@@ -108,8 +108,8 @@ function ChallanPhotos({ kind, jobIds, addTo }: { kind: Kind; jobIds: string[]; 
           </figure>))}</div></>}
       <div className="no-print mt-2 rounded-xl border border-dashed border-slate-300 p-3">
         <PhotoInput label="Add photos to this challan (camera or gallery)" kind="challan" value={add} onChange={setAdd} />
-        {add.length > 0 && <button disabled={busy} onClick={() => void save()} className="mt-2 h-12 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-50">
-          {busy ? <Busy>Saving…</Busy> : `Add ${add.length} photo${add.length > 1 ? 's' : ''} to the challan`}</button>}
+        {add.length > 0 && <button disabled={busy} onClick={() => void save()} className="mt-2 h-12 w-full rounded-xl btn-liquid font-semibold disabled:opacity-50">
+          <Swap on={busy} busy="Saving…">{`Add ${add.length} photo${add.length > 1 ? 's' : ''} to the challan`}</Swap></button>}
         {err && <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-sm text-red-800">{err}</p>}
         {list === null && <Loading text="Loading photos…" inline />}
       </div>

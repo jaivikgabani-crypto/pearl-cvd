@@ -40,8 +40,9 @@
 }
 
 /* ── actions ──  The class is doubled so it wins over the dark palette's text rules in globals.css. */
-.btn-liquid.btn-liquid, .btn-sky.btn-sky { background: var(--primary); color: var(--on-primary); box-shadow: none; }
-:root :is(.btn-liquid, .btn-sky) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-white\/70, .text-white\/80) { color: color-mix(in srgb, var(--on-primary) 72%, transparent); }
+.btn-liquid.btn-liquid, .btn-sky.btn-sky, .ui-solid.ui-solid { background: var(--primary); color: var(--on-primary); box-shadow: none; }   /* .ui-solid: the same look on a badge or step number */
+:root :is(.btn-liquid, .btn-sky, .ui-solid) .text-white { color: var(--on-primary); }
+:root :is(.btn-liquid, .btn-sky, .ui-solid) :is(.text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-white\/70, .text-white\/80) { color: color-mix(in srgb, var(--on-primary) 72%, transparent); }
 .btn-glass.btn-glass { background: var(--fill); box-shadow: inset 0 0 0 1px var(--hairline); }
 .btn-ghost.btn-ghost { background: transparent; color: var(--ink-2); }
 .btn-danger-liquid.btn-danger-liquid { background: var(--danger); color: #fff; box-shadow: none; }
@@ -65,3 +66,26 @@
 :root .ui-field.ui-field input, :root .ui-field.ui-field input:focus { background: transparent; border-color: transparent; outline: none; box-shadow: none; }
 .ui-chip { box-shadow: inset 0 0 0 1px var(--hairline); color: var(--ink-2); }
 .ui-chip.ui-on { background: var(--l1); color: var(--ink-1); box-shadow: inset 0 0 0 1.5px var(--ink-1); }
+
+/* the chosen one of a set (toggle, segment, pick card): outlined in ink like a FilterBar chip, never a filled block */
+.ui-picked.ui-picked { background: var(--l1); color: var(--ink-1); border-color: var(--ink-1); box-shadow: inset 0 0 0 1.5px var(--ink-1); }
+.ui-picked.ui-picked:is(.border, .border-2) { box-shadow: none; }
+:root .ui-picked :is(.text-white, .text-slate-100, .text-slate-200, .text-slate-300, .text-slate-400, .text-white\/70, .text-white\/80) { color: var(--ink-2); }
+
+/* concentric radii: a sheet is 24px round with 12px padding, so what sits inside is 12px round */
+.ui-sheet .rounded-2xl { border-radius: 0.75rem; }
+.ui-nest :is(button, input, a, img, .rounded-xl):not(.rounded-full) { border-radius: 0.5rem; }   /* 16px card, 8px padding */
+
+/* ── motion (PR 159): three small ones, one element at a time, never staggered down a list ── */
+.ui-swap { display: inline-grid; }   /* idle and saving share one cell: the width is the wider of the two, so nothing jumps */
+.ui-swap > * { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; transition: opacity 0.18s ease, visibility 0s; }
+.ui-swap > [data-off="true"] { opacity: 0; visibility: hidden; transition: opacity 0.18s ease, visibility 0s linear 0.18s; }
+@keyframes ui-shake { 20% { transform: translateX(-6px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.ui-shake, .ui-field.ui-bad { animation: ui-shake 0.32s ease-out; }
+@keyframes ui-reveal { from { opacity: 0; transform: translateY(-4px); } }
+.ui-reveal, details[open] > :not(summary) { animation: ui-reveal 0.2s ease-out backwards; }
+/* the grip of a bottom sheet: it follows the finger, then settles */
+.ui-grab { touch-action: none; cursor: grab; }
+.ui-settle { transition: transform 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ui-swap > *, .ui-swap > [data-off="true"] { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ui-shake, .ui-field.ui-bad { animation: none; } .ui-reveal, details[open] > :not(summary) { animation: none; } .ui-settle { transition: none; } }

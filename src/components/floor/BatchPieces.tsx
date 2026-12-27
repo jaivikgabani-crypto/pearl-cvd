@@ -1,6 +1,8 @@
 'use client';
 // Hold, add or swap a piece of a batch that waits for its next cycle (owner 24-12-2026): the only place besides Make a batch where the pieces of a
 // batch change. Start cycle just starts the batch as it is. Same right as starting a cycle; the owner only looks.
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import { useMemo, useState } from 'react';
 import HoldPick from '@/components/HoldPick';
 import Num from '@/components/Num';
@@ -61,27 +63,26 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
       {back.length > 0 && <div><h3 className="text-sm font-semibold">Held before cycle {next}</h3>
         <ul className="divide-y divide-slate-100">{back.map((h) => <li key={h.cell_id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1">{h.no ? <PeCode no={h.no} /> : 'Piece'}<span className="block text-xs text-slate-600">{h.hold_reason}{h.height != null ? ` · ${Number(h.height).toFixed(2)} mm` : ''}</span></span>
           <button type="button" onClick={() => save(`Put back · ${batchTitle(b, 'batch')}`, 'unhold', { cell_id: h.cell_id })} className="press min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Put back</button></li>)}</ul></div>}
-      {grown && (b.changed?.held || b.changed?.added) ? <p role="note" className="rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-200">The pieces changed since cycle {next - 1}, so the batch gets a new number when cycle {next} starts. Weigh what goes in at the start.</p> : null}
+      {grown && (b.changed?.held || b.changed?.added) ? <p role="note" className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300">The pieces changed since cycle {next - 1}, so the batch gets a new number when cycle {next} starts. Weigh what goes in at the start.</p> : null}
     </Card>
-      {sel && !picking && <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center" onClick={close}>
-        <div className="w-full max-w-sm glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Piece ${sel.cell_no}`} data-kb-context={`${batchTitle(b, 'batch')} · piece ${sel.cell_no}`}>
-          <h3 className="text-lg font-bold">Piece {sel.cell_no}</h3>
+      {sel && !picking && <Sheet label={`Piece ${sel.cell_no}`} title={`Piece ${sel.cell_no}`} width="max-w-sm" close={close}
+        footer={<Button kind="ghost" full onClick={close}>Cancel</Button>}>
+        <div data-kb-context={`${batchTitle(b, 'batch')} · piece ${sel.cell_no}`}>
           <p className="mb-4 text-sm text-slate-700"><PeCode no={sel.piece_no} hint={sel.piece_type === 'block' ? batchHint(b) : undefined} /><span className="block text-slate-600">{[sel.piece_type, hOf(sel) != null && `${hOf(sel)!.toFixed(2)} mm`, sel.start_weight != null && !grown && `${Number(sel.start_weight).toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></p>
           {!step ? <div className="space-y-2">
-            <button type="button" onClick={() => setStep('hold')} disabled={b.cells.length < 2} className="h-14 w-full rounded-xl bg-slate-900 font-semibold text-white disabled:opacity-40">Hold it</button>
-            <button type="button" onClick={() => (grown ? setStep('swap') : setPicking('swap'))} className="h-14 w-full rounded-xl bg-sky-700 font-semibold text-white">Swap with another piece</button>
+            <Button kind="danger" full onClick={() => setStep('hold')} disabled={b.cells.length < 2}>Hold it</Button>
+            <Button kind="secondary" full onClick={() => (grown ? setStep('swap') : setPicking('swap'))}>Swap with another piece</Button>
             {!grown && <p className="text-center text-xs text-slate-600">It never grew, so a swapped piece goes straight back to stock.</p>}
           </div> : <>
             <p className="mb-2 text-sm font-medium">{step === 'swap' ? 'The piece you take out goes to the hold box. It is' : 'The held piece is'}</p>
             <HoldPick value={as} onChange={setAs} />
             <p className="mb-2 mt-4 text-sm font-medium">Why</p>
-            <div className="grid grid-cols-2 gap-2">{WHY.map((w) => <button key={w} type="button" aria-pressed={why === w} onClick={() => setWhy(w)} className={`h-12 rounded-xl font-semibold ${why === w ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>{w}</button>)}</div>
+            <div className="grid grid-cols-2 gap-2">{WHY.map((w) => <button key={w} type="button" aria-pressed={why === w} onClick={() => setWhy(w)} className={`h-12 rounded-xl font-semibold ${why === w ? 'ui-picked' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`}>{w}</button>)}</div>
             {/* it leaves its group, so it needs a ct of its own (0184) */}
             <Num className="mt-4" label="Its own weight (ct)" ariaLabel={`Piece ${sel.cell_no} own weight (ct)`} unit="ct" value={own} onChange={setOwn} />
-            <button type="button" disabled={!as || !why || !(Number(own) > 0)} onClick={() => (step === 'swap' ? setPicking('swap') : save(`Hold piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'hold', { cell_id: sel.id, reason: holdText(as!, why), weight: Number(own) }))}
-              className="mt-4 h-14 w-full rounded-2xl bg-sky-700 font-semibold text-white disabled:opacity-40">{step === 'swap' ? 'Next: pick the new piece' : 'Hold · sign with PIN'}</button></>}
-          <button type="button" onClick={close} className="mt-2 h-12 w-full rounded-xl border border-slate-300">Cancel</button>
-        </div></div>}
+            <Button kind={step === 'swap' ? 'primary' : 'danger'} full className="mt-4" disabled={!as || !why || !(Number(own) > 0)} onClick={() => (step === 'swap' ? setPicking('swap') : save(`Hold piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'hold', { cell_id: sel.id, reason: holdText(as!, why), weight: Number(own) }))}>{step === 'swap' ? 'Next: pick the new piece' : 'Hold · sign with PIN'}</Button></>}
+        </div>
+      </Sheet>}
       {picking && <PiecePicker pieces={pieces} used={new Set(b.cells.map((c) => c.piece_id ?? ''))} onPick={put} onClose={close} cellNo={sel?.cell_no ?? 0} title={picking === 'swap' ? `Swap piece ${sel?.cell_no}: which one goes in?` : 'Add: which piece goes in?'}
         hMin={target != null ? Math.max(0, target - 0.2).toFixed(2) : ''} hMax={target != null ? (target + 0.2).toFixed(2) : ''} seedSize={Number(b.seed_size) || undefined}
         map={<HolderGrid mini D={g.D} size={g.size} label="Where the piece goes" className="mx-auto w-32 shrink-0" cells={g.cells.map((x) => ({ row: x.row, col: x.col, x: x.x, y: x.y, no: x.c?.cell_no ?? null,

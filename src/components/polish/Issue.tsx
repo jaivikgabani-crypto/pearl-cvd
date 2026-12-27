@@ -169,7 +169,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
         <h2 className="mb-2 font-semibold">Side for the whole job</h2>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Side for the whole job">{SIDES.map((s) => (
           <button key={s.v} type="button" onClick={() => setJobSide(s.v)} aria-pressed={jobSide === s.v}
-            className={`min-h-16 rounded-2xl border p-2 text-left transition-colors ${jobSide === s.v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white'}`}>
+            className={`min-h-16 rounded-2xl border p-2 text-left transition-colors ${jobSide === s.v ? 'ui-picked' : 'border-slate-200 bg-white'}`}>
             <span className="block font-semibold leading-tight">{s.label}</span><span className="text-[11px] leading-tight opacity-75">{s.hint}</span></button>))}</div>
         <p className="mt-2 text-xs text-slate-500">A piece that needs a different side: change it in the list below.</p>
       </section>
@@ -192,7 +192,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
               <span className="block text-xs text-slate-500">{p.batch_no ? `${p.name ? `${p.name} · ` : ''}${p.batch_no} · ${p.cell_no}` : `${p.name ? `${p.name} · ` : ''}stock ${p.type}`}</span><span className="block break-words text-xs text-slate-600">{facts(p)}</span></span>
             <span className="flex shrink-0 overflow-hidden rounded-lg border border-slate-200" role="group" aria-label={`Side for ${peShown(p.no).code}`}>{SIDES.map((s) => (
               <button key={s.v} type="button" aria-pressed={eff(p) === s.v} onClick={() => setPicked((x) => x.map((y) => (y.key === p.key ? { ...y, side: s.v === jobSide ? null : s.v } : y)))}
-                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'bg-slate-900 text-white' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
+                className={`h-10 px-2 text-xs font-semibold ${eff(p) === s.v ? (s.v === jobSide ? 'ui-picked' : 'bg-amber-700 text-white') : 'bg-white text-slate-600'}`}>
                 {s.v === 'growth' ? 'Growth' : s.v === 'seed' ? 'Seed' : 'Both'}</button>))}</span>
             <button className="ml-auto h-10 w-9 shrink-0 text-red-600 sm:ml-0" onClick={() => setPicked((x) => x.filter((y) => y.key !== p.key))} aria-label={`Remove ${peShown(p.no).code}`}>✕</button>
           </li>))}</ul>}
@@ -212,7 +212,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
         <input className={input} placeholder="Note (optional)" aria-label="Note" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white">Send {picked.length} pcs to polish · PIN</button>
+      <button onClick={go} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Send {picked.length} pcs to polish · PIN</button>
       {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to, allowedRoles: ['polish'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
         onSigned={async (taker) => send(taker?.id ?? to)} />}
     </div>);
@@ -230,6 +230,6 @@ function WaitingBatches({ list, onAdd }: { list: PolishBatch[]; onAdd: (b: Polis
         <span>Waiting for polish · add a whole batch <span className="text-slate-500">({list.length})</span></span><span aria-hidden className="text-slate-500">{shown ? '▴' : '▾'}</span></button>
       {shown && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200" aria-label="Batches waiting for polish">{list.map((b) => (
         <li key={b.id}><button type="button" onClick={() => onAdd(b)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm active:bg-slate-100">
-          <span className="font-semibold text-sky-700" aria-hidden>+</span><span className="min-w-0 flex-1 py-1.5"><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /><span className="block break-words text-xs text-slate-600">{b.rest ? `${b.cells.length} of ${b.rest.of} left · ` : ''}{batchFacts(b)}</span></span></button></li>))}</ul>}
+          <span className="font-semibold text-slate-900" aria-hidden>+</span><span className="min-w-0 flex-1 py-1.5"><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /><span className="block break-words text-xs text-slate-600">{b.rest ? `${b.cells.length} of ${b.rest.of} left · ` : ''}{batchFacts(b)}</span></span></button></li>))}</ul>}
     </div>);
 }

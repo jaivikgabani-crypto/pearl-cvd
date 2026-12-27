@@ -74,7 +74,7 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
           return (
             <button key={c.cell_no} type="button" style={map.at(spots[order.indexOf(c)])} onMouseDown={(e) => { if (typing) e.preventDefault(); }} onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`@container flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
-                ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
+                ${isCur ? 'ring-2 ring-slate-900 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="kb-val text-[9px] font-normal">hold</span> : val && <span className="kb-val text-[9px] font-normal">{val}</span>}
             </button>);
         })}
@@ -86,8 +86,8 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
           <span className="text-lg font-bold"><span className="text-sm font-medium text-slate-500">Entering </span>{label} {cur.cell_no}</span>
           <span className="text-sm text-slate-500">start <b className="tabular-nums text-slate-800">{f2(s)}</b> mm</span>
         </div>
-        {note?.(cur.cell_no) && <p className="text-sm font-medium text-sky-800">{note(cur.cell_no)}</p>}
-        <div className="mt-2 flex items-center rounded-xl border-2 border-sky-500 bg-white">
+        {note?.(cur.cell_no) && <p className="text-sm font-medium text-slate-900">{note(cur.cell_no)}</p>}
+        <div className="mt-2 flex items-center rounded-xl border-2 border-slate-900 bg-white">
           <input ref={ref} data-own-enter data-kb-center onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} {...nk} enterKeyHint={i === order.length - 1 ? 'done' : 'next'} aria-label={`${what} ${label} ${cur.cell_no}`}
             value={v} onChange={(e) => { setHalf(e.target.validity.badInput ? v || half : ''); onChange(cur.cell_no, e.target.value.replace(',', '.').replace(/[^0-9.]/g, '')); }}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
@@ -101,7 +101,7 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
         </div>
         <div className="kb-off mt-2 grid grid-cols-[1fr_2fr] gap-2">
           <button type="button" onClick={() => setI(Math.max(0, i - 1))} disabled={i === 0} className="h-12 rounded-xl border border-slate-300 bg-white font-semibold disabled:opacity-40">← Back</button>
-          <button type="button" onClick={next} className="h-12 rounded-xl bg-slate-900 font-semibold text-white">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button>
+          <button type="button" onClick={next} className="h-12 rounded-xl btn-liquid font-semibold">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button>
         </div>
         {onHold && (curHeld
           ? <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-200 px-3 py-2 text-sm"><span>On hold · {curHeld}</span>

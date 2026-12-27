@@ -9,7 +9,7 @@ import { byLine, CHECKS, cellNos, clock, countdown, dueText, NO_PLAN, nextAt, ty
 import { placeCells } from '@/lib/layout';
 import { useNumKeys } from '@/lib/numkeys';
 
-const chip = (on: boolean, wide = false) => `min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${wide ? 'grow' : ''} ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-800 ring-slate-300'}`;
+const chip = (on: boolean, wide = false) => `min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${wide ? 'grow' : ''} ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 const box = 'h-11 rounded-xl border border-slate-300 bg-white px-2 text-center text-base tabular-nums';
 
 export default function PlanPicker({ m, value, onChange, title = 'Plan' }: { m: Machine; value: Plan; onChange: (p: Plan) => void; title?: string }) {
@@ -30,11 +30,11 @@ export default function PlanPicker({ m, value, onChange, title = 'Plan' }: { m: 
       <h3 className="font-semibold">{title}</h3>
       {open.length > 0 && <ul aria-label="Plans still on" className="space-y-1.5">{open.map((p) => { const how = value.close[p.id]; const c = p.due_at ? countdown(p.due_at, now) : null;
         const set = (h: 'done' | 'cancelled') => { const x = { ...value.close }; if (x[p.id] === h) delete x[p.id]; else x[p.id] = h; onChange({ ...value, close: x }); };
-        return <li key={p.id} className="rounded-xl bg-sky-500/10 px-3 py-2 text-sm">
-          <p className={`font-semibold text-sky-900 ${how ? 'line-through' : ''}`}>{planLabel(p, now, nos)}{c && <span className="font-normal"> · {c.t}</span>}</p>
+        return <li key={p.id} className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm">
+          <p className={`font-semibold text-slate-900 ${how ? 'line-through' : ''}`}>{planLabel(p, now, nos)}{c && <span className="font-normal"> · {c.t}</span>}</p>
           <div className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-xs text-slate-600">{how ? (how === 'done' ? 'Marked done with this save' : 'Cancelled with this save') : `Still on · ${byLine(p)}`}</span>
             {p.kind !== 'shut' && <button type="button" aria-pressed={how === 'done'} onClick={() => set('done')} className={`min-h-9 rounded-lg px-3 text-sm font-semibold ${how === 'done' ? 'bg-emerald-700 text-white' : 'text-emerald-800 ring-1 ring-inset ring-emerald-600/40'}`}>Done</button>}
-            <button type="button" aria-pressed={how === 'cancelled'} onClick={() => set('cancelled')} className={`min-h-9 rounded-lg px-3 text-sm font-semibold ${how === 'cancelled' ? 'bg-slate-900 text-white' : 'text-slate-700 ring-1 ring-inset ring-slate-300'}`}>Cancel</button></div></li>; })}</ul>}
+            <button type="button" aria-pressed={how === 'cancelled'} onClick={() => set('cancelled')} className={`min-h-9 rounded-lg px-3 text-sm font-semibold ${how === 'cancelled' ? 'ui-picked' : 'text-slate-700 ring-1 ring-inset ring-slate-300'}`}>Cancel</button></div></li>; })}</ul>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="What next">
         <button type="button" aria-pressed={!value.items.length} onClick={() => onChange({ ...value, items: NO_PLAN.items })} className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${!value.items.length ? 'bg-emerald-700 text-white ring-emerald-700' : 'bg-white text-slate-800 ring-slate-300'}`}>{!value.items.length ? '✓ ' : ''}{open.length ? 'Nothing new' : 'Continue running'}</button>
         {PLAN_CHIPS.map((p) => <button key={p.kind} type="button" aria-pressed={!!of(p.kind)} onClick={() => toggle(p.kind)} className={chip(!!of(p.kind))}>{p.label}</button>)}</div>
@@ -55,7 +55,7 @@ export default function PlanPicker({ m, value, onChange, title = 'Plan' }: { m: 
       </div>}
       {watch && <div aria-label="Pieces to watch" className="space-y-2 rounded-xl bg-slate-50 p-2.5">
         <div className="flex flex-wrap gap-2">{WATCH.map((w) => <button key={w} type="button" aria-pressed={!!watch.data?.what?.includes(w)} onClick={() => what(watch, w)} className={chip(!!watch.data?.what?.includes(w))}>{w}</button>)}</div>
-        {cells.length > 0 && <button type="button" aria-expanded={grid} onClick={() => setGrid((x) => !x)} className="min-h-11 text-sm font-semibold text-sky-700">{watch.data?.cells?.length ? `Pieces ${watch.data.cells.join(', ')}` : 'Which pieces? (optional)'} {grid ? '▴' : '▾'}</button>}
+        {cells.length > 0 && <button type="button" aria-expanded={grid} onClick={() => setGrid((x) => !x)} className="min-h-11 text-sm font-semibold text-slate-900 underline">{watch.data?.cells?.length ? `Pieces ${watch.data.cells.join(', ')}` : 'Which pieces? (optional)'} {grid ? '▴' : '▾'}</button>}
         {holder && <HolderGrid D={holder.D} size={holder.size} label="Pieces to watch" className="mx-auto max-w-xs" onTap={(c) => tapCell(holder.cells.find((x) => x.row === c.row && x.col === c.col)?.id, c.no ?? 0)}
           cells={holder.cells.map((c) => { const on = !!watch.data?.cell_ids?.includes(c.id ?? ''); return { row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no, piece: true, pressed: on, look: on ? 'newAmber' as const : 'empty' as const, aria: `Piece ${c.cell_no}${on ? ', to watch' : ''}` }; })} />}
         {note(watch, 'Note (optional)')}

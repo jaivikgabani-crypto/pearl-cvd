@@ -29,7 +29,7 @@ export default function Approve({ h, go, reject }: { h: Handover; go: (x: Record
   const [holds, setHolds] = useState<Record<string, Hold>>({}); const [err, setErr] = useState<string | null>(null);
   const items = (h.send?.items ?? []).filter((x) => !x.rest && x.piece_id && h.pieces?.some((p) => p.no === x.no)); const held = items.filter((x) => holds[x.id]); const n = items.length - held.length;
   const set = (id: string, v: Partial<Hold> | null) => { setErr(null); setHolds((s) => { const c = { ...s }; if (v) c[id] = { ...(c[id] ?? { tag: null, why: '', ct: '' }), ...v }; else delete c[id]; return c; }); };
-  const chip = (on: boolean) => `min-h-12 rounded-xl border-2 px-2 text-sm font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white text-slate-800'}`;
+  const chip = (on: boolean) => `min-h-12 rounded-xl border-2 px-2 text-sm font-semibold ${on ? 'ui-picked' : 'border-slate-300 bg-white text-slate-800'}`;
   const send = () => { const bad = approveProblem(side, to, items, holds); setErr(bad); if (bad) return; const name = staffName(boot, to);
     go({ release: true, side, to_person: to, to_name: name, count: n, note: note.trim() || null, holds: held.map((x) => ({ id: x.piece_id, reason: holdText(holds[x.id].tag!, holds[x.id].why), ...(Number(x.weight) > 0 ? {} : { weight: Number(holds[x.id].ct) }) })) }, `Approve ${n} pcs for polish`); };
   return (

@@ -28,7 +28,7 @@ export default function UtilitiesPage() {
       {util.forms.length === 0 && <Empty>No utility forms yet. Admin adds them under Admin → Utilities.</Empty>}
       <List><Row href="/cylinders" title="Gas cylinders for refilling" sub="Send with a challan, receive back" /></List>
       {util.forms.map((f) => (
-        <Section key={f.id} title={`${f.icon ? `${f.icon} ` : ''}${f.name}`} action={<button onClick={() => setHist(f)} className="text-sm font-medium text-sky-700">History</button>}>
+        <Section key={f.id} title={`${f.icon ? `${f.icon} ` : ''}${f.name}`} action={<button onClick={() => setHist(f)} className="text-sm font-medium text-slate-900 underline">History</button>}>
           <List>{(f.unit_label ? f.units.map((u) => ({ id: u.id as string | null, name: u.name })) : [{ id: null, name: null as string | null }]).map((u) => {
             const last = f.last.find((l) => l.unit_id === u.id); const a = ageHours(last, now); const d = isDue(f, last, now);
             return <Row key={u.id ?? 'one'} onClick={can('utility.entry') ? () => setOpen({ form: f, unitId: u.id }) : undefined} tone={d ? 'red' : 'green'}

@@ -8,7 +8,7 @@ import DraftBar from '@/components/DraftBar';
 import HolderGrid, { type HolderCell } from '@/components/HolderGrid';
 import PhotoInput from '@/components/PhotoInput';
 import { usePinGate } from '@/components/SignOff';
-import { Busy } from '@/components/ui';
+import { Swap } from '@/components/ui';
 import { act, type Machine } from '@/lib/floor';
 import { useDraftState } from '@/lib/drafts';
 import { defectLabel, isSerious, layoutVer, type PieceState, pieceStates, placeCells, TAG, tagText, verKey } from '@/lib/layout';
@@ -67,7 +67,7 @@ export default function DefectReport({ m: live, done }: { m: Machine; done: () =
       <DefectFields m={m} value={d} onChange={setD} />
       {m.state === 'operational' && <PlanPicker m={{ ...m, handover: null }} value={plan} onChange={setPlan} title="What next?" />}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button disabled={saving} onClick={save} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">{saving ? <Busy>Saving…</Busy> : 'Report · sign with PIN'}</button>
+      <button disabled={saving} onClick={save} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50"><Swap on={saving} busy="Saving…">Report · sign with PIN</Swap></button>
       {pinEl}
     </div>);
 }

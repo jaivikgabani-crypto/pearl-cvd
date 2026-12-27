@@ -19,7 +19,7 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
   const set = (a: number, b: number) => onChange(a <= min ? '' : a.toFixed(2), b >= max ? '' : b.toFixed(2));
   const clean = (s: string) => s.replace(',', '.').replace(/[^0-9.]/g, '');
   const box = 'h-10 w-24 rounded-lg border border-slate-300 bg-white px-2 text-center text-base font-semibold tabular-nums';
-  const thumb = 'pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-slate-900 [&::-webkit-slider-thumb]:shadow-md [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-slate-900';
+  const thumb = 'pointer-events-none absolute inset-0 h-full w-full appearance-none bg-transparent [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:h-7 [&::-webkit-slider-thumb]:w-7 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:bg-[var(--ink-1)] [&::-webkit-slider-thumb]:shadow-md [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:h-7 [&::-moz-range-thumb]:w-7 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white [&::-moz-range-thumb]:bg-[var(--ink-1)]';
   if (n < 1) return <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">All pieces here are {min.toFixed(2)} {unit}.</p>;
   const iLo = Math.round(pos(lo)), iHi = Math.round(pos(hi));
   return (
@@ -33,7 +33,7 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
       </div>
       <div className="relative mx-3.5 h-7">
         <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-slate-200" />
-        <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-slate-900" style={{ left: `${pct(lo)}%`, right: `${100 - pct(hi)}%` }} />
+        <div className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-[var(--ink-1)]" style={{ left: `${pct(lo)}%`, right: `${100 - pct(hi)}%` }} />
         <input type="range" className={thumb} style={{ zIndex: iLo > n * 0.9 ? 2 : 1 }} min={0} max={n} step={1} value={iLo} aria-label={`${label} from slider`} aria-valuetext={`${lo.toFixed(2)} ${unit}`}
           onChange={(e) => set(stops[Math.min(Number(e.target.value), iHi)], hi)} />
         <input type="range" className={thumb} style={{ zIndex: iLo > n * 0.9 ? 1 : 2 }} min={0} max={n} step={1} value={iHi} aria-label={`${label} to slider`} aria-valuetext={`${hi.toFixed(2)} ${unit}`}

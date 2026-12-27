@@ -86,6 +86,6 @@ export function ViewToggle({ value, onChange }: { value: ListView; onChange: (v:
     <div role="group" aria-label="View" className="inline-flex shrink-0 rounded-xl bg-slate-500/10 p-1">
       {(['list', 'photos'] as const).map((k) => (
         <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={`h-9 rounded-lg px-3 text-sm font-semibold ${value === k ? 'bg-slate-800 text-white shadow-sm' : 'text-slate-700'}`}>{k === 'list' ? 'List' : 'Photos'}</button>))}
+          className={`h-9 rounded-lg px-3 text-sm font-semibold ${value === k ? 'ui-picked' : 'text-slate-700'}`}>{k === 'list' ? 'List' : 'Photos'}</button>))}
     </div>);
 }

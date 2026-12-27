@@ -131,7 +131,7 @@ function PacketInner() {
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
         <select className="h-12 rounded-xl border border-slate-300 bg-white px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
           {(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}</option>)}</select>
-        <button onClick={() => void printDoc({ name: `Packet ${packetQr(s.machine ?? s.first_machine, s.run)}`, w: z.w, h: z.h, margin: size === 'a4' ? 10 : 0, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
+        <button onClick={() => void printDoc({ name: `Packet ${packetQr(s.machine ?? s.first_machine, s.run)}`, w: z.w, h: z.h, margin: size === 'a4' ? 10 : 0, pages: '.label' })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print</button>
       </div>
       <p className="no-print text-xs text-slate-600">{z.label} · margins None · scale 100%</p>
       {s.kind === 'chocolate' ? <Paper size={size}><Label s={s} size={size} /></Paper> : <Paper size={size}><PiecesLabel s={s} size={size} /></Paper>}

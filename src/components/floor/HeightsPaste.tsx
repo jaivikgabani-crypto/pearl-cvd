@@ -24,7 +24,7 @@ export default function HeightsPaste({ cellNos, onFill, um, className = '' }: { 
         <textarea className="min-h-24 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm" value={paste} onChange={(e) => setPaste(e.target.value)}
           aria-label="Paste heights" placeholder={um ? '4470\n4500\n…' : '4.47\n4.50\n…'} />
         <div className="flex gap-2">
-          <button type="button" disabled={!paste.trim()} onClick={() => fill(paste)} className="h-11 flex-1 rounded-xl bg-slate-900 px-4 font-medium text-white disabled:opacity-50">Fill heights</button>
+          <button type="button" disabled={!paste.trim()} onClick={() => fill(paste)} className="h-11 flex-1 rounded-xl btn-liquid px-4 font-medium disabled:opacity-50">Fill heights</button>
           <button type="button" onClick={() => file.current?.click()} className="h-11 flex-1 rounded-xl border border-slate-300 bg-white px-4 font-medium">Upload CSV / Excel</button>
           <input ref={file} type="file" hidden aria-label="Heights file" accept=".csv,.tsv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) readTableFile(f).then(fill, (x) => setMsg(`Could not read ${f.name}: ${x instanceof Error ? x.message : String(x)}`)); }} />

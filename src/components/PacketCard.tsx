@@ -19,7 +19,7 @@ export default function PacketCard({ p, print = true, note }: { p: PacketBrief; 
       <p className="text-sm font-semibold tabular-nums">{[pktPcs(p), pktCt(p), pktHeight(p)].filter(Boolean).join(' · ')}</p>
       {(line || p.parent) && <p className="text-xs text-slate-600" title={lineNames(p.line).join(' → ')}>{p.parent ? `Part of ${p.parent}` : ''}{p.parent && line ? ' · ' : ''}{line && <span className="whitespace-nowrap font-semibold tabular-nums">{line}</span>}</p>}
       {note && <p className="text-xs text-slate-600">{note}</p>}
-      {print && <button type="button" onClick={() => openLabels([briefLabel(p, codes[p.id])], (h) => router.push(h))} className="press min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-sky-800 ring-1 ring-inset ring-slate-300">Print label</button>}
+      {print && <button type="button" onClick={() => openLabels([briefLabel(p, codes[p.id])], (h) => router.push(h))} className="press min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Print label</button>}
     </article>);
 }
 export function PacketCards({ list, label = 'Packets', ...rest }: { list: PacketBrief[] | null | undefined; label?: string; print?: boolean; note?: React.ReactNode }) {

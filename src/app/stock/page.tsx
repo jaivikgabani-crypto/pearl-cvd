@@ -65,7 +65,7 @@ function PieceRow({ r, tab, seed, pkt }: { r: Row; tab: 'seed' | 'block' | 'choc
       {/* the badges go under the code when there is no room beside it, so the code never breaks up (24-12-2026) */}
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="flex min-w-[11.5rem] flex-1"><PeCode no={r.no} hint={hintOf(r)} now /></span>
-        {r.where?.k === 'hold' ? <span className="shrink-0"><Pill tone="amber">{away}</Pill></span> : away && <span className="shrink-0 text-xs font-medium text-sky-800">{away}</span>}
+        {r.where?.k === 'hold' ? <span className="shrink-0"><Pill tone="amber">{away}</Pill></span> : away && <span className="shrink-0 text-xs font-medium text-slate-900">{away}</span>}
         {pkt && <PktPill no={pkt} />}
         {seed != null && <span className="shrink-0"><SeedBadge attached={seed} /></span>}
       </span>
@@ -237,7 +237,7 @@ export default function Stock() {
             <span className="text-slate-600">{p.purchase_date.split('-').reverse().join('-')} · {p.total_pcs} pcs{p.weight_ct ? ` · ${p.weight_ct} ct` : ''}{prices[p.id]?.total_value ? ` · ₹${prices[p.id].total_value}` : ''}</span>
             {/* owner 20-12-2026: a batch from this purchase's available pieces, ticked and ready for Auto-arrange */}
             {(p.kind === 'seed' || p.kind === 'block') && !owner && can('floor.load_batch') && lotCode(p.purchase_no) && <Link href={`/batches?make=1&pick=${lotCode(p.purchase_no)}`}
-              className="flex min-h-11 w-full items-center font-semibold text-sky-700 underline">Make a batch from these {p.total_pcs} pieces →</Link>}</li>)}
+              className="flex min-h-11 w-full items-center font-semibold text-slate-900 underline">Make a batch from these {p.total_pcs} pieces →</Link>}</li>)}
           {!purchases.length && <li className="p-3 text-slate-500">No purchases in the new app yet (Kodllin purchases come with the history import).</li>}
         </ul>
       ) : (<>
@@ -260,24 +260,24 @@ export default function Stock() {
           return (<>
             <div className="under-bar solid-bar sticky z-30 -mx-4 mb-2 flex gap-2 px-4 py-2 lg:mx-0 lg:rounded-2xl lg:px-2">
               <input className={`${input} min-w-0 flex-1`} placeholder={tab === "packets" ? "PKT-21, code, machine or a piece inside" : tab === "moly" ? "No., size, machine or batch" : "No., carat or size (212.35, 4.6, 200-250)"} aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') setQ(normalizeScan(q)); }} />
-              {!plainSearch && <button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-12 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'bg-slate-900 text-white' : 'border border-slate-300 bg-white'}`}>
+              {!plainSearch && <button onClick={() => setShowF((x) => !x)} aria-expanded={showF} className={`h-12 shrink-0 rounded-xl px-4 font-semibold ${showF || chips.length ? 'ui-picked' : 'border border-slate-300 bg-white'}`}>
                 Filters{chips.length ? ` (${chips.length})` : ''}</button>}
             </div>
             {!plainSearch && chips.length > 0 && <div className="mb-2 flex flex-wrap gap-1.5">{chips.map(([l, clear]) => (
-              <button key={l} onClick={clear} className="h-9 rounded-full bg-sky-100 px-3 text-sm font-medium text-sky-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
+              <button key={l} onClick={clear} className="h-9 rounded-full bg-slate-500/10 px-3 text-sm font-medium text-slate-900" aria-label={`Remove filter ${l}`}>{l} ✕</button>))}
               <button onClick={() => { setStatus('available'); setBand(''); setF({}); setMeasures([]); }} className="h-9 px-2 text-sm text-slate-500 underline">Clear all</button></div>}
-            {!plainSearch && showF && <section className="mb-3 grid grid-cols-1 gap-3 rounded-2xl bg-white p-3 shadow-sm sm:grid-cols-2" aria-label="Filters">
+            {!plainSearch && showF && <section className="ui-reveal mb-3 grid grid-cols-1 gap-3 rounded-2xl bg-white p-3 shadow-sm sm:grid-cols-2" aria-label="Filters">
               <label className="text-sm font-medium">Status<select className={`${input} mt-1 w-full`} value={status} onChange={(e) => { setStatus(e.target.value); setF((x) => ({ ...x, view: '' })); }} aria-label="Status">{STATUSES[tab].map((x) => <option key={x} value={x}>{x.replace('_', ' ')}{countOf(sum, tab, x)}</option>)}</select></label>
               {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Size<select className={`${input} mt-1 w-full`} value={band} onChange={(e) => setBand(e.target.value)} aria-label="Size"><option value="">All sizes</option>{bands.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>}
               <div className="space-y-2 sm:col-span-2">
                 <div className="text-sm font-medium">Filter by</div>
                 <div className="flex flex-wrap gap-2">{MEAS.map(([k, label]) => { const on = measures.includes(k) || !!(f[`${k}min`] || f[`${k}max`]);
                   return <button key={k} onClick={() => toggle(k)} aria-pressed={on}
-                    className={`h-10 rounded-full px-4 text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}>{label}</button>; })}</div>
+                    className={`h-10 rounded-full px-4 text-sm font-semibold ${on ? 'ui-picked' : 'bg-white text-slate-700 ring-1 ring-slate-300'}`}>{label}</button>; })}</div>
                 {MEAS.filter(([k]) => measures.includes(k) || f[`${k}min`] || f[`${k}max`]).map(([k, label, unit]) => <div key={k}><div className="mb-1 text-sm font-semibold">{label}</div>{slider(k, label, unit)}</div>)}
               </div>
               {(tab === 'seed' || tab === 'block') && <label className="text-sm font-medium">Colour<select className={`${input} mt-1 w-full`} value={f.color ?? ''} onChange={(e) => setF((x) => ({ ...x, color: e.target.value }))} aria-label="Colour"><option value="">All</option>{colors.map((c) => <option key={c.id} value={c.id}>{c.code}</option>)}</select></label>}
-              <button onClick={() => setShowF(false)} className="h-12 rounded-xl bg-slate-900 font-semibold text-white sm:col-span-2">Show {found} result{found === 1 ? '' : 's'}</button>
+              <button onClick={() => setShowF(false)} className="h-12 rounded-xl btn-liquid font-semibold sm:col-span-2">Show {found} result{found === 1 ? '' : 's'}</button>
             </section>}
           </>);
         })()}
@@ -319,7 +319,7 @@ export default function Stock() {
           <div className="flex items-center justify-between gap-2"><p aria-live="polite" className="text-sm text-slate-700"><b className="text-base tabular-nums text-slate-900">{selList.length}</b> selected · <b className="tabular-nums text-slate-900">{selCt.toFixed(2)}</b> ct</p>
             <button type="button" onClick={() => setSel({})} className="press min-h-11 px-2 text-sm font-semibold text-slate-600 underline">Clear</button></div>
           <div className="flex flex-wrap gap-2">
-            {canBatch && <button type="button" onClick={() => { keep('batch.pick', selList.map((r) => r.id)); router.push('/batches?make=1&pick=selected'); }} className="press min-h-12 flex-1 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">Make a batch</button>}
+            {canBatch && <button type="button" onClick={() => { keep('batch.pick', selList.map((r) => r.id)); router.push('/batches?make=1&pick=selected'); }} className="press min-h-12 flex-1 rounded-xl btn-liquid px-3 text-sm font-semibold">Make a batch</button>}
             <button type="button" onClick={() => openLabels(selList.map((r) => ({ no: r.no, barcode: r.barcode ?? null, line2: r.weight != null ? `${Number(r.weight)} ct` : '', code: shortCode(tab as 'seed' | 'block' | 'chocolate', r.barcode, r.no), weight: r.weight, pcs: tab === 'chocolate' ? r.pieces ?? null : null, color: r.color ?? null, length: r.length, width: r.width, height: r.height })), router)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Print labels</button>
             {admin && <button type="button" onClick={() => setFixing(true)} className="press min-h-12 flex-1 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Correct</button>}</div>
         </div>}

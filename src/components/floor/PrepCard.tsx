@@ -29,12 +29,12 @@ export default function PrepCard({ m, floor, go }: { m: Machine; floor: Floor; g
     <p className="text-xl font-bold">{v.title}</p>
     <p className="text-sm text-slate-600">{b ? [`${b.total_pieces} pcs`, ct > 0 && `${ct.toFixed(2)} ct`].filter(Boolean).join(' · ') : waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting` : 'No batch waiting'}</p>
     <ol className="mt-3 flex flex-wrap gap-1.5">{v.steps.map((s, i) => { const l = LOOK[s.state];
-      return <li key={s.name} aria-label={`${s.name}: ${s.note ?? l.word}`} aria-current={i === at ? 'step' : undefined} className={`rounded-full px-2.5 py-1 text-sm font-medium ${l.c} ${i === at ? 'ring-2 ring-inset ring-sky-600' : ''}`}>
+      return <li key={s.name} aria-label={`${s.name}: ${s.note ?? l.word}`} aria-current={i === at ? 'step' : undefined} className={`rounded-full px-2.5 py-1 text-sm font-medium ${l.c} ${i === at ? 'ring-2 ring-inset ring-slate-900' : ''}`}>
         <span aria-hidden>{l.sign} </span>{s.name}{s.note ? ` · ${s.note}` : ''}</li>; })}</ol>
     <p className="mt-3 text-base"><span className="text-slate-600">Next: </span><b className="font-semibold text-slate-900">{v.next}</b></p>
     {v.last && <p className="text-sm text-slate-600">Last: {[v.last.what, v.last.by, agoShort(v.last.at)].filter(Boolean).join(' · ')}</p>}
-    {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
-    {may && <button type="button" onClick={() => go(v.view)} className="press mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl bg-slate-900 px-5 py-2.5 text-left leading-snug text-lg font-semibold text-white">
+    {!!m.pending && <p className="mt-3 rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
+    {may && <button type="button" onClick={() => go(v.view)} className="press mt-3 flex min-h-14 w-full items-center justify-between gap-3 rounded-2xl btn-liquid px-5 py-2.5 text-left leading-snug text-lg font-semibold">
       <span>{v.button}{v.kind === 'shutdown' && <span className="block text-sm font-normal text-slate-300">Or resume the cycle, or make the result</span>}</span><span aria-hidden>→</span></button>}
   </Card></section>;
 }

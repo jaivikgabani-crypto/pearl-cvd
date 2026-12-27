@@ -206,7 +206,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">{isPkt(box) ? 'Packet' : 'Box'} {print === 'label' ? 'label' : 'contents'} · {isPkt(box) ? pktTitle(box) : boxName(box)}</h1>
         <Button kind="ghost" onClick={() => router.replace(home(box))}>Back</Button>
-        <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: LABEL_MM.w, h: LABEL_MM.h, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>
+        <button onClick={() => void printDoc(print === 'label' ? { name: `${isPkt(box) ? 'Packet' : 'Box'} label ${box.box_no}`, w: LABEL_MM.w, h: LABEL_MM.h, pages: '.label' } : { name: `${isPkt(box) ? 'Packet' : 'Box'} ${box.box_no}`, w: 210, h: 297, margin: 10 })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print</button>
       </div>
       {print === 'label' && <p className="no-print mb-3 text-xs text-slate-500">Print dialog: paper 62 × 28.9 mm · margins None · scale 100%</p>}
       {print === 'label' ? <LabelPaper><BoxLabel b={box} code={isPkt(box) ? pktTitle(box) : box.box_no} chocolate={codes[box.id]?.chocolate ?? null} /></LabelPaper> : <ContentsSheet b={box} packets={(boxes ?? []).filter((x) => x.in_box_id === box.id)} manifest={manifest} info={codes} />}
@@ -328,11 +328,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       </div>
       <section className="surface space-y-2 rounded-2xl p-3" aria-label="Kept in">
         <div className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="shrink-0 text-sm text-slate-600">Kept in</span>{keptBox ? <BoxMark b={keptBox} /> : <span className="font-semibold text-slate-700">{box.in_box_no ?? 'No box'}</span>}
-          {edit && admin && <button type="button" aria-expanded={to != null} className="ml-auto min-h-11 px-1 text-sm font-semibold text-sky-700" onClick={() => setTo(to == null ? '' : null)}>{to == null ? (keptBox ? 'Move' : 'Put in a box') : 'Close'}</button>}</div>
+          {edit && admin && <button type="button" aria-expanded={to != null} className="ml-auto min-h-11 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => setTo(to == null ? '' : null)}>{to == null ? (keptBox ? 'Move' : 'Put in a box') : 'Close'}</button>}</div>
         {to != null && <><BoxPick boxes={store.filter((x) => x.id !== box.in_box_id)} value={to} none={box.in_box_id ? 'Keep it out of the boxes' : undefined} onChange={setTo} />
           <Button full disabled={!to} onClick={() => place([{ type: 'packet', id: box.id }], to)}>Save · Admin PIN</Button></>}
       </section>
-      <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950">Plastic packet of separated blocks and seeds. A piece leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
+      <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900">Plastic packet of separated blocks and seeds. A piece leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
       {putForm}
       <PacketPieces key={box.id} box={box} onTake={edit ? takeBlock : undefined} />
       {pinEl}
@@ -351,8 +351,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
         {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {boxName(box)} · {manifest.length}</Button></div>}
       </div>
-      <section className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-950" aria-label="Box rule">
-        <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-sky-700 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
+      <section className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900" aria-label="Box rule">
+        <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-slate-900 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
         <p>{p.rule}.</p>
         <p className="mt-1 text-xs">{piecesOnly(box) ? `Pieces come in with their packet (open the packet and choose ${boxName(box)} under “Kept in”), or scan them here. Each lot needs an Admin’s PIN.`
           : `${box.auto_fill ? 'New chocolates go in by themselves when a cycle ends (or old stock is added).' : 'Chocolates go in when scanned here.'} Issued to the laser → out of the box; a recalled laser issue goes to the Laser Box.`}</p>

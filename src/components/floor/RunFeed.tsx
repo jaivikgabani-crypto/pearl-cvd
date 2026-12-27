@@ -2,6 +2,7 @@
 // The Run Feed of a machine's run (owner 24-12-2026): the story bar on top (tap a dot → that moment), filter chips, then the run shift by
 // shift on one rail: what changed, what was found, what is planned. Every reading stands there with all its values (owner 26-12-2026).
 // All rules live in lib/runFeed.ts; this file only draws.
+import FilterBar from '@/components/ui/FilterBar';
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
 import PhotoView from '@/components/PhotoView';
@@ -14,19 +15,19 @@ import type { Photo } from '@/lib/runData';
 export type Entry = FeedEntry<Photo>;
 type Look = { t: string; ic: string; dot: string; tag: string };
 const EM = 'bg-emerald-50 text-emerald-700 ring-emerald-600/25', AM = 'bg-amber-50 text-amber-800 ring-amber-600/30', RD = 'bg-red-50 text-red-700 ring-red-600/30',
-  SK = 'bg-sky-50 text-sky-700 ring-sky-600/25', VI = 'bg-violet-50 text-violet-700 ring-violet-600/25', SL = 'bg-slate-100 text-slate-600 ring-slate-500/25';
+  SK = 'bg-slate-500/10 text-slate-900 ring-slate-500/25', VI = 'bg-violet-50 text-violet-700 ring-violet-600/25', SL = 'bg-slate-100 text-slate-600 ring-slate-500/25';
 const LOOK: Record<EType, Look> = {
   reading: { t: 'Reading', ic: 'reading', dot: SL, tag: 'text-slate-700' }, defect: { t: 'Defect report', ic: 'defect', dot: RD, tag: 'text-red-800' }, start: { t: 'Start', ic: 'start', dot: EM, tag: 'text-emerald-800' },
-  shutdown: { t: 'Shut down', ic: 'end', dot: AM, tag: 'text-amber-900' }, recipe: { t: 'Recipe', ic: 'pre', dot: SK, tag: 'text-sky-900' }, leak: { t: 'Leak test', ic: 'gap', dot: VI, tag: 'text-violet-900' },
-  heat: { t: 'PE15', ic: 'heat', dot: AM, tag: 'text-amber-900' }, stage: { t: 'Chamber prep', ic: 'checklist', dot: SK, tag: 'text-sky-900' }, stop: { t: 'Methane stop', ic: 'idle', dot: AM, tag: 'text-amber-900' },
-  resume: { t: 'Resume', ic: 'start', dot: EM, tag: 'text-emerald-800' }, result: { t: 'Cycle result', ic: 'result', dot: SK, tag: 'text-sky-900' }, clean: { t: 'Cleaning', ic: 'back', dot: EM, tag: 'text-emerald-800' },
+  shutdown: { t: 'Shut down', ic: 'end', dot: AM, tag: 'text-amber-900' }, recipe: { t: 'Recipe', ic: 'pre', dot: SK, tag: 'text-slate-900' }, leak: { t: 'Leak test', ic: 'gap', dot: VI, tag: 'text-violet-900' },
+  heat: { t: 'PE15', ic: 'heat', dot: AM, tag: 'text-amber-900' }, stage: { t: 'Chamber prep', ic: 'checklist', dot: SK, tag: 'text-slate-900' }, stop: { t: 'Methane stop', ic: 'idle', dot: AM, tag: 'text-amber-900' },
+  resume: { t: 'Resume', ic: 'start', dot: EM, tag: 'text-emerald-800' }, result: { t: 'Cycle result', ic: 'result', dot: SK, tag: 'text-slate-900' }, clean: { t: 'Cleaning', ic: 'back', dot: EM, tag: 'text-emerald-800' },
   edit: { t: 'Admin edit', ic: 'override', dot: VI, tag: 'text-violet-900' } };
 export const entryTitle = (e: Pick<Entry, 'type' | 'tag'>) => e.tag ?? LOOK[e.type].t;
 const ARC: Record<ArcKind, { t: string; ic: string; dot: string }> = { start: { t: 'Start', ic: 'start', dot: EM }, defect: { t: 'Defect', ic: 'defect', dot: AM }, change: { t: 'Changed', ic: 'pre', dot: SK }, recipe: { t: 'Recipe', ic: 'pre', dot: SK },
   plan: { t: 'Plan', ic: 'checklist', dot: SK }, stop: { t: 'Stop', ic: 'idle', dot: RD }, resume: { t: 'Resume', ic: 'start', dot: EM }, leak: { t: 'Leak fail', ic: 'gap', dot: RD }, escalation: { t: 'Escalation', ic: 'maintenance', dot: AM },
   heat: { t: 'PE15', ic: 'heat', dot: AM }, shutdown: { t: 'Shut down', ic: 'end', dot: AM }, result: { t: 'Result', ic: 'result', dot: SK } };
 const BADGE = { green: 'bg-emerald-500/10 text-emerald-800', red: 'bg-red-500/10 text-red-800', violet: 'bg-violet-500/10 text-violet-900', amber: 'bg-amber-400/15 text-amber-900' } as const;
-const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-sky-800', quote: 'text-slate-900' } as const;
+const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-slate-900', quote: 'text-slate-900' } as const;
 const TZ = 'Asia/Kolkata';
 const clock = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
 const dayName = (ms: number, now: number) => { const k = (t: number) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ }); const d = (w?: 'short') => new Date(ms).toLocaleDateString('en-IN', { timeZone: TZ, weekday: w, day: '2-digit', month: 'short' });
@@ -47,11 +48,8 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
     setTimeout(() => box.current?.querySelector(`[data-entry="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); setTimeout(() => setHit(null), 2600); };
   return <div ref={box} className="space-y-3">
     {arc.length > 1 && <StoryBar arc={arc} running={running} on={hit} go={go} />}
-    <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]" role="group" aria-label="Filter the feed">
-      {FILTERS.map((x) => { const n = filterCount(list, x.k); return <button key={x.k} type="button" aria-pressed={f === x.k} disabled={!n && x.k !== 'all'} onClick={() => { setF(x.k); setMore(false); }}
-        className={`flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${f === x.k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'} disabled:opacity-60`}>
-        {x.label}<span className={`text-xs font-medium tabular-nums ${f === x.k ? 'text-white' : 'text-slate-600'}`}>{n}</span></button>; })}
-    </div>
+    <FilterBar label="Filter the feed" value={f} onChange={(k) => { setF(k); setMore(false); }} items={FILTERS.map((x) => { const n = filterCount(list, x.k);
+      return [x.k, <>{x.label}<span className="ui-ink-2 ml-1.5 text-xs font-medium tabular-nums">{n}</span></>, !n && x.k !== 'all']; })} />
     {!groups.length && <p className="surface p-3 text-sm text-slate-700">Nothing written in this run yet.</p>}
     {shown.map((g) => <section key={g.key} aria-label={`${g.kind === 'day' ? 'Day' : 'Night'} shift ${dayName(g.from, now)}`}>
       <ShiftHead g={g} all={list.filter((e) => shiftOf(e.at).key === g.key)} now={now} live={running && g.key === cur} />
@@ -60,7 +58,7 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
         {g.e.map((e) => <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
       </ol>
     </section>)}
-    {groups.length > shown.length && <button type="button" onClick={() => setMore(true)} className="h-11 w-full rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Show {groups.length - shown.length} earlier shift{groups.length - shown.length > 1 ? 's' : ''}</button>}
+    {groups.length > shown.length && <button type="button" onClick={() => setMore(true)} className="h-11 w-full rounded-xl text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Show {groups.length - shown.length} earlier shift{groups.length - shown.length > 1 ? 's' : ''}</button>}
   </div>;
 }
 
@@ -76,7 +74,7 @@ function StoryBar({ arc, running, on, go }: { arc: ReturnType<typeof storyArc>; 
         {i > 0 && <span aria-hidden className={`pointer-events-none -mx-[22px] mt-[17px] h-1 flex-1 rounded ${off ? 'bg-amber-500/50' : 'bg-emerald-600/50'}`} style={{ minWidth: Math.round(48 + m.gap * 70) }} />}
         <button type="button" onClick={() => go(m.id)} aria-label={`${a.t}${m.n > 1 ? ` ×${m.n}` : ''}, ${moment(m.at)}`} className="press flex w-20 shrink-0 flex-col items-center gap-1 text-center">
           <span className={`relative grid h-9 w-9 place-items-center rounded-full ring-1 ring-inset ${m.bad && m.kind === 'defect' ? RD : a.dot} ${on === m.id ? 'outline outline-2 outline-offset-2 outline-sky-600' : ''}`}><Glyph k={a.ic} className="h-[18px] w-[18px]" />
-            {m.n > 1 && <span className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-slate-900 px-1 text-[10px] font-bold leading-none text-white">{m.n}</span>}</span>
+            {m.n > 1 && <span className="absolute -right-1.5 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full ui-solid px-1 text-[10px] font-bold leading-none">{m.n}</span>}</span>
           <span className="text-[11px] font-semibold leading-tight text-slate-800">{a.t}</span><span className="whitespace-nowrap text-[11px] leading-[1.25] tabular-nums text-slate-600"><span className="block" data-day={dated[i] || undefined}>{dated[i] ? dayOf(m.at) : '—'}</span><span className="block font-medium text-slate-700">{clock(m.at).toUpperCase()}</span></span></button></li>; })}
       {running && <li className="flex items-start" style={{ flexGrow: 0.05 }}><span aria-hidden className="pointer-events-none -ml-[22px] mt-[17px] h-1 min-w-10 flex-1 rounded bg-emerald-600/50" />
         <span className="flex w-10 shrink-0 flex-col items-center gap-1"><span className="grid h-9 w-9 place-items-center"><span className="h-3.5 w-3.5 rounded-full bg-emerald-600 ring-4 ring-emerald-600/25 motion-safe:animate-pulse" /></span><span className="text-[11px] font-semibold leading-tight text-emerald-800">Now</span></span></li>}
@@ -90,7 +88,7 @@ function ShiftHead({ g, all, now, live }: { g: ReturnType<typeof byShiftGroup<En
       <span className="text-xs font-normal tabular-nums text-slate-600">{SHIFT_HOURS[g.kind]}</span>{live && <span className="ml-auto rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">Now</span>}</p>
     <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-700">
       {s.readings > 0 && <span className={`${pill} bg-white`}>{s.readings} reading{s.readings > 1 ? 's' : ''}</span>}{s.temp && <span className={`${pill} bg-white`}>{s.temp} °C</span>}
-      {s.changes > 0 && <span className={`${pill} bg-sky-500/10 text-sky-900`}>{s.changes} change{s.changes > 1 ? 's' : ''}</span>}
+      {s.changes > 0 && <span className={`${pill} bg-slate-500/10 text-slate-900`}>{s.changes} change{s.changes > 1 ? 's' : ''}</span>}
       {s.stops > 0 && <span className={`${pill} bg-red-500/10 text-red-800`}>{s.stops} stop{s.stops > 1 ? 's' : ''}</span>}
       {s.defects.slice(0, 3).map((d) => <span key={d.label} className={`${pill} ${d.serious ? 'bg-red-500/10 text-red-800' : 'bg-amber-400/15 text-amber-900'}`}>{d.label}{d.n ? ` ${d.n}` : ''}</span>)}
       {s.people.length > 0 && <span className="text-slate-600">{s.people.slice(0, 3).join(', ')}{s.people.length > 3 ? ` +${s.people.length - 3}` : ''}</span>}</p></header>;
@@ -100,7 +98,7 @@ const Dot = ({ look }: { look: Look }) => <span aria-hidden className={`absolute
 
 /** every value of a reading, small and in columns; what was changed since the one before is blue, what left the usual range amber */
 function Values({ e, label, unit }: { e: Entry; label: LabelOf; unit: LabelOf }) {
-  if (!e.params?.length) return null; const moved = new Map([...e.changes, ...(e.crossed ?? [])].map((d) => [d.k, d.out ? 'text-amber-800' : 'text-sky-800']));
+  if (!e.params?.length) return null; const moved = new Map([...e.changes, ...(e.crossed ?? [])].map((d) => [d.k, d.out ? 'text-amber-800' : 'text-slate-900']));
   return <dl className="grid grid-cols-3 gap-x-3 gap-y-1 border-t border-slate-500/15 pt-2 text-xs sm:grid-cols-5" aria-label="All values">{e.params.map((p) => (
     <div key={p.k} className="min-w-0"><dt className="truncate text-[11px] leading-tight text-slate-600">{label(p.k)}</dt><dd className={`whitespace-nowrap font-semibold tabular-nums ${moved.get(p.k) ?? 'text-slate-900'}`}>{fmtN(p.v)} <span className="text-[11px] font-normal text-slate-600">{unit(p.k)}</span></dd></div>))}</dl>;
 }
@@ -128,16 +126,16 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; n
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
         <span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></p>
       {!!warn && <p className="flex flex-wrap gap-1.5">{e.defects?.map((d) => <DefectPill key={d.label} d={d} />)}{e.events?.map((x) => <span key={x} className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-sm font-semibold text-amber-900">{x}</span>)}</p>}
-      {e.type === 'recipe' ? <div className="rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900">{e.lines.map((l, i) => <p key={i} className={i ? '' : 'font-semibold'}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}</div>
+      {e.type === 'recipe' ? <div className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900">{e.lines.map((l, i) => <p key={i} className={i ? '' : 'font-semibold'}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}</div>
         : e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
       {(e.changes.length > 0 || !!e.crossed?.length) && <ul className="space-y-1">{e.changes.map((c) => <DeltaRow key={c.k} d={c} label={label} unit={unit} />)}{e.crossed?.map((c) => <DeltaRow key={`x${c.k}`} d={c} label={label} unit={unit} crossed />)}</ul>}
       <Values e={e} label={label} unit={unit} />
       {e.plan && (e.plan.go ? <p className="text-xs text-slate-600">Plan: {e.plan.t}</p>
-        : <p className="flex items-start gap-2 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
+        : <p className="flex items-start gap-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
       {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => (
           <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
-        {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-sky-700">Show all {e.photos.length} photos</button>}</div>}
+        {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-slate-900 underline">Show all {e.photos.length} photos</button>}</div>}
     </div></li>;
 }
 

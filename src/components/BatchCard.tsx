@@ -47,7 +47,7 @@ export default function BatchCard({ c, hours, limit, edge, stage, trial, step, r
       {step && c.action && (
         <div className="mt-auto pt-2"><div className="flex items-center gap-3 border-t border-slate-200/70 pt-2">
           <p className="min-w-0 flex-1 text-[13px] leading-snug text-slate-700">{c.running ? <><span className="text-slate-500">Growing since </span>{c.since ? SINCE.format(Date.parse(c.since)) : '—'}</> : <><span className="text-slate-500">Next · </span>{next}</>}</p>
-          <Link href={c.action.href} aria-label={next} className="press relative z-[1] flex h-11 w-28 shrink-0 items-center justify-center rounded-xl bg-sky-500/10 text-sm font-semibold text-sky-800 ring-1 ring-inset ring-sky-600/20">{shortStep(c.action.label)}</Link>
+          <Link href={c.action.href} aria-label={next} className="press relative z-[1] flex h-11 w-28 shrink-0 items-center justify-center rounded-xl bg-slate-500/10 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-500/25">{shortStep(c.action.label)}</Link>
         </div></div>)}
     </li>);
 }

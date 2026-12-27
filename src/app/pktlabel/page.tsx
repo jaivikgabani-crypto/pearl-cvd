@@ -19,7 +19,7 @@ export default function PacketLabels() {
       <div className="no-print mb-4 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">Packet label{labels.length === 1 ? '' : 's'} · {labels.length}</h1>
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
-        {labels.length > 0 && <button onClick={() => void printDoc({ name: `Packet ${labels.map((l) => l.code).join(' ')}`, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print</button>}
+        {labels.length > 0 && <button onClick={() => void printDoc({ name: `Packet ${labels.map((l) => l.code).join(' ')}`, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print</button>}
       </div>
       <p className="no-print mb-3 text-xs text-slate-500">Brother 62 × 28.9 mm · margins None · scale 100%</p>
       {!labels.length && <Empty>No labels to print. Open them again from the issue card.</Empty>}

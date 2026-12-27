@@ -55,7 +55,7 @@ function One({ id, close }: { id: string; close: (saved: boolean) => void }) {
   const [what, setWhat] = useState<Outcome | null>(null); const [n, setN] = useState(''); const [ct, setCt] = useState(''); const [h, setH] = useState(''); const [note, setNote] = useState('');
   const [check, setCheck] = useState(false);
   useEffect(() => { let live = true; void supabase().rpc('backlog_laser_info', { p_id: id }).then(({ data, error }) => { if (!live) return; if (error) setErr('Could not be read. Check the internet and go back.'); else setInfo(data as Info); }); return () => { live = false; }; }, [id]);
-  const back = <button type="button" onClick={() => (check ? setCheck(false) : close(false))} className="press min-h-11 text-sm font-semibold text-sky-700">← {check ? 'Change' : 'Back to the list'}</button>;
+  const back = <button type="button" onClick={() => (check ? setCheck(false) : close(false))} className="press min-h-11 text-sm font-semibold text-slate-900 underline">← {check ? 'Change' : 'Back to the list'}</button>;
   if (!info) return <>{back}<p role={err ? 'alert' : 'status'} className="text-sm text-slate-600">{err || 'Reading…'}</p></>;
   const r = info.row;
   if (info.why || !r) return <>{back}<Card>{r && <PeCode no={r.no} hint={hint(r)} />}<p role="alert" className="text-sm text-amber-900">{(info.why ?? '').replace(/^[A-Z_]+ \(([\s\S]+)\)$/, '$1')}</p></Card></>;
@@ -80,7 +80,7 @@ function One({ id, close }: { id: string; close: (saved: boolean) => void }) {
     <Card><PeCode no={r.no} hint={hint(r)} /><p className="text-sm text-slate-600">{[`made ${day(r.made_at)}`, r.ct ? `${Number(r.ct).toFixed(2)} ct` : null].filter(Boolean).join(' · ')}</p><p className="text-sm">Batch {batch}</p></Card>
     {!check ? <>
       <fieldset className="space-y-2"><legend className="mb-1 font-semibold">What was done at the laser?</legend>
-        {OUTCOMES.map(([k, t, s]) => <label key={k} className={`flex min-h-14 items-center gap-3 rounded-2xl bg-white p-3 ring-1 ${what === k ? 'ring-2 ring-sky-500' : 'ring-slate-200'}`}>
+        {OUTCOMES.map(([k, t, s]) => <label key={k} className={`flex min-h-14 items-center gap-3 rounded-2xl bg-white p-3 ring-1 ${what === k ? 'ring-2 ring-slate-900' : 'ring-slate-200'}`}>
           <input type="radio" name="outcome" className="h-5 w-5 shrink-0" checked={what === k} onChange={() => setWhat(k)} /><span><span className="block font-semibold">{t}</span><span className="block text-sm text-slate-600">{s}</span></span></label>)}</fieldset>
       {what === 'sliced' && <Card>
         <label className="block text-sm font-medium">Number of seeds (needed)<input className={input} inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} /></label>
@@ -91,7 +91,7 @@ function One({ id, close }: { id: string; close: (saved: boolean) => void }) {
       <label className="block text-sm font-medium">Note (optional)<input className={input} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} /></label>
       <Button big full disabled={!ready} onClick={() => setCheck(true)}>Check before saving</Button>
     </> : <section aria-label="Check before saving" className="space-y-3">
-      <div role="status" className="rounded-2xl bg-sky-500/10 p-4 text-sky-900"><p className="text-lg font-bold">{goes.head}</p><p className="text-sm">{goes.sub}</p></div>
+      <div role="status" className="rounded-2xl bg-slate-500/10 p-4 text-slate-900"><p className="text-lg font-bold">{goes.head}</p><p className="text-sm">{goes.sub}</p></div>
       <Card>
         <p className="font-semibold">The chocolate is used up{here.length ? ` · ${here.length} piece${here.length === 1 ? '' : 's'} change` : ''}</p>
         {what === 'sliced' && <p className="text-sm">{seeds} new seed number{seeds === 1 ? '' : 's'} are made on saving.</p>}

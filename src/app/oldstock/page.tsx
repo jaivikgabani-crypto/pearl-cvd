@@ -65,8 +65,8 @@ export default function OldStock() {
       {added.length > 0 && <div role="status" className="rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900"><p className="font-semibold">Added {added.length}: waiting for the laser</p>
         <ul className="mt-2 space-y-1">{added.map((a) => <li key={a.id} className="flex items-baseline gap-2">
           <b className="min-w-[4.5rem] text-lg text-emerald-950" aria-label="New chocolate number">{a.code ?? '…'}</b><span>{a.text}{!a.code && <span className="text-xs text-emerald-700"> · number when synced</span>}</span></li>)}</ul>
-        {added.some((a) => a.code) && <Link href={`/labels?choc=${added.filter((a) => a.code).map((a) => a.code).reverse().join(',')}`} className="mr-4 mt-2 inline-block font-semibold text-sky-700 underline">Print labels ({added.filter((a) => a.code).length})</Link>}
-        <Link href="/laser" className="mt-2 inline-block font-semibold text-sky-700 underline">Open Laser</Link></div>}
+        {added.some((a) => a.code) && <Link href={`/labels?choc=${added.filter((a) => a.code).map((a) => a.code).reverse().join(',')}`} className="mr-4 mt-2 inline-block font-semibold text-slate-900 underline">Print labels ({added.filter((a) => a.code).length})</Link>}
+        <Link href="/laser" className="mt-2 inline-block font-semibold text-slate-900 underline">Open Laser</Link></div>}
       <section className="surface space-y-3 rounded-2xl p-4">
         <div className="grid grid-cols-2 gap-2">
           <label className="block"><span className="mb-1 block text-sm font-semibold">Machine</span>

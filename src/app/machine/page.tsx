@@ -44,7 +44,7 @@ function MachineInner() {
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4 lg:pb-10"><h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
       {shut ? <OwnerLooks what="This form" back={back} /> : <section role="status" className="surface space-y-3 rounded-2xl p-5"><p className="text-lg font-semibold text-slate-900">{m.code} is in maintenance</p>
         <p className="text-sm text-slate-700">End the maintenance first, then start the cycle.</p>
-        <Link href={`/maintenance?machine=${m.code}`} className="press flex min-h-12 items-center justify-center rounded-xl bg-slate-900 px-4 font-semibold text-white">Open maintenance</Link>
+        <Link href={`/maintenance?machine=${m.code}`} className="press flex min-h-12 items-center justify-center rounded-xl btn-liquid px-4 font-semibold">Open maintenance</Link>
         <button type="button" onClick={back} className="press min-h-12 w-full rounded-xl font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Back to {m.code}</button></section>}
     </main>);
   return (

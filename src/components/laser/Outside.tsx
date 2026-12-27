@@ -13,5 +13,5 @@ export function WhoChips({ value, onChange }: { value: Who; onChange: (w: Who) =
   return (
     <div role="group" aria-label="In-house or outside" className="flex flex-wrap gap-2 py-1">{([['all', 'All'], ['in', 'In-house'], ['out', 'Outside']] as const).map(([k, l]) => (
       <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-        className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === k ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}`}>{l}</button>))}</div>);
+        className={`min-h-9 rounded-full px-3 text-sm font-medium ${value === k ? 'ui-picked' : 'bg-slate-100 text-slate-700'}`}>{l}</button>))}</div>);
 }
