@@ -64,7 +64,7 @@ create or replace function public.weigh_lot(p_source text, p_ref uuid, p_site uu
 declare lid uuid; ids uuid[] := array(select distinct x from unnest(p_ids) x where x is not null); sh numeric[];
 begin
   if coalesce(p_ct, 0) <= 0 or cardinality(ids) = 0 or exists (select 1 from weighed_lots where source = p_source and ref_id = p_ref) then return; end if;
-  select case when bool_and(q.w > 0) then array_agg(q.w order by q.o) when bool_and(q.v > 0) then array_agg(q.v order by q.o) when bool_and(q.h > 0) then array_agg(q.h order by q.o) else array_agg(1::numeric order by q.o) end into sh
+  select case when bool_and(coalesce(q.w, 0) > 0) then array_agg(q.w order by q.o) when bool_and(coalesce(q.v, 0) > 0) then array_agg(q.v order by q.o) when bool_and(coalesce(q.h, 0) > 0) then array_agg(q.h order by q.o) else array_agg(1::numeric order by q.o) end into sh
     from (select u.o, coalesce(l.part, k.weight, s.weight) w, coalesce(k.height, s.height) h, coalesce(k.height * k.length * k.width, s.height * s.length * s.width) v
             from unnest(ids) with ordinality u(id, o) left join blocks k on k.id = u.id left join seeds s on s.id = u.id left join weighed_lot_pieces l on l.piece_id = u.id and l.is_current) q;
   update weighed_lot_pieces set is_current = false where is_current and piece_id = any(ids);
@@ -151,6 +151,18 @@ create or replace function public.polish_ct_known(p_job uuid) returns numeric la
     from pieces_ct(array(select piece_id from polish_job_pieces where job_id = p_job)) x $$;
 select pg_temp.patch('public.polish_weight_in(uuid)', 'polish_ct_known', $q$  return coalesce(nullif(w, 0), case when n > 0$q$, $q$  return coalesce(nullif(w, 0), case when j.status = 'issued' then polish_ct_known(j.id) end, case when n > 0$q$);
 select pg_temp.patch('public.polish_split(uuid, integer[], uuid, timestamptz)', '0178', $q$  share := case when own = n then ct$q$, $q$  share := case when own = n and not exists (select 1 from polish_job_pieces x join weighed_lot_pieces l on l.piece_id = x.piece_id and l.is_current where x.job_id = j.id) /* 0178 */ then ct$q$);
+-- 3d. the ct of a separated batch. "Separate" can already have written the ct after the laser on the cycle; that job's loss then came off a second time (P1059, PJ/0028:
+--     150.52 - 29.63 = 120.89). Told apart by the ct itself: nothing gains weight at the laser, so a cycle that weighs no more than what came back holds the ct after it.
+--     A cycle that still has the ct from before the laser (P1080, P1144, P1158) keeps losing it once. The rule of batch_weight_now(), and its two copies in the floor lists
+select pg_temp.patch('public.batch_weight_now(uuid)', '/* 0178 loss */', $q$and j.issued_at >= lc.end_at and j.deleted_at is null), 0)$q$, $q$and j.issued_at >= lc.end_at and j.deleted_at is null
+    and not exists (select 1 from laser_job_inputs li where li.job_id = j.id and li.mode = 'separate' and li.piece_id = lc.output_chocolate_id
+      and lc.output_weight <= (select sum(o.weight) from laser_job_outputs o where o.input_id = li.id and o.role = 'cell_piece' and o.deleted_at is null)) /* 0178 loss */), 0)$q$);
+select pg_temp.patch('public.floor_batch_json(uuid)', '/* 0178 loss */', $q$and lj.issued_at >= lc.end_at and lj.deleted_at is null), 0)$q$, $q$and lj.issued_at >= lc.end_at and lj.deleted_at is null
+    and not exists (select 1 from laser_job_inputs li where li.job_id = lj.id and li.mode = 'separate' and li.piece_id = lc.output_chocolate_id
+      and lc.output_weight <= (select sum(o.weight) from laser_job_outputs o where o.input_id = li.id and o.role = 'cell_piece' and o.deleted_at is null)) /* 0178 loss */), 0)$q$);
+select pg_temp.patch('public.floor_snapshot()', '/* 0178 loss */', $q$and lj.issued_at >= lc.end_at and lj.deleted_at is null), 0)$q$, $q$and lj.issued_at >= lc.end_at and lj.deleted_at is null
+    and not exists (select 1 from laser_job_inputs li where li.job_id = lj.id and li.mode = 'separate' and li.piece_id = lc.output_chocolate_id
+      and lc.output_weight <= (select sum(o.weight) from laser_job_outputs o where o.input_id = li.id and o.role = 'cell_piece' and o.deleted_at is null)) /* 0178 loss */), 0)$q$);
 
 -- ── 4. "To put in box": only what is in the lab now, with the weight of its lot
 create or replace function public.piece_at_work(p_id uuid) returns boolean language sql stable security definer set search_path = public as $$

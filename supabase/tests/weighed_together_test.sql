@@ -121,6 +121,17 @@ begin
   update cycles set output_weight = 82 where id = (c1->>'cycle')::uuid; txt := txt || '|' || (select ct::float8 from pieces_ct(ids));
   update cycles set status = 'running' where id = (c1->>'cycle')::uuid; update cycles set status = 'completed' where id = (c1->>'cycle')::uuid; txt := txt || '|' || (select coalesce(ct::text, '-') || missing from pieces_ct(ids));
   if txt = '80 f 0|82|-4' then passed := passed + 1; else failed := failed || ('W11 ' || txt); end if;
+  -- W13 pieces of which only some had a share before (PJ/0025: 12 of 16 from the cycle, 4 held): every piece gets one
+  ids := array(select id from blocks where id = any(b) order by block_no limit 4); update blocks set weight = null where id = any(ids);
+  perform weigh_lot('cycle', gen_random_uuid(), masma, now(), 30, ids[1:3]); perform weigh_lot('polish', gen_random_uuid(), masma, now(), 38, ids);
+  if (select concat_ws(' ', ct::float8, about, missing) from pieces_ct(ids)) = '38 f 0' and (select count(*) from weighed_lot_pieces where piece_id = any(ids) and is_current and part > 0) = 4 then passed := passed + 1; else failed := failed || 'W13'::text; end if;
+  -- W14 a whole separated batch to polish (PJ/0028): the laser's loss is in the batch's ct already, it does not come off twice; the floor list says the same
+  a := array[pg_temp.sep(s_sup, s_las, s_adm, 'PE12', 6, p_las)]; bid := (a[1]->>'batch')::uuid; update laser_jobs set batch_id = bid where id = (select job_id from laser_job_inputs where id = (a[1]->>'input')::uuid);   -- as a phone that issues from the batch
+  pj := gen_random_uuid(); r := pg_temp.polish(s_sup, pj, bid, '[1,2,3,4]', p_pol);
+  if r->>'status' = 'applied' and polish_weight_in(pj) = 90 and batch_weight_now(bid) = 90 and (floor_batch_json(bid)->>'weight_now')::numeric = 90 then passed := passed + 1; else failed := failed || ('W14 ' || r::text || concat_ws(' ', polish_weight_in(pj), batch_weight_now(bid), floor_batch_json(bid)->>'weight_now')); end if;
+  -- W15 a cycle that still has the ct from before the laser (100): the loss comes off once, as before (P1080)
+  update cycles set output_weight = 100 where id = (select origin_cycle_id from chocolates where id = (select piece_id from laser_job_inputs where id = (a[1]->>'input')::uuid));
+  if batch_weight_now(bid) = 90 and (floor_batch_json(bid)->>'weight_now')::numeric = 90 then passed := passed + 1; else failed := failed || ('W15 ' || concat_ws(' ', batch_weight_now(bid), floor_batch_json(bid)->>'weight_now')); end if;
   -- W12 nobody reads or writes it around the functions
   if not has_table_privilege('authenticated', 'weighed_lots', 'select') and not has_table_privilege('authenticated', 'weighed_lot_pieces', 'update') and not has_table_privilege('anon', 'weighed_lots', 'select')
      and not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('pieces_ct', 'weigh_lot', 'weigh_lot_fix', 'weigh_cycle', 'piece_lot', 'polish_ct_known', 'piece_at_work') and has_function_privilege('authenticated', oid, 'execute'))
