@@ -2,6 +2,7 @@
 // After stock is issued for a process: offer the challan (owner 09-12-2026). The issue is already saved.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { JobPackets } from '@/components/PacketCard';
 import RouteLine from '@/components/RouteLine';
 import { Button } from '@/components/ui';
 import type { Route } from '@/lib/route';
@@ -19,6 +20,7 @@ export default function Issued({ type, ids, what, route, done, title = 'Issued',
     <div role="status" className="surface space-y-4 rounded-2xl p-6 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-2xl text-emerald-700" aria-hidden>✓</div>
       <div><p className="text-lg font-semibold">{title}</p><p className="text-slate-600">{what}</p>{route && <RouteLine r={route} className="mt-1 text-sm" />}</div>
+      {(type === 'laser' || type === 'polish') && <JobPackets job={ids[0]} print={!labels.length} />}
       {/* print right away (owner 20-12-2026): both labels of a split (-A issued, -B stays) or the packet label, on the Brother 62 × 28.9 mm */}
       {groups.map((g) => { const ls = labels.filter((l) => l.group === g); const whole = ls.find((l) => l.part === 'whole');
         return <div key={g} className="space-y-2 rounded-2xl bg-sky-500/10 p-3 text-left" aria-label="Packet labels">

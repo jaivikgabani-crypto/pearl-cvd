@@ -4,11 +4,12 @@
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import Incoming from '@/components/Incoming';
+import IssueHistory from '@/components/IssueHistory';
 import { Loading, Page } from '@/components/ui';
 
 function Inner() {
   const focus = useSearchParams().get('h');
-  return <Page title="To receive" sub="Check each piece and its carats, then accept with your PIN"><Incoming focus={focus} showOthers /></Page>;
+  return <Page title="To receive" sub="Check each piece and its carats, then accept with your PIN"><Incoming focus={focus} showOthers /><IssueHistory title="Recent history" /></Page>;
 }
 
 export default function Receive() { return <Suspense fallback={<Loading text="Loading…" />}><Inner /></Suspense>; }

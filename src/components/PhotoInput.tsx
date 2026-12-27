@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { onPhotoState, type PhotoRef, type PhotoState, photoState, photoUrl, savePhoto, uploadPhoto } from '@/lib/photos';
+import { onPhotoState, type PhotoRef, type PhotoState, photoLinks, photoState, photoUrl, savePhoto, uploadPhoto } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { announce } from '@/lib/saved';
 import { Spinner } from '@/components/ui';
@@ -22,13 +22,14 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
     finally { if (refs.length) onChange([...latest.current, ...refs]); setSaving((n) => n - files.length); }
   };
   const multi = !compact || many; const room = multi || !value.length;
-  useEffect(() => { value.forEach((p) => { if (!urls[p.id]) void photoUrl(p.id).then((u) => u && setUrls((x) => ({ ...x, [p.id]: u }))); }); }, [value, urls]);
   // upload state per photo (owner 16-12-2026): it uploads as soon as it is picked; a restored draft's photos start again here
   const [st, setSt] = useState<Record<string, PhotoState | undefined>>({});
+  useEffect(() => { value.forEach((p) => { if (!urls[p.id]) void photoUrl(p.id).then(async (u) => { const far = u ? null : (await photoLinks([p.path]).catch(() => null))?.[p.path];   // taken on another phone (a server draft, 0179)
+    if (far) setSt((x) => ({ ...x, [p.id]: 'uploaded' })); if (u || far) setUrls((x) => ({ ...x, [p.id]: (u ?? far)! })); }); }); }, [value, urls]);
   const ids = value.map((p) => p.id).join(',');
   useEffect(() => {
     const list = ids ? ids.split(',') : [];
-    const read = () => setSt(Object.fromEntries(list.map((id) => [id, photoState(id)])));
+    const read = () => setSt((x) => Object.fromEntries(list.map((id) => [id, photoState(id) ?? x[id]])));
     list.forEach((id) => { if (!photoState(id) || photoState(id) === 'failed') void uploadPhoto(id); });
     const retry = () => list.forEach((id) => { if (photoState(id) === 'failed') void uploadPhoto(id); });
     read(); window.addEventListener('online', retry); const un = onPhotoState(read);

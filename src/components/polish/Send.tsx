@@ -1,103 +1,127 @@
 'use client';
-// Polish "Enter work & send to Lab" (owner 23-12-2026, 0159): Initial H and Dia # per piece, the height after polish one piece at a time, ONE total
-// ct, the group photo, one PIN. It then waits for the Lab Office admin. `reason`: an admin enters it for polish (kept in the log, no Dia #).
-import { polishLot, useLotTexts } from '@/components/LotTitle';
-import { usePeNames } from '@/lib/peNames';
+// Polish "Enter work & send to Lab" (owner 23-12-2026, 0159; one table and a draft on the server 27-12-2026, 0179): the same columns as the floor sheet,
+// Sr # | Before | Die No. | After | Loss, all in µm. Filled in over the 1-2 hours of the ghanti, on any phone, without a PIN; ONE total ct, the group
+// photo and one PIN send it. `reason`: an admin enters it for polish (kept in the log, no Die No.).
 import { useState } from 'react';
-import DraftBar from '@/components/DraftBar';
-import HeightEntry from '@/components/floor/HeightEntry';
+import { clean, Off, UmBox } from '@/components/laser/HeightTable';
 import HeightsPaste from '@/components/floor/HeightsPaste';
-import Num from '@/components/Num';
-import PhotoInput from '@/components/PhotoInput';
+import HoldPick from '@/components/HoldPick';
 import LossNote from '@/components/LossNote';
+import { polishLot, useLotTexts } from '@/components/LotTitle';
+import Num from '@/components/Num';
+import { PeCode } from '@/components/PeCode';
+import PhotoInput from '@/components/PhotoInput';
+import type { Sent } from '@/components/SentLot';
 import { usePinGate } from '@/components/SignOff';
-import { useDraftState } from '@/lib/drafts';
-import { act, type Batch } from '@/lib/floor';
-import { layoutVer, verKey } from '@/lib/layout';
+import WorkDraft from '@/components/WorkDraft';
+import { act } from '@/lib/floor';
+import { type HoldTag, holdText } from '@/lib/hold';
+import { parseUm, unitMistake } from '@/lib/laserLot';
+import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
-import type { PhotoRef } from '@/lib/photos';
+import type { PacketBrief } from '@/lib/packetCard';
+import { dropPacketCodes } from '@/lib/packets';
 import { lossOf, shareOf } from '@/lib/passes';
-import { type PolishJob, sideLabel } from '@/lib/polish';
-import { ctWarning, hRange, initialH, type PolishWork, sendProblem, sendRows } from '@/lib/polishSend';
+import type { PhotoRef } from '@/lib/photos';
+import { type PolishJob, type PolishPiece, sideLabel } from '@/lib/polish';
+import { byDie, ctWarning, hRange, initialH, type PolishWork, preOff, sendProblem, sendRows } from '@/lib/polishSend';
+import { useServerDraft } from '@/lib/serverDraft';
 import { useSession } from '@/lib/session';
 
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
-export default function PolishSend({ job: whole, batch, reason, done }: { job: PolishJob; batch: Batch | null; reason?: string; done: () => void }) {
-  const [name] = useLotTexts([polishLot(whole)]); const all = whole.pieces;
-  const [ver] = useState(() => layoutVer(whole));   // the piece numbers this form was opened with (0153)
-  const DK = verKey(`polish-receive:${whole.id}`, { layout_version: ver });   // form draft on this phone; the old name, so what was typed before the update is still there
-  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid] = useState(() => uuid());
-  const [after, setAfter] = useDraftState<Record<string, string>>(DK, 'after', {}); const [held, setHeld] = useDraftState<Record<number, string>>(DK, 'held', {});
-  const [pre, setPre] = useDraftState<Record<string, string>>(DK, 'pre', {}); const [dia, setDia] = useDraftState<Record<string, string>>(DK, 'dia', {}); const [byDia, setByDia] = useState(false);
-  const [total, setTotal] = useDraftState(DK, 'total', ''); const [photos, setPhotos] = useDraftState<PhotoRef[]>(DK, 'photos', []);
-  const [list, setList] = useState(true); const [allPre, setAllPre] = useState(''); const [err, setErr] = useState<string | null>(null);
-  // some of the pieces can go back now (0173): `some` = their numbers, null = all of them. The rest stays on this job
-  const [some, setSome] = useDraftState<number[] | null>(DK, 'some', null); const part = !!some && some.length < all.length; const job: PolishJob = part ? { ...whole, pieces: all.filter((x) => some!.includes(x.cell_no)), weight_in: shareOf(whole.weight_in, all, all.filter((x) => some!.includes(x.cell_no))) } : whole;
-  const pname = usePeNames(all.map((x) => x.no));
-  const op = person?.role === 'polish';   // owner 20-12-2026: Dia # is the polish operator's own helper: shown and entered only on their screen
-  const w: PolishWork = { pre, after, dia, held }; const pc = (n: number) => job.pieces.find((x) => x.cell_no === n);
-  const byNo = new Map((batch?.cells ?? []).map((c) => [c.cell_no, c]));
-  const cells = job.pieces.map((x, k) => byNo.get(x.cell_no) ?? { cell_no: x.cell_no, row: Math.floor(k / 6), col: k % 6 });
-  const n = job.pieces.length, nh = job.pieces.filter((x) => held[x.cell_no]).length, t = Number(total) || 0; const warn = ctWarning(total, job.weight_in);
+const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`;
+/** `ver`: the piece numbers it was typed with (0153) */
+interface Draft extends PolishWork { ver: number; total: string; photos: PhotoRef[]; /** the pieces that go now; null = all */ some: number[] | null }
+const without = <T,>(o: Record<string | number, T>, gone: number[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone.includes(Number(k))));
+
+function Hold({ x, held, set, close }: { x: PolishPiece; held?: string; set: (r: string | null) => void; close: () => void }) {
+  const [tag, setTag] = useState<HoldTag | null>(null); const [why, setWhy] = useState('');
+  return (
+    <div role="group" aria-label={`Piece ${x.cell_no}: hold`} className="space-y-2 rounded-xl bg-slate-500/5 p-3 text-sm">
+      <p>{x.no && <PeCode no={x.no} />} <span className="text-slate-600">{sideLabel(x.side)}</span></p>
+      {held ? <button type="button" onClick={() => { set(null); close(); }} className="press min-h-11 font-semibold text-sky-700 underline">Take off hold</button> : <>
+        <HoldPick value={tag} onChange={setTag} />
+        {tag && <div className="flex gap-2"><input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={80} placeholder="Why? e.g. chip" aria-label={`Why is piece ${x.cell_no} held`} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" />
+          <button type="button" disabled={!why.trim()} onClick={() => { set(holdText(tag, why)); close(); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Hold</button></div>}</>}
+      <button type="button" onClick={close} className="press min-h-11 font-semibold text-sky-700 underline">Close</button>
+    </div>);
+}
+
+export default function PolishSend({ job: whole, reason, onSent }: { job: PolishJob; reason?: string; onSent: (s: Sent) => void }) {
+  const [name] = useLotTexts([polishLot(whole)]); const all = whole.pieces; const [ver] = useState(() => layoutVer(whole));
+  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid, setSid] = useState(() => uuid());
+  const [blank] = useState<Draft>(() => ({ ver, pre: {}, after: {}, dia: {}, held: {}, total: '', photos: [], some: null }));
+  const d = useServerDraft<Draft>('polish', whole.id, blank); const w: Draft = d.v.ver === ver ? { ...blank, ...d.v } : blank;   // pieces were moved since: the old numbers say nothing
+  const [err, setErr] = useState<string | null>(null); const [order, setOrder] = useState<number[] | null>(null); const [open, setOpen] = useState<number | null>(null); const [allPre, setAllPre] = useState('');
+  const put = (v: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => { setErr(null); d.set((x) => { const b = x.ver === ver ? { ...blank, ...x } : blank; return { ...b, ...(typeof v === 'function' ? v(b) : v) }; }); };
+  // some of the pieces can go back now (0173): the rest stays on this job
+  const some = w.some && w.some.filter((k) => all.some((x) => x.cell_no === k)); const part = !!some && some.length < all.length; const job: PolishJob = part ? { ...whole, pieces: all.filter((x) => some!.includes(x.cell_no)), weight_in: shareOf(whole.weight_in, all, all.filter((x) => some!.includes(x.cell_no))) } : whole;
+  const op = person?.role === 'polish';   // owner 20-12-2026: Die No. is the polish operator's own helper: shown and entered only on their screen
+  const n = job.pieces.length, nh = job.pieces.filter((x) => w.held[x.cell_no]).length, t = Number(w.total) || 0; const warn = ctWarning(w.total, job.weight_in);
+  const um = (v: string | undefined) => parseUm(v, true); const pre = (x: PolishPiece) => initialH(w, x);
   // ct off beside height off, once every piece has its height (0173)
-  const polished = job.pieces.filter((x) => !held[x.cell_no]); const ready = polished.length > 0 && polished.every((x) => Number(after[x.cell_no]) > 0);
-  const loss = warn || !t ? null : lossOf({ dept: 'polish', wi: job.weight_in, wo: t, pcs: n, ...(ready ? { hb: hRange(polished.map((x) => Number(initialH(w, x))))?.avg, ha: hRange(polished.map((x) => Number(after[x.cell_no])))?.avg } : {}) });
+  const polished = job.pieces.filter((x) => !w.held[x.cell_no]); const ready = polished.length > 0 && polished.every((x) => um(w.after[x.cell_no]) && um(pre(x)));
+  const loss = warn || !t ? null : lossOf({ dept: 'polish', wi: job.weight_in, wo: t, pcs: n, ...(ready ? { hb: hRange(polished.map((x) => um(pre(x))! / 1000))?.avg, ha: hRange(polished.map((x) => um(w.after[x.cell_no])! / 1000))?.avg } : {}) });
+  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...all].sort((a, b) => order.indexOf(a.cell_no) - order.indexOf(b.cell_no)) : [...all].sort((a, b) => a.cell_no - b.cell_no);
   const send = () => {
-    const bad = part && !n ? 'Tap the pieces that go back now.' : sendProblem(job.pieces, w, total, photos.length); setErr(bad); if (bad) return;
+    const bad = part && !n ? 'Tap the pieces that go back now.' : sendProblem(job.pieces, w, w.total, w.photos.length); setErr(bad); if (bad) return;
     gate(`Send ${part ? `${n} of ${all.length}` : n} pcs · ${t.toFixed(2)} ct to Lab Office Vault`, async () => {
-      await act('polish.send', { send_id: sid, job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, total_weight: t, photos, count: n, rows: sendRows(job.pieces, w, op), ...(part ? { cells: job.pieces.map((x) => x.cell_no), left: all.length - n } : {}), ...(reason ? { override_reason: reason } : {}) },
-        person!.id, undefined, undefined, { draft: DK });
-      done();
+      let r: { packets?: PacketBrief[] } | null = null; const left = all.length - n;
+      await act('polish.send', { send_id: sid, job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, total_weight: t, photos: w.photos, count: n, rows: sendRows(job.pieces, w, op), ...(part ? { cells: job.pieces.map((x) => x.cell_no), left } : {}), ...(reason ? { override_reason: reason } : {}) },
+        person!.id, undefined, undefined, { onResult: (x) => { r = x as typeof r; } });
+      const packets = (r as { packets?: PacketBrief[] } | null)?.packets ?? []; dropPacketCodes(packets.map((p) => p.id)); const gone = job.pieces.map((x) => x.cell_no);
+      d.sent(part ? { ...blank, pre: without(w.pre, gone), after: without(w.after, gone), dia: without(w.dia, gone), held: without(w.held, gone) as Record<number, string> } : null); setSid(uuid());
+      onSent({ title: 'Sent to Lab Office Vault', facts: `${n} pcs · ${t.toFixed(2)} ct${job.weight_in != null ? ` (${part ? 'about ' : ''}${Number(job.weight_in).toFixed(2)} ct before)` : ''}`, waits: ['Waits for the PIN of the Lab Office.'], packets, left: part ? left : 0 });
     });
   };
-  const cols = op ? 'grid-cols-[1.8rem_1fr_1fr_4.2rem_3.2rem]' : 'grid-cols-[1.8rem_1fr_1fr_3.6rem]';
-  const sorted = [...job.pieces].sort((a, b) => (byDia ? (Number(dia[a.cell_no]) || 1e9) - (Number(dia[b.cell_no]) || 1e9) : 0) || a.cell_no - b.cell_no);
+  const grid = `grid ${op ? 'grid-cols-[2.75rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)_2.75rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem]'} items-center gap-1.5`;
   return (
     <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
-      <DraftBar draft={DK} />
-      {all.length > 1 && <section className={`${card} space-y-3`} aria-label="Which pieces go now">
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which pieces go now">{([[false, `All ${all.length} pieces`], [true, 'Only some now']] as const).map(([v, label]) => (
-          <button key={label} type="button" aria-pressed={(some != null) === v} onClick={() => { setErr(null); setSome(v ? some ?? [] : null); }} className={`min-h-12 rounded-xl border px-3 text-sm font-semibold ${(some != null) === v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`}>{label}</button>))}</div>
+      <WorkDraft d={d} />
+      {all.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which pieces go now"><button type="button" aria-pressed={!some} onClick={() => put({ some: null })} className={chip(!some)}>All {all.length} pieces</button>
+          <button type="button" aria-pressed={!!some} onClick={() => put({ some: some ?? [] })} className={chip(!!some)}>Only some now</button></div>
         {some && <><p className="text-sm text-slate-700">Tap the pieces that are finished. <b>{some.length} go now, {all.length - some.length} stay</b> at polish on this job.</p>
-          <div className="grid grid-cols-6 gap-2 sm:grid-cols-8" role="group" aria-label="Pieces that go now">{[...all].sort((a, b) => a.cell_no - b.cell_no).map((x) => { const on = some.includes(x.cell_no); return (
-            <button key={x.cell_no} type="button" aria-pressed={on} aria-label={`Piece ${x.cell_no}`} onClick={() => { setErr(null); setSome(on ? some.filter((k) => k !== x.cell_no) : [...some, x.cell_no]); }}
-              className={`h-12 rounded-xl text-sm font-semibold tabular-nums ring-1 ring-inset ${on ? 'bg-emerald-700 text-white ring-emerald-700' : 'bg-white text-slate-700 ring-slate-300'}`}>{x.cell_no}</button>); })}</div></>}
+          <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8" role="group" aria-label="Pieces that go now">{[...all].sort((a, b) => a.cell_no - b.cell_no).map((x) => { const on = some.includes(x.cell_no); return (
+            <button key={x.cell_no} type="button" aria-pressed={on} aria-label={`Piece ${x.cell_no}`} onClick={() => put((v) => ({ some: on ? (v.some ?? []).filter((k) => k !== x.cell_no) : [...(v.some ?? []), x.cell_no] }))}
+              className={`h-11 rounded-lg text-sm font-bold tabular-nums ${on ? 'bg-emerald-700 text-white' : 'bg-slate-500/10 text-slate-800'}`}>{x.cell_no}</button>); })}</div></>}
       </section>}
-      <section className={`${card} space-y-2`} aria-label="Initial heights">
-        <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">Initial (pre-polish) H{op ? ' · Dia #' : ''}</h2>
-          <button type="button" onClick={() => setList(!list)} aria-expanded={list} className="min-h-11 shrink-0 text-sm font-medium text-sky-700 underline">{list ? 'Hide' : 'Show'}</button></div>
-        <p className="text-sm text-slate-600">Filled in with the height it came with. Change it if you measured something else.</p>
-        {list && <>
-          <div className="flex items-end gap-2"><Num label="Same for all (mm)" ariaLabel="Set all Initial H (mm)" value={allPre} onChange={setAllPre} className="flex-1" />
-            <button type="button" disabled={!(Number(allPre) > 0)} onClick={() => { setErr(null); setPre(Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre]))); setAllPre(''); }}
-              className="h-12 rounded-xl border border-slate-300 bg-white px-4 font-medium disabled:opacity-40">Fill all</button></div>
-          {op && <button type="button" onClick={() => setByDia((v) => !v)} aria-pressed={byDia} className="min-h-11 rounded-full border border-slate-300 px-4 text-sm font-semibold">{byDia ? 'In piece order' : 'Sort by Dia #'}</button>}
-          <div className={`grid ${cols} items-end gap-2 text-xs font-medium text-slate-600`}><span>Pc</span><span>Came with</span><span>Initial H</span>{op && <span>Dia #</span>}<span className="text-right">Δ mm</span></div>
-          {sorted.map((x) => { const k = String(x.cell_no); const p0 = Number(initialH(w, x)), fin = Number(after[k] || 0); return (
-            <div key={k} className={`grid ${cols} items-center gap-2`}>
-              <span className="text-sm font-semibold">{x.cell_no}</span><span className="text-sm tabular-nums text-slate-600">{x.before != null ? Number(x.before).toFixed(3) : '—'}</span>
-              <Num label="" ariaLabel={`Piece ${x.cell_no} Initial height (mm)`} value={initialH(w, x)} onChange={(v) => { setErr(null); setPre((s) => ({ ...s, [k]: v })); }} />
-              {op && <input aria-label={`Piece ${x.cell_no} Dia number`} className="mt-1 h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-2" value={dia[k] ?? ''} onChange={(e) => setDia((s) => ({ ...s, [k]: e.target.value }))} />}
-              <span className="text-right text-sm tabular-nums text-slate-600">{held[x.cell_no] ? 'hold' : p0 > 0 && fin > 0 ? (p0 - fin).toFixed(3) : '—'}</span></div>); })}
-          {op && <p className="text-xs text-slate-500">Dia # is optional. Only you see it.</p>}</>}
-      </section>
-      <section className={`${card} space-y-3`} aria-label="Height after polish">
-        <h2 className="font-semibold">Post-polish H</h2>
-        <HeightsPaste cellNos={job.pieces.filter((x) => !held[x.cell_no]).map((x) => x.cell_no)} onFill={(v) => setAfter((s) => ({ ...s, ...v }))} />
-        <HeightEntry cells={cells} start={(k) => { const x = pc(k); return x ? Number(initialH(w, x)) || 0 : 0; }} values={after} label="piece" what="Height after polish" noGrow="Polish"
-          note={(k) => { const x = pc(k); return x ? `${sideLabel(x.side)[0].toUpperCase()}${sideLabel(x.side).slice(1)}${x.no ? ` · ${pname(x.no).code}` : ''}` : null; }}
-          onChange={(k, v) => { setErr(null); setAfter((s) => ({ ...s, [String(k)]: v })); }}
-          held={held} onHold={(k, r) => setHeld((s) => { const c = { ...s }; if (r) c[k] = r; else delete c[k]; return c; })} />
+      <section className={`${card} space-y-3`} aria-label="Heights before and after polish">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Heights in µm</h2>
+          {op && <button type="button" onClick={() => setOrder(order ? null : byDie(all, w.dia).map((x) => x.cell_no))} aria-pressed={!!order} className={chip(!!order)}>{order ? 'In piece order' : 'Sort by Die #'}</button>}</div>
+        <p className="text-sm text-slate-600">Before is filled in from the laser. Tap the Sr # to hold a piece.</p>
+        <div className="space-y-1.5" role="group" aria-label="Height table" data-cols>
+          <div className={`${grid} text-xs font-semibold text-slate-600`} aria-hidden><span>Sr #</span><span className="text-right">Before Polish Ht (µm)</span>{op && <span className="text-center">Die No.</span>}<span className="text-right">After Polish Ht (µm)</span><span className="text-right">Loss (µm)</span></div>
+          {shown.map((x) => { const k = String(x.cell_no); const b = um(pre(x)), a = um(w.after[k]); const held = w.held[x.cell_no]; const stay = part && !some!.includes(x.cell_no); return (
+            <div key={k} className={`space-y-1 ${stay ? 'opacity-70' : ''}`}>
+              <div className={grid}>
+                <button type="button" aria-expanded={open === x.cell_no} aria-label={`Piece ${k}: hold or more`} onClick={() => setOpen(open === x.cell_no ? null : x.cell_no)} className={`press h-12 w-11 rounded-lg text-sm font-bold tabular-nums ${held ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-slate-900'}`}>{k}</button>
+                <UmBox col="b" tidy={(v) => v.trim()} label={`Piece ${k} height before polish (µm)`} value={pre(x)} known={w.pre[k] === undefined && !!pre(x)} bad={unitMistake(b, Number(x.before) * 1000)} onChange={(v) => put((s) => ({ pre: { ...s.pre, [k]: v } }))} />
+                {op && <input data-col="die" aria-label={`Piece ${k} Die number`} enterKeyHint="next" value={w.dia[k] ?? ''} maxLength={12} onChange={(e) => put((s) => ({ dia: { ...s.dia, [k]: e.target.value } }))} className="h-12 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center" />}
+                {held ? <span className="text-right text-sm font-bold text-red-700">ON HOLD</span> : <UmBox col="a" tidy={(v) => v.trim()} label={`Piece ${k} height after polish (µm)`} value={w.after[k] ?? ''} bad={unitMistake(a, b) || (a != null && b != null && a > b)} onChange={(v) => put((s) => ({ after: { ...s.after, [k]: v } }))} />}
+                {held ? <span /> : <Off b={b} a={a} />}
+              </div>
+              {held && <p className="text-xs text-red-700">{held}</p>}
+              {!held && preOff(w, x) && <p className="text-right text-xs text-amber-900">Laser said {Math.round(Number(x.before) * 1000)} µm</p>}
+              {open === x.cell_no && <Hold x={x} held={held} close={() => setOpen(null)} set={(r) => put((s) => { const c = { ...s.held }; if (r) c[x.cell_no] = r; else delete c[x.cell_no]; return { held: c }; })} />}
+            </div>); })}
+        </div>
+        {off.length > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check piece {off.map((x) => x.cell_no).join(', ')}.</b> The height before polish is more than 5% away from what the laser measured. You can still send it.</p>}
+        <HeightsPaste um cellNos={job.pieces.filter((x) => !w.held[x.cell_no]).map((x) => x.cell_no)} onFill={(v) => put((s) => ({ after: { ...s.after, ...Object.fromEntries(Object.entries(v).map(([k, y]) => [k, String(parseUm(y) ?? '')])) } }))} />
+        <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium text-sky-700">Same height before for all</summary>
+          <div className="flex items-end gap-2" data-kb-nobar><label className="flex-1 font-medium">Before µm<UmBox label="Height before polish for all (µm)" value={allPre} onChange={(v) => setAllPre(clean(v))} tidy={(v) => v.trim()} /></label>
+            <button type="button" disabled={!um(allPre) || unitMistake(um(allPre))} onClick={() => { put({ pre: Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre])) }); setAllPre(''); }} className="h-12 rounded-xl border border-slate-300 bg-white px-4 font-medium disabled:opacity-40">Fill all</button></div></details>
+        {op && <p className="text-xs text-slate-600">Die No. is optional. Only polish sees it.</p>}
       </section>
       <section className={`${card} space-y-2`} aria-label="Weight">
-        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={total} onChange={(v) => { setErr(null); setTotal(v); }} />
-        {job.weight_in != null && <p className="text-sm text-slate-600">{part ? 'About ' : ''}{Number(job.weight_in).toFixed(3)} ct went to polish{part ? ` for these ${n} (their share of ${Number(whole.weight_in).toFixed(3)} ct)` : ''}</p>}
+        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => put({ total: v })} />
+        {job.weight_in != null && <p className="text-sm text-slate-600">{part ? 'About ' : ''}{Number(job.weight_in).toFixed(3)} ct went to polish{part ? ` for these ${n} (their share of ${Number(whole.weight_in).toFixed(3)} ct)` : ''}. The new total takes its place.</p>}
         {warn && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check the scale.</b> {warn} You can still send it.</p>}
         <LossNote l={loss} />
       </section>
-      <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={photos} onChange={(v) => { setErr(null); setPhotos(v); }} required /></section>
+      <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put({ photos: v })} required /></section>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button type="button" onClick={send} className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 py-2 text-lg font-semibold text-white">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
+      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 py-2 text-lg font-semibold text-white disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
       {pinEl}
     </div>);
 }

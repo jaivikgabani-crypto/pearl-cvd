@@ -98,10 +98,11 @@ begin
   if a[2]->>'error' like 'ALREADY_AT_POLISH (piece 2 of%' and a[3]->>'error' like 'ALREADY_AT_POLISH (piece 1, 2 of%' and a[4]->>'status' = 'applied' and pg_temp.line('packet:' || pk) is null then passed := passed + 1; else failed := failed || ('W5 ' || a[2:4]::text); end if;
   -- W6 polish weighs each half when it comes back: loss per half, and the packet weighs both
   r := pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj)); r := pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2)); r := pg_temp.back(s_pol, pj, 44.5, '{1,2}'); txt := pg_temp.ct(pk); r2 := pg_temp.back(s_pol, pj2, 44, '{3,4}');
-  if r#>>'{result,weight_in}' = '45.0000' and r2#>>'{result,weight_in}' = '45.0000' and txt = '89.5 t 0' and pg_temp.ct(pk) = '88.5 f 0' then passed := passed + 1; else failed := failed || ('W6 ' || r::text || r2::text || txt || pg_temp.ct(pk)); end if;
+  -- 0179: each half is its own packet (-A, -B) with the ct polish weighed
+  if r#>>'{result,weight_in}' = '45.0000' and r2#>>'{result,weight_in}' = '45.0000' and txt = '45 t 0' and pg_temp.ct((r#>>'{result,packets,0,id}')::uuid) = '44.5 f 0' and r2#>>'{result,packets,0,no}' like '%-B' and pg_temp.ct((r2#>>'{result,packets,0,id}')::uuid) = '44 f 0' and not exists (select 1 from blocks where box_id = pk) then passed := passed + 1; else failed := failed || ('W6 ' || r::text || r2::text || txt || pg_temp.ct(pk)); end if;
   -- W7 one piece weighed on its own: its ct counts, the rest of its lot is "about"
   update blocks set weight = 22 where id = (select block_id from batch_cells where batch_id = bid and cell_no = 1);
-  if pg_temp.ct(pk) = '88.25 t 0' then passed := passed + 1; else failed := failed || ('W7 ' || pg_temp.ct(pk)); end if;
+  if pg_temp.ct((r#>>'{result,packets,0,id}')::uuid) = '44.25 t 0' then passed := passed + 1; else failed := failed || ('W7 ' || pg_temp.ct((r#>>'{result,packets,0,id}')::uuid)); end if;
   -- W8 acid boiling holds only the polished pieces
   a := array[pg_temp.sep(s_sup, s_las, s_adm, 'PE08', 2, p_las)]; bid := (a[1]->>'batch')::uuid; pj := gen_random_uuid(); r := pg_temp.polish(s_sup, pj, bid, '[1]', p_pol); r := pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj));
   r := pg_temp.back(s_pol, pj, 22, '{1}'); r := pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', r#>>'{result,send_id}')); r := pg_temp.polish(s_sup, gen_random_uuid(), bid, '[1,2]', p_pol); r2 := pg_temp.polish(s_sup, gen_random_uuid(), bid, '[2]', p_pol);

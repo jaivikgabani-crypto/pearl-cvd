@@ -13,8 +13,9 @@ export const routeText = (r: Route) => `From: ${r.from} → To: ${r.to}${r.purpo
 
 export const VAULT = 'Lab Office Vault';
 /** a hand-over: which way it goes, who gives, who takes, what for */
-export function handRoute(h: Pick<Handover, 'kind' | 'from' | 'to' | 'what' | 'send'>): Route {
+export function handRoute(h: Pick<Handover, 'kind' | 'from' | 'to' | 'what' | 'send' | 'gate'>): Route {
   const laser = place(h.send?.outside ? 'Outside laser' : 'Laser', h.from), done = h.send?.processes?.length ? h.send.processes.join(' + ') : null;
+  if (h.gate === 'polish') return { from: laser, to: 'Polish', purpose: `Approval by ${h.to ?? 'a Shift Incharge or an Admin'}` };
   switch (h.kind) {
     case 'laser': return { from: place(LAB, h.from), to: place('Laser', h.to), purpose: h.what?.split(', ').join(' + ') || 'Laser work' };
     case 'polish': return { from: h.send ? laser : place(LAB, h.from), to: place('Polish', h.to), purpose: ['Polish', h.what && !/^back from/i.test(h.what) ? h.what.toLowerCase() : null].filter(Boolean).join(', ') };

@@ -12,8 +12,8 @@ import { act } from '@/lib/floor';
 import type { Handover, SendItem } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
 import type { Dest as To } from '@/lib/laserSend';
+import type { Kind } from '@/lib/laserLot';
 import type { PhotoRef } from '@/lib/photos';
-import type { Side } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
 
@@ -29,19 +29,19 @@ export function fixesOf(items: SendItem[], fix: Record<string, Fix>) {
 export default function Resend({ h, gate, done }: { h: Handover; gate: (title: string, run: () => Promise<void>) => void; done: () => void }) {
   const [name] = useLotTexts([handLot(h)]);
   const { boot, person } = useSession(); const { laser } = useLaser(); const items = h.send?.items ?? [];
-  const [fix, setFix] = useState<Record<string, Fix>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [dest, setDest] = useState<To | null>(null);
-  const [toPick, setTo] = useState(''); const [side, setSide] = useState<Side>('growth'); const [err, setErr] = useState<string | null>(null);
-  const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);
+  const [fix, setFix] = useState<Record<string, Fix>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]); const [dest, setDest] = useState<To | undefined>();
+  const [who, setWho] = useState(''); const [err, setErr] = useState<string | null>(null);
+  const approvers = staffFor(boot, ['admin', 'supervisor']).filter((p) => p.id !== person?.personId); const approver = pickedOr(approvers, who); const kind: Kind = items.length && items.every((x) => x.type === 'seed') ? 'seeds' : 'blocks';
   const val = (x: SendItem, k: keyof Fix) => fix[x.id]?.[k] ?? s(k === 'height' ? x.after : x[k]);
   const set = (x: SendItem, k: keyof Fix, v: string) => { setErr(null); setFix((f) => ({ ...f, [x.id]: { ...f[x.id], [k]: v } })); };
   const no = items.some((x) => x.type === 'chocolate' && !x.rest) ? 'A whole chocolate cannot be polished: separate it first.' : null;
   const go = () => {
     const up = items.find((x) => Number(val(x, 'before')) > 0 && Number(val(x, 'height')) > Number(val(x, 'before')));
-    const bad = up ? `${peShown(up.no).code}: height after is more than before.` : !dest ? 'Choose where it goes: Polish or Lab Office Vault.' : dest === 'polish' && !to ? 'Choose who takes it to polish.' : null;
+    const bad = up ? `${peShown(up.no).code}: height after is more than before.` : !dest ? 'Choose where it goes: Polish or Lab Office Vault.' : dest === 'polish' && !approver ? 'Choose who approves it for polish.' : null;
     setErr(bad); if (bad) return;
-    const where = dest === 'polish' ? staffName(boot, to) ?? 'Polish' : 'Lab Office Vault';
+    const where = dest === 'polish' ? `Polish, ${staffName(boot, approver) ?? 'approval'} approves` : 'Lab Office Vault';
     gate(`Send ${name} again to ${where}`, async () => {
-      await act('laser.resend', { id: h.id, ref_no: h.ref_no, dest, to_person: dest === 'polish' ? to : null, to_name: where, side, photos, fixes: fixesOf(items, fix) }, person!.id); done(); });
+      await act('laser.resend', { id: h.id, ref_no: h.ref_no, dest, ...(dest === 'polish' ? { approver } : {}), to_name: where, photos, fixes: fixesOf(items, fix) }, person!.id); done(); });
   };
   return (
     <div className="mt-3 space-y-3">
@@ -52,7 +52,7 @@ export default function Resend({ h, gate, done }: { h: Handover; gate: (title: s
             {!x.rest && <><Num label="H before" ariaLabel={`${x.no} height before (mm)`} value={val(x, 'before')} onChange={(v) => set(x, 'before', v)} /><Num label="H after" ariaLabel={`${x.no} height after (mm)`} value={val(x, 'height')} onChange={(v) => set(x, 'height', v)} /></>}
           </div></li>))}</ul>
       <PhotoInput label="New group photo (if anything changed)" kind="laser" value={photos} onChange={setPhotos} />
-      <Dest dest={dest} setDest={(d) => { setErr(null); setDest(d); }} workers={workers} to={to} setTo={setTo} side={side} setSide={setSide} no={no} admin={laser?.vault_admins?.[0]?.name ?? null} />
+      <Dest kinds={[kind]} go={{ [kind]: dest }} setGo={(_, d) => { setErr(null); setDest(d); }} no={{ [kind]: no }} admin={laser?.vault_admins?.[0]?.name ?? null} approvers={approvers} approver={approver} setApprover={(id) => { setErr(null); setWho(id); }} />
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <Button big full onClick={go}>Send again · PIN</Button>
     </div>);

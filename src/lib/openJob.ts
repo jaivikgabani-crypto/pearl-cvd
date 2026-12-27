@@ -4,7 +4,7 @@ import { mayAct } from './desk';
 import { srText } from './seedHeight';
 import { supabase } from './supabase';
 
-export interface OpenJob { dept: 'laser' | 'polish'; id: string; job_no?: string | null; issued_at: string; by?: string | null; to?: string | null; outside?: boolean; processes?: string[] | null; sr_target_um?: number | null;
+export interface OpenJob { dept: 'laser' | 'polish'; id: string; job_no?: string | null; issued_at: string; by?: string | null; to?: string | null; outside?: boolean; processes?: string[] | null; sr_target_um?: number | null; /** 0179 */ target_um?: number | null; slices_per?: number | null;
   notes?: string | null; machines?: { code: string; name: string }[] | null; pcs?: number | null; ct?: number | null; side?: 'growth' | 'seed' | 'both' | null; accepted?: { by?: string | null; at?: string | null } | null }
 export async function fetchOpenJob(type: 'packet' | 'piece' | 'batch', id: string): Promise<OpenJob | null> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return null;

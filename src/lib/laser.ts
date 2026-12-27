@@ -11,10 +11,12 @@ import type { Roster } from './peCode';
 export interface LaserCell { cell_no: number; piece_type: 'seed' | 'block'; piece_no: string; width: number | null; /** final height of the cycle that made the chocolate */ height?: number | null; /** the mother seed still sits on it (0157) */ seed_on?: boolean }
 export interface LaserInput { id: string; piece_type: 'chocolate' | 'block'; piece_id: string; piece_no: string; code: string | null; status: string;
   weight: number | null; length: number | null; width: number | null; height: number | null; has_seed: boolean | null;
-  seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; layout_version?: number | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null }
+  seed: null | { seed_no: string; weight: number; length: number; width: number; height: number }; batch_no: string | null; layout_version?: number | null; cells: LaserCell[] | null; machine?: string | null; run?: string | null;
+  /** 0179: a piece of a chocolate that was sent in parts (its input), the ct the whole came with, its place, the packet it is in */ part_of?: string | null; full_weight?: number | null; cell_no?: number | null; packet?: string | null }
 export interface LaserJob { id: string; job_no: string | null; operation: 'facing' | 'pkt'; status: string; issued_at: string; to: string; outside: boolean;
   challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null;
-  /** 0175: the remark, the target seed height of Seed Remove in µm, who issued it */ notes?: string | null; sr_target_um?: number | null; by?: string | null }
+  /** 0175: the remark, the target seed height of Seed Remove in µm, who issued it */ notes?: string | null; sr_target_um?: number | null; by?: string | null;
+  /** 0179: the height after the laser in µm, slices expected per block, a draft that is open */ target_um?: number | null; slices_per?: number | null; draft?: { by: string | null; at: string | null } | null }
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
 /** what the laser can be asked to do. Slice (owner 06-12-2026): a block cut into slices → new seeds */
 export const LASER_PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
@@ -57,6 +59,9 @@ export function jobStand(j: Pick<LaserJob, 'outside'>, hand: { status?: string; 
 /** the person it was issued to, when the status line does not say that name already (owner 26-12-2026: one name once); another person's accept keeps both */
 export const jobFor = (j: Pick<LaserJob, 'outside' | 'to'>, acc: { by: string | null } | undefined) => (j.outside || acc?.by === j.to ? null : j.to);
 
+/** the lines of a job that are gone with one piece of work. A chocolate sent in part stays until the server says which pieces are left (0179) */
+const sentInputs = (w: { kind?: string; input_id?: string; rows?: { input_id?: string }[]; part?: boolean }): string[] => (w.kind !== 'lot' ? [w.input_id!] : w.input_id ? (w.part ? [] : [w.input_id]) : (w.rows ?? []).map((r) => r.input_id!));
+
 export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
   const l: Laser = structuredClone(base);
   const issued = new Set<string>();
@@ -66,7 +71,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
     if (it.kind === 'laser.issue') {
       for (const pc of p.pieces) issued.add(pc.piece_id);
       if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
-      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, notes: p.notes ?? null, sr_target_um: p.sr_target_um ?? null, status: 'issued', issued_at: it.device_time, pending: true,
+      l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, notes: p.notes ?? null, sr_target_um: p.sr_target_um ?? null, target_um: p.target_um ?? null, slices_per: p.slices_per ?? null, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
         challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
@@ -74,7 +79,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
           has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });
     } else if (it.kind.startsWith('laser.receive') || it.kind === 'laser.output' || it.kind === 'laser.send') {
       const job = l.pending.find((j) => j.id === p.job_id); if (!job) continue;
-      const ids: string[] = it.kind === 'laser.send' ? (p.work ?? []).map((x: { input_id: string }) => x.input_id) : it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
+      const ids: string[] = it.kind === 'laser.send' ? (p.work ?? []).flatMap(sentInputs) : it.kind === 'laser.receive_facing' ? p.rows.map((r: { input_id: string }) => r.input_id) : [p.input_id];
       for (const inp of job.inputs) if (ids.includes(inp.id)) inp.status = 'received';
       job.pending = true;
     } else if (it.kind === 'laser.machines') {

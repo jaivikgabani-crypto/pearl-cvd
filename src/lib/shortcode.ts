@@ -35,7 +35,7 @@ export function normalizeScan(raw: string): string {
 export const cleanScan = (raw: string) => raw.replace(/[–—‑−]/g, '-').replace(/\s*[^\x20-\x7E’]+\s*/g, ' · ').replace(/\s+\?+(?:\s+|$)/g, ' · ').replace(/\s+-\s+/g, ' · ').trim();
 /** a slip of today: "CH PE25-OCT01-26 C5 CH-1111" (labels.ts slipQr) = the name and the thing's own number. The number decides, the name says it */
 export function splitLabel(raw: string): { name: string; no: string | null } {
-  const t = cleanScan(raw); const m = t.match(/^((?:CH|PK|B|FIN|SR\d{0,2})\s.*\S)[\s·]+(CH[-_]\d+|PKT-\d+|[SB]\d{3,}|(?:[A-Z]{1,3}\d+\/)?P\d{3,})$/i);
+  const t = cleanScan(raw); const m = t.match(/^((?:CH|PK|B|FIN|SR\d{0,2})\s.*\S)[\s·]+(CH[-_]\d+|PKT-\d+(?:-[A-Z]{1,2})?|[SB]\d{3,}|(?:[A-Z]{1,3}\d+\/)?P\d{3,})$/i);
   return m ? { name: m[1], no: m[2].toUpperCase().replace(/^CH-/, 'CH_') } : { name: t, no: null };
 }
 /** the text of any QR: 7-bit ASCII only, so every scanner on every keyboard types it back as it was printed */

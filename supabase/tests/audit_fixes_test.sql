@@ -34,6 +34,12 @@ begin
     perform set_config('request.headers', json_build_object('x-person-session', s)::text, true);
     o := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', kd, 'payload', p, 'device_time', now() - ago, 'person_session_id', s)));
     return o->0; end $f$;
+  -- 0179: a lot of the laser goes to polish after a Shift Incharge or an Admin released it: send + release, one answer
+  create or replace function pg_temp.send_pol(s uuid, s_app uuid, p jsonb, ago interval default '0') returns jsonb language plpgsql as $f$
+  declare o jsonb := pg_temp.send(s, 'laser.send', p, ago); e jsonb; begin
+    if o->>'status' <> 'applied' then return o; end if;
+    e := pg_temp.send(s_app, 'handover.confirm', jsonb_build_object('id', o#>>'{result,gate_id}', 'side', coalesce(p->>'side', 'growth')), ago); if e->>'status' <> 'applied' then return e; end if;
+    return jsonb_set(o, '{result}', (e->'result') || (o->'result')); end $f$;
   create or replace function pg_temp.photo() returns jsonb language sql as $f$ select jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'x/' || gen_random_uuid() || '.jpg')) $f$;
   -- a batch of 3 seeds grown once into one chocolate of 100 ct
   create or replace function pg_temp.choc(s uuid, m_code text, tag int) returns jsonb language plpgsql as $f$
@@ -127,12 +133,12 @@ begin
 
   -- A10 back from the laser and to polish: what the lot weighs and how high it is NOW, on the Batch page and on the label (2.5 mm, 90 ct after the laser; 85 ct after polish)
   sid := gen_random_uuid();
-  r := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', sid, 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
+  r := pg_temp.send_pol(s_las, s_sup, jsonb_build_object('send_id', sid, 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
     'work', jsonb_build_array(jsonb_build_object('input_id', inp, 'kind', 'separate', 'layout_version', pg_temp.lv(bat), 'rows', pg_temp.rows3('{"weight":30,"seed":{"weight":1,"before":0.8,"height":0.6}}')))));
   pj := (r->'result'->>'polish_job_id')::uuid;
   if pj is null then   -- not faced on this job any more (the edit above took Same Ht Facing off): the Admin puts it back, then it can go
     r := pg_temp.send(s_adm, 'job.edit', jsonb_build_object('override_id', gen_random_uuid(), 'dept', 'laser', 'job_id', j, 'reason', 'faced too', 'signed_by', p_adm, 'set', '{"processes":["Separate","Same Ht Facing","Seed Remove"]}'::jsonb));
-    r := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', sid, 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
+    r := pg_temp.send_pol(s_las, s_sup, jsonb_build_object('send_id', sid, 'job_id', j, 'dest', 'polish', 'to_person', p_pol, 'side', 'growth', 'photos', pg_temp.photo(),
       'work', jsonb_build_array(jsonb_build_object('input_id', inp, 'kind', 'separate', 'layout_version', pg_temp.lv(bat), 'rows', pg_temp.rows3('{"weight":30,"seed":{"weight":1,"before":0.8,"height":0.6}}')))));
     pj := (r->'result'->>'polish_job_id')::uuid;
   end if;

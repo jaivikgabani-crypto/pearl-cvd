@@ -11,7 +11,12 @@ function fieldsAround(from: HTMLElement) {
     return el === from || el.getClientRects().length > 0;   // visible
   });
 }
-export const fieldBeside = (from: HTMLElement, step: 1 | -1): HTMLElement | undefined => { const all = fieldsAround(from); return all[all.indexOf(from) + step]; };
+/** a height table is filled down its column (data-col inside data-cols, owner 27-12-2026): then the next column, then what comes after the table */
+export const fieldBeside = (from: HTMLElement, step: 1 | -1): HTMLElement | undefined => {
+  const all = fieldsAround(from); const col = from.dataset.col, table = col && from.closest('[data-cols]'); if (!table) return all[all.indexOf(from) + step];
+  const inside = all.filter((x) => table.contains(x)), cols = [...new Set(inside.map((x) => x.dataset.col))], order = cols.flatMap((c) => inside.filter((x) => x.dataset.col === c));
+  return order[order.indexOf(from) + step] ?? all[all.indexOf(inside[step > 0 ? inside.length - 1 : 0]) + step];
+};
 function go(el: HTMLElement) {
   el.focus({ preventScroll: isOpen() && typesText(el) });   // on a PC the browser scrolls as always
   if (el instanceof HTMLInputElement && el.value) { try { el.select(); } catch { /* not selectable */ } }

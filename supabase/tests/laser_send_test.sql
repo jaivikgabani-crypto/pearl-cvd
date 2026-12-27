@@ -33,6 +33,12 @@ begin
     perform set_config('request.headers', json_build_object('x-person-session', s)::text, true);
     o := sync_push(jsonb_build_array(jsonb_build_object('client_id', gen_random_uuid(), 'kind', kd, 'payload', p, 'device_time', now() - ago, 'person_session_id', s)));
     return o->0; end $f$;
+  -- 0179: a lot of the laser goes to polish after a Shift Incharge or an Admin released it: send + release, one answer
+  create or replace function pg_temp.send_pol(s uuid, s_app uuid, p jsonb, ago interval default '0') returns jsonb language plpgsql as $f$
+  declare o jsonb := pg_temp.send(s, 'laser.send', p, ago); e jsonb; begin
+    if o->>'status' <> 'applied' then return o; end if;
+    e := pg_temp.send(s_app, 'handover.confirm', jsonb_build_object('id', o#>>'{result,gate_id}', 'side', coalesce(p->>'side', 'growth')), ago); if e->>'status' <> 'applied' then return e; end if;
+    return jsonb_set(o, '{result}', (e->'result') || (o->'result')); end $f$;
   create or replace function pg_temp.photo() returns jsonb language sql as $f$ select jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'path', 'x/' || gen_random_uuid() || '.jpg')) $f$;
   -- a batch of 3 seeds grown once into one chocolate of 100 ct
   create or replace function pg_temp.choc(s uuid, m_code text, tag int) returns jsonb language plpgsql as $f$
@@ -81,13 +87,13 @@ begin
      and pg_temp.send(s_las, 'laser.send', x #- '{work,0,rows,1,height}')->>'error' like 'HEIGHT_REQUIRED%after%'
      and pg_temp.send(s_las, 'laser.send', jsonb_set(x, '{work,0,rows,1,height}', '3.5'))->>'error' like 'HEIGHT_CANNOT_GROW%'
      and pg_temp.send(s_las, 'laser.send', jsonb_set(x, '{work,0,total_weight}', '120'))->>'error' like '%CANNOT_GROW%'
-     and pg_temp.send(s_las, 'laser.send', x - 'to_person')->>'error' like 'POLISH_PERSON_REQUIRED%'
+     and pg_temp.send(s_las, 'laser.send', x || jsonb_build_object('to_person', p_op))->>'error' like 'POLISH_PERSON_REQUIRED%' and pg_temp.send(s_las, 'laser.send', x || jsonb_build_object('approver', p_pol))->>'error' like 'APPROVER_REQUIRED%'
      and pg_temp.send(s_las, 'laser.send', x - 'dest')->>'error' like 'WHERE_TO_REQUIRED%'
      and pg_temp.send(s_las, 'laser.send', jsonb_set(x, '{work,0,layout_version}', '99'))->>'error' like 'LAYOUT_CHANGED%'
      and not exists (select 1 from laser_sends where id = sid) then passed := passed + 1; else failed := failed || ('S3 ' || pg_temp.send(s_las, 'laser.send', jsonb_set(x, '{work,0,total_weight}', '120'))::text); end if;
-  -- S4 sent: one confirmation (polish), batch weight = the total, no 0.00
-  r := pg_temp.send(s_las, 'laser.send', x); pj := (r->'result'->>'polish_job_id')::uuid; select * into h from handovers where id = pj;
-  if r->>'status' = 'applied' and h.kind = 'polish' and h.status = 'pending_receipt' and h.to_person = p_pol and h.send_id = sid and (select count(*) from handovers where job_id = j and kind = 'laser_return') = 0
+  -- S4 sent and released (0179): one confirmation (polish), batch weight = the total, no 0.00
+  r := pg_temp.send_pol(s_las, s_sup, x); pj := (r->'result'->>'polish_job_id')::uuid; select * into h from handovers where id = pj;
+  if r->>'status' = 'applied' and h.kind = 'polish' and h.status = 'pending_receipt' and h.to_person = p_pol and h.send_id = sid and (select count(*) from handovers where job_id = j and kind = 'laser_return' and gate = 'polish' and status = 'accepted' and done_by = p_sup) = 1 and (select count(*) from handovers where job_id = j) = 1
      and batch_weight_now(bat) = 90 and (select count(*) from polish_job_pieces where job_id = pj) = 3 and (r->'result'->>'weight')::numeric = 90 then passed := passed + 1; else failed := failed || ('S4 ' || r::text); end if;
   -- S5 the card shows photo, ct in / out, heights before and after, and who entered it
   perform set_config('request.headers', json_build_object('x-person-session', s_pol)::text, true);
@@ -99,7 +105,7 @@ begin
   if (r->'result'->>'already')::boolean and (select count(*) from laser_sends where job_id = j) = 1 and (select count(*) from handovers where send_id = sid and kind = 'polish') = 1 then passed := passed + 1; else failed := failed || ('S6 ' || r::text); end if;
 
   -- ── S7 polish turns it down → back at the laser, pieces held; corrected and sent to the vault; the next cycle waits for the lab
-  r := pg_temp.send(s_pol, 'handover.reject', jsonb_build_object('id', pj, 'reason', 'Height of 2 looks wrong')); select * into h from handovers where send_id = sid and kind = 'laser_return';
+  r := pg_temp.send(s_pol, 'handover.reject', jsonb_build_object('id', pj, 'reason', 'Height of 2 looks wrong')); select * into h from handovers where send_id = sid and kind = 'laser_return' and gate is null;
   if r->>'status' = 'applied' and h.status = 'rejected' and h.reason = 'Height of 2 looks wrong' and jsonb_array_length(h.pieces) = 3 and (select status from polish_jobs where id = pj) = 'cancelled' then passed := passed + 1; else failed := failed || ('S7 ' || r::text || coalesce(h.status::text, '-')); end if;
   r := pg_temp.send(s_adm, 'polish.issue', jsonb_build_object('job_id', gen_random_uuid(), 'batch_id', bat, 'issued_to', p_pol, 'side', 'growth', 'layout_version', (select layout_version from batches where id = bat)));
   if r->>'status' <> 'applied' then passed := passed + 1; else failed := failed || 'S7b held pieces moved on'::text; end if;
@@ -131,9 +137,9 @@ begin
   if pg_temp.send(s_las, 'laser.send', x)->>'error' like 'FACED_ONLY%' and pg_temp.send(s_las, 'laser.send', x || '{"override_reason":"please"}')->>'error' like 'FACED_ONLY%' then passed := passed + 1; else failed := failed || ('S13 ' || pg_temp.send(s_las, 'laser.send', x)::text); end if;
   if pg_temp.send(s_las, 'laser.send', (x || '{"dest":"lab"}') #- '{work,0,rows,2,weight}')->>'error' like 'WEIGHT_REQUIRED (held piece 3%' then passed := passed + 1; else failed := failed || 'S13b held weight'::text; end if;
   -- S14 the admin's exception: logged twice (entered for the laser, unfaced); the held piece goes to the vault, two pieces to polish
-  r := pg_temp.send(s_adm, 'laser.send', x || '{"override_reason":"Owner asked on the phone"}');
+  r := pg_temp.send_pol(s_adm, s_sup, x || '{"override_reason":"Owner asked on the phone"}');
   if r->>'status' = 'applied' and (r->'result'->>'to_polish')::int = 2 and (r->'result'->>'to_lab')::int = 1 and (select count(*) from admin_overrides where person_id = p_adm and kind in ('laser_entry', 'polish_unfaced')) = 2
-     and batch_weight_now(bat) = 72 and (select status from handovers where send_id = sid and kind = 'laser_return') = 'accepted' then passed := passed + 1; else failed := failed || ('S14 ' || r::text || batch_weight_now(bat)); end if;
+     and batch_weight_now(bat) = 72 and (select status from handovers where send_id = sid and kind = 'laser_return' and gate is null) = 'accepted' then passed := passed + 1; else failed := failed || ('S14 ' || r::text || batch_weight_now(bat)); end if;
   perform set_config('request.headers', json_build_object('x-person-session', s_pol)::text, true);
   select e into r from jsonb_array_elements(my_handovers()->'pending') e where e->>'id' = (r->'result'->>'polish_job_id');
   if (r->'send'->>'weight')::numeric = 72 then passed := passed + 1; else failed := failed || ('S14b card ct ' || coalesce(r->>'send', '-')); end if;
@@ -158,7 +164,7 @@ begin
   r := pg_temp.send(s_las, 'laser.send', x);
   if r->>'status' = 'applied' and batch_weight_now(bat) = 84 and (r->'result'->>'weight')::numeric = 87 and (r->'result'->>'to_polish')::int = 3 and (r->'result'->>'to_lab')::int = 3
      and (select count(*) from laser_job_outputs where send_id = sid and role = 'recovered_seed' and height = 0.7 and height_before = 0.8) = 3 and (select weight from seeds where id = (c4->'seeds'->>0)::uuid) = 1
-     and (select jsonb_agg(distinct e->>'type') from handovers y, jsonb_array_elements(y.pieces) e where y.send_id = sid and y.kind = 'laser_return') = '["seed"]' then passed := passed + 1; else failed := failed || ('S17b ' || r::text || batch_weight_now(bat)); end if;
+     and (select jsonb_agg(distinct e->>'type') from handovers y, jsonb_array_elements(y.pieces) e where y.send_id = sid and y.kind = 'laser_return' and y.gate is null) = '["seed"]' then passed := passed + 1; else failed := failed || ('S17b ' || r::text || batch_weight_now(bat)); end if;
 
   -- ── S18 Slice: every part has ct, before and after; N parts to the vault
   j := gen_random_uuid(); inp := pg_temp.issue(s_adm, s_las, j, 'block', array[b[1]], '["Slice","Same Ht Facing"]', p_las); sid := gen_random_uuid();
@@ -200,9 +206,9 @@ begin
   if pg_temp.send(s_las, 'laser.receive_separate', x)->>'error' like 'WEIGHT_REQUIRED%' then passed := passed + 1; else failed := failed || 'S23 old weight rule'::text; end if;
   r := pg_temp.send(s_las, 'laser.receive_separate', x || jsonb_build_object('rows', pg_temp.rows3('{"weight":28}'))); select * into h from handovers where job_id = j and kind = 'laser_return';
   if r->>'status' = 'applied' and h.to_person = p_adm and jsonb_array_length(h.pieces) = 3 and h.pieces->0->>'type' = 'block' then passed := passed + 1; else failed := failed || ('S23b ' || r::text); end if;
-  -- S24 …and its old "straight to polish" leaves one confirmation, not two
+  -- S24 …and its old "straight to polish" is closed: the lot waits for the Lab Office as before (0179)
   r := pg_temp.send(s_las, 'polish.issue', jsonb_build_object('job_id', gen_random_uuid(), 'batch_id', bat, 'from_laser_job', j, 'issued_to', p_pol, 'side', 'growth', 'layout_version', (select layout_version from batches where id = bat)));
-  if r->>'status' = 'applied' and (select status from handovers where id = h.id) = 'cancelled' and (select count(*) from handovers where job_id = j and status = 'pending_receipt') = 0 then passed := passed + 1; else failed := failed || ('S24 ' || r::text); end if;
+  if r->>'error' like 'APPROVAL_NEEDED%' and (select status from handovers where id = h.id) = 'pending_receipt' then passed := passed + 1; else failed := failed || ('S24 ' || r::text); end if;
 
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
 end $$;

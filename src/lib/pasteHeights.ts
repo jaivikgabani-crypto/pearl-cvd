@@ -7,10 +7,11 @@
 export interface PasteResult { heights: Record<string, string>; bad: string[]; unknown: number[]; extra: number; mode: 'pairs' | 'order' | 'none' }
 
 const NUM = /\d+(?:\.\d+)?/g;
-const okH = (h: number) => Number.isFinite(h) && h >= 0.1 && h <= 30;
+const inMm = (h: number) => Number.isFinite(h) && h >= 0.1 && h <= 30;
 
 /** rows = lines (text) or table rows (CSV / XLSX); cellNos = the pieces going in, in order */
-export function parseHeights(rows: string[][] | string, cellNos: number[]): PasteResult {
+export function parseHeights(rows: string[][] | string, cellNos: number[], /** the box is in µm (0179): 4470 is a height too */ um = false): PasteResult {
+  const okH = (h: number) => inMm(h) || (um && h >= 50 && h <= 25_000);
   const lines: string[][] = typeof rows === 'string'
     ? rows.split(/\r?\n/).map((l) => [l]) : rows;
   // numbers per row; a row's text joined so "#1, 4.47" in one cell or in two cells reads the same
