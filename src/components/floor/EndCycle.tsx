@@ -249,7 +249,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <HeightEntry cells={cells} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'} outliers
+        <HeightEntry cells={cells} plot={m.batch} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'} outliers
           onChange={(n, v) => setFinals((f) => ({ ...f, [String(n)]: v }))} />
       </section>
 
@@ -300,7 +300,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
       {signing && !(isFinal && finalNow && !admin && !finalBy) && <SignOff key="end" title={`End ${m.code} C${m.cycle.cycle_no}`} allowOther onCancel={() => setSigning(false)} onSigned={async (who) => {
         // the Admin behind the Final: the one who just entered their PIN for it, or the signer when they are an Admin; else it is a request
         const adminBy = !isFinal ? null : finalBy ?? (boot?.people.some((p) => p.id === who.id && p.role === 'admin' && !p.owner) ? who.id : null); const locked = finalState(isFinal, !!adminBy) === 'final';
-        const cid = m.cycle!.id; const slip = { label: 'Print packet label', href: `/labels/packet?cycle=${cid}` };
+        const cid = m.cycle!.id; const slip = { label: result === 'pieces' ? 'Print packet label' : 'Print chocolate label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
         await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,

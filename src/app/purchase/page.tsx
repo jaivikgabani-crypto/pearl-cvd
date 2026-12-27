@@ -164,7 +164,8 @@ export default function Purchase() {
       setBusy(false);
       if (error) return setErr(error.message.replace(/_/g, ' '));
       setResult(data as typeof result); clearDraft(DK);
-      announce({ level: 'big', title: `Purchase ${(data as { purchase_no?: string })?.purchase_no ?? ''} saved`, sub: `${(data as { items?: unknown[] })?.items?.length ?? 0} item(s) numbered` });
+      announce({ level: 'big', title: `Purchase ${(data as { purchase_no?: string })?.purchase_no ?? ''} saved`, sub: `${(data as { items?: unknown[] })?.items?.length ?? 0} item(s) numbered`,
+        made: [{ label: kind === 'block' ? 'Block' : kind === 'seed' ? 'Seed' : kind === 'moly' ? 'Moly' : 'Item', pe: !!pieceKind, nos: ((data as { items?: { no?: string }[] })?.items ?? []).flatMap((i) => (i.no ? [i.no] : [])) }].filter((g) => g.nos.length) });
     }, () => setBusy(false));
     setBusy(false);
   };

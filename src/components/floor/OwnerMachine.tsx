@@ -91,7 +91,6 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
   const actions: Act[] = [];
-  if (!owner && shut && can('floor.end_cycle')) actions.push({ label: 'Resume or make the result', sub: 'Resume same cycle (no result) · or Result & close cycle', view: 'end', ic: 'result' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, cloud, crack, over heat', view: 'defect', ic: 'defect' });
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Time, reason and photo', view: 'end', ic: 'end' });
@@ -496,7 +495,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
       {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
-      <Link href={`/labels/packet?cycle=${cyc.id}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print packet label</Link>
+      <Link href={`/labels/packet?cycle=${cyc.id}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">{cyc.output_type === 'pieces' ? 'Print packet label' : 'Print chocolate label'}</Link>
     </div>
   </div>;
 }

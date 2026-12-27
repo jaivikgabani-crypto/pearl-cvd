@@ -8,15 +8,15 @@ import { centreAboveKeyboard, KB_BAR } from '@/lib/focus';
 import { useNumKeys } from '@/lib/numkeys';
 import StepSaved from '@/components/StepSaved';
 import { heightTone, trayAverage } from '@/lib/heightCheck';
-import { halfCols } from '@/lib/layout';
+import { halfCols, type Layout, placeCells } from '@/lib/layout';
 import { type HoldTag, holdText } from '@/lib/hold';
 import HoldPick from '@/components/HoldPick';
 
 type C = { cell_no: number; row: number; col: number; x?: number | null; y?: number | null };
 const f2 = (v: number) => v.toFixed(2);
 
-export default function HeightEntry({ cells, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note, noGrow, outliers }:
-  { cells: C[]; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string;
+export default function HeightEntry({ cells, plot, start, values, onChange, label = 'cell', what = 'Final height', held, onHold, note, noGrow, outliers }:
+  { cells: C[]; /** the batch's holder: without it cells saved with no x/y fall back to a square grid */ plot?: { seed_size: number | null; holder_size: number | null; layout?: Layout | null } | null; start: (n: number) => number; values: Record<string, string>; onChange: (cellNo: number, v: string) => void; label?: string;
     /** what is measured, e.g. "Height after polish" */ what?: string;
     /** pieces put on hold (defect / not suited): they need no height (laser / polish receive) */ held?: Record<number, string>; onHold?: (cellNo: number, reason: string | null) => void;
     /** a short note under the current piece, e.g. "both sides · B20001" */ note?: (cellNo: number) => string | null;
@@ -42,7 +42,8 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
   const next = () => { if (tooHigh) return; if (v !== '' && Number(v) > 0) { setSaved({ n: cur.cell_no, v, k: Date.now() }); try { navigator.vibrate?.(15); } catch { /* not supported */ } } setAskHold(false); const n = order.findIndex((c, k) => k > i && !isDone(c)); setI(n >= 0 ? n : Math.min(i + 1, order.length - 1)); if (i === order.length - 1) ref.current?.blur(); };
 
   // holder map: rows × cols of the layout
-  const map = halfCols(order);
+  // the places as they were plotted (owner 27-12-2026): the same rows the holder plot shows, not a fixed grid
+  const spots = plot ? placeCells(order, plot).cells : order; const map = halfCols(spots);
   const hs = order.map((c) => Number(values[String(c.cell_no)])).filter((x) => x > 0);
   const lower = noGrow ? [] : order.filter((c) => { const x = Number(values[String(c.cell_no)]); return x > 0 && x < start(c.cell_no); });
   const avgRef = outliers ? trayAverage(hs) : null;
@@ -108,7 +109,7 @@ export default function HeightEntry({ cells, start, values, onChange, label = 'c
         {order.map((c) => {
           const val = values[String(c.cell_no)]; const isCur = c === cur; const just = saved?.n === c.cell_no; const h = held?.[c.cell_no]; const low = lower.includes(c); const high = higher.includes(c); const tone = toneOf(c);
           return (
-            <button key={c.cell_no} type="button" style={map.at(c)} onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
+            <button key={c.cell_no} type="button" style={map.at(spots[order.indexOf(c)])} onClick={() => setI(order.indexOf(c))} aria-label={`Go to ${label} ${c.cell_no}${val ? `, ${val} mm` : ''}`}
               className={`flex aspect-square flex-col items-center justify-center rounded-md text-[10px] font-semibold leading-tight tabular-nums
                 ${isCur ? 'ring-2 ring-sky-500 ring-offset-1' : ''} ${just ? 'animate-pulse' : ''} ${h ? 'bg-slate-300 text-slate-700' : val && tone ? (tone === 'red' ? 'bg-red-100 text-red-800 ring-2 ring-red-500' : tone === 'amber' ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : val ? (high ? 'bg-red-100 text-red-800' : low ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900') : 'bg-white text-slate-500 ring-1 ring-slate-200'}`}>
               <span>{c.cell_no}</span>{h ? <span className="text-[9px] font-normal">hold</span> : val && <span className="text-[9px] font-normal">{val}</span>}

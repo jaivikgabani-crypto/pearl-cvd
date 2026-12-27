@@ -5,6 +5,7 @@
 // all the work: the lab (readings, cleaning, start), the laser and the polish, one tap to each action.
 import BoxWaiting from '@/components/boxes/BoxWaiting';
 import FinalApprovals from '@/components/FinalApproval';
+import { isPlainAdmin } from '@/lib/sop';
 import { staffOf } from '@/lib/staff';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -42,7 +43,7 @@ export function ShiftDesk({ now }: { now: number }) {
 }
 
 export default function AdminDesk({ now }: { now: number }) {
-  const { boot, can } = useSession(); const { floor } = useFloor();
+  const { person, boot, can } = useSession(); const { floor } = useFloor();
   const [c, setC] = useState({ pending: 0, conflict: 0 });
   useEffect(() => { const load = () => { void counts().then(setC); }; load(); return subscribe(load); }, []);
   const noPin = (boot?.people ?? []).filter((p) => !p.has_pin);
@@ -80,6 +81,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/labels', ic: 'labels', title: 'Labels', sub: 'Print barcode labels', show: can('stock.view') },
           { href: '/maintenance', ic: 'maintenance', title: 'Maintenance', sub: 'Hours, parts changed, repairs', show: true },
           { href: '/load', ic: 'laser', title: 'Laser and polish load', sub: 'What waits, how long, per machine', show: can('laser.view') || can('polish.work') },
+          { href: '/backlog', ic: 'laser', title: 'Done at laser (backlog)', sub: 'Old chocolates the laser already finished', show: isPlainAdmin(person, boot) },
           { href: '/hold', ic: 'hold', title: 'Hold pieces', sub: 'Back to stock, scrap, back in', show: can('admin.manage') },
           { href: '/final', ic: 'final', title: 'Final pieces', sub: 'Final details, issue to owner', show: can('final.record') || can('owner.issue') },
           { href: '/dashboard', ic: 'dashboard', title: 'Dashboard', sub: 'Output, machines, downtime', show: can('reports.view') },

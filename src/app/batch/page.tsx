@@ -155,7 +155,7 @@ function BatchInner() {
         {/* labels (owner 21-12-2026): the start label of the running cycle; the packet label of the last result */}
         {(run || (bat?.cycles_done ?? 0) > 0) && <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3 print:hidden">
           {run && <Link href={`/labels/start?code=${encodeURIComponent(m!.code)}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">🏷 Print start label</Link>}
-          {bat && bat.cycles_done > 0 && <Link href={`/labels/packet?batch=${bat.id}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print packet label</Link>}
+          {bat && bat.cycles_done > 0 && <Link href={`/labels/packet?batch=${bat.id}`} className="press inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">{bat.last_cycle?.output === 'pieces' ? 'Print packet label' : 'Print chocolate label'}</Link>}
         </div>}
       </Card>
 

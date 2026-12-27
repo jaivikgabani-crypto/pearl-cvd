@@ -42,7 +42,7 @@ const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3
 export default function StartCycle({ m, done, pick }: { m: Machine; done: () => void; pick?: string | null }) {
   const { floor } = useFloor();
   const choices: Batch[] = m.state === 'loaded' && m.batch ? [m.batch]
-    : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final)];   // a Final batch never starts again
+    : [...(m.batch ? [m.batch] : []), ...(floor?.batches ?? []).filter((b) => b.id !== m.batch?.id && !b.final && !b.held_by)];   // a Final batch never starts again
   const [chosen, setBid] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState(''); const [scan, setScan] = useState(false); const [scanMsg, setScanMsg] = useState<string | null>(null);

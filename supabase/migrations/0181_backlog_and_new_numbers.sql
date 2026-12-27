@@ -149,7 +149,7 @@ end $$;
 create or replace function public.backlog_laser_info(p_id uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare why text;
 begin
-  if current_person_id() is null then raise exception 'NOT_ALLOWED: sign in first'; end if;
+  if not is_plain_admin() then raise exception 'ADMIN_ONLY'; end if;
   why := backlog_why(p_id);
   if why is not null then return jsonb_build_object('why', why, 'row', case when why like 'UNKNOWN%' then null else backlog_row(p_id) end); end if;
   return jsonb_build_object('row', backlog_row(p_id), 'destination', backlog_destination(p_id),
@@ -225,7 +225,7 @@ begin
   values ('chocolate', ch.id, ch.chocolate_no, case when what = 'sliced' then 'sliced' else 'separated' end, p_at, 'available', 'consumed', coalesce(nullif(ch.current_weight, 0), ch.weight), b.id, c.id, ch.site_id,
           'Backlog: already done at laser' || coalesce(' · ' || nullif(btrim(p->>'note'), ''), ''), who, 'backlog_laser', rid);
   insert into backlog_laser(id, chocolate_id, batch_id, cycle_id, site_id, outcome, destination, seeds_count, total_ct, height, note, made, left_alone, by_person, at)
-  values (rid, ch.id, b.id, c.id, ch.site_id, what, dest, case when what = 'sliced' then n end, tct, h, nullif(btrim(p->>'note'), ''), made, kept, who, p_at);
+  values (rid, ch.id, b.id, c.id, ch.site_id, what, case when what = 'sliced' then 'stock' else dest end, case when what = 'sliced' then n end, tct, h, nullif(btrim(p->>'note'), ''), made, kept, who, p_at);
 
   if what <> 'sliced' and dest = 'batch' then update cycles set output_type = 'pieces' where id = c.id; end if;   -- the next cycle starts from the pieces
   update batches set total_pieces = (select count(*) from batch_cells where batch_id = b.id and held_at_cycle is null and deleted_at is null) where id = b.id;
@@ -233,7 +233,7 @@ begin
     update batches set status = 'completed', notes = concat_ws(' · ', nullif(notes, ''), 'Backlog: sliced into seeds') where id = b.id and status in ('loaded', 'growing')
       and not exists (select 1 from batch_cells where batch_id = b.id and deleted_at is null and held_at_cycle is null) and not exists (select 1 from machine_state where batch_id = b.id);
   end if;
-  return jsonb_build_object('id', rid, 'chocolate_no', ch.chocolate_no, 'destination', dest, 'made', made, 'left_alone', jsonb_array_length(kept));
+  return jsonb_build_object('id', rid, 'chocolate_no', ch.chocolate_no, 'destination', case when what = 'sliced' then 'stock' else dest end, 'made', made, 'left_alone', jsonb_array_length(kept));
 end $$;
 
 -- a reconciled cycle counts as lasered, and the batch's route says so
@@ -252,6 +252,10 @@ select pg_temp.patch('public.sync_required_permission(text)', 'backlog.laser', $
 select pg_temp.patch('public.sync_apply(text, jsonb, timestamptz)', 'backlog.laser', $q$  if p_kind = 'box.confirm' then return box_confirm(p, p_at); end if;$q$,
   $q$  if p_kind = 'backlog.laser' then return backlog_laser_save(p, p_at); end if;   -- 0181
   if p_kind = 'box.confirm' then return box_confirm(p, p_at); end if;$q$);
+
+-- the queue says what was planned for the laser, so the Lab Office sees it on the line ("After cycle" on Today)
+select pg_temp.patch('public.box_waiting()', '/* 0181 plan */', $q$'ident', batch_ident(w.batch_id),$q$,
+  $q$'ident', batch_ident(w.batch_id), 'plan', (select to_jsonb(c.laser_plan) from cycles c where c.id = w.cycle_id), /* 0181 plan */$q$);
 
 -- ── grants: everything closed, then only the two read functions for a signed-in phone
 do $$ declare f record; begin

@@ -12,6 +12,7 @@ import { boxTitle } from '@/lib/boxRole';
 import { boxesFor, type Confirmed, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot } from '@/lib/boxWaiting';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
+import { madeGroups } from '@/lib/newNumbers';
 import { uuid } from '@/lib/outbox';
 import { peShown } from '@/lib/peNames';
 import { announce } from '@/lib/saved';
@@ -27,7 +28,7 @@ function useConfirm(done: () => void, boxes: WaitBox[]) {
       await act('box.confirm', { lots: lots.map((lot) => ({ key: lot.key, box_id: box.id, ...(lot.cells ? { cells: lot.cells } : {}) })), signed_by: admin }, person.id, undefined, null, { onResult: (x) => { r = x as Confirmed; } });
       // said from the server's answer: a lot that was issued meanwhile was left out
       const a = r as Confirmed | null; setRes(a); done();
-      announce({ level: 'big', title: a?.confirmed ? `${lotsWord(a.confirmed)} in the box` : 'Already confirmed', sub: [...new Set((a?.lots ?? []).map((x) => nameOf(x.box_no)))].join(' · '), state: 'confirmed' }); }); };
+      announce({ level: 'big', title: a?.confirmed ? `${lotsWord(a.confirmed)} in the box` : 'Already confirmed', made: madeGroups(a), sub: [...new Set((a?.lots ?? []).map((x) => nameOf(x.box_no)))].join(' · '), state: 'confirmed' }); }); };
   const made = (res?.lots ?? []).filter((x) => x.key.startsWith('pieces:') && x.packet_id);
   const note = res && (made.length > 0 || res.skipped.length > 0) ? <div role="status" className="space-y-1 rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-800">
     {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className="font-semibold text-sky-700 underline" href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
@@ -50,22 +51,24 @@ const link = 'flex min-h-11 items-center px-1 text-sm font-semibold text-sky-700
 
 /** the list: tick what is ready, choose its box, one PIN for all. The box is always chosen by hand (owner 27-12-2026): the usual one is only marked. Nothing waits = nothing shown */
 export default function BoxWaiting() {
-  const { data, reload } = useBoxWaiting(); const [sel, setSel] = useState<Set<string>>(new Set()); const [to, setTo] = useState(''); const [all, setAll] = useState(false);
+  const { can } = useSession(); const { data, reload } = useBoxWaiting(); const [sel, setSel] = useState<Set<string>>(new Set()); const [to, setTo] = useState(''); const [all, setAll] = useState(false);
   const lots = data?.lots ?? [], boxes = data?.boxes ?? []; const c = useConfirm(() => { setSel(new Set()); setTo(''); void reload(); }, boxes); const mk = useMakePacket(); if (!lots.length) return c.note;
   const ready = lots.filter((l) => !firstStep(l)); const picked = ready.filter((l) => sel.has(l.key)); const full = ready.length > 0 && picked.length === ready.length;
   const fits = boxes.filter((b) => picked.every((l) => boxesFor(l, [b]).length)); const box = fits.find((b) => b.id === to); const usual = new Set(picked.map((l) => l.to_box));
   const pick = (n: Set<string>) => { setSel(n); setTo(''); };
   const flip = (k: string) => { const n = new Set(sel); if (!n.delete(k)) n.add(k); pick(n); };
-  return <Section title={`To put in box (${lots.length})`}><div className="surface overflow-hidden rounded-2xl" data-box-waiting>
+  return <Section title={`After cycle · To put in box (${lots.length})`}><div className="surface overflow-hidden rounded-2xl" data-box-waiting>
     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2"><p className="text-sm text-slate-600">Paste the label, tick the lots, then choose their box. The laser can take them any time.</p>
       {c.may && ready.length > 1 && <button type="button" className="min-h-11 shrink-0 px-1 text-sm font-semibold text-sky-700" onClick={() => pick(full ? new Set() : new Set(ready.map((l) => l.key)))}>{full ? 'Clear' : 'Select all'}</button>}</div>
     <ul className="divide-y divide-slate-200">{(all ? lots : lots.slice(0, FEW)).map((l) => { const step = firstStep(l), href = labelHref(l), b = boxes.find((x) => x.box_no === l.to_box);
       return <li key={l.key} className="flex flex-wrap items-center gap-x-3 px-4 py-2">
         <label className="flex min-h-11 min-w-0 flex-1 basis-52 items-center gap-3">
           {c.may && !step && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${peShown(l.no, lotHint(l)).code}`} />}
-          <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2"><PeCode no={l.no} hint={lotHint(l)} /><Tag l={l} /></span><span className="block text-sm text-slate-600">{sub(l)}{!step && b && <> · usually {boxTitle(b)}</>}</span></span></label>
-        <span className="ml-auto flex items-center gap-2">
-          {href && <Link href={href} className={link}>Label</Link>}
+          <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2"><PeCode no={l.no} hint={lotHint(l)} /><Tag l={l} />{!!l.plan?.length && <Pill tone="blue">Laser plan: {l.plan.join(', ')}</Pill>}</span><span className="block text-sm text-slate-600">{sub(l)}{!step && b && <> · usually {boxTitle(b)}</>}</span></span></label>
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3">
+          {l.kind === 'chocolate' && l.cycle_id && can('floor.end_cycle') && <Link href={`/heat?cycle=${l.cycle_id}`} className={link}>Heat treatment</Link>}
+          {(l.kind === 'chocolate' || l.kind === 'pieces') && l.batch_no && can('laser.issue') && <Link href={`/laser?batch=${encodeURIComponent(l.batch_no)}`} className={link}>Direct to laser</Link>}
+          {href && <Link href={href} className={link}>Print label</Link>}
           {step === 'decide' ? <Link href="/hold" className={link}>Mark OK / REJECT</Link>
             : step === 'packet' ? (mk.make ? <button type="button" className={link} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>) : null}</span>
       </li>; })}</ul>
