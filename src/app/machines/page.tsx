@@ -12,6 +12,7 @@ import { fmtHours, hoursSince, type Machine, machineStatus, readingAge, useFloor
 import { clock, countdown, handoverSummary } from '@/lib/shiftHandover';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { mayRunFeed } from '@/lib/runFeed';
 import { prepView } from '@/lib/prepView';
 import { warmMachines } from '@/lib/warm';
 
@@ -73,6 +74,8 @@ export default function MachinesPage() {
             <ActIcon k="reading" onDark /><span className="flex-1">Add reading<span className="block text-sm font-normal text-slate-300">Values pre-filled · photos inside</span></span><span aria-hidden>→</span></Link>
           <Link href={`/machine?code=${picked.code}`} onClick={() => setPick(null)} className="press mt-2 flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-lg font-semibold text-slate-900 ring-1 ring-slate-900/10">
             <ActIcon k="floor" /><span className="flex-1">Machine page<span className="block text-sm font-normal text-slate-600">Past readings, defects, photos, end cycle …</span></span><span aria-hidden>→</span></Link>
+          {mayRunFeed(person?.role, isOwner(person, boot)) && <Link href={`/machine?code=${picked.code}&do=feed`} onClick={() => setPick(null)} className="press mt-2 flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-lg font-semibold text-slate-900 ring-1 ring-slate-900/10">
+            <ActIcon k="history" /><span className="flex-1">Run Feed<span className="block text-sm font-normal text-slate-600">This run and the ones before, with photos</span></span><span aria-hidden>→</span></Link>}
           <button onClick={() => setPick(null)} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-slate-700">Cancel</button>
         </div></div>}
     </Page>

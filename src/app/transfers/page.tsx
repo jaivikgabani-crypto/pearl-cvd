@@ -8,5 +8,5 @@ import { useSession } from '@/lib/session';
 export default function Transfers() {
   const { can } = useSession();
   if (!can('reports.view') && !can('admin.manage')) return <Page title="Transfers & issues"><p className="text-slate-600">Only the owner and admin can see this history.</p></Page>;
-  return <Page title="Transfers & issues" sub="Every issue and receipt, newest first"><IssueHistory /></Page>;
+  return <Page title="Transfers & issues" sub="Issues and receives, each newest first"><IssueHistory /></Page>;
 }

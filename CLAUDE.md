@@ -28,6 +28,28 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 - Whenever a save creates a new number or record (CH_, PKT-, P1xxx, LJ/, PJ/, S seeds, B blocks, challan, MT/, transfer, refill…), the green-tick card MUST show the exact new code(s), Pearl Exim code first, and print buttons MUST name what they print ("Print chocolate label" for a chocolate, "Print packet label" for a packet or separate pieces).
 - How: `sync_push` returns `created` (0181, trigger `note_created`); `act()` puts it on the card (`src/lib/newNumbers.ts`). A new numbered table needs its trigger in a migration and its line in `madeGroups`. A save outside `act()` passes `made` to `announce()` itself. `tests/greenTickGuard.test.ts` checks this.
 
+## Keyboard (owner 27-12-2026, permanent)
+- The phone keyboard never hides the box being filled or what is typed in it. Every box that opens a keyboard sits in the free part above it, and the bar on top of the keyboard says the field, the machine / lot, the live value with its unit, and ← Done Next. It works by itself (`watchKeyboard` in `src/lib/focus.ts`, `src/components/FocusBar.tsx`): never build a second bar, never `scrollIntoView` a box yourself.
+- A new form gives: `data-kb-context` on the form (which machine / lot), an `aria-label` per box that names the piece ("Piece 4 post-facing height (µm)"), `data-kb-unit`, `useNumKeys()` for numbers. Bars at the bottom get `kb-unstick`; one that stays on top gets `under-bar` + `data-kb-top`; what must be seen with the box (a holder map) goes with it in one `data-kb-block`.
+- Heights of a plotted holder (`HeightEntry`): the map stays above the keyboard with the cell in use marked.
+- Only search, scan, PIN and sign-in boxes have no bar (`plainBox`). Checked by `tests/focus.test.ts` and the "keyboard" tests in `e2e/screens.spec.ts` (small and large phone, iPhone and Android way).
+
+## Run Feed and photos (owner 27-12-2026, permanent)
+- CVD operators and Shift Incharges may read every run (`/machine?code=PE07&do=feed`, `mayRunFeed`), read only: no work buttons, no corrections, never ₹ or the owner's reports on it.
+- Every photo opens in `PhotoView`; its Share / Download button (`SharePhoto`, `src/lib/sharePhoto.ts`) sends the picture as a file. Never build a second viewer or share button.
+
+## Laser (owner 27-12-2026, permanent): one set of rules, `src/lib/laserRules.ts`
+Every laser screen, check, height table, packet and the polish gate asks this file; no screen keeps its own list of processes (`tests/laserRules.test.ts` runs all 31 combinations). The server says the same in `laser_lot` / `laser_send_go`: change both together.
+- Side DLC: whole chocolate with DLC → whole chocolate without. One height, total ct → Lab Office Vault only.
+- Separate (no facing): whole chocolate → rough blocks. ONE height (µm) each + total ct → Lab Office Vault only.
+- Facing (`Same Ht Facing`): pre-facing AND post-facing height always, loss = the difference. The required post-facing height starts at the average of the picked pieces; the issuer may change it.
+- Seed Remove: block → block without seed + its mother seed, a packet each, pre and post height of both. The known height of the block is with the seed, so it is only a hint, never filled in as "pre". Own target: `sr_target_um`; with facing too, the job has two targets.
+- Slice: issued with expected slices per block + required post-facing height; the laser enters the slices achieved, pre and post of each → seeds. A chocolate to slice gets Side DLC + Separate with it by itself. A block that remains is lower but not faced unless Facing was issued.
+- Only faced pieces go to polish: both heights are there, and Facing was issued or height came off by facing. An Admin may override with a reason (logged).
+- Groups at issue: Side DLC + Separate + Facing · the same + Seed Remove · Slicing + Facing; the single processes stay for custom jobs. Seeds can only be faced.
+- What was asked (processes, target, slices) stays on top while the table scrolls (`WorkBar`).
+- Issues (laser, polish, dept transfer, owner, old Kodllin) and Receives (back from laser / polish, vault) are two tabs, never one list; `issue_history(p_dir)` filters on the server (0183).
+
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
 - Free tools detect problems, AI only fixes. Run tests/lint/typecheck/Lighthouse/advisors first and work from their output; never browse code to "look for bugs".

@@ -1,5 +1,5 @@
 'use client';
-// Every issue and receipt, newest first, page by page from the server (owner 27-12-2026, 0179 issue_history): which packet, how it was split, ct,
+// Every issue and every receipt, each in its own tab (0183), newest first, page by page from the server (owner 27-12-2026, 0179 issue_history): which packet, how it was split, ct,
 // from, to, who approved it and when. The same list on Transfers, To receive, Laser and Polish; each shows what its reader may see.
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -9,7 +9,7 @@ import { HoldsBadge } from '@/components/PacketCard';
 import RouteLine from '@/components/RouteLine';
 import { Button, Empty, Loading } from '@/components/ui';
 import { useKept } from '@/lib/keep';
-import { type HistoryFilter, historyFilters, type HistoryPage, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid, rowSlip } from '@/lib/issueHistory';
+import { dirTabs, type HistoryDir, type HistoryFilter, historyFilters, type HistoryPage, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid, rowSlip } from '@/lib/issueHistory';
 import { lineText, pktCt, pktPcs } from '@/lib/packetCard';
 import { usePeNames } from '@/lib/peNames';
 import { useSession } from '@/lib/session';
@@ -38,7 +38,7 @@ function Item({ r }: { r: HistoryRow }) {
 
 /** `only`: the list of one station, without the filters */
 export default function IssueHistory({ only, title }: { only?: 'laser' | 'polish'; title?: string }) {
-  const { person, can } = useSession(); const filters = historyFilters(person?.role, can('reports.view') || can('admin.manage'));
+  const { person, can } = useSession(); const [dir, setDir] = useKept<HistoryDir>(`history.dir:${only ?? 'all'}`, 'out'); const filters = historyFilters(person?.role, can('reports.view') || can('admin.manage'), dir);
   const [kept, setKept] = useKept<HistoryFilter>('history.kind', 'all'); const filter: HistoryFilter = only ?? (filters.some(([k]) => k === kept) ? kept : 'all');
   const [text, setText] = useKept(`history.q:${only ?? 'all'}`, ''); const [q, setQ] = useState(text.trim());
   const [rows, setRows] = useState<HistoryRow[] | null>(null); const [next, setNext] = useState<HistoryPage['next'] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const turn = useRef(0);
@@ -46,21 +46,23 @@ export default function IssueHistory({ only, title }: { only?: 'laser' | 'polish
   const load = useCallback(async (from: HistoryPage['next'] | null) => {
     const mine = ++turn.current; setErr(''); setBusy(true); if (!from) setRows(null);
     if (!navigator.onLine) { setErr('No internet: the history is on the server.'); setBusy(false); return; }
-    const { data, error } = await supabase().rpc('issue_history', { p_filter: filter, p_q: q || null, ...(from ? { p_before: from.at, p_before_id: from.id } : {}) });
+    const { data, error } = await supabase().rpc('issue_history', { p_dir: dir, p_filter: filter, p_q: q || null, ...(from ? { p_before: from.at, p_before_id: from.id } : {}) });
     if (mine !== turn.current) return; setBusy(false); if (error) { setErr(`Could not read the history (${error.message.replace(/^NOT_ALLOWED: ?/, 'not allowed: ')}).`); return; }
     const p = data as HistoryPage; setRows((x) => (from ? [...(x ?? []), ...p.rows] : p.rows)); setNext(p.next ?? null);
-  }, [filter, q]);
+  }, [dir, filter, q]);
   const pid = person?.personId; useEffect(() => { if (pid) void load(null); }, [load, pid]);
   usePeNames((rows ?? []).flatMap((r) => [...(r.packets ?? []).map((p) => p.no), r.lines?.[0]?.no, r.batch_no]));
   return (
     <section aria-label={title ?? 'Issue and receive history'} className="space-y-3">
       {title && <h2 className="text-[15px] font-semibold text-slate-700">{title}</h2>}
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-500/10 p-1" role="tablist" aria-label="Issues or receives">{dirTabs(only).map(([k, t]) => (
+        <button key={k} type="button" role="tab" aria-selected={dir === k} onClick={() => setDir(k)} className={`press min-h-12 rounded-xl px-3 text-base font-semibold ${dir === k ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>{t}</button>))}</div>
       <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" placeholder="Search packet, code, piece or slip no." aria-label="Search the history" value={text} onChange={(e) => setText(e.target.value)} />
       {!only && <div className="flex flex-wrap gap-2" role="group" aria-label="Type">{filters.map(([k, t]) => (
         <button key={k} type="button" aria-pressed={filter === k} onClick={() => setKept(k)} className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${filter === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{t}</button>))}</div>}
       {err && <div role="alert" className="flex items-center justify-between gap-2 text-sm text-amber-900"><span>{err}</span><Button kind="secondary" onClick={() => void load(rows ? next : null)}>Try again</Button></div>}
       {!rows && !err && <Loading text="Loading the history…" inline />}
-      {rows && (rows.length ? <ul className="grid gap-3 lg:grid-cols-2">{rows.map((r) => <Item key={r.id} r={r} />)}</ul> : <Empty>{q ? `Nothing found for “${q}”.` : 'Nothing issued or received yet.'}</Empty>)}
+      {rows && (rows.length ? <ul className="grid gap-3 lg:grid-cols-2">{rows.map((r) => <Item key={r.id} r={r} />)}</ul> : <Empty>{q ? `Nothing found for “${q}”.` : dir === 'out' ? 'Nothing issued yet.' : 'Nothing received yet.'}</Empty>)}
       {rows && next && <Button full kind="secondary" disabled={busy} onClick={() => void load(next)}>{busy ? 'Loading…' : 'Load more'}</Button>}
     </section>);
 }

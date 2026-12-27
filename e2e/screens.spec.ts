@@ -111,19 +111,23 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     const t = p.getByRole('list', { name: 'Quick places' }).getByRole('link'); await expect(t).toHaveCount(4); const b = await Promise.all([0, 1, 2, 3].map((i) => t.nth(i).boundingBox())); expect(b[0]!.y).toBe(b[1]!.y); expect(b[2]!.y).toBeGreaterThan(b[0]!.y); expect(new Set(b.map((x) => Math.round(x!.height))).size).toBeLessThanOrEqual(2); } },
   { name: 'more-laser', role: 'laser', path: '/more', act: async (p) => { await text(p, 'To receive'); await none(p, 'Purchases'); await none(p, 'People & devices'); await none(p, 'Print daily sheet'); await text(p, 'Help'); } },
   // 0179: the laser table, slices, the approval, the polish table in µm, the history
-  { name: 'laser-lot', role: 'laser', path: '/laser?job=lj1', act: async (p) => { await text(p, 'Heights of the blocks'); await none(p, 'Whole chocolate'); await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2, 3]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await text(p, '3 of 26 now');
-    await p.getByRole('button', { name: 'Done', exact: true }).click(); await col(p, /^Piece \d+ height after/, (i) => String(3000 + i)); await text(p, /^-?2\d\d$/); await p.getByLabel('Total ct of the blocks').fill('21.5'); await p.getByRole('button', { name: /Polish/ }).first().click(); await text(p, /Test Incharge/); await text(p, 'Saved'); } },
-  { name: 'laser-slice', role: 'laser', path: '/laser?job=lj6', act: async (p) => { await text(p, /Slices per block/); await text(p, /700 µm/); await expect(p.getByLabel(/slice \d.*after/i)).toHaveCount(12); await expect(p.getByRole('checkbox', { name: /Main block remains/ }).first()).not.toBeChecked(); await col(p, /slice \d.*before/i, () => '1200'); await text(p, /4800 of 4500 µm used · 300 too much/); } },
+  { name: 'laser-lot', role: 'laser', path: '/laser?job=lj1', act: async (p) => { await text(p, 'Heights of the blocks'); await none(p, 'Whole chocolate'); await text(p, 'Pre-facing µm'); await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2, 3]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await text(p, '3 of 26 now');
+    await p.getByRole('button', { name: 'Done', exact: true }).click(); await col(p, /^Piece \d+ post-facing height/, (i) => String(3000 + i)); await text(p, /^-?2\d\d$/); await p.getByLabel('Total ct of the blocks').fill('21.5'); await p.getByRole('button', { name: /Polish/ }).first().click(); await text(p, /Test Incharge/); await text(p, 'Saved'); } },
+  { name: 'laser-slice', role: 'laser', path: '/laser?job=lj6', act: async (p) => { await text(p, /Expected slices per block/); await text(p, /700 µm/); await text(p, 'Slices achieved'); await expect(p.getByRole('region', { name: 'Required work' })).toContainText(/Slice.*To 700 µm.*Slices 4/); await expect(p.getByLabel(/slice \d.*post-facing/i)).toHaveCount(12); await expect(p.getByRole('checkbox', { name: /Main block remains/ }).first()).not.toBeChecked(); await col(p, /slice \d.*pre-facing/i, () => '1200'); await text(p, /4800 of 4500 µm used · 300 too much/); } },
   { name: 'laser-seeds', role: 'laser', path: '/laser?job=lj2', act: async (p) => { await text(p, 'Heights of the blocks'); await text(p, 'Heights of the seeds'); } },
+  { name: 'laser-separate', role: 'laser', path: '/laser?job=lj5', act: async (p) => { await text(p, 'Height (µm)'); await none(p, /Pre-facing/); await expect(p.getByLabel('Piece 1 height (µm)')).toHaveCount(1); await expect(p.getByRole('button', { name: /^Polish/ })).toBeDisabled(); await text(p, /Not faced: an unfaced piece cannot be polished/); } },
+  { name: 'laser-issue', role: 'supervisor', path: '/laser?issue=ch62', act: async (p) => { await p.getByRole('button', { name: 'Side DLC + Separate + Facing', exact: true }).click(); await expect(p.getByLabel('Required post-facing height')).toHaveValue(/^\d{4}$/); await text(p, /Average of the picked pieces/); await p.getByRole('button', { name: 'Side DLC + Separate + Slicing + Facing' }).click();
+    await expect(p.getByRole('button', { name: 'Separate', exact: true })).toBeDisabled(); await expect(p.getByLabel('Required post-facing height')).toHaveValue(''); await p.getByLabel('Expected slices per block').fill('4'); await p.getByLabel('Required post-facing height').fill('0.7'); await text(p, /700 µm \(0.70 mm\)/); } },
   { name: 'approve', role: 'supervisor', path: '/receive', act: async (p) => { const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await none(p, /Ghanti/i); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack');
     const go = p.getByRole('button', { name: /^Approve 14 pcs/ }); await go.click(); await text(p, /Choose the side/); await p.getByRole('button', { name: /^Growth/ }).last().click(); await go.click(); await text(p, /Piece 4: weigh it/); await p.getByLabel('Held piece ct').fill('4.5'); } },
   { name: 'polish-table', role: 'polish', path: '/polish?job=pj1', act: async (p) => { await text(p, 'Before Polish Ht (µm)'); await text(p, 'PKT-51'); await expect(p.getByLabel('Piece 1 height before polish (µm)')).toHaveValue('3100'); await p.getByLabel('Piece 1 Die number').fill('7'); await p.getByLabel('Piece 3 Die number').fill('2');
     const a = p.getByLabel('Piece 1 height after polish (µm)'); await a.fill('3090'); await a.press('Enter'); await expect(p.getByLabel('Piece 2 height after polish (µm)')).toBeFocused(); await p.getByLabel('Piece 2 height before polish (µm)').fill('3500'); await text(p, 'Laser said 3120 µm'); await p.getByRole('button', { name: 'Sort by Die #' }).click(); await expect(p.getByLabel(/height after polish/).first()).toHaveAttribute('aria-label', /^Piece 3 /); await text(p, 'Saved'); } },
   { name: 'polish-admin', role: 'admin', path: '/polish?job=pj1', act: async (p) => { await p.getByRole('button', { name: /Admin entry/ }).click(); await p.locator('main input').last().fill('phone broken'); await p.getByRole('button', { name: /Enter for/ }).click(); await text(p, 'After Polish Ht (µm)'); await none(p, 'Die No.'); } },
   { name: 'polish-two-phones', role: 'polish', path: '/polish?job=pj2', act: async (p) => { await p.getByLabel('Total ct').fill('81'); await text(p, /Test Admin/); await expect(p.getByRole('button', { name: /Send to Lab/ })).toBeDisabled(); } },
-  { name: 'history', role: 'admin', path: '/transfers', act: async (p) => { await text(p, '32 → 15 + 17 → 7 + 8'); await text(p, 'Approved by Test Incharge for Test Admin'); await p.getByRole('button', { name: /older|more/i }).last().click(); await text(p, 'OI-12'); await p.getByRole('button', { name: 'Polish', exact: true }).click(); await none(p, 'OI-12'); await text(p, /one piece is broken/); await p.getByRole('button', { name: 'All', exact: true }).click(); } },
-  { name: 'history-laser', role: 'laser', path: '/laser?tab=history', act: async (p) => { await text(p, 'PKT-61-A'); await none(p, 'Issued to owner'); } },
-  { name: 'history-polish', role: 'polish', path: '/polish', act: async (p) => { await text(p, 'Issue and receive history'); await text(p, 'PKT-61-C'); } },
+  { name: 'history', role: 'admin', path: '/transfers', act: async (p) => { await none(p, 'Back from polish'); await p.getByRole('button', { name: /older|more/i }).last().click(); await text(p, /Kodllin/); await text(p, 'OI-12'); await p.getByRole('button', { name: 'Polish', exact: true }).click(); await none(p, 'OI-12'); await text(p, /one piece is broken/); await p.getByRole('button', { name: 'All', exact: true }).click(); } },
+  { name: 'history-receives', role: 'admin', path: '/transfers', act: async (p) => { await p.getByRole('tab', { name: 'Receives' }).click(); await text(p, '32 → 15 + 17 → 7 + 8'); await text(p, 'Approved by Test Incharge for Test Admin'); await none(p, 'OI-12'); await none(p, 'Dept transfers'); await none(p, 'Issued to laser'); } },
+  { name: 'history-laser', role: 'laser', path: '/laser?tab=history', act: async (p) => { await text(p, 'LJ/26-9'); await p.getByRole('tab', { name: 'Back from laser' }).click(); await text(p, 'PKT-61-A'); await none(p, 'Issued to owner'); } },
+  { name: 'history-polish', role: 'polish', path: '/polish', act: async (p) => { await text(p, 'Issue and receive history'); await p.getByRole('tab', { name: 'Back from polish' }).click(); await text(p, 'PKT-61-C'); } },
   // PR #153 (0180): the vault, a moved batch, the gun
   { name: 'packet-laser', role: 'laser', path: '/packet?no=PKT-21&print=label', act: async (p) => { await expect(p.getByRole('button', { name: 'Print', exact: true })).toBeVisible(); } },
   { name: 'boxes-laser', role: 'laser', path: '/boxes', act: async (p) => { await none(p, 'Rejection Box'); } },
@@ -139,7 +143,7 @@ test.describe('sends', () => {
   test.use(SIZES.phone);
   const open = async (page: Page, role: MockRole, path: string, base: string) => { await mockServer(page, base); await openAs(page, role, 'light', path); };
   test('laser: a part to polish', async ({ page: p, baseURL }) => {
-    await open(p, 'laser', '/laser?job=lj1', baseURL!); await p.getByRole('button', { name: 'Only some now' }).click(); await p.getByRole('button', { name: 'Piece 2', exact: true }).click(); await p.getByRole('button', { name: 'Done', exact: true }).click(); await col(p, /^Piece \d+ height after/, () => '3000');
+    await open(p, 'laser', '/laser?job=lj1', baseURL!); await p.getByRole('button', { name: 'Only some now' }).click(); await p.getByRole('button', { name: 'Piece 2', exact: true }).click(); await p.getByRole('button', { name: 'Done', exact: true }).click(); await col(p, /^Piece \d+ post-facing height/, () => '3000');
     await p.getByLabel('Total ct of the blocks').fill('7'); await photo(p); await p.getByRole('button', { name: /Polish/ }).first().click(); await p.getByRole('button', { name: /^Test Incharge/ }).click(); await p.getByRole('button', { name: /Send for approval/ }).click(); await pin(p); await text(p, 'Sent to Polish'); await text(p, 'PKT-62-A');
     expect(lastSaved('laser.send')).toMatchObject({ dest: 'polish', approver: 'p-supervisor', to_polish: ['blocks'], work: [{ kind: 'lot', part: true, blocks_total: 7, rows: [{ cell_no: 2, height: 3 }] }] });
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/sent-laser.png`, fullPage: true });
@@ -153,6 +157,61 @@ test.describe('sends', () => {
     const go = p.getByRole('button', { name: /^Send 2 of 18/ }); await go.click(); await text(p, /31100 µm after polish cannot be right/); await p.getByLabel('Piece 2 height after polish (µm)').fill('3110'); await go.click(); await pin(p); await text(p, 'PKT-51-A'); await text(p, '18 → 2 + 16');
     expect(lastSaved('polish.send')).toMatchObject({ total_weight: 9.7, cells: [1, 2], left: 16, rows: [{ cell_no: 1, before: 3.1, after: 3.09 }, { cell_no: 2, before: 3.12, after: 3.11 }] });
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/sent-polish.png`, fullPage: true });
+  });
+});
+
+// the phone keyboard (27-12-2026): the box being filled and what is typed in it are always above it. The browser here has no keyboard: the visible part is
+// made smaller as an iPhone does it (visualViewport only) or as an Android that shrinks the page does it (the window)
+type KbWindow = { kb: (up: boolean) => void };
+test.describe('keyboard', () => {
+  const PHONES = [{ n: 'small', width: 375, height: 667, kb: 291 }, { n: 'large', width: 390, height: 844, kb: 336 }];
+  for (const f of PHONES) for (const way of ['iphone', 'android'] as const) test.describe(`${f.n} ${way}`, () => {
+    test.use({ viewport: { width: f.width, height: f.height }, isMobile: true, hasTouch: true });
+    const open = async (p: Page, role: MockRole, path: string, base: string) => {
+      if (way === 'iphone') await p.addInitScript((kb) => { const vv = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 }); Object.defineProperty(window, 'visualViewport', { value: vv }); (window as unknown as KbWindow).kb = (up: boolean) => { vv.height = innerHeight - (up ? kb : 0); vv.dispatchEvent(new Event('resize')); }; }, f.kb);
+      await mockServer(p, base); await openAs(p, role, 'light', path); };
+    const up = async (p: Page, on = true) => { if (way === 'iphone') await p.evaluate((x) => (window as unknown as KbWindow).kb(x), on); else await p.setViewportSize({ width: f.width, height: on ? f.height - f.kb : f.height }); await p.waitForTimeout(900); };
+    /** the box, and what must be seen with it, stand in the free part; the bar says the value */
+    const seen = async (p: Page, box: ReturnType<Page['getByLabel']>, value: string) => {
+      const bar = p.locator('[data-kb-bar]'); await expect(bar).toHaveCount(1); await expect(bar).toBeVisible(); await expect(bar.locator('[data-kb-value]')).toHaveText(value); const free = f.height - f.kb; const b = (await bar.boundingBox())!; expect(Math.round(b.y + b.height)).toBe(free);
+      const top = await p.locator('[data-kb-top]').evaluateAll((l) => Math.max(0, ...l.map((x) => x.getBoundingClientRect().bottom))); const r = (await box.boundingBox())!; expect(r.y, 'under the top of the screen').toBeGreaterThanOrEqual(top); expect(r.y + r.height, 'behind the bar').toBeLessThanOrEqual(b.y); };
+    const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/kb-${name}-${f.n}-${way}.png` }); };
+    test('a long table: the first, the last and the box after it', async ({ page: p, baseURL }) => {
+      await open(p, 'laser', '/laser?job=lj1', baseURL!); const a = p.getByLabel('Piece 1 post-facing height (µm)'); await a.focus(); await up(p); await p.keyboard.type('3100'); await seen(p, a, '3100'); await expect(p.locator('[data-kb-bar]')).toContainText('µm'); await shot(p, 'table');
+      const z = p.getByLabel('Piece 26 post-facing height (µm)'); await z.focus(); await p.keyboard.type('2950'); await p.waitForTimeout(900); await seen(p, z, '2950'); await p.getByRole('button', { name: 'Next →' }).click(); const t = p.getByLabel('Total ct of the blocks'); await expect(t).toBeFocused(); await p.keyboard.type('88.5'); await p.waitForTimeout(900); await seen(p, t, '88.5'); await shot(p, 'total');
+      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Previous box' }).click(); await expect(z).toBeFocused();
+      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Done' }).click(); await expect(z).not.toBeFocused();
+    });
+    test('cycle result: the holder map stays above the keyboard from cell to cell', async ({ page: p, baseURL }) => {
+      await open(p, 'supervisor', '/machine?code=PE23', baseURL!); const go = p.getByRole('button', { name: /make (the )?result|enter result/i }).first(); await go.click(); if (!(await p.getByLabel('Holder map').isVisible().catch(() => false))) await go.click({ timeout: 3000 }).catch(() => {}); const map = p.getByLabel('Holder map'); await expect(map).toBeVisible(); const n = await map.getByRole('button').count(); const box = p.locator('input[data-kb-center]'); await box.focus(); await up(p);
+      for (const k of [1, 2, n]) { if (k === n) await map.getByRole('button').last().click(); await expect(box).toBeFocused(); await p.keyboard.type(`3.${k}`); await p.waitForTimeout(700); await seen(p, box, `3.${k}`); await expect(p.locator('[data-kb-bar]')).toContainText(`#${k}`);
+        const m = (await map.boundingBox())!, b = (await box.boundingBox())!; expect(m.y, 'map cut off at the top').toBeGreaterThanOrEqual(0); expect(m.y + m.height, 'map above its box').toBeLessThanOrEqual(b.y); await shot(p, `result-${k}`); if (k !== n) await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Next →' }).click(); }
+      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Done' }).click(); await up(p, false); await expect(p.locator('[data-kb-bar]')).toHaveCount(0);
+    });
+  });
+});
+
+// Run Feed for the floor (27-12-2026): any run, read only; one tap on a photo sends it (phone) or saves it (computer)
+test.describe('run feed and its photos', () => {
+  const go = async (p: Page, role: MockRole, path: string, base: string) => { await mockServer(p, base); await openAs(p, role, 'light', path); };
+  for (const role of ['operator', 'supervisor'] as const) test(`${role}: found from the board and from a stopped machine, nothing to change on it`, async ({ page: p, baseURL }) => {
+    await go(p, role, '/machines', baseURL!); await p.getByRole('link', { name: /^PE09/ }).first().click(); await p.getByRole('dialog').getByRole('link', { name: /^Run Feed/ }).click(); await expect(p.getByRole('tabpanel', { name: 'Run Feed' })).toBeVisible();
+    for (const t of ['Work on this machine', 'Add reading', 'Shut down', 'Floor screen', 'Correct']) await none(p, t); await none(p, /₹/);
+    await p.goto('/machine?code=PE12'); await p.getByRole('button', { name: /^Run Feed/ }).click(); await expect(p).toHaveURL(/code=PE12/); await none(p, 'Work on this machine');
+  });
+  test('laser cannot open it', async ({ page: p, baseURL }) => { await go(p, 'laser', '/machine?code=PE09&do=feed', baseURL!); await expect(p.getByRole('heading', { name: 'Laser', exact: true })).toBeVisible(); await expect(p.getByRole('tabpanel', { name: 'Run Feed' })).toHaveCount(0); });
+  test('phone: the picture itself goes to the share sheet, from the feed and from the viewer', async ({ browser, baseURL }) => {
+    const c = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await c.newPage(); type Sent = { sent: string[] };
+    await p.addInitScript(() => { const w = window as unknown as Sent; w.sent = []; navigator.canShare = () => true; navigator.share = async (d) => { w.sent.push(`${Object.keys(d ?? {})} ${d?.files?.[0].name} ${d?.files?.[0].type} ${d?.files?.[0].size}`); }; });
+    const sent = () => p.evaluate(() => (window as unknown as Sent).sent); await go(p, 'operator', '/machine?code=PE09&do=feed', baseURL!);
+    const b = p.getByRole('button', { name: /^Share · PE09 Reading/ }).first(); await b.scrollIntoViewIfNeeded(); await b.tap(); await expect.poll(async () => (await sent()).length).toBe(1); await expect(p.getByRole('dialog')).toHaveCount(0);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/feed-share.png` });
+    await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Share/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(2); await expect(v).toBeVisible();
+    for (const x of await sent()) expect(x).toMatch(/^files PE09-Reading-[\w-]+\.png image\/png \d{4,}$/); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/viewer-share.png` }); await c.close();
+  });
+  test('computer: the same button saves the file', async ({ page: p, baseURL }) => {
+    await p.setViewportSize({ width: 1280, height: 800 }); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click();
+    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('dialog').getByRole('button', { name: /^Download/ }).click()]); expect(d.suggestedFilename()).toMatch(/^PE09-Reading-.*\.png$/);
   });
 });
 

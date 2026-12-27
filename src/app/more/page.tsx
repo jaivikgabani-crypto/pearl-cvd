@@ -48,7 +48,7 @@ export default function More() {
       { href: '/final', title: 'Final pieces · issue to owner', sub: 'Final details, issue slips', ic: 'final', show: can('stock.view') || can('machines.view') },
       // owner 23-12-2026: the owner only (is_owner); no admin, operator, laser or polish person sees it, here or by its address
       { href: '/final-blocks', title: 'Final Blocks', sub: 'Your private master packets and labels', ic: 'vault', show: owner },
-      { href: '/transfers', title: 'Transfers & issues', sub: 'Every issue and receipt: laser, polish, owner', ic: 'transfers', show: can('reports.view') || can('admin.manage') }]],
+      { href: '/transfers', title: 'Transfers & issues', sub: 'Issues and receives: laser, polish, owner', ic: 'transfers', show: can('reports.view') || can('admin.manage') }]],
     ['Reports & Load', [
       { href: '/economics', title: 'Economics', sub: 'Yield, energy, loss, ₹/ct', ic: 'economics', show: admin },
       { href: '/load', title: 'Laser & polish load', sub: 'What waits and how long', ic: 'laser', show: can('laser.view') || can('polish.work') || can('machines.view') }]],

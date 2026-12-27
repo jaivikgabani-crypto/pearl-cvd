@@ -19,8 +19,6 @@ export interface LaserJob { id: string; job_no: string | null; operation: 'facin
   /** 0175: the remark, the target seed height of Seed Remove in µm, who issued it */ notes?: string | null; sr_target_um?: number | null; by?: string | null;
   /** 0179: the height after the laser in µm, slices expected per block, a draft that is open */ target_um?: number | null; slices_per?: number | null; draft?: { by: string | null; at: string | null } | null }
 export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null, /** what that box is for (0180) */ box_role?: BoxRole | null];
-/** what the laser can be asked to do. Slice (owner 06-12-2026): a block cut into slices → new seeds */
-export const LASER_PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
 // Laser issue order (owner 20-12-2026, by role since 27-12-2026): the Laser Box goes out FIRST (put ready ahead of time, half-lasered or recalled lots),
 // before the fresh lots of Hold for Laser.
 export const LASER_ROLES = ['laser', 'hold_laser'] as const;

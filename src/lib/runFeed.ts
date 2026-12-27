@@ -122,3 +122,6 @@ export function dateShown(arc: { at: string }[]): boolean[] {
 }
 /** a number typed or read, or null */
 export const val = (r: Reading, k: string) => num(r[k]);
+
+/** who may read every run of a machine: the CVD floor, Admin and Owner (27-12-2026); reading only, the server lets them read the runs already */
+export const mayRunFeed = (role: string | null | undefined, owner: boolean): boolean => owner || role === 'operator' || role === 'supervisor' || role === 'admin';

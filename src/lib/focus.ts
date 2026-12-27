@@ -33,10 +33,10 @@ const PICKERS = new Set(['date', 'time', 'datetime-local', 'month', 'week']);
 const typesText = (el: Element | null): el is HTMLInputElement | HTMLTextAreaElement => typing(el) && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !PICKERS.has((el as HTMLInputElement).type)));
 
 // ── the focus area (owner 23-12-2026) ─────────────────────────────────────────────────────────────────────────────────────────────
-// While the phone keyboard is up, every form shows: the slim bar (which machine / lot, field, last value, ← Next), the box being
+// While the phone keyboard is up, every form shows: the bar (field, machine / lot, what is typed now with its unit, ← Done Next, 27-12-2026), the box being
 // filled together with its label and hint, and enough room to scroll the last box and Save above the keyboard.
-/** the slim bar above the keyboard */
-export const KB_BAR = 52;
+/** the bar above the keyboard */
+export const KB_BAR = 60;
 const GAP = 8, NEXT_ROOM = 64;   // NEXT_ROOM: what comes after the box (hint, next box, Save) still peeks out
 type Span = { top: number; bottom: number };
 
@@ -53,14 +53,18 @@ export const centreDelta = (b: Span, view: { top: number; height: number }) => {
 export const placeDelta = (b: Span, view: { top: number; height: number }) =>
   (b.top >= view.top + GAP && b.bottom <= view.top + view.height - KB_BAR - NEXT_ROOM ? 0 : centreDelta(b, view));
 
+/** the block, or a part of it, is under the notch, the bar or the keyboard */
+export const isHidden = (b: Span, view: { top: number; height: number }) => b.top < view.top || b.bottom > view.top + view.height - KB_BAR;
+
 const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
-/** what is really visible, below the notch */
-function strip() {
-  const vv = window.visualViewport; const notch = px('--sat');
+/** what is really visible: below the notch and below a line that stays on top of the page (data-kb-top, the work at the laser) */
+function strip(el?: Element) {
+  const vv = window.visualViewport; const bar = !el || el.closest('[role="dialog"]') ? null : document.querySelector<HTMLElement>('[data-kb-top]'); const notch = px('--sat') + (bar?.offsetHeight ?? 0);
   return { top: (vv?.offsetTop ?? 0) + notch, height: (vv?.height ?? innerHeight) - notch };
 }
-/** the box with its label and hint; a label taller than the strip counts as the box alone */
+/** the box with its label and hint, or with what must be seen beside it (data-kb-block, the holder map); taller than the strip counts as the box alone */
 function blockOf(el: HTMLElement, height: number): Span {
+  const all = el.closest('[data-kb-block]')?.getBoundingClientRect(); if (all && all.height <= height - KB_BAR - GAP) return { top: all.top, bottom: all.bottom };
   const r = el.getBoundingClientRect(); let top = r.top, bottom = r.bottom;
   for (const l of (el as HTMLInputElement).labels ?? []) { const b = l.getBoundingClientRect(); top = Math.min(top, b.top); bottom = Math.max(bottom, b.bottom); }
   return bottom - top > height - KB_BAR - GAP ? { top: r.top, bottom: r.bottom } : { top, bottom };
@@ -78,7 +82,7 @@ export function showAboveKeyboard(el: Element | null, always = false) {
     if (s.position === 'sticky') return;   // a search row that stays on top anyway
   }
   const main = sheet ? lists.pop() : window; if (!main) return;
-  let view = strip();
+  let view = strip(el);
   if (main instanceof HTMLElement) {   // the free part of the sheet: under its title, above its pinned Save
     const r = main.getBoundingClientRect(); const top = Math.max(view.top, r.top);
     view = { top, height: Math.min(view.top + view.height, r.bottom + KB_BAR) - top };
@@ -98,7 +102,7 @@ const words = (el: Element) => `${el.getAttribute('aria-label') ?? ''} ${el.getA
 /** search, scan, PIN and sign-in boxes: no bar, no "Next" */
 export const plainBox = (el: Element) => /^(search|password|email)$/.test(el.getAttribute('type') ?? '') || el.id === 'pin-input' || el.hasAttribute('data-own-enter')
   || /^(search|scan|find|filter)\b/i.test(words(el)) || !!el.closest('[data-kb-nobar]');
-export type BarInfo = { el: HTMLElement; context: string; field: string; was: string; first: boolean; last: boolean };
+export type BarInfo = { el: HTMLElement; context: string; field: string; unit: string; /** the reading before, or what it held when it was opened */ was: string; first: boolean; last: boolean };
 const tidy = (t: string | null | undefined) => (t ?? '').replace(/\s+/g, ' ').trim();
 /** the words of the label that stand before the box ("Weight", not its unit or hint) */
 function labelText(el: HTMLElement) {
@@ -115,15 +119,21 @@ export function barInfo(el: Element | null): BarInfo | null {
   const sheet = el.closest('[role="dialog"]');
   const context = tidy(el.closest<HTMLElement>('[data-kb-context]')?.dataset.kbContext || sheet?.getAttribute('aria-label') || document.querySelector('main h1')?.textContent);
   const number = el.getAttribute('type') === 'number' || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') ?? '');
-  const last = el.dataset.kbLast; const unit = el.dataset.kbUnit ? ` ${el.dataset.kbUnit}` : '';
-  const was = last ? `last ${last}${unit}` : number && el.value ? `was ${el.value}${unit}` : unit.trim();
-  return { el, context, field: tidy(el.getAttribute('aria-label')) || labelText(el) || tidy(el.getAttribute('placeholder')), was, first: !fieldBeside(el, -1), last: !fieldBeside(el, 1) };
+  const last = el.dataset.kbLast; const unit = el.dataset.kbUnit ?? '';
+  const was = last ? `last ${last}` : number && el.value ? `was ${el.value}` : '';
+  // "Piece 1 post-facing height (µm)" → "Piece 1 post-facing": the unit stands beside the value
+  return { el, context, field: tidy(el.getAttribute('aria-label')).replace(/( height)?( for all)? \(µm\)$/, '$2').replace(/ \((mm|ct)\)$/, '') || labelText(el) || tidy(el.getAttribute('placeholder')), unit, was, first: !fieldBeside(el, -1), last: !fieldBeside(el, 1) };
+}
+
+/** what stands in the box now. A number that is not finished yet ("4.") reads as empty on an iPhone: what was shown stays. Of a long text the end */
+export function typedNow(el: { value: string; validity?: { badInput: boolean } }, before = ''): string {
+  if (el.validity?.badInput) return before; const t = tidy(el.value); return t.length > 26 ? `…${t.slice(-25)}` : t;
 }
 
 /** whole app: follow the phone keyboard. html[data-kb] = it is up; --kb-inset = what it covers now (the bar sits on it); --kb-h = its height
  *  (room at the page end); --vv-top / --vv-h = the visible part (sheets); --kb-bar = the bar's height when this box has one. */
 export function watchKeyboard() {
-  const vv = window.visualViewport; const root = document.documentElement; const timers = new Set<number>(); let since = 0, raf = 0;
+  const vv = window.visualViewport; const root = document.documentElement; const timers = new Set<number>(); let since = 0, raf = 0, away = false;   // away: the person scrolled since this box was opened
   const touch = matchMedia('(pointer: coarse)');
   // the tallest window at this width: a browser that shrinks the whole page for the keyboard is noticed too
   let full = { w: innerWidth, h: innerHeight };
@@ -139,15 +149,17 @@ export function watchKeyboard() {
     return up && !was;
   };
   const place = () => { sync(); const a = document.activeElement; if (typing(a)) showAboveKeyboard(a, a.hasAttribute('data-kb-center')); };
-  const stop = () => { timers.forEach(clearTimeout); timers.clear(); };
+  const stop = () => { timers.forEach(clearTimeout); timers.clear(); }; const onTouch = () => { away = true; stop(); };
   const soon = (...ms: number[]) => { stop(); ms.forEach((t) => timers.add(window.setTimeout(place, t))); };
-  const onIn = (e: FocusEvent) => { if (!typing(e.target as Element)) return; since = Date.now(); sync(); soon(30, 180, 450); };   // the keyboard slides in for ~¼ s
+  const onIn = (e: FocusEvent) => { if (!typing(e.target as Element)) return; since = Date.now(); away = false; sync(); soon(30, 180, 450); };   // the keyboard slides in for ~¼ s
   const onOut = () => window.setTimeout(sync, 120);   // the next box may take over; the keyboard then stays
-  // only while the keyboard comes up: a later change (address bar, word suggestions) must not pull back someone who scrolled away
-  const onResize = () => { if (sync() || Date.now() - since < 900) soon(20, 250); };
+  // the keyboard came up, grew (word suggestions, another layout) or turned with the phone; it never pulls back someone who scrolled away
+  const onResize = () => { if (sync() || Date.now() - since < 900 || !away) soon(20, 250); };
+  // whoever types looks at the box again: back in sight when it is not
+  const onType = (e: Event) => { const el = e.target as Element; if (!isOpen() || !typesText(el)) return; const v = strip(el); if (isHidden(el.getBoundingClientRect(), v)) { away = false; soon(0); } };
   const onPan = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); };   // an iPhone slides the visible part over the page
-  document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut); document.addEventListener('touchmove', stop, { passive: true });
+  document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut); document.addEventListener('touchmove', onTouch, { passive: true }); document.addEventListener('input', onType);
   vv?.addEventListener('resize', onResize); vv?.addEventListener('scroll', onPan); window.addEventListener('resize', onResize);
-  return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); document.removeEventListener('touchmove', stop);
+  return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); document.removeEventListener('touchmove', onTouch); document.removeEventListener('input', onType);
     vv?.removeEventListener('resize', onResize); vv?.removeEventListener('scroll', onPan); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); stop(); };
 }

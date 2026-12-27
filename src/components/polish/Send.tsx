@@ -109,7 +109,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         {off.length > 0 && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check piece {off.map((x) => x.cell_no).join(', ')}.</b> The height before polish is more than 5% away from what the laser measured. You can still send it.</p>}
         <HeightsPaste um cellNos={job.pieces.filter((x) => !w.held[x.cell_no]).map((x) => x.cell_no)} onFill={(v) => put((s) => ({ after: { ...s.after, ...Object.fromEntries(Object.entries(v).map(([k, y]) => [k, String(parseUm(y) ?? '')])) } }))} />
         <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium text-sky-700">Same height before for all</summary>
-          <div className="flex items-end gap-2" data-kb-nobar><label className="flex-1 font-medium">Before µm<UmBox label="Height before polish for all (µm)" value={allPre} onChange={(v) => setAllPre(clean(v))} tidy={(v) => v.trim()} /></label>
+          <div className="flex items-end gap-2"><label className="flex-1 font-medium">Before µm<UmBox label="Height before polish for all (µm)" value={allPre} onChange={(v) => setAllPre(clean(v))} tidy={(v) => v.trim()} /></label>
             <button type="button" disabled={!um(allPre) || unitMistake(um(allPre))} onClick={() => { put({ pre: Object.fromEntries(job.pieces.map((x) => [String(x.cell_no), allPre])) }); setAllPre(''); }} className="h-12 rounded-xl border border-slate-300 bg-white px-4 font-medium disabled:opacity-40">Fill all</button></div></details>
         {op && <p className="text-xs text-slate-600">Die No. is optional. Only polish sees it.</p>}
       </section>

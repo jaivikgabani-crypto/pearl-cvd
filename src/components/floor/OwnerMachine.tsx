@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
 import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
-import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
+import { BatchName, Button, Card, List, Loading, Row, Section } from '@/components/ui';
 import { batchName, batchTag } from '@/lib/batchName';
 import { batchCode } from '@/lib/peCode';
 import { gainCt } from '@/lib/command';
@@ -35,7 +35,7 @@ import { isOwner } from '@/lib/desk';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
 import RunFeed, { type Entry, entryTitle, Shot } from './RunFeed';
-import { bandOf, isOkay, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
+import { bandOf, isOkay, mayRunFeed, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
 
 const TZ = 'Asia/Kolkata';
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -81,7 +81,7 @@ const segHours = (segs: any[] | undefined, startAt: string | null, stopIso: stri
 
 /** the batch of the past run that is open: its photos go on top of the page. id null = still loading. null = the batch on the machine now */
 export type PastBatch = { id: string | null; no: string | null } | null;
-export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPast }: { m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null; onPast?: (b: PastBatch) => void }) {
+export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPast, look = false }: { /** Run Feed screen: nothing to do or change here */ look?: boolean; m: Machine; go: (v: View) => void; onFloor: () => void; initialPick?: string | null; onPast?: (b: PastBatch) => void }) {
   const { can, person, boot } = useSession(); const [pick, setPick] = useState<string | null>(initialPick); const d = useRunData(m, pick, staffOf(boot));
   const hui = useState<HolderUi>({ pick: null, fixing: false });
   const past = !!pick && pick !== m.cycle?.id; const pastId: string | null = (past && d?.cyc.batch_id) || null, pastNo: string | null = (past && d?.batch?.batch_no) || null;
@@ -91,6 +91,8 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
   // the floor steps an admin may also do here; everything else is on the floor screen
   const shut = m.state === 'operational' && !!m.cycle?.shutdown_at;
   const actions: Act[] = [];
+  if (look) { if (d === undefined) return <Loading text="Loading the Run Feed…" />; if (d === null) return <Card><p className="text-sm text-slate-700">No run on this machine yet.</p></Card>;
+    return <OwnerRun m={m} d={d} actions={actions} go={go} onFloor={onFloor} pick={setPick} look />; }
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Add reading', sub: 'Values pre-filled · photos inside', view: 'reading', ic: 'reading' });
   if (!owner && m.state === 'operational' && !shut && can('floor.reading')) actions.push({ label: 'Report a defect', sub: 'Dots, cloud, crack, over heat', view: 'defect', ic: 'defect' });
   if (!owner && m.state === 'operational' && !shut && can('floor.end_cycle')) actions.push({ label: 'Shut down', sub: 'Time, reason and photo', view: 'end', ic: 'end' });
@@ -105,7 +107,7 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
 }
 
 /** the owner page itself, drawn from RunData (no loading here) */
-export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }: { m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; /** the live holder (current run only) */ holder?: React.ReactNode; startTime?: React.ReactNode; pick?: (id: string) => void }) {
+export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, look = false }: { look?: boolean; m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; /** the live holder (current run only) */ holder?: React.ReactNode; startTime?: React.ReactNode; pick?: (id: string) => void }) {
   const { cyc: cyc0, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
   // PE10 (21-12-2026): an Admin edit of the start time reaches the live floor copy (m.cycle) first; the run loaded on open kept the old
   // start, so the header, the progress bar and the Run Feed disagreed with Deposition. The running cycle reads start / shut down /
@@ -265,13 +267,13 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick }
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} look={look} />}
         {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
-      {live && <HandoverCard m={m} act />}
+      {live && !look && <HandoverCard m={m} act />}
       {/* owner 22-12-2026: all the floor work in one block right under the run card: the first action big, the rest as rows (owner: none) */}
-      <Work m={m} actions={actions} go={go} onFloor={onFloor} />
+      {!look && <Work m={m} actions={actions} go={go} onFloor={onFloor} />}
       {holder}
 
       <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
@@ -462,7 +464,7 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
  *  Growth-side / Seed-side / Sheet photos (photos saved before the slots of 23-12-2026: by the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
-function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
+function ResultCard({ m, cyc, base, batchNo, photos, urls, full, look }: { look: boolean; m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
   const mine = (r: any) => (r === undefined ? undefined : (r?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); const seen = memGet<any>(`batch_result:${batchNo}`);   // heights at once when seen before
   const [c, setC] = useState<any>(() => mine(seen) ?? undefined); const [cells, setCells] = useState<EditCell[]>(() => seen?.cells ?? []); const [again, setAgain] = useState(0);
@@ -479,7 +481,7 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full }: { m: Machine;
   const ctHr = gain !== null && hours ? gain / hours : null;
   const f = (x: number | null, d: number, u: string) => (x !== null ? `${x.toFixed(d)}${u}` : '—');
   return <div className="mt-3 space-y-3 rounded-xl bg-slate-500/10 p-3" aria-label="Result">
-    {c && <ResultState c={c} cells={cells} onSaved={() => setAgain((n) => n + 1)} />}
+    {c && !look && <ResultState c={c} cells={cells} onSaved={() => setAgain((n) => n + 1)} />}
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
       <Fact k="Carats">{f(gain, 2, ' ct')} · {f(ctHr, 3, ' ct/hr')}</Fact>
@@ -513,6 +515,12 @@ function Fig({ k, v }: { k: string; v: React.ReactNode }) {
   return <div className="rounded-xl bg-slate-500/5 px-3 py-2"><dt className="text-xs text-slate-600">{k}</dt><dd className="text-lg font-semibold leading-tight tabular-nums">{v}</dd></div>;
 }
 
+/** Run Feed (owner 27-12-2026): operators and Shift Incharges see any run of the machine as the owner does, read only. No money is on it */
+export function RunFeedScreen({ m }: { m: Machine }) {
+  const { person, boot } = useSession();
+  if (!mayRunFeed(person?.role, isOwner(person, boot))) return <Card><p className="text-sm text-slate-700">For CVD operators, Shift Incharges and Admins.</p></Card>;
+  return <OwnerMachine key={m.id} m={m} go={() => undefined} onFloor={() => undefined} look />;
+}
 /** the machine page's first screen: the owner and admin desks get the run view, the floor gets the next job (owner 14-12-2026) */
 export function MachineHome({ m, floor, go, onPast }: { m: Machine; floor: Floor; go: (v: View) => void; onPast?: (b: PastBatch) => void }) {
   const { person, boot } = useSession(); const [floorScreen, setFloorScreen] = useState(false); const [hist, setHist] = useState<string | null>(null);

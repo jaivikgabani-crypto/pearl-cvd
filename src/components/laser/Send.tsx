@@ -1,11 +1,12 @@
 'use client';
 // "Enter work & send" (owner 23-12-2026, 0157; table, parts and approval 27-12-2026, 0179): the laser sees what was issued and the target height, types
-// before → after of every piece in one table, one ct for the blocks and one for the seeds, a group photo of each, and sends them with its own PIN: to
+// one height, or before → after facing, of every piece in one table (laserRules), one ct for the blocks and one for the seeds, a group photo of each, and sends them with its own PIN: to
 // Polish (an Admin or a Shift Incharge approves it first) or to the Lab Office Vault. Some pieces can go now, the rest stays. An admin can do it for the laser with a reason.
 import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import Dest from '@/components/laser/Dest';
 import { PieceTable, SeedTable, UmBox } from '@/components/laser/HeightTable';
+import { WorkBar } from '@/components/OpenJobCard';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
 import type { Sent } from '@/components/SentLot';
@@ -17,10 +18,11 @@ import WorkDraft from '@/components/WorkDraft';
 import { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Loading } from '@/components/ui';
 import { act, useFloor } from '@/lib/floor';
+import { aimsOf, comesBack, POST, PRE, SLICE, WHOLE_NO_POLISH } from '@/lib/laserRules';
 import { lossOf } from '@/lib/passes';
 import { hRange } from '@/lib/polishSend';
 import { type Laser, type LaserInput, type LaserJob, lossText, piecesText } from '@/lib/laser';
-import { converted, emptyLot, has, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, outLines, parseUm, restForm, rowOf, seedOff, slicesOf, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
+import { converted, emptyLot, has, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, oneCol, outLines, parseUm, restForm, rowOf, seedOff, slicesOf, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
 import type { Dest as To } from '@/lib/laserSend';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
@@ -38,15 +40,15 @@ export type LaserDraft = Record<string, LotForm>;
 interface Reply { send_id: string; gate_id?: string; approver?: string | null; to_polish?: number; to_lab?: number; left?: number; held?: number; packets?: PacketBrief[] }
 
 /** the same height for every piece that has none yet */
-function FillAll({ label, target, onFill }: { label: string; target?: number | null; onFill: (col: 'b' | 'a', v: string) => void }) {
+function FillAll({ label, target, one, onFill }: { label: string; target?: number | null; /** a single height */ one?: boolean; onFill: (col: 'b' | 'a', v: string) => void }) {
   const [b, setB] = useState(''); const [a, setA] = useState(''); const [open, setOpen] = useState(false);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
-        {!!target && <button type="button" onClick={() => onFill('a', String(target))} className={chip(false)}>After = {target} µm for all</button>}
+        {!!target && <button type="button" onClick={() => onFill('a', String(target))} className={chip(false)}>{POST} = {target} µm for all</button>}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={chip(open)}>Same height for all</button></div>
-      {open && <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2" data-kb-nobar>
-        <label className="text-xs font-medium">Before µm<UmBox label={`${label}: height before for all (µm)`} value={b} onChange={setB} /></label><label className="text-xs font-medium">After µm<UmBox label={`${label}: height after for all (µm)`} value={a} onChange={setA} /></label>
+      {open && <div className={`grid items-end gap-2 ${one ? 'grid-cols-[1fr_auto]' : 'grid-cols-[1fr_1fr_auto]'}`}>
+        {!one && <label className="text-xs font-medium">{PRE} µm<UmBox label={`${label}: ${PRE.toLowerCase()} height for all (µm)`} value={b} onChange={setB} /></label>}<label className="text-xs font-medium">{one ? 'Height (µm)' : `${POST} µm`}<UmBox label={`${label}: ${one ? '' : `${POST.toLowerCase()} `}height for all (µm)`} value={a} onChange={setA} /></label>
         <button type="button" disabled={!parseUm(a) && !parseUm(b)} onClick={() => { if (parseUm(b)) onFill('b', String(parseUm(b))); if (parseUm(a)) onFill('a', String(parseUm(a))); setOpen(false); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Fill</button></div>}
     </div>);
 }
@@ -71,7 +73,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
   const list = whole ? wholeLot(choc!) : choc ? lotOfCells(cells) : lotOfInputs(pieces, job.inputs);
   const now = nowIn(f, list); const lines = outLines(j, f, list); const held = heldOf(f, list);
   const kinds = (['blocks', 'seeds'] as const).filter((k) => lines.some((l) => l.kind === k)); const faced = !!batch?.last_cycle?.chocolate?.faced;
-  const no = Object.fromEntries(kinds.map((k) => { const w = whole ? 'A whole chocolate cannot be polished: separate it first, or send it to the Lab Office Vault.' : notFaced(j, f, list, k, faced); return [k, w && !(reason && !whole && !/^Enter/.test(w)) ? w : null]; })) as Partial<Record<Kind, string | null>>;
+  const no = Object.fromEntries(kinds.map((k) => { const w = whole ? WHOLE_NO_POLISH : notFaced(j, f, list, k, faced); return [k, w && !(reason && !whole && !/^Enter/.test(w)) ? w : null]; })) as Partial<Record<Kind, string | null>>;
   const go = Object.fromEntries(kinds.map((k) => [k, f.go[k] === 'polish' && no[k] ? undefined : f.go[k]])) as Partial<Record<Kind, To>>; const unfaced = kinds.some((k) => go[k] === 'polish' && notFaced(j, f, list, k, faced));
   const polish = kinds.filter((k) => go[k] === 'polish'); const approvers = staffFor(boot, ['admin', 'supervisor']).filter((p) => p.id !== person?.personId); const approver = pickedOr(approvers, f.approver);
   const all = now.length === list.length; const issued = choc ? choc.weight : !pieces[0]?.part_of && pieces.every((i) => i.weight != null) ? pieces.filter((i) => now.some((p) => p.key === i.id)).reduce((a, i) => a + Number(i.weight), 0) : null;
@@ -92,7 +94,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
     const who = staffName(boot, approver) ?? 'the approver'; const where = !polish.length ? 'Lab Office Vault' : polish.length === kinds.length ? 'Polish' : `Polish (${polish[0]}) and Lab Office Vault`;
     gate(`Send ${count} pcs · ${out!.toFixed(2)} ct to ${where}`, async () => {
       let r: Reply | null = null;
-      const work = whole ? wholePayload(f, choc!) : { ...lotPayload(j, f, list, choc ? { id: choc.id, ver } : null), ...(all ? {} : { part: true }) };
+      const work = whole ? wholePayload(job, f, choc!) : { ...lotPayload(j, f, list, choc ? { id: choc.id, ver } : null), ...(all ? {} : { part: true }) };
       await act('laser.send', { send_id: sid, job_id: job.id, job_no: job.job_no, dest: polish.length ? 'polish' : 'lab', to_name: where, ...(polish.length ? { approver, to_polish: polish } : {}), photos: kinds.flatMap((k) => f.photos[k] ?? []), count, total: out,
         batch_id: batch?.id ?? null, ...(reason ? { override_reason: reason } : {}), work: [work] }, person!.id, undefined, null, { onResult: (x) => { r = x as Reply; } });
       const res = r as Reply | null; dropPacketCodes((res?.packets ?? []).map((p) => p.id));
@@ -110,10 +112,11 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
   const seedInputs = list.length > 0 && list.every((p) => p.type === 'seed'); const main: Kind = seedInputs ? 'seeds' : 'blocks';
   return (
     <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
+      <WorkBar job={job} />
       <WorkDraft d={d} />
       {choc && <div className={`${card} space-y-2`}>
         <p className="text-sm"><PeCode no={choc.piece_no} hint={choc} /> · issued {choc.weight ?? '—'} ct · {piecesText([choc])}</p>
-        {!has(job, 'Separate') && <div className="grid grid-cols-2 gap-2" role="group" aria-label="What came back">{([false, true] as const).map((w) => (
+        {comesBack(job.processes) === 'ask' && <div className="grid grid-cols-2 gap-2" role="group" aria-label="What came back">{([false, true] as const).map((w) => (
           <button key={String(w)} type="button" aria-pressed={whole === w} onClick={() => put({ whole: w, some: null })} className={chip(whole === w)}>{w ? 'Whole chocolate' : 'Separated'}</button>))}</div>}</div>}
       {!list.length ? <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">The pieces of this chocolate are not loaded. Go back and open the job again.</p> : <>
         {list.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
@@ -126,7 +129,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
         {now.length > 0 && <>
           <section className={`${card} space-y-3`} aria-label={`Heights of the ${WORD[main]}`}>
             {head(main, 'A')}
-            {!whole && now.length > 1 && <FillAll label={`The ${WORD[main]}`} target={!seeds ? job.target_um : null} onFill={fill('pieces')} />}
+            {!whole && now.length > 1 && <FillAll label={`The ${WORD[main]}`} one={oneCol(j)} target={has(job, SLICE) ? null : aimsOf(job).face} onFill={fill('pieces')} />}
             {!whole && now.some((p) => !converted(j, p, rowOf(f, p))) && now.length > 1 && <HeightsPaste um cellNos={now.filter((p) => !rowOf(f, p).hold && !converted(j, p, rowOf(f, p))).map((p) => p.sr)} onFill={(v) => put((x) => ({ rows: { ...x.rows, ...Object.fromEntries(list.filter((p) => v[String(p.sr)]).map((p) => [p.key, { ...x.rows[p.key], a: String(parseUm(v[String(p.sr)])) }])) } }))} />}
             <PieceTable job={j} f={f} list={now} set={row} />
             {whole && <><button type="button" onClick={() => setSize(!size)} aria-expanded={size} className="min-h-11 text-sm font-medium text-sky-700 underline">{size ? 'Hide L / W' : 'L / W changed?'}</button>
@@ -135,8 +138,8 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
           </section>
           {seeds && <section className={`${card} space-y-3`} aria-label="Heights of the seeds">
             {head('seeds', 'B')}
-            {has(job, 'Slice') && <p className="text-sm text-slate-600">Before = the slice as it was cut. After = faced. Nothing of the block is left unless you tick “Main block remains”.</p>}
-            <FillAll label="The seeds" target={job.target_um ?? job.sr_target_um} onFill={fill('seeds')} />
+            {has(job, SLICE) && <p className="text-sm text-slate-600">{PRE} = the slice as it was cut. {POST} = what is left of it. Nothing of the block is left unless you tick “Main block remains”.</p>}
+            <FillAll label="The seeds" target={has(job, SLICE) ? aimsOf(job).face : aimsOf(job).seed} onFill={fill('seeds')} />
             <SeedTable job={j} f={f} list={now} set={row} />
             {kinds.includes('seeds') && <>{total('seeds')}{photo('seeds')}</>}
           </section>}

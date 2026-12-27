@@ -1,9 +1,10 @@
 // Heights of the mother seed (owner 25-12-2026). The laser sets its machine in µm, the floor writes mm: both are shown everywhere, either may be typed.
 //  · target height of Seed Remove (SR): what is to be left of the seed, laser_jobs / cycles.sr_target_um
 //  · seed start (C1): the average starting height of cycle 1, through linked Kodllin batches and paper sheets (server seed_starts, 0175)
+import { aimsOf, doing, type Procs, SEED_REMOVE, SLICE } from './laserRules';
 /** what the server takes, in µm (0175 sr_um) */
 export const SR_MIN = 50, SR_MAX = 5000;
-export const SEED_REMOVE = 'Seed Remove';
+export { SEED_REMOVE };
 
 /** "500", "500 µm", "0.5", "0,50 mm" → 500. Without a unit up to 10 is mm, more is µm. null = nothing usable typed */
 export function parseTarget(text: string | null | undefined, max = SR_MAX): number | null {
@@ -18,14 +19,13 @@ export const targetText = (um: number) => `${um} µm (${umToMm(um)})`;
 /** on a label and a job card: "SR 500 µm" */
 export const srText = (um: number | null | undefined) => (um ? `SR ${um} µm` : null);
 
-/** 0179: the height after the laser may be asked for these; facing of whole blocks goes higher than a seed */
-export const AIMED = [SEED_REMOVE, 'Slice', 'Same Ht Facing']; export const aimed = (p: string[] | null | undefined) => AIMED.some((x) => !!p?.includes(x));
-export const FACE_MAX = 20_000; export const aimMax = (p: string[]) => (p.includes(SEED_REMOVE) || p.includes('Slice') ? SR_MAX : FACE_MAX);
-export const targetWord = (p: string[]) => (p.includes('Slice') ? 'Slice height' : p.includes(SEED_REMOVE) ? 'Seed height' : 'Height after facing');
-/** on a job card and a route: "SR 500 µm" · "4 slices of 700 µm" · "to 4500 µm" */
-export function aimText(p: string[] | null | undefined, um: number | null | undefined, slices?: number | null): string | null {
-  if (p?.includes('Slice')) return slices ? `${slices} slice${slices === 1 ? '' : 's'}${um ? ` of ${um} µm` : ' per block'}` : um ? `Slices of ${um} µm` : null;
-  return !um ? null : p?.includes(SEED_REMOVE) ? srText(um) : `To ${um} µm`;
+/** facing of whole blocks goes higher than a seed or a slice */
+export const FACE_MAX = 20_000; export const faceMax = (p: Procs) => (doing(p, SLICE) ? SR_MAX : FACE_MAX);
+/** on a job card and a route: "SR 500 µm" · "4 slices of 700 µm" · "To 4500 µm" · "To 4500 µm · SR 500 µm". `sr`: the seed's own target, when the job has two */
+export function aimText(p: Procs, um: number | null | undefined, slices?: number | null, sr?: number | null): string | null {
+  const a = aimsOf({ processes: p, target_um: um, sr_target_um: sr, slices_per: slices }); const { face } = a;
+  const first = doing(p, SLICE) ? (a.slices ? `${a.slices} slice${a.slices === 1 ? '' : 's'}${face ? ` of ${face} µm` : ' per block'}` : face ? `Slices of ${face} µm` : null) : face ? `To ${face} µm` : null;
+  return [first, srText(a.seed)].filter(Boolean).join(' · ') || null;
 }
 
 export interface SeedStart { mm: number; um: number; /** averaged over so many first cycles */ batches?: number; sheet?: boolean }

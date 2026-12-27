@@ -23,7 +23,7 @@ export default function RangeSlider({ label, unit, stops: raw, from, to, onChang
   if (n < 1) return <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500">All pieces here are {min.toFixed(2)} {unit}.</p>;
   const iLo = Math.round(pos(lo)), iHi = Math.round(pos(hi));
   return (
-    <div data-kb-nobar className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
+    <div className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-200">
       <div className="mb-3 flex items-center justify-between gap-2">
         <input className={box} {...nk} aria-label={`${label} from`} value={tf === '' ? min.toFixed(2) : tf} onFocus={(e) => e.target.select()}
           onChange={(e) => setTf(clean(e.target.value))} onBlur={() => set(tf === '' ? min : Math.min(Number(tf), hi), hi)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
