@@ -2,7 +2,10 @@
 // The pieces of Make a batch (owner 24-12-2026, 25-12-2026 one list instead of three tabs): every free piece in groups (back from polish first, then packets, runs and purchase lots).
 // One tap puts a whole group or one piece on the holder; a group bigger than the free places gives the ones closest in height. Search, scan and four pills narrow it down.
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { boxTitle, knownBox, roleOf } from '@/lib/boxRole';
+import { useGun } from '@/lib/gun';
+import { useBoxBoard, useBoxOf } from '@/lib/packets';
 import { PeCode } from '@/components/PeCode';
 import Scanner from '@/components/Scanner';
 import { Empty, Pill } from '@/components/ui';
@@ -14,7 +17,7 @@ import { batchHint, type Floor, hoursSince, type Pieces } from '@/lib/floor';
 import { flowCards, waitText } from '@/lib/flow';
 import { batchCode } from '@/lib/peCode';
 import { peShown } from '@/lib/peNames';
-import { type Boxes, closest, isYellow, oddHeight, type StockGroup, stockGroups, wanted } from '@/lib/pickPieces';
+import { type Boxes, closest, isYellow, oddHeight, packetGroup, packetNo, type StockGroup, stockGroups, wanted } from '@/lib/pickPieces';
 import type { ScanHit } from '@/lib/scanRoute';
 import { fromShortCode, labelBatch, normalizeScan } from '@/lib/shortcode';
 import { useSession } from '@/lib/session';
@@ -37,20 +40,28 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
       for (const r of rs) for (const p of (r.data ?? []) as unknown as { id: string; box: { box_no: string; name: string | null } | null }[]) if (p.box) m[p.id] = { no: p.box.box_no, name: p.box.name }; setBoxes(m); memItem('piece_boxes', m); });
     return () => { live = false; }; }, [online]);
   const [q, setQ] = useState(''); const [polish, setPolish] = useState(false); const [type, setType] = useState<'seed' | 'block' | null>(null); const [near, setNear] = useState(0); const [yellow, setYellow] = useState(false); const [anySize, setAnySize] = useState(false);
-  const [max, setMax] = useState(6); const [open, setOpen] = useState<string | null>(null); const [scan, setScan] = useState(false); const [said, setSaid] = useState<{ t: string; ok: boolean; g?: StockGroup } | null>(null);
+  const [load, setLoad] = useState(false); const [max, setMax] = useState(6); const [open, setOpen] = useState<string | null>(null); const [scan, setScan] = useState(false); const [said, setSaid] = useState<{ t: string; /** null = nothing happened yet, only a hint */ ok: boolean | null; g?: StockGroup } | null>(null);
+  const box = useRef<HTMLInputElement>(null); useGun(box, false); const board = useBoxBoard(); const boxOf = useBoxOf();
+  const byId = useMemo(() => new Map((board ?? []).map((b) => [b.id, b.box_no])), [board]); const toBatch = (id: string) => roleOf(boxOf(id)) === 'loading';
   const taken = useMemo(() => new Set(used.keys()), [used]);
   const groups = useMemo(() => stockGroups(pieces, raw ?? [], boxes, taken), [pieces, raw, boxes, taken]);
+  // the Loading Box: polished lots kept for a batch, grouped by their packet
+  const inLoad = (pieces ? [...pieces.seeds, ...pieces.blocks] : []).filter((r) => !taken.has(r[0]) && toBatch(r[0])).length;
+  const loading = load && pieces ? stockGroups({ ...pieces, seeds: pieces.seeds.filter((r) => toBatch(r[0])), blocks: pieces.blocks.filter((r) => toBatch(r[0])) }, [], boxes, taken) : null;
+  const pkt = packetNo(q, byId); const asked = pkt ? packetGroup(pieces, boxes, taken, pkt) : null;
   const mixed = useMemo(() => { const all = groups.flatMap((g) => g.list); const y = all.filter((x) => isYellow(x.row[10])).length; return y > 0 && y < all.length; }, [groups]);
   const size = sizeFixed && !anySize && seedSize > 0 ? seedSize : null; const mm = target != null ? NEAR[near] : null;
-  const list = useMemo(() => wanted(groups, { q, polish, type, near: mm, target, yellow, size }), [groups, q, polish, type, mm, target, yellow, size]);
+  const list = asked ? [asked] : wanted(loading ?? groups, { q, polish: polish && !load, type, near: mm, target, yellow, size });
   const whole = useMemo(() => backWhole(flowCards(floor), now), [floor, now]);
   // with a search or a height match the single pieces stand below, the closest first
-  const single = useMemo(() => { if (!q.trim() && mm == null) return []; const d = (x: Pick) => (target == null || !(Number(x.row[6]) > 0) ? 99 : Math.abs(Number(x.row[6]) - target)); return list.flatMap((g) => g.list).sort((a, b) => d(a) - d(b)).slice(0, 40); }, [list, q, mm, target]);
+  const single = (() => { if (asked || (!q.trim() && mm == null)) return []; const d = (x: Pick) => (target == null || !(Number(x.row[6]) > 0) ? 99 : Math.abs(Number(x.row[6]) - target)); return list.flatMap((g) => g.list).sort((a, b) => d(a) - d(b)).slice(0, 40); })();
   const n = list.reduce((k, g) => k + g.list.length, 0);
   const put = (g: StockGroup) => { const { take, left } = closest(g.list, roomFor(g.list), target); if (take.length && add(take, left, title(g))) { setSaid(null); setOpen(null); } };
   const one = (x: Pick) => add([x], [], '');
   /** scan after scan, the camera stays open: a piece goes on the holder, a batch, lot or packet label offers its pieces, anything else says why not */
   const onCode = (c: string, whole: string) => {
+    const pk = packetNo(whole, byId) ?? packetNo(c, byId); if (pk) { const g = packetGroup(pieces, boxes, taken, pk); if (g) { setSaid({ t: '', ok: true, g }); setQ(''); return { ok: true }; } }
+    if (roleOf(normalizeScan(whole)) === 'loading') { setLoad(true); setSaid(null); setQ(''); return { ok: true }; }
     const named = labelBatch(whole); const qq = normalizeScan(named ?? whole) || c; const code = fromShortCode(qq); const is = (r: Pick['row']) => r[2] === qq || r[2] === code || r[1] === qq || r[1] === code;
     const hit = groups.flatMap((g) => g.list).find((x) => is(x.row)); const nm = (no: string) => peShown(no).code;
     if (hit) { if (room <= 0) { setSaid({ t: 'The holder is full. Take a piece out first.', ok: false }); return { ok: false }; } const ok = one(hit); setSaid(ok ? { t: `Added ${peShown(hit.row[1], { machine: hit.row[8], run: hit.row[9], size: hit.row[4] }).code}${hit.row[6] ? ` · ${Number(hit.row[6]).toFixed(2)} mm` : ''}`, ok: true } : null); return { ok }; }
@@ -64,17 +75,18 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
         return setSaid({ t: `${who} is not free: ${h.laser_job_id ? 'at laser' : h.polish_job_id ? 'at polish' : st === 'available' ? 'it came in a moment ago, open this page again' : STATUS_WORD[st ?? ''] ?? st ?? 'not in stock'}.`, ok: false }); }
       setSaid({ t: `${who}: no free piece of it is in the lab.`, ok: false }); })(); return { ok: false }; };
   const pill = (on: boolean) => `press min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`;
-  const props = { room, roomFor, target, add: put, one }; const filtered = !!(q || polish || type || mm || yellow);
+  const props = { room, roomFor, target, add: put, one }; const filtered = !!(q || load || polish || type || mm || yellow);
   if (!pieces) return <p className="text-sm text-amber-800">Piece list not downloaded yet. Connect to internet once.</p>;
   const full = room <= 0 && !filtered && !scan;   // nothing to add: the list only pushes the holder down
   return (
     <div className="space-y-3">
-      <div className="flex gap-2"><input className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => { setQ(e.target.value); setMax(6); }} placeholder="Search run, code, size, ct" aria-label="Search pieces" />
+      <div className="flex gap-2"><input ref={box} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" type="search" enterKeyHint="search" value={q} onChange={(e) => { setQ(e.target.value); setMax(6); setSaid(null); }} onKeyDown={(e) => { if (e.key !== 'Enter' || !q.trim()) return; e.preventDefault(); if (!asked && !packetNo(q, byId) && single.length !== 1 && /^[\d.x× ]+$/i.test(q.trim())) return; if (onCode(normalizeScan(q), q).ok) setQ(''); }} placeholder="Search or scan: packet, run, size, ct" aria-label="Search pieces" />
         <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setSaid(null); }} className={`press h-12 shrink-0 rounded-xl px-4 text-sm font-semibold ring-1 ring-inset ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'text-slate-800 ring-slate-300'}`}>{scan ? 'Done' : 'Scan'}</button></div>
-      {scan && <Scanner onNoCamera={() => { setScan(false); setSaid({ t: 'No camera here: type the code in the search box.', ok: false }); }} onCode={onCode} />}
-      {said && (said.g ? <GroupCard g={said.g} open={false} setOpen={() => { setScan(false); setOpen(said.g!.key); setQ(''); }} {...props} /> : <p role="status" className={`rounded-xl px-3 py-2 text-sm font-medium ${said.ok ? 'bg-emerald-500/10 text-emerald-900' : 'bg-amber-500/10 text-amber-900'}`}>{said.t}</p>)}
+      {scan && <Scanner onNoCamera={() => { setScan(false); setSaid({ t: 'Ready for the barcode gun. Pull the trigger on a piece or packet label.', ok: null }); box.current?.focus(); }} onCode={onCode} />}
+      {said && (said.g ? <GroupCard g={said.g} open={false} setOpen={() => { setScan(false); setOpen(said.g!.key); setQ(''); }} {...props} /> : <p role="status" className={`rounded-xl px-3 py-2 text-sm font-medium ${said.ok === null ? 'bg-slate-500/10 text-slate-800' : said.ok ? 'bg-emerald-500/10 text-emerald-900' : 'bg-amber-500/10 text-amber-900'}`}>{said.t}</p>)}
       <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" role="group" aria-label="Filter pieces">
         <button type="button" aria-pressed={polish} onClick={() => setPolish(!polish)} className={pill(polish)}>Polish</button>
+        <button type="button" aria-pressed={load} onClick={() => setLoad(!load)} className={pill(load)}>Loading Box{inLoad ? ` ${inLoad}` : ''}</button>
         {(['block', 'seed'] as const).map((k) => <button key={k} type="button" aria-pressed={type === k} onClick={() => setType(type === k ? null : k)} className={pill(type === k)}>{k === 'block' ? 'Blocks' : 'Seeds'}</button>)}
         {target != null && <button type="button" aria-pressed={near > 0} aria-label={mm ? `Height match ±${mm.toFixed(2)} mm` : 'Height match'} onClick={() => setNear((near + 1) % 3)} className={pill(near > 0)}>H ±{(mm ?? 0.1).toFixed(2)}</button>}
         {mixed && <button type="button" aria-pressed={yellow} onClick={() => setYellow(!yellow)} className={pill(yellow)}>Yellow</button>}
@@ -105,7 +117,8 @@ function Line({ x, room, one }: { x: Pick; room: number; one: (x: Pick) => void 
 /** pieces that belong together: one tap puts them on the holder */
 function GroupCard({ g, open, setOpen, room, roomFor, target, add, one }: { g: StockGroup; open: boolean; setOpen: () => void; room: number; roomFor: (list: Pick[]) => number; target: number | null; add: (g: StockGroup) => void; one: (x: Pick) => void }) {
   const n = g.list.length; const { take, left } = closest(g.list, roomFor(g.list), target); const far = target != null && g.mid != null && Math.abs(g.mid - target) > 0.4; const pending = !!g.ret?.pending; const [max, setMax] = useState(40);
-  const sub = g.kind === 'polish' ? [`${ago(g.ret!.at)} from polish`, g.ret!.after_cycle && !/ C\d+$/.test(title(g)) ? `after cycle ${g.ret!.after_cycle}` : null, g.name, g.ret!.job_no] : g.kind === 'box' ? [g.name ?? 'packet'] : g.kind === 'run' ? ['in stock'] : g.kind === 'lot' ? ['purchased'] : [];
+  const kept = useBoxOf()(g.list[0]?.row[0] ?? ''); const at = kept && kept !== g.no ? boxTitle(knownBox(kept)) : null;
+  const sub = g.kind === 'polish' ? [`${ago(g.ret!.at)} from polish`, g.ret!.after_cycle && !/ C\d+$/.test(title(g)) ? `after cycle ${g.ret!.after_cycle}` : null, g.name, g.ret!.job_no] : g.kind === 'box' ? [g.name ?? 'packet', at] : g.kind === 'run' ? ['in stock'] : g.kind === 'lot' ? ['purchased'] : [];
   return (
     <article className={`rounded-2xl p-3 ring-1 ring-inset ${g.kind === 'polish' ? 'bg-emerald-500/[0.07] ring-emerald-600/25' : 'bg-slate-50 ring-slate-900/10'}`} aria-label={`Group ${title(g)}`}>
       <div className="flex items-start justify-between gap-2"><p className="min-w-0 font-semibold">{(g.kind === 'polish' || g.kind === 'box') && g.no ? <PeCode no={g.no} hint={g.kind === 'polish' ? { kind: 'batch', machine: g.machine, run: g.run } : undefined} serial={false} /> : title(g)}<span className="block text-xs font-normal text-slate-600">{sub.filter(Boolean).join(' · ')}</span></p>

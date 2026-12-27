@@ -4,6 +4,7 @@ import { fitsSeed, returnGroups, spread, type Spread } from './batchSources';
 import type { PieceRow, Pieces } from './floor';
 import { parseRunCode } from './peCode';
 import { exactQuery, pieceFilter } from './pieceSearch';
+import { unwrapScanUrl } from './shortcode';
 
 /** no piece on the floor is this high: 450–500 is most likely µm, 66.54 a slip of the pen (8 of 2,985 free pieces, 25-12-2026). Left out of every height rule and shown as "height to check" */
 export const ODD_MM = 20;
@@ -36,6 +37,17 @@ export function stockGroups(pieces: Pieces | null, returns: PolishReturn[], boxe
     const g = by.get(k) ?? { kind, list: [], o }; g.list.push({ type, row }); by.set(k, g); };
   for (const r of pieces?.seeds ?? []) put('seed', r); for (const r of pieces?.blocks ?? []) put('block', r);
   return [...out, ...[...by].map(([k, g]) => sum(k, g.kind, g.list, g.o))];
+}
+
+/** the free pieces of one packet, wherever they came from: what a scanned PKT-43 offers (owner 27-12-2026) */
+export function packetGroup(pieces: Pieces | null, boxes: Boxes, used: ReadonlySet<string>, no: string): StockGroup | null {
+  const of = (type: Pick['type'], rows: PieceRow[]) => rows.filter((r) => boxes[r[0]]?.no === no && !used.has(r[0])).map((row) => ({ type, row }));
+  const list = [...of('block', pieces?.blocks ?? []), ...of('seed', pieces?.seeds ?? [])]; return list.length ? sum(`p${no}`, 'box', list, { no, name: boxes[list[0].row[0]].name }) : null;
+}
+/** the packet a typed or scanned text names: PKT-43, PEARLBOX|id|PKT-43, a label link with either; byId: packet id → number */
+export function packetNo(raw: string, byId: ReadonlyMap<string, string> = new Map()): string | null {
+  const t = unwrapScanUrl(raw).trim(); const id = t.match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i)?.[1].toLowerCase(); const m = t.match(/(?:^|[^A-Za-z0-9])PKT[^A-Za-z0-9]?(\d{1,6}(?:-[A-Z]{1,2})?)$/i);
+  return (id && byId.get(id)) || (m ? `PKT-${m[1].toUpperCase()}` : null);
 }
 
 export interface Want { q?: string; polish?: boolean; type?: 'seed' | 'block' | null; /** mm around the middle of the holder */ near?: number | null; /** middle height on the holder */ target?: number | null; yellow?: boolean; /** seed size in mm: only pieces that fit it (±1 mm) */ size?: number | null }

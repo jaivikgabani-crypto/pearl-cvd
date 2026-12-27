@@ -9,7 +9,6 @@ export function PeCode({ no, hint, serial = true, now, className = '' }: { /** a
   return (
     <span className={`inline-flex min-w-0 max-w-full flex-wrap items-baseline gap-x-1.5 ${className}`} title={peText(s)}>
       <span className="min-w-0 break-words font-semibold text-slate-900">{s.code}</span>
-      {s.from && <span className="text-xs font-normal text-slate-500">from {s.from}</span>}
       {serial && s.serial && <span className="text-xs font-normal text-slate-500">{s.serial}</span>}
       {now && at && <span className="text-xs font-normal text-slate-500">now in {batchCode(at.now_machine ?? at.machine, at.run) || at.batch_no}{at.cell != null ? ` · cell ${at.cell}` : ''}</span>}
     </span>);

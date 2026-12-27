@@ -6,14 +6,15 @@ import { keptLetter, machineCode, originMachine, parseRunCode, type PeInfo } fro
 import { fromShortCode, labelBatch, normalizeScan, parseChallan, parseLabel, splitLabel, unwrapScanUrl } from './shortcode';
 
 /** a Pearl Exim code in its parts, the same reading as pe_parse (0158) plus the half of a split packet (-A issued, -B stays) */
-export interface PeParts { kind: 'CH' | 'PK' | 'B' | 'FIN' | 'SR' | null; machine: string; key: string; yy: string | null; cycle: number | null; cell: number | null; child: string | null; split: string | null }
+export interface PeParts { kind: 'CH' | 'PK' | 'B' | 'FIN' | 'SR' | null; machine: string; /** the machine it started on, when the code says both: PE20/PE22-MAY03 (27-12-2026) */ first?: string; key: string; yy: string | null; cycle: number | null; cell: number | null; child: string | null; split: string | null }
 export function readPe(text: string): PeParts | null {
   let q = splitLabel(text).name.toUpperCase(); let kind: PeParts['kind'] = null;
   const k = q.match(/^(CH|PK|B|FIN|SR(?:08|8|10|20)?)[\s·:.-]+(.+)$/); if (k) { kind = (k[1].startsWith('SR') ? 'SR' : k[1]) as PeParts['kind']; q = k[2]; }
+  let first: string | undefined; const two = q.match(/^([A-Z]{2}\d{1,3})((?:\s*\/\s*PE\d{1,3})+)(.*)$/); if (two) { first = machineCode(two[2].split('/').pop()!.trim())!; q = `${two[1]}${two[3]}`; }
   const m = q.match(/^([A-Z]{1,3}\d{1,3})[\s·/-]+(.+)$/); if (!m) return null;
   const run = m[2].match(/^(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|TR)[A-Z]*[\s-]*(\d{1,2})(?:-(\d{2}))?(?!\d)(.*)$/); const old = !run && kind ? m[2].match(/^([^\s·]+)(.*)$/) : null;
   if (!run && !old) return null;
-  const out: PeParts = { kind, machine: machineCode(m[1])!, key: run ? `${run[1]}${run[2].padStart(2, '0')}` : old![1], yy: run?.[3] ?? null, cycle: null, cell: null, child: null, split: null };
+  const out: PeParts = { kind, machine: machineCode(m[1])!, ...(first ? { first } : {}), key: run ? `${run[1]}${run[2].padStart(2, '0')}` : old![1], yy: run?.[3] ?? null, cycle: null, cell: null, child: null, split: null };
   for (const t of (run ? run[4] : old![2]).split(/[\s·]+/).filter(Boolean)) {
     if (/^(TR|MIX|HOLD)$/.test(t)) continue;
     const c = t.match(/^C(\d{1,3})(?:-([A-Z-]+))?$/), n = t.match(/^(\d{1,4})(?:\/(\d+(?:[/-]\d+)*))?$/);
@@ -54,12 +55,12 @@ export type ScanHit = { t: 'piece' | 'packet' | 'batch'; id: string };
 export interface Found { hits: ScanHit[]; sure: boolean; ask?: boolean; note?: string }
 
 /** is it that machine and run? A batch that moved is meant by the machine it is on and by the one it started on (every label before 25-12-2026).
- *  A year is compared only when both sides have it: the slips before 23-12-2026 carry none */
+ *  "PE20/PE22-MAY03" says where it started, so that alone decides: it may have moved on since the label was printed. A year is compared only when both sides have it: the slips before 23-12-2026 carry none */
 export function sameRun(pe: PeParts, machine: string | null | undefined, run: string | null | undefined, now?: string | null): boolean {
-  const r = parseRunCode(run); return !!r.key && r.key === pe.key && (!pe.yy || !r.yy || pe.yy === r.yy) && [originMachine(machine, run), machineCode(machine), machineCode(now)].includes(pe.machine);
+  const r = parseRunCode(run); return !!r.key && r.key === pe.key && (!pe.yy || !r.yy || pe.yy === r.yy) && (pe.first ? originMachine(machine, run) === pe.first : [originMachine(machine, run), machineCode(machine), machineCode(now)].includes(pe.machine));
 }
 /** blocks, harvested seeds and final blocks are named by the FIRST machine only: does the label name exactly that one? */
-const bornOn = (pe: PeParts, machine: string | null | undefined, run: string | null | undefined) => originMachine(machine, run) === pe.machine;
+const bornOn = (pe: PeParts, machine: string | null | undefined, run: string | null | undefined) => originMachine(machine, run) === (pe.first ?? pe.machine);
 export const OLD_HALF = 'This is an old label of the ISSUED half of a split packet. It does not say which pieces, and the packet it names is the half that stayed. Pick the pieces by hand.';
 
 export function findScan(s: Scan, on: { pieces: ScanPiece[]; packets?: ScanPacket[]; batches?: ScanBatch[]; info?: Info }): Found {

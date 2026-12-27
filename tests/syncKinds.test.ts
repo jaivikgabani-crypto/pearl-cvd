@@ -8,7 +8,9 @@ const sql = readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort().map((f) =>
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : /\.tsx?$/.test(n) ? [p] : []; });
 const newest = [...sql].reverse().find((x) => /function public\.sync_required_permission\(/i.test(x.t))!;
 const body = newest.t.slice(newest.t.search(/function public\.sync_required_permission\(/i)); const map = body.slice(0, body.indexOf('$function$;') + 1);
-const mapped = new Map([...map.matchAll(/when '([a-z_]+\.[a-z_]+)' then '([^']+)'/g)].map((m) => [m[1], m[2]]));
+// a later migration may add kinds with patch('public.sync_required_permission(text)', …) (0180)
+const added = sql.filter((x) => x.f > newest.f).flatMap((x) => x.t.split('\n').filter((l) => l.includes("patch('public.sync_required_permission(text)'"))).join('\n');
+const mapped = new Map([...`${map}\n${added}`.matchAll(/when '([a-z_]+\.[a-z_]+)' then '([^']+)'/g)].map((m) => [m[1], m[2]]));
 
 describe('sync_required_permission', () => {
   it('has no silent default: an unknown kind gives null', () => { expect(map).not.toMatch(/\belse\b/i); expect(mapped.size).toBeGreaterThan(50); });

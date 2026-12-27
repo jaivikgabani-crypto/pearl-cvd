@@ -1,7 +1,8 @@
 'use client';
 // Laser data on the phone: last server snapshot (cached offline) + not-yet-synced laser actions applied on top.
 import { poll, sharedRefresh } from './shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { type BoxRole, rememberBoxes, roleOf } from './boxRole';
 import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { itemsSince, subscribe } from './outbox';
 import { supabase } from './supabase';
@@ -17,15 +18,15 @@ export interface LaserJob { id: string; job_no: string | null; operation: 'facin
   challan_no: string | null; input_weight: number | null; inputs: LaserInput[]; pending?: boolean; processes?: string[] | null;
   /** 0175: the remark, the target seed height of Seed Remove in µm, who issued it */ notes?: string | null; sr_target_um?: number | null; by?: string | null;
   /** 0179: the height after the laser in µm, slices expected per block, a draft that is open */ target_um?: number | null; slices_per?: number | null; draft?: { by: string | null; at: string | null } | null }
-export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null];
+export type ChocRow = [id: string, no: string, barcode: string | null, weight: number | null, length: number | null, width: number | null, height: number | null, final: boolean, batch_no: string | null, code: string | null, end_at?: string | null, machine?: string | null, box?: string | null, laser_pending?: boolean, run?: string | null, /** what that box is for (0180) */ box_role?: BoxRole | null];
 /** what the laser can be asked to do. Slice (owner 06-12-2026): a block cut into slices → new seeds */
 export const LASER_PROCESSES = ['Separate', 'Side DLC', 'Same Ht Facing', 'Seed Remove', 'Slice'];
-// Laser issue order (owner 20-12-2026): BOX-2 is in the Lab Office vault and holds half-lasered lots or lots sent back when no
-// laser machine was free; it is issued FIRST, before fresh lots from BOX-1 "Hold for laser". Lots marked LASER are in the laser room.
-export const ISSUE_FIRST_BOX = 'BOX-2';
-export const LASER_BOX_LABEL: Record<string, string> = { 'BOX-2': 'BOX-2 · Laser box (Lab — issue first)', 'BOX-1': 'BOX-1 · Hold for laser' };
-/** 0 = BOX-2 (issue first), 1 = BOX-1, 2 = anything else */
-export const issueRank = (box: string | null | undefined) => (box === ISSUE_FIRST_BOX ? 0 : box === 'BOX-1' ? 1 : 2);
+// Laser issue order (owner 20-12-2026, by role since 27-12-2026): the Laser Box goes out FIRST (put ready ahead of time, half-lasered or recalled lots),
+// before the fresh lots of Hold for Laser.
+export const LASER_ROLES = ['laser', 'hold_laser'] as const;
+export const inLaserBox = (box: string | null | undefined, role?: (typeof LASER_ROLES)[number]) => { const r = roleOf(box); return role ? r === role : r === 'laser' || r === 'hold_laser'; };
+/** 0 = Laser Box (issue first), 1 = Hold for Laser, 2 = anything else */
+export const issueRank = (box: string | null | undefined) => (inLaserBox(box, 'laser') ? 0 : inLaserBox(box, 'hold_laser') ? 1 : 2);
 export interface Band { id: string; label: string; length: number; width: number; min: number | null; max: number | null }
 export interface Laser { server_time: string; pending: LaserJob[]; operators: { id: string; name: string; /** 0148 */ shift?: import('./shift').Shift | null }[]; parties: { id: string; name: string }[];
   chocolates: ChocRow[]; locations: { id: string; name: string }[]; alert_hours: number; bands: Band[]; colors: { id: string; code: string }[]; stress: { id: string; code: string }[]; /** laser machine roster (0131) */ machines?: Roster[];
@@ -126,6 +127,7 @@ export const warmLaser = async () => { await notifyLaser(); if (!fetched) await 
 let memLaser: { laser: Laser | null; issued: Set<string> } = { laser: null, issued: new Set() };
 export function useLaser() {
   const [{ laser, issued: issuedIds }, setView] = useState(() => memLaser);
+  useMemo(() => rememberBoxes([...new Map((laser?.chocolates ?? []).filter((c) => c[12] && c[15]).map((c) => [c[12], { box_no: c[12]!, role: c[15] }])).values()]), [laser]);
   useEffect(() => {
     const show = () => setView(memLaser);
     listeners.add(show); void notifyLaser(); void refreshLaser();

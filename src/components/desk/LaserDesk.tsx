@@ -11,7 +11,7 @@ import MachineSheet, { JobFoot, useMayLoad } from '@/components/laser/MachineShe
 import { hoursSince } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
-import { jobFor, LASER_BOX_LABEL, type LaserJob, useLaser } from '@/lib/laser';
+import { inLaserBox, jobFor, type LaserJob, useLaser } from '@/lib/laser';
 import { laserStats, useChocPcs } from '@/lib/lotFacts';
 import { useSession } from '@/lib/session';
 
@@ -22,7 +22,7 @@ export default function LaserDesk({ now }: { now: number }) {
   const op = person?.role === 'laser';
   const pcs = useChocPcs([...(laser?.pending ?? []).flatMap((j) => j.inputs.filter((i) => i.piece_type === 'chocolate' && !i.cells?.length).map((i) => i.piece_id)), ...(laser?.chocolates ?? []).filter((c) => c[10] && now - Date.parse(c[10]) < 30 * 86_400_000 && !c[12]).map((c) => c[0])]);
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
-  const boxed = laser.chocolates.filter((c) => c[12] && c[12] in LASER_BOX_LABEL && !issuedIds.has(c[0])).length;   // BOX-1 / BOX-2, listed by HoldList
+  const boxed = laser.chocolates.filter((c) => inLaserBox(c[12]) && !issuedIds.has(c[0])).length;   // Laser Box / Hold for Laser, listed by HoldList
   const waiting = laser.chocolates.filter((c) => c[10] && now - new Date(c[10]).getTime() < 30 * 86_400_000 && !c[12] && !issuedIds.has(c[0]))
     .sort((a, b) => String(a[10]).localeCompare(String(b[10])));
   // one shared laser: day and night see the same jobs (22-12-2026, was own jobs only 20-12-2026); outside parties' jobs last, with their badge

@@ -12,15 +12,19 @@ export function fromShortCode(q: string): string {
 }
 /** A scanned label QR (PEARL|barcode|no|ct|dims) → its barcode; anything else unchanged. Used for camera and gun scans.
  *  Barcode guns on some keyboard layouts type "|" as "~", "¦", "\\" or another sign, so any separator after PEARL is accepted. */
+/** a start label since 27-12-2026: "PE23 P1120", the machine and the batch it was printed for */
+const START = /^(PE\d{1,3}) ((?:[A-Z]{1,3}\d+\/)?P\d{3,})$/i;
 /** a label QR that is a link to this app's /scan?c=<code> (box stock labels, owner 20-12-2026): the code inside it, else the text as it is */
 export function unwrapScanUrl(raw: string): string {
+  const start = raw.trim().match(START); if (start) return start[1].toUpperCase();   // a start label opens its machine
   const m = raw.trim().match(/^https?:\/\/[^/]+\/scan\/?\?(?:[^#]*&)?c=([^&#]+)/i);
   if (!m) return raw;
   try { return decodeURIComponent(m[1].replace(/\+/g, ' ')); } catch { return raw; }
 }
 
-/** the batch in a start label's link: …/scan?c=PE23&batch=P1120 or …/machine?code=PE23&batch=P1120 (also without the site name); null when there is none */
+/** the batch a start label names: "PE23 P1120", or the older links …/scan?c=PE23&batch=P1120 or …/machine?code=PE23&batch=P1120 (also without the site name); null when there is none */
 export function labelBatch(raw: string | null | undefined): string | null {
+  const start = (raw ?? '').trim().match(START); if (start) return start[2].toUpperCase();
   const m = (raw ?? '').trim().match(/^(?:https?:\/\/[^/]+)?\/(?:scan|machine)\/?\?(?:[^#]*&)?batch=([^&#]+)/i);
   if (!m) return null;
   try { return decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() || null; } catch { return null; }

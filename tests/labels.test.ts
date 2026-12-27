@@ -4,12 +4,12 @@ import { normalizeScan } from '../src/lib/shortcode';
 
 describe('label QR (50 × 30 mm)', () => {
   const it1 = { no: '221126/10/10/1.21-2.00/SC01/PS274_24', barcode: '1000003678', weight: 3.11, length: 9.8, width: 9.6, height: 1.46 };
-  it('holds barcode, piece no, carat and size', () => {
-    expect(qrPayload(it1)).toBe('PEARL|1000003678|221126/10/10/1.21-2.00/SC01/PS274_24|3.11ct|9.80x9.60x1.46mm');
+  it('holds the short code, else the barcode: fewer, larger modules (owner 27-12-2026)', () => {
+    expect(qrPayload(it1)).toBe('1000003678'); expect(qrPayload({ ...it1, code: 'S3678' })).toBe('S3678'); expect(qrPayload({ no: 'CH_1060', barcode: '2000001060', code: 'C1060' })).toBe('CH_1060');
     expect(dimsText(it1)).toBe('9.80 × 9.60 × 1.46');
   });
   it('a scanned QR opens the piece by its barcode; plain codes stay as they are', () => {
-    expect(normalizeScan(qrPayload(it1))).toBe('1000003678');
+    expect(normalizeScan(qrPayload(it1))).toBe('1000003678'); expect(normalizeScan('PEARL|1000003678|221126/10/10/1.21-2.00/SC01/PS274_24|3.11ct|9.80x9.60x1.46mm')).toBe('1000003678');
     expect(normalizeScan(' B3462 ')).toBe('B3462');
     // guns on other keyboard layouts type | as ~ (owner's office PC)
     expect(normalizeScan('PEARL~1000003679~221126/10/10/2.01-3.00/SC01/PS274_25~3.03ct~9.40x9.34x2.02mm')).toBe('1000003679');
@@ -37,5 +37,5 @@ describe('cycle start label (owner 21-12-2026)', () => {
     expect(molyLine([{ kind: 'flat', diameter: 80, thickness: 4 }])).toBe('4MM Flat 80Ø');
     expect(molyLine([], '80*4(F)')).toBe('80*4(F)'); expect(molyLine(null, null)).toBeNull();
   });
-  it('QR opens the machine through /scan', () => { expect(startQr('https://pearllgd.com', 'PE23')).toBe('https://pearllgd.com/scan?c=PE23'); });
+  it('QR names the machine and its batch, short; it opens the machine', () => { expect(startQr('PE23')).toBe('PE23'); expect(startQr('PE23', 'P1120')).toBe('PE23 P1120'); expect(normalizeScan('PE23 P1120')).toBe('PE23'); expect(normalizeScan('https://pearllgd.com/scan?c=PE23&batch=P1120')).toBe('PE23'); });
 });

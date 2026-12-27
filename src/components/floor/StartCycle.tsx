@@ -114,10 +114,10 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
                 placeholder="Search PE23, P1084, CH/PK…" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
                 className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button></div>
-            {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
+            {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('Ready for the barcode gun'); search.current?.focus(); }}
               onCode={(c, raw) => { const named = labelBatch(raw); const h = contFind(choices, named ? raw : c);
                 if (h) choose(h.id); else { setQ(named ? '' : c); setScan(false); setScanMsg(named ? `${named} is not waiting to start (running, Final or finished). Pick another batch below.` : `${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
-            {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
+            {scanMsg && <p role="status" className={`text-sm ${scanMsg.startsWith('Ready') ? 'text-slate-700' : 'text-amber-800'}`}>{scanMsg}</p>}
             {prepBatch && bid === prepBatch.id && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900" role="note">
               Prep is signed on {m.code} for {batchTitle(prepBatch)} ({prepCount(prepBatch.id)} step{prepCount(prepBatch.id) > 1 ? 's' : ''}). Pick another batch only if that batch is not going in.</p>}
             {askSwitch && prepBatch && <div className="space-y-2 rounded-xl bg-amber-400/15 p-3 text-sm text-amber-900" role="alertdialog" aria-label="Switch batch">

@@ -31,10 +31,10 @@ describe('every label format finds the same piece', () => {
     for (const l of ['P1080', 'CH · PE30-NOV01', 'CH · PE30-NOV01-26 · C6', 'CH_1200']) expect(find(l), l).toMatchObject({ hits: [{ t: 'batch', id: U(80) }], sure: true });
   });
   it('the new slip comes from the lot itself', () => {
-    expect(slipQr('PE10', 'DEC03-26', 2, 'CH_1062')).toBe('CH PE10-DEC03-26 C2 CH-1062'); expect(slipQr('PE10', null, 2, 'CH_1001')).toBe('CH-1001');
-    expect(find(slipQr('PE10', 'DEC03-26', 2, 'CH_1062'))).toMatchObject({ hits: [{ id: only('CH_1062') }], sure: true }); expect(find(slipQr('PE10', null, 2, 'CH_1001'))).toMatchObject({ hits: [{ id: only('CH_1001') }], sure: true });
-    expect(find(slipQr('PE30', 'NOV01-26', 6, 'P1080', 'PK'))).toMatchObject({ hits: [{ t: 'batch', id: U(80) }], sure: true });   // a lot of separate pieces
-    expect(readPe(slipQr('PE10', 'DEC03-26', 12))).toMatchObject({ kind: 'CH', machine: 'PE10', key: 'DEC03', yy: '26', cycle: 12 });
+    expect(slipQr('PE10', 'DEC03-26', 'CH_1062')).toBe('CH_1062'); expect(slipQr('PE10', null, 'CH_1001')).toBe('CH_1001');
+    for (const l of [slipQr('PE10', 'DEC03-26', 'CH_1062'), 'CH PE10-DEC03-26 C2 CH-1062']) expect(find(l), l).toMatchObject({ hits: [{ id: only('CH_1062') }], sure: true });
+    for (const l of [slipQr('PE30', 'NOV01-26', 'P1080'), 'PK PE30-NOV01-26 C6 P1080']) expect(find(l), l).toMatchObject({ hits: [{ t: 'batch', id: U(80) }], sure: true });   // a lot of separate pieces
+    expect(readPe(slipQr('PE10', 'DEC03-26'))).toMatchObject({ kind: 'CH', machine: 'PE10', key: 'DEC03' }); expect(readPe('CH PE10-DEC03-26 C12')).toMatchObject({ kind: 'CH', machine: 'PE10', key: 'DEC03', yy: '26', cycle: 12 });
   });
 });
 
@@ -48,19 +48,19 @@ describe('what a USB scanner makes of the "·" (owner 25-12-2026, Issue to laser
   });
   it('the job label of an issued half too', () => { const s = readScan(`PEARLJOB|laser|${U(9)}|PK Â· PE04-DEC01 Â· C5-A`); expect(s.job).toMatchObject({ kind: 'laser', id: U(9) }); expect(s.pe).toMatchObject({ kind: 'PK', machine: 'PE04', key: 'DEC01', cycle: 5, split: 'A' }); });
   it('every QR we print is plain ASCII and reads back', () => {
-    const lab = [slipQr('PE25', 'PE26/OCT01-26', 5, 'CH_1111'), slipQr('PE13', 'NOV01-26', 4, 'P1120', 'PK'), slipQr(null, null, 1, 'CH_1'), packetQr('PE10', 'DEC03-26'), qrPayload({ no: 'B22095', barcode: '3000022095', weight: 1.2, height: 0.5 }), qrText('PEARLJOB|laser|x|PK · PE04-MAY01 · C1-A')];
+    const lab = [slipQr('PE25', 'PE26/OCT01-26', 'CH_1111'), slipQr('PE13', 'NOV01-26', 'P1120'), slipQr(null, null, 'CH_1'), packetQr('PE10', 'DEC03-26'), qrPayload({ no: 'B22095', barcode: '3000022095', weight: 1.2, height: 0.5 }), qrText('PEARLJOB|laser|x|PK · PE04-MAY01 · C1-A')];
     for (const q of lab) expect(q).toMatch(/^[\x20-\x7E]+$/);
-    expect(lab[0]).toBe('CH PE25-OCT01-26 C5 CH-1111'); expect(readScan(lab[0])).toMatchObject({ keys: ['CH_1111'], pe: { kind: 'CH', machine: 'PE25', key: 'OCT01', cycle: 5 } }); expect(readPe('PK PE04-MAY01 C1-A')).toMatchObject({ kind: 'PK', cycle: 1, split: 'A' });
+    expect(lab[0]).toBe('CH_1111'); expect(readScan('CH PE25-OCT01-26 C5 CH-1111')).toMatchObject({ keys: ['CH_1111'], pe: { kind: 'CH', machine: 'PE25', key: 'OCT01', cycle: 5 } }); expect(readPe('PK PE04-MAY01 C1-A')).toMatchObject({ kind: 'PK', cycle: 1, split: 'A' });
   });
 });
 
 describe('a batch that moved is found by both machines (owner 25-12-2026)', () => {
   const moved: Record<string, PeInfo> = { ...db, CH_1062: { ...db.CH_1062, now_machine: 'PE20' }, B22095: { ...db.B22095, now_machine: 'PE20' } }; const inf = (no: string) => moved[no] ?? null;
-  it('chocolate: the machine it is on, and the one on its old slip', () => { for (const l of ['CH · PE20-DEC03 · C2', 'CH · PE10-DEC03-26 · C2']) expect(find(l, { info: inf }), l).toMatchObject({ hits: [{ id: only('CH_1062') }], sure: true }); });
+  it('chocolate: the machine it is on, and the one on its old slip', () => { for (const l of ['CH · PE20-DEC03 · C2', 'CH · PE10-DEC03-26 · C2', 'CH · PE20/PE10-DEC03 · C2']) expect(find(l, { info: inf }), l).toMatchObject({ hits: [{ id: only('CH_1062') }], sure: true }); });
   it('packet and batch too', () => {
     const p = [{ ...packets[0], now_machine: 'PE20' }], b = [{ ...batches[0], now_machine: 'PE20' }];
     for (const l of ['PK · PE20-DEC01 · C5', 'PK · PE04-DEC01 · C5']) expect(find(l, { packets: p }), l).toMatchObject({ hits: [{ id: U(51) }], sure: true });
-    for (const l of ['CH · PE20-NOV01 · C6', 'CH · PE30-NOV01 · C6', 'PE20 · NOV 01']) expect(find(l, { batches: b }), l).toMatchObject({ hits: [{ id: U(80) }], sure: true });
+    for (const l of ['CH · PE20-NOV01 · C6', 'CH · PE30-NOV01 · C6', 'PE20 · NOV 01', 'PE30 · NOV 01', 'PE20/PE30 · NOV 01', 'PE20/PE30-NOV01', 'PE20-NOV01', 'PE30-NOV01']) expect(find(l, { batches: b }), l).toMatchObject({ hits: [{ id: U(80) }], sure: true });
   });
   it('two batches with one name now: the person chooses, the number on a new slip decides', () => {
     const b = [{ ...batches[0], now_machine: 'PE20' }, { id: U(81), no: 'P1090', machine: 'PE20', run: 'NOV01-26', cycle: 6, chocolate: 'CH_1201' }];

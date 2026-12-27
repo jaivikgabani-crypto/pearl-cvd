@@ -1,8 +1,9 @@
 // What is inside a storage box or a packet (owner 25-12-2026): totals over chocolates AND packets, one list by machine number, and the search
-// inside it. Pure rules, drawn by app/boxes/page.tsx and components/boxes/.
+// inside it. Pure rules, drawn by components/boxes/.
 import { avgOf, type Ct, ctStats, ctText, type Stats, weigh, type Weighed } from './facts';
 import { type HoldTag, packetHoldTag } from './hold';
 import { numMatch } from './numMatch';
+import { type BoxRole, piecesOnly } from './boxRole';
 import type { PacketInfo } from './packets';
 import { nameMatch } from './batchName';
 import { normCode, originMachine, type PeInfo, sizeKey, splitShortcut } from './peCode';
@@ -10,11 +11,9 @@ import { readPe, sameRun } from './scanResolve';
 
 export type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; status?: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
 export type Purpose = 'laser' | 'final' | 'any' | 'packet';
-export type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
+export type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; /** what a vault box is for (0180) */ role?: BoxRole | null; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
 
 export const isPkt = (b: Box | null | undefined) => b?.purpose === 'packet';
-/** BOX-3 (Rejection) and BOX-4 (OK) hold separated blocks and seeds only, never a whole chocolate (owner 25-12-2026). By number: the server has no such kind of box */
-export const piecesOnly = (b: Pick<Box, 'box_no'> | null | undefined) => /^BOX-0*[34]$/i.test(b?.box_no ?? '');
 /** everything in a packet: its blocks, then the seeds kept with them (owner 24-12-2026) */
 export const inPkt = (b: Box) => [...b.items, ...(b.seeds ?? [])];
 const s = (n: number, one: string) => `${n.toLocaleString('en-IN')} ${one}${n === 1 ? '' : 's'}`;

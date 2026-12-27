@@ -16,9 +16,9 @@ describe('station desk (audit P1-8)', () => {
   });
   it('one route table for laser and polish; the board of the other station is refused by the server, so it is not theirs', () => {
     for (const st of ['laser', 'polish'] as const) {
-      for (const p of ['/', `/${st}`, `/${st}?job=1`, '/sync', '/scan', '/help', '/receive', '/boxes', '/maintenance', '/more', '/labels/packet'])
+      for (const p of ['/', `/${st}`, `/${st}?job=1`, '/sync', '/scan', '/help', '/receive', '/packet?id=1', '/maintenance', '/more', '/labels/packet'])
         expect(stationAllows(st, p), `${st} ${p}`).toBe(true);
-      for (const p of [st === 'laser' ? '/polish' : '/laser', st === 'laser' ? '/polish?job=1' : '/laser?issue=1', '/machines', '/machine', '/stock', '/final', '/cylinders', '/batches', '/admin', '/laserx'])
+      for (const p of [st === 'laser' ? '/polish' : '/laser', st === 'laser' ? '/polish?job=1' : '/laser?issue=1', '/boxes', '/machines', '/machine', '/stock', '/final', '/cylinders', '/batches', '/admin', '/laserx'])
         expect(stationAllows(st, p), `${st} ${p}`).toBe(false);
     }
     expect(STATION_ROUTES).not.toContain('/final');

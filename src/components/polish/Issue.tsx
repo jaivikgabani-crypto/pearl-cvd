@@ -2,6 +2,7 @@
 // Issue to polish (owner 05-12-2026), laid out like the laser: pick pieces (a batch waiting after its cycle, or scan seeds / blocks from stock),
 // choose the side for the whole job, change it per piece where it differs (e.g. 9 × growth side, 1 × both sides), who takes it, one PIN.
 // Growth side is the usual after a cycle; thin seed plates from stock default to both sides; seed side when the seed side is dull.
+import { KindPill, kindOf } from '@/components/KindPill';
 import { peShown, peText } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
@@ -179,7 +180,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
         <PacketPicker q={q} packets={packets} codes={pcodes} taken={new Set(picked.map((p) => p.piece_id ?? ''))} home={home} onPick={pickPacket} />
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.key}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { add(r); setQ(''); }}>
-            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.type}</span>
+            <KindPill kind={kindOf(r.type)} className="mr-2" />
             <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} </span><span className="block break-words text-sm text-slate-600">{facts(r)}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}

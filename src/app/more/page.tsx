@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import { List, Page, Row, Section, Tabs } from '@/components/ui';
 import { getTheme, setTheme, type ThemeChoice } from '@/lib/theme';
-import { DESK_PLACES, deskOf, isOwner, stationAllows, stationOf } from '@/lib/desk';
+import { DESK_PLACES, deskOf, isOwner, mayBoxes, stationAllows, stationOf } from '@/lib/desk';
 import { useBoxWaiting } from '@/lib/boxWaiting';
 import { useHandovers } from '@/lib/handover';
 import { useSession } from '@/lib/session';
@@ -36,7 +36,7 @@ export default function More() {
   const admin = person?.role === 'admin', owner = isOwner(person, boot), desk = can('admin.manage') && !onBar.includes('/admin'), plant = can('utility.entry') || can('reports.view'); const { mine: toMe } = useHandovers();
   const tiles: { href: string; title: string; sub: ReactNode; ic: string; show: boolean; badge?: ReactNode }[] = [
     { href: '/receive', title: 'To receive', sub: 'Confirm with your PIN', ic: 'receive', show: true, badge: toMe.length > 0 && <Count n={toMe.length} what="waiting for you" /> },
-    { href: '/boxes', title: 'Boxes & packets', sub: <ToBox line />, ic: 'boxes', show: can('laser.view') || can('stock.view'), badge: <ToBox /> },
+    { href: '/boxes', title: 'Boxes & packets', sub: <ToBox line />, ic: 'boxes', show: mayBoxes(person, boot), badge: <ToBox /> },
     // A4 daily running sheet (owner 21-12-2026): Admin and Owner by role, on any device (a shared Lab phone too)
     { href: '/machines/print', title: 'Print daily sheet', sub: 'PE01–PE30 on one A4', ic: 'print', show: admin || owner },
     { href: '/dashboard', title: 'Dashboard', sub: 'Output, downtime, stock', ic: 'dashboard', show: can('reports.view') },

@@ -13,7 +13,7 @@ const LOOK = {
   clean: ['fill-emerald-500/15 stroke-emerald-600/60', 'fill-slate-900'], amber: ['fill-amber-400/25 stroke-amber-500', 'fill-slate-900'], red: ['fill-red-500/20 stroke-red-500', 'fill-slate-900'],
   held: ['fill-slate-300/60 stroke-red-400', 'fill-red-800'], added: ['fill-emerald-600 stroke-emerald-700', 'fill-white'],
   newRed: ['fill-red-600 stroke-red-700', 'fill-white'], newAmber: ['fill-amber-500 stroke-amber-600', 'fill-slate-950'],
-  seed: ['fill-sky-700 stroke-slate-500', 'fill-white'], block: ['fill-violet-700 stroke-slate-500', 'fill-white'],
+  seed: ['fill-sky-700 stroke-slate-500', 'fill-white'], block: ['fill-emerald-500/20 stroke-emerald-700/60', 'fill-slate-900'],
 } as const;
 const PRESS_MS = 260;
 

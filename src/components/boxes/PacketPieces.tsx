@@ -3,6 +3,7 @@
 // the notes go under the name. Rules: lib/boxView.ts.
 import Link from 'next/link';
 import { SearchIn } from '@/components/boxes/BoxContents';
+import { KindPill } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
 import { Empty, Pill } from '@/components/ui';
 import { type Box, inPkt, type Item, pieceMatch } from '@/lib/boxView';
@@ -27,11 +28,11 @@ export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; on
     {list.length === 0 ? <Empty>Nothing in this packet matches “{q.trim()}”.</Empty> : <div className="surface overflow-hidden">
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>
-      <ul className="divide-y divide-slate-200">{list.map(({ i, k }) => { const seed = i.type === 'seed'; const st = i.status ? STATUS[i.status] ?? i.status.replace(/_/g, ' ') : null;
+      <ul className="divide-y divide-slate-200">{list.map(({ i, k }) => { const st = i.status ? STATUS[i.status] ?? i.status.replace(/_/g, ' ') : null;
         return <li key={i.id} data-piece={i.no} className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 active:bg-slate-500/10 ${mark?.has(i.id) ? 'bg-sky-500/15' : ''} ${COLS}`}>
           <span className="self-start pt-0.5 text-right text-sm font-semibold tabular-nums text-slate-500 lg:self-auto lg:pt-0" aria-label="Serial number">{k + 1}</span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${seed ? 'bg-emerald-500/10 text-emerald-800 ring-1 ring-inset ring-emerald-600/40' : 'bg-emerald-700 text-white'}`}>{seed ? 'Seed' : 'Block'}</span>
+            <KindPill kind={i.type === 'seed' ? 'seed' : 'block'} />
             <Link href={`/piece?q=${encodeURIComponent(i.no)}`} className="min-w-0 after:absolute after:inset-0"><PeCode no={i.no} hint={hint(i)} /></Link></span>
           <span className="col-start-2 row-start-2 text-sm tabular-nums text-slate-700 lg:col-auto lg:row-auto lg:text-right" aria-label="Length, width, height">{mm(i.length)} × {mm(i.width)} × {mm(i.height)}<span className="text-slate-500 lg:hidden"> mm</span></span>
           <span className="col-start-3 row-start-1 text-right font-semibold tabular-nums text-slate-900 lg:col-auto lg:row-auto" aria-label="Weight">{ctNum([i])}<span className="text-xs font-normal text-slate-500 lg:hidden"> ct</span></span>

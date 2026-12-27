@@ -17,14 +17,14 @@ export function useOpenJob(type: 'packet' | 'piece' | 'batch', id: string | null
   return !id ? null : got?.id === id ? got.j : undefined;
 }
 /** the target height, large: the first thing the laser must read */
-export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-violet-600 px-3 py-2 text-white"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
+export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-sky-500/10 px-3 py-2 text-sky-900 ring-1 ring-inset ring-sky-700/25"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
 /** what was issued, in the biggest letters of the page (owner 27-12-2026): every process, the height after the laser, how many slices per block */
 export function IssuedWork({ processes, target, slices }: { processes: string[]; target?: number | null; slices?: number | null }) {
   return (
-    <section aria-label="Issued work" className="space-y-2 rounded-2xl bg-violet-600 p-4 text-white">
+    <section aria-label="Issued work" className="space-y-2 rounded-2xl bg-sky-500/10 p-4 text-sky-900 ring-1 ring-inset ring-sky-700/25">
       <p className="text-xs font-semibold uppercase tracking-wide">Issued for</p>
-      <p className="flex flex-wrap gap-2">{processes.map((p) => <b key={p} className="rounded-xl bg-white/20 px-3 py-1 text-xl">{p}</b>)}</p>
-      {(!!target || !!slices) && <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-white/30 pt-2">
+      <p className="flex flex-wrap gap-2">{processes.map((p) => <b key={p} className="rounded-xl bg-white px-3 py-1 text-xl ring-1 ring-inset ring-sky-700/20">{p}</b>)}</p>
+      {(!!target || !!slices) && <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-sky-700/25 pt-2">
         {!!target && <span className="text-sm">{targetWord(processes)} <b className="text-xl tabular-nums">{targetText(target)}</b></span>}{!!slices && <span className="text-sm">Slices per block <b className="text-xl tabular-nums">{slices}</b></span>}</p>}
     </section>);
 }

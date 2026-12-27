@@ -7,10 +7,11 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import Scanner from '@/components/Scanner';
 import { useTouch } from '@/lib/device';
+import { useGun } from '@/lib/gun';
 import { challanHref, labelBatch, normalizeScan, parseChallan, parseLabel, unwrapScanUrl } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { isOwner } from '@/lib/desk';
-import { type ScanHit, scanRoute, withBatch } from '@/lib/scanRoute';
+import { boxCode, type ScanHit, scanRoute, withBatch } from '@/lib/scanRoute';
 import { type PeInfo, peName } from '@/lib/peCode';
 import { useHandovers } from '@/lib/handover';
 import { usePeNames } from '@/lib/peNames';
@@ -21,6 +22,7 @@ import { useSession } from '@/lib/session';
 export default function Scan() {
   const { person, boot } = useSession();
   const router = useRouter(); const [q, setQ] = useState(''); const [found, setFound] = useState(false); const touchDevice = useTouch(); const [noCam, setNoCam] = useState(false); const touch = touchDevice === null ? null : touchDevice && !noCam;
+  const box = useRef<HTMLInputElement>(null); useGun(box, touch === false);
   useEffect(() => { router.prefetch('/piece'); }, [router]);
   // the label QR already holds the number, carats and size: hand them on so the piece page shows them instantly
   const [msg, setMsg] = useState(''); const [note, setNote] = useState(''); const [pickFrom, setPickFrom] = useState<PeInfo[] | null>(null); const [atJob, setAtJob] = useState<{ j: OpenJob; to: string; no: string } | null>(null);
@@ -34,9 +36,8 @@ export default function Scan() {
     if (s.oldHalf) { setMsg('Opening…'); void openHalf(s.said, s.pe); return; }
     // the new one names its job: the job while it is out, else its challan with the pieces
     if (s.job?.kind && s.job.id && s.pe) { void openJob(s.job.kind as 'laser' | 'polish', s.job.id, s.said); return; }
-    // a storage box label (PEARLBOX|id|BOX-3) or a typed box number: open the box and its list (owner 09-12-2026)
-    const bx = raw.trim().match(/^PEARLBOX[^A-Za-z0-9]+([0-9a-f-]{36})/i); const bn = raw.trim().match(/^(BOX|PKT)[^A-Za-z0-9]?(\d{1,6})$/i);
-    if (bx || bn) { router.push(bx ? `/boxes?box=${bx[1].toLowerCase()}` : `/boxes?no=${bn![1].toUpperCase()}-${bn![2]}`); return; }
+    // a storage box label or a packet's (BOX-3, PKT-43, the long PEARLBOX|id|PKT-43 of before): open it with its list (owner 09-12-2026)
+    const bx = boxCode(raw); if (bx) { router.push(bx); return; }
     // a challan: open the job to receive it (owner 09-12-2026)
     const ch = parseChallan(raw);
     if (ch) {
@@ -90,7 +91,7 @@ export default function Scan() {
   return (
     <Page title="Scan any label" sub="Batch, chocolate, packet, block, seed, machine or challan">
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
-        : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm">🔫 Scan the label with the <b>barcode gun</b>, or type the code and press Enter.</p>}
+        : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm"><b className="text-slate-900">Ready for the barcode gun.</b> Pull the trigger on a label, or type the code and press Enter.</p>}
       {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}
       {atJob && <section aria-label="Scanned packet" className="space-y-2">
         <h2 className="text-lg"><PeCode no={atJob.no} /></h2><OpenJobCard j={atJob.j} />
@@ -106,9 +107,9 @@ export default function Scan() {
             <span className="shrink-0 text-sm text-slate-600">{(o.status ?? '').replace(/_/g, ' ')} ›</span></button></li>))}</ul>
         <button type="button" onClick={() => { setPickFrom(null); setFound(false); }} className="mt-2 h-11 text-sm font-medium text-slate-600 underline">Scan again</button>
       </section>}
-      <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) open(normalizeScan(q), q); }} className="flex gap-2">
+      <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) { open(normalizeScan(q), q); box.current?.select(); } }} className="flex gap-2">
         <input className="h-12 flex-1 rounded-xl border border-slate-300 px-3" placeholder="Scan or type code" value={q} onChange={(e) => setQ(e.target.value)}
-          autoFocus={touch === false} onBlur={(e) => { if (touch === false) setTimeout(() => e.target.focus(), 0); }} aria-label="Code" />
+          ref={box} autoComplete="off" aria-label="Code" />
         <button className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Open</button>
       </form>
     </Page>

@@ -1,4 +1,4 @@
-// "From: BOX-1 (Hold for laser) → To: Laser (name) · For: Separate" on every card that moves pieces (owner 23-12-2026). Never cut: it wraps.
+// "From: Hold for Laser → To: Laser (name) · For: Separate" on every card that moves pieces (owner 23-12-2026). Never cut: it wraps.
 import type { Route } from '@/lib/route';
 
 export default function RouteLine({ r, className = 'text-sm' }: { r: Route; className?: string }) {

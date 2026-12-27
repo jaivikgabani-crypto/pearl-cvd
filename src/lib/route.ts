@@ -1,13 +1,14 @@
 // "From → To · For" (owner 23-12-2026): every move of pieces says it the same way, on the scan answer, the Issue screens, Incoming, the Register,
 // the challan and the history. The real box is known only live, at Issue; a record made earlier says "Lab Office". No screen code here.
+import { boxTitle, knownBox } from './boxRole';
 import type { Handover } from './handover';
 
 export interface Route { from: string; to: string; purpose?: string | null }
 export const LAB = 'Lab Office';
 export const place = (where: string, who?: string | null) => (who ? `${where} (${who})` : where);
 /** the box a lot is taken from; in no box = the Lab Office itself */
-export const boxPlace = (box?: string | null) => (box === 'BOX-1' ? 'BOX-1 (Hold for laser)' : box === 'BOX-2' ? 'BOX-2 (Laser box)' : box || LAB);
-/** where a picked list comes from: "BOX-1 (Hold for laser) + Lab Office" */
+export const boxPlace = (box?: string | null) => (box ? boxTitle(knownBox(box)) : LAB);
+/** where a picked list comes from: "Hold for Laser + Lab Office" */
 export const boxPlaces = (boxes: (string | null | undefined)[]) => [...new Set(boxes.map(boxPlace))].join(' + ') || LAB;
 export const routeText = (r: Route) => `From: ${r.from} → To: ${r.to}${r.purpose ? ` · For: ${r.purpose}` : ''}`;
 

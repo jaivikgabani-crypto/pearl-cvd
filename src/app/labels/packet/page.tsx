@@ -3,8 +3,8 @@
 // label: QR, run, pieces, average height, weight, SD date, run hours, growth rate, the planned laser processes (✓ when chosen, an empty box when not)
 // and Remarks. Brother 62 × 28.9 mm by default (components/labels/LotLabel.tsx, owner 26-12-2026); a larger slip and an A4 grid print every field in full. The laser plan can be changed here until the laser issue (operator / shift incharge / admin, PIN).
 import { usePeNames } from '@/lib/peNames';
-import { fromMachine, leadMachine, packetCode, parseRunCode } from '@/lib/peCode';
-import QRCode from 'qrcode';
+import { packetCode, parseRunCode, runFrom } from '@/lib/peCode';
+import Qr from '@/components/Qr';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { SeedStartLine } from '@/components/SeedStart';
@@ -32,11 +32,6 @@ const f = (v: number | null, d: number) => (v == null ? '—' : Number(v).toFixe
 /** the run without its machine and year: "PE12/NOV01-26" → "NOV01", as in the name above it */
 const runShort = (run: string | null) => { const r = parseRunCode(run); return r.key || (run ?? '').replace(/^PE\d{2}[/-]/, '') || '—'; };
 
-function Qr({ value, mm }: { value: string; mm: number }) {
-  const [svg, setSvg] = useState('');
-  useEffect(() => { void QRCode.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg); }, [value]);
-  return <div className="shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ width: `${mm}mm`, height: `${mm}mm`, shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
 const Box = ({ on }: { on: boolean }) => <span className="inline-flex h-[1em] w-[1em] shrink-0 items-center justify-center border-[0.25mm] border-[#000] leading-none" aria-label={on ? 'ticked' : 'not ticked'}>{on ? '✓' : ''}</span>;
 
 /** the slip's values from the server (null = no such cycle) */
@@ -63,15 +58,15 @@ function PiecesLabel({ s, size }: { s: Slip; size: Size }) {
 }
 
 function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: string | null }) {
-  // the lead machine is the one it came off; "from PE26" when the batch had moved, so two batches of one machine and run are told apart (25-12-2026)
+  // PE20/PE22 = it came off PE20, its batch started on PE22 (27-12-2026)
   const pe = usePeNames([s.no])(s.no, { machine: s.machine, run: s.run, cycle: s.cycle, trial: s.trial });
-  const words = s.kind === 'chocolate' ? pe.code : packetCode(s.machine, s.run, { cycle: s.cycle, trial: s.trial }); const first = fromMachine(s.first_machine, s.run) ?? leadMachine(s.first_machine, s.run); const from = first !== leadMachine(s.machine, s.run) ? first : null;
-  const qr = slipQr(s.machine ?? s.first_machine, s.run, s.cycle, s.no, s.kind === 'chocolate' ? 'CH' : 'PK');
+  const words = s.kind === 'chocolate' ? pe.code : packetCode(s.machine ?? s.first_machine, runFrom(s.first_machine, s.run), { cycle: s.cycle, trial: s.trial });
+  const qr = slipQr(s.machine ?? s.first_machine, s.run, packet ?? s.no);
   const hours = s.hours ?? (s.sd && s.start ? (Date.parse(s.sd) - Date.parse(s.start)) / 3_600_000 : null); const sr = s.plan.includes(SEED_REMOVE) ? srText(s.sr_target_um) : null;
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runShort(s.run)], ['Run Hrs', hhmm(hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.height, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.ct, 2)} ct`]];
   if (size === 'brother') return (
-    <LotLabel kind={s.kind === 'chocolate' ? 'chocolate' : 'blocks'} qr={qr} caption={runTight(words)} run={runWords(words)} from={from} own={packet ?? s.no} stats={lotStats(s.kind === 'chocolate' ? 'chocolate' : 'blocks', { pcs: s.pcs }, s.height, s.ct)}
+    <LotLabel kind={s.kind === 'chocolate' ? 'chocolate' : 'blocks'} qr={qr} caption={runTight(words)} run={runWords(words)} own={packet ?? s.no} stats={lotStats(s.kind === 'chocolate' ? 'chocolate' : 'blocks', { pcs: s.pcs }, s.height, s.ct)}
       spec={runLine(s.sd, hours, s.rate)} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
       foot={<>C1 <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></>} remark={s.remark} />);
   const big = size === 'a4';
@@ -79,7 +74,7 @@ function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: strin
     <div className={`label mx-auto bg-[#fff] text-[#000] ${big ? 'w-[190mm] text-[13pt]' : 'h-[70mm] w-[100mm] text-[8.5pt]'} overflow-hidden border-[0.4mm] border-[#000]`}>
       <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
         <Qr value={qr} mm={big ? 34 : 20} />
-        <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{words}{from && <span className="text-[0.6em] font-bold"> from {from}</span>}</div>
+        <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{words}</div>
           <div className="font-bold">Pearl CVD · packet{packet ?? s.no ? ` · ${packet ?? s.no}` : ''}</div></div>
       </div>
       <div className="grid grid-cols-4">{cells.map(([k, v]) => (

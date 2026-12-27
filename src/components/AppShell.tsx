@@ -1,6 +1,7 @@
 'use client';
 // App frame (owner 02-12-2026 redesign): a small header (site, sync, scan, who is signed in) and ONE navigation —
 // bottom tab bar on phones (thumb reach), sidebar on a PC. Five places: Today · Machines · Laser · Stock · More.
+import { SCAN_AGAIN } from '@/lib/gun';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useScrollKeep } from '@/lib/keep';
@@ -12,7 +13,7 @@ import { fieldBeside, focusNextField, plainBox, watchKeyboard } from '@/lib/focu
 import FocusBar from './FocusBar';
 import { openFreshNext } from '@/lib/freshPage';
 import { warmTabs } from '@/lib/warm';
-import { DESK_PLACES, deskOf, stationAllows, stationOf } from '@/lib/desk';
+import { DESK_PLACES, deskOf, mayBoxes, packetLink, stationAllows, stationOf } from '@/lib/desk';
 import { counts, subscribe } from '@/lib/outbox';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
@@ -77,9 +78,11 @@ export default function AppShell({ children }: { children: ReactNode }) {
   // one shared route table (STATION_ROUTES in desk.ts); a page outside it, opened by URL or an old link, says so in one line (audit P1-8)
   const station = stationOf(person, boot);
   const [bounced, setBounced] = useState<string | null>(null);
-  useEffect(() => { if (station && !stationAllows(station, path)) { setBounced(path); router.replace(`/${station}`); } }, [station, path, router]);
+  // the boxes are for the Admin, the owner and the shift incharge (owner 27-12-2026); an old link to a packet opens the packet
+  const shut = !!person && ((!!station && !stationAllows(station, path)) || (path === '/boxes' && !mayBoxes(person, boot)));
+  useEffect(() => { if (!shut) return; const pk = path === '/boxes' ? packetLink(window.location.search) : null; if (!pk) setBounced(path); router.replace(pk ?? `/${station ?? ''}`); }, [shut, station, path, router]);
   useEffect(() => { if (!bounced) return; const t = setTimeout(() => setBounced(null), 8000); return () => clearTimeout(t); }, [bounced]);
-  useEffect(() => { if (bounced && station && path !== `/${station}` && path !== bounced) setBounced(null); }, [path, bounced, station]);
+  useEffect(() => { if (bounced && path !== `/${station ?? ''}` && path !== bounced) setBounced(null); }, [path, bounced, station]);
   // a different person signed in on this phone: open their own desk (Today), not the screen the last person left open (audit F5)
   useEffect(() => {
     if (!person) return;
@@ -197,7 +200,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-sky-800"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
+        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-sky-800"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
         {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
         <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
@@ -217,9 +220,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
       ) : !person ? <PersonPicker /> : (
         <>
           <div className="kb-room pb-[calc(env(safe-area-inset-bottom)+7rem)] lg:pb-0 print:pb-0">
-            {bounced && station && <p role="status" className="mx-4 mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300 print:hidden">
-              {pageName(bounced)} is not open for the {station === 'laser' ? 'Laser' : 'Polish'} desk, so {station === 'laser' ? 'Laser' : 'Polish'} is shown.</p>}
-            <ReceiveBanner />{station && !stationAllows(station, path) ? null /* being sent to its own screen: the other page does not ask the server first */ : children}</div>
+            {bounced && <p role="status" className="mx-4 mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 ring-1 ring-amber-300 print:hidden">
+              {station ? `${pageName(bounced)} is not open for the ${station === 'laser' ? 'Laser' : 'Polish'} desk, so ${station === 'laser' ? 'Laser' : 'Polish'} is shown.` : `${pageName(bounced)} is for Admin and Shift Incharge, so Today is shown.`}</p>}
+            <ReceiveBanner />{shut ? null /* being sent to its own screen: the other page does not ask the server first */ : children}</div>
           <SavedAck />
           <CropHost />
           <FocusBar />

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { batchKey, fromMachine, parseRunCode, peFrom, peGuess, peName, type PeInfo, runCode, seedSize, batchCode, blockCode, chocolateCode, codeSearch, finalCode, harvestedSeedCode, normCode, originBreakdown, packetCode, rosterFit, seedCode, sizeKey, sortRoster, splitShortcut, type Roster } from '../src/lib/peCode';
+import { batchKey, fromMachine, parseRunCode, peGuess, peName, type PeInfo, runCode, seedSize, batchCode, blockCode, chocolateCode, codeSearch, finalCode, harvestedSeedCode, normCode, originBreakdown, packetCode, rosterFit, seedCode, sizeKey, sortRoster, splitShortcut, type Roster } from '../src/lib/peCode';
 
 beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T06:00:00Z') }); }); afterAll(() => { vi.useRealTimers(); });
 describe('Pearl Exim codes', () => {
@@ -25,6 +25,10 @@ describe('Pearl Exim codes', () => {
     expect(codeSearch('pk pe4', ['CH · PE04-DEC01'], ['ch'])).toBe(false);
     expect(codeSearch('tr', ['PE04 · DEC 01 · TR'], ['tr'])).toBe(true);
   });
+  it('a moved run is found by current/origin, by either machine alone, and in any spelling (owner 27-12-2026)', () => {
+    for (const t of ['PE20/PE22 · MAY 03 · C2', 'CH · PE20/PE22-MAY03 · C2']) for (const q of ['PE20/PE22-MAY03', 'PE20-MAY03', 'PE22-MAY03', 'pe22 may 3', 'PE20/PE22 · MAY 03']) expect(codeSearch(q, [t]), `${q} in ${t}`).toBe(true);
+    expect(codeSearch('PE21-MAY03', ['PE20/PE22 · MAY 03'])).toBe(false);
+  });
   it('sorts the roster: recommended first, never hides', () => {
     const r: Roster[] = [
       { id: '1', code: 'L02', name: 'Sahajanand', caps: { 'Same Ht Facing': '10x10', Separate: 'all' }, note: null },
@@ -42,20 +46,18 @@ describe('Pearl Exim codes', () => {
 });
 
 describe('locked rules (owner 23-12-2026)', () => {
-  it('a moved batch, chocolate and packet lead with the machine it is on; its blocks keep the first one (owner 25-12-2026)', () => {
-    expect(batchCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('PE24 · JUL 01 · C6'); expect(batchCode(null, 'PE27/JUL01-26')).toBe('PE27 · JUL 01');
-    expect(chocolateCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('CH · PE24-JUL01 · C6'); expect(packetCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('PK · PE24-JUL01 · C6');
+  it('a moved batch, chocolate and packet say current/origin (owner 27-12-2026); its blocks keep the first machine', () => {
+    expect(batchCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('PE24/PE27 · JUL 01 · C6'); expect(batchCode(null, 'PE27/JUL01-26')).toBe('PE27 · JUL 01');
+    expect(chocolateCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('CH · PE24/PE27-JUL01 · C6'); expect(packetCode('PE24', 'PE27/JUL01-26', { cycle: 6 })).toBe('PK · PE24/PE27-JUL01 · C6');
     expect(blockCode('PE24', 'PE27/JUL01-26', 7)).toBe('B · PE27-JUL01 · 07'); expect(finalCode('PE24', 'PE27/JUL01-26')).toBe('FIN · PE27-JUL01'); expect(harvestedSeedCode(10, 'PE24', 'PE27/JUL01-26', 3)).toBe('SR10 · PE27-JUL01 · 03');
     // as the server says it: machine = the first one, now_machine = the one it is on
     const moved = { no: 'X', machine: 'PE26', now_machine: 'PE25', run: 'OCT01-26', cycle: 5 } as const;
-    expect(peName({ kind: 'batch', ...moved })).toBe('PE25 · OCT 01 · C5'); expect(peName({ kind: 'chocolate', ...moved })).toBe('CH · PE25-OCT01 · C5'); expect(peName({ kind: 'packet', ...moved })).toBe('PK · PE25-OCT01 · C5');
+    expect(peName({ kind: 'batch', ...moved })).toBe('PE25/PE26 · OCT 01 · C5'); expect(peName({ kind: 'chocolate', ...moved })).toBe('CH · PE25/PE26-OCT01 · C5'); expect(peName({ kind: 'packet', ...moved })).toBe('PK · PE25/PE26-OCT01 · C5');
     expect(peName({ kind: 'block', ...moved, cell: 4 })).toBe('B · PE26-OCT01 · 04');
-    for (const kind of ['batch', 'chocolate', 'packet'] as const) expect(peFrom({ kind, ...moved })).toBe('PE26');
-    expect(peFrom({ kind: 'block', ...moved })).toBeNull(); expect(peFrom({ kind: 'batch', ...moved, now_machine: null })).toBeNull(); expect(peFrom({ kind: 'batch', ...moved, now_machine: 'PE26' })).toBeNull();
-    expect(peFrom({ kind: 'chocolate', no: 'X', machine: 'PE24', run: 'PE27/JUL01-26' })).toBe('PE27');   // a row on the phone, before the server answers
+    expect(peName({ kind: 'batch', ...moved, now_machine: null })).toBe('PE26 · OCT 01 · C5'); expect(peName({ kind: 'batch', ...moved, now_machine: 'PE26' })).toBe('PE26 · OCT 01 · C5');
   });
   it('a trial run TR01-26 is a run, not a machine', () => {
-    expect(batchCode('PE12', 'TR01-26', { cycle: 1, trial: true })).toBe('PE12 · TR01 · C1 · TR'); expect(batchCode('PE13', 'PE12/TR01-26')).toBe('PE13 · TR01'); expect(fromMachine('PE13', 'PE12/TR01-26')).toBe('PE12');
+    expect(batchCode('PE12', 'TR01-26', { cycle: 1, trial: true })).toBe('PE12 · TR01 · C1 · TR'); expect(batchCode('PE13', 'PE12/TR01-26')).toBe('PE13/PE12 · TR01'); expect(fromMachine('PE13', 'PE12/TR01-26')).toBe('PE12');
   });
   it('the first machine in one token, for what is named by it', () => {
     expect(batchKey('PE12', 'PE12-NOV01-26')).toBe('PE12-NOV01');
@@ -90,7 +92,7 @@ describe('locked rules (owner 23-12-2026)', () => {
     expect(p({ kind: 'seed', size: 15, no: '201226/15/15/x' })).toBeNull(); expect(p({ kind: 'seed', serial: 'S20299' })).toBeNull();
   });
   it('a list row alone gives a name before the server answers', () => {
-    expect(peName(peGuess('CH_1062', { machine: 'PE24', run: 'PE27/JUL01-26' }))).toBe('CH · PE24-JUL01'); expect(peName(peGuess('B22095', {}))).toBeNull();
+    expect(peName(peGuess('CH_1062', { machine: 'PE24', run: 'PE27/JUL01-26' }))).toBe('CH · PE24/PE27-JUL01'); expect(peName(peGuess('B22095', {}))).toBeNull();
     expect(peName(peGuess('S20140', { size: 9.6 }))).toBe('S10-20140');
     expect(peGuess('P1080', { kind: 'batch', machine: 'PE27', run: 'JUL01-26', on: 'PE24' })?.now_machine).toBe('PE24');
   });

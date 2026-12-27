@@ -3,7 +3,7 @@ export type PieceTab = 'seed' | 'block' | 'chocolate';
 export type Tile = 'ok' | 'machines' | 'hold' | 'away' | 'final';
 export type View = 'polish7' | 'old60' | 'held14' | 'nospec' | 'stuck';
 export interface Tower { tiles: Partial<Record<Tile, Partial<Record<PieceTab, { n: number; ct: number }>>>> | null; views: Partial<Record<View, Partial<Record<PieceTab, number>>>>; laser: number; polish: number; running: number; machines: number; at: string }
-export const TILES: [Tile, string, string][] = [['ok', 'OK box', 'boxes'], ['machines', 'On machines', 'machines'], ['hold', 'On hold', 'hold'], ['away', 'Laser & polish', 'laser'], ['final', 'Final', 'final']];
+export const TILES: [Tile, string, string][] = [['ok', 'Free stock (in lab)', 'stock'], ['machines', 'On machines', 'machines'], ['hold', 'On hold', 'hold'], ['away', 'Laser & polish', 'laser'], ['final', 'Final', 'final']];
 export const VIEWS: [View, string][] = [['polish7', 'Back from polish, 7 days'], ['old60', 'Idle over 60 days'], ['held14', 'Held over 14 days'], ['nospec', 'No weight or height'], ['stuck', 'Stuck']];
 const TABS: PieceTab[] = ['seed', 'block', 'chocolate'];
 
