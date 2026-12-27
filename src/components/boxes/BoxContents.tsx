@@ -4,8 +4,9 @@ import { useState } from 'react';
 import LotCard, { CardPill, LotList } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { Empty, Tabs } from '@/components/ui';
-import { type BoxLot, ct, inLotFilter, type Item, type LotFilter, lotMatch, tagOf } from '@/lib/boxView';
+import { type BoxLot, inLotFilter, type Item, type LotFilter, lotMatch, tagOf } from '@/lib/boxView';
 import { NOT_IN_BOX } from '@/lib/boxWaiting';
+import { ctText, weigh } from '@/lib/facts';
 import { useKept } from '@/lib/keep';
 import { usePeNames } from '@/lib/peNames';
 
@@ -28,7 +29,7 @@ export default function BoxContents({ boxId, lots, pills, onTake, notIn }: { box
   if (!lots.length) return <Empty>Box is empty.</Empty>;
   return <section aria-label="In this box" className="space-y-3">
     {pills && <Tabs value={f} onChange={setF} items={[['all', `All ${n('all')}`], ['CH', `CH ${n('CH')}`], ['PK', `PK ${n('PK')}`]]} />}
-    <SearchIn what="box" value={q} onChange={setQ} shown={`${list.length} of ${lots.length} · ${ct(list.flatMap((l) => l.parts)).toFixed(2)} ct`} />
+    <SearchIn what="box" value={q} onChange={setQ} shown={`${list.length} of ${lots.length} · ${ctText(weigh(list.flatMap((l) => l.parts)))}`} />
     {list.length === 0 ? <Empty>{q.trim() ? `Nothing in this box matches “${q.trim()}”.` : 'None in this box.'}</Empty> : <LotList cols>{list.map((l) => (
       <LotCard key={l.id} kind={CARD[l.kind]} title={<PeCode no={l.no} hint={{ machine: l.item?.machine ?? l.machine, run: l.run, cell: l.item?.cell, size: l.item?.length }} />} stats={l.stats} statsAs="packet"
         chips={[l.packet && tagOf(l.packet), ...l.chips]} refNo={l.packet?.name ?? null} href={l.packet ? `/boxes?box=${l.id}` : `/piece?q=${encodeURIComponent(l.no)}`}

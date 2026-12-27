@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { kvSaveSoon, memGet, memLoad, memSet } from './db';
 import type { Batch } from './floor';
-import { avgOf, factsText, type Stats, sumOf } from './facts';
+import { avgOf, ctStats, factsText, type Stats, sumOf, type Weighed } from './facts';
 import type { Handover, HandoverPiece } from './handover';
 import type { ChocRow, LaserInput } from './laser';
 import { useBoxBoard } from './packets';
@@ -31,7 +31,7 @@ export function handStats(h: Pick<Handover, 'count' | 'total_ct'>, ps: HandoverP
   return { pcs: !n.length ? h.count ?? null : n.some((x) => x == null) ? null : n.reduce<number>((a, x) => a + x!, 0), h: avgOf(ps.map((p) => p.height)), ct: h.total_ct };
 }
 /** the pieces of a packet, or of any list */
-export const listStats = (l: { height?: number | null; weight?: number | null }[]): Stats => ({ pcs: l.length, h: avgOf(l.map((x) => x.height)), ct: sumOf(l.map((x) => x.weight)) });
+export const listStats = (l: ({ height?: number | null } & Weighed)[]): Stats => ({ pcs: l.length, h: avgOf(l.map((x) => x.height)), ...ctStats(l) });
 /** a chocolate of the laser board */
 export const chocStats = (c: ChocRow, pcs: (id: string) => number | null): Stats => ({ pcs: pcs(c[0]), h: c[6], ct: c[3] });
 

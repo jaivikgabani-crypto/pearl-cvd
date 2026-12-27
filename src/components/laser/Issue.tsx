@@ -26,13 +26,13 @@ import { fromShortCode, shortCode } from '@/lib/shortcode';
 import { useRouter } from 'next/navigation';
 import RouteLine from '@/components/RouteLine';
 import { replyOf, type ScanReply } from '@/components/ScanChoice';
-import { avgOf, factsText, sumOf } from '@/lib/facts';
+import { avgOf, ctStats, ctText, factsText, weigh } from '@/lib/facts';
 import { batchFacts, useChocPcs } from '@/lib/lotFacts';
 import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/route';
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
-import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
 type PieceRow = Pieces['blocks'][number];
@@ -146,7 +146,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const blockPick = (b: PieceRow): Pick => ({ piece_type: 'block', piece_id: b[0], piece_no: b[1], code: shortCode('block', b[2]), weight: b[3], length: b[4], width: b[5], height: b[6], batch_no: fin.has(b[0]) ? 'finished piece' : undefined, machine: b[8] ?? null, run: b[9] ?? null });
   const boxOf = useBoxOf();
   const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
-  const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ct: p.weight, where: where ? from(p) : null });
+  const lotOf = useLotOf();
+  const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ...ctStats([{ weight: p.weight, lot: lotOf(p.piece_id) }]), where: where ? from(p) : null });
   const target = procs.includes(SEED_REMOVE) ? parseTarget(sr) : null;
   // the seed's own height, where the target is chosen: one line when all are the same, else one for each lot
   const grown = picked.filter((p) => p.piece_type !== 'seed'); const starts = useSeedStarts(grown.map((p) => p.piece_id)); const sameStart = new Set(grown.map((p) => { const s = starts[p.piece_id]; return s === undefined ? '' : seedStartText(s); })).size === 1;
@@ -168,7 +169,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     return replyOf(found, (h) => {
       if (h.t === 'piece') { const p = all.find((x) => x.piece_id === h.id)!; return { key: h.id, no: p.piece_no, hint: { machine: p.machine, run: p.run, size: p.length }, facts: facts(p), pick: () => addPick(p) }; }
       if (h.t === 'packet') { const b = packets!.find((x) => x.id === h.id)!; const { free, left } = packetFree(b.items.filter((i) => !issuedIds.has(i.id) && !picked.some((p) => p.piece_id === i.id)), home);
-        const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ct: sumOf(free.map((i) => i.weight)), where: boxPlace(b.in_box_no) });
+        const line = factsText({ pcs: free.length, h: avgOf(free.map((i) => i.height)), ...ctStats(free), where: boxPlace(b.in_box_no) });
         return { key: h.id, no: b.box_no, hint: pcodes[h.id], facts: line, pick: () => { if (!free.length) return { ok: false, text: `${packetTitle(pcodes[h.id], b.box_no)}: ${left ? `nothing to issue, ${left}` : 'every piece is already in the list or issued'}` };
           pickPacket(b, free); return { ok: true, text: `Added ${packetText(pcodes[h.id], b.box_no)} · ${free.length} pcs${left ? ` (left out: ${left})` : ''} · ${routeText(route(boxPlace(b.in_box_no)))}` }; } }; }
       const b = batches.find((x) => x.id === h.id)!;   // separated: its loose pieces go together and come back to the batch
@@ -186,7 +187,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const sum = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
   // all picked pieces are one batch's, weighed only together at end cycle: that weight is the total
   const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
-  const total = Number(together ?? sum);
+  const total = Number(together ?? sum); const lots = picked.map((p) => ({ weight: p.weight, lot: lotOf(p.piece_id) }));
+  const totalText = together == null && lots.some((x) => x.lot || !(Number(x.weight) > 0)) ? ctText(weigh(lots)) : `${total.toFixed(3)} ct`;   // weighed with others (0178), or not at all: never 0.000 ct
   const go = () => {
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
@@ -275,7 +277,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026); above the floating bottom bar on a phone (24-12-2026) */}
       <div className="kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
-        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {total.toFixed(3)} ct{together != null ? ' (weighed together)' : ''}</p>
+        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {totalText}{together != null ? ' (weighed together)' : ''}</p>
         {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
         <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>
@@ -291,7 +293,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
         dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);
-        setIssued({ id: jobId, what: `${picked.length} pcs · ${total.toFixed(3)} ct`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${totalText}`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
       }} />}
     </div>
   );

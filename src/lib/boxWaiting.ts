@@ -9,7 +9,7 @@ import type { PeHint } from './peNames';
 import { supabase } from './supabase';
 
 export type WaitLot = { key: string; kind: 'chocolate' | 'packet' | 'pieces' | 'held'; id: string; no: string; batch_id: string | null; batch_no: string | null; cycle_id: string | null; machine: string | null; run: string | null;
-  pcs: number | null; ct: number | null; /** '?' = held, not marked OK / REJECT yet */ hold: HoldTag | '?' | null; at: string; box_id: string | null; packet_id: string | null; packet_no: string | null; /** the box it is meant for */ to_box: string | null; /** "PE12 AUG01-26": names a new packet */ ident?: string | null;
+  pcs: number | null; ct: number | null; /** a share of a lot weighed together (0178) */ about?: boolean; /** '?' = held, not marked OK / REJECT yet */ hold: HoldTag | '?' | null; at: string; box_id: string | null; packet_id: string | null; packet_no: string | null; /** the box it is meant for */ to_box: string | null; /** "PE12 AUG01-26": names a new packet */ ident?: string | null;
   cells: string[] | null; blocks: string[] | null; seeds: string[] | null };
 export type WaitBox = { id: string; box_no: string; name: string | null; purpose: 'laser' | 'final' | 'any' };
 export type Waiting = { lots: WaitLot[]; boxes: WaitBox[] };

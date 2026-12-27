@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import type { Batch } from './floor';
 import { itemsSince, subscribe } from './outbox';
+import { shareOf } from './passes';
 import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
 import type { Roster } from './peCode';
@@ -113,10 +114,21 @@ export function usePolish() {
   return { board, loaded, error, refresh: refreshPolish };
 }
 
-/** a batch after its cycle, separated into pieces, in the lab, not polished since → waiting for polish */
-export function waitingForPolish(batches: Batch[]) {
-  return batches.filter(canSendToPolish);
+/** a batch of which some pieces are at polish or polished already (0178): `cells` = only those still to go, `polished` = back in the Lab, may go once more */
+export type PolishBatch = Batch & { rest?: { of: number; polished: Batch['cells'] } };
+/** the pieces of a batch that did not go to polish yet, when others did. null: none left, or not certain (a job of this round is not on this phone's list) */
+export function polishRest(b: Batch, jobs: PolishJob[]): PolishBatch | null {
+  if (!(b.cycles_done > 0) || b.last_cycle?.output !== 'pieces' || b.last_cycle.is_final || b.route?.at === 'laser') return null;
+  const mine = jobs.filter((j) => j.batch_id === b.id && (j.after_cycle == null || j.after_cycle === b.last_cycle!.cycle_no));
+  if (!mine.length || (b.route?.steps ?? []).filter((s) => s.dept === 'polish').length > mine.length) return null;
+  const seen = (status: string) => new Set(mine.filter((j) => (j.status === 'issued') === (status === 'issued')).flatMap((j) => j.pieces.map((p) => p.piece_id ?? `#${p.cell_no}`)));
+  const out = seen('issued'), back = seen('received'); const on = (s: Set<string>, c: Batch['cells'][number]) => (!!c.piece_id && s.has(c.piece_id)) || s.has(`#${c.cell_no}`);
+  const left = b.cells.filter((c) => !on(out, c) && !on(back, c)); if (!left.length || left.length === b.cells.length) return null;
+  const h = (cs: Batch['cells']) => cs.map((c) => ({ before: (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null }));
+  return { ...b, cells: left, weight_now: shareOf(b.weight_now ?? b.last_cycle.output_weight, h(b.cells), h(left)), rest: { of: b.cells.length, polished: b.cells.filter((c) => on(back, c) && !on(out, c)) } };
 }
+/** batches after their cycle, separated into pieces, in the lab, not polished since, and what is left of those that went in part → waiting for polish */
+export const waitingForPolish = (batches: Batch[], jobs: PolishJob[] = []): PolishBatch[] => batches.flatMap((b) => (canSendToPolish(b) ? [b] : polishRest(b, jobs) ?? []));
 
 // separate pieces after the cycle (loose, or the laser separated the chocolate); not at laser / polish, not polished yet.
 // Same rule as the server (polish_issue: SEPARATE_FIRST): a chocolate back from the laser WHOLE (side DLC, facing) is not separated

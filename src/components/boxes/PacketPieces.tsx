@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { SearchIn } from '@/components/boxes/BoxContents';
 import { PeCode } from '@/components/PeCode';
 import { Empty, Pill } from '@/components/ui';
-import { type Box, ct, inPkt, type Item, pieceMatch } from '@/lib/boxView';
+import { type Box, inPkt, type Item, pieceMatch } from '@/lib/boxView';
+import { ctNum, ctText, weigh } from '@/lib/facts';
 import { useKept } from '@/lib/keep';
 import { type PeHint, usePeNames } from '@/lib/peNames';
 
@@ -21,7 +22,8 @@ export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; on
   const list = all.map((i, k) => ({ i, k })).filter(({ i }) => pieceMatch(q, i, name(i.no, hint(i))));
   if (!all.length) return <Empty>Packet is empty.</Empty>;
   return <section aria-label="In this packet" className="space-y-3">
-    {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ct(list.map((x) => x.i)).toFixed(2)} ct`} />}
+    {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ctText(weigh(list.map((x) => x.i)))}`} />}
+    {all.some((i) => i.lot) && <p className="px-1 text-sm text-slate-600">Weighed together: the total is exact, ≈ is a piece’s share of it.</p>}
     {list.length === 0 ? <Empty>Nothing in this packet matches “{q.trim()}”.</Empty> : <div className="surface overflow-hidden">
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>
@@ -32,7 +34,7 @@ export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; on
             <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${seed ? 'bg-emerald-500/10 text-emerald-800 ring-1 ring-inset ring-emerald-600/40' : 'bg-emerald-700 text-white'}`}>{seed ? 'Seed' : 'Block'}</span>
             <Link href={`/piece?q=${encodeURIComponent(i.no)}`} className="min-w-0 after:absolute after:inset-0"><PeCode no={i.no} hint={hint(i)} /></Link></span>
           <span className="col-start-2 row-start-2 text-sm tabular-nums text-slate-700 lg:col-auto lg:row-auto lg:text-right" aria-label="Length, width, height">{mm(i.length)} × {mm(i.width)} × {mm(i.height)}<span className="text-slate-500 lg:hidden"> mm</span></span>
-          <span className="col-start-3 row-start-1 text-right font-semibold tabular-nums text-slate-900 lg:col-auto lg:row-auto" aria-label="Weight">{i.weight != null ? Number(i.weight).toFixed(2) : '–'}<span className="text-xs font-normal text-slate-500 lg:hidden"> ct</span></span>
+          <span className="col-start-3 row-start-1 text-right font-semibold tabular-nums text-slate-900 lg:col-auto lg:row-auto" aria-label="Weight">{ctNum([i])}<span className="text-xs font-normal text-slate-500 lg:hidden"> ct</span></span>
           <span className="col-start-2 row-start-3 flex flex-wrap items-center gap-1 lg:col-auto lg:row-auto">{i.color && <Pill>{i.color}</Pill>}{st && <Pill>{st}</Pill>}{i.hold && <Pill tone={i.hold === 'REJECT' ? 'red' : 'green'}>On hold: {i.hold}</Pill>}</span>
           <span className="col-start-3 row-start-2 text-right lg:col-auto lg:row-auto">{onTake && <button type="button" className="relative z-10 -my-1 h-10 pl-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(i)}>Take out</button>}</span>
         </li>; })}</ul>

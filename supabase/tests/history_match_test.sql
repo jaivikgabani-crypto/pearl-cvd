@@ -56,7 +56,7 @@ begin
   -- B4 old stock: the height is the one after the cycle, and nobody checked the number; with the right number the question is gone
   select c into j from jsonb_array_elements(batch_timeline(b[6])->'cycles') c; x := concat_ws(' ', j->>'h_in', j->>'h_out', j->>'unsure', pg_temp.wb(b[6])->>'unsure');
   update cycles set cycle_no = 3 where batch_id = b[6]; select c into j from jsonb_array_elements(batch_timeline(b[6])->'cycles') c; y := concat_ws(' ', j->>'h_out', j->>'unsure', pg_temp.wb(b[6])->>'missing'); update cycles set cycle_no = 1 where batch_id = b[6];
-  if x = '3.25 true true' and y = '3.25 [1, 2]' then ok := ok + 1; else failed := failed || ('B4 ' || x || ' | ' || y); end if;
+  if replace(x, '3.250', '3.25') = '3.25 true true' and replace(y, '3.250', '3.25') = '3.25 [1, 2]' then ok := ok + 1; else failed := failed || ('B4 ' || x || ' | ' || y); end if;
   -- B5 a batch that grows in Kodllin while its pieces went on in a later batch
   update cycles set start_at = t - interval '15 days' where batch_id = b[9]; insert into batch_cells(batch_id, cell_no, "row", col, piece_type, block_id) select z, i + 10, 3, i, 'block', kid[i] from generate_series(3, 4) i, unnest(array[b[5], b[9]]) z;
   if (select string_agg(concat_ws(':', c->>'batch_no', c->>'same'), ' ' order by c->>'batch_no') from jsonb_array_elements(pg_temp.wb(b[5])->'went') c) = 'P9929:2 PE04/T00923:2' then ok := ok + 1; else failed := failed || ('B5 ' || pg_temp.wb(b[5])::text); end if;

@@ -1,6 +1,6 @@
 // What is inside a storage box or a packet (owner 25-12-2026): totals over chocolates AND packets, one list by machine number, and the search
 // inside it. Pure rules, drawn by app/boxes/page.tsx and components/boxes/.
-import { avgOf, type Stats } from './facts';
+import { avgOf, type Ct, ctStats, ctText, type Stats, weigh, type Weighed } from './facts';
 import { type HoldTag, packetHoldTag } from './hold';
 import { numMatch } from './numMatch';
 import type { PacketInfo } from './packets';
@@ -8,7 +8,7 @@ import { nameMatch } from './batchName';
 import { normCode, originMachine, type PeInfo, sizeKey, splitShortcut } from './peCode';
 import { readPe, sameRun } from './scanResolve';
 
-export type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; status?: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null };
+export type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; status?: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
 export type Purpose = 'laser' | 'final' | 'any' | 'packet';
 export type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
 
@@ -17,8 +17,6 @@ export const isPkt = (b: Box | null | undefined) => b?.purpose === 'packet';
 export const piecesOnly = (b: Pick<Box, 'box_no'> | null | undefined) => /^BOX-0*[34]$/i.test(b?.box_no ?? '');
 /** everything in a packet: its blocks, then the seeds kept with them (owner 24-12-2026) */
 export const inPkt = (b: Box) => [...b.items, ...(b.seeds ?? [])];
-/** rounded half-up to 0.01 ct (142.205 → 142.21, not the float's 142.20) */
-export const ct = (items: Pick<Item, 'weight'>[]) => Math.round(items.reduce((t, i) => t + Number(i.weight ?? 0), 0) * 100 + 1e-6) / 100;
 const s = (n: number, one: string) => `${n.toLocaleString('en-IN')} ${one}${n === 1 ? '' : 's'}`;
 /** "43 blocks + 2 seeds" */
 export const words = (blocks: number, seeds: number) => [blocks || !seeds ? s(blocks, 'block') : null, seeds ? s(seeds, 'seed') : null].filter(Boolean).join(' + ');
@@ -33,20 +31,19 @@ export const packetsOf = (boxes: Box[], id: string) => boxes.filter((x) => isPkt
 export const loosePackets = (boxes: Box[]) => { const ids = new Set(boxes.filter((b) => !isPkt(b)).map((b) => b.id)); return boxes.filter((b) => isPkt(b) && !(b.in_box_id && ids.has(b.in_box_id))); };
 
 const whole = (i: Item) => !i.type;
-export interface BoxTotals { ch: number; pk: number; /** blocks and seeds lying in the box without a packet */ loose: number; blocks: number; seeds: number; /** pieces inside the chocolates, blocks and seeds */ pcs: number; ct: number }
+export interface BoxTotals { ch: number; pk: number; /** blocks and seeds lying in the box without a packet */ loose: number; blocks: number; seeds: number; /** pieces inside the chocolates, blocks and seeds */ pcs: number; ct: Ct }
 /** chocolates and packets together: the box list, the figures on top of a box */
 export function boxTotals(b: Box, packets: Box[]): BoxTotals {
   const chocs = b.items.filter(whole), loose = inPkt(b).filter((i) => !whole(i)), kept = [...loose, ...packets.flatMap(inPkt)]; const seeds = kept.filter((i) => i.type === 'seed').length;
-  return { ch: chocs.length, pk: packets.length, loose: loose.length, blocks: kept.length - seeds, seeds, pcs: chocs.reduce((t, i) => t + (i.pcs ?? 0), 0) + kept.length, ct: ct([...chocs, ...kept]) };
+  return { ch: chocs.length, pk: packets.length, loose: loose.length, blocks: kept.length - seeds, seeds, pcs: chocs.reduce((t, i) => t + (i.pcs ?? 0), 0) + kept.length, ct: weigh([...chocs, ...kept]) };
 }
 const pieces = (n: number) => `${n.toLocaleString('en-IN')} pcs`;
-const carats = (n: number) => `${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ct`;
 /** "12 chocolates + 3 packets · 402 pcs · 1,204.50 ct"; a pieces-only box says its blocks and seeds */
 export function totalsText(b: Box, t: BoxTotals): string {
   if (!t.ch && !t.pk && !t.loose) return 'Empty';
   const kept = [t.pk ? s(t.pk, 'packet') : null, t.loose ? `${s(t.loose, 'piece')} in no packet` : null];
-  return (piecesOnly(b) ? [...kept.filter(Boolean), t.ch ? s(t.ch, 'chocolate') : null, words(t.blocks, t.seeds), carats(t.ct)]
-    : [[t.ch ? s(t.ch, 'chocolate') : null, ...kept].filter(Boolean).join(' + '), pieces(t.pcs), carats(t.ct)]).filter(Boolean).join(' · ');
+  return (piecesOnly(b) ? [...kept.filter(Boolean), t.ch ? s(t.ch, 'chocolate') : null, words(t.blocks, t.seeds), ctText(t.ct)]
+    : [[t.ch ? s(t.ch, 'chocolate') : null, ...kept].filter(Boolean).join(' + '), pieces(t.pcs), ctText(t.ct)]).filter(Boolean).join(' · ');
 }
 
 // ── the pieces of a lot in words ──
@@ -73,12 +70,12 @@ export function boxLots(b: Box, packets: Box[], info: Record<string, PacketInfo>
   const lots: BoxLot[] = inPkt(b).map((i): BoxLot => {
     const [l, w] = [i.length ?? size?.(i.id)?.[0] ?? null, i.width ?? size?.(i.id)?.[1] ?? null]; const sz = sizeText(l, w);
     return { id: i.id, kind: i.type === 'seed' ? 'SR' : i.type ? 'B' : 'CH', no: i.no, machine: originMachine(i.machine, i.run), run: i.run, item: i, parts: [i], texts: [i.no, i.code, i.machine, i.run],
-      stats: { pcs: i.type ? 1 : i.pcs, h: i.height, ct: i.weight }, chips: [i.final ? 'Final' : null, sz ? `${sz} mm` : null, i.color].filter((x): x is string => !!x) };
+      stats: { pcs: i.type ? 1 : i.pcs, h: i.height, ...ctStats([i]) }, chips: [i.final ? 'Final' : null, sz ? `${sz} mm` : null, i.color].filter((x): x is string => !!x) };
   });
   for (const p of packets) {
     const all = inPkt(p), one = all.find((i) => i.machine || i.run), c = info[p.id]; const machine = c?.machine ?? one?.machine ?? null, run = c?.run ?? one?.run ?? null; const range = heightText(all);
     lots.push({ id: p.id, kind: 'PK', no: p.box_no, machine: originMachine(machine, run), run, packet: p, parts: all, texts: [p.box_no, p.name, c?.chocolate, machine, run, ...all.flatMap((i) => [i.machine, i.run])],
-      stats: { pcs: all.length, h: avgOf(all.map((i) => i.height)), ct: ct(all) || null, range: range?.includes('–') ? range : null },
+      stats: { pcs: all.length, h: avgOf(all.map((i) => i.height)), ...ctStats(all), range: range?.includes('–') ? range : null },
       chips: [pieceWord(p), ...tally(all.map((i) => sizeText(i.length, i.width)), ' mm', 'sizes'), ...tally(all.map((i) => i.color), '', 'colours')] });
   }
   return lots.sort(byMachine);
@@ -102,7 +99,7 @@ type Named = { code: string; info: PeInfo | null };
 /** one piece: its code, B22408, its machine / run, size, height or carat. `name`: its Pearl Exim code (peShown) */
 export function pieceMatch(q0: string, i: Item, name: Named): boolean {
   const q = q0.trim(); if (!q) return true; const m = measure(q), n = q.replace('–', '-');
-  if (m) return (m !== 'mm' && numMatch(n, i.weight)) || (m !== 'ct' && numMatch(n, i.height, i.length, i.width));
+  if (m) return (m !== 'mm' && numMatch(n, weigh([i]).ct)) || (m !== 'ct' && numMatch(n, i.height, i.length, i.width));
   const machine = name.info?.machine ?? i.machine, run = name.info?.run ?? i.run; const pe = readPe(q);
   // a chocolate's or packet's code finds the pieces of that batch
   if (pe) { if (pe.kind && pe.kind !== 'CH' && pe.kind !== 'PK' && (pe.kind === 'SR') !== (i.type === 'seed')) return false;

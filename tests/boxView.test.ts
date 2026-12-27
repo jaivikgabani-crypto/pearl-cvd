@@ -21,7 +21,7 @@ const one = (id: string) => boxLots(all[0], packetsOf(all, 'BOX-1'), info).conca
 
 describe('totals count chocolates and packets (owner 25-12-2026)', () => {
   it('BOX-1 has its packets in it; BOX-3 and BOX-4 say packets and pieces, never "0 chocolates"', () => {
-    const t = boxTotals(all[0], packetsOf(all, 'BOX-1')); expect(t).toEqual({ ch: 3, pk: 1, loose: 0, blocks: 1, seeds: 0, pcs: 91, ct: 304.5 });
+    const t = boxTotals(all[0], packetsOf(all, 'BOX-1')); expect(t).toEqual({ ch: 3, pk: 1, loose: 0, blocks: 1, seeds: 0, pcs: 91, ct: { ct: 304.5, about: false, missing: 0 } });
     expect(totalsText(all[0], t)).toBe('3 chocolates + 1 packet · 91 pcs · 304.50 ct');
     expect(totalsText(all[1], boxTotals(all[1], packetsOf(all, 'BOX-3')))).toBe('1 packet · 2 blocks + 1 seed · 3.50 ct');
     expect(totalsText(all[2], boxTotals(all[2], []))).toBe('Empty');
