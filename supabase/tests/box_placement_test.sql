@@ -25,7 +25,7 @@ begin
     select y.s, y.p, dev, now() - interval '400 hours', now() + interval '1 hour' from (values (s_las, p_las), (s_sup, p_sup), (s_adm, p_adm), (s_own, p_own), (s_pol, p_pol), (s_op, p_op)) y(s, p);
   with y as (insert into blocks(block_no, barcode, site_id, weight, length, width, height, status)
     select 'TEST/S/B' || lpad(g::text, 2, '0'), '39999970' || lpad(g::text, 2, '0'), masma, 10, 10, 10, 4, 'available' from generate_series(1, 9) g returning id, block_no) select array_agg(id order by block_no) into b from y;
-  insert into storage_boxes(box_no, name, site_id, purpose, auto_fill) values ('BOX-1', 'Hold for laser', masma, 'laser', true), ('BOX-3', 'Rejection', masma, 'any', false), ('BOX-4', 'OK', masma, 'any', false) on conflict (box_no) do nothing;
+  insert into storage_boxes(box_no, name, site_id, purpose, auto_fill, box_role) values ('BOX-1', 'Hold for laser', masma, 'laser', true, 'hold_laser'), ('BOX-3', 'Rejection', masma, 'any', false, 'reject'), ('BOX-4', 'OK', masma, 'any', false, 'ok') on conflict (box_no) do nothing;
   select id into bx1 from storage_boxes where box_no = 'BOX-1'; select id into bx3 from storage_boxes where box_no = 'BOX-3'; select id into bx4 from storage_boxes where box_no = 'BOX-4';
   perform set_config('request.jwt.claims', json_build_object('sub', u)::text, true); perform set_config('request.jwt.claim.sub', u::text, true);
 
@@ -116,7 +116,7 @@ begin
   if r->>'status' = 'applied' and (select in_box_id = bx1 and purpose = 'packet' from storage_boxes where id = pk2) and (select count(*) from blocks where box_id = pk2) = 2 and pg_temp.line('packet:' || pk2) is null and pg_temp.line('pieces:' || (p1->>'cycle')) is null
      then passed := passed + 1; else failed := failed || ('H3 ' || r::text); end if;
   -- H4 the held OK piece straight into BOX-4 without a packet: it still waits for the Admin, then not; the same piece freed and held again waits again
-  x := pg_temp.line('held:' || (p1->>'batch') || ':OK:%'); r := pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', bx4, 'block_ids', x->'blocks')); perform pg_temp.wait(s_adm);
+  x := pg_temp.line('held:' || (p1->>'batch') || ':OK:%'); r := pg_temp.send(s_sup, 'box.put', jsonb_build_object('signed_by', p_adm, 'box_id', bx4, 'block_ids', x->'blocks')); perform pg_temp.wait(s_adm);
   w := pg_temp.line('held:' || (p1->>'batch') || ':OK:%'); r2 := pg_temp.send(s_adm, 'box.confirm', pg_temp.ask(w->>'key', bx4)); perform pg_temp.wait(s_adm);
   if r->>'status' = 'applied' and w->>'box_id' = bx4::text and r2->>'status' = 'applied' and pg_temp.line('held:' || (p1->>'batch') || ':OK:%') is null then passed := passed + 1; else failed := failed || ('H4 ' || r::text || r2::text || coalesce(w::text, '-')); end if;
   -- H5 held on Continue batch (no event of its own): waits too
@@ -132,8 +132,8 @@ begin
   insert into seeds(seed_no, barcode, site_id, weight, length, width, height, status) values ('TEST/W/A', '1999880099', masma, 1.2, 10, 10, 0.5, 'available') returning id into sd;
   c1 := pg_temp.lot(s_sup, 'PE12', 6, 'loaded'); ids := array(select (e #>> '{}')::uuid from jsonb_array_elements(c1->'seeds') e); perform pg_temp.wait(s_sup);
   x := packet_find(array['TEST/W/A', 'TEST/W/6/1', 'NOSUCH']);
-  a := array[pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', pk2, 'seed_ids', jsonb_build_array(sd))), pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', bx4, 'seed_ids', jsonb_build_array(sd))), pg_temp.send(s_sup, 'box.take', jsonb_build_object('seed_ids', jsonb_build_array(sd))),
-             pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', bx3, 'seed_ids', jsonb_build_array(ids[1]))), pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', bx1, 'seed_ids', jsonb_build_array(sd)))];
+  a := array[pg_temp.send(s_sup, 'box.put', jsonb_build_object('box_id', pk2, 'seed_ids', jsonb_build_array(sd))), pg_temp.send(s_sup, 'box.put', jsonb_build_object('signed_by', p_adm, 'box_id', bx4, 'seed_ids', jsonb_build_array(sd))), pg_temp.send(s_sup, 'box.take', jsonb_build_object('seed_ids', jsonb_build_array(sd))),
+             pg_temp.send(s_sup, 'box.put', jsonb_build_object('signed_by', p_adm, 'box_id', bx3, 'seed_ids', jsonb_build_array(ids[1]))), pg_temp.send(s_sup, 'box.put', jsonb_build_object('signed_by', p_adm, 'box_id', bx1, 'seed_ids', jsonb_build_array(sd)))];
   if jsonb_array_length(x->'seeds') = 2 and x->'missing' = '["NOSUCH"]' and (select count(*) from jsonb_array_elements(x->'seeds') e where (e->>'in_lab')::boolean) = 1 and a[1]->>'status' = 'applied' and a[2]->>'status' = 'applied' and (a[3]->'result'->>'taken')::int = 1
      and a[4]->>'error' like 'NOT_IN_THE_LAB%' and a[5]->>'error' like 'SEEDS_GO_IN_A_PACKET%' and (select box_id is null from seeds where id = sd) then passed := passed + 1; else failed := failed || ('S1 ' || x::text || a::text); end if;
   -- S2 held seeds: a REJECT packet of seeds, in BOX-3 by confirmation; "in a batch" is still their state

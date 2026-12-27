@@ -3,10 +3,13 @@
 // complete: held, finished and in-stock pieces alike. What lies in no packet is under Seeds and Blocks · Loose.
 import Link from 'next/link';
 import { useState } from 'react';
+import BoxMark from '@/components/boxes/BoxMark';
 import PacketPieces from '@/components/boxes/PacketPieces';
+import { PktPill } from '@/components/KindPill';
 import LotCard, { CardPill, LotList } from '@/components/LotCard';
 import { PeCode } from '@/components/PeCode';
 import { Empty } from '@/components/ui';
+import { knownBox } from '@/lib/boxRole';
 import { ctText, weigh } from '@/lib/facts';
 import { type Box, boxLots, inPkt, type Item, lotMatch, pieceMatch, tagOf, words } from '@/lib/boxView';
 import { useKept } from '@/lib/keep';
@@ -15,8 +18,6 @@ import { type PeHint, usePeNames } from '@/lib/peNames';
 
 const NONE: Box = { id: '', box_no: '', name: null, location: null, note: null, items: [] };
 const hint = (i?: Item): PeHint | undefined => i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length };
-/** the packet number as the purple pill, the same on every screen */
-export const PktPill = ({ no }: { no: string }) => <span data-packet className="shrink-0 rounded-full bg-violet-600 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-white">{no}</span>;
 
 export default function PacketStock({ packets, q, elsewhere }: { /** null = still loading */ packets: Box[] | null; q: string; /** the same words in another list */ elsewhere: (tab: 'seed' | 'block' | 'chocolate') => void }) {
   const [open, setOpen] = useKept<string[]>('stock.pkt', []); const [shut, setShut] = useState(''); const s = q.trim();
@@ -33,8 +34,8 @@ export default function PacketStock({ packets, q, elsewhere }: { /** null = stil
     <LotList cols>{lots.map((l) => { const p = l.packet!, tag = tagOf(p); const on = open.includes(l.id) || auto; const hit = on && s ? found(l) : [];
       return <LotCard key={l.id} kind="packet" title={<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1"><PktPill no={l.no} /><PeCode no={l.no} hint={{ machine: l.machine, run: l.run }} serial={false} /></span>}
         stats={{ ...l.stats, range: null }} chips={[...l.chips, l.stats.range && `${l.stats.range} mm high`]} open={on} onClick={() => { if (auto) setShut(s); setOpen((x) => (on ? x.filter((y) => y !== l.id) : [...x, l.id])); }}
-        pills={<>{tag && <CardPill tone={tag === 'REJECT' ? 'no' : 'ok'}>On hold: {tag}</CardPill>}<CardPill tone={p.in_box_no ? 'calm' : 'wait'}>{p.in_box_no ? `In ${p.in_box_no}` : 'Not in a box'}</CardPill></>}
+        pills={<>{tag && <CardPill tone={tag === 'REJECT' ? 'no' : 'ok'}>On hold: {tag}</CardPill>}<CardPill tone={p.in_box_no ? 'calm' : 'wait'}>{p.in_box_no ? <BoxMark b={knownBox(p.in_box_no)} /> : 'Not in a box'}</CardPill></>}
         foot={on ? <div className="space-y-2 border-t border-slate-500/15 p-3"><PacketPieces box={p} bare mark={new Set(hit.map((i) => i.id))} />
-          <Link href={`/boxes?box=${p.id}`} className="press flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Label, move or take out →</Link></div> : undefined} />; })}</LotList>
+          <Link href={`/packet?id=${p.id}`} className="press flex min-h-11 items-center justify-center rounded-xl text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Label, move or take out →</Link></div> : undefined} />; })}</LotList>
   </section>;
 }

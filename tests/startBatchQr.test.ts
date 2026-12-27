@@ -10,17 +10,17 @@ import { labelBatch, normalizeScan } from '../src/lib/shortcode';
 const mk = (id: string, no: string, mc: string) => ({ id, batch_no: no, ident_machine: mc, ident_run: 'DEC01-26', cells: [], cycles_done: 1, last_cycle: { cycle_no: 1, machine: mc, is_final: false, end_at: '2026-12-01T00:00:00Z', chocolate: null } }) as unknown as Batch;
 const list = [mk('1', 'P1120', 'PE07'), mk('2', 'P1121', 'PE07')];
 describe('start label QR names its batch', () => {
-  const qr = startQr('https://pearllgd.com', 'PE07', 'P1121');
+  const qr = startQr('PE07', 'P1121');
   it('still opens the machine, and carries the batch', () => {
-    expect(new URL(qr).searchParams.get('c')).toBe('PE07'); expect(labelBatch(qr)).toBe('P1121'); expect(normalizeScan(qr)).toBe('PE07');
+    expect(qr).toBe('PE07 P1121'); expect(labelBatch('https://pearllgd.com/scan?c=PE07&batch=P1121')).toBe('P1121'); expect(labelBatch(qr)).toBe('P1121'); expect(normalizeScan(qr)).toBe('PE07');
     expect(withBatch('/machine?code=PE07', labelBatch(qr))).toBe('/machine?code=PE07&batch=P1121'); expect(withBatch('/piece?q=x', 'P1121')).toBe('/piece?q=x');
   });
   it('picks that exact batch where the machine alone is ambiguous', () => {
-    expect(contFind(list, qr)?.id).toBe('2'); expect(contFind(list, '/machine?code=PE07&batch=P1120')?.id).toBe('1'); expect(contFind(list, 'https://pearllgd.com/machine?code=PE07&batch=P1120')?.id).toBe('1');
+    expect(contFind(list, qr)?.id).toBe('2'); expect(contFind(list, 'https://pearllgd.com/scan?c=PE07&batch=P1121')?.id).toBe('2'); expect(contFind(list, '/machine?code=PE07&batch=P1120')?.id).toBe('1'); expect(contFind(list, 'https://pearllgd.com/machine?code=PE07&batch=P1120')?.id).toBe('1');
     expect(contFind(list, 'PE07')).toBeNull();
   });
   it('a named batch that is not waiting gives nothing, never another batch', () => { expect(contFind([list[0]], qr)).toBeNull(); });
-  it('old labels have no batch', () => { expect(labelBatch(startQr('https://pearllgd.com', 'PE07'))).toBeNull(); expect(labelBatch('PE07')).toBeNull(); expect(labelBatch(null)).toBeNull(); });
+  it('old labels have no batch', () => { expect(labelBatch(startQr('PE07'))).toBeNull(); expect(labelBatch('PE07')).toBeNull(); expect(labelBatch(null)).toBeNull(); });
 });
 describe('height cell above the keyboard', () => {
   it('counts a keyboard, not the address bar', () => { expect(keyboardInset(844, 508, 0)).toBe(336); expect(keyboardInset(844, 790, 0)).toBe(0); });

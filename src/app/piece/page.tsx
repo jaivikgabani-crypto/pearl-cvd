@@ -2,6 +2,9 @@
 import { batchCode } from '@/lib/peCode';
 import { usePeNames } from '@/lib/peNames';
 import { holdPlace } from '@/lib/hold';
+import BoxMark, { type MarkBox } from '@/components/boxes/BoxMark';
+import { mayBoxes } from '@/lib/desk';
+import { KindPill, kindOf, TINT } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
 import { FixPieces } from '@/components/AdminFix';
 import { isPlainAdmin } from '@/lib/sop';
@@ -46,10 +49,10 @@ function LineageRow({ s, here }: { s: any; here?: boolean }) {
     : s.type === 'chocolate' ? 'chocolate' : `block${s.grow_count ? ` · grown ${s.grow_count}×` : ''}`;
   const nm = s.name?.machine || s.name?.run ? s.name : { machine: s.machine, run: s.run ?? s.run_no };   // 0123: the batch it grew in, both ways
   return (<span className="flex min-h-11 items-center justify-between gap-2">
-    <span><Pill tone={s.type === 'seed' ? 'blue' : s.type === 'block' ? 'violet' : 'amber'}>{s.type}</Pill>{' '}
+    <span><KindPill kind={kindOf(s.type)} />{' '}
       {here ? <PeCode no={s.no} hint={nm} /> : <Link href={link(s.code ?? s.no)} className="underline decoration-sky-700"><PeCode no={s.no} hint={nm} /></Link>}
       <span className="block text-xs text-slate-600">{[how, where, s.height != null && `h ${Number(s.height)} mm`].filter(Boolean).join(' · ')}</span>
-      {s.packet?.id && <Link href={`/boxes?box=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in <PeCode no={s.packet.no} /></Link>}</span>
+      {s.packet?.id && <Link href={`/packet?id=${s.packet.id}`} className="block text-xs font-semibold text-sky-700 underline">in <PeCode no={s.packet.no} /></Link>}</span>
     <span className="shrink-0 text-xs tabular-nums text-slate-500">{s.weight != null ? `${Number(s.weight)} ct` : ''}</span></span>);
 }
 
@@ -63,13 +66,13 @@ function Separated({ rows }: { rows: any[] }) {
   return (<section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Separated blocks">
     <h2 className="font-bold">Separated into {rows.length} block{rows.length === 1 ? '' : 's'}</h2>
     {packets.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2" role="group" aria-label="Packets">{packets.map((k: any) => (
-      <Link key={k.id} href={`/boxes?box=${k.id}`} className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-violet-50 px-3 text-sm font-semibold text-violet-800 ring-1 ring-inset ring-violet-200">
-        {name(k.no).code}<span className="font-normal text-violet-700">· {inPkt(k.id)} block{inPkt(k.id) === 1 ? '' : 's'}</span></Link>))}</div>}
+      <Link key={k.id} href={`/packet?id=${k.id}`} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${TINT.packet}`}>
+        {name(k.no).code}<span className="font-normal">· {inPkt(k.id)} block{inPkt(k.id) === 1 ? '' : 's'}</span></Link>))}</div>}
     <ul className="mt-2 divide-y divide-slate-100 text-sm">{rows.map((r) => (
       <li key={r.id} className="flex min-h-12 items-center justify-between gap-2 py-1.5">
         <span className="min-w-0"><Link href={link(r.no)} className="underline decoration-sky-700"><PeCode no={r.no} /></Link>
           <span className="block text-xs text-slate-600">{r.weight != null ? `${Number(r.weight)} ct` : '— ct'} · h {r.height != null ? `${Number(r.height)} mm` : '—'}
-            {r.packet?.id && <> · <Link href={`/boxes?box=${r.packet.id}`} className="font-semibold text-sky-700 underline">{name(r.packet.no).code}</Link></>}</span></span>
+            {r.packet?.id && <> · <Link href={`/packet?id=${r.packet.id}`} className="font-semibold text-sky-700 underline">{name(r.packet.no).code}</Link></>}</span></span>
         <Pill tone={STATUS_TONE[r.status] ?? 'neutral'}>{String(r.status ?? '').replace(/_/g, ' ')}</Pill></li>))}</ul>
   </section>);
 }
@@ -137,7 +140,7 @@ function PieceInner() {
         <p className="text-sm text-slate-500">{q} · {online ? 'loading status and history…' : 'status and history need internet'}</p></div>
     </main>) : row ? (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4" aria-busy="true">
-      <div className="surface px-3.5 py-2.5"><div className="flex items-center gap-2"><Pill tone={row.type === 'seed' ? 'blue' : row.type === 'block' ? 'violet' : 'amber'}>{row.type}</Pill>
+      <div className="surface px-3.5 py-2.5"><div className="flex items-center gap-2"><KindPill kind={kindOf(row.type)} />
           <Pill tone={row.status === 'available' ? 'green' : row.status === 'scrap' ? 'red' : 'neutral'}>{row.status}</Pill></div>
         <h1 className="mt-1.5 flex text-2xl tracking-tight"><PeCode no={row.no} hint={{ machine: row.machine, run: row.run, size: row.length }} serial={false} now /></h1>
         <p className="mt-1 break-all text-sm text-slate-500">{[...new Set([row.code, row.no])].filter(Boolean).join(' · ')}</p>
@@ -155,7 +158,7 @@ function PieceInner() {
       data-tab-title={[p.short_code, (grown?.machine || grown?.run) ? batchName(grown.machine, grown.run) : p.batch ? batchName(p.batch.machine, p.batch.run ?? p.batch.run_no) : null].filter(Boolean).join(' · ')}>
       <div className="surface px-3.5 py-2.5" data-hero>
         <div className="min-w-0">
-        <div className="flex items-center gap-2"><Pill tone={data.type === 'seed' ? 'blue' : data.type === 'block' ? 'violet' : 'amber'}>{data.type}</Pill>
+        <div className="flex items-center gap-2"><KindPill kind={kindOf(data.type)} />
           {data.hold ? <Pill tone="amber">On hold · {holdPlace(data.hold)}</Pill> : <Pill tone={p.status === 'available' ? 'green' : p.status === 'scrap' ? 'red' : 'neutral'}>{p.status}</Pill>}</div>
         {/* the Pearl Exim code is the title, the DB numbers small under it (owner 23-12-2026) */}
         {(() => { const bn = grown?.machine || grown?.run ? grown : p.batch ? { machine: p.batch.machine, run: p.batch.run ?? p.batch.run_no } : null;
@@ -267,12 +270,13 @@ function PieceInner() {
 }
 /** which storage box a chocolate is kept in (owner 09-12-2026) */
 function BoxLine({ no }: { no: string }) {
-  const [b, setB] = useState<{ id: string; box_no: string; name: string | null } | null>(null);
+  const { person, boot } = useSession(); const [b, setB] = useState<(MarkBox & { id: string; box_role?: MarkBox['role'] }) | null>(null);
   useEffect(() => { if (!navigator.onLine) return;
-    void supabase().from('chocolates').select('box:storage_boxes!chocolates_box_id_fkey(id, box_no, name)').eq('chocolate_no', no).maybeSingle()
-      .then(({ data }) => setB((data?.box as unknown as { id: string; box_no: string; name: string | null } | null) ?? null)); }, [no]);
+    void supabase().from('chocolates').select('box:storage_boxes!chocolates_box_id_fkey(id, box_no, name, box_role)').eq('chocolate_no', no).maybeSingle()
+      .then(({ data }) => setB((data?.box as unknown as typeof b) ?? null)); }, [no]);
   if (!b) return null;
-  return <div>📦 In box: <Link href={`/boxes?box=${b.id}`} className="font-semibold text-sky-700 underline"><PeCode no={b.box_no} />{b.name ? ` · ${b.name}` : ''}</Link></div>;
+  const mark = <BoxMark b={{ ...b, role: b.box_role }} />;
+  return <div className="flex flex-wrap items-center gap-x-2">In box: {mayBoxes(person, boot) ? <Link href={`/boxes?box=${b.id}`} className="underline decoration-sky-700">{mark}</Link> : mark}</div>;
 }
 
 /** one page per piece: a link to another piece starts from that piece's own copy, not from the last one's */

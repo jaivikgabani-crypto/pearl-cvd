@@ -1,6 +1,6 @@
 // A box's physical stock list (owner 20-12-2026, 0135 box_manifest): the owner's Final Stock List for the box, one row per lot in
 // Sr No. order, with the label code exactly as on the sheet. /boxlabels prints all of them (Brother 62 × 28.9 mm) with a QR that
-// opens the record through /scan on any phone camera.
+// opens the record in Scan.
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
@@ -23,10 +23,9 @@ export function useManifest(boxId: string | null | undefined): ManifestRow[] | n
   return rows;
 }
 
-/** what a label's QR opens: the /scan page with the code to look up (the label adds this site's address; a phone camera opens it directly) */
-export function manifestQr(r: Pick<ManifestRow, 'kind' | 'chocolate_no' | 'packet_id' | 'packet_no'>): string {
-  const c = r.kind === 'packet' && r.packet_id ? `PEARLBOX|${r.packet_id}|${r.packet_no ?? ''}` : (r.chocolate_no ?? '');
-  return `/scan?c=${encodeURIComponent(c)}`;
+/** what a label's QR holds (owner 27-12-2026): the lot's own number, CH_532 or PKT-4, as short as it gets. The links printed before keep working (unwrapScanUrl) */
+export function manifestQr(r: Pick<ManifestRow, 'kind' | 'chocolate_no' | 'packet_no' | 'code'>): string {
+  return (r.kind === 'packet' ? r.packet_no : r.chocolate_no) ?? r.code;
 }
 
 const r2 = (v: number | null | undefined, d: number) => (v == null || Number.isNaN(Number(v)) ? '–' : Number(v).toFixed(d));

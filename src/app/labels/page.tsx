@@ -1,21 +1,14 @@
 'use client';
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
+import Qr from '@/components/Qr';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { packetTag } from '@/lib/packets';
 import { printDoc } from '@/lib/print';
-import { batchCode, originMachine } from '@/lib/peCode';
+import { batchCode, originMachine, pairLines } from '@/lib/peCode';
 import { loadPeNames, usePeNames } from '@/lib/peNames';
 
 type Size = 'brother' | 'thermal' | 'a4';
-
-/** QR with the piece details — 26 mm (24 mm on the Brother 62 mm tape), error correction M (~0.7 mm per module): phones and 2D guns read it fast, at any angle. */
-function QR({ value, mm = 26 }: { value: string; mm?: number }) {
-  const [svg, setSvg] = useState('');
-  useEffect(() => { void QRCode.toString(value, { type: 'svg', errorCorrectionLevel: 'M', margin: 1 }).then(setSvg); }, [value]);
-  return <div className="shrink-0 [&_svg]:h-full [&_svg]:w-full" style={{ width: `${mm}mm`, height: `${mm}mm`, shapeRendering: 'crispEdges' }} aria-label={`QR ${value}`} dangerouslySetInnerHTML={{ __html: svg }} />;
-}
 
 export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<Size>('brother');   // owner 19-12-2026: the Brother 62 × 28.9 mm roll is the default
@@ -97,17 +90,17 @@ export default function Labels() {
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; return (
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · '); return (
           <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
-            <QR value={qrPayload(it)} mm={bro ? 24 : 26} />
+            <Qr value={qrPayload(it)} mm={bro ? 24 : 26} />
             <div className="min-w-0 flex-1 leading-tight">
               <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
                 <img src="/logo-mark-print.svg" alt="" width={673} height={867} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
                 <span className="text-[6.5pt] font-bold leading-none tracking-[0.06em]">PEARL EXIM</span>
               </div>
               {/* the code leads; the DB number it is saved under (and that the QR holds) stays small under it */}
-              <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? pe.code.split(' · ').map((x, k) => <span key={k}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{k < pe.code.split(' · ').length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
-              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}{pe.from && ` · from ${pe.from}`}</div>}
+              <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? words.map((x, k) => <span key={k} className={two ? 'block' : ''}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{!two && k < words.length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
+              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
                 const extra = [[it.packet, it.tag].filter(Boolean).join(' · ') || null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];

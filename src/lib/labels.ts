@@ -14,11 +14,9 @@ export function readLabels(): LabelItem[] {
 }
 const f2 = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v).toFixed(2));
 export const dimsText = (it: LabelItem) => (it.length != null || it.width != null || it.height != null ? [it.length, it.width, it.height].map((v) => f2(v) ?? '—').join(' × ') : null);
-/** What the QR code holds: PEARL|<barcode>|<piece no>|<ct>|<L×W×H mm>. Scanning it opens the piece (see normalizeScan). */
-export function qrPayload(it: LabelItem) {
-  const ct = f2(it.weight); const d = dimsText(it);
-  return qrText(['PEARL', it.barcode ?? it.no, it.no, ct ? `${ct}ct` : '', d ? `${d.replace(/ × /g, 'x')}mm` : ''].join('|'));
-}
+/** What the QR on a piece holds (owner 27-12-2026): its short code only, S3684 / B3462, else its barcode or number. Fewer, larger modules: a thermal printer and a gun
+ *  read them at full speed. The long ones printed before (PEARL|barcode|no|ct|size) keep working (normalizeScan, parseLabel) */
+export const qrPayload = (it: LabelItem) => qrText(/^CH_\d+$/i.test(it.no) ? it.no : it.code || it.barcode || it.no);
 
 // ── Packet slip after the Result (owner 21-12-2026): the physical slip that travels with a chocolate to the laser ──
 /** the planned laser processes (cycles.laser_plan, 0142); the same words as Laser → Issue so they pre-tick there */
@@ -32,14 +30,9 @@ export const mayPlanLaser = (role: string | null | undefined, owner = false) => 
 export function packetQr(machine: string | null | undefined, run: string | null | undefined): string {
   return `CH ${[leadMachine(machine, run), parseRunCode(run).key].filter(Boolean).join('-')}`;
 }
-/** the QR on a slip (owner 25-12-2026): plain letters only and the lot's own number at the end, "CH PE25-OCT01-26 C5 CH-1111". A USB scanner on Windows typed
- *  the "·" of the old slips as "Â·", and two batches can have one machine and run now. The slips printed before ("CH · PE10-DEC03-26 · C2", "CH · PE10-DEC03")
- *  keep working: readScan() reads them all. `no`: CH_1111; the batch no. for a lot of separate pieces (kind PK) */
-export function slipQr(machine: string | null | undefined, run: string | null | undefined, cycle?: number | null, no?: string | null, kind: 'CH' | 'PK' = 'CH'): string {
-  const r = parseRunCode(run); const own = no ? qrText(no.replace(/^CH_/, 'CH-')) : null;
-  if (!r.key || !leadMachine(machine, run)) return own ?? packetQr(machine, run);
-  return qrText([kind, `${leadMachine(machine, run)}-${r.key}${r.yy ? `-${r.yy}` : ''}`, cycle ? `C${cycle}` : null, own].filter(Boolean).join(' '));
-}
+/** the QR on a slip: the lot's own number, CH_1111 (the batch no. for a lot of separate pieces), else its short name. Every slip printed before keeps working, also
+ *  "CH PE25-OCT01-26 C5 CH-1111" and "CH · PE10-DEC03-26 · C2": readScan() reads them all */
+export const slipQr = (machine: string | null | undefined, run: string | null | undefined, no?: string | null): string => (no ? qrText(no) : packetQr(machine, run));
 /** DD/MM/YY in factory time */
 export const slipDate = (iso: string | null | undefined) => {
   if (!iso) return '—';
@@ -49,10 +42,9 @@ export const slipDate = (iso: string | null | undefined) => {
 };
 
 // ── Cycle start label (owner 21-12-2026): pasted on the paper Main Sheet header ──
-/** the QR opens the machine: a phone camera goes to /scan?c=PE23, the in-app scanner reads PE23 (unwrapScanUrl). `batch` (22-12-2026): the
- *  batch it was printed for, so scanning the sheet in Start cycle picks exactly that batch (labelBatch), whichever machine it last ran on */
-export const startQr = (origin: string, machine: string, batchNo?: string | null) =>
-  `${origin}/scan?c=${encodeURIComponent(machine)}${batchNo ? `&batch=${encodeURIComponent(batchNo)}` : ''}`;
+/** the QR on a start label: "PE23 P1120" = the machine and the batch it was printed for, so scanning the sheet in Start cycle picks exactly that batch (labelBatch), whichever
+ *  machine it last ran on. In Scan it opens the machine. The links printed before (/scan?c=PE23&batch=P1120) keep working */
+export const startQr = (machine: string, batchNo?: string | null) => qrText([machine, batchNo].filter(Boolean).join(' '));
 /** "21/12/26 · 01:30 AM" in factory time */
 export function startWhen(iso: string | null | undefined): string {
   if (!iso) return '—';

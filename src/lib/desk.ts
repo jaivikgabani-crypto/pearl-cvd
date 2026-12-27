@@ -41,9 +41,13 @@ export const stationOf = (person: PersonSession | null, boot: Boot | null): 'las
 /** ONE route table for both station roles (audit P1-8 + F2–F5, 21-12-2026), the same for laser and polish: Today, both stations (their own
  *  to work, the other to look at — actions there are gated by mayAct), and the shared screens. The bottom bar and More list only these,
  *  so no tap ever bounces; a page outside it opened by URL goes to the station with a one-line notice (AppShell). */
-export const STATION_ROUTES = ['/laser', '/polish', '/receive', '/boxes', '/maintenance', '/sync', '/scan', '/help', '/more',
+export const STATION_ROUTES = ['/laser', '/polish', '/receive', '/packet', '/maintenance', '/sync', '/scan', '/help', '/more',
   // screens the station pages link to: challan, packet / piece labels, the piece page, device sign-in
   '/challan', '/pktlabel', '/labels', '/boxlabels', '/piece', '/setup', '/load'] as const;   // /load: waiting times and machine load (0173)
+/** who opens /boxes (owner 27-12-2026): Admin, Owner and Shift Incharge. Everyone reads and prints a packet on /packet */
+export const mayBoxes = (person: PersonSession | null, boot: Boot | null) => isOwner(person, boot) || person?.role === 'admin' || person?.role === 'supervisor';
+/** an old link to a packet on /boxes still opens it, for everyone: /packet?… ; null = it is about the boxes themselves */
+export const packetLink = (search: string) => { const q = new URLSearchParams(search); const no = q.get('no'); if (q.get('box')) { q.set('id', q.get('box')!); q.delete('box'); return `/packet?${q}`; } return no && /^PKT/i.test(no) ? `/packet?${q}` : null; };
 /** the other station's own board: the server gives it only to its people (audit 25-12-2026: it stood on "Loading…"), so it opens their own */
 const OTHER = { laser: '/polish', polish: '/laser' } as const;
 const under = (path: string, p: string) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`);

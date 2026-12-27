@@ -24,7 +24,7 @@ describe('the packet card', () => {
   it('says pieces, ct, height and the way it was split', () => {
     expect(lineText(p.line)).toBe('32 → 15 + 17 → 7 + 8'); expect(lineText([[{ pcs: 3 }]])).toBeNull(); expect(pktPcs(p)).toBe('7 blocks'); expect(pktPcs({ pcs: 1, holds: 'seeds' })).toBe('1 seed'); expect(pktCt(p)).toBe('12.35 ct'); expect(pktCt({ ct: 3, about: true })).toBe('≈ 3.00 ct'); expect(pktHeight(p)).toBe('avg 3241 µm');
   });
-  it('its label carries the number as plain text', () => { const l = briefLabel(p, null); expect(l.qr).toBe('PEARLBOX|x|PKT-41-C'); expect(l.qr).toMatch(/^[\x20-\x7e]+$/); });
+  it('its label carries the number as plain text', () => { const l = briefLabel(p, null); expect(l.qr).toBe('PKT-41-C'); expect(l.qr).toMatch(/^[\x20-\x7e]+$/); });
   it('a lettered number is read by scan and typing', () => expect(readScan('PKT-41-C')).toBeTruthy());
 });
 describe('approval', () => {

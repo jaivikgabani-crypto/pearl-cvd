@@ -1,7 +1,7 @@
 'use client';
 import OwnerLooks, { useIsOwner } from '@/components/OwnerLooks';
 import { PeCode } from '@/components/PeCode';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNumKeys } from '@/lib/numkeys';
 import BulkImages from '@/components/BulkImages';
 import HeightsPaste from '@/components/floor/HeightsPaste';
@@ -14,6 +14,7 @@ import { standardName } from '@/lib/bulkImages';
 import { ensurePhotosUploaded, type PhotoRef, savePhoto } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 import { offerCrop } from '@/lib/cropJob';
+import { useGun } from '@/lib/gun';
 import { act, type Batch, batchTitle, canContinue, type Floor, batchHint, lastCycleNo } from '@/lib/floor';
 import { holderMm, layoutVer, packRows, rowsFree, rowsOf, rowsPayload, rowsProblem } from '@/lib/layout';
 import Num from '@/components/Num';
@@ -53,6 +54,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
   const [hold, setHold] = useState<Record<number, string>>({}); const [photos, setPhotos] = useState<PhotoRef[]>([]);
   const [rows, setRows] = useState<number[] | null>(null); const [dia, setDia] = useState(''); const [seedIn, setSeedIn] = useState('');   // new rows after a re-pack (0162); Ø and seed size only for an old batch without them
   const [err, setErr] = useState<string | null>(null);
+  const box = useRef<HTMLInputElement>(null); useGun(box, false);
   const pick = (x: string) => {
     const nb = list.find((y) => y.id === x) ?? null; setBid(x); setHold({}); setRows(null); setDia(''); setSeedIn(''); setErr(null); setScan(false); setQ('');
     setVer(layoutVer(nb)); const f = prefill(nb); setWeight(f.weight); setHs(f.hs);
@@ -101,14 +103,15 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
           </div>
           : list.length > 0 && <>
             <div className="flex gap-2">
-              <input className={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
+              <input ref={box} className={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search batch"
+                onKeyDown={(e) => { if (e.key !== 'Enter' || !q.trim()) return; e.preventDefault(); const h = contFind(list, q); if (h) pick(h.id); }}
                 placeholder="PE23, MAY02, P1084, CH_1066…" autoComplete="off" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
                 className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button>
             </div>
-            {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('No camera: type the code instead.'); }}
+            {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('Ready for the barcode gun'); box.current?.focus(); }}
               onCode={(c, raw) => { const h = contFind(list, labelBatch(raw) ? raw : c); if (h) pick(h.id); else { setQ(c); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
-            {scanMsg && <p role="status" className="text-sm text-amber-800">{scanMsg}</p>}
+            {scanMsg && <p role="status" className={`text-sm ${scanMsg.startsWith('Ready') ? 'text-slate-700' : 'text-amber-800'}`}>{scanMsg}</p>}
             <ul className="max-h-[50dvh] space-y-2 overflow-y-auto overscroll-contain" aria-label="Batches to continue">
               {hits.map((x) => <li key={x.id}><button type="button" onClick={() => pick(x.id)}
                 className="press w-full rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-sky-300">{card(x)}</button></li>)}

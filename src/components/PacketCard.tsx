@@ -3,12 +3,13 @@
 // code leads (rule of 23-12-2026), PKT-41-A beside it; blocks or seeds, pieces, ct, average height, where it was split from, and its label.
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { KindPill } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
 import { briefLabel, lineNames, lineText, type PacketBrief, pktCt, pktHeight, pktPcs } from '@/lib/packetCard';
 import { openLabels, usePacketCodes } from '@/lib/packets';
 import { supabase } from '@/lib/supabase';
 
-export const HoldsBadge = ({ holds }: { holds: 'blocks' | 'seeds' }) => <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold tracking-wide text-white ${holds === 'seeds' ? 'bg-teal-700' : 'bg-emerald-700'}`}>{holds === 'seeds' ? 'SEEDS' : 'BLOCKS'}</span>;
+export const HoldsBadge = ({ holds }: { holds: 'blocks' | 'seeds' }) => <KindPill kind={holds === 'seeds' ? 'seed' : 'block'}>{holds === 'seeds' ? 'Seeds' : 'Blocks'}</KindPill>;
 
 export default function PacketCard({ p, print = true, note }: { p: PacketBrief; print?: boolean; /** "waits for approval" */ note?: React.ReactNode }) {
   const router = useRouter(); const codes = usePacketCodes([p.id]); const line = lineText(p.line);

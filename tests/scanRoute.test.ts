@@ -18,6 +18,6 @@ describe('scanRoute', () => {
   });
   it('machines and packets', () => {
     expect(scanRoute({ type: 'machine', id: 'm', no: 'PE01', code: 'PE01' }, 'operator', false)).toBe('/machine?code=PE01');
-    expect(scanRoute({ type: 'packet', id: 'x', no: 'PKT-3' }, 'laser', false)).toBe('/boxes?box=x');
+    expect(scanRoute({ type: 'packet', id: 'x', no: 'PKT-3' }, 'laser', false)).toBe('/packet?id=x');
   });
 });

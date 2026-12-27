@@ -15,10 +15,10 @@ describe('box stock labels (owner 20-12-2026)', () => {
     expect(manifestLines(row({ tag: 'slicing' })).tag).toBe('slicing');
     expect(manifestLines(row({ tag: 'OUT SIDE LASER CUR · slicing · 5pcs send' })).tag).toBe('OUT SIDE LASER CUR · slicing · 5pcs send');
   });
-  it('QR opens /scan with the chocolate no., or the packet box id', () => {
-    expect(manifestQr(row({}))).toBe('/scan?c=CH_532');
+  it('QR is the chocolate or packet number', () => {
+    expect(manifestQr(row({}))).toBe('CH_532');
     const p = manifestQr(row({ kind: 'packet', packet_id: '7b0c5e10-66aa-4c1e-9b0d-1a5e00000099', packet_no: 'PKT-4' }));
-    expect(p).toBe('/scan?c=PEARLBOX%7C7b0c5e10-66aa-4c1e-9b0d-1a5e00000099%7CPKT-4');
+    expect(p).toBe('PKT-4');
   });
   it('a scanned label link is read back as its code', () => {
     expect(unwrapScanUrl('https://pearllgd.com/scan?c=CH_532')).toBe('CH_532');

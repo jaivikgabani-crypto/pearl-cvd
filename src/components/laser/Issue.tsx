@@ -1,4 +1,5 @@
 'use client';
+import { KindPill, kindOf } from '@/components/KindPill';
 import { peShown, peText } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
@@ -99,7 +100,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const results = useMemo<Pick[]>(() => {
     const t = q.trim().toLowerCase(); if (t.length < 2) return [];
     const code = fromShortCode(q); const taken = new Set([...picked.map((p) => p.piece_id), ...issuedIds]);
-    // BOX-2 (Lab, issue first) before BOX-1 before the rest (owner 20-12-2026)
+    // Laser Box (issue first) before Hold for Laser before the rest (owner 20-12-2026)
     const choc = [...laser.chocolates].sort((a, b) => issueRank(a[12]) - issueRank(b[12])).filter((c) => (op === 'pkt' ? c[7] : true) && !taken.has(c[0]) && ((/[a-z]/i.test(q) && nameMatch(q, batchText(c[11], c[14]))) || c[1].toLowerCase().includes(t) || c[2] === q.trim() || c[2] === code || c[1] === code || (c[9] ?? '').toLowerCase() === t || (c[8] ?? '').toLowerCase().includes(t) || numMatch(q, c[3], c[4], c[5], c[6])))
       .slice(0, 25).map((c) => ({ piece_type: 'chocolate' as const, piece_id: c[0], piece_no: c[1], code: c[9], weight: c[3], length: c[4], width: c[5], height: c[6], batch_no: c[8], machine: c[11] ?? null, run: c[14] ?? null, box: c[12] ?? null }));
     const blk = laserBlocks.filter((b) => !taken.has(b[0]) && ((/[a-z]/i.test(q) && !!(b[8] || b[9]) && nameMatch(q, batchText(b[8], b[9]))) || b[1].toLowerCase().includes(t) || b[2] === q.trim() || b[2] === code || (shortCode('block', b[2]) ?? '').toLowerCase() === t || numMatch(q, b[3], b[4], b[5], b[6])))
@@ -214,7 +215,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
             <span className="font-semibold text-sky-700">Pick all →</span></Link></li>))}</ul>}
         {results.length > 0 && <ul className="mt-1 max-h-64 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
           {results.map((r) => <li key={r.piece_id}><button className="min-h-14 w-full px-3 py-2 text-left" onClick={() => { setPicked((p) => [...p, r]); setQ(''); }}>
-            <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${r.piece_type === 'chocolate' ? 'bg-amber-700' : r.piece_type === 'seed' ? 'bg-emerald-700' : 'bg-violet-600'}`}>{r.piece_type}</span>
+            <KindPill kind={kindOf(r.piece_type)} className="mr-2" />
             {issueRank(r.box) === 0 && <span className="mr-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">issue first</span>}
             <PeCode no={r.piece_no} hint={{ ...at(r), size: r.length }} /><span className="block break-words text-sm text-slate-600">{facts(r)}</span>{(r.batch_no || r.length) && <span className="block text-xs text-slate-500">{[r.batch_no, r.length ? `${r.length}×${r.width ?? '—'} mm` : null].filter(Boolean).join(' · ')}</span>}</button></li>)}
         </ul>}

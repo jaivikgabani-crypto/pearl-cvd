@@ -20,7 +20,7 @@ export function LayoutDots({ cells }: { cells: Cell[] }) {
   const maxR = Math.max(...cells.map((c) => c.row)), maxC = Math.max(...cells.map((c) => c.col)), minR = Math.min(...cells.map((c) => c.row)), minC = Math.min(...cells.map((c) => c.col));
   return (
     <svg viewBox={`${minC - 1} ${minR - 1} ${maxC - minC + 2} ${maxR - minR + 2}`} className="h-full w-full p-3" aria-hidden>
-      {cells.map((c) => <circle key={c.cell_no} cx={c.col} cy={c.row} r={0.38} className={c.piece_type === 'block' ? 'fill-violet-400' : 'fill-sky-400'} />)}
+      {cells.map((c) => <circle key={c.cell_no} cx={c.col} cy={c.row} r={0.38} className={c.piece_type === 'block' ? 'fill-emerald-500/60' : 'fill-sky-400'} />)}
     </svg>);
 }
 

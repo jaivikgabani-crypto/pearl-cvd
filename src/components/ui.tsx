@@ -1,7 +1,7 @@
 'use client';
 // Pearl CVD UI kit (owner 02-12-2026: usability first — how people interact with the data and how it is shown).
 // One page header, sections, list rows (key facts only, details on tap), status pills, buttons. Use these everywhere.
-import { batchCode, fromMachine } from '@/lib/peCode';
+import { batchCode } from '@/lib/peCode';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
@@ -115,16 +115,15 @@ export function BatchNames({ names, fallback }: { names: { machine?: string | nu
   return <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">{uniq.map((n, k) => (
     <span key={k} className="min-w-0">{k > 0 && <span aria-hidden className="mr-2 text-slate-400">+</span>}<BatchName machine={n.machine} run={n.run} asTitle /></span>))}</span>;
 }
-/** Pearl Exim standard (owner 25-12-2026): "PE24 · JUL 01 · C6", the machine it is or was last on; "from PE27" beside it when it started there.
+/** Pearl Exim standard (owner 25-12-2026): "PE24 · JUL 01 · C6"; moved, the machine it is on / the one it started on: "PE24/PE27 · JUL 01 · C6" (27-12-2026).
  *  `run` alone (a machine tile) shows only the run. */
 export function BatchName({ machine, run, cycle, big, size, asTitle }: { machine?: string | null; run?: string | null; cycle?: number | null; big?: boolean; size?: 'sm' | 'md' | 'lg' | 'tile'; asTitle?: boolean }) {
-  const code = batchCode(machine, run, { cycle }); if (!code) return null; const from = fromMachine(machine, run);
-  const label = `Batch ${code}${from ? `, from ${from}` : ''}`;
+  const code = batchCode(machine, run, { cycle }); if (!code) return null; const label = `Batch ${code}`;
   // as a title (owner 10-12-2026: "machine number and run name are the title of a batch or chocolate everywhere"): plain text in the
   // title's own size, the batch or chocolate number goes on the line under it
   if (asTitle) return (
     <span aria-label={label} title={run ?? undefined} className="min-w-0 truncate font-semibold text-slate-900">
-      {code}{from && <span className="ml-1.5 text-xs font-medium text-slate-500">from {from}</span>}
+      {code}
     </span>);
   const z = size ?? (big ? 'lg' : 'sm');
   const cls = z === 'lg' ? 'gap-1.5 rounded-lg px-2.5 py-1 text-base' : z === 'md' ? 'gap-1.5 rounded-lg px-2 py-0.5 text-sm'
@@ -132,7 +131,7 @@ export function BatchName({ machine, run, cycle, big, size, asTitle }: { machine
   return (
     <span aria-label={label} title={run ?? undefined}
       className={`inline-flex min-w-0 max-w-full shrink-0 items-baseline whitespace-nowrap bg-indigo-500/10 align-middle leading-tight text-indigo-950 ${cls}`}>
-      <span className="min-w-0 truncate font-semibold">{code}</span>{from && <span className="text-[0.85em] font-medium text-indigo-700">from {from}</span>}
+      <span className="min-w-0 truncate font-semibold">{code}</span>
     </span>);
 }
 

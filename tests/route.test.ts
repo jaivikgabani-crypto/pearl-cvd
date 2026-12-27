@@ -3,13 +3,15 @@ import { avgOf, factsText, sumOf } from '../src/lib/facts';
 import type { Handover } from '../src/lib/handover';
 import { issueLabels, type PBox } from '../src/lib/packets';
 import { boxPlace, boxPlaces, eventRoute, handRoute, place, routeText } from '../src/lib/route';
+import { rememberBoxes } from '../src/lib/boxRole';
 import { readScan } from '../src/lib/scanResolve';
 
 const h = (o: Partial<Handover>) => ({ kind: 'laser', from: 'Deenanath', to: 'Jayesh', what: null, ...o }) as Handover;
 describe('From → To · For', () => {
   it('live at Issue it names the real box', () => {
-    expect(routeText({ from: boxPlace('BOX-1'), to: place('Laser', 'Jayesh'), purpose: 'Separate + Same Ht Facing' })).toBe('From: BOX-1 (Hold for laser) → To: Laser (Jayesh) · For: Separate + Same Ht Facing');
-    expect(boxPlaces(['BOX-1', null, 'BOX-1'])).toBe('BOX-1 (Hold for laser) + Lab Office'); expect(boxPlaces([])).toBe('Lab Office');
+    expect(boxPlace('BOX-1')).toBe('BOX-1'); rememberBoxes([{ box_no: 'BOX-1', name: null, role: 'hold_laser' }]);
+    expect(routeText({ from: boxPlace('BOX-1'), to: place('Laser', 'Jayesh'), purpose: 'Separate + Same Ht Facing' })).toBe('From: Hold for Laser → To: Laser (Jayesh) · For: Separate + Same Ht Facing');
+    expect(boxPlaces(['BOX-1', null, 'BOX-1'])).toBe('Hold for Laser + Lab Office'); expect(boxPlaces([])).toBe('Lab Office');
   });
   it('each kind of hand-over', () => {
     expect(routeText(handRoute(h({ what: 'Separate, Same Ht Facing' })))).toBe('From: Lab Office (Deenanath) → To: Laser (Jayesh) · For: Separate + Same Ht Facing');
@@ -32,5 +34,5 @@ describe('facts line', () => {
 it('the printed label of an issued half names the job that left, the other one the packet that stayed', () => {
   const id = '00000051-0000-4000-8000-000000000000', job = '00000009-0000-4000-8000-000000000000'; const items = [1, 2, 3].map((n) => ({ id: `i${n}`, no: `B${n}`, type: 'block', weight: 1, height: 1 }));
   const { labels: l } = issueLabels({ [id]: { box: { id, box_no: 'PKT-12', items } as unknown as PBox, ids: ['i1'] } }, { [id]: { machine: 'PE04', run: 'DEC01-26', cycle: 5, split_seq: 0 } as never }, { kind: 'laser', id: job });
-  const [out, stay] = l.map((x) => readScan(x.qr!)); expect(out.job).toMatchObject({ kind: 'laser', id: job }); expect(out.oldHalf).toBe(false); expect(out.pe?.split).toBe('A'); expect(stay.box?.id).toBe(id);
+  const [out, stay] = l.map((x) => readScan(x.qr!)); expect(out.job).toMatchObject({ kind: 'laser', id: job }); expect(out.oldHalf).toBe(false); expect(out.job?.no).toBe('PKT-12-A'); expect(stay.box?.no).toBe('PKT-12');
 });

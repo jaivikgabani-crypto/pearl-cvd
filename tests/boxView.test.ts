@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { type Box, boxLots, boxTotals, heightText, inLotFilter, type Item, loosePackets, lotMatch, packetsOf, peQuery, pieceMatch, piecesOnly, sizeText, splitCodes, tagOf, totalsText } from '../src/lib/boxView';
+import { type Box, boxLots, boxTotals, heightText, inLotFilter, type Item, loosePackets, lotMatch, packetsOf, peQuery, pieceMatch, sizeText, splitCodes, tagOf, totalsText } from '../src/lib/boxView';
+import { piecesOnly } from '../src/lib/boxRole';
 import type { PacketInfo } from '../src/lib/packets';
 import { peGuess, peName } from '../src/lib/peCode';
 
@@ -13,7 +14,7 @@ const pkt = (box_no: string, in_box_id: string | null, items: Item[], o: Partial
 const p21 = pkt('PKT-21', 'BOX-3', [block('B22408', { weight: 1.25, height: 1.2, cell: 7 }), block('B22409', { weight: 2, height: 1.45, cell: 8, hold: 'REJECT' })], { name: 'REJECT · PE27/AUG02-26', seeds: [seed('S0217', { weight: 0.25, height: 0.5 })] });
 const p2 = pkt('PKT-2', 'BOX-1', [block('B1001', { machine: 'PE04', run: 'PE04/MAY01-26', weight: 3, height: 2 })]);
 const all: Box[] = [box('BOX-1', { purpose: 'laser', items: [choc('CH_1062', 'PE24', 'PE24/JUL01-26'), choc('CH_1004', 'PE04', 'PE04/DEC01-26', { final: true }), choc('CH_1090', 'PE24', 'PE03/JAN02-26')] }),
-  box('BOX-3', { name: 'Rejection' }), box('BOX-4', { name: 'OK' }), p21, p2, pkt('PKT-9', null, [block('B9')]), pkt('PKT-8', 'gone', [])];
+  box('BOX-3', { name: 'Rejection', role: 'reject' }), box('BOX-4', { name: 'OK', role: 'ok' }), p21, p2, pkt('PKT-9', null, [block('B9')]), pkt('PKT-8', 'gone', [])];
 const info: Record<string, PacketInfo> = {};
 /** the code the row itself can say (no server) */
 const name = (no: string, i?: Item) => { const g = peGuess(no, { machine: i?.machine, run: i?.run, cell: i?.cell, size: i?.length }); return { code: peName(g) ?? no, info: g }; };
@@ -27,9 +28,9 @@ describe('totals count chocolates and packets (owner 25-12-2026)', () => {
     expect(totalsText(all[2], boxTotals(all[2], []))).toBe('Empty');
   });
   it('a piece lying in the box without a packet still counts', () => {
-    const b = box('BOX-4', { items: [block('B1')], seeds: [seed('S1')] }); expect(totalsText(b, boxTotals(b, []))).toBe('2 pieces in no packet · 1 block + 1 seed · 2.00 ct');
+    const b = box('BOX-4', { role: 'ok', items: [block('B1')], seeds: [seed('S1')] }); expect(totalsText(b, boxTotals(b, []))).toBe('2 pieces in no packet · 1 block + 1 seed · 2.00 ct');
   });
-  it('which boxes take no chocolates', () => { expect(['BOX-1', 'BOX-2', 'BOX-3', 'BOX-4', 'BOX-34', 'PKT-3'].map((n) => piecesOnly({ box_no: n }))).toEqual([false, false, true, true, false, false]); expect(piecesOnly(null)).toBe(false); });
+  it('which boxes take no chocolates', () => { expect((['hold_laser', 'laser', 'reject', 'ok', 'loading', null] as const).map((role) => piecesOnly({ role }))).toEqual([false, false, true, true, true, false]); expect(piecesOnly(null)).toBe(false); });
   it('packets in no box, or in a box that is gone', () => { expect(loosePackets(all).map((b) => b.box_no)).toEqual(['PKT-9', 'PKT-8']); });
   it('OK / REJECT from the held pieces, else from the name', () => { expect(tagOf({ ...p21, seeds: [], items: [p21.items[1]] })).toBe('REJECT'); expect(tagOf({ ...p2, name: 'OK · PE04' })).toBe('OK'); expect([tagOf(p2), tagOf(p21)]).toEqual([null, null]); });   // only one of three held: not the packet's
 });

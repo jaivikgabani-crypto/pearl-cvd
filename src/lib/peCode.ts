@@ -2,9 +2,10 @@
 // stay underneath for QR labels and lookups; these codes are what people read on cards, pickers and the Brother 62 × 28.9 mm labels.
 //   Batch PE04 · DEC 01 · C2 (mixed: · MIX, trial: · TR) · Chocolate CH · PE04-DEC01 · C2 · Packet PK · PE04-DEC01 · C2-A
 //   Block B · PE04-DEC01 · 07 · Final rough FIN · PE04-DEC01 · Seed S10-0123 · harvested seed SR10 · PE04-DEC01 · 03
-// Owner 25-12-2026 (replaces "first machine for life" of 23-12-2026): a batch, chocolate or packet that moved is called by the machine it is on, or was
-//   last on ("PE27/JUL01-26" on PE24 is PE24 · JUL 01, always with a small "from PE27" beside it, because two batches can then have one name). A block,
-//   a harvested seed and a final block keep the code printed on them: the FIRST machine of the batch they were GROWN in. Both find it in every search.
+// Owner 27-12-2026 (replaces the small "from PE27" of 25-12-2026): a batch, chocolate or packet that moved is called by the machine it is on, or was last
+//   on, AND the one it started on, in one word: "PE27/JUL01-26" on PE24 is PE24/PE27 · JUL 01 (machines in between: the timeline). A block, a harvested
+//   seed and a final block keep the code printed on them: the FIRST machine of the batch they were GROWN in. PE24/PE27-JUL01, PE24-JUL01 and PE27-JUL01 all find it.
+//   In a SAVED run the first machine in front is where it started ("PE09/PE02/Jun03-26" = PE09, 0103); in a name people read or scan it is the last one (readPe).
 // Locked 23-12-2026: the year is added only when it is not this year (JAN01-27); a seed's size is 08 / 10 / 20 and its serial is never cut (S10-20140).
 //   TR01-26 is a trial run's name, not a machine. pe_run_parts / pe_size / pe_pieces in SQL (0158, 0176) follow the same rules.
 import { cleanScan, splitLabel } from './shortcode';
@@ -35,12 +36,18 @@ export function runCode(run?: string | null): string | null {
 export const originMachine = (machine?: string | null, run?: string | null) => parseRunCode(run).origin ?? machineCode(machine);
 /** the machine a batch, chocolate or packet is called by: `machine` (where it is / was last), else the one in front of its run */
 export const leadMachine = (machine?: string | null, run?: string | null) => machineCode(machine) ?? parseRunCode(run).origin;
-/** the machine it started on, when that is not the one it is called by: "from PE26" */
+/** the machine it started on, when that is not the one it is on: the second one of "PE25/PE26" */
 export const fromMachine = (machine?: string | null, run?: string | null) => { const o = originMachine(machine, run); return o !== leadMachine(machine, run) ? o : null; };
+/** the run with the machine it started on in front, when the run does not say it itself: ("PE22", "MAY03-26") → "PE22/MAY03-26" */
+export const runFrom = (first?: string | null, run?: string | null) => (first && run && !parseRunCode(run).origin ? `${machineCode(first)}/${run}` : run);
+/** a moved name in its two lines on a 62 mm label: "CH · PE20/PE22-MAY03 · C5" → PE20/PE22 and "MAY03 · C5"; null when it has one machine */
+export const pairLines = (code: string) => { const m = code.match(/^(?:[A-Z]{2} · )?(PE\d+(?:\/PE\d+)+)(?: · |-)(.+)$/); return m ? { machines: m[1], run: m[2] } : null; };
 /** "PE04-DEC01" for what is named by its first machine (blocks, harvested seeds, final blocks) */
 export function batchKey(machine?: string | null, run?: string | null) { return [originMachine(machine, run), runCode(run)].filter(Boolean).join('-'); }
-/** "PE25-OCT01" for what is named by the machine it is on: a batch in one token, a chocolate, a packet */
-export function leadKey(machine?: string | null, run?: string | null) { return [leadMachine(machine, run), runCode(run)].filter(Boolean).join('-'); }
+/** "PE25/PE26" = on PE25, started on PE26; "PE26" when it never moved */
+export const machinePair = (machine?: string | null, run?: string | null) => [leadMachine(machine, run), fromMachine(machine, run)].filter(Boolean).join('/') || null;
+/** "PE25/PE26-OCT01" for a batch in one token, a chocolate, a packet */
+export function leadKey(machine?: string | null, run?: string | null) { return [machinePair(machine, run), runCode(run)].filter(Boolean).join('-'); }
 
 export interface CodeOpts { cycle?: number | null; mixed?: boolean; trial?: boolean }
 /** a start that was cancelled is kept as cycle -1, -2 … (0172): never "C-1" */
@@ -49,7 +56,7 @@ const tail = (o: CodeOpts) => `${cyc(o.cycle)}${o.trial ? ' · TR' : ''}`;
 /** PE04 · DEC 01 · C2 · MIX · TR */
 export function batchCode(machine?: string | null, run?: string | null, o: CodeOpts = {}) {
   const r = runCode(run); const rr = r && /^[A-Z]{3}\d{2}(-\d{2})?$/.test(r) ? `${r.slice(0, 3)} ${r.slice(3)}` : r;
-  return [leadMachine(machine, run), rr].filter(Boolean).join(' · ') + cyc(o.cycle) + (o.mixed ? ' · MIX' : '') + (o.trial ? ' · TR' : '');
+  return [machinePair(machine, run), rr].filter(Boolean).join(' · ') + cyc(o.cycle) + (o.mixed ? ' · MIX' : '') + (o.trial ? ' · TR' : '');
 }
 export const chocolateCode = (machine?: string | null, run?: string | null, o: CodeOpts = {}) => `CH · ${leadKey(machine, run)}${tail(o)}`;
 /** split: 'A' / 'B' / 'HOLD' */
@@ -86,16 +93,11 @@ export interface PeInfo {
 export function peName(i: PeInfo | null | undefined): string | null {
   if (!i) return null; const known = !!(i.machine || i.run); const o = { cycle: i.cycle, trial: i.trial, mixed: i.mixed };
   if (i.kind === 'seed') return i.harvested && known ? harvestedSeedCode(i.size, i.machine, i.run, i.cell) : i.size && /^S\d+$/i.test(i.serial ?? '') ? seedCode(i.size, i.serial!) : null;
-  if (!known) return null; const on = i.now_machine ?? i.machine;
-  if (i.kind === 'batch') return batchCode(on, i.run, o);
-  if (i.kind === 'chocolate') return chocolateCode(on, i.run, o);
-  if (i.kind === 'packet') return packetCode(on, i.run, { ...o, split: [i.letter ?? keptLetter(i.split_seq ?? 0), /\bhold\b/i.test(i.name ?? '') ? 'HOLD' : null].filter(Boolean).join('-') || null });
+  if (!known) return null; const on = i.now_machine ?? i.machine, first = originMachine(i.machine, i.run); const run = first && first !== machineCode(on) ? `${first}/${i.run ?? ''}` : i.run;
+  if (i.kind === 'batch') return batchCode(on, run, o);
+  if (i.kind === 'chocolate') return chocolateCode(on, run, o);
+  if (i.kind === 'packet') return packetCode(on, run, { ...o, split: [i.letter ?? keptLetter(i.split_seq ?? 0), /\bhold\b/i.test(i.name ?? '') ? 'HOLD' : null].filter(Boolean).join('-') || null });
   return i.final ? finalCode(i.machine, i.run) : blockCode(i.machine, i.run, i.cell, i.child);
-}
-/** "PE26": where a batch, chocolate or packet started, when it is called by another machine. Shown beside every such name ("from PE26") */
-export function peFrom(i: PeInfo | null | undefined): string | null {
-  if (!i || i.kind === 'block' || i.kind === 'seed') return null; const first = originMachine(i.machine, i.run);
-  return first !== leadMachine(i.now_machine ?? i.machine, i.run) ? first : null;
 }
 /** what a list row alone can say (offline, or before piece_codes answers): kind from its number, batch from its machine + run; no cell yet */
 export function peGuess(no: string, r: { machine?: string | null; run?: string | null; size?: number | string | null; cycle?: number | null; cell?: number | null; trial?: boolean; /** a batch, and the machine it is on now */ kind?: 'batch'; on?: string | null } = {}): PeInfo | null {
@@ -111,6 +113,9 @@ export function peGuess(no: string, r: { machine?: string | null; run?: string |
 /** Normalised text for search: lower case, no spaces / dashes / dots / middots / quotes, no leading zeros in numbers ("PE04 · Dec 01" → "pe4dec1") */
 export const normCode = (s: string) => s.toLowerCase().replace(/[\s\-._·/’'|]+|[^\x00-\x7f]+/g, '').replace(/(^|[a-z])0+(\d)/g, '$1$2');
 
+/** a moved name in a text or a search, "PE20/PE22-MAY03" or "PE20/PE22 · MAY 03": the same name by each machine, so all three spellings find it */
+export const pairNames = (s: string) => [...s.matchAll(/\b(PE\d{1,3}(?:\/PE\d{1,3})+)([\s·-]+)([A-Z]{2,3}[\s-]?\d{1,2}(?:-\d{2})?)(?!\d)/gi)].flatMap((m) => m[1].split('/').map((x) => `${x}-${m[3]}`));
+
 /** prefix shortcuts at the start of a search: ch, pk, b (B · PE04…, not B3462), s10 / s20 / s08, sr, fin, hold, tr, mix */
 export const SHORTCUTS = ['ch', 'pk', 'fin', 'hold', 'tr', 'mix', 'sr', 's08', 's10', 's20', 'b'] as const;
 export function splitShortcut(q: string): { tag: string | null; rest: string } {
@@ -123,7 +128,7 @@ export function splitShortcut(q: string): { tag: string | null; rest: string } {
 /** Does a search match these codes / names? Every word (normalised) must be found in the normalised text; a leading shortcut must
  *  be one of `tags` (e.g. ['ch', 'tr'] for a trial chocolate). Parent / child lineage: pass the parent batch's codes in `texts` too. */
 export function codeSearch(q0: string, texts: (string | null | undefined)[], tags: string[] = []): boolean {
-  const hay = normCode(texts.filter(Boolean).join(' ')); const label = splitLabel(q0); if (label.no && hay.includes(normCode(label.no))) return true;   // a scanned slip: its number
+  const text = texts.filter(Boolean).join(' '); const hay = [text, ...pairNames(text)].map(normCode).join('|'); const label = splitLabel(q0); if (label.no && hay.includes(normCode(label.no))) return true;   // a scanned slip: its number
   const { tag, rest } = splitShortcut(label.no ? label.name : cleanScan(q0));
   if (tag && !tags.includes(tag)) return false;
   const words = rest.split(/\s+/).filter(Boolean).map(normCode).filter(Boolean);

@@ -1,4 +1,5 @@
 // What a lot's 62 × 28.9 mm label says (owner 26-12-2026): chocolate, blocks and seeds are told apart from arm's length. Pure rules, drawn by components/labels/LotLabel.tsx.
+import { boxTitle, knownBox } from './boxRole';
 import type { Box } from './boxView';
 import { inPkt, sizeText, tagOf } from './boxView';
 import { ctStats } from './facts';
@@ -8,7 +9,7 @@ export type LotKind = 'chocolate' | 'blocks' | 'seeds' | 'mixed';
 export type Stat = { value: string; unit: string };
 export const lotKind = (blocks: number, seeds: number): LotKind => (!seeds ? 'blocks' : blocks ? 'mixed' : 'seeds');
 /** "CH · PE12-TR01 · C1" → "PE12 · TR01 · C1": the label's colour block says what it is already. A number (PKT-41) stays */
-export const runWords = (code: string) => code.replace(/^(CH|PK) · /, '').replace(/^(PE\d+)-/, '$1 · ');
+export const runWords = (code: string) => code.replace(/^(CH|PK) · /, '').replace(/^(PE\d+(?:\/PE\d+)*)-/, '$1 · ');
 /** the same in one short piece, under the QR: "PE12-TR01 C1" */
 export const runTight = (code: string) => code.replace(/^(CH|PK) · /, '').replace(/ · /g, ' ');
 
@@ -24,6 +25,6 @@ export const runLine = (sd: string | null, hours: number | null, rate: number | 
 export function packetLot(b: Box, from: string | null) {
   const blocks = b.items.length, seeds = b.seeds?.length ?? 0; const kind = lotKind(blocks, seeds); const all = inPkt(b); const main = kind === 'mixed' ? b.items : all; const w = ctStats(all);
   const sizes = [...new Set(all.map((i) => sizeText(i.length, i.width)).filter(Boolean))]; const lots = new Set(all.filter((i) => i.run || i.machine).map((i) => `${i.machine}|${i.run}`)).size;
-  return { kind, lots, lead: [tagOf(b), b.in_box_no].filter(Boolean).join(' · ') || null, stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
+  return { kind, lots, lead: [tagOf(b), b.in_box_no && boxTitle(knownBox(b.in_box_no))].filter(Boolean).join(' · ') || null, stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
     spec: [b.created_at ? slipDate(b.created_at) : null, sizes.length ? `${sizes.length > 2 ? `${sizes.length} sizes` : sizes.join(', ')}${sizes.length > 2 ? '' : ' mm'}` : null, from ? `From ${from}` : null].filter(Boolean).join(' · ') };
 }

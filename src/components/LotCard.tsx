@@ -1,10 +1,11 @@
 'use client';
 // THE card of a chocolate, packet or separated blocks / seeds (owner 24-12-2026), one per lot, on Laser, Polish, their desks, Incoming and
 // the stock zones. Header: type, name by its Pearl Exim code, how long · three numbers · footer: work, who, where it stands, challan no.
-// Colour of the left edge = type (amber / purple / green / teal). Nothing is ever cut with "…": every line wraps. Rules: lib/lotCard.ts.
+// Colour of the left edge = type (KindPill: chocolate, packet, blocks, seeds). Nothing is ever cut with "…": every line wraps. Rules: lib/lotCard.ts.
 // Owner 25-12-2026: type badge beside the name, less empty space, two in a row on a computer (`cols`), and a lot that only waits looks lighter (`waiting`).
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PktPill, TINT } from '@/components/KindPill';
 import { PeCode } from '@/components/PeCode';
 import { type LotSource, useLots } from '@/components/LotTitle';
 import { OUTSIDE_EDGE } from '@/components/laser/Outside';
@@ -12,13 +13,13 @@ import type { Stats } from '@/lib/facts';
 import { fmtHours } from '@/lib/floor';
 import { ageTone, type CardKind, cardKind, lotChips, pieceKind, statCells } from '@/lib/lotCard';
 
-const KIND: Record<CardKind, { word: string; one: string; edge: string; badge: string; chip: string }> = {
-  chocolate: { word: 'Chocolate', one: 'Chocolate', edge: 'bg-amber-500', badge: 'bg-amber-700', chip: 'bg-amber-400/15 text-amber-900' },
-  packet: { word: 'Packet', one: 'Packet', edge: 'bg-violet-500', badge: 'bg-violet-600', chip: 'bg-violet-500/10 text-violet-900' },
-  blocks: { word: 'Blocks', one: 'Block', edge: 'bg-emerald-500', badge: 'bg-emerald-700', chip: 'bg-emerald-500/10 text-emerald-800' },
-  seeds: { word: 'Seeds', one: 'Seed', edge: 'bg-teal-500', badge: 'bg-teal-700', chip: 'bg-teal-500/10 text-teal-800' },
-  mixed: { word: 'Blocks + Seeds', one: 'Blocks + Seeds', edge: 'bg-emerald-500', badge: 'bg-emerald-700', chip: 'bg-emerald-500/10 text-emerald-800' },
-  batch: { word: 'Batch', one: 'Batch', edge: 'bg-slate-500', badge: 'bg-slate-600', chip: 'bg-slate-500/10 text-slate-700' },
+const KIND: Record<CardKind, { word: string; one: string; edge: string; chip: string }> = {
+  chocolate: { word: 'Chocolate', one: 'Chocolate', edge: 'bg-amber-500/50', chip: TINT.chocolate },
+  packet: { word: 'Packet', one: 'Packet', edge: 'bg-violet-500/50', chip: TINT.packet },
+  blocks: { word: 'Blocks', one: 'Block', edge: 'bg-emerald-500/50', chip: TINT.block },
+  seeds: { word: 'Seeds', one: 'Seed', edge: 'bg-sky-500/50', chip: TINT.seed },
+  mixed: { word: 'Blocks + Seeds', one: 'Blocks + Seeds', edge: 'bg-emerald-500/50', chip: TINT.block },
+  batch: { word: 'Batch', one: 'Batch', edge: 'bg-slate-500/50', chip: 'bg-slate-500/10 text-slate-700 ring-1 ring-inset ring-slate-500/25' },
 };
 const AGE = { calm: 'bg-slate-500/10 text-slate-700', amber: 'bg-amber-400/25 text-amber-900', red: 'bg-red-600 text-white' };
 const PILL = 'inline-block max-w-full break-words rounded-full px-2 py-0.5 text-xs font-semibold';
@@ -44,8 +45,8 @@ export interface LotCardProps {
   stats: Stats; /** the figures in the order and words of this kind: a box lists chocolates and packets together */ statsAs?: CardKind; /** more pills under the name: box, stage, faced, side */ chips?: (string | null | false | undefined)[];
   /** hours since; `limit` = late after it; `text` instead of the hours */ age?: { h: number | null; limit?: number; text?: string };
   href?: string; onClick?: () => void; /** "Issue →" */ action?: string; lead?: ReactNode;
-  work?: string[]; who?: string | null; pills?: ReactNode; /** challan no. or batch no.: small and grey */ refNo?: string | null; outside?: boolean; /** not issued yet: dashed frame, hollow badge */ waiting?: boolean;
-  /** at polish: lead with what is polished (blocks / seeds), the packet no. in a purple pill beside it */ byPiece?: boolean;
+  work?: string[]; who?: string | null; pills?: ReactNode; /** challan no. or batch no.: small and grey */ refNo?: string | null; outside?: boolean; /** not issued yet: dashed frame */ waiting?: boolean;
+  /** at polish: lead with what is polished (blocks / seeds), the packet no. in its pill beside it */ byPiece?: boolean;
   /** what must be done, on a row of its own: the laser processes, the target of Seed Remove, the remark (owner 26-12-2026) */ task?: { work: string[]; sr?: string | null; note?: string | null };
   /** a card that opens under itself */ open?: boolean;
   /** buttons under the card, outside its tap target */ foot?: ReactNode; /** a hand-over card: its facts, pieces and buttons */ children?: ReactNode;
@@ -64,12 +65,12 @@ export default function LotCard({ lot, kind: given, title, stats, statsAs, chips
       {lead}
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${waiting ? `ring-1 ring-inset ring-current ${k.chip}` : `text-white ${k.badge}`}`}>{stats.pcs === 1 ? k.one : k.word}</span>
-          {byPiece && [...(l?.packets ?? []), ...(l?.from ?? []).map((n) => `from ${n}`)].map((n) => <span key={n} data-packet className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${waiting ? 'bg-violet-500/10 text-violet-900 ring-1 ring-inset ring-current' : 'bg-violet-600 text-white'}`}>{n}</span>)}
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${k.chip}`}>{stats.pcs === 1 ? k.one : k.word}</span>
+          {byPiece && [...(l?.packets ?? []), ...(l?.from ?? []).map((n) => `from ${n}`)].map((n) => <PktPill key={n} no={n} />)}
           <span className="min-w-0 break-words text-[17px] leading-snug text-slate-900">{title ?? (l ? <PeCode no={l.no} hint={l.hint} serial={!(byPiece && l.packets.includes(l.no))} /> : 'Loose pieces')}</span>
           {!tags.length && since(low ? 'max-lg:hidden' : '')}
         </span>
-        {tags.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} ${k.chip}`}>{x}</span>)}{since()}</span>}
+        {tags.length > 0 && <span className="mt-1 flex flex-wrap items-center gap-1.5">{tags.map((x) => <span key={x} className={`${PILL} bg-slate-500/10 text-slate-700`}>{x}</span>)}{since()}</span>}
       </span>
       {(href || onClick) && <span className={`text-lg leading-none text-slate-400 ${open ? 'rotate-90' : ''}`} aria-hidden>›</span>}
     </span>
@@ -83,7 +84,7 @@ export default function LotCard({ lot, kind: given, title, stats, statsAs, chips
     {task && (
       <span className="mt-2 block rounded-xl bg-sky-500/10 px-3 py-2" data-task>
         <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="min-w-0 break-words text-[15px] font-semibold text-sky-900">{task.work.join(' + ')}</span>
-          {task.sr && <span className="shrink-0 rounded-full bg-violet-600 px-2.5 py-0.5 text-sm font-bold tabular-nums text-white">{task.sr}</span>}</span>
+          {task.sr && <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums text-sky-900 ring-1 ring-inset ring-sky-700/30">{task.sr}</span>}</span>
         {task.note && <span className="mt-0.5 block break-words text-[13px] text-slate-600">Remarks: {task.note}</span>}
       </span>)}
     {last && (

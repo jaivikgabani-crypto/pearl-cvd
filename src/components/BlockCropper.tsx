@@ -47,7 +47,7 @@ export default function BlockCropper({ job, onClose, hidden = false }: { job: Cr
   const [busy, setBusy] = useState<string | null>('Opening the photo…'); const [err, setErr] = useState<string | null>(null); const [saveErr, setSaveErr] = useState<string | null>(null);
   const [editRows, setEditRows] = useState(false); const [tries, setTries] = useState(0);
   const rows = rowText != null ? parseRows(rowText) : cropRows(cells); const total = rows.reduce((a, b) => a + b, 0);
-  const shown = peShown(job.batchNo ?? 'Batch', job.hint); const title = [batchName(shown.info?.now_machine ?? job.machine, job.run) || shown.code, shown.from && `from ${shown.from}`].filter(Boolean).join(' · ');   // without the cycle: that is the photo's, below it
+  const shown = peShown(job.batchNo ?? 'Batch', job.hint); const title = batchName(shown.info?.now_machine ?? job.machine, job.run) || shown.code;   // without the cycle: that is the photo's, below it
 
   useEffect(() => { let live = true; setErr(null); cropCells(job.batchId).then((d) => { if (live) setData(d); }, (e) => { if (live) { setErr(e.message); setBusy(null); } }); return () => { live = false; }; }, [job.batchId, tries]);
   // the photo, once per pick

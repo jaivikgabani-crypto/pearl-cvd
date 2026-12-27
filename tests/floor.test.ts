@@ -225,8 +225,8 @@ describe('batch name (machine + run, owner 10-12-2026)', () => {
   const b = { batch_no: 'P1078', ident_machine: 'PE01', ident_run: 'MAY01-26', former_nos: [{ no: 'P1001', from_cycle: 1, to_cycle: 1 }] };
   it('names a batch by the machine it is or was last on and its run, else its number', () => {
     expect(batchTitle(b)).toMatch(/^PE01 · MAY 01(-26)?$/);
-    expect(batchTitle(b, '', 'PE07')).toMatch(/^PE07 · MAY 01(-26)? \(from PE01\)$/);
-    expect(batchTitle({ ...b, last_cycle: { machine: 'PE07' } })).toMatch(/^PE07 · MAY 01(-26)? \(from PE01\)$/);   // back in the lab: where it ran last
+    expect(batchTitle(b, '', 'PE07')).toMatch(/^PE07\/PE01 · MAY 01(-26)?$/);
+    expect(batchTitle({ ...b, last_cycle: { machine: 'PE07' } })).toMatch(/^PE07\/PE01 · MAY 01(-26)?$/);   // back in the lab: where it ran last
     expect(batchTitle({ batch_no: 'P9' })).toBe('P9');
     expect(batchTitle(null)).toBe('New batch');
   });

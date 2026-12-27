@@ -21,6 +21,7 @@ import { oddOnes, type Pick, spread, spreadText } from '@/lib/batchSources';
 import { closest, leftText, middle, sizeOf } from '@/lib/pickPieces';
 import PieceSources from './PieceSources';
 import Num from '@/components/Num';
+import { KindPill } from '@/components/KindPill';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
@@ -268,7 +269,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
               look={(c) => (c.piece_type === 'seed' ? { look: 'seed', style: { fill: shade(c.start_height), color: '#fff' } } : { look: 'block' })} onEmpty={(g) => { setAdded(null); setPicking({ row: g.row, col: g.col }); }} />
             {placed.length > 1 && <button type="button" onClick={() => arrange([], true)} className="press mx-auto mt-2 block min-h-11 rounded-xl px-4 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-slate-300">Auto-place again · lowest in centre, highest at edge</button>}
             {empty > 0 && placed.length > 0 && <p className="mt-1 text-center text-xs font-medium text-slate-600">{empty} place{empty === 1 ? '' : 's'} empty: {empty === 1 ? 'it gets' : 'they get'} no number when you save</p>}
-            {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Purple = block.</p>}
+            {placed.length > 0 && <p className="mt-1 text-center text-xs text-slate-500">Each place shows its number and the height of its piece. Darker blue = higher seed · Green = block.</p>}
           </div>
         ) : null}
         {placed.length > 0 && (
@@ -425,7 +426,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
             {results.map(([t, r]) => (
               <li key={r[0]} className="flex items-center gap-2"><button onClick={() => pick(t, r)} className="flex min-h-14 min-w-0 flex-1 items-center py-2 text-left">
                 <span className="min-w-0 flex-1">
-                <span className={`mr-2 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase text-white ${t === 'seed' ? 'bg-sky-700' : 'bg-violet-700'}`}>{t}</span>
+                <KindPill kind={t} className="mr-2" />
                 <PeCode no={r[1]} hint={{ machine: r[8], run: r[9], size: r[4] }} />
 
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm{r[10] ? ` · ${r[10]}` : ''}</span>

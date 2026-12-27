@@ -21,10 +21,10 @@ import { WhoChips, whoKeeps, type Who } from '@/components/laser/Outside';
 import { hoursSince } from '@/lib/floor';
 import { DEPT_KINDS, ofKinds, useHandovers } from '@/lib/handover';
 import HoldList from '@/components/laser/HoldList';
-import { jobFor, ISSUE_FIRST_BOX, LASER_BOX_LABEL, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
+import { inLaserBox, jobFor, type LaserJob, piecesText, refreshLaser, useLaser } from '@/lib/laser';
 import { laserStats, listStats, useChocPcs } from '@/lib/lotFacts';
 import { usePacketBoard } from '@/lib/packets';
-import { boxPlace } from '@/lib/route';
+import { boxTitle, ROLE_NAME, roleOf } from '@/lib/boxRole';
 import LotCard, { LotBanner, LotList } from '@/components/LotCard';
 import { ChocCard } from '@/components/StockCards';
 import LotTitle, { laserLot } from '@/components/LotTitle';
@@ -33,7 +33,7 @@ import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import StationScan from '@/components/StationScan';
 import { keep, kept, useKept } from '@/lib/keep';
-import { isOwner, mayAct } from '@/lib/desk';
+import { isOwner, mayAct, mayBoxes } from '@/lib/desk';
 
 type Tab = 'history' | 'pending' | 'issue' | 'transfer' | 'register' | 'loss' | 'machines';
 const OP = { facing: 'Facing', pkt: 'Cutting / PKT' } as const;
@@ -47,7 +47,7 @@ function LaserInner() {
   // ?new=1 · ?tab=transfer|register · ?job=<id> (from the laser desk, owner 08-12-2026)
   const tabParam = sp.get('tab'); const deep = sp.get('new') !== null || !!tabParam || !!sp.get('job');
   const [tab, setTab] = useState<Tab>(fromLink || piecesOf || sp.get('new') !== null ? 'issue' : tabParam === 'transfer' || tabParam === 'register' || tabParam === 'loss' || tabParam === 'history' || tabParam === 'machines' ? tabParam : deep ? 'pending' : kept<Tab>('laser.tab', 'pending'));
-  const packets = usePacketBoard();   // packets in BOX-2 (issue first) are listed on top of Pending
+  const packets = usePacketBoard();   // packets in the Laser Box (issue first) are listed on top of Pending
   // the list tab (Pending / Register / Loss report) comes back after opening a job and pressing Back (owner 14-12-2026)
   useEffect(() => { if (tab === 'pending' || tab === 'register' || tab === 'loss' || tab === 'history' || tab === 'machines') keep('laser.tab', tab); }, [tab]);
   const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>(); const [sent, setSent] = useState<Sent | null>(null);
@@ -65,7 +65,7 @@ function LaserInner() {
   const [now, setNow] = useState(() => Date.now()); const [who, setWho] = useKept<Who>('laser.who', 'all');
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   const chocPcs = useChocPcs([...(laser?.pending ?? []).flatMap((j) => j.inputs.filter((i) => i.piece_type === 'chocolate' && !i.cells?.length).map((i) => i.piece_id)),
-    ...(laser?.chocolates ?? []).filter((c) => c[12] === ISSUE_FIRST_BOX || (c[10] && now - Date.parse(c[10]) < 30 * 86_400_000 && !c[12])).map((c) => c[0])]);
+    ...(laser?.chocolates ?? []).filter((c) => inLaserBox(c[12], 'laser') || (c[10] && now - Date.parse(c[10]) < 30 * 86_400_000 && !c[12])).map((c) => c[0])]);
   if (!laser) return <Loading text="Loading laser…" hint="First time needs internet" />;
   const job = laser.pending.find((j) => j.id === jobId);
   const close = () => { setTab('pending'); setPre(null); setJobId(null); setScan(undefined); if (fromLink || forBatch || piecesOf || deep) router.replace('/laser'); };
@@ -89,11 +89,11 @@ function LaserInner() {
   const isCurrent = (c: (typeof open)[number]) => now - new Date(c[10]!).getTime() < 30 * 86_400_000 && !c[12];
   const waiting = open.filter(isCurrent).sort((a, b) => String(b[10]).localeCompare(String(a[10])));
   // older chocolates not yet lasered (e.g. old stock entered later, owner 09-12-2026): oldest first
-  const older = open.filter((c) => !isCurrent(c) && !(c[12] && c[12] in LASER_BOX_LABEL)).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
-  // BOX-2 · Laser box (Lab — issue first, owner 20-12-2026): its lots are listed on top and go out before BOX-1 "Hold for laser"
-  const first = laser.chocolates.filter((c) => c[12] === ISSUE_FIRST_BOX && !issuedIds.has(c[0]));
-  const firstPkts = (packets ?? []).filter((b) => (b as { in_box_no?: string | null }).in_box_no === ISSUE_FIRST_BOX && b.items.length > 0);
-  const hold = laser.chocolates.filter((c) => c[12] === 'BOX-1' && !issuedIds.has(c[0])).length;
+  const older = open.filter((c) => !isCurrent(c) && !inLaserBox(c[12])).sort((a, b) => String(a[10]).localeCompare(String(b[10])));
+  // Laser Box (owner 20-12-2026, by role 27-12-2026): its lots are listed on top and go out before Hold for Laser
+  const first = laser.chocolates.filter((c) => inLaserBox(c[12], 'laser') && !issuedIds.has(c[0]));
+  const firstPkts = (packets ?? []).filter((b) => roleOf(b.in_box_no) === 'laser' && b.items.length > 0);
+  const hold = laser.chocolates.filter((c) => inLaserBox(c[12], 'hold_laser') && !issuedIds.has(c[0])).length;
   const chocRow = (c: (typeof waiting)[number]) => <ChocCard key={c[0]} c={c} pcs={chocPcs} now={now} onClick={can('laser.issue') ? () => { setPre(c[0]); setTab('issue'); } : undefined} />;
   const late = laser.pending.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > laser.alert_hours).length;
   const inOrder = [...laser.pending].sort((a, b) => a.issued_at.localeCompare(b.issued_at));
@@ -131,10 +131,10 @@ function LaserInner() {
           <LotList cols>{toAccept.map(jobRow)}</LotList>
         </section>)}
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (
-        <section aria-label={LASER_BOX_LABEL[ISSUE_FIRST_BOX]}>
-          <LotBanner on="wait" title={LASER_BOX_LABEL[ISSUE_FIRST_BOX]} count={first.length + firstPkts.length} note={`Issue these first${hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in BOX-1 · Hold for laser` : ''}.`} />
+        <section aria-label={ROLE_NAME.laser}>
+          <LotBanner on="wait" title={ROLE_NAME.laser} count={first.length + firstPkts.length} note={`Issue these first${hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in ${ROLE_NAME.hold_laser}` : ''}.`} />
           <LotList cols>{first.map(chocRow)}{firstPkts.map((b) => (
-            <LotCard waiting key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxPlace(ISSUE_FIRST_BOX)]}
+            <LotCard waiting key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxTitle({ box_no: '', role: 'laser' })]}
               refNo={`${b.name ? `${b.name} · ` : ''}scan the packet label to issue`}
               onClick={can('laser.issue') ? () => { setPre(null); setTab('issue'); } : undefined} action={can('laser.issue') ? 'Issue →' : undefined} />))}</LotList>
         </section>)}
@@ -155,7 +155,7 @@ function LaserInner() {
         return { id: j.id, no: j.job_no, party: `${j.to}${j.outside ? ' (outside)' : ''}`, title: <LotTitle lot={laserLot(j)} />,
           sub: `${j.processes?.length ? j.processes.join(' + ') : OP[j.operation]} · ${piecesText(left)} · ${j.job_no}` }; })} />}
       {/* the laser operator stays in the laser workspace (owner 20-12-2026): no Boxes */}
-      {tab === 'pending' && !op && <Button kind="secondary" full href="/boxes">Boxes</Button>}
+      {tab === 'pending' && mayBoxes(person, boot) && <Button kind="secondary" full href="/boxes">Boxes</Button>}
       {tab === 'pending' && !op && can('transfer.dept') && <Button kind="secondary" full onClick={() => setTab('transfer')}>Dept transfer</Button>}
       {tab === 'machines' && <Button kind="secondary" full href="/load">Waiting times and machine load</Button>}
       {tab === 'machines' && <Machines laser={laser} open={can('laser.receive') || can('laser.supervise') ? setJobId : undefined} waiting={(id) => !!handWait(id)} load={(j) => (mayLoad(laser, j, !!handWait(j.id)) ? () => setSheet(j.id) : undefined)} />}
