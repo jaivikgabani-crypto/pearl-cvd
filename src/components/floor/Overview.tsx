@@ -20,9 +20,10 @@ import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { mayRunFeed } from '@/lib/runFeed';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
-export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running' | 'defect';
+export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'preprocess' | 'end' | 'photos' | 'running' | 'defect' | 'feed';
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
@@ -103,6 +104,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <span className="flex items-center gap-3">{primary.ic && <ActIcon k={primary.ic} onDark />}<span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span></span><span aria-hidden>→</span></button>}
       {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
         <span className="flex items-center gap-3"><ActIcon k="run" /><span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span></span><span aria-hidden>→</span></button>}
+      {mayRunFeed(person?.role, isOwner(person, boot)) && <button onClick={() => go('feed')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
+        <span className="flex items-center gap-3"><ActIcon k="history" /><span>Run Feed<span className="block text-sm font-normal text-slate-600">This run and the ones before, with photos</span></span></span><span aria-hidden>→</span></button>}
       {m.state === 'operational' && !shut && person && !isOwner(person, boot) && can('floor.end_cycle') && <StopResume m={m} stopped={!!stopped} />}
       {actions.length === 0 && <p className="rounded-2xl bg-white p-4 text-sm text-slate-600">You can see this machine but have no actions here. Ask the admin if you need more rights.</p>}
 

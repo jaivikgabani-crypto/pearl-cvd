@@ -416,7 +416,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
             onKeyDown={(e) => { if (e.key !== 'Enter') return; e.preventDefault(); const qq = normalizeScan(q); if (qq !== q.trim()) setQ(qq);
               const hit = byCode(qq) ?? (results.length === 1 ? results[0] : undefined);
               if (hit) pick(hit[0], hit[1]); }} />
-          <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter pieces" data-kb-nobar>
+          <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-x-auto pb-1" role="group" aria-label="Filter pieces">
             {!!seedSize && <button type="button" aria-pressed={fitSeed} onClick={() => setFitSeed((v) => !v)} className={chip(fitSeed)}>{seedSize}×{seedSize}</button>}
             <input className={hBox} {...nk} placeholder="h min" aria-label="Height from (mm)" value={hMin} onChange={(e) => setHMin(e.target.value)} />
             <span aria-hidden className="text-slate-500">–</span>

@@ -1,6 +1,7 @@
 // What a lot card shows (owner 24-12-2026): its type, the piece breakdown, the three numbers and how late it is. Drawn by components/LotCard.tsx.
 import { f2, type Stats } from './facts';
 import type { Batch } from './floor';
+import { FACING } from './laserRules';
 import type { Lot, LotPiece } from './lot';
 
 export type CardKind = 'chocolate' | 'packet' | 'blocks' | 'seeds' | 'mixed' | 'batch';
@@ -33,7 +34,5 @@ export function statCells(kind: CardKind, s: Stats): StatCell[] {
 export const ageTone = (h: number | null, limit?: number): 'calm' | 'amber' | 'red' => (h == null || !limit || h <= limit ? 'calm' : h > limit * 2 ? 'red' : 'amber');
 /** "Growth side" · "9 × growth side", "1 × both sides" */
 export const sideChips = (sides?: string | null) => (sides && /side/i.test(sides) ? sides.split(', ') : []);
-const FACING = 'Same Ht Facing';
-export const facedBy = (processes?: string[] | null) => !!processes?.includes(FACING);
 /** the batch was faced at the laser after its last cycle */
 export const facedBatch = (b: Pick<Batch, 'last_cycle' | 'route'>) => !!b.last_cycle?.chocolate?.faced || !!b.route?.steps.some((s) => s.dept === 'laser' && s.back_at && s.what.includes(FACING));

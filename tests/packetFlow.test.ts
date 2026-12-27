@@ -1,10 +1,10 @@
 // Drafts on the server, packets with letters, the approval and the history (0179)
 import { describe, expect, it } from 'vitest';
 import { approveProblem } from '../src/components/laser/Approve';
-import { aimOf, badAim } from '../src/components/SrTarget';
+import { aimOf, aimSaved, badAim } from '../src/components/SrTarget';
 import { refusedText } from '../src/lib/floor';
 import { type Handover, ofKinds, type SendItem } from '../src/lib/handover';
-import { historyFilters, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid } from '../src/lib/issueHistory';
+import { dirTabs, historyFilters, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid } from '../src/lib/issueHistory';
 import { briefLabel, lineText, pktCt, pktHeight, pktPcs } from '../src/lib/packetCard';
 import { handRoute, routeText } from '../src/lib/route';
 import { readScan } from '../src/lib/scanResolve';
@@ -43,14 +43,17 @@ describe('approval', () => {
 });
 describe('target of a laser issue', () => {
   it('height and slices, by process', () => {
-    expect(aimOf(['Slice'], '0.7', '4')).toEqual({ um: 700, slices: 4 }); expect(aimOf(['Side DLC'], '700', '4')).toEqual({ um: null, slices: null }); expect(aimOf(['Same Ht Facing'], '7500', '')).toEqual({ um: 7500, slices: null });
-    expect(badAim(['Slice'], '7500', '')).toMatch(/slice height/); expect(badAim(['Slice'], '', '2.5')).toMatch(/whole number/); expect(badAim(['Slice'], '', '')).toBeNull();
+    const t = (face: string, n = '', seed = '') => ({ face, n, seed }); expect(aimOf(['Slice'], t('0.7', '4'))).toEqual({ face: 700, seed: null, slices: 4 }); expect(aimOf(['Side DLC'], t('700', '4', '500'))).toEqual({ face: null, seed: null, slices: null }); expect(aimOf(['Same Ht Facing', 'Seed Remove'], t('7500', '', '0.5'))).toEqual({ face: 7500, seed: 500, slices: null });
+    expect(badAim(['Slice'], t('7500'))).toMatch(/post-facing height/); expect(badAim(['Slice'], t('', '2.5'))).toMatch(/whole number/); expect(badAim(['Slice'], t(''))).toBeNull(); expect(badAim(['Seed Remove'], t('', '', '9000'))).toMatch(/seed height/);
+    // as the server keeps them: one target, or the block's and the seed's
+    expect(aimSaved(['Same Ht Facing', 'Seed Remove'], { face: 4500, seed: 500, slices: null })).toEqual({ target_um: 4500, sr_target_um: 500, slices_per: null }); expect(aimSaved(['Seed Remove'], { face: null, seed: 500, slices: null })).toEqual({ target_um: 500, sr_target_um: 500, slices_per: null }); expect(aimSaved(['Same Ht Facing', 'Seed Remove'], { face: null, seed: 500, slices: null })).toMatchObject({ target_um: null, sr_target_um: 500 });
     expect(aimText(['Slice'], 700, 4)).toBe('4 slices of 700 µm'); expect(aimText(['Seed Remove'], 500)).toBe('SR 500 µm'); expect(aimText(['Same Ht Facing'], 4500)).toBe('To 4500 µm'); expect(aimText(['Separate'], null)).toBeNull();
   });
 });
 describe('history', () => {
   const row = (o: Partial<HistoryRow>): HistoryRow => ({ id: '1', kind: 'laser', at: '2026-12-27T00:00:00Z', ...o });
-  it('each reader has the filters they may use', () => { expect(historyFilters('laser', false).map((x) => x[0])).toEqual(['all', 'laser', 'transfer']); expect(historyFilters('supervisor', false).map((x) => x[0])).toEqual(['all', 'laser', 'polish', 'transfer']); expect(historyFilters('admin', true)).toHaveLength(6); });
+  it('each reader has the filters they may use', () => { expect(historyFilters('laser', false, 'out').map((x) => x[0])).toEqual(['all', 'laser', 'transfer']); expect(historyFilters('supervisor', false, 'out').map((x) => x[0])).toEqual(['all', 'laser', 'polish', 'transfer']); expect(historyFilters('admin', true, 'out').map((x) => x[1])).toEqual(['All', 'Laser', 'Polish', 'Dept transfers', 'Issued to owner', 'Old Kodllin']);
+    expect(historyFilters('admin', true, 'in').map((x) => x[1])).toEqual(['All', 'Laser', 'Polish']); expect(historyFilters('polish', false, 'in').map((x) => x[0])).toEqual(['all', 'polish']); expect(dirTabs().map((x) => x[1])).toEqual(['Issues', 'Receives']); expect(dirTabs('laser').map((x) => x[1])).toEqual(['Issued to laser', 'Back from laser']); });
   it('says what, from, to and who signed', () => {
     const g = row({ kind: 'laser_return', gate: 'polish', from: 'Jayesh', to: 'Deenanath', status: 'accepted', done_by: 'Ravi', pcs: 15, ct: 20 }); expect(KIND_TAG(g)[0]).toBe('Laser → Polish'); expect(rowDone(g)!.text).toBe('Approved by Ravi for Deenanath'); expect(rowSaid(g)).toBe('15 pcs · 20.00 ct');
     expect(rowSaid(row({ kind: 'polish_return', pcs: 7, ct_in: 10, ct: 9.5, held: 1 }))).toBe('7 pcs · 10.00 → 9.50 ct · 1 held'); expect(rowDone(row({ status: 'rejected', done_by: 'Ravi', reason: 'ct' }))).toEqual({ text: 'Turned back by Ravi: ct', bad: true }); expect(rowDone(row({ status: 'pending_receipt' }))).toMatchObject({ wait: true });

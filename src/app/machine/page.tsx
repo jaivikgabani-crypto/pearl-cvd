@@ -10,7 +10,7 @@ import LoadBatch from '@/components/floor/LoadBatch';
 import MachinePhotos from '@/components/floor/MachinePhotos';
 import { type View } from '@/components/floor/Overview';
 import DefectReport from '@/components/floor/DefectReport';
-import { MachineHome, type PastBatch } from '@/components/floor/OwnerMachine';
+import { MachineHome, type PastBatch, RunFeedScreen } from '@/components/floor/OwnerMachine';
 import RunningData from '@/components/floor/RunningData';
 import ReadingForm from '@/components/floor/ReadingForm';
 import StartCycle from '@/components/floor/StartCycle';
@@ -38,7 +38,7 @@ function MachineInner() {
   if (!floor) return <Loading text="Loading…" />;
   if (!m) return <p className="p-6">Machine {code} not found. <Link href="/machines" className="underline">Back</Link></p>;
   const back = () => { setView('overview'); if (doParam) router.replace(`/machine?code=${code}`); };
-  const shut = owner && !['overview', 'photos', 'running'].includes(view);   // forms the server refuses from the owner
+  const shut = owner && !['overview', 'photos', 'running', 'feed'].includes(view);   // forms the server refuses from the owner
   const down = view === 'start' && m.state === 'down';   // the server refuses a start on a machine in maintenance
   if (shut || down) return (
     <main className="mx-auto w-full max-w-2xl space-y-4 px-4 pb-6 pt-4 lg:pb-10"><h1 className="text-2xl font-bold tracking-tight">{m.code}</h1>
@@ -58,6 +58,7 @@ function MachineInner() {
       {/* owner 22-12-2026: no empty ~180 px grey box while the photos load or when there are none: the strip shows once there are photos */}
       {view === 'overview' && top?.id && !!gallery?.length && <div className="mb-4"><PhotoStrip photos={gallery?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={top.no ?? m.code} /></div>}
       {view === 'overview' && <MachineHome m={m} floor={floor} go={setView} onPast={setPast} />}
+      {view === 'feed' && <RunFeedScreen m={m} />}
       {view === 'checklist' && <Checklist m={m} floor={floor} done={back} />}
       {view === 'load' && <LoadBatch m={m} floor={floor} pieces={pieces} done={back} />}
       {view === 'start' && <StartCycle m={m} done={back} pick={params.get('batch') ?? params.get('pick')} />}

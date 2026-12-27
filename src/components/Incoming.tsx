@@ -14,7 +14,8 @@ import { useEffect, useState } from 'react';
 import RouteLine from '@/components/RouteLine';
 import type { ScanReply } from '@/components/ScanChoice';
 import ScanField from '@/components/ScanField';
-import { facedBy, sideChips } from '@/lib/lotCard';
+import { facedBy } from '@/lib/laserRules';
+import { sideChips } from '@/lib/lotCard';
 import { handStats } from '@/lib/lotFacts';
 import { usePeNames } from '@/lib/peNames';
 import { handRoute, routeText } from '@/lib/route';
@@ -82,7 +83,7 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
       {/* every card says the way in full (owner 23-12-2026); was only the lot polish sent (0159) */}
       <RouteLine r={handRoute(h)} />
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
-      {h.kind === 'laser' && (h.target_um || h.slices_per) ? <div className="mt-2"><IssuedWork processes={h.what?.split(', ') ?? []} target={h.target_um} slices={h.slices_per} /></div> : !!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
+      {h.kind === 'laser' && (h.target_um || h.slices_per) ? <div className="mt-2"><IssuedWork job={{ ...h, processes: h.what?.split(', ') }} /></div> : !!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
       {!!h.packets?.length && <div className="mt-2"><PacketCards list={h.packets} /></div>}
       {h.note && <div className="mt-2 break-words rounded-xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {h.note}</div>}
       {h.send && <LotFacts send={h.send} />}

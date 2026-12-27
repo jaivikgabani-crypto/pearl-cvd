@@ -11,14 +11,15 @@ import Issued from '@/components/Issued';
 import ScanField from '@/components/ScanField';
 import WhyAgain from '@/components/WhyAgain';
 import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
-import { AimFields, aimOf, badAim } from '@/components/SrTarget';
-import { aimText, SEED_REMOVE, seedStartText, SR_MAX } from '@/lib/seedHeight';
+import { AimFields, aimOf, aimSaved, badAim } from '@/components/SrTarget';
+import { aimText, seedStartText } from '@/lib/seedHeight';
+import { aimsFor, faceDefault, facesPieces, issueProblem, LASER_PROCESSES, needed, presetFits, presetOf, PRESETS, tooLow, withNeeded } from '@/lib/laserRules';
 import { repeats } from '@/lib/passes';
 import { numMatch } from '@/lib/numMatch';
 import { TwoSignOff } from '@/components/SignOff';
 import { act, type Batch, batchMatches, batchTitle, useFloor, batchHint, lastCycleNo, type Pieces, refreshFloor } from '@/lib/floor';
 import { batchText } from '@/lib/batchName';
-import { type ChocRow, issueRank, type Laser, LASER_PROCESSES } from '@/lib/laser';
+import { type ChocRow, issueRank, type Laser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
@@ -46,7 +47,6 @@ const piecesInLab = (b: Batch) => b.cycles_done > 0 && !b.last_cycle?.is_final &
 // batches whose pieces wait in the lab: only those whose cycle ended in the last 30 days are listed; older ones are found by search (owner 09-12-2026)
 const RECENT_MS = 30 * 86_400_000;
 const recentEnd = (b: Batch) => Date.now() - new Date(b.last_cycle?.end_at ?? 0).getTime() <= RECENT_MS;
-const PROCESSES = LASER_PROCESSES;
 
 // a batch's loose blocks: never the seed's loading weight (start_weight). The floor list has no per-piece weight after a
 // separate-pieces cycle (weighed together), so each shows "—" and the total uses the cycle's weight
@@ -62,7 +62,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const { person } = useSession(); const { pieces, floor } = useFloor();
   // ?pieces=<batch> (owner 06-12-2026): the loose blocks of a short cycle go out together and come back to that batch
   const forBatch = batchId ? floor?.batches?.find((b) => b.id === batchId) ?? null : null;
-  const op = 'facing' as 'facing' | 'pkt'; const [procs, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [why, setWhy] = useDraftState(DK, 'why', ''); const [q, setQ] = useState('');
+  const op = 'facing' as 'facing' | 'pkt'; const [ticked, setProcs] = useDraftState<string[]>(DK, 'procs', []); const [why, setWhy] = useDraftState(DK, 'why', ''); const [q, setQ] = useState('');
   // opened from a chocolate waiting for the laser (or "Send to laser" on a batch): that chocolate is already in the list
   const [picked, setPicked] = useDraftState<Pick[]>(DK, 'picked', () => {
     const c = preselect ? laser.chocolates.find((x) => x[0] === preselect && !issuedIds.has(x[0])) : null;
@@ -70,7 +70,8 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     return forBatch ? batchPicks(forBatch) : [];
   });
   const [dropped, setDropped] = useDraftState<string[]>(DK, 'dropped', []);   // taken off the list by hand: never put back by a refresh
-  const [sr, setSr] = useDraftState(DK, 'sr', ''); const [per, setPer] = useDraftState(DK, 'per', '');   // target height (Slice, Seed Remove, Facing) and slices per block, as typed
+  const [sr, setSr] = useDraftState(DK, 'sr', ''); const [per, setPer] = useDraftState(DK, 'per', '');   // target height of the seed and slices per block, as typed
+  const [face, setFace] = useDraftState<string | null>(DK, 'face', null);   // height after facing; null = not touched: the average of the picked pieces
   useEffect(() => { if (batchId) void refreshFloor(true); }, [batchId]);   // a piece put on hold or taken out a moment ago must not be on this list
   useEffect(() => {   // the batch arrived or changed: its pieces come in, those that left it (held, swapped) go out (the chosen process stays)
     if (!forBatch) return; const now = batchPicks(forBatch);
@@ -132,7 +133,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     const chocs = ids.filter((x) => !x.startsWith('cycle:')), cyc = ids.filter((x) => x.startsWith('cycle:')).map((x) => x.slice(6));
     void supabase().from('cycles').select('laser_plan, laser_remark, sr_target_um').or([chocs.length && `output_chocolate_id.in.(${chocs.join(',')})`, cyc.length && `id.in.(${cyc.join(',')})`].filter(Boolean).join(',')).is('deleted_at', null).then(({ data }) => {
       const rows = (data ?? []) as { laser_plan: string[] | null; laser_remark: string | null; sr_target_um: number | null }[];
-      const plan = [...new Set(rows.flatMap((x) => x.laser_plan ?? []))].filter((x) => PROCESSES.includes(x));
+      const plan = [...new Set(rows.flatMap((x) => x.laser_plan ?? []))].filter((x) => LASER_PROCESSES.includes(x));
       const rem = rows.map((x) => x.laser_remark?.trim()).filter(Boolean).join(' · ');
       if (plan.length) setProcs((x) => [...new Set([...x, ...plan])]);
       if (rem) setNotes((n) => (n.trim() ? n : rem));
@@ -149,13 +150,18 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const from = (p: Pick) => boxPlace(p.box ?? boxOf(p.piece_id));
   const lotOf = useLotOf();
   const facts = (p: Pick, where = true) => factsText({ one: p.piece_type !== 'chocolate', pcs: p.piece_type === 'chocolate' ? chocPcs(p.piece_id) : null, h: p.height, ...ctStats([{ weight: p.weight, lot: lotOf(p.piece_id) }]), where: where ? from(p) : null });
-  const { um: target, slices } = aimOf(procs, sr, per);
   // the seed's own height, where the target is chosen: one line when all are the same, else one for each lot
   const grown = picked.filter((p) => p.piece_type !== 'seed'); const starts = useSeedStarts(grown.map((p) => p.piece_id)); const sameStart = new Set(grown.map((p) => { const s = starts[p.piece_id]; return s === undefined ? '' : seedStartText(s); })).size === 1;
   const toName = (outside ? laser.parties : laser.operators).find((o) => o.id === to)?.name;
   // the same process done before since the last cycle (0173): one more pass, with its reason
-  const lotBatch = jobBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null); const again = repeats(lotBatch?.route?.steps, 'laser', procs);
-  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', aimText(procs, target, slices)].filter(Boolean).join(' · ') });
+  const lotBatch = jobBatch ?? (picked.length === 1 && picked[0].piece_type === 'chocolate' ? (floor?.batches ?? []).find((b) => b.last_cycle?.chocolate?.id === picked[0].piece_id) : null);
+  // the rules (laserRules): what was ticked and what goes with it; facing aims at the average of the pieces unless a height is typed
+  const types = [...new Set(picked.map((p) => p.piece_type))]; const done0 = (lotBatch?.route?.steps ?? []).filter((x) => x.dept === 'laser' && x.back_at).flatMap((x) => x.what.split(' · ')[0].split(', ')); const must = needed(ticked, types, done0); const procs = withNeeded(ticked, types, done0);
+  const heights = picked.flatMap((p) => { if (p.piece_type !== 'chocolate') return [p.height]; const b = (floor?.batches ?? []).find((x) => x.last_cycle?.chocolate?.id === p.piece_id); const h = b?.now_heights ?? b?.last_cycle?.final_heights;
+    const each = h ? b!.cells.map((c) => Number(h[String(c.cell_no)])).filter((x) => x > 0) : []; return each.length ? each : [p.height]; });
+  const avg = facesPieces(procs) ? faceDefault(heights) : null; const aim = { face: face ?? (avg ? String(avg.um) : ''), seed: sr, n: per }; const aims = aimOf(procs, aim); const low = avg ? tooLow(heights, aims.face) : 0;
+  const again = repeats(lotBatch?.route?.steps, 'laser', procs);
+  const route = (boxes: string): Route => ({ from: boxes, to: place(outside ? 'Outside laser' : 'Laser', toName ?? 'choose who'), purpose: [procs.join(' + ') || 'choose the process', aimText(procs, aims.face ?? aims.seed, aims.slices, aims.seed)].filter(Boolean).join(' · ') });
   const addPick = (r: Pick): ScanReply => {
     const name = peText(peShown(r.piece_no, r));
     if (issuedIds.has(r.piece_id)) return { ok: false, text: `${name} is already issued` };
@@ -194,8 +200,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
-    if (!procs.length) return setErr('Choose the process (Separate, Side DLC, Same Ht Facing, Seed Remove, Slice).');
-    const bad = badAim(procs, sr, per); if (bad) return setErr(bad);
+    const bad = badAim(procs, aim) ?? issueProblem(procs, types, aims); if (bad) return setErr(bad);
     if (!forBatch && mixed && homes.some(Boolean)) return setErr(`${batchTitle(homes.find(Boolean)!, 'A batch')}: the pieces of a batch go on their own issue. Take the others off this list.`);
     if (lotBatch?.route?.acid) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
     if (again && !why.trim()) return setErr('Say why it goes to the laser again.');
@@ -228,11 +233,19 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       </section>
       <section className="space-y-3" aria-label="Process">
         <h2 className="font-semibold">Process</h2>
+        <div className="grid gap-2" role="group" aria-label="Usual groups">
+          {PRESETS.filter((x) => presetFits(x, types)).map((x) => { const on = presetOf(procs, types, done0) === x.id; return <button key={x.id} type="button" onClick={() => setProcs(on ? [] : x.procs)} aria-pressed={on}
+            className={`press min-h-12 rounded-xl px-4 py-2 text-left font-semibold ${on ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{[...needed(x.procs, types, done0), x.name].join(' + ')}</button>; })}
+        </div>
+        <p className="text-sm text-slate-600">Or one by one:</p>
         <div className="flex flex-wrap gap-2" role="group" aria-label="Process">
-          {PROCESSES.map((pr) => <button key={pr} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
+          {LASER_PROCESSES.map((pr) => <button key={pr} type="button" disabled={must.includes(pr)} onClick={() => setProcs((x) => (x.includes(pr) ? x.filter((y) => y !== pr) : [...x, pr]))} aria-pressed={procs.includes(pr)}
             className={`h-11 rounded-xl px-4 font-semibold ${procs.includes(pr) ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>{pr}</button>)}
         </div>
-        <AimFields procs={procs} h={sr} setH={setSr} n={per} setN={setPer} />
+        {must.length > 0 && <p className="text-sm text-slate-600">A chocolate that is sliced needs {must.join(' and ')} first: added by itself.</p>}
+        <AimFields procs={procs} v={aim} set={(x) => { if (x.face !== undefined) setFace(x.face); if (x.seed !== undefined) setSr(x.seed); if (x.n !== undefined) setPer(x.n); }} note={avg && <>
+          <p>Average of the picked pieces: <b className="tabular-nums">{avg.um} µm</b>{face == null || aims.face === avg.um ? '' : <> · <button type="button" onClick={() => setFace(null)} className="min-h-11 font-semibold underline">Use the average</button></>}</p>
+          {low > 0 && <p className="text-amber-900">{low} of {heights.length} {low === 1 ? 'piece is' : 'pieces are'} lower than that already. <button type="button" onClick={() => setFace(String(avg.low))} className="min-h-11 font-semibold underline">Use the lowest: {avg.low} µm</button></p>}</>} />
         {sameStart && <SeedStartLine s={starts[grown[0].piece_id]} />}
       </section>
       {again && <WhyAgain dept="laser" before={again} why={why} setWhy={setWhy} must />}
@@ -286,7 +299,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
           challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
-          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...(target ? { target_um: target } : {}), ...(slices ? { slices_per: slices } : {}), ...(procs.includes(SEED_REMOVE) ? { sr_target_um: target && target <= SR_MAX ? target : null } : {}), taken_by: taker?.id ?? null,
+          gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...Object.fromEntries(Object.entries(aimSaved(procs, aims)).filter(([k, v]) => v != null || (k === 'sr_target_um' && aimsFor(procs).seed))), taken_by: taker?.id ?? null,
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(jobBatch ? { batch_id: jobBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));

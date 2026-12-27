@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { originalLink, photoLinks } from '@/lib/photos';
+import { photoBytes } from '@/lib/sharePhoto';
+import SharePhoto from './SharePhoto';
 
 export interface GalleryPhoto { src: string; full?: string | null; alt: string; /** store path: the original is asked for when it is opened */ path?: string | null }
 
@@ -124,19 +126,26 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
   const [seen, setSeen] = useState<Record<string, 'ok' | 'bad'>>({});
   const [tries, setTries] = useState(0);
   const go = useCallback((d: number) => { if (n > 1) { setI((k) => (k + d + n) % n); setZ({ s: 1, x: 0, y: 0 }); } }, [n]);
+  // 27-12-2026: the sharp copy comes as bytes, once: the same bytes are what Share sends, so the share sheet opens on the first tap
+  const [got, setGot] = useState<Record<string, { url: string; blob: Blob }>>({}); const urls = useRef<string[]>([]);
+  useEffect(() => { const u = urls.current; return () => { u.forEach((x) => URL.revokeObjectURL(x)); u.length = 0; }; }, []);
   useEffect(() => {
     if (!cur.full || cur.full === cur.src || sharp[i]) return;
-    let live = true; const im = new Image();
+    let live = true; const im = new Image(); const ctl = new AbortController();
     const full = cur.full;
-    im.onload = () => { if (live && !looksBroken(im)) { setSeen((m) => ({ ...m, [`${full}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
-    im.src = cur.full;
-    return () => { live = false; };
+    void photoBytes(full, ctl.signal).then((blob) => {
+      if (!live) return; const url = blob ? URL.createObjectURL(blob) : full; if (blob) urls.current.push(url);
+      im.onload = () => { if (live && !looksBroken(im)) { if (blob) setGot((m) => ({ ...m, [full]: { url, blob } })); setSeen((m) => ({ ...m, [`${url}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
+      im.src = url;
+    });
+    return () => { live = false; ctl.abort(); };
   }, [i, cur.full, cur.src, sharp, tries]);
+  const bytes = async () => { const f = cur.full; return (f && (got[f]?.blob ?? await photoBytes(f))) || photoBytes(cur.src); };
   useEffect(() => {   // the photos one swipe away are ready too
     if (n < 2) return;
     for (const d of [-1, 1]) { const p = list[(i + d + n) % n]; if (p?.src) new Image().src = p.src; }
   }, [i, n, list]);
-  const url = sharp[i] && cur.full ? cur.full : cur.src;
+  const url = sharp[i] && cur.full ? got[cur.full]?.url ?? cur.full : cur.src;
   const key = `${url}#${tries}`; const state = seen[key];
   // the preview failed / is cut: go straight to the full original; only when that fails too, say so (Retry)
   const toFull = () => { if (!sharp[i] && cur.full && cur.full !== cur.src) setSharp((s) => ({ ...s, [i]: true })); else setSeen((m) => ({ ...m, [key]: 'bad' })); };
@@ -201,6 +210,7 @@ function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; c
           <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
           {n > 1 && <span className="tabular-nums text-[rgba(255,255,255,0.75)]" aria-live="polite">{i + 1} / {n}</span>}
           {z.s > 1 && <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="min-h-9 rounded-lg border border-[rgba(255,255,255,0.5)] px-2.5">1×</button>}
+          {state === 'ok' && <SharePhoto key={i} alt={cur.alt} get={bytes} />}
         </div>
         {n > 1 && <>
           <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-1/2 -translate-y-1/2 text-2xl`}>‹</button>

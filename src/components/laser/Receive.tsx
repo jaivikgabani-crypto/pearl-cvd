@@ -66,7 +66,7 @@ export default function Receive({ job, laser, done, onSent }: { job: LaserJob; l
       {/* the cycle result photo of the lot issued to the laser, right on the job (owner 20-12-2026) */}
       {[...new Set(job.inputs.filter((i) => i.piece_type === 'chocolate').map((i) => i.piece_id))].slice(0, 3).map((id) =>
         <ResultFigure key={id} kind="chocolate" id={id} label={peShown(job.inputs.find((i) => i.piece_id === id)?.piece_no ?? 'Chocolate').code} />)}
-      <IssuedWork processes={job.processes?.length ? job.processes : [OP[job.operation]]} target={job.target_um ?? job.sr_target_um} slices={job.slices_per} />
+      <IssuedWork job={{ ...job, processes: job.processes?.length ? job.processes : [OP[job.operation]] }} />
       {!job.pending && <JobPackets job={job.id} />}
       <OpenJobCard rows j={{ dept: 'laser', ...job, machines: laser.job_machines?.[job.id] ?? [], accepted: laser.accepted?.[job.id] ?? null }} />
       {w ? <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{w.status === 'rejected' ? <><b>Not accepted by the laser.</b> The sender has it back to send again or recall.</> : <><b>Waiting for the laser to accept.</b> Any laser operator can accept it with their PIN. The work can be entered after that.</>}</p>

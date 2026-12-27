@@ -1,7 +1,9 @@
 'use client';
 // Target seed height for Seed Remove (owner 25-12-2026): µm or mm, both shown. Optional; shown only while Seed Remove is ticked.
+import type { ReactNode } from 'react';
+import { aimsFor, FACE_WORD, SEED_WORD, SLICES_WORD } from '@/lib/laserRules';
 import { useNumKeys } from '@/lib/numkeys';
-import { aimed, aimMax, parseTarget, SR_MAX, SR_MIN, targetText, targetWord } from '@/lib/seedHeight';
+import { faceMax, parseTarget, SR_MAX, SR_MIN, targetText } from '@/lib/seedHeight';
 
 /** a typed target that is no height: the form is not saved with it */
 export const badTarget = (on: boolean, text: string, max = SR_MAX, name = 'Target seed height') => (on && !!text.trim() && parseTarget(text, max) == null ? `${name}: type µm like 500, or mm like 0.50 (${SR_MIN} to ${max} µm).` : null);
@@ -16,20 +18,24 @@ export default function SrTarget({ value, onChange }: { value: string; onChange:
     </label>);
 }
 
-/** the target height and the slices per block of a laser issue (0179), for Slice, Seed Remove and Same Ht Facing. Both optional */
-export interface Aim { um: number | null; slices: number | null }
-export const badAim = (procs: string[], h: string, n: string): string | null => badTarget(aimed(procs), h, aimMax(procs), `Target ${targetWord(procs).toLowerCase()}`)
-  ?? (procs.includes('Slice') && n.trim() && !(Number.isInteger(Number(n)) && Number(n) >= 1 && Number(n) <= 50) ? 'Slices per block: type a whole number, 1 to 50.' : null);
-export const aimOf = (procs: string[], h: string, n: string): Aim => ({ um: aimed(procs) ? parseTarget(h, aimMax(procs)) : null, slices: procs.includes('Slice') ? Number(n) || null : null });
-export function AimFields({ procs, h, setH, n, setN }: { procs: string[]; h: string; setH: (v: string) => void; n: string; setN: (v: string) => void }) {
-  const nk = useNumKeys(); if (!aimed(procs)) return null; const { um } = aimOf(procs, h, n); const bad = badAim(procs, h, n); const word = `Target ${targetWord(procs).toLowerCase()}`;
-  const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900';
+/** the targets of a laser issue as typed (0179, 0183): the height after facing (of the slices when it is sliced), what is to be left of the seed, slices per block */
+export interface AimText { face: string; seed: string; n: string }
+export const badAim = (procs: string[], v: AimText): string | null => { const on = aimsFor(procs); return badTarget(on.face, v.face, faceMax(procs), FACE_WORD) ?? badTarget(on.seed, v.seed, SR_MAX, SEED_WORD)
+  ?? (on.slices && v.n.trim() && !(Number.isInteger(Number(v.n)) && Number(v.n) >= 1 && Number(v.n) <= 50) ? `${SLICES_WORD}: type a whole number, 1 to 50.` : null); };
+export const aimOf = (procs: string[], v: AimText) => { const on = aimsFor(procs); return { face: on.face ? parseTarget(v.face, faceMax(procs)) : null, seed: on.seed ? parseTarget(v.seed) : null, slices: on.slices ? Number(v.n) || null : null }; };
+/** as the server keeps them: target_um is the height after facing, or the seed's when nothing is faced (0179) */
+export const aimSaved = (procs: string[], a: ReturnType<typeof aimOf>) => ({ target_um: a.face ?? (aimsFor(procs).face ? null : a.seed), sr_target_um: a.seed, slices_per: a.slices });
+export function AimFields({ procs, v, set, note }: { procs: string[]; v: AimText; set: (x: Partial<AimText>) => void; /** under the height after facing */ note?: ReactNode }) {
+  const nk = useNumKeys(); const on = aimsFor(procs); if (!on.face && !on.seed) return null; const a = aimOf(procs, v); const bad = badAim(procs, v);
+  const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900'; const said = [a.face && targetText(a.face), a.seed && `Seed ${targetText(a.seed)}`].filter(Boolean).join(' · ');
   return (
-    <div className="space-y-1 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-inset ring-sky-200">
-      <div className={`grid gap-3 ${procs.includes('Slice') ? 'grid-cols-2' : ''}`}>
-        <label className="block font-medium">{word}<input {...nk} data-kb-unit="µm" className={box} placeholder={procs.includes('Slice') ? '700 or 0.70' : '500 or 0.50'} aria-label={word} value={h} onChange={(e) => setH(e.target.value)} /></label>
-        {procs.includes('Slice') && <label className="block font-medium">Slices per block<input {...nk} className={box} placeholder="e.g. 4" aria-label="Slices per block" value={n} onChange={(e) => setN(e.target.value)} /></label>}
+    <div className="space-y-2 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-inset ring-sky-200">
+      <div className="grid gap-3 min-[360px]:grid-cols-2">
+        {on.slices && <label className="flex flex-col justify-between font-medium">{SLICES_WORD}<input {...nk} className={box} placeholder="e.g. 4" aria-label={SLICES_WORD} value={v.n} onChange={(e) => set({ n: e.target.value })} /></label>}
+        {on.face && <label className={`flex flex-col justify-between font-medium ${on.slices || on.seed ? '' : 'col-span-full'}`}>{FACE_WORD} (µm)<input {...nk} data-kb-unit="µm" className={box} placeholder={on.slices ? '700 or 0.70' : '4500 or 4.50'} aria-label={FACE_WORD} value={v.face} onChange={(e) => set({ face: e.target.value })} /></label>}
+        {on.seed && <label className={`flex flex-col justify-between font-medium ${on.face && !on.slices ? '' : 'col-span-full'}`}>{SEED_WORD} (µm)<input {...nk} data-kb-unit="µm" className={box} placeholder="500 or 0.50" aria-label={SEED_WORD} value={v.seed} onChange={(e) => set({ seed: e.target.value })} /></label>}
       </div>
-      {bad ? <p className="text-red-700" role="alert">{bad}</p> : um ? <p className="font-semibold tabular-nums" aria-live="polite">{targetText(um)}</p> : <p>In µm or mm. Optional: the laser sees it large on its job.</p>}
+      {note}
+      {bad ? <p className="text-red-700" role="alert">{bad}</p> : said ? <p className="font-semibold tabular-nums" aria-live="polite">{said}</p> : <p>In µm or mm. The laser sees it large on its job.</p>}
     </div>);
 }

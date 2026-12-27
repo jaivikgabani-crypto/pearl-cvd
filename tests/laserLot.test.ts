@@ -11,7 +11,7 @@ const inp = (o: Partial<LaserInput>): LaserInput => ({ id: 'i', piece_type: 'blo
 describe('heights in µm', () => {
   it('mm and µm are told apart; what is shown is always µm', () => {
     expect(parseUm('4.5')).toBe(4500); expect(parseUm('0,7')).toBe(700); expect(parseUm('700')).toBe(700); expect(parseUm('')).toBeNull(); expect(parseUm('0')).toBeNull(); expect(parseUm('3.24', true)).toBe(3.24);
-    expect(umText(3.241)).toBe('3241'); expect(umText(null)).toBe(''); expect(tidyUm('0.7')).toBe('700'); expect(beforeText(cells[0], {})).toBe('4500');
+    expect(umText(3.241)).toBe('3241'); expect(umText(null)).toBe(''); expect(tidyUm('0.7')).toBe('700'); expect(beforeText(job(null, 'Separate'), cells[0], {})).toBe('4500');
   });
 });
 
@@ -23,7 +23,7 @@ describe('separate and facing', () => {
   });
   it('says what is missing or wrong', () => {
     const p = (f: LotForm) => lotProblem(j, f, cells, 100);
-    expect(p(form({ c1: { a: '4400' } }))).toBe('Piece 2: enter the height after.'); expect(p(form(all({ a: '4600' }), { total: { blocks: '90' } }))).toMatch(/4600 µm after is more than 4500 µm before/);
+    expect(p(form({ c1: { a: '4400' } }))).toBe('Piece 2: enter the post-facing height.'); expect(p(form(all({ a: '4600' }), { total: { blocks: '90' } }))).toMatch(/4600 µm after is more than 4500 µm before/);
     expect(p(form(all({ a: '4400' })))).toMatch(/enter their total ct/); expect(p(form(all({ a: '4400' }), { total: { blocks: '101' } }))).toMatch(/more than was issued/); expect(p(form(all({ a: '44' }), { total: { blocks: '9' } }))).toMatch(/Check the unit/);
     expect(p(form(all({ hold: 'REJECT · x', w: '3' })))).toMatch(/Every piece is on hold/);
   });
@@ -56,16 +56,16 @@ describe('slice', () => {
 describe('seed remove', () => {
   const j = job(null, 'Seed Remove'); const l = [cells[0]];
   it('blocks and seeds, each with its heights and total', () => {
-    const f = form({ c1: { a: '3700', seed: { b: '750', a: '700' } } }, { total: { blocks: '8' } }); expect(lotProblem(j, f, l)).toBe('Weigh all seeds together: enter their total ct.'); f.total.seeds = '1'; expect(lotProblem(j, f, l, 10)).toBeNull();
-    expect(lotPayload(j, f, l, null)).toMatchObject({ blocks_total: 8, seeds_total: 1, rows: [{ height: 3.7, seed: { before: 0.75, height: 0.7 } }] });
+    const f = form({ c1: { b: '3750', a: '3700', seed: { b: '750', a: '700' } } }, { total: { blocks: '8' } }); expect(lotProblem(j, f, l)).toBe('Weigh all seeds together: enter their total ct.'); f.total.seeds = '1'; expect(lotProblem(j, f, l, 10)).toBeNull();
+    expect(lotPayload(j, f, l, null)).toMatchObject({ blocks_total: 8, seeds_total: 1, rows: [{ before: 3.75, height: 3.7, seed: { before: 0.75, height: 0.7 } }] });
   });
   it('a block without its seed on gives no seed', () => expect(outLines(j, form({}), lotOfInputs([inp({})])).map((x) => x.kind)).toEqual(['blocks']));
 });
 
 describe('to polish only when faced', () => {
   it('needs both heights; faced when every one went down, or facing was issued', () => {
-    const f = (a: string) => form(all({ a })); expect(notFaced(job(null, 'Separate'), form({}), cells, 'blocks')).toMatch(/Enter the heights/); expect(notFaced(job(null, 'Separate'), f('4500'), cells, 'blocks')).toMatch(/Not faced/);
-    expect(notFaced(job(null, 'Separate'), f('4500'), cells, 'blocks', true)).toBeNull(); expect(notFaced(job(null, 'Separate', 'Same Ht Facing'), f('4500'), cells, 'blocks')).toBeNull(); expect(notFaced(job(null, 'Separate'), f('4400'), cells, 'blocks')).toBeNull();
+    const f = (a: string) => form(all({ a })); expect(notFaced(job(null, 'Same Ht Facing'), form({}), cells, 'blocks')).toMatch(/Enter the heights/); expect(notFaced(job(null, 'Separate'), f('4500'), cells, 'blocks')).toMatch(/Not faced/);
+    expect(notFaced(job(null, 'Separate'), f('4500'), cells, 'blocks', true)).toBeNull(); expect(notFaced(job(null, 'Separate', 'Same Ht Facing'), f('4500'), cells, 'blocks')).toBeNull(); expect(notFaced(job(null, 'Separate'), f('4400'), cells, 'blocks')).toMatch(/Not faced/);
   });
 });
 
@@ -79,7 +79,7 @@ describe('the lots of a job', () => {
     expect(lotOfInputs([r1])[0]).toMatchObject({ key: 'c2', sr: 2, ref: { input_id: 'r1' }, inBatch: true }); expect(lotOfInputs([b], [a, r1, inp({ id: 'x' }), b])[0].sr).toBe(2);
   });
   it('a whole chocolate is one line', () => {
-    const c = inp({ id: 'c', piece_type: 'chocolate' }), f = form({ whole: { a: '4400' } }, { total: { blocks: '9' } }); expect(lotProblem(wholeJob(job(null, 'Side DLC')), f, wholeLot(c), 10)).toBeNull();
-    expect(wholePayload(f, c)).toEqual({ kind: 'whole', input_id: 'c', weight: 9, before: 4.5, height: 4.4, length: 10, width: 10 });
+    const c = inp({ id: 'c', piece_type: 'chocolate' }), f = form({ whole: { a: '4400' } }, { total: { blocks: '9' } }); expect(lotProblem(wholeJob(job(null, 'Same Ht Facing')), f, wholeLot(c), 10)).toBeNull();
+    expect(wholePayload(job(null, 'Same Ht Facing'), f, c)).toEqual({ kind: 'whole', input_id: 'c', weight: 9, before: 4.5, height: 4.4, length: 10, width: 10 });
   });
 });

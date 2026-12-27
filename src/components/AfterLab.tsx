@@ -13,7 +13,7 @@ import { Button } from '@/components/ui';
 import { handLot, useLotTexts } from '@/components/LotTitle';
 import { act, useFloor } from '@/lib/floor';
 import type { Handover } from '@/lib/handover';
-import { facedBy } from '@/lib/lotCard';
+import { polishStop } from '@/lib/laserRules';
 import { uuid } from '@/lib/outbox';
 import { nextSteps } from '@/lib/passes';
 import { usePolish } from '@/lib/polish';
@@ -38,7 +38,8 @@ export default function AfterLab({ h, close }: { h: Handover; close: () => void 
   const b = (floor?.batches ?? []).find((x) => (no && x.batch_no === no) || x.cells.some((c) => nos.has(c.piece_no)) || (whole && !!x.last_cycle?.chocolate?.chocolate_no && nos.has(x.last_cycle.chocolate.chocolate_no))) ?? null;
   const kind = h.kind === 'polish_return' ? 'polish_return' as const : 'laser_return' as const; const jobId = h.polish_send?.job_id; const acid = kind === 'polish_return' && !boiled && !!jobId && (board?.acid_pending ?? []).some((j) => j.id === jobId);
   const at = b?.route?.at; const rest = b && (at === 'polish' ? kind === 'polish_return' : at === 'laser' && kind === 'laser_return') ? (at === 'polish' ? b.route?.polish_job?.cells.length ?? 1 : 1) : 0;
-  const faced = facedBy(h.send?.processes) || !!b?.last_cycle?.chocolate?.faced || !!h.send?.items.length && h.send.items.every((x) => Number(x.before) > Number(x.after));
+  const items = h.send?.items ?? []; const sliced = new Set(items.filter((x) => x.role === 'child_plate').map((x) => x.cell_no ?? null));
+  const faced = !!b?.last_cycle?.chocolate?.faced || !!items.length && !polishStop(h.send?.processes, items.map((x) => ({ b: Number(x.before) || null, a: Number(x.after) || null, cut: x.type === 'block' && sliced.has(x.cell_no ?? null) })));
   const { say, steps } = nextSteps({ kind, faced, whole, rest, acid, batch: b, loose: !b }, can);
   return (
     <section aria-label="What next?" role="status" className="space-y-3 rounded-2xl border-2 border-emerald-600 bg-white p-4 shadow-sm">

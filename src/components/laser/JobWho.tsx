@@ -20,4 +20,4 @@ export default function JobWho({ job, laser, hand }: { job: LaserJob; laser: Las
   </span>;
 }
 /** the row that says what to do */
-export const jobTask = (j: LaserJob, or: string) => ({ work: j.processes?.length ? j.processes : [or], sr: aimText(j.processes, j.target_um ?? j.sr_target_um, j.slices_per), note: j.notes });
+export const jobTask = (j: LaserJob, or: string) => ({ work: j.processes?.length ? j.processes : [or], sr: aimText(j.processes, j.target_um ?? j.sr_target_um, j.slices_per, j.sr_target_um), note: j.notes });

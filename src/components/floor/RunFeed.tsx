@@ -5,6 +5,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
 import PhotoView from '@/components/PhotoView';
+import SharePhoto from '@/components/SharePhoto';
+import { originalPhoto } from '@/lib/photos';
+import { photoBytes } from '@/lib/sharePhoto';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
@@ -133,7 +136,9 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; n
       {e.plan && (e.plan.go ? <p className="text-xs text-slate-600">Plan: {e.plan.t}</p>
         : <p className="flex items-start gap-2 rounded-xl bg-sky-500/10 px-3 py-2 text-sm text-sky-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
       {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
-        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(e)} ${clock(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>
+        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => { const src = urls[p.storage_path]; const alt = `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(e)} ${clock(p.taken_at)}`;
+          return <Shot key={p.id} p={p}><div className="relative"><PhotoView src={src} full={full[p.storage_path]} path={p.storage_path} lazy alt={alt} className="block aspect-square w-full" />
+            {src && <SharePhoto small alt={alt} get={async () => (await originalPhoto({ id: p.id, path: p.storage_path })) ?? photoBytes(src)} />}</div></Shot>; })}</div>
         {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-sky-700">Show all {e.photos.length} photos</button>}</div>}
     </div></li>;
 }
