@@ -3,7 +3,7 @@
 // and a search by any name or number. Several can be ticked. Nothing is moved: only the history is joined.
 import { useEffect, useState } from 'react';
 import { PeCode } from '@/components/PeCode';
-import Sheet from '@/components/Sheet';
+import Sheet from '@/components/ui/Sheet';
 import { Loading, Pill } from '@/components/ui';
 import { type Candidate, cyclesText, hoursText, why } from '@/lib/runHistory';
 import { supabase } from '@/lib/supabase';

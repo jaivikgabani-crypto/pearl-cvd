@@ -61,6 +61,12 @@ Every laser screen, check, height table, packet and the polish gate asks this fi
 - What was asked (processes, target, slices) stays on top while the table scrolls (`WorkBar`).
 - Issues (laser, polish, dept transfer, owner, old Kodllin) and Receives (back from laser / polish, vault) are two tabs, never one list; `issue_history(p_dir)` filters on the server (0183).
 
+## Pearl UI v1 (owner 27-12-2026, permanent): `docs/design-system.md`, tokens `src/styles/tokens.css`
+- 4 neutral layers, no navy: L0 canvas #F3F5F8 / #0B0D10, L1 solid cards and tables #FFFFFF / #14171C (no blur), L2 glass chrome (top bar, tabs, FocusBar, StickyBar), L3 sheets #FFFFFF / #1C2026.
+- One solid monochrome primary `<Button>` per screen or sheet. Disabled is always hollow and faded, never a grey block. Red only for destructive / hold / reject; emerald / amber / red stay factory status.
+- New sheets and dialogs use `Sheet`, inputs `Field` / `NumField`, filter rows `FilterBar`, floating process headers `StickyBar` (`src/components/ui`). Radii xl / 2xl / t-3xl; buttons and inputs h-12, chips h-11.
+- No share icon or overlay on a thumbnail. Guard: `tests/designSystemGuard.test.ts`.
+
 ## Efficiency rules
 - Never scan the whole repo. Targeted grep/glob, read only needed files, big files in ranges.
 - Free tools detect problems, AI only fixes. Run tests/lint/typecheck/Lighthouse/advisors first and work from their output; never browse code to "look for bugs".

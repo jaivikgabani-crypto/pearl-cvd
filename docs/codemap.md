@@ -12,6 +12,7 @@
 - dashboard: `src/app/dashboard/page.tsx` (one `dashboard` RPC, p_days 7/30/90, needs `reports.view`, cached for offline); home desks `src/app/page.tsx` + `src/components/desk/*`.
 
 ## Gotchas
+- UI kit (PR 158, Pearl UI v1): `src/components/ui/` (index = old ui.tsx; Button, Sheet, Field, FilterBar, StickyBar), tokens `src/styles/tokens.css`, `docs/design-system.md`. Unlayered CSS beats Tailwind utilities: a `.btn-*` colour cannot be overridden by a `bg-*` class.
 - Every save goes through the outbox first (`act()` in `src/lib/floor.ts`); UI shows the projected state before the server confirms. `next.config.ts` sets NEXT_PUBLIC_BUILD from VERCEL_GIT_COMMIT_SHA; phones on an old build reload via `/api/version`.
 - Code comments carry dated owner decisions ("owner 02-12-2026"); don't undo them in a fix. `npm run lint` has ~13 warnings in `test-data/` and `scripts/`; 0 errors is the bar.
 - Legacy e2e scripts in `scripts/e2e_*.mjs` create TEST rows via service role; the Playwright suite in `e2e/` uses only a pre-made staging test device.
@@ -20,7 +21,7 @@
 - e2e reading specs need a Running staging machine: `node scripts/staging-seed.mjs` (idempotent, staging only) starts a cycle on `E2E_MACHINE`. A Running machine opens straight on the reading form.
 - names (PERMANENT RULE, owner 23-12-2026, 0158; CLAUDE.md "Naming", CI guard `tests/peCodeGuard.test.ts`): every user-facing batch / chocolate / packet / block / seed leads with its Pearl Exim code, DB number small and muted beside it, never raw as main text; every scan / search takes both the code and the old number: `<PeCode no hint now />` / `<PeCodes nos />` (`src/components/PeCode.tsx`), text = `peShown()` / `usePeNames()` (`src/lib/peNames.ts`, batched rpc `piece_codes`, kept offline), rules in `src/lib/peCode.ts` (`peName`; TS `parseRunCode` = SQL `pe_run_parts`, change both). A batch keeps its first machine; a block its grown-in batch + cell; year only when not this year. Typed / scanned codes = `pe_lookup` behind `scan_lookup` + `stock_search_f`. QR, URLs and DB keep the old numbers. Cycle shown = `lastCycleNo()`, never `cycles_done`. `BatchName` = same name without a number; `nameMatch(q, batchText())` searches. Machine cards show the run only. Moly sizes are read from the moly number (`src/lib/moly.ts`). Moved batch = `PE20/PE22 · MAY 03` (0180, 27-12-2026): `peCode.ts` pairs, SQL `pe_parse` / `pe_lookup` key `first`.
 - design (owner 10-12-2026 "calm, simple"): `@theme` in `src/app/globals.css` makes bold = 600; pills are tints without rings; headings sentence case; glass only on floating bars; Android gets real refraction (`.lg-refract` + `RefractFilter` in `AppShell.tsx`, html[data-refract]), iPhone keeps blur.
-- dark mode: html[data-theme] set before paint by `THEME_SCRIPT` (`src/lib/theme.ts`, in layout.tsx); choice on More → Appearance + sun/moon button in the top bar. Dark is "lights out": pure #000 page, #1c1c1e cards with hairlines (no shadows), Apple-grey neutrals; text-white stays white and solid fills keep deep colour (no pastel flip); calm but slightly saturated colours, titles white (owner 11-12-2026); primary = #2f6aad, selected = #3a3a3c. `globals.css` mirrors the Tailwind palette under html[data-theme=dark] (no dark: classes); hand-made glass/buttons have their own dark rules; SVG fills use var(--color-*).
+- dark mode: html[data-theme] set before paint by `THEME_SCRIPT` (`src/lib/theme.ts`, in layout.tsx); choice on More → Appearance + sun/moon button in the top bar. Dark: flat obsidian L0/L1 (tokens.css) with hairlines, grey neutrals; text-white stays white and solid fills keep deep colour (no pastel flip); calm but slightly saturated colours, titles white (owner 11-12-2026); primary = light button with dark ink, selected = #3a3a3c. `globals.css` mirrors the Tailwind palette under html[data-theme=dark] (no dark: classes); hand-made glass/buttons have their own dark rules; SVG fills use var(--color-*).
 
 ## Spec map (used by `scripts/test-affected.mjs`; format `- map: <path prefix> => <spec name|ALL>`)
 - map: package.json => ALL
@@ -30,9 +31,10 @@
 - map: e2e/helpers.ts => ALL
 - map: src/app/layout.tsx => ALL
 - map: src/components/AppShell.tsx => ALL
-- map: src/components/ui.tsx => ALL
+- map: src/components/ui => ALL
 - map: src/lib/supabase.ts => ALL
 - map: src/app/globals.css => ALL
+- map: src/styles => ALL
 - map: src/app/setup => login
 - map: src/app/page.tsx => login
 - map: src/lib/session.tsx => login

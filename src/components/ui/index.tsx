@@ -135,13 +135,11 @@ export function BatchName({ machine, run, cycle, big, size, asTitle }: { machine
     </span>);
 }
 
-type BtnProps = { children: ReactNode; onClick?: () => void; href?: string; kind?: 'primary' | 'secondary' | 'danger' | 'ghost'; disabled?: boolean; full?: boolean; big?: boolean; ariaLabel?: string; type?: 'button' | 'submit' };
-export function Button({ children, onClick, href, kind = 'primary', disabled, full, big, ariaLabel, type = 'button' }: BtnProps) {
-  const k = { primary: 'btn-liquid text-white', secondary: 'btn-glass text-slate-900',
-    danger: 'btn-danger-liquid text-white', ghost: 'text-slate-600 hover:bg-white/60' }[kind];
-  const cls = `press inline-flex items-center justify-center gap-2 rounded-2xl px-5 font-medium disabled:opacity-40 disabled:active:scale-100 ${big ? 'h-14 text-lg' : 'h-12'} ${full ? 'w-full' : ''} ${k}`;
-  return href ? <Link href={href} className={cls} aria-label={ariaLabel}>{children}</Link> : <button type={type} onClick={onClick} disabled={disabled} className={cls} aria-label={ariaLabel}>{children}</button>;
-}
+export { Button } from './Button';
+export { default as Sheet } from './Sheet';
+export { Field, NumField } from './Field';
+export { default as FilterBar } from './FilterBar';
+export { default as StickyBar } from './StickyBar';
 
 /** Segmented switch for 2–5 views of the same data; a glass bubble slides to the chosen view. */
 export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {

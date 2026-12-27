@@ -8,6 +8,8 @@ import { type Staff, staffOf } from '@/lib/staff';
 import PinPad from './PinPad';
 import { roleLabel } from './PersonPicker';
 import { currentShift, onShift, SHIFT_LABEL } from '@/lib/shift';
+import { Button } from './ui/Button';
+import Sheet from './ui/Sheet';
 
 /** who may be picked to sign (owner 19-12-2026): the roles given, and never the owner (the owner watches, does no floor work) */
 const mayPick = (p: Pick<Staff, 'owner' | 'role'>, roles?: string[]) => !p.owner && (!roles || roles.includes(p.role));
@@ -21,15 +23,17 @@ function SignerChips<P extends Staff>({ list, me, sug, onPick }: { list: P[]; me
     <p className="mb-2 text-xs font-semibold text-slate-500">{all || now.length === 0 ? 'All staff' : `${SHIFT_LABEL[s]} shift`}</p>
     <div className="grid grid-cols-2 gap-2">
       {shown.map((p) => (
-        <button key={p.id} onClick={() => onPick(p)} className={`min-h-14 rounded-xl border p-2 text-left ${sug && p.name.toLowerCase() === sug ? 'border-sky-500 bg-sky-50' : 'border-slate-200'}`}>
-          <span className="block font-semibold">{p.name}{p.id === me ? ' (me)' : ''}</span>
+        <button key={p.id} onClick={() => onPick(p)} className={`ui-chip min-h-14 rounded-xl p-2 text-left ${sug && p.name.toLowerCase() === sug ? 'ui-on' : ''}`}>
+          <span className="block font-semibold text-slate-900">{p.name}{p.id === me ? ' (me)' : ''}</span>
           <span className="text-xs text-slate-500">{roleLabel[p.role] ?? p.role}{p.shift === 'off' ? ' · on leave' : p.shift && p.shift !== 'both' && p.shift !== s ? ` · ${SHIFT_LABEL[p.shift]}` : ''}</span>
         </button>))}
     </div>
-    {hidden > 0 && now.length > 0 && <button type="button" onClick={() => setAll(!all)} aria-pressed={all} className="mt-2 min-h-11 w-full rounded-xl text-sm font-semibold text-slate-600 ring-1 ring-inset ring-slate-300">
-      {all ? `Only ${SHIFT_LABEL[s].toLowerCase()} shift` : `All staff (+${hidden})`}</button>}
+    {hidden > 0 && now.length > 0 && <Button kind="secondary" full pressed={all} onClick={() => setAll(!all)} className="mt-2 text-sm">
+      {all ? `Only ${SHIFT_LABEL[s].toLowerCase()} shift` : `All staff (+${hidden})`}</Button>}
   </>;
 }
+
+const cancelBtn = (onCancel: () => void) => <button onClick={onCancel} className="press btn-ghost min-h-11 shrink-0 rounded-xl px-3">Cancel</button>;
 
 /** renew the person's sign-in when it ends within this time */
 const RENEW_MS = 10 * 60_000;
@@ -42,13 +46,9 @@ export default function SignOff({ title, detail, allowOther = false, signer, onS
   const [who, setWho] = useState<BootPerson | null>(fixed ?? (allowOther ? null : me));
   if (!boot || !person) return null;
   if (!who) return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
-      <div className="max-h-[80dvh] w-full max-w-sm overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">
-        <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-bold">{title}: who signs?</h2>
-          <button onClick={onCancel} className="min-h-12 px-3 text-slate-600">Cancel</button></div>
-        <SignerChips list={[...(me && mayPick(me, allowedRoles) ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin && mayPick(p, allowedRoles))]} me={me?.id} onPick={setWho} />
-      </div>
-    </div>);
+    <Sheet label={`${title}: who signs?`} title={`${title}: who signs?`} width="max-w-sm" onScrim={null} action={cancelBtn(onCancel)}>
+      <SignerChips list={[...(me && mayPick(me, allowedRoles) ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin && mayPick(p, allowedRoles))]} me={me?.id} onPick={setWho} />
+    </Sheet>);
   return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
@@ -72,14 +72,9 @@ export function TwoSignOff({ first, second, onSigned, onCancel }: {
     const sug = (first?.suggest ?? '').trim().toLowerCase();
     const list = [...staffOf(boot)].filter((p) => mayPick(p, first?.allowedRoles)).sort((x, y) => Number(y.name.toLowerCase() === sug) - Number(x.name.toLowerCase() === sug) || Number(y.id === person?.personId) - Number(x.id === person?.personId));
     return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 animate-[fadein_.2s_ease-out] sm:items-center">
-        <div className="max-h-[80dvh] w-full max-w-sm animate-[slidein_.2s_ease-out] overflow-y-auto glass-sheet sheet-up rounded-t-3xl p-5 pb-8 sm:rounded-3xl">
-          <div className="mb-1 flex items-center justify-between"><h2 className="text-lg font-bold">{first!.title}</h2>
-            <button onClick={onCancel} className="min-h-12 px-3 text-slate-600">Cancel</button></div>
-          <p className="mb-3 text-sm text-slate-500">Tap the name. Only you enter your PIN next.</p>
-          <SignerChips list={list} me={person?.personId} sug={sug} onPick={setA} />
-        </div>
-      </div>);
+      <Sheet label={first!.title} title={first!.title} sub="Tap the name. Only you enter your PIN next." width="max-w-sm" onScrim={null} action={cancelBtn(onCancel)}>
+        <SignerChips list={list} me={person?.personId} sug={sug} onPick={setA} />
+      </Sheet>);
   }
   // one line that reads like the register: "Taken by Ramesh · handed over by Priya"
   const bare = (t: string) => t.replace(/\s*\(.*\)$/, '');

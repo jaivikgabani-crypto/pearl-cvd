@@ -4,7 +4,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { photoFile, uniqueNames } from '@/lib/sharePhoto';
 import type { GalleryPhoto } from './PhotoView';
-import SharePhoto, { barBtn } from './SharePhoto';
+import SharePhoto from './SharePhoto';
+import { Button } from './ui/Button';
+import Sheet from './ui/Sheet';
 
 const AT_ONCE = 3;
 export default function ShareTray({ list, start, get, close }: { list: GalleryPhoto[]; start: number; get: (i: number, signal: AbortSignal) => Promise<Blob | null>; close: () => void }) {
@@ -25,15 +27,16 @@ export default function ShareTray({ list, start, get, close }: { list: GalleryPh
   const files = async () => { const f = await Promise.all(sel.map(file)); return f.every((x): x is File => !!x) ? uniqueNames(f) : null; };
   const tick = (i: number) => setSel((s) => (s.includes(i) ? s.filter((x) => x !== i) : [...s, i].sort((a, b) => a - b)));
   return (
-    <div role="group" aria-label="Photos to share" onClick={(e) => e.stopPropagation()} className="fixed inset-x-0 bottom-0 z-[62] mx-auto flex max-h-[80dvh] w-full max-w-lg flex-col gap-3 rounded-t-3xl bg-[#0f172a] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-[#fff] shadow-2xl ring-1 ring-[rgba(255,255,255,0.2)]">
-      <div className="flex items-center justify-between gap-2"><p className="min-w-0 font-semibold tabular-nums">{sel.length} of {list.length} photos<span role="status" className="block text-xs font-normal text-[rgba(255,255,255,0.75)]">{!sel.length ? 'Tap the photos to send' : waits ? `Getting ready: ${sel.length - waits} of ${sel.length}` : 'Ready to send'}</span></p>
-        <button type="button" aria-pressed={all} onClick={() => setSel(all ? [] : list.map((_, i) => i))} className={barBtn}>{all ? 'Clear all' : 'Select all'}</button></div>
-      <div className="grid min-h-0 grid-cols-4 gap-2 overflow-y-auto overscroll-contain p-0.5 sm:grid-cols-5">{list.map((p, i) => { const on = sel.includes(i); return (
-        <button key={i} type="button" role="checkbox" aria-checked={on} aria-label={`${i + 1}. ${p.alt}`} onClick={() => tick(i)} className={`relative aspect-square overflow-hidden rounded-lg bg-[#334155] ${on ? 'ring-2 ring-[#38bdf8]' : 'opacity-60'}`}>
+    <Sheet role="group" label="Photos to share" z="z-[62]" close={close}
+      title={<span className="tabular-nums">{sel.length} of {list.length} photos</span>}
+      sub={<span role="status">{!sel.length ? 'Tap the photos to send' : waits ? `Getting ready: ${sel.length - waits} of ${sel.length}` : 'Ready to send'}</span>}
+      action={<Button kind="secondary" pressed={all} onClick={() => setSel(all ? [] : list.map((_, i) => i))} className="h-11 px-3 text-sm">{all ? 'Clear all' : 'Select all'}</Button>}
+      footer={<div className="flex gap-2"><Button kind="secondary" onClick={close}>Back</Button>
+        <SharePhoto primary key={key} count={sel.length} alt={`${sel.length} photo${sel.length === 1 ? '' : 's'}`} get={files} className="min-w-0 flex-1" /></div>}>
+      <div className="grid grid-cols-4 gap-2 p-0.5 sm:grid-cols-5">{list.map((p, i) => { const on = sel.includes(i); return (
+        <button key={i} type="button" role="checkbox" aria-checked={on} aria-label={`${i + 1}. ${p.alt}`} onClick={() => tick(i)} className={`relative aspect-square overflow-hidden rounded-xl bg-slate-500/10 ${on ? 'ring-2 ring-[var(--ink-1)]' : 'opacity-60'}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
           <img src={p.src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-          <span aria-hidden className={`absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full border-2 border-[#fff] text-sm font-bold leading-none ${on ? 'bg-[#0369a1]' : 'bg-[rgba(0,0,0,0.5)]'}`}>{on ? '✓' : ''}</span></button>); })}</div>
-      <div className="flex gap-2"><button type="button" onClick={close} className={`${barBtn} min-h-12`}>Back</button>
-        <SharePhoto key={key} count={sel.length} alt={`${sel.length} photo${sel.length === 1 ? '' : 's'}`} get={files} className="min-h-12 min-w-0 flex-1 bg-[#0369a1]" /></div>
-    </div>);
+          <span aria-hidden className={`absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full border-2 border-[#fff] text-sm font-bold leading-none ${on ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'bg-[rgba(0,0,0,0.5)]'}`}>{on ? '✓' : ''}</span></button>); })}</div>
+    </Sheet>);
 }

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
-import Sheet from '@/components/Sheet';
+import Sheet from '@/components/ui/Sheet';
 import { usePinGate } from '@/components/SignOff';
 import DraftBar from '@/components/DraftBar';
 import { Button } from '@/components/ui';

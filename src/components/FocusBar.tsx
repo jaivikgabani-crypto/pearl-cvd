@@ -9,7 +9,7 @@ export interface KbBarProps { field: string; context?: string; value: string; un
 export function KbBar({ field, context, value, unit, was, first, last, prev, next, done, prevLabel = 'Previous box' }: KbBarProps) {
   // the box keeps the focus while the bar is tapped, or the keyboard would close
   return (
-    <div data-kb-bar role="group" aria-label="Keyboard bar" className="fixed inset-x-0 z-[70] items-center gap-2 border-t border-slate-200 bg-white px-2 text-slate-900" style={{ bottom: 'var(--kb-inset, 0px)', height: KB_BAR }}
+    <div data-kb-bar role="group" aria-label="Keyboard bar" className="lg-bar ui-hair fixed inset-x-0 z-[70] items-center gap-2 border-t px-2 text-slate-900" style={{ bottom: 'var(--kb-inset, 0px)', height: KB_BAR }}
       onPointerDown={(e) => e.preventDefault()} onMouseDown={(e) => e.preventDefault()}>
       <button type="button" aria-label={prevLabel} disabled={first} onClick={prev} className="h-11 w-11 shrink-0 rounded-xl text-lg font-semibold ring-1 ring-inset ring-slate-300 disabled:opacity-40">←</button>
       <div className="min-w-0 flex-1 text-center leading-tight">
@@ -17,7 +17,7 @@ export function KbBar({ field, context, value, unit, was, first, last, prev, nex
         <p className="flex items-baseline justify-center gap-1 whitespace-nowrap tabular-nums"><b data-kb-value className="truncate text-xl">{value || '–'}</b>{unit && <span className="text-sm text-slate-600">{unit}</span>}{was && <span className="truncate text-xs text-slate-600">· {was}</span>}</p>
       </div>
       {!last && <button type="button" onClick={done} className="h-11 shrink-0 rounded-xl px-2.5 text-sm font-semibold ring-1 ring-inset ring-slate-300">Done</button>}
-      <button type="button" onClick={next} className="h-11 shrink-0 rounded-xl bg-slate-900 px-3.5 text-sm font-semibold text-white">{last ? 'Done' : 'Next →'}</button>
+      <button type="button" onClick={next} className="btn-liquid h-11 shrink-0 rounded-xl px-3.5 text-sm font-semibold">{last ? 'Done' : 'Next →'}</button>
     </div>);
 }
 
