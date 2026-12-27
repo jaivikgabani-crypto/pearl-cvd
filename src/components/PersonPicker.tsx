@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { BOOT_FAILED, type BootPerson, useSession } from '@/lib/session';
 import PinPad from './PinPad';
-import { Loading } from '@/components/ui';
+import { Loading, Swap } from '@/components/ui';
 import { currentShift, onShift, pickerPeople, SHIFT_HOURS, SHIFT_LABEL } from '@/lib/shift';
 
 /** role names on screen (owner 19-12-2026: supervisor reads "Shift Incharge"; the stored role stays supervisor) */
@@ -18,7 +18,7 @@ export default function PersonPicker() {
   useEffect(() => { const t = setInterval(() => setShift(currentShift()), 60_000); return () => clearInterval(t); }, []);
   if (!boot && bootError === BOOT_FAILED) return (
     <div className="p-6"><button className="h-11 rounded-xl border border-slate-300 px-4 font-semibold disabled:opacity-60" disabled={retrying}
-      onClick={() => { setRetrying(true); void refreshBoot().finally(() => setRetrying(false)); }}>{retrying ? 'Trying…' : 'Retry'}</button></div>);
+      onClick={() => { setRetrying(true); void refreshBoot().finally(() => setRetrying(false)); }}><Swap on={retrying} busy="Trying…">Retry</Swap></button></div>);
   if (!boot) return <Loading text="Loading people…" />;
   // personal device (owner 09-12-2026): that one person, PIN only
   const own = boot.device.mode === 'personal' ? boot.people.find((p) => p.id === boot.device.person_id) : undefined;

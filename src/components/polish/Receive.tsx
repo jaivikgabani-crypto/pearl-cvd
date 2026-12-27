@@ -63,15 +63,15 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
       {!job.pending && !job.id.includes(':') && <JobPackets job={job.id} />}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
       {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
-        <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-sky-700">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
+        <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-slate-900">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
         {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={[]} value={ghantis.find((g) => g.code === on)?.id ?? ''}
           onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id).catch(() => {}); setPickOn(false); }} />}
       </section>}
       {enter ? <PolishSend job={job} reason={reason || undefined} onSent={onSent} /> : <>
-        {open && !w && !op && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
+        {open && !w && !op && <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>With polish.</b> The polish operator enters the heights and ct and sends it to the Lab Office Vault.</p>}
         <JobView job={job} status={status} /></>}
       {!job.pending && <Passes type="polish_job" id={job.id} but={open ? job.id : undefined} folded title={open ? 'Earlier passes of this lot' : 'All passes of this lot'} />}
-      {enter && job.notes && <p className="rounded-2xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {job.notes}</p>}
+      {enter && job.notes && <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Remarks:</b> {job.notes}</p>}
       {open && !job.pending && <JobEdit job={{ dept: 'polish', id: job.id, side: job.side, notes: job.notes }} title={name} />}
       {open && may('polish.supervise') && !op && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">

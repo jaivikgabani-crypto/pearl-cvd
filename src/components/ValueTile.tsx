@@ -11,7 +11,7 @@ const ValueTile = forwardRef<HTMLInputElement, Props>(function ValueTile({ label
   const nk = useNumKeys(); const changed = value !== last;
   const d = changed && !text && value !== '' && last !== '' && !Number.isNaN(Number(value)) ? Number(value) - Number(last) : null;
   return (
-    <label className={`block min-h-24 cursor-text rounded-2xl border-2 shadow-sm focus-within:border-sky-600 ${small ? 'p-2.5' : 'p-3'} ${missing ? 'border-red-500 bg-red-50' : changed ? 'border-sky-500 bg-sky-50' : muted ? 'border-transparent bg-slate-100' : 'border-transparent bg-white'}`}>
+    <label className={`block min-h-24 cursor-text rounded-2xl border-2 shadow-sm focus-within:border-slate-900 ${small ? 'p-2.5' : 'p-3'} ${missing ? 'border-red-500 bg-red-50' : changed ? 'border-slate-900 bg-slate-500/10' : muted ? 'border-transparent bg-slate-100' : 'border-transparent bg-white'}`}>
       <span className="block text-sm font-medium text-slate-600">{label}</span>
       <span className="flex items-baseline gap-1">
         <input ref={ref} aria-label={label} value={value} placeholder="—"
@@ -22,7 +22,7 @@ const ValueTile = forwardRef<HTMLInputElement, Props>(function ValueTile({ label
           className={`w-full min-w-0 bg-transparent font-bold tabular-nums text-slate-900 outline-none placeholder:text-slate-300 ${small ? 'text-2xl' : 'text-3xl'}`} />
         {unit && <span className="shrink-0 text-xs text-slate-600">{unit}</span>}
       </span>
-      <span className={`text-xs ${changed ? 'font-semibold text-sky-700' : 'text-slate-600'}`}>
+      <span className={`text-xs ${changed ? 'font-semibold text-slate-900' : 'text-slate-600'}`}>
         {missing ? <span className="font-semibold text-red-700">Needed</span> : changed ? (d != null ? `${d > 0 ? '▲' : '▼'} ${Math.abs(Math.round(d * 100) / 100)}` : 'changed') : last === '' ? 'not entered yet' : muted ? 'same' : 'same as last'}</span>
     </label>
   );

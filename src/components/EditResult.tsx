@@ -44,7 +44,7 @@ function EditSheet({ c, cells: all, ver = 0, close, saved }: { c: EditableCycle;
   const hours = c.run_hours != null && f.end && c.end_at && f.end !== was.end ? Number(c.run_hours) + (fromLocalInput(f.end).getTime() - fromLocalInput(was.end).getTime()) / 3_600_000 : null;
   const net = Number(f.weight) > 0 && Number(f.inW) > 0 ? Number(f.weight) - Number(f.inW) : null; const runH = hours ?? (c.run_hours != null ? Number(c.run_hours) : null);
   const warn = f.isFinal && !was.isFinal ? finalWarning(avg, c.cycle_no) : null;
-  const seg = (on: boolean) => `press min-h-12 rounded-xl px-2 text-sm font-semibold disabled:opacity-50 ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`;
+  const seg = (on: boolean) => `press min-h-12 rounded-xl px-2 text-sm font-semibold disabled:opacity-50 ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`;
   const lock = (t?: string) => (t ? <p className="mt-1 text-xs text-slate-600">🔒 {t}</p> : null);
   const go = () => {
     setErr(null);
@@ -57,7 +57,7 @@ function EditSheet({ c, cells: all, ver = 0, close, saved }: { c: EditableCycle;
   return <>
     <Sheet label={`Edit result of cycle ${c.cycle_no}`} title={`Edit result · ${c.machine ? `${c.machine} ` : ''}C${c.cycle_no}`} close={close} footer={<>
       {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
-      <button type="button" onClick={go} className="press h-14 w-full rounded-2xl bg-slate-900 text-base font-semibold text-white">Save correction · PIN</button></>}>
+      <button type="button" onClick={go} className="press h-14 w-full rounded-2xl btn-liquid text-base font-semibold">Save correction · PIN</button></>}>
       <fieldset><legend className="mb-1 text-sm font-medium">Ended as</legend>
         <div className="grid grid-cols-2 gap-2">{([['chocolate', 'Chocolate'], ['pieces', 'Separate pieces']] as const).map(([v, t]) =>
           <button key={v} type="button" disabled={!!lk.output} aria-pressed={f.output === v} onClick={() => set({ output: v })} className={seg(f.output === v)}>{t}</button>)}</div>{lock(lk.output)}</fieldset>

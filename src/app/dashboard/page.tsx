@@ -131,7 +131,7 @@ export default function Dashboard() {
       {d && <div className="space-y-6">
         <Section title="Right now">
           <Card>
-            <div className="flex items-baseline justify-between"><span className="text-sm text-slate-500">Machines</span><Link href="/machines" className="text-sm font-semibold text-sky-700">Open →</Link></div>
+            <div className="flex items-baseline justify-between"><span className="text-sm text-slate-500">Machines</span><Link href="/machines" className="text-sm font-semibold text-slate-900 underline">Open →</Link></div>
             <div className="mt-2 flex h-3 overflow-hidden rounded-full bg-slate-100" aria-hidden>
               {STATE_ORDER.filter((s) => m[s]).map((s) => <div key={s} className={`${STATE_DOT[s]} border-r-2 border-white last:border-r-0`} style={{ width: `${(m[s]! / totalM) * 100}%` }} />)}
               {shutNow > 0 && <div className="bg-indigo-500 border-r-2 border-white last:border-r-0" style={{ width: `${(shutNow / totalM) * 100}%` }} />}
@@ -170,7 +170,7 @@ export default function Dashboard() {
                   <th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Avg µm/h</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">MKB</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium">Net ct</th><th className="px-1.5 py-2 sm:px-2.5 text-right font-medium sm:text-left">Use</th></tr></thead>
                 <tbody>{[...d.machines].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((x) => (
                   <tr key={x.code} className="border-b border-slate-50 last:border-0">
-                    <td className="px-1.5 py-2 sm:px-2.5 font-semibold"><Link href={`/machine?code=${x.code}`} className="inline-flex items-center gap-1.5 text-sky-700">{x.state && <span className={`h-2 w-2 rounded-full sm:hidden ${rowOf(x.code, x.state).dot}`} aria-label={rowOf(x.code, x.state).label} />}{x.code}</Link></td>
+                    <td className="px-1.5 py-2 sm:px-2.5 font-semibold"><Link href={`/machine?code=${x.code}`} className="inline-flex items-center gap-1.5 text-slate-900 underline">{x.state && <span className={`h-2 w-2 rounded-full sm:hidden ${rowOf(x.code, x.state).dot}`} aria-label={rowOf(x.code, x.state).label} />}{x.code}</Link></td>
                     <td className="hidden whitespace-nowrap px-1.5 py-2 sm:px-2.5 sm:table-cell">{x.state ? <span className="inline-flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${rowOf(x.code, x.state).dot}`} />{rowOf(x.code, x.state).label}</span> : '—'}</td>
                     <td className="px-1.5 py-2 sm:px-2.5 text-right">{x.cycles || '—'}</td><td className="px-1.5 py-2 sm:px-2.5 text-right">{x.growth_rate ?? '—'}</td>
                     <td className="px-1.5 py-2 sm:px-2.5 text-right">{x.mkb != null ? `${x.mkb}%` : '—'}</td><td className="px-1.5 py-2 sm:px-2.5 text-right">{x.net_weight || '—'}</td>

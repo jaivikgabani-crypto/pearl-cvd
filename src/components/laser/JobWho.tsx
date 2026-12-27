@@ -15,8 +15,8 @@ export default function JobWho({ job, laser, hand }: { job: LaserJob; laser: Las
     {job.outside && <OutsideBadge party={job.to} />}
     {st && <span className={`${PILL} ${TONE[st.tone]}`}>{st.text}</span>}
     {job.draft && <span className={`${PILL} bg-violet-500/10 text-violet-800`}>Work started{job.draft.by ? ` · ${job.draft.by}` : ''}</span>}
-    {on && <span className={`${PILL} bg-sky-500/10 text-sky-900`}>On {on}</span>}
-    {v && <span className={`${PILL} bg-sky-500/10 text-sky-900`}>{v.in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}
+    {on && <span className={`${PILL} bg-slate-500/10 text-slate-900`}>On {on}</span>}
+    {v && <span className={`${PILL} bg-slate-500/10 text-slate-900`}>{v.in_vault ? 'Reserved in Lab Office Vault' : 'Waiting for Lab Office approval'}</span>}
   </span>;
 }
 /** the row that says what to do */

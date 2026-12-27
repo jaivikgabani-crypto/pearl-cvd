@@ -93,14 +93,14 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
         {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}
-        {!!m.pending && <p className="mt-3 rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
+        {!!m.pending && <p className="mt-3 rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>}
 
       <HandoverCard m={m} act />
       {m.state === 'down' && m.maintenance && <DownCard now={Date.now()} canWork={!!person && !isOwner(person, boot) && can('machine.maintenance')} canEnd={!!person && !isOwner(person, boot) && can('floor.machine_status')} onLog={() => undefined} onEnd={() => undefined} parts={[]}
         logs={m.maintenance.last ? [{ id: 'last', machine_id: m.id, maintenance_id: m.maintenance.id, blocker: null, expected_at: null, photos: [], ...m.maintenance.last }] : []}
         e={{ id: m.maintenance.id, mt_no: m.maintenance.mt_no, machine_id: m.id, machine: m.code, reason_code: '', reason_label: m.maintenance.reason, reason: m.maintenance.note, open: true, started_at: m.maintenance.started_at, ended_at: null, end_note: null, hours: 0, started_by: null, ended_by: null, blocker: m.maintenance.blocker, expected_at: m.maintenance.expected_at }} />}
-      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white shadow-sm active:opacity-90">
+      {primary && <button onClick={() => go(primary.view)} className="flex min-h-16 w-full items-center justify-between rounded-2xl btn-liquid px-5 text-left text-lg font-semibold active:opacity-90">
         <span className="flex items-center gap-3">{primary.ic && <ActIcon k={primary.ic} onDark />}<span>{primary.label}{primary.sub && <span className="block text-sm font-normal text-slate-300">{primary.sub}</span>}</span></span><span aria-hidden>→</span></button>}
       {runView && <button onClick={() => go('running')} className="press flex min-h-14 w-full items-center justify-between rounded-2xl bg-white px-5 text-left font-semibold text-slate-900 shadow-sm ring-1 ring-slate-900/5">
         <span className="flex items-center gap-3"><ActIcon k="run" /><span>{runView.label}<span className="block text-sm font-normal text-slate-600">{runView.sub}</span></span></span><span aria-hidden>→</span></button>}

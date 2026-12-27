@@ -67,10 +67,10 @@ function Piece({ c, h, s, may, first, close, code }: { c: Cell; h: number | null
           {may && c.id && ask !== k && <button type="button" onClick={() => { setAsk(k); setNote(''); }} className="press min-h-11 px-2 font-semibold underline">Not there</button>}</div>
         {ask === k && <div className="space-y-2 pb-1.5"><input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-slate-900" placeholder="Why? (optional)" aria-label="Why is it not there" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex gap-2"><button type="button" onClick={() => setAsk(null)} className="press min-h-11 flex-1 rounded-xl font-semibold ring-1 ring-inset ring-slate-300">Cancel</button>
-            <button type="button" onClick={() => clear(k)} className="press min-h-11 flex-1 rounded-xl bg-slate-900 font-semibold text-white">Take off the map · PIN</button></div></div>}</li>)}</ul>}
+            <button type="button" onClick={() => clear(k)} className="press min-h-11 flex-1 rounded-xl btn-liquid font-semibold">Take off the map · PIN</button></div></div>}</li>)}</ul>}
       <h4 className="mt-3 text-xs font-semibold text-slate-600">Defect history, this cycle</h4>
       {s?.seen.length ? <ul className="mt-1 divide-y divide-slate-500/15">{s.seen.map((x, i) => <li key={i} className="py-1.5"><b>{defectLabel(x.key)}</b> · {fmt(x.at)}{x.by ? ` · ${x.by}` : ''}
-          {x.waiting && <span className="text-sky-800"> · on this phone, not sent yet</span>}{x.note && <span className="block text-slate-700">{x.note}</span>}
+          {x.waiting && <span className="text-slate-900"> · on this phone, not sent yet</span>}{x.note && <span className="block text-slate-700">{x.note}</span>}
           {x.cleared && <span className="block text-slate-600">Marked “not there” {fmt(x.cleared.at)}{x.cleared.by ? ` · ${x.cleared.by}` : ''}{x.cleared.note ? ` · ${x.cleared.note}` : ''}</span>}</li>)}</ul>
         : <p className="mt-1 text-slate-600">Nothing reported on this piece.</p>}
       {pinEl}
@@ -90,7 +90,7 @@ function HolderSize({ value, onChange, over, molies }: { value: string; onChange
     <label className="block text-sm font-semibold text-amber-900">Holder Ø in mm · this batch has none saved
       <input inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Holder Ø in mm" placeholder="Ø of the top moly" className="mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base tabular-nums text-slate-900" /></label>
     {all.length > 0 && <div className="flex flex-wrap gap-2">{all.map((d) => <button key={d} type="button" aria-pressed={Number(value) === d} onClick={() => onChange(String(d))}
-      className={`press min-h-11 min-w-14 rounded-xl px-3 text-sm font-semibold tabular-nums ring-1 ring-inset ${Number(value) === d ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-900 ring-slate-300'}`}>{d}</button>)}</div>}
+      className={`press min-h-11 min-w-14 rounded-xl px-3 text-sm font-semibold tabular-nums ring-1 ring-inset ${Number(value) === d ? 'ui-picked' : 'bg-white text-slate-900 ring-slate-300'}`}>{d}</button>)}</div>}
   </div>);
 }
 
@@ -132,7 +132,7 @@ function CorrectLayout({ m, b, states, done }: { m: Machine; b: Batch; states: M
         <p className="text-sm text-slate-700" role="status">{renum.length ? <><b>{renum.length} number{renum.length === 1 ? '' : 's'} change:</b> {renum.slice(0, 8).map((c) => `${wasNo.get(c.id)} → ${c.cell_no}`).join(', ')}{renum.length > 8 ? ' …' : ''}</> : 'No piece number changes.'}</p>
         {err && <p role="alert" className="text-sm font-medium text-red-700">{err}</p>}
         <div className="flex gap-2"><button type="button" onClick={done} className="press min-h-12 flex-1 rounded-xl font-semibold ring-1 ring-inset ring-slate-300">Cancel</button>
-          <button type="button" onClick={save} className="press min-h-12 flex-1 rounded-xl bg-slate-900 font-semibold text-white">Save layout · PIN</button></div>
+          <button type="button" onClick={save} className="press min-h-12 flex-1 rounded-xl btn-liquid font-semibold">Save layout · PIN</button></div>
       </div>
       {pinEl}
     </Section>);

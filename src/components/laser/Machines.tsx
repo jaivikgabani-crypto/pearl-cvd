@@ -34,7 +34,7 @@ export default function Machines({ laser, open, waiting, load }: { laser: LaserD
           <div key={m.id} className="surface rounded-2xl p-3">
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-base font-semibold text-slate-900">{m.code}{m.name && m.name !== m.code ? ` · ${m.name}` : ''}</h3>
-              <span className={`text-sm font-semibold ${jobs.length ? 'text-sky-700' : 'text-slate-500'}`}>{jobs.length ? `${jobs.length} job${jobs.length === 1 ? '' : 's'}` : 'Free'}</span>
+              <span className={`text-sm font-semibold ${jobs.length ? 'text-slate-900' : 'text-slate-500'}`}>{jobs.length ? `${jobs.length} job${jobs.length === 1 ? '' : 's'}` : 'Free'}</span>
             </div>
             {capTags(m).length > 0 && <p className="mt-1 text-xs text-slate-600">{capTags(m).join(' · ')}</p>}
             {m.note && <p className="mt-1 text-xs text-slate-500">{m.note}</p>}

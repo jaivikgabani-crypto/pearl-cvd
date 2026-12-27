@@ -30,13 +30,13 @@ export const LotList = ({ children, label, cols }: { children: ReactNode; label?
   <ul className={`grid gap-3 ${cols ? 'lg:grid-cols-2' : ''}`} aria-label={label}>{children}</ul>;
 /** The heading of a list of lots on Laser and Polish (owner 25-12-2026): what is worked on now is a strong blue bar, what only waits to be issued a grey dashed one */
 export const LotBanner = ({ on, title, count, note }: { on: 'work' | 'wait'; title: ReactNode; count: number; note?: ReactNode }) => (
-  <div data-banner={on} className={`mb-3 rounded-2xl border px-4 py-2.5 ${on === 'work' ? 'border-sky-500/50 bg-sky-500/15' : 'border-dashed border-slate-400 bg-slate-500/10'}`}>
+  <div data-banner={on} className={`mb-3 rounded-2xl border px-4 py-2.5 ${on === 'work' ? 'border-slate-400 bg-slate-500/10' : 'border-dashed border-slate-400 bg-slate-500/10'}`}>
     <div className="flex items-center gap-2.5">
       <span aria-hidden className={`h-3 w-3 shrink-0 rounded-full ${on === 'work' ? 'bg-sky-600' : 'border-2 border-slate-500'}`} />
-      <h2 className={`min-w-0 flex-1 text-base font-semibold ${on === 'work' ? 'text-sky-900' : 'text-slate-800'}`}>{title} ({count})</h2>
-      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${on === 'work' ? 'bg-sky-700 text-white' : 'bg-slate-500/15 text-slate-700'}`}>{on === 'work' ? 'Working now' : 'Waiting'}</span>
+      <h2 className={`min-w-0 flex-1 text-base font-semibold ${on === 'work' ? 'text-slate-900' : 'text-slate-800'}`}>{title} ({count})</h2>
+      <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${on === 'work' ? 'ui-picked' : 'bg-slate-500/15 text-slate-700'}`}>{on === 'work' ? 'Working now' : 'Waiting'}</span>
     </div>
-    {note && <p className={`mt-0.5 pl-[22px] text-sm ${on === 'work' ? 'text-sky-900' : 'text-slate-600'}`}>{note}</p>}
+    {note && <p className={`mt-0.5 pl-[22px] text-sm ${on === 'work' ? 'text-slate-900' : 'text-slate-600'}`}>{note}</p>}
   </div>);
 
 export interface LotCardProps {
@@ -82,9 +82,9 @@ export default function LotCard({ lot, kind: given, title, stats, statsAs, chips
         </span>))}
     </span>
     {task && (
-      <span className="mt-2 block rounded-xl bg-sky-500/10 px-3 py-2" data-task>
-        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="min-w-0 break-words text-[15px] font-semibold text-sky-900">{task.work.join(' + ')}</span>
-          {task.sr && <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums text-sky-900 ring-1 ring-inset ring-sky-700/30">{task.sr}</span>}</span>
+      <span className="mt-2 block rounded-xl bg-slate-500/10 px-3 py-2" data-task>
+        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1"><span className="min-w-0 break-words text-[15px] font-semibold text-slate-900">{task.work.join(' + ')}</span>
+          {task.sr && <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-sm font-bold tabular-nums text-slate-900 ring-1 ring-inset ring-slate-500/25">{task.sr}</span>}</span>
         {task.note && <span className="mt-0.5 block break-words text-[13px] text-slate-600">Remarks: {task.note}</span>}
       </span>)}
     {last && (
@@ -94,7 +94,7 @@ export default function LotCard({ lot, kind: given, title, stats, statsAs, chips
         {pills}
         {refNo && <span className="min-w-0 break-words text-xs text-slate-500">{refNo}</span>}
         {low && since('lg:hidden')}
-        {action && <span className="ml-auto font-semibold text-sky-700">{action}</span>}
+        {action && <span className="ml-auto font-semibold text-slate-900">{action}</span>}
       </span>)}
   </>;
   const cls = 'block w-full py-2.5 pl-5 pr-4 text-left'; const tap = `${cls} transition-colors duration-75 active:bg-slate-500/10`;

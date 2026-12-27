@@ -10,7 +10,7 @@ export const badTarget = (on: boolean, text: string, max = SR_MAX, name = 'Targe
 export default function SrTarget({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const um = parseTarget(value); const bad = badTarget(true, value);
   return (
-    <label className="block rounded-xl bg-sky-50 p-3 text-sm font-medium text-sky-900 ring-1 ring-inset ring-sky-200">Target seed height after Seed Remove
+    <label className="block rounded-xl bg-slate-500/10 p-3 text-sm font-medium text-slate-900 ring-1 ring-inset ring-slate-300">Target seed height after Seed Remove
       <span className="mt-1 flex items-center gap-3">
         <input className="h-12 w-32 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900" inputMode="decimal" placeholder="500 or 0.50" aria-label="Target seed height" value={value} onChange={(e) => onChange(e.target.value)} />
         <b className="text-base tabular-nums" aria-live="polite">{um ? targetText(um) : ''}</b></span>
@@ -29,7 +29,7 @@ export function AimFields({ procs, v, set, note }: { procs: string[]; v: AimText
   const nk = useNumKeys(); const on = aimsFor(procs); if (!on.face && !on.seed) return null; const a = aimOf(procs, v); const bad = badAim(procs, v);
   const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-900'; const said = [a.face && targetText(a.face), a.seed && `Seed ${targetText(a.seed)}`].filter(Boolean).join(' · ');
   return (
-    <div className="space-y-2 rounded-xl bg-sky-50 p-3 text-sm text-sky-900 ring-1 ring-inset ring-sky-200">
+    <div className="space-y-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900 ring-1 ring-inset ring-slate-300">
       <div className="grid gap-3 min-[360px]:grid-cols-2">
         {on.slices && <label className="flex flex-col justify-between font-medium">{SLICES_WORD}<input {...nk} className={box} placeholder="e.g. 4" aria-label={SLICES_WORD} value={v.n} onChange={(e) => set({ n: e.target.value })} /></label>}
         {on.face && <label className={`flex flex-col justify-between font-medium ${on.slices || on.seed ? '' : 'col-span-full'}`}>{FACE_WORD} (µm)<input {...nk} data-kb-unit="µm" className={box} placeholder={on.slices ? '700 or 0.70' : '4500 or 4.50'} aria-label={FACE_WORD} value={v.face} onChange={(e) => set({ face: e.target.value })} /></label>}

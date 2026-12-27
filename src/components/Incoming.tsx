@@ -74,8 +74,8 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
   const polish = h.kind === 'polish' || h.kind === 'polish_return';
   const head = h.status === 'rejected' ? `Turned back by ${h.by ?? h.to ?? '?'}` : h.mine ? (h.gate ? (h.to_me === false && h.to ? `Sent to ${h.to} · you may approve it too` : 'Your approval') : h.polish_send ? null : h.to_me === false && h.to ? `Issued to ${h.to}` : null) : `Waiting for ${waitsFor(h)} approval`;
   return (
-    <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-sky-500' : ''}`}>
-      {found && <p className="px-5 py-2 text-sm font-semibold text-sky-800" role="status">This is the scanned lot. Check it, then sign.</p>}
+    <div id={`hand-${h.id}`} data-found={found || undefined} className={`scroll-mt-24 rounded-2xl ${found ? 'ring-4 ring-slate-900' : ''}`}>
+      {found && <p className="px-5 py-2 text-sm font-semibold text-slate-900" role="status">This is the scanned lot. Check it, then sign.</p>}
       {/* pieces, ct and height are the three numbers of the card (24-12-2026, was a "Total" line under the pieces) */}
       <LotCard byPiece={polish} lot={handLot(h)} stats={handStats(h, p)} age={{ h: null, text: `Sent ${when(h.sent_at)}` }} refNo={lotRef(h.gate ? 'To polish: approval' : KIND_LABEL[h.kind] ?? h.kind, h.ref_no)}
         chips={[facedBy(h.send?.processes) && 'Faced', ...(polish ? sideChips(h.what).map((x) => x[0].toUpperCase() + x.slice(1)) : [])]}
@@ -85,7 +85,7 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
       {h.kind === 'laser' && (h.target_um || h.slices_per) ? <div className="mt-2"><IssuedWork job={{ ...h, processes: h.what?.split(', ') }} /></div> : !!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
       {!!h.packets?.length && <div className="mt-2"><PacketCards list={h.packets} /></div>}
-      {h.note && <div className="mt-2 break-words rounded-xl bg-sky-50 p-3 text-sm text-sky-900"><b>Remarks:</b> {h.note}</div>}
+      {h.note && <div className="mt-2 break-words rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Remarks:</b> {h.note}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}
       {open && p.length > 0 && !(h.gate && h.mine) && <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-100" aria-label="Pieces">{p.map((x, k) => <PieceRow key={`${x.no}-${k}`} x={x} together={!!h.polish_send} />)}</ul>}
@@ -138,7 +138,7 @@ function LaserAccept({ h, accept, reject }: { h: Handover; accept: (machines: st
     <div className="mt-3 grid gap-2">
       {person?.role === 'laser' && laser && !!laser.machines?.length && <>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-12 items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-left">
-          <span className="text-sm">Machine <b>{codes.length ? codes.join(' + ') : 'Not loaded yet'}</b></span><span className="text-sm font-semibold text-sky-700">{open ? 'Done' : 'Choose'}</span></button>
+          <span className="text-sm">Machine <b>{codes.length ? codes.join(' + ') : 'Not loaded yet'}</b></span><span className="text-sm font-semibold text-slate-900">{open ? 'Done' : 'Choose'}</span></button>
         {open && <MachinePick laser={laser} jobId={h.id} {...pickFacts(laser.pending.find((j) => j.id === h.id))} value={ids} onChange={setIds} />}
       </>}
       <Button big onClick={() => accept(ids)}>Accept with PIN · {amount(h)}</Button>
@@ -185,7 +185,7 @@ export default function Incoming({ focus: linked, compact, showOthers, kinds, no
   return (
     <section aria-label="Incoming — confirm receipt" className="grid gap-3">
       <div className="flex items-center justify-between gap-2"><h2 className="text-[15px] font-semibold text-slate-700">Incoming — confirm receipt{mine.length ? ` (${mine.length})` : ''}</h2>
-        {!noScan && <button type="button" aria-expanded={asking} onClick={() => setAsking(!asking)} className="press min-h-11 shrink-0 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white">{asking ? 'Close scan' : 'Scan a lot'}</button>}</div>
+        {!noScan && <button type="button" aria-expanded={asking} onClick={() => setAsking(!asking)} className="press min-h-11 shrink-0 rounded-xl btn-liquid px-4 text-sm font-semibold">{asking ? 'Close scan' : 'Scan a lot'}</button>}</div>
       {after.map((h) => <AfterLab key={h.id} h={h} close={() => setAfter((l) => l.filter((x) => x.id !== h.id))} />)}
       {asking && <ScanField onCode={onScan} title="Scan the lot you received" placeholder="Scan or type the label of the lot" openCamera autoFocus more={(raw) => <Link className="ml-1 underline" href={`/scan?c=${encodeURIComponent(raw)}`}>Open it in Scan</Link>} />}
       {!handovers && !compact ? <p className="text-sm text-slate-500">Loading…</p> : !mine.length && !compact ? <p className="text-sm text-slate-500">Nothing waiting for you.</p> : null}

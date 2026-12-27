@@ -29,7 +29,7 @@ export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; on
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>
       <ul className="divide-y divide-slate-200">{list.map(({ i, k }) => { const st = i.status ? STATUS[i.status] ?? i.status.replace(/_/g, ' ') : null;
-        return <li key={i.id} data-piece={i.no} className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 active:bg-slate-500/10 ${mark?.has(i.id) ? 'bg-sky-500/15' : ''} ${COLS}`}>
+        return <li key={i.id} data-piece={i.no} className={`relative grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2.5 active:bg-slate-500/10 ${mark?.has(i.id) ? 'bg-slate-500/10' : ''} ${COLS}`}>
           <span className="self-start pt-0.5 text-right text-sm font-semibold tabular-nums text-slate-500 lg:self-auto lg:pt-0" aria-label="Serial number">{k + 1}</span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <KindPill kind={i.type === 'seed' ? 'seed' : 'block'} />

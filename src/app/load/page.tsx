@@ -43,8 +43,8 @@ function Units({ list, none }: { list: Unit[]; none: Lot[] }) {
   return (
     <div className="space-y-3">
       <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">{list.map((u) => { const busy = u.lots.length > 0; return (
-        <li key={u.code}><button type="button" disabled={!busy} aria-pressed={sel === u.code} onClick={() => setSel(sel === u.code ? null : u.code)} className={`flex h-full w-full flex-col justify-start rounded-2xl p-3 text-left ring-1 ring-inset ${sel === u.code ? 'bg-sky-50 ring-sky-700' : busy ? 'bg-white ring-slate-300' : 'bg-slate-500/5 ring-transparent'}`}>
-          <span className="flex items-baseline justify-between gap-2"><b className="text-slate-900">{u.code}</b><span className={`text-sm font-semibold ${busy ? 'text-sky-700' : 'text-slate-600'}`}>{busy ? `${u.lots.length} ${u.lots.length === 1 ? 'lot' : 'lots'}` : 'Free'}</span></span>
+        <li key={u.code}><button type="button" disabled={!busy} aria-pressed={sel === u.code} onClick={() => setSel(sel === u.code ? null : u.code)} className={`flex h-full w-full flex-col justify-start rounded-2xl p-3 text-left ring-1 ring-inset ${sel === u.code ? 'bg-slate-500/10 ring-slate-900' : busy ? 'bg-white ring-slate-300' : 'bg-slate-500/5 ring-transparent'}`}>
+          <span className="flex items-baseline justify-between gap-2"><b className="text-slate-900">{u.code}</b><span className={`text-sm font-semibold ${busy ? 'text-slate-900' : 'text-slate-600'}`}>{busy ? `${u.lots.length} ${u.lots.length === 1 ? 'lot' : 'lots'}` : 'Free'}</span></span>
           {busy && <span className="block text-sm tabular-nums text-slate-700">{u.pcs} pcs{u.ct ? ` · ${u.ct.toFixed(1)} ct` : ''}</span>}
           {busy && <span className="block text-xs text-slate-600">oldest {fmtHours(u.oldest)}</span>}
           <span className="block text-xs text-slate-600">{u.usual != null ? `usual ${fmtHours(u.usual)} (${u.n})` : 'no lots timed yet'}</span></button></li>); })}</ul>

@@ -1,4 +1,5 @@
 'use client';
+import { Swap } from '@/components/ui';
 import { poll } from '@/lib/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -26,6 +27,6 @@ export default function SyncBadge() {
   if (left) return <Link href="/sync" className={`${pill} bg-red-700 text-white`} aria-label={`${left} older entr${left === 1 ? 'y' : 'ies'} on this phone · open Sync`}>{left} to review</Link>;
   if (!online) return <span role="status" className={`${pill} bg-amber-700 text-white`} aria-label="Offline · reconnect to save">Offline · reconnect to save</span>;
   return <button onClick={() => { setBusy(true); void Promise.all([refreshFloor(true), refreshLaser(true)]).finally(() => setBusy(false)); }}
-    className={`${pill} bg-emerald-700 text-white`} aria-label="Online · tap to refresh">{busy ? 'Refreshing…' : 'Online'}</button>;
+    className={`${pill} bg-emerald-700 text-white`} aria-label="Online · tap to refresh"><Swap on={busy} busy="Refreshing…">Online</Swap></button>;
   }
 }

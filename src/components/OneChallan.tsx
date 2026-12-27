@@ -27,7 +27,7 @@ export default function OneChallan({ type, items, label = 'One challan for sever
       {groups.map(([name, xs]) => (
         <fieldset key={name} className="space-y-1">
           <legend className="flex w-full items-center justify-between text-sm font-semibold text-slate-700">{name}
-            <button type="button" className="text-sky-700" onClick={() => setPicked(xs.map((x) => x.id))}>All {xs.length}</button></legend>
+            <button type="button" className="text-slate-900 underline" onClick={() => setPicked(xs.map((x) => x.id))}>All {xs.length}</button></legend>
           {xs.map((i) => (
             <label key={i.id} className="flex min-h-12 items-center gap-3 rounded-xl px-2 hover:bg-slate-50">
               <input type="checkbox" className="h-5 w-5" checked={picked.includes(i.id)} onChange={() => toggle(i)} aria-label={`${i.no} for one challan`} />
@@ -35,7 +35,7 @@ export default function OneChallan({ type, items, label = 'One challan for sever
             </label>))}
         </fieldset>))}
       {picked.length > 1
-        ? <Link href={`/challan?type=${type}&ids=${picked.join(',')}&one=1&back=${CHALLAN_BACK[type]}`} className="press flex h-14 items-center justify-center rounded-2xl bg-slate-900 text-lg font-semibold text-white">Print one challan · {picked.length} jobs</Link>
+        ? <Link href={`/challan?type=${type}&ids=${picked.join(',')}&one=1&back=${CHALLAN_BACK[type]}`} className="press flex h-14 items-center justify-center rounded-2xl btn-liquid text-lg font-semibold">Print one challan · {picked.length} jobs</Link>
         : <p className="text-center text-sm text-slate-500">Tick at least 2 jobs of one party.</p>}
     </section>);
 }

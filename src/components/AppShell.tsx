@@ -1,6 +1,8 @@
 'use client';
 // App frame (owner 02-12-2026 redesign): a small header (site, sync, scan, who is signed in) and ONE navigation —
 // bottom tab bar on phones (thumb reach), sidebar on a PC. Five places: Today · Machines · Laser · Stock · More.
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import { SCAN_AGAIN } from '@/lib/gun';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -200,7 +202,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-sky-800"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
+        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-slate-900"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
         {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
         <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
@@ -236,18 +238,18 @@ export default function AppShell({ children }: { children: ReactNode }) {
               <span ref={lens} aria-hidden className={`lens pointer-events-none absolute inset-y-1 left-0 origin-left rounded-full transition-opacity duration-200 ${onIdx >= 0 ? 'opacity-100' : 'opacity-0'}`} />
               {places.map((n) => (
                 <Link key={n.href} href={n.href} aria-label={n.aria} aria-current={n.on ? 'page' : undefined} onClick={() => setTapped({ href: n.href, from: path })}
-                  className={`relative z-10 flex min-h-[3.5rem] min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-sky-700' : 'text-slate-600'}`}>
+                  className={`relative z-10 flex min-h-[3.5rem] min-w-[2.75rem] flex-1 basis-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-full px-0.5 text-[10px] font-medium leading-none tracking-tight transition-[color,transform] duration-200 active:scale-90 max-[380px]:text-[9px] ${n.on ? 'text-slate-900' : 'text-slate-600'}`}>
                   <Icon d={n.icon} className={`h-[22px] w-[22px] shrink-0 transition-transform duration-300 max-[380px]:h-5 max-[380px]:w-5 ${n.on ? 'scale-110 stroke-[2.4]' : ''}`} /><span className="block max-w-full truncate">{n.label}</span></Link>))}
             </div>
             {more && <Link href={more.href} aria-current={more.on ? 'page' : undefined}
-              aria-label="More" className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-sky-700' : 'text-slate-600'}`}>
+              aria-label="More" className={`lg lg-refract pointer-events-auto flex h-16 w-16 shrink-0 flex-col items-center justify-center gap-1 rounded-full text-[10px] font-semibold leading-none transition-transform duration-200 active:scale-90 max-[380px]:h-14 max-[380px]:w-14 ${more.on ? 'lg-on text-slate-900' : 'text-slate-600'}`}>
               <Icon d={more.icon} className="h-[22px] w-[22px]" />{more.label}</Link>}
           </nav>
           {/* PC: left sidebar */}
           <nav className="lg-bar fixed inset-y-0 left-0 z-40 hidden w-60 flex-col px-3 pt-20 lg:flex print:hidden" aria-label="Main">
             {(station ? [...places, more] : [...all, { ...more, on: !all.some((n) => n.on) }]).map((n) => (
               <Link key={n.href} href={n.href} aria-current={n.on ? 'page' : undefined}
-                className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-sky-500/12 text-sky-800 ring-1 ring-inset ring-sky-500/20' : 'text-slate-600 hover:bg-white/50'}`}>
+                className={`press flex items-center gap-3 rounded-2xl px-3 py-3 text-sm font-medium ${n.on ? 'bg-slate-500/10 text-slate-900 ring-1 ring-inset ring-slate-500/25' : 'text-slate-600 hover:bg-white/50'}`}>
                 <Icon d={n.icon} className={`h-6 w-6 ${n.on ? 'stroke-[2.5]' : ''}`} />{n.label}</Link>))}
           </nav>
         </>
@@ -268,7 +270,7 @@ function StartLoading() {
     <Loading text="Loading…" />
     {slow && <div className="mx-auto grid max-w-sm gap-2 px-6 pb-6" role="group" aria-label="Taking long">
       <p className="text-center text-sm text-slate-600">This is taking longer than usual.</p>
-      <button type="button" onClick={() => void openFreshNext().then(() => window.location.reload())} className="press h-12 rounded-2xl bg-slate-900 font-semibold text-white">Reload app</button>
+      <button type="button" onClick={() => void openFreshNext().then(() => window.location.reload())} className="press h-12 rounded-2xl btn-liquid font-semibold">Reload app</button>
       <button type="button" onClick={() => window.location.replace('/setup')} className="press h-12 rounded-2xl border border-slate-300 bg-white font-semibold text-slate-800">Go to sign in</button>
     </div>}
   </>);
@@ -278,17 +280,14 @@ function StartLoading() {
 export function SignOutSheet({ name, where, shared, onOut, onClose, logOut }: { name: string; where: string; shared: boolean; onOut: () => void; onClose: () => void; logOut?: () => void }) {
   const unsent = useUnsent(!!logOut);
   return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={onClose}>
-      <div role="dialog" aria-label="Sign out" className="glass-sheet w-full max-w-sm rounded-3xl p-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)]" onClick={(e) => e.stopPropagation()}>
-        <p className="text-sm text-slate-600">Signed in as</p>
-        <p className="text-2xl font-bold text-slate-900">{name}</p>
-        {where && <p className="text-sm text-slate-600">{where}</p>}
-        <p className="mt-3 text-sm text-slate-700">{shared ? 'After you sign out, the next person taps their name and enters their PIN.' : 'You will enter your PIN again to come back in.'} Work you saved stays and still sends.</p>
-        <button onClick={onOut} className="press mt-5 h-14 w-full rounded-2xl bg-red-600 text-lg font-semibold text-white">Sign out</button>
+    <Sheet label="Sign out" title={name} sub={`Signed in${where ? ` · ${where}` : ''}`} width="max-w-sm" z="z-[70]" close={onClose} action={null}
+      footer={<>
+        <Button kind="danger" big full onClick={onOut}>Sign out</Button>
         {logOut && <LogOutButton unsent={unsent} logOut={logOut} />}
-        <button onClick={onClose} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-slate-700">Cancel</button>
-      </div>
-    </div>);
+        <Button kind="ghost" full onClick={onClose}>Cancel</Button>
+      </>}>
+      <p className="text-sm text-slate-700">{shared ? 'After you sign out, the next person taps their name and enters their PIN.' : 'You will enter your PIN again to come back in.'} Work you saved stays and still sends.</p>
+    </Sheet>);
 }
 
 /** owner 14-12-2026: on their own (personal) phone the owner and admin can log out fully: the phone goes back to the first sign-in screen */

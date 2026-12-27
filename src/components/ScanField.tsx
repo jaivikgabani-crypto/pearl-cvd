@@ -19,7 +19,7 @@ export default function ScanField({ onCode, count, title, placeholder = 'Scan or
       <div className="flex gap-2">
         <input ref={box} className="h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3" placeholder={placeholder} aria-label={label} autoFocus={autoFocus} value={q} onChange={(e) => { setQ(e.target.value); setAns(null); }}
           onKeyDown={(e) => { if (e.key === 'Enter' && q.trim() && !busy) { e.preventDefault(); setBusy(true); void go(q).finally(() => setBusy(false)); } }} />
-        {touch && <button type="button" onClick={() => setCam(true)} className="h-12 shrink-0 rounded-xl bg-slate-900 px-4 text-white" aria-label="Scan with camera">📷 Scan</button>}
+        {touch && <button type="button" onClick={() => setCam(true)} className="h-12 shrink-0 rounded-xl btn-liquid px-4" aria-label="Scan with camera">📷 Scan</button>}
       </div>
       {busy && <p className="mt-2 text-sm text-slate-600" role="status">Checking the label…</p>}
       {ans && !busy && <div role="status" className={`mt-2 break-words rounded-xl p-3 text-sm font-medium ${ans.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-amber-50 text-amber-900'}`}>{ans.text}{!ans.ok && !ans.choose && more?.(ans.raw)}</div>}

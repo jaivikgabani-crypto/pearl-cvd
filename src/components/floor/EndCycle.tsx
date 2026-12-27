@@ -65,7 +65,7 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
     <section className="surface space-y-2 rounded-2xl p-4" aria-label="Make Result and close cycle">
       <h3 className="font-semibold">Make Result &amp; close cycle</h3>
       <p className="text-sm text-slate-700">These {fmtH(dep)} count in cycle {c.cycle_no}&apos;s Result and the cycle closes. When the batch is loaded next it starts a <b>new cycle number</b> ({c.cycle_no + 1}).</p>
-      <button type="button" onClick={onResult} className="press h-12 w-full rounded-xl bg-slate-900 font-semibold text-white">Make Result &amp; close cycle →</button>
+      <button type="button" onClick={onResult} className="press h-12 w-full rounded-xl btn-liquid font-semibold">Make Result &amp; close cycle →</button>
     </section>
     {pinEl}
   </div>);
@@ -131,7 +131,7 @@ function ShutDown({ m, floor, done }: { m: Machine; floor: Floor; done: () => vo
         {/* 1-tap chips for the 4 most used reasons (owner 21-12-2026); the list below has every reason */}
         {(() => { const top = topReasons(floor); return top.length > 0 && <div className="flex flex-wrap gap-2" role="group" aria-label="Common shut-down reasons">
           {top.map((r) => <button key={r.id} type="button" aria-pressed={reasonId === r.id} onClick={() => setReasonId(reasonId === r.id ? '' : r.id)}
-            className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${reasonId === r.id ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`}>{reasonId === r.id ? '✓ ' : ''}{r.name}</button>)}
+            className={`min-h-11 rounded-full px-3.5 text-sm font-semibold ring-1 ring-inset ${reasonId === r.id ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`}>{reasonId === r.id ? '✓ ' : ''}{r.name}</button>)}
         </div>; })()}
         <label className="block text-sm font-medium">Why shut down? <span className="text-red-700">*</span><ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} placeholder="Select reason…" /></label>
         <label className="block text-sm font-medium">What was seen at shut down <span className="text-red-700">*</span>
@@ -243,7 +243,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <div className="grid grid-cols-2 gap-2">
           {([['chocolate', 'Chocolate', 'Pieces joined (long cycle)'], ['pieces', 'Separate pieces', 'Not joined (short cycle)']] as const).map(([v, t, sub]) => (
             <button key={v} type="button" onClick={() => setResult(v)} aria-pressed={result === v}
-              className={`min-h-16 rounded-xl border px-3 py-2 text-left ${result === v ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-300 bg-white'}`}>
+              className={`min-h-16 rounded-xl border px-3 py-2 text-left ${result === v ? 'ui-picked' : 'border-slate-300 bg-white'}`}>
               <span className="block font-semibold">{t}</span><span className={`block text-xs ${result === v ? 'text-slate-300' : 'text-slate-500'}`}>{sub}</span></button>))}
         </div>
       </section>
@@ -279,12 +279,12 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <label className="col-span-2 block text-sm font-medium">Remark<input className={input} value={remark} onChange={(e) => setRemark(e.target.value)} /></label>
       </section>)}
 
-      <section className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-900 p-4 text-white" aria-label="Live results">
+      <section className="surface grid grid-cols-3 gap-2 p-4" aria-label="Live results">
         {/* height results wait for at least one final height: with none they came out negative */}
         {[['Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
-          <div key={String(k)}><div className="text-[11px] text-slate-300">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
+          <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}
       </section>
       {planner && <section className="space-y-2 rounded-2xl bg-white p-4 shadow-sm" aria-label="Laser plan">
         <div className="text-sm font-medium">Laser plan <span className="font-normal text-slate-500">(optional · can be changed until the laser issue)</span></div>

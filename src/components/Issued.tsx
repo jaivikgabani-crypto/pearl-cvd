@@ -23,14 +23,14 @@ export default function Issued({ type, ids, what, route, done, title = 'Issued',
       {(type === 'laser' || type === 'polish') && <JobPackets job={ids[0]} print={!labels.length} />}
       {/* print right away (owner 20-12-2026): both labels of a split (-A issued, -B stays) or the packet label, on the Brother 62 × 28.9 mm */}
       {groups.map((g) => { const ls = labels.filter((l) => l.group === g); const whole = ls.find((l) => l.part === 'whole');
-        return <div key={g} className="space-y-2 rounded-2xl bg-sky-500/10 p-3 text-left" aria-label="Packet labels">
-          <p className="text-sm font-semibold text-sky-900">{whole ? `${whole.code} · issued whole` : `Split: ${ls.map((l) => l.code).join('  ·  ')}`}</p>
+        return <div key={g} className="space-y-2 rounded-2xl bg-slate-500/10 p-3 text-left" aria-label="Packet labels">
+          <p className="text-sm font-semibold text-slate-900">{whole ? `${whole.code} · issued whole` : `Split: ${ls.map((l) => l.code).join('  ·  ')}`}</p>
           {whole ? <Button full onClick={() => print([whole])}>Print packet label</Button> : <>
             <Button full onClick={() => print(ls)}>Print both labels</Button>
             <div className="grid grid-cols-2 gap-2">{ls.map((l) => <Button key={l.code} kind="secondary" full onClick={() => print([l])}>Print {l.tag.split('· ').pop()} · {l.part === 'issued' ? 'issued' : 'stays'}</Button>)}</div></>}
         </div>; })}
       <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
-        <Link href={`/challan?type=${type}&ids=${ids.join(',')}&back=${CHALLAN_BACK[type]}`} className="press flex h-14 items-center justify-center rounded-2xl bg-slate-900 px-6 text-lg font-semibold text-white">Print challan</Link>
+        <Link href={`/challan?type=${type}&ids=${ids.join(',')}&back=${CHALLAN_BACK[type]}`} className="press flex h-14 items-center justify-center rounded-2xl btn-liquid px-6 text-lg font-semibold">Print challan</Link>
         <Button big onClick={done} kind="secondary">Done</Button>
       </div>
       <p className="text-xs text-slate-500">You can print it later too: open it again and tap Challan.</p>

@@ -33,7 +33,7 @@ import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
 
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
-const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700'}`;
+const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'ui-picked' : 'border-slate-200 bg-white text-slate-700'}`;
 const WORD: Record<Kind, string> = { blocks: 'blocks', seeds: 'seeds' };
 /** the typed work of a job on the server, one form per lot */
 export type LaserDraft = Record<string, LotForm>;
@@ -49,7 +49,7 @@ function FillAll({ label, target, one, onFill }: { label: string; target?: numbe
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={chip(open)}>Same height for all</button></div>
       {open && <div className={`grid items-end gap-2 ${one ? 'grid-cols-[1fr_auto]' : 'grid-cols-[1fr_1fr_auto]'}`}>
         {!one && <label className="text-xs font-medium">{PRE} µm<UmBox label={`${label}: ${PRE.toLowerCase()} height for all (µm)`} value={b} onChange={setB} /></label>}<label className="text-xs font-medium">{one ? 'Height (µm)' : `${POST} µm`}<UmBox label={`${label}: ${one ? '' : `${POST.toLowerCase()} `}height for all (µm)`} value={a} onChange={setA} /></label>
-        <button type="button" disabled={!parseUm(a) && !parseUm(b)} onClick={() => { if (parseUm(b)) onFill('b', String(parseUm(b))); if (parseUm(a)) onFill('a', String(parseUm(a))); setOpen(false); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Fill</button></div>}
+        <button type="button" disabled={!parseUm(a) && !parseUm(b)} onClick={() => { if (parseUm(b)) onFill('b', String(parseUm(b))); if (parseUm(a)) onFill('a', String(parseUm(a))); setOpen(false); }} className="h-12 rounded-xl btn-liquid px-4 font-semibold disabled:opacity-40">Fill</button></div>}
     </div>);
 }
 
@@ -123,8 +123,8 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
           <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={!f.some} onClick={() => { setPicking(false); put({ some: null }); }} className={chip(!f.some)}>All {list.length} now</button>
             <button type="button" aria-pressed={!!f.some} onClick={() => { setPicking(true); if (!f.some) put({ some: [] }); }} className={chip(!!f.some)}>{f.some ? `${now.length} of ${list.length} now` : 'Only some now'}</button></div>
           {f.some && <>{(picking || !now.length) ? <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Pieces that go now">{list.map((p) => { const on = f.some!.includes(p.key); return (
-            <button key={p.key} type="button" aria-pressed={on} aria-label={`Piece ${p.sr}`} onClick={() => put((x) => ({ some: on ? (x.some ?? []).filter((k) => k !== p.key) : [...(x.some ?? []), p.key] }))} className={`h-11 rounded-lg text-sm font-bold tabular-nums ${on ? 'bg-sky-700 text-white' : 'bg-slate-500/10 text-slate-800'}`}>{p.sr}</button>); })}</div> : null}
-            <div className="flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">The other {list.length - now.length} stay at the laser with their number.</span><button type="button" onClick={() => setPicking(!picking)} className="min-h-11 shrink-0 font-semibold text-sky-700 underline">{picking ? 'Done' : 'Change'}</button></div></>}
+            <button key={p.key} type="button" aria-pressed={on} aria-label={`Piece ${p.sr}`} onClick={() => put((x) => ({ some: on ? (x.some ?? []).filter((k) => k !== p.key) : [...(x.some ?? []), p.key] }))} className={`h-11 rounded-lg text-sm font-bold tabular-nums ${on ? 'ui-picked' : 'bg-slate-500/10 text-slate-800'}`}>{p.sr}</button>); })}</div> : null}
+            <div className="flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">The other {list.length - now.length} stay at the laser with their number.</span><button type="button" onClick={() => setPicking(!picking)} className="min-h-11 shrink-0 font-semibold text-slate-900 underline">{picking ? 'Done' : 'Change'}</button></div></>}
         </section>}
         {now.length > 0 && <>
           <section className={`${card} space-y-3`} aria-label={`Heights of the ${WORD[main]}`}>
@@ -132,7 +132,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
             {!whole && now.length > 1 && <FillAll label={`The ${WORD[main]}`} one={oneCol(j)} target={has(job, SLICE) ? null : aimsOf(job).face} onFill={fill('pieces')} />}
             {!whole && now.some((p) => !converted(j, p, rowOf(f, p))) && now.length > 1 && <HeightsPaste um cellNos={now.filter((p) => !rowOf(f, p).hold && !converted(j, p, rowOf(f, p))).map((p) => p.sr)} onFill={(v) => put((x) => ({ rows: { ...x.rows, ...Object.fromEntries(list.filter((p) => v[String(p.sr)]).map((p) => [p.key, { ...x.rows[p.key], a: String(parseUm(v[String(p.sr)])) }])) } }))} />}
             <PieceTable job={j} f={f} list={now} set={row} />
-            {whole && <><button type="button" onClick={() => setSize(!size)} aria-expanded={size} className="min-h-11 text-sm font-medium text-sky-700 underline">{size ? 'Hide L / W' : 'L / W changed?'}</button>
+            {whole && <><button type="button" onClick={() => setSize(!size)} aria-expanded={size} className="min-h-11 text-sm font-medium text-slate-900 underline">{size ? 'Hide L / W' : 'L / W changed?'}</button>
               {size && <div className="grid grid-cols-2 gap-2"><Num label="L (mm)" value={f.rows.whole?.len ?? String(choc!.length ?? '')} onChange={(v) => row('whole', { len: v })} /><Num label="W (mm)" value={f.rows.whole?.wid ?? String(choc!.width ?? '')} onChange={(v) => row('whole', { wid: v })} /></div>}</>}
             {kinds.includes(main) && <>{total(main)}{photo(main)}</>}
           </section>
@@ -150,7 +150,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
         </>}
       </>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl bg-slate-900 px-3 py-2 text-lg font-semibold text-white disabled:opacity-50">{polish.length ? 'Send for approval' : go.blocks || go.seeds ? 'Send to Lab Office Vault' : 'Send'}{count && out ? ` · ${count} pcs · ${out.toFixed(2)} ct` : ''} · PIN</button>
+      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{polish.length ? 'Send for approval' : go.blocks || go.seeds ? 'Send to Lab Office Vault' : 'Send'}{count && out ? ` · ${count} pcs · ${out.toFixed(2)} ct` : ''} · PIN</button>
       {pinEl}
     </div>);
 }

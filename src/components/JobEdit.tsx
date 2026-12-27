@@ -16,7 +16,7 @@ import { refreshPolish, SIDES } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 type Of = Pick<OpenJob, 'dept' | 'id' | 'processes' | 'sr_target_um' | 'target_um' | 'slices_per' | 'notes' | 'side'>;
-const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base'; const chip = (on: boolean) => `min-h-11 rounded-xl px-4 font-semibold ${on ? 'bg-sky-700 text-white' : 'border border-slate-300 bg-white text-slate-800'}`;
+const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base'; const chip = (on: boolean) => `min-h-11 rounded-xl px-4 font-semibold ${on ? 'ui-picked' : 'border border-slate-300 bg-white text-slate-800'}`;
 
 function EditSheet({ job, title, close }: { job: Of; title: string; close: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [id] = useState(() => uuid()); const [err, setErr] = useState('');

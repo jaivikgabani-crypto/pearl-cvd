@@ -66,7 +66,7 @@ export default function Transfer({ laser, done }: { laser: Laser; done: () => vo
       <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
       {picked.length > 0 && <div aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
       <button disabled={!picked.length || !loc || !to} onClick={() => gate(`Transfer ${picked.length} pcs`, async () => { const id = uuid(); await act('transfer.dept', { transfer_id: id, to_location_id: loc, to_person: to, notes: notes.trim() || null, pieces: picked.map(({ piece_type, piece_id, piece_no, code, weight }) => ({ piece_type, piece_id, piece_no, code, weight })) }, person.id); setSent({ id, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), what: `${picked.length} pcs to ${laser.locations.find((l) => l.id === loc)?.name ?? 'the department'}${to === person.personId ? '' : ` · ${staffName(boot, to) ?? ''} to confirm`}` }); })}
-        className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-40">Transfer {picked.length} pcs</button>
+        className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-40">Transfer {picked.length} pcs</button>
       {pinEl}
     </div>
   );

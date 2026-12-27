@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import { batchName } from '@/lib/batchName';
-import { Busy, Card, Empty, Loading, Page, Pill } from '@/components/ui';
+import { Card, Empty, Loading, Page, Pill, Swap } from '@/components/ui';
 import { act } from '@/lib/floor';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
@@ -51,12 +51,12 @@ function HeatInner() {
           <label className="block text-sm font-medium">Furnace<input className="mt-1 h-12 w-full rounded-xl border border-slate-300 px-3" value={furnace} onChange={(e) => setFurnace(e.target.value)} aria-label="Furnace" /></label>
           <input className="mt-2 h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Note (optional)" aria-label="Round note" value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <button disabled={busy} onClick={() => round('pass')} className="press h-16 rounded-xl bg-emerald-700 px-2 font-semibold text-white disabled:opacity-50">{busy ? <Busy>Saving…</Busy> : 'Pass — Stress Removed'}</button>
+            <button disabled={busy} onClick={() => round('pass')} className="press h-16 rounded-xl bg-emerald-700 px-2 font-semibold text-white disabled:opacity-50"><Swap on={busy} busy="Saving…">Pass — Stress Removed</Swap></button>
             <button disabled={busy} onClick={() => round('fail')} className="press h-16 rounded-xl bg-red-700 px-2 font-semibold text-white disabled:opacity-50">Fail — Stress Remaining</button></div>
         </Card>}
         {passed && (d.submitted ? <p className="rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-900">{d.submitted.stage === 'submit_vault' ? 'Submitted to Lab Office Vault (Deenanath)' : 'Sent direct to laser'} · {when(d.submitted.at)}</p>
           : canAct && <div className="space-y-2">
-            <button onClick={() => submit('submit_vault')} className="press flex min-h-16 w-full items-center justify-center rounded-2xl bg-slate-900 text-lg font-semibold text-white">Submit to Lab Office Vault (Deenanath)</button>
+            <button onClick={() => submit('submit_vault')} className="press flex min-h-16 w-full items-center justify-center rounded-2xl btn-liquid text-lg font-semibold">Submit to Lab Office Vault (Deenanath)</button>
             <button onClick={() => submit('submit_laser')} className="press h-12 w-full rounded-xl text-sm font-semibold text-slate-700 ring-1 ring-slate-300">Urgent: direct to laser</button></div>)}
       </div>
       {pinEl}

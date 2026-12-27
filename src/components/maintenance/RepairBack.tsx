@@ -10,7 +10,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-800 ring-slate-300'}`;
+const chip = (on: boolean) => `press min-h-10 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 type F = { on: boolean; ok: boolean; to: 'machine' | 'spare' | 'scrap'; machine_id: string; serial: string; cost: string; note: string };
 
 export default function RepairBack({ r, machines, done }: { r: Repair; machines: { id: string; code: string; state: string }[]; done: (left: number) => void }) {
@@ -27,9 +27,9 @@ export default function RepairBack({ r, machines, done }: { r: Repair; machines:
   return (
     <div className="space-y-4">
       <p className="px-1 text-sm text-slate-700">{r.party ?? '—'} · sent {mday(r.sent_at)} · <span className={late.late ? 'font-semibold text-red-700' : ''}>{late.text}</span></p>
-      {out.length > 1 && <button type="button" className="min-h-11 px-1 text-sm font-semibold text-sky-700" onClick={() => setF((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, { ...v, on: ticked.length < out.length }])))}>{ticked.length < out.length ? `All ${out.length} came back` : 'Untick all'}</button>}
+      {out.length > 1 && <button type="button" className="min-h-11 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => setF((x) => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, { ...v, on: ticked.length < out.length }])))}>{ticked.length < out.length ? `All ${out.length} came back` : 'Untick all'}</button>}
       {out.map((l) => { const x = f[l.id]; const g = goodsLine(l); return (
-        <section key={l.id} aria-label={g.head} className={`surface space-y-3 rounded-2xl p-4 ${x.on ? 'ring-2 ring-sky-600/60' : ''}`}>
+        <section key={l.id} aria-label={g.head} className={`surface space-y-3 rounded-2xl p-4 ${x.on ? 'ring-2 ring-slate-900' : ''}`}>
           <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="h-6 w-6 shrink-0" checked={x.on} onChange={(e) => set(l.id, { on: e.target.checked })} aria-label={`${g.head} came back`} />
             <span className="min-w-0"><b>{g.head}</b>{l.qty > 1 ? ` × ${l.qty}` : ''}<span className="block break-words text-sm text-slate-600">{[g.sub, l.problem].filter(Boolean).join(' · ')}</span></span></label>
           {x.on && <>

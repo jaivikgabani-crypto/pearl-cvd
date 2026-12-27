@@ -90,7 +90,7 @@ export function SeedBadge({ attached }: { attached: boolean | null | undefined }
  *  A soft track with a turning blue arc; palette colours, so it reads in light and dark. Reduced motion: it pulses instead.
  *  `inline` sits in a line of text (small lists); otherwise it is centred in the screen area with the message under it. */
 export function Spinner({ size = 32, className = '', current = false }: { size?: number; className?: string; current?: boolean }) {
-  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`shrink-0 animate-spin ${current ? '' : 'text-sky-600'} [animation-duration:0.9s] motion-reduce:animate-pulse ${className}`}>
+  return <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden className={`shrink-0 animate-spin ${current ? '' : 'text-slate-900'} [animation-duration:0.9s] motion-reduce:animate-pulse ${className}`}>
     <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeOpacity="0.2" strokeWidth="5" />
     <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray="38 200" />
   </svg>;
@@ -98,6 +98,15 @@ export function Spinner({ size = 32, className = '', current = false }: { size?:
 /** Button label while it saves: the small ring in the button's own colour, then the text (owner 13-12-2026). */
 export function Busy({ children }: { children: ReactNode }) {
   return <span className="inline-flex items-center justify-center gap-2"><Spinner size={18} current />{children}</span>;
+}
+/** A button's label while idle and while it saves, crossfaded in one cell so the width never changes. The ring is drawn only while
+ *  saving: a disabled button with a ring keeps its colour (tokens.css), one without is hollow. */
+export function Swap({ on, busy, children }: { on: boolean; busy: ReactNode; children: ReactNode }) {
+  return (
+    <span className="ui-swap">
+      <span data-off={on}>{children}</span>
+      <span data-off={!on}>{on ? <Spinner size={18} current /> : <span aria-hidden className="w-[18px]" />}{busy}</span>
+    </span>);
 }
 export function Loading({ text = 'Loading…', hint, inline = false }: { text?: string; hint?: string; inline?: boolean }) {
   if (inline) return <p role="status" aria-live="polite" className="flex items-center gap-2 py-1 text-sm text-slate-500"><Spinner size={18} />{text}</p>;

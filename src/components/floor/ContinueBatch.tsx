@@ -101,9 +101,9 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* picker (owner 21-12-2026): search or scan, newest-ended first; once picked it folds behind Change batch */}
         <p className="text-sm font-medium">Batch (after its last cycle)</p>
-        {b ? <div className="flex items-start gap-2 rounded-xl bg-sky-50 p-3 ring-1 ring-sky-200">
+        {b ? <div className="flex items-start gap-2 rounded-xl bg-slate-500/10 p-3 ring-1 ring-slate-300">
             <span className="min-w-0 flex-1">{card(b)}</span>
-            <button type="button" onClick={() => { setBid(''); setErr(null); }} className="h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-semibold text-sky-700 ring-1 ring-slate-300">Change batch</button>
+            <button type="button" onClick={() => { setBid(''); setErr(null); }} className="h-11 shrink-0 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-slate-300">Change batch</button>
           </div>
           : list.length > 0 && <>
             <div className="flex gap-2">
@@ -111,14 +111,14 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
                 onKeyDown={(e) => { if (e.key !== 'Enter' || !q.trim()) return; e.preventDefault(); const h = contFind(list, q); if (h) pick(h.id); }}
                 placeholder="PE23, MAY02, P1084, CH_1066…" autoComplete="off" />
               <button type="button" aria-pressed={scan} onClick={() => { setScan(!scan); setScanMsg(null); }}
-                className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button>
+                className={`h-12 shrink-0 rounded-xl px-3 text-sm font-semibold ring-1 ${scan ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>Scan QR</button>
             </div>
             {scan && <Scanner onNoCamera={() => { setScan(false); setScanMsg('Ready for the barcode gun'); box.current?.focus(); }}
               onCode={(c, raw) => { const h = contFind(list, labelBatch(raw) ? raw : c); if (h) pick(h.id); else { setQ(c); setScanMsg(`${c}: no single batch found, pick it below.`); } return { ok: !!h }; }} />}
             {scanMsg && <p role="status" className={`text-sm ${scanMsg.startsWith('Ready') ? 'text-slate-700' : 'text-amber-800'}`}>{scanMsg}</p>}
             <ul className="max-h-[50dvh] space-y-2 overflow-y-auto overscroll-contain" aria-label="Batches to continue">
               {hits.map((x) => <li key={x.id}><button type="button" onClick={() => pick(x.id)}
-                className="press w-full rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-sky-300">{card(x)}</button></li>)}
+                className="press w-full rounded-xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-slate-300">{card(x)}</button></li>)}
               {!hits.length && <li className="p-2 text-sm text-slate-500">No batch matches “{q}”.</li>}
             </ul></>}
         {!b && hidden && whyNotContinue(hidden) && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><PeCode no={hidden.batch_no} hint={batchHint(hidden)} />: {whyNotContinue(hidden)}</p>}
@@ -169,7 +169,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
             }} />}
         </>}
         {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-        <button type="button" onClick={save} disabled={!b} className="h-14 w-full rounded-2xl bg-slate-900 text-lg font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={save} disabled={!b} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">
           Save continuation · PIN</button>
       </section>
       {pinEl}

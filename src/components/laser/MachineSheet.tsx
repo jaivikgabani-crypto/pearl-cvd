@@ -2,6 +2,8 @@
 // Which laser machines a lot runs on (22-12-2026, 0150): chosen by the laser, one or several, at Accept or any time while the lot is at the
 // laser. No PIN: nothing moves in stock; the sheet says whose name it is saved under and every change is in the audit log. What a machine
 // can do is guidance only (best match first), and one machine may hold several lots ("also on PK · PE04-DEC01 · C2").
+import { Swap } from '@/components/ui';
+import Sheet from '@/components/ui/Sheet';
 import { useState } from 'react';
 import LotTitle, { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Button } from '@/components/ui';
@@ -20,7 +22,7 @@ export function MachinePick({ laser, jobId, procs, sizes, value, onChange }: { l
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Laser machines">{list.map(({ r, fit }) => {
         const on = value.includes(r.id); const also = jobsOnMachine(laser, r.id).filter((j) => j.id !== jobId);
         return <button key={r.id} type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== r.id) : [...value, r.id])}
-          className={`min-h-14 rounded-xl px-3 py-1.5 text-left ${on ? 'bg-sky-700 text-white' : 'border border-slate-300 bg-white text-slate-900'}`}>
+          className={`min-h-14 rounded-xl px-3 py-1.5 text-left ${on ? 'ui-picked' : 'border border-slate-300 bg-white text-slate-900'}`}>
           <span className="block font-semibold">{on ? '✓ ' : ''}{r.code} <span className="text-sm font-normal">{r.name}</span></span>
           {also.length > 0 ? <span className={`block text-xs ${on ? 'text-white' : 'text-amber-700'}`}>also on {also.map(name).join(', ')}</span>
             : fit === 'fit' && procs.length > 0 && <span className={`block text-xs ${on ? 'text-white' : 'text-emerald-700'}`}>good match</span>}
@@ -50,20 +52,14 @@ export default function MachineSheet({ job, laser, close }: { job: LaserJob; las
     } catch (e) { setErr(e instanceof Error ? e.message : 'Not saved'); setBusy(false); }
   };
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 print:hidden sm:items-center" onClick={close}>
-      <div role="dialog" aria-modal="true" aria-label={`Machines of ${name}`} onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92dvh] w-full max-w-lg flex-col rounded-t-3xl bg-white text-slate-900 sm:rounded-3xl">
-        <div className="flex items-center gap-2 p-4 pb-2"><div className="flex-1"><h2 className="text-lg font-bold"><LotTitle lot={laserLot(job)} /></h2>
-          <p className="text-sm text-slate-600">Machines{job.job_no ? ` · ${job.job_no}` : ''} · tap every machine this lot runs on.</p></div>
-          <button type="button" onClick={close} className="press min-h-11 rounded-full px-4 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300">Close</button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2"><MachinePick laser={laser} jobId={job.id} {...pickFacts(job)} value={now} onChange={setNow} /></div>
-        <div className="space-y-2 border-t border-slate-200 p-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
-          <Button big full disabled={!changed || busy} onClick={() => void save()}>{busy ? 'Saving…' : now.length ? `Save · ${now.length} machine${now.length === 1 ? '' : 's'}` : 'Save · on no machine'}</Button>
-          <p className="text-center text-sm text-slate-600">Saving as <b className="text-slate-900">{person?.name}</b></p>
-        </div>
-      </div>
-    </div>);
+    <Sheet label={`Machines of ${name}`} title={<LotTitle lot={laserLot(job)} />} sub={`Machines${job.job_no ? ` · ${job.job_no}` : ''} · tap every machine this lot runs on.`} close={close}
+      footer={<>
+        {err && <p role="alert" className="text-sm font-medium text-red-600">{err}</p>}
+        <Button big full disabled={!changed || busy} onClick={() => void save()}><Swap on={busy} busy="Saving…">{now.length ? `Save · ${now.length} machine${now.length === 1 ? '' : 's'}` : 'Save · on no machine'}</Swap></Button>
+        <p className="text-center text-sm text-slate-600">Saving as <b className="text-slate-900">{person?.name}</b></p>
+      </>}>
+      <MachinePick laser={laser} jobId={job.id} {...pickFacts(job)} value={now} onChange={setNow} />
+    </Sheet>);
 }
 
 /** the two buttons under a job card; the card itself still opens the job */

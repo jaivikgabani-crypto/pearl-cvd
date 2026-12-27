@@ -92,7 +92,7 @@ export default function Scan() {
     <Page title="Scan any label" sub="Batch, chocolate, packet, block, seed, machine or challan">
       {touch === null ? null : touch ? <Scanner paused={found} onNoCamera={() => setNoCam(true)} onCode={(c, raw) => { setFound(true); open(c, raw); }} />
         : <p className="rounded-2xl bg-white p-4 text-slate-600 shadow-sm"><b className="text-slate-900">Ready for the barcode gun.</b> Pull the trigger on a label, or type the code and press Enter.</p>}
-      {msg && <p className="rounded-xl bg-sky-50 p-3 text-sky-900" role="status">{msg}</p>}
+      {msg && <p className="rounded-xl bg-slate-500/10 p-3 text-slate-900" role="status">{msg}</p>}
       {atJob && <section aria-label="Scanned packet" className="space-y-2">
         <h2 className="text-lg"><PeCode no={atJob.no} /></h2><OpenJobCard j={atJob.j} />
         <Button kind="secondary" full href={atJob.to}>Open the packet</Button>
@@ -110,7 +110,7 @@ export default function Scan() {
       <form onSubmit={(e) => { e.preventDefault(); if (q.trim()) { open(normalizeScan(q), q); box.current?.select(); } }} className="flex gap-2">
         <input className="h-12 flex-1 rounded-xl border border-slate-300 px-3" placeholder="Scan or type code" value={q} onChange={(e) => setQ(e.target.value)}
           ref={box} autoComplete="off" aria-label="Code" />
-        <button className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Open</button>
+        <button className="h-12 rounded-xl btn-liquid px-5 font-semibold">Open</button>
       </form>
     </Page>
   );

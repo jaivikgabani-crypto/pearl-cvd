@@ -17,7 +17,7 @@ import { batchCode } from '@/lib/peCode';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
-const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base'; const seg = (on: boolean) => `press min-h-12 rounded-xl px-2 text-sm font-semibold ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`;
+const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base'; const seg = (on: boolean) => `press min-h-12 rounded-xl px-2 text-sm font-semibold ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`;
 
 /** the frame of every correction: what changes, the reason, the PIN */
 function FixSheet({ title, close, done, build, children, say, action = 'Save correction' }: { title: string; close: () => void; done: () => void; /** the payload, or what is still missing */ build: () => Record<string, unknown> | string; children: ReactNode; /** what will happen, in lines */ say?: string[]; action?: string }) {

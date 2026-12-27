@@ -75,7 +75,7 @@ function LaserInner() {
   if (forBatch && !fresh && !pre) return (
     <Page title="Issue to laser" action={<Button kind="ghost" onClick={close}>Close</Button>}>
       <div role="status" className="surface rounded-2xl p-6 text-center">
-        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-sky-200 border-t-sky-600 motion-reduce:animate-none" aria-hidden />
+        <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-slate-300 border-t-sky-600 motion-reduce:animate-none" aria-hidden />
         <p className="mt-4 text-lg font-semibold">Getting the {forBatch} chocolate ready…</p>
         <p className="mt-1 text-slate-600">{waitTries > 40 ? 'It is taking long. Close and find it under “Waiting for laser” in a minute.'
           : typeof navigator !== 'undefined' && !navigator.onLine ? 'No internet: it will be here once the cycle end is sent.' : 'Saving the cycle end on the server. This takes a few seconds.'}</p>

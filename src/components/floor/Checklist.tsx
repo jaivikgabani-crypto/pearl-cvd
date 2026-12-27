@@ -56,7 +56,7 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
           const ok = doneNow.includes(s.step_no); const w = who[s.step_no] ?? pend[s.step_no];
           return (
             <li key={s.step_no}>
-              <label className={`flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left shadow-sm ring-1 ${ok ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-slate-900/5'} ${sel.includes(s.step_no) ? 'ring-2 ring-sky-500' : ''}`}>
+              <label className={`flex min-h-16 w-full items-center gap-3 rounded-2xl p-3 text-left shadow-sm ring-1 ${ok ? 'bg-emerald-50 ring-emerald-200' : 'bg-white ring-slate-900/5'} ${sel.includes(s.step_no) ? 'ring-2 ring-slate-900' : ''}`}>
                 {ok ? <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-700 text-lg font-bold text-white" aria-hidden>✓</span>
                   : <input type="checkbox" className="h-7 w-7 shrink-0" checked={sel.includes(s.step_no)} aria-label={s.title}
                       onChange={() => setSel((x) => (x.includes(s.step_no) ? x.filter((n) => n !== s.step_no) : [...x, s.step_no]))} />}
@@ -69,7 +69,7 @@ export default function Checklist({ m, floor, done }: { m: Machine; floor: Floor
       {err && <p className="rounded-2xl bg-red-50 p-3 text-sm font-medium text-red-800 ring-1 ring-inset ring-red-200" role="alert">Not saved: {err}. The tasks are open again: sign them again.</p>}
       {(sel.length > 0 || finish) && <div className="space-y-2 rounded-2xl bg-white p-3 shadow-sm">
         <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Remark (optional)" value={remark} onChange={(e) => setRemark(e.target.value)} />
-        <button className="h-12 w-full rounded-xl bg-slate-900 font-semibold text-white" onClick={() => setSigning(true)}>{finish ? 'Mark cleaning complete' : `Sign ${sel.length} selected`}</button>
+        <button className="h-12 w-full rounded-xl btn-liquid font-semibold" onClick={() => setSigning(true)}>{finish ? 'Mark cleaning complete' : `Sign ${sel.length} selected`}</button>
       </div>}
       {allDone && <div className="rounded-2xl bg-emerald-50 p-4 text-emerald-900">All cleaning tasks done. The machine is available.<button onClick={done} className="mt-2 block h-12 w-full rounded-xl bg-emerald-700 font-semibold text-white">Continue</button></div>}
       {signing && (

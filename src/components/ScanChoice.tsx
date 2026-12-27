@@ -27,7 +27,7 @@ export default function ScanChoice({ options, onPick, onClose }: { options: Scan
       <ul className="max-h-[45vh] divide-y divide-slate-100 overflow-y-auto">{options.map((o) => (
         <li key={o.key}><button type="button" onClick={() => onPick(o)} className="flex min-h-14 w-full items-center justify-between gap-3 py-2 text-left">
           <span className="min-w-0"><PeCode no={o.no} hint={o.hint} /><span className="block break-words text-sm text-slate-600">{o.facts}</span></span>
-          <span className="shrink-0 font-semibold text-sky-700">Pick</span></button></li>))}</ul>
+          <span className="shrink-0 font-semibold text-slate-900">Pick</span></button></li>))}</ul>
       <button type="button" onClick={onClose} className="mt-1 h-11 text-sm font-medium text-slate-600 underline">None of these</button>
     </section>);
 }

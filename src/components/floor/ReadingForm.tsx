@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
-import { BatchName, Busy, Spinner } from '@/components/ui';
+import { BatchName, Spinner, Swap } from '@/components/ui';
 import { announce, readingAck } from '@/lib/saved';
 import { act, batchTitle, type Floor, fmtHours, hhmm, hoursSince, type Machine, sheetTime } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
@@ -55,7 +55,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   if (saved !== null) return (
     <div className="space-y-3 rounded-2xl bg-emerald-50 p-4 ring-1 ring-inset ring-emerald-200" role="status">
       <p className="font-semibold text-emerald-900">✓ Reading saved · {m.code}{saved ? ` · ${saved}` : ''}</p>
-      {next && <button onClick={() => goNext(next.code)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-lg font-semibold text-white">
+      {next && <button onClick={() => goNext(next.code)} className="flex h-16 w-full items-center justify-between rounded-2xl btn-liquid px-5 text-lg font-semibold">
         <span>Next → {next.code}</span><span aria-hidden>→</span></button>}
       <button onClick={done} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-300">Back to machines</button>
     </div>);
@@ -181,7 +181,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
               <span className="min-w-0 flex-1 text-sm text-slate-800">{text}</span>
               {label && <button type="button" onClick={() => fixNote(k)} className="h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-amber-900 ring-1 ring-inset ring-amber-500">{label}</button>}</li>; })}</ul>
           <div className="flex gap-2">
-            <button disabled={saving} onClick={() => void save(check.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white">{saving ? <Busy>Saving…</Busy> : 'Save anyway'}</button>
+            <button disabled={saving} onClick={() => void save(check.thenNext, true)} className="h-12 flex-1 rounded-xl bg-amber-700 font-semibold text-white"><Swap on={saving} busy="Saving…">Save anyway</Swap></button>
             <button onClick={() => setCheck(null)} className="h-12 flex-1 rounded-xl border border-amber-500 bg-white font-semibold">Go back</button>
           </div>
         </div>
@@ -191,10 +191,10 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
             const ph = need.photos && photos.length < 3;
             return left.length || ph ? <p className="rounded-xl bg-red-50 p-3 text-sm font-medium text-red-800" role="alert">
               To save, fill in: {[...left, ...(ph ? [`${3 - photos.length} more photo${3 - photos.length > 1 ? 's' : ''}`] : [])].join(', ')}</p> : null; })()}
-          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl bg-slate-900 px-5 text-left text-lg font-semibold text-white disabled:opacity-50">
+          <button disabled={saving} onClick={() => void save(withNext)} className="flex h-16 w-full items-center justify-between rounded-2xl btn-liquid px-5 text-left text-lg font-semibold disabled:opacity-50">
             <span>{withNext ? `Save & next: ${next!.code}` : 'Save reading'}{attached ? ' + 1 defect' : ''}<span className="block text-xs font-normal text-slate-300">{changedKeys.length ? `${changedKeys.length} changed` : 'nothing changed yet'}</span></span>
             {saving ? <Spinner size={22} current /> : <span aria-hidden>{withNext ? '→' : '✓'}</span>}</button>
-          {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600">{saving ? <Busy>Saving…</Busy> : 'Save only'}</button>}
+          {withNext && <button disabled={saving} onClick={() => void save(false)} className="h-12 w-full rounded-xl text-sm font-semibold text-slate-600"><Swap on={saving} busy="Saving…">Save only</Swap></button>}
         </div>)}
 
       {m.state === 'operational' && can('floor.end_cycle') && (

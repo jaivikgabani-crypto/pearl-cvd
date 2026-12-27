@@ -36,7 +36,7 @@ export default function ProcessSwitch({ on }: { on: K }) {
   };
   const item = (k: K, label: string) => (
     <a href={`/${k}`} aria-current={on === k ? 'page' : undefined} onClick={(e) => { e.preventDefault(); go(k); }}
-      className={`relative z-10 flex h-10 flex-1 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-200 ${at === k ? 'text-sky-800' : 'text-slate-600'}`}>{label}</a>);
+      className={`relative z-10 flex h-10 flex-1 items-center justify-center rounded-full text-sm font-semibold transition-colors duration-200 ${at === k ? 'text-slate-900' : 'text-slate-600'}`}>{label}</a>);
   return (
     <nav aria-label="Laser or polish" className="no-print relative flex rounded-full bg-slate-900/5 p-1 lg:hidden">
       <span ref={pill} aria-hidden className="proc-pill absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-full bg-white shadow-sm ring-1 ring-slate-900/5"

@@ -33,7 +33,7 @@ export default function StockZones() {
       <div className="grid grid-cols-2 gap-2">
         {zones.map((x) => (
           <button key={x.zone} onClick={() => { setSub(null); setOpen(open === x.zone ? null : x.zone); }} aria-pressed={open === x.zone}
-            className={`press surface rounded-2xl p-3 text-left ${open === x.zone ? 'ring-2 ring-sky-500' : ''}`}>
+            className={`press surface rounded-2xl p-3 text-left ${open === x.zone ? 'ring-2 ring-slate-900' : ''}`}>
             <span className="block text-sm font-semibold text-slate-700">{x.zone}. {x.name}</span>
             <span className="block text-lg font-semibold tabular-nums text-slate-900">{n2(x.ct)} ct</span>
             <span className="block text-xs text-slate-500">{x.ch ? `${x.ch} CH · ` : ''}{x.pcs.toLocaleString('en-IN')} pcs</span>
@@ -45,7 +45,7 @@ export default function StockZones() {
           <div className="flex flex-wrap gap-2">
             {z.subs.map((s) => (
               <button key={s.sub} onClick={() => setSub(sub === s.sub ? null : s.sub)} aria-pressed={sub === s.sub}
-                className={`rounded-full px-3 py-1 text-sm ${sub === s.sub ? 'bg-sky-100 font-semibold text-sky-900' : 'bg-slate-100 text-slate-700'}`}>
+                className={`rounded-full px-3 py-1 text-sm ${sub === s.sub ? 'bg-slate-500/10 font-semibold text-slate-900' : 'bg-slate-100 text-slate-700'}`}>
                 {s.sub} · {s.ch ? `${s.ch} CH · ` : ''}{s.pcs.toLocaleString('en-IN')} pcs · {n2(s.ct)} ct</button>))}
           </div>
           {!items ? <Loading text="Loading pieces…" inline /> : (

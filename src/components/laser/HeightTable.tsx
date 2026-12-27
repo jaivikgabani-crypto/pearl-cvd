@@ -20,14 +20,14 @@ export function UmBox({ value, onChange, label, known, bad, placeholder, col, ti
   return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-kb-unit="µm" data-col={col} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
     onChange={(e) => { setTyped(true); onChange(clean(e.target.value)); }} onBlur={() => { setTyped(false); const t = tidy(value); if (t !== value) onChange(t); }}
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusNextField(e.currentTarget); } }}
-    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-sky-500 ${bad ? 'border-red-500' : 'border-slate-300'}`} />;
+    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${bad ? 'border-red-500' : 'border-slate-300'}`} />;
 }
 export const GRID = 'grid grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-1.5';
 const ONE = 'grid grid-cols-[2.75rem_minmax(0,1fr)_3.25rem] items-center gap-1.5';
 export const HeadRow = ({ cols }: { cols: string[] }) => <div className={`${cols.length === 4 ? GRID : ONE} text-xs font-semibold text-slate-600`} aria-hidden>{cols.map((c, i) => <span key={c} className={i ? 'text-right' : ''}>{c}</span>)}</div>;
 /** µm that came off, red when it grew */
 export const Off = ({ b, a }: { b: number | null; a: number | null }) => <span className={`text-right text-sm tabular-nums ${b != null && a != null && a > b ? 'font-bold text-red-700' : 'text-slate-600'}`}>{b != null && a != null ? (a > b ? `+${Math.round(a - b)}` : Math.round(b - a)) : '–'}</span>;
-const link = 'press min-h-11 px-1 text-sm font-semibold text-sky-700 underline';
+const link = 'press min-h-11 px-1 text-sm font-semibold text-slate-900 underline';
 
 /** what can be said about one piece: held, its own ct, not cut */
 function RowMore({ job, p, r, set, close }: { job: J; p: LotPiece; r: LotRow; set: (v: Partial<LotRow>) => void; close: () => void }) {
@@ -39,7 +39,7 @@ function RowMore({ job, p, r, set, close }: { job: J; p: LotPiece; r: LotRow; se
       {p.inBatch && (r.hold ? <button type="button" className={link} onClick={() => { set({ hold: undefined }); close(); }}>Take off hold</button> : <>
         <p className="text-sm font-medium">Hold this piece (it goes to the Lab Office Vault)</p><HoldPick value={tag} onChange={setTag} label={`${n} is`} />
         {tag && <div className="flex gap-2"><input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={80} placeholder="Why? e.g. crack" aria-label={`Why is ${n.toLowerCase()} held`} className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3" />
-          <button type="button" disabled={!why.trim()} onClick={() => { set({ hold: holdText(tag, why) }); close(); }} className="h-12 rounded-xl bg-slate-900 px-4 font-semibold text-white disabled:opacity-40">Hold</button></div>}</>)}
+          <button type="button" disabled={!why.trim()} onClick={() => { set({ hold: holdText(tag, why) }); close(); }} className="h-12 rounded-xl btn-liquid px-4 font-semibold disabled:opacity-40">Hold</button></div>}</>)}
       <button type="button" className={link} onClick={close}>Close</button>
     </div>);
 }

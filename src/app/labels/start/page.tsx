@@ -56,7 +56,7 @@ function StartInner() {
       <div className="no-print flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-2xl font-bold">{title}</h1>
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
-        <button onClick={() => void printDoc({ name, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl bg-slate-900 px-5 font-semibold text-white">Print{all ? ` ${list.length}` : ''}</button>
+        <button onClick={() => void printDoc({ name, w: 62, h: 28.9, pages: '.label' })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print{all ? ` ${list.length}` : ''}</button>
       </div>
       <p className="no-print text-xs text-slate-600">Brother 62 × 28.9 mm · margins None · scale 100% · paste on the Main Sheet header{all ? ' · one label per machine' : ''}</p>
       <div className="labels flex flex-col gap-3">{list.map((m) => <StartLabel key={m.code} m={m} />)}</div>

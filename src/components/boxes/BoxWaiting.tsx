@@ -31,7 +31,7 @@ function useConfirm(done: () => void, boxes: WaitBox[]) {
       announce({ level: 'big', title: a?.confirmed ? `${lotsWord(a.confirmed)} in the box` : 'Already confirmed', made: madeGroups(a), sub: [...new Set((a?.lots ?? []).map((x) => nameOf(x.box_no)))].join(' · '), state: 'confirmed' }); }); };
   const made = (res?.lots ?? []).filter((x) => x.key.startsWith('pieces:') && x.packet_id);
   const note = res && (made.length > 0 || res.skipped.length > 0) ? <div role="status" className="space-y-1 rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-800">
-    {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className="font-semibold text-sky-700 underline" href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
+    {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className="font-semibold text-slate-900 underline" href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
     {res.skipped.map((x) => <p key={x.no} className="text-amber-900">Left out: <PeCode no={x.no} /> ({x.why})</p>)}</div> : null;
   return { may, ask, el: adminEl, note };
 }
@@ -47,7 +47,7 @@ function useMakePacket() {
 
 const sub = (l: WaitLot) => [l.kind === 'pieces' ? 'Separate pieces' : l.kind === 'held' ? 'Held pieces' : null, l.pcs ? `${l.pcs} pcs` : null, l.ct ? `${l.about ? '≈ ' : ''}${Number(l.ct).toFixed(2)} ct` : null].filter(Boolean).join(' · ');
 const Tag = ({ l }: { l: WaitLot }) => (l.hold ? <Pill tone={l.hold === 'REJECT' ? 'red' : l.hold === 'OK' ? 'green' : 'amber'}>{l.hold === '?' ? 'OK or REJECT?' : l.hold}</Pill> : null);
-const link = 'flex min-h-11 items-center px-1 text-sm font-semibold text-sky-700 underline';
+const link = 'flex min-h-11 items-center px-1 text-sm font-semibold text-slate-900 underline';
 
 /** the list: tick what is ready, choose its box, one PIN for all. The box is always chosen by hand (owner 27-12-2026): the usual one is only marked. Nothing waits = nothing shown */
 export default function BoxWaiting() {
@@ -59,7 +59,7 @@ export default function BoxWaiting() {
   const flip = (k: string) => { const n = new Set(sel); if (!n.delete(k)) n.add(k); pick(n); };
   return <Section title={`After cycle · To put in box (${lots.length})`}><div className="surface overflow-hidden rounded-2xl" data-box-waiting>
     <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2"><p className="text-sm text-slate-600">Paste the label, tick the lots, then choose their box. The laser can take them any time.</p>
-      {c.may && ready.length > 1 && <button type="button" className="min-h-11 shrink-0 px-1 text-sm font-semibold text-sky-700" onClick={() => pick(full ? new Set() : new Set(ready.map((l) => l.key)))}>{full ? 'Clear' : 'Select all'}</button>}</div>
+      {c.may && ready.length > 1 && <button type="button" className="min-h-11 shrink-0 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => pick(full ? new Set() : new Set(ready.map((l) => l.key)))}>{full ? 'Clear' : 'Select all'}</button>}</div>
     <ul className="divide-y divide-slate-200">{(all ? lots : lots.slice(0, FEW)).map((l) => { const step = firstStep(l), href = labelHref(l), b = boxes.find((x) => x.box_no === l.to_box);
       return <li key={l.key} className="flex flex-wrap items-center gap-x-3 px-4 py-2">
         <label className="flex min-h-11 min-w-0 flex-1 basis-52 items-center gap-3">
@@ -72,7 +72,7 @@ export default function BoxWaiting() {
           {step === 'decide' ? <Link href="/hold" className={link}>Mark OK / REJECT</Link>
             : step === 'packet' ? (mk.make ? <button type="button" className={link} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>) : null}</span>
       </li>; })}</ul>
-    {lots.length > FEW && <button type="button" className="min-h-11 w-full border-t border-slate-200 text-sm font-semibold text-sky-700" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${lots.length}`}</button>}
+    {lots.length > FEW && <button type="button" className="min-h-11 w-full border-t border-slate-200 text-sm font-semibold text-slate-900" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${lots.length}`}</button>}
     {picked.length > 0 && <div className="space-y-3 border-t border-slate-200 p-3"><h3 className="text-sm font-semibold text-slate-700">Which box for {lotsWord(picked.length)}?</h3>
       <BoxPick boxes={fits} value={to} usual={usual.size === 1 ? [...usual][0] : null} onChange={setTo} />
       <Button big full disabled={!box} onClick={() => box && c.ask(picked, box)}>{box ? `${lotsWord(picked.length)} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button></div>}

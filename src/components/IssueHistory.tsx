@@ -1,13 +1,14 @@
 'use client';
 // Every issue and every receipt, each in its own tab (0183), newest first, page by page from the server (owner 27-12-2026, 0179 issue_history): which packet, how it was split, ct,
 // from, to, who approved it and when. The same list on Transfers, To receive, Laser and Polish; each shows what its reader may see.
+import FilterBar from '@/components/ui/FilterBar';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PeCode } from '@/components/PeCode';
 import { HoldsBadge } from '@/components/PacketCard';
 import RouteLine from '@/components/RouteLine';
-import { Button, Empty, Loading } from '@/components/ui';
+import { Button, Empty, Loading, Swap } from '@/components/ui';
 import { useKept } from '@/lib/keep';
 import { dirTabs, type HistoryDir, type HistoryFilter, historyFilters, type HistoryPage, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid, rowSlip } from '@/lib/issueHistory';
 import { lineText, pktCt, pktPcs } from '@/lib/packetCard';
@@ -16,7 +17,7 @@ import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
-const TONE = { sky: 'bg-sky-100 text-sky-800', green: 'bg-emerald-100 text-emerald-800', violet: 'bg-violet-100 text-violet-800', amber: 'bg-amber-100 text-amber-800', grey: 'bg-slate-200 text-slate-700' } as const;
+const TONE = { sky: 'bg-slate-500/10 text-slate-900', green: 'bg-emerald-100 text-emerald-800', violet: 'bg-violet-100 text-violet-800', amber: 'bg-amber-100 text-amber-800', grey: 'bg-slate-200 text-slate-700' } as const;
 
 function Item({ r }: { r: HistoryRow }) {
   const [open, setOpen] = useState(false); const [tag, tone] = KIND_TAG(r); const slip = rowSlip(r, usePathname() || '/transfers'); const done = rowDone(r); const n = r.lines?.length ?? 0;
@@ -30,8 +31,8 @@ function Item({ r }: { r: HistoryRow }) {
       <RouteLine r={rowRoute(r)} />
       {done && <p className={`text-sm ${done.bad ? 'font-medium text-red-700' : done.wait ? 'text-amber-900' : 'text-slate-600'}`}>{done.text}{r.done_at && !done.wait ? ` · ${when(r.done_at)}` : ''}</p>}
       <div className="flex items-center justify-between gap-2"><span className="text-xs text-slate-600">{r.ref_no}</span><span className="flex">
-        {slip && <Link href={slip.href} className="press flex min-h-11 items-center px-2 text-sm font-semibold text-sky-700">{slip.label}</Link>}
-        {n > 0 && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press min-h-11 px-2 text-sm font-semibold text-sky-700">{open ? 'Hide pieces' : `${n} piece${n === 1 ? '' : 's'}`}</button>}</span></div>
+        {slip && <Link href={slip.href} className="press flex min-h-11 items-center px-2 text-sm font-semibold text-slate-900 underline">{slip.label}</Link>}
+        {n > 0 && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="press min-h-11 px-2 text-sm font-semibold text-slate-900 underline">{open ? 'Hide pieces' : `${n} piece${n === 1 ? '' : 's'}`}</button>}</span></div>
       {open && <ul className="divide-y divide-slate-100 border-t border-slate-100 text-sm">{r.lines!.map((l, k) => <li key={`${l.no}-${k}`} className="flex justify-between gap-3 py-1.5"><PeCode no={l.no} /><span className="shrink-0 tabular-nums text-slate-600">{l.weight != null ? `${Number(l.weight).toFixed(3)} ct` : ''}</span></li>)}</ul>}
     </li>);
 }
@@ -56,13 +57,12 @@ export default function IssueHistory({ only, title }: { only?: 'laser' | 'polish
     <section aria-label={title ?? 'Issue and receive history'} className="space-y-3">
       {title && <h2 className="text-[15px] font-semibold text-slate-700">{title}</h2>}
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-500/10 p-1" role="tablist" aria-label="Issues or receives">{dirTabs(only).map(([k, t]) => (
-        <button key={k} type="button" role="tab" aria-selected={dir === k} onClick={() => setDir(k)} className={`press min-h-12 rounded-xl px-3 text-base font-semibold ${dir === k ? 'bg-slate-900 text-white' : 'text-slate-700'}`}>{t}</button>))}</div>
+        <button key={k} type="button" role="tab" aria-selected={dir === k} onClick={() => setDir(k)} className={`press min-h-12 rounded-xl px-3 text-base font-semibold ${dir === k ? 'ui-picked' : 'text-slate-700'}`}>{t}</button>))}</div>
       <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" placeholder="Search packet, code, piece or slip no." aria-label="Search the history" value={text} onChange={(e) => setText(e.target.value)} />
-      {!only && <div className="flex flex-wrap gap-2" role="group" aria-label="Type">{filters.map(([k, t]) => (
-        <button key={k} type="button" aria-pressed={filter === k} onClick={() => setKept(k)} className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${filter === k ? 'bg-slate-900 text-white' : 'border border-slate-200 bg-white'}`}>{t}</button>))}</div>}
+      {!only && <FilterBar label="Type" value={filter} onChange={setKept} items={filters} />}
       {err && <div role="alert" className="flex items-center justify-between gap-2 text-sm text-amber-900"><span>{err}</span><Button kind="secondary" onClick={() => void load(rows ? next : null)}>Try again</Button></div>}
       {!rows && !err && <Loading text="Loading the history…" inline />}
       {rows && (rows.length ? <ul className="grid gap-3 lg:grid-cols-2">{rows.map((r) => <Item key={r.id} r={r} />)}</ul> : <Empty>{q ? `Nothing found for “${q}”.` : dir === 'out' ? 'Nothing issued yet.' : 'Nothing received yet.'}</Empty>)}
-      {rows && next && <Button full kind="secondary" disabled={busy} onClick={() => void load(next)}>{busy ? 'Loading…' : 'Load more'}</Button>}
+      {rows && next && <Button full kind="secondary" disabled={busy} onClick={() => void load(next)}><Swap on={busy} busy="Loading…">Load more</Swap></Button>}
     </section>);
 }

@@ -25,7 +25,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { RAIL, type RailStep, signText } from '@/lib/prepFlow';
 
 const btn = 'press h-12 rounded-xl px-4 font-semibold disabled:opacity-50';
-const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-800 ring-slate-300'}`;
+const chip = (on: boolean) => `min-h-11 rounded-full px-3 text-sm font-semibold ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
 const hm = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 /** the clock for live timers: updated by an interval while `on` (render stays pure) */
@@ -72,7 +72,7 @@ const timedItem = (m: Machine, phase: 'pre' | 'post', w: TimedWatch, cycleId?: s
 export function TorrInput({ label, value, onChange, placeholder = '12 or 0.0012' }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
   const nk = useNumKeys(); const v = parseTorr(value);
   return (<label className="block text-sm font-medium">{label}
-    <span className="mt-1 flex items-center gap-2"><span className="flex min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-sky-500">
+    <span className="mt-1 flex items-center gap-2"><span className="flex min-w-0 flex-1 items-center rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-slate-900">
       <input {...nk} enterKeyHint="next" value={value} placeholder={placeholder} aria-label={label} onChange={(e) => onChange(e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))}
         className="h-12 w-full min-w-0 rounded-xl px-3 text-lg outline-none" /><span className="pr-3 text-sm text-slate-500">Torr</span></span>
       <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-700" aria-live="polite">{v != null ? `= ${torrU(v)}` : ''}</span></span>
@@ -85,12 +85,12 @@ function LeakWatch({ w, put, name }: { w: Watch | null; put: (w: Watch | null) =
   const running = !!w && !w.result && w.laps.length < LAPS; const now = useNow(running);
   if (!w) return (<div className="space-y-2">
     <TorrInput label="Starting pressure" value={start} onChange={setStart} placeholder="96 or 0.0096" />
-    <button type="button" disabled={!(st != null && st > 0)} onClick={() => put({ id: uuid(), startTorr: st!, startedAt: Date.now(), laps: [] })} className={`${btn} w-full bg-slate-900 text-white`}>Start {name.toLowerCase()} test</button></div>);
+    <button type="button" disabled={!(st != null && st > 0)} onClick={() => put({ id: uuid(), startTorr: st!, startedAt: Date.now(), laps: [] })} className={`${btn} w-full btn-liquid `}>Start {name.toLowerCase()} test</button></div>);
   const laps = lapSeconds(w); const live = running && now ? Math.max(0, now - (w.laps.at(-1) ?? w.startedAt)) / 1000 : null;
   const total = laps.reduce((a, b) => a + b, 0) + (live ?? 0);
   return (<div className="space-y-2">
     <ol className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200" aria-label={`${name} laps`}>
-      {leakTargets(w.startTorr).map(([a, b], i) => <li key={i} className={`flex items-center justify-between px-3 py-2 text-sm ${running && i === w.laps.length ? 'bg-sky-500/10' : ''}`}>
+      {leakTargets(w.startTorr).map(([a, b], i) => <li key={i} className={`flex items-center justify-between px-3 py-2 text-sm ${running && i === w.laps.length ? 'bg-slate-500/10' : ''}`}>
         <span>Lap {i + 1} · <span className="tabular-nums">{torr(a)} → {torrU(b)}</span></span>
         <b className="tabular-nums">{i < laps.length ? fmtSec(laps[i]) : running && i === w.laps.length && live != null ? fmtSec(live) : '—'}</b></li>)}
       <li className="flex items-center justify-between px-3 py-2 text-sm font-semibold"><span>Total{laps.length === LAPS ? ` · ≈ ${torr(leakRate(0.001 * LAPS, total))} Torr/min` : ''}</span><span className="tabular-nums">{fmtSec(total)}</span></li>
@@ -98,7 +98,7 @@ function LeakWatch({ w, put, name }: { w: Watch | null; put: (w: Watch | null) =
     {w.result ? <p className={`rounded-xl px-3 py-2 text-sm font-semibold ${w.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-800'}`}>
         {name} {w.result.toUpperCase()} · tick it and sign <button type="button" className="ml-2 font-normal underline" onClick={() => put({ ...w, result: undefined })}>change</button></p>
       : running ? <>
-        <button type="button" onClick={() => put({ ...w, laps: [...w.laps, Date.now()] })} className={`${btn} h-16 w-full bg-sky-700 text-lg text-white`}>
+        <button type="button" onClick={() => put({ ...w, laps: [...w.laps, Date.now()] })} className={`${btn} h-16 w-full btn-liquid text-lg `}>
           Reached {torrU(leakTargets(w.startTorr)[w.laps.length][1])} · lock lap {w.laps.length + 1}</button>
         <button type="button" onClick={() => put({ ...w, result: 'fail' })} className={`${btn} w-full text-red-700 ring-1 ring-inset ring-red-500/30`}>Fail early · vacuum won&apos;t hold</button></>
       : <div className="grid grid-cols-2 gap-2">
@@ -120,15 +120,15 @@ function TimedLeak({ w, put, name }: { w: TimedWatch | null; put: (w: TimedWatch
     <Num label="Minutes taken" unit="min" value={mins} onChange={setMins} />
     <button type="button" disabled={!(st != null && st > 0) || !(en != null && en > 0) || !(planned > 0)}
       onClick={() => { const t = Date.now(); put({ id: uuid(), mode: 'timed', startTorr: st!, endTorr: en!, minutes: planned, startedAt: t - planned * 60_000, endedAt: t }); }}
-      className={`${btn} w-full bg-slate-900 text-white`}>Use these values</button>
+      className={`${btn} w-full btn-liquid `}>Use these values</button>
     <button type="button" disabled={!(st != null && st > 0) || !(planned > 0)} onClick={() => put({ id: uuid(), mode: 'timed', startTorr: st!, startedAt: Date.now(), minutes: planned })}
       className="h-10 w-full text-sm text-slate-600 underline disabled:opacity-50">Optional: start a {planned > 0 ? planned : '—'} min timer from the start pressure</button></div>);
   const left = now ? w.minutes * 60 - (now - w.startedAt) / 1000 : w.minutes * 60; const due = !!now && left <= 0;
   if (waiting) return (<div className="space-y-2">
-    <p className="flex items-baseline justify-between rounded-xl bg-sky-500/10 px-3 py-2 text-sm"><span>Start <b className="tabular-nums">{torrU(w.startTorr)}</b> · {w.minutes} min</span>
+    <p className="flex items-baseline justify-between rounded-xl bg-slate-500/10 px-3 py-2 text-sm"><span>Start <b className="tabular-nums">{torrU(w.startTorr)}</b> · {w.minutes} min</span>
       <b className="text-2xl tabular-nums" aria-live="off">{due ? 'Time up' : fmtSec(left)}</b></p>
     <TorrInput label="End pressure" value={end} onChange={setEnd} placeholder="106 or 0.0106" />
-    <button type="button" disabled={!(en != null && en > 0)} onClick={() => put({ ...w, endTorr: en!, endedAt: Date.now() })} className={`${btn} w-full bg-sky-700 text-white`}>Lock end pressure</button>
+    <button type="button" disabled={!(en != null && en > 0)} onClick={() => put({ ...w, endTorr: en!, endedAt: Date.now() })} className={`${btn} w-full btn-liquid `}>Lock end pressure</button>
     <button type="button" onClick={() => put(null)} className="h-10 w-full text-sm text-slate-600 underline">Start again</button></div>);
   const secs = timedSecs(w); const delta = (w.endTorr ?? 0) - w.startTorr;
   return (<div className="space-y-2">
@@ -203,7 +203,7 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
   const dots = (k: string, label: string) => <button type="button" aria-label={label} aria-expanded={menuOpen === k} onClick={() => setMenuOpen((x) => (x === k ? null : k))}
     className="-my-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl leading-none text-slate-500">⋯</button>;
   return (<section className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5" aria-label={`Stage ${n}: ${title}`}>
-    <h3 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm text-white">{n}</span>
+    <h3 className="flex items-center gap-3 font-semibold"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full ui-solid text-sm">{n}</span>
       <span className="min-w-0 flex-1">{title}<span className="block text-xs font-medium text-slate-600">{summary}</span></span>
       {admin && menu && dots('stage', `Admin options for ${title}`)}</h3>
     {admin && menu && menuOpen === 'stage' && <div className="rounded-xl bg-violet-500/5 p-2 ring-1 ring-violet-500/20">{menu}</div>}
@@ -216,7 +216,7 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
             onChange={(e) => setSel((s) => { const x = new Set(s); if (e.target.checked) x.add(t.key); else { x.delete(t.key); lines.filter((y) => y.needs === t.key).forEach((y) => x.delete(y.key)); } return x; })} />
           <span className="min-w-0 flex-1"><span className="block font-medium">{t.label}</span>{!can(t) && hint(t) && <span className="block text-xs text-slate-600">{hint(t)}</span>}</span></label>
         {t.body && <div className="pl-9">{t.body}</div>}</li>;
-      if (t.key === active?.key) return <li key={t.key} className="space-y-2 rounded-xl bg-sky-500/5 p-3 ring-1 ring-sky-500/30" aria-label={`Now: ${t.label}`}>
+      if (t.key === active?.key) return <li key={t.key} className="space-y-2 rounded-xl bg-slate-500/10 p-3 ring-1 ring-slate-500/25" aria-label={`Now: ${t.label}`}>
         <p className="flex items-center gap-2"><span aria-hidden className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" /><span className="min-w-0 flex-1 font-semibold">{t.label}</span>
           {admin && t.skip && dots(t.key, `Admin options for ${t.label}`)}</p>
         {admin && t.skip && menuOpen === t.key && <div className="rounded-xl bg-violet-500/5 p-2 ring-1 ring-violet-500/20">{skipEl(t)}</div>}
@@ -227,7 +227,7 @@ function Stage({ m, n, title, tasks, mode, cycleId, children, onDone, menu, expa
         <span aria-hidden className="h-4 w-4 shrink-0 rounded-full ring-2 ring-inset ring-slate-300" /><span className="min-w-0 flex-1 truncate">{t.label}</span>
         <span aria-hidden className="text-xs text-slate-500">Open ›</span></button></li>;
     })}</ul>
-    {open.length > 1 && <button type="button" aria-pressed={multi} onClick={() => { setMulti((x) => !x); setSel(new Set()); }} className="min-h-11 px-1 text-sm font-semibold text-sky-700">
+    {open.length > 1 && <button type="button" aria-pressed={multi} onClick={() => { setMulti((x) => !x); setSel(new Set()); }} className="min-h-11 px-1 text-sm font-semibold text-slate-900 underline">
       {multi ? 'Back to one at a time' : 'Sign several at once'}</button>}
     {multi && picked.length > 0 && <div className="kb-unstick sticky bottom-3 space-y-1">
       {missing.length > 0 && <p className="rounded-xl bg-amber-400/15 px-3 py-2 text-sm text-amber-900">Fill in first: {missing.map((t) => t.label).join(', ')}</p>}

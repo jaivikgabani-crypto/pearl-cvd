@@ -1,5 +1,7 @@
 'use client';
 // Machines: every reactor as one tile — the state you need at a glance, tap for the machine. Batches have their own area (/batches).
+import { Button } from '@/components/ui/Button';
+import Sheet from '@/components/ui/Sheet';
 import { useEffect, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { useRouter } from 'next/navigation';
@@ -53,31 +55,31 @@ export default function MachinesPage() {
         <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-semibold text-slate-900">{sum.shift === 'day' ? 'Day' : 'Night'} shift handover</span>
           <span className="text-slate-600">{sum.next ? <>Next: <b className="text-slate-900">{sum.next.code}</b> shuts at {clock(sum.next.due)} · {countdown(sum.next.due, now).t}</> : 'No shut-down planned'}</span></p>
         <div className="mt-2 grid grid-cols-4 gap-1.5" role="group" aria-label="Filter by handover">
-          {([['unread', 'To read', 'text-sky-800'], ['plans', 'Plans on', 'text-slate-900'], ['seenBad', 'Defects seen', 'text-amber-800'], ['due', 'Reading due', 'text-red-700']] as const).map(([k, l, c]) => { const n = lists[k].length;
-            return <button key={k} type="button" aria-pressed={hand === k} disabled={!n && hand !== k} onClick={() => setHand(hand === k ? null : k)} className={`min-h-14 min-w-0 rounded-xl px-1 py-1.5 text-center ring-1 ring-inset ${hand === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-slate-50 ring-slate-200'}`}>
+          {([['unread', 'To read', 'text-slate-900'], ['plans', 'Plans on', 'text-slate-900'], ['seenBad', 'Defects seen', 'text-amber-800'], ['due', 'Reading due', 'text-red-700']] as const).map(([k, l, c]) => { const n = lists[k].length;
+            return <button key={k} type="button" aria-pressed={hand === k} disabled={!n && hand !== k} onClick={() => setHand(hand === k ? null : k)} className={`min-h-14 min-w-0 rounded-xl px-1 py-1.5 text-center ring-1 ring-inset ${hand === k ? 'ui-picked' : 'bg-slate-50 ring-slate-200'}`}>
               <span className={`block text-lg font-semibold leading-tight tabular-nums ${hand === k ? '' : n ? c : 'text-slate-500'}`}>{n}</span><span className={`block text-[11px] font-medium leading-tight ${hand === k ? '' : 'text-slate-600'}`}>{l}</span></button>; })}</div>
       </section>
       <div className="flex flex-wrap gap-2 py-1" role="group" aria-label="Filter by status">
         {FILTERS.map(([k, l]) => { const n = k === 'all' ? all.length : all.filter((m) => statusOf(m) === k).length;
           return <button key={k} type="button" aria-pressed={!hand && filter === k} aria-label={`${FULL[k] ?? l} ${n}`} onClick={() => { setHand(null); setFilter(k); }}
-            className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${!hand && filter === k ? 'bg-slate-900 text-white ring-slate-900' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
+            className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${!hand && filter === k ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
       <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
       </div>
-      {picked && <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-900/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setPick(null)}>
-        <div role="dialog" aria-label={`${picked.code}: what to do`} className="glass-sheet max-h-[88vh] w-full max-w-sm overflow-y-auto rounded-3xl p-5 pb-[calc(env(safe-area-inset-bottom)+1.25rem)]" onClick={(e) => e.stopPropagation()}>
-          <p className="text-2xl font-bold text-slate-900">{picked.code}</p>
-          <p className="text-sm text-slate-600">Cycle {picked.cycle?.cycle_no ?? '—'} · last reading {picked.last_reading ? `${fmtHours(hoursSince(picked.last_reading.taken_at, now))} ago` : 'none'}</p>
-          <div className="mt-3"><HandoverCard m={picked} quiet /></div>
-          <Link href={`/machine?code=${picked.code}&do=reading`} onClick={() => setPick(null)} className="press mt-4 flex min-h-16 items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-left text-lg font-semibold text-white">
+      {picked && <Sheet label={`${picked.code}: what to do`} title={picked.code} width="max-w-sm" z="z-[70]" close={() => setPick(null)} action={null}
+        sub={`Cycle ${picked.cycle?.cycle_no ?? '—'} · last reading ${picked.last_reading ? `${fmtHours(hoursSince(picked.last_reading.taken_at, now))} ago` : 'none'}`}>
+        <div>
+          <HandoverCard m={picked} quiet />
+          <Link href={`/machine?code=${picked.code}&do=reading`} onClick={() => setPick(null)} className="press mt-4 flex min-h-16 items-center gap-3 rounded-2xl btn-liquid px-4 py-3 text-left text-lg font-semibold">
             <ActIcon k="reading" onDark /><span className="flex-1">Add reading<span className="block text-sm font-normal text-slate-300">Values pre-filled · photos inside</span></span><span aria-hidden>→</span></Link>
           <Link href={`/machine?code=${picked.code}`} onClick={() => setPick(null)} className="press mt-2 flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-lg font-semibold text-slate-900 ring-1 ring-slate-900/10">
             <ActIcon k="floor" /><span className="flex-1">Machine page<span className="block text-sm font-normal text-slate-600">Past readings, defects, photos, end cycle …</span></span><span aria-hidden>→</span></Link>
           {mayRunFeed(person?.role, isOwner(person, boot)) && <Link href={`/machine?code=${picked.code}&do=feed`} onClick={() => setPick(null)} className="press mt-2 flex min-h-16 items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left text-lg font-semibold text-slate-900 ring-1 ring-slate-900/10">
             <ActIcon k="history" /><span className="flex-1">Run Feed<span className="block text-sm font-normal text-slate-600">This run and the ones before, with photos</span></span><span aria-hidden>→</span></Link>}
-          <button onClick={() => setPick(null)} className="press mt-2 h-12 w-full rounded-2xl font-semibold text-slate-700">Cancel</button>
-        </div></div>}
+          <Button kind="ghost" full className="mt-2" onClick={() => setPick(null)}>Cancel</Button>
+        </div>
+      </Sheet>}
     </Page>
   );
 }

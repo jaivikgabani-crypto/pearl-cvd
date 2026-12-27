@@ -271,7 +271,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
         {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} look={look} />}
-        {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-sky-500/10 p-3 text-sm text-sky-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
+        {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
       {live && !look && <HandoverCard m={m} act />}
@@ -386,7 +386,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         <Photos entries={entries} machPh={machPh} who={who} urls={urls} full={full} code={m.code} now={now} />
       </div>}
 
-      {!!m.pending && <p className="rounded-lg bg-sky-50 p-2 text-xs text-sky-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
+      {!!m.pending && <p className="rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
     </div>);
 }
 
@@ -499,14 +499,14 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full, look }: { look:
     {c === undefined && batchNo && <p className="text-xs text-slate-600">Loading heights…</p>}
     <div className="flex flex-wrap gap-2 print:hidden">
       <button type="button" onClick={() => print()} className="press h-10 rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">Print</button>
-      {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
+      {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-slate-900/10">Result sheet →</Link>}
       <Link href={`/labels/packet?cycle=${cyc.id}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">{cyc.output_type === 'pieces' ? 'Print packet label' : 'Print chocolate label'}</Link>
     </div>
   </div>;
 }
 
 function Chip({ children, tone }: { children: React.ReactNode; tone?: 'sky' }) {
-  return <span className={`rounded-lg px-2 py-1 text-xs tabular-nums ${tone === 'sky' ? 'bg-sky-500/10 text-sky-900' : 'bg-slate-500/10 text-slate-800'}`}>{children}</span>;
+  return <span className={`rounded-lg px-2 py-1 text-xs tabular-nums ${tone === 'sky' ? 'bg-slate-500/10 text-slate-900' : 'bg-slate-500/10 text-slate-800'}`}>{children}</span>;
 }
 function Fact({ k, children, wide = false }: { k: string; children: React.ReactNode; /** the whole row (the start time and its Admin edit) */ wide?: boolean }) {
   return <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`}><dt className="text-xs text-slate-600">{k}</dt><dd className="font-semibold leading-snug">{children}</dd></div>;
@@ -531,7 +531,7 @@ export function MachineHome({ m, floor, go, onPast }: { m: Machine; floor: Floor
   // Phase 6 (owner 20-12-2026): one run story for owner, admin, shift incharge and operator; the floor gets it while a run is on the machine
   const owner = person?.role === 'admin' || isOwner(person, boot) || m.state === 'operational';   // by role (21-12-2026), not the device's desk
   // a past run opened from "Last 10 runs" on a machine in Prep needed / Idle / Maintenance (owner 20-12-2026)
-  if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-sky-700">← Back to {m.code} now</button>
+  if (hist) return <div className="space-y-3"><button type="button" onClick={() => setHist(null)} className="press min-h-11 text-sm font-semibold text-slate-900 underline">← Back to {m.code} now</button>
     <OwnerMachine key={hist} m={m} go={go} onFloor={() => setHist(null)} initialPick={hist} onPast={onPast} /></div>;
   return owner && !floorScreen ? <div className="space-y-4">{!past && <PrepCard m={m} floor={floor} go={go} />}<OwnerMachine m={m} go={go} onFloor={() => setFloorScreen(true)} onPast={tell} /></div>
     : <div className="space-y-4"><Overview m={m} floor={floor} go={go} /><PastRuns m={m} open={setHist} /></div>;
@@ -559,8 +559,8 @@ function PastRuns({ m, open }: { m: Machine; open: (id: string) => void }) {
           {runs.slice(0, 10).map((x) => <option key={x.id} value={x.id}>{(x.run_no && batchName(m.code, x.run_no)) || x.kodllin_job_no || day(x.start_at)} · C{x.cycle_no}{x.status === 'running' ? ' · running' : ''}</option>)}</select></label>
       <p className="text-xs text-slate-600">{when(c.start_at)} → {c.end_at ? when(c.end_at) : 'not ended'}{num(c.avg_growth_rate) !== null ? ` · ${Number(c.avg_growth_rate).toFixed(1)} µm/h` : ''}</p>
       <div className="flex gap-2">
-        <button type="button" onClick={() => open(c.id)} className="press min-h-11 flex-1 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">Open run</button>
-        {c.batch_no && <Link href={`/result?q=${encodeURIComponent(c.batch_no)}`} className="press inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-white px-3 text-sm font-semibold text-sky-800 ring-1 ring-slate-900/10">Result sheet →</Link>}
+        <button type="button" onClick={() => open(c.id)} className="press min-h-11 flex-1 rounded-xl btn-liquid px-3 text-sm font-semibold">Open run</button>
+        {c.batch_no && <Link href={`/result?q=${encodeURIComponent(c.batch_no)}`} className="press inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-slate-900/10">Result sheet →</Link>}
       </div>
     </div>
   </Section>;

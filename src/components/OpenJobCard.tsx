@@ -1,6 +1,7 @@
 'use client';
 // A lot that is at the laser or at polish now (owner 25-12-2026): machine, processes, target seed height, remark, who issued it and how long ago, and
 // one button to its job. Shown wherever its label is scanned: Issue, Scan, the piece and batch page.
+import StickyBar from '@/components/ui/StickyBar';
 import { useEffect, useState } from 'react';
 import { useSeedStarts } from '@/components/SeedStart';
 import { Button } from '@/components/ui';
@@ -18,23 +19,23 @@ export function useOpenJob(type: 'packet' | 'piece' | 'batch', id: string | null
   return !id ? null : got?.id === id ? got.j : undefined;
 }
 /** the target height, large: the first thing the laser must read */
-export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-sky-500/10 px-3 py-2 text-sky-900 ring-1 ring-inset ring-sky-700/25"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
+export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-slate-500/10 px-3 py-2 text-slate-900 ring-1 ring-inset ring-slate-500/25"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
 /** the same in one or two lines, on top of the screen while a long table is filled (owner 27-12-2026) */
 export function WorkBar({ job }: { job: AimedJob }) {
   const { face, seed, slices } = aimsOf(job); const aims = ([['To', face && `${face} µm`], ['Seed', seed && `${seed} µm`], ['Slices', slices]] as const).filter(([, v]) => v);
   return (
-    <section aria-label="Required work" data-kb-top className="under-bar solid-bar sticky z-20 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-xl px-3 py-2 text-sm text-sky-900 ring-1 ring-inset ring-sky-700/25">
+    <StickyBar label="Required work"><p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <b>{inOrder(job.processes ?? []).join(' + ')}</b>{aims.length > 0 && <span className="flex flex-wrap gap-x-3 tabular-nums">{aims.map(([t, v]) => <span key={t}>{t} <b>{v}</b></span>)}</span>}
-    </section>);
+    </p></StickyBar>);
 }
 /** what was issued, in the biggest letters of the page (owner 27-12-2026): every process, the height after the laser, how many slices per block */
 export function IssuedWork({ job }: { job: AimedJob }) {
   const { face, seed, slices } = aimsOf(job); const processes = inOrder(job.processes ?? []); const aims = ([[SLICES_WORD, slices], [FACE_WORD, face && targetText(face)], [SEED_WORD, seed && targetText(seed)]] as const).filter(([, v]) => v);
   return (
-    <section aria-label="Issued work" className="space-y-2 rounded-2xl bg-sky-500/10 p-4 text-sky-900 ring-1 ring-inset ring-sky-700/25">
+    <section aria-label="Issued work" className="space-y-2 rounded-2xl bg-slate-500/10 p-4 text-slate-900 ring-1 ring-inset ring-slate-500/25">
       <p className="text-xs font-semibold uppercase tracking-wide">Issued for</p>
-      <p className="flex flex-wrap gap-2">{processes.map((p) => <b key={p} className="rounded-xl bg-white px-3 py-1 text-xl ring-1 ring-inset ring-sky-700/20">{p}</b>)}</p>
-      {aims.length > 0 && <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-sky-700/25 pt-2">{aims.map(([t, v]) => <span key={t} className="text-sm">{t} <b className="text-xl tabular-nums">{v}</b></span>)}</p>}
+      <p className="flex flex-wrap gap-2">{processes.map((p) => <b key={p} className="rounded-xl bg-white px-3 py-1 text-xl ring-1 ring-inset ring-slate-500/25">{p}</b>)}</p>
+      {aims.length > 0 && <p className="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-t border-slate-500/25 pt-2">{aims.map(([t, v]) => <span key={t} className="text-sm">{t} <b className="text-xl tabular-nums">{v}</b></span>)}</p>}
     </section>);
 }
 const PILL = 'inline-block rounded-full px-2.5 py-1 text-[13px] font-semibold';
@@ -50,7 +51,7 @@ export default function OpenJobCard({ j, rows, seed }: { j: OpenJob; rows?: bool
       <dl className="space-y-2">
         {/* the name once when the person it went to accepted it; two names when somebody else did */}
         {row(j.outside ? 'Party' : 'With', j.outside ? j.to ?? '—' : <>{(!by || by !== j.to) && (j.to ?? '—')}<span className={`${PILL} ${by ? 'bg-emerald-500/15 text-emerald-800' : 'bg-amber-400/20 text-amber-900'}`}>{by ? `Accepted · ${by}` : 'Waiting to accept'}</span></>)}
-        {row(laser ? 'Machine' : 'Ghanti', j.machines?.length ? j.machines.map((m) => <span key={m.code} className={`${PILL} bg-sky-500/10 text-sky-900`}>{m.name && m.name !== m.code ? `${m.code} ${m.name}` : m.code}</span>) : none(j.outside ? 'outside' : 'not chosen yet'))}
+        {row(laser ? 'Machine' : 'Ghanti', j.machines?.length ? j.machines.map((m) => <span key={m.code} className={`${PILL} bg-slate-500/10 text-slate-900`}>{m.name && m.name !== m.code ? `${m.code} ${m.name}` : m.code}</span>) : none(j.outside ? 'outside' : 'not chosen yet'))}
         {laser ? row('Work', j.processes?.length ? j.processes.map((p) => <span key={p} className={`${PILL} bg-slate-500/10 text-slate-800`}>{p}</span>) : none('—')) : row('Side', j.side ? <span className={`${PILL} bg-slate-500/10 text-slate-800`}>{sideLabel(j.side)}</span> : none('—'))}
         {laser && seed && start[seed] !== undefined && row('Seed C1', seedStartText(start[seed]))}
         {(j.pcs != null || j.ct != null) && !rows && row('In the job', [j.pcs != null && `${j.pcs} ${j.pcs === 1 ? 'lot' : 'lots'}`, j.ct != null && `${Number(j.ct).toFixed(2)} ct`].filter(Boolean).join(' · '))}

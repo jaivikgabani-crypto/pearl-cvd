@@ -30,7 +30,7 @@ export function Spark({ values }: { values: number[] }) {
   if (values.length < 2) return <span className="text-xs text-slate-500">—</span>;
   const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1, w = 120, h = 28;
   const pts = values.map((v, i) => `${((i / (values.length - 1)) * w).toFixed(1)},${(h - 2 - ((v - lo) / span) * (h - 4)).toFixed(1)}`).join(' ');
-  return <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden className="text-sky-600"><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>;
+  return <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden className="text-slate-900"><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>;
 }
 
 export default function RunningData({ m }: { m: Machine }) {
@@ -138,7 +138,7 @@ export default function RunningData({ m }: { m: Machine }) {
               : [{ text: `Plan: ${plansText((x as any).r, x.at)}`, tone: 'sky' as const }];
             return <li key={i} className={`rounded-2xl bg-white p-3 shadow-sm ${x.rep ? 'ring-1 ring-inset ring-red-500/30' : ''}`}>
               <p className="flex justify-between gap-2 text-sm"><span className="font-semibold">{x.rep ? 'Defect report' : 'Plan'} · {when(x.at)}</span><span className="text-xs text-slate-500">{(x.by && d.who[x.by]) || ''}</span></p>
-              <ul className="mt-1.5 space-y-1">{lines.map((l, j) => <li key={j} className={`rounded-lg px-2 py-1 text-sm font-medium ${l.tone === 'red' ? 'bg-red-500/10 text-red-800' : l.tone === 'amber' ? 'bg-amber-400/15 text-amber-900' : l.tone === 'sky' ? 'bg-sky-500/10 text-sky-800' : 'text-slate-700'}`}>{l.text}</li>)}</ul></li>; })}</ol>
+              <ul className="mt-1.5 space-y-1">{lines.map((l, j) => <li key={j} className={`rounded-lg px-2 py-1 text-sm font-medium ${l.tone === 'red' ? 'bg-red-500/10 text-red-800' : l.tone === 'amber' ? 'bg-amber-400/15 text-amber-900' : l.tone === 'sky' ? 'bg-slate-500/10 text-slate-900' : 'text-slate-700'}`}>{l.text}</li>)}</ul></li>; })}</ol>
       </Section>}
 
       <Section title={`Readings (${d?.readings.length ?? 0})`}>
@@ -161,7 +161,7 @@ export default function RunningData({ m }: { m: Machine }) {
               </dl>
               {r.remark && <p className="mt-2 text-sm text-slate-700">{r.remark}</p>}
               {r.observation && <p className="mt-2 text-sm text-slate-700"><span className="text-slate-500">Observed:</span> “{r.observation}”</p>}
-              {r.plan && <p className="mt-1 text-sm font-semibold text-sky-800">Plan: {plansText(r, r.taken_at)}</p>}
+              {r.plan && <p className="mt-1 text-sm font-semibold text-slate-900">Plan: {plansText(r, r.taken_at)}</p>}
               {ph.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{ph.map((x) => <PhotoView key={x.id} src={urls[x.storage_path]} full={full[x.storage_path]} path={x.storage_path} lazy alt={`Reading photo ${when(x.taken_at)}`} className="h-16 w-16" />)}</div>}
             </li>;
           })}

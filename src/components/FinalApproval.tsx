@@ -22,7 +22,7 @@ export function FinalDecide({ cycleId, avg, cycleNo, onDone }: { cycleId: string
     {warn && <p className="text-sm text-amber-900">⚠ {warn}</p>}
     <div className="grid grid-cols-1 gap-2 min-[380px]:grid-cols-2">
       <button type="button" onClick={() => setAsk('final.keep')} className="press min-h-12 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Keep for next cycle</button>
-      <button type="button" onClick={() => setAsk('final.approve')} className="press min-h-12 rounded-xl bg-slate-900 px-3 text-sm font-semibold text-white">Approve Final · PIN</button></div>
+      <button type="button" onClick={() => setAsk('final.approve')} className="press min-h-12 rounded-xl btn-liquid px-3 text-sm font-semibold">Approve Final · PIN</button></div>
     {ask && <SignOff title={ask === 'final.approve' ? 'Approve Final (Admin)' : 'Keep for next cycle (Admin)'} allowOther={!self} allowedRoles={['admin']} onCancel={() => setAsk(null)}
       onSigned={async (who) => { await act(ask, { cycle_id: cycleId, final_approved_by: who.id }, person.id); setAsk(null); onDone?.(); }} />}
   </div>;
@@ -51,7 +51,7 @@ export function FinalTick({ on, set, label, avg, cycleNo, admin, now, setNow }: 
     {on && !admin && <div className="space-y-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-800">
       <p>Only an Admin locks Final. Saved without their PIN it waits for them: nothing is locked, and they can still keep it for the next cycle.</p>
       {here && <div className="grid grid-cols-2 gap-2" role="group" aria-label="Final approval">{([[false, 'Admin approves later'], [true, 'Admin is here · PIN']] as const).map(([v, t]) => (
-        <button key={t} type="button" aria-pressed={now === v} onClick={() => setNow(v)} className={`press min-h-12 rounded-xl px-2 font-semibold ${now === v ? 'bg-slate-900 text-white' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`}>{t}</button>))}</div>}
+        <button key={t} type="button" aria-pressed={now === v} onClick={() => setNow(v)} className={`press min-h-12 rounded-xl px-2 font-semibold ${now === v ? 'ui-picked' : 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300'}`}>{t}</button>))}</div>}
     </div>}
   </div>;
 }

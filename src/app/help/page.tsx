@@ -34,7 +34,7 @@ export default function Help() {
         <section key={t.title} className="rounded-2xl bg-white p-4 shadow-sm">
           <h2 className="mb-2 text-lg font-bold">{t.title}</h2>
           <ol className="space-y-2">{t.steps.map((s, i) => (
-            <li key={i} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-900 text-sm font-bold text-white">{i + 1}</span><span className="pt-0.5">{s}</span></li>))}</ol>
+            <li key={i} className="flex gap-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full ui-solid text-sm font-bold">{i + 1}</span><span className="pt-0.5">{s}</span></li>))}</ol>
         </section>))}
     </Page>
   );

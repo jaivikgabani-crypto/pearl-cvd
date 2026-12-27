@@ -30,7 +30,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       <body className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-center text-slate-900">
         <h1 className="text-2xl font-bold">Something went wrong</h1>
         <p className="text-slate-600">{stale ? 'A newer version of the app is out. Reloading…' : 'Your saved entries are safe on this phone. Try again.'}</p>
-        <button onClick={() => void openFreshNext().then(() => window.location.reload())} className="h-12 rounded-xl bg-slate-900 px-6 font-semibold text-white">Try again</button>
+        <button onClick={() => void openFreshNext().then(() => window.location.reload())} className="h-12 rounded-xl btn-liquid px-6 font-semibold">Try again</button>
         {detail && <p data-error-detail className="max-w-md break-words font-mono text-xs text-slate-500">{detail}</p>}
       </body>
     </html>

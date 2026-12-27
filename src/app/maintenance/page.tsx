@@ -93,7 +93,7 @@ function PartsRegister({ parts, machine }: { parts: RegPart[]; machine: string |
           title={<span>{h.what} · {h.serial ?? '—'}</span>}
           sub={[h.machine, h.part, h.other ? (h.what === 'Fitted' ? `replaced ${h.other}` : h.what === 'Removed' ? `new ${h.other}` : `was ${h.other}`) : null, h.note, day(h.at), h.by].filter(Boolean).join(' · ')} />))}</List>}</div>}
       {!t && !machine && byMachine.size > 0 && <p className="mt-2 text-sm text-slate-600">
-        {[...byMachine].map(([c, n], i) => <span key={c}>{i > 0 && ' · '}<Link className="font-semibold text-sky-700" href={`/maintenance?machine=${c}`}>{c}</Link> {n}</span>)}</p>}
+        {[...byMachine].map(([c, n], i) => <span key={c}>{i > 0 && ' · '}<Link className="font-semibold text-slate-900 underline" href={`/maintenance?machine=${c}`}>{c}</Link> {n}</span>)}</p>}
       {(t || machine || shown.length > 0) && <div className="mt-2">{shown.length === 0 ? <Empty>{t ? `No part matches “${q.trim()}”.` : 'No parts in the register for this machine yet.'}</Empty> : (
         <ul className="surface divide-y divide-slate-100 rounded-2xl" aria-label="Parts register">{shown.map((p) => (
           <li key={p.id}><button type="button" className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left" onClick={() => setOpenId(openId === p.id ? '' : p.id)} aria-expanded={openId === p.id}>
@@ -204,7 +204,7 @@ function MaintenanceInner() {
       <Section title="History">
         {hist.length === 0 ? <Empty>Nothing in the last {days} days.</Empty> : <List>{hist.map((h) => h.el)}</List>}
       </Section>
-      {only && <Link href="/maintenance" className="block text-center text-sm font-semibold text-sky-700">All machines</Link>}
+      {only && <Link href="/maintenance" className="block text-center text-sm font-semibold text-slate-900 underline">All machines</Link>}
     </Page>);
 }
 

@@ -11,7 +11,7 @@ import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 
 const input = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
-const chip = (on: boolean) => `press min-h-9 rounded-full px-3 text-sm font-medium ring-1 ring-inset ${on ? 'bg-sky-700 text-white ring-sky-700' : 'bg-white text-slate-800 ring-slate-300'}`;
+const chip = (on: boolean) => `press min-h-9 rounded-full px-3 text-sm font-medium ring-1 ring-inset ${on ? 'ui-picked' : 'bg-white text-slate-800 ring-slate-300'}`;
 type M = { id: string; code: string; state: string };
 
 export default function RepairSend({ machines, parts, parties, next, machine, done }: { machines: M[]; parts: RegPart[]; parties: { id: string; name: string }[]; next: number | null; machine: string; done: (x: { id: string; what: string; repair: Repair }) => void }) {
@@ -64,9 +64,9 @@ export default function RepairSend({ machines, parts, parties, next, machine, do
             {machines.map((m) => <option key={m.id} value={m.id}>{m.code}{m.state === 'down' ? ' · in maintenance' : m.state === 'operational' ? ' · running' : ''}</option>)}</select>
           {from && <ul className="divide-y divide-slate-100" aria-label="Parts to add">{pick.map((p) => { const g = goodsLine({ ...p, part_name: p.slot, make: p.manufacturer }); return (
             <li key={p.id}><button type="button" onClick={() => setLines((x) => [...x, lineFromPart(p, uuid())])} className="press flex min-h-12 w-full items-center gap-2 py-1.5 text-left"><span className="min-w-0 flex-1"><b>{p.slot}</b><span className="block truncate text-xs text-slate-600">{g.sub}{p.status === 'removed' ? ' · taken out' : ''}</span></span>
-              <span className="shrink-0 rounded-full bg-sky-500/10 px-3 py-1.5 text-sm font-semibold text-sky-800">+ Add</span></button></li>); })}</ul>}
+              <span className="shrink-0 rounded-full bg-slate-500/10 px-3 py-1.5 text-sm font-semibold text-slate-900">+ Add</span></button></li>); })}</ul>}
           {running && <p className="rounded-xl bg-amber-500/10 p-3 text-sm text-amber-900" role="status">{src.code} is not in maintenance: its fitted parts cannot be sent. A part that is out of it already can: type it.</p>}
-          {from && <button type="button" onClick={typed} className="min-h-11 text-sm font-semibold text-sky-700">{pick.length ? 'Not in the list? Type it' : 'Type the part'}</button>}</div>
+          {from && <button type="button" onClick={typed} className="min-h-11 text-sm font-semibold text-slate-900 underline">{pick.length ? 'Not in the list? Type it' : 'Type the part'}</button>}</div>
       </section>
       <datalist id="common-parts">{COMMON_PARTS.map((p) => <option key={p} value={p} />)}</datalist>
       <section className="surface grid gap-2 rounded-2xl p-4 sm:grid-cols-2">

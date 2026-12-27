@@ -12,7 +12,7 @@ export default function RosterPicker({ label, list, procs, sizes, value, onChang
       <h3 className="font-semibold">{label} <span className="text-sm font-normal text-slate-500">(optional · best match first)</span></h3>
       <ul className="max-h-60 space-y-1.5 overflow-y-auto">{sorted.map(({ r, fit }) => (
         <li key={r.id}><button type="button" onClick={() => onChange(value === r.id ? '' : r.id)} aria-pressed={value === r.id}
-          className={`w-full rounded-xl px-3 py-2 text-left ${value === r.id ? 'bg-sky-700 text-white' : 'border border-slate-200 bg-white'}`}>
+          className={`w-full rounded-xl px-3 py-2 text-left ${value === r.id ? 'ui-picked' : 'border border-slate-200 bg-white'}`}>
           <span className="font-semibold">{r.code} · {r.name}</span>
           {fit === 'fit' && procs.length > 0 && <span className={`ml-2 text-xs font-semibold ${value === r.id ? 'text-white' : 'text-emerald-700'}`}>Recommended</span>}
           <span className="mt-1 flex flex-wrap gap-1">{capTags(r).map((t) => <span key={t} className={`rounded-full px-2 text-[11px] ${value === r.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'}`}>{t}</span>)}</span>

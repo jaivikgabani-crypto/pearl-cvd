@@ -27,7 +27,7 @@ export default function PinPad({ title, detail, onSubmit, onCancel, confirm = fa
         {detail}
         <label className="mb-2 block text-sm text-slate-600" htmlFor="pin-input">{confirm ? (first === null ? 'Choose a 4-digit PIN' : 'Enter the same PIN again') : 'Enter your 4-digit PIN'}</label>
         {/* the digits are never drawn: the box text is invisible and 4 dots show how many are typed (owner 02-12-2026) */}
-        <div className="ui-field relative rounded-xl">
+        <div className={`ui-field relative rounded-xl ${err ? 'ui-bad' : ''}`}>
           <input id="pin-input" ref={ref} aria-label="PIN" value={pin} disabled={busy} onChange={(e) => void change(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') onCancel?.(); }}
             type="text" data-own-enter inputMode="numeric" pattern="[0-9]*" autoComplete="off" autoCorrect="off" spellCheck={false} maxLength={4} autoFocus
             onSelect={(e) => { const el = e.currentTarget; el.setSelectionRange(el.value.length, el.value.length); }}

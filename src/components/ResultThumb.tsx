@@ -51,7 +51,7 @@ export function ResultPeek({ kind, id, label, still }: { kind: Kind; id: string 
 export function ResultFigure({ kind, id, label }: { kind: Kind; id: string | null | undefined; label: string }) {
   const r = useResultThumb(kind, id);
   if (!r) return null;
-  return <figure className="surface flex items-center gap-3 rounded-2xl p-2" aria-label="Latest cycle result photo">
+  return <figure className="ui-nest surface flex items-center gap-3 rounded-2xl p-2" aria-label="Latest cycle result photo">
     <PhotoView src={r.src} full={r.full ?? undefined} alt={`${label} result photo`} gallery={[{ src: r.src, full: r.full ?? undefined, alt: `${label} result` }]} className="block h-24 w-24 shrink-0 rounded-xl" />
     <figcaption className="min-w-0 text-sm"><b className="block">Latest cycle result{r.cycle_no ? ` · cycle ${r.cycle_no}` : ''}</b>
       <span className="text-xs text-slate-600">{new Date(r.taken_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })} · tap to open</span></figcaption>
