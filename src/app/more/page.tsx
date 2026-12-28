@@ -8,6 +8,7 @@ import { useBoxWaiting } from '@/lib/boxWaiting';
 import { useHandovers } from '@/lib/handover';
 import { useSession } from '@/lib/session';
 import { canLogOut, LogOutButton, useUnsent } from '@/components/AppShell';
+import PasskeySettings from '@/components/passkey/PasskeySettings';
 import Icon from '@/components/Icon';   // one per row (owner 09-12-2026 "add icons for each tab")
 
 // places not on this person's bottom bar (owner 08-12-2026)
@@ -76,6 +77,7 @@ export default function More() {
       <Section title="Appearance">
         <Tabs value={theme} onChange={(v) => { setT(v); setTheme(v); }} items={[['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]} />
       </Section>
+      <PasskeySettings />
       <Section title="Signed in"><List>
         <Row lead={<Icon k="person" />} title={person?.name ?? '—'} sub={`${boot?.device.label ?? ''} · ${boot?.site.name ?? ''}`} chevron={false} />
         <Row lead={<Icon k="signout" />} title={<span className="font-semibold text-red-700">Sign out</span>} sub={boot?.device.mode === 'shared' ? 'The next person picks their name and enters their PIN' : 'Enter your PIN to come back in'}

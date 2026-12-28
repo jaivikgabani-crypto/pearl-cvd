@@ -9,6 +9,8 @@ import { refreshFloor } from './floor';
 import { refreshLaser } from './laser';
 import { refreshUtility } from './utility';
 import { checkPinOffline, triesText } from './pin';
+import { type Assertion, type Challenge, fetchStatus, finishAuth, loadPasskey, type LocalPasskey, savePasskey } from './passkey/client';
+import { passkeyFor } from './passkey/fallback';
 import { hasStoredSession, setPersonSessionHeader, supabase } from './supabase';
 
 export const BOOT_FAILED = 'Could not load the list of people from the server. Check the internet and tap Retry.';
@@ -30,6 +32,18 @@ interface Ctx {
   syncNow(): Promise<string | null>;
   /** Does the signed-in person have this right? (from the server's role defaults + admin overrides; works offline) */
   can(code: string): boolean;
+  /** Face ID / Fingerprint set up on this personal phone for its person; always null on a shared phone (PR 163) */
+  passkey: LocalPasskey | null;
+  /** the server is ready for biometrics and this is a personal phone */
+  bioReady: boolean;
+  /** kept after turning it on, or cleared after removing it */
+  setPasskey(k: LocalPasskey | null): Promise<void>;
+  /** sign in with a checked biometric: the same 12 h session as a PIN. Needs the server. Returns the error to show, or null. */
+  signInPasskey(p: BootPerson, a: Assertion, /** runs when the server said yes, before the app appears (the lock screen fades) */ before?: () => Promise<void>): Promise<string | null>;
+  /** renew a sign-in that is about to end, after a biometric sign-off; without the server an offline session, as with the PIN */
+  renewPasskey(p: BootPerson, a: Assertion, c: Challenge): Promise<string | null>;
+  /** the person who has just typed their PIN to sign in (the offer to turn biometrics on follows) */
+  pinSignIn: string | null;
 }
 const SessionCtx = createContext<Ctx | null>(null);
 export const useSession = () => { const c = useContext(SessionCtx); if (!c) throw new Error('no session'); return c; };
@@ -70,6 +84,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [person, setPerson] = useState<PersonSession | null>(null);
   const [online, setOnline] = useState(true);
   const syncing = useRef(false); const again = useRef(false);
+  const [savedKey, setSavedKey] = useState<LocalPasskey | null>(null); const [armed, setArmed] = useState(false);
+  const [pinSignIn, setPinSignIn] = useState<string | null>(null);
 
   const applyPerson = useCallback(async (p: PersonSession | null) => {
     // the screen changes at once; the saved copy may wait on a slow IndexedDB (iPhone Home Screen app) but never holds the app up
@@ -123,8 +139,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const stored = hasStoredSession();
       try {
         // bounded (iPhone Home Screen app, floor 21-12-2026): a stalled or failing IndexedDB means "nothing saved", never an endless spinner
-        const [cachedBoot, cachedPerson] = await within(Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session')]), BOOT_READ_MS, [undefined, undefined]);
+        const [cachedBoot, cachedPerson, cachedKey] = await within(Promise.all([kvGet<Boot>('boot'), kvGet<PersonSession>('person_session'), loadPasskey()]), BOOT_READ_MS, [undefined, undefined, undefined]);
         setSignedIn(stored);
+        if (cachedKey) setSavedKey(cachedKey);
         if (cachedBoot) setBoot(cachedBoot);
         const away = awayTooLong(isShared(cachedBoot), lastSeen());
         if (cachedPerson && new Date(cachedPerson.expiresAt) > new Date() && !away) void applyPerson(cachedPerson);
@@ -174,6 +191,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', markSeen); };
   }, [person, boot, applyPerson]);
 
+  const setPasskey = useCallback(async (k: LocalPasskey | null) => { setSavedKey(k); await within(savePasskey(k), BOOT_READ_MS, undefined); }, []);
+  // biometrics (PR 163): asked only on a personal phone; a shared phone keeps none
+  useEffect(() => {
+    if (!boot || !signedIn) return;
+    if (boot.device.mode !== 'personal') { void savePasskey(null).catch(() => {}); return; }   // not used there anyway (passkeyFor, bioReady)
+    let off = false;
+    if (navigator.onLine) void fetchStatus().then(async (s) => { if (off || !s) return; setArmed(s.armed); await setPasskey(s.passkey); }).catch(() => {});
+    return () => { off = true; };
+  }, [boot, signedIn, setPasskey]);
+  const passkey = passkeyFor(savedKey, boot?.device);
+
   // Person session expiry check.
   useEffect(() => {
     if (!person) return;
@@ -189,13 +217,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refreshBoot]);
 
   const signOutDevice = useCallback(async () => {
-    await applyPerson(null); await supabase().auth.signOut(); await kvSet('boot', null); setBoot(null); setSignedIn(false);
-  }, [applyPerson]);
+    await applyPerson(null); await supabase().auth.signOut(); await kvSet('boot', null); setBoot(null); setSignedIn(false); await setPasskey(null);
+  }, [applyPerson, setPasskey]);
+
+  const newSession = useCallback((id: string, p: BootPerson, offline: boolean, role: Role = p.role): PersonSession =>
+    ({ id, personId: p.id, name: p.name, role, offline, deviceId: boot?.device.id, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() }), [boot?.device.id]);
+  const openOffline = useCallback(async (id: string, p: BootPerson) => {
+    await enqueue('person_session.open_offline', { session_id: id, person_id: p.id }, id);
+    await applyPerson(newSession(id, p, true));
+  }, [applyPerson, newSession]);
 
   const signInPerson = useCallback(async (p: BootPerson, pin: string) => {
     const sessionId = uuid();
-    const make = (offline: boolean, role: Role = p.role): PersonSession =>
-      ({ id: sessionId, personId: p.id, name: p.name, role, offline, deviceId: boot?.device.id, expiresAt: new Date(Date.now() + 12 * 3_600_000).toISOString() });
+    const signedInAs = (s: PersonSession) => { if (person?.personId !== p.id) setPinSignIn(p.id); return applyPerson(s); };
     let failed: string | null = null;
     if (navigator.onLine) {
       // the database may be waking up (Neon sleeps after 5 min): try 3 times, 1.5 s apart, before thinking offline (plan 16-12-2026)
@@ -205,7 +239,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         if (!error) {
           const r = data as { ok: boolean; error?: string; role?: Role; tries_left?: number };
           if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.tries_left)})` : errMsg[r.error ?? ''] ?? r.error ?? 'Failed';
-          await applyPerson(make(false, r.role)); return null;
+          await signedInAs(newSession(sessionId, p, false, r.role)); return null;
         }
         failed = error.message || 'no answer'; if (!navigator.onLine) break;
       }
@@ -215,10 +249,36 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (!(await kvGet('floor'))) return failed ? `Could not reach the server (${failed}). Check the internet and tap Sign in again.` : 'The first sign-in on this phone needs internet.';
     const r = await checkPinOffline(p.id, pin, p.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : errMsg[r.error];
-    await enqueue('person_session.open_offline', { session_id: sessionId, person_id: p.id }, sessionId);
-    await applyPerson(make(true));
+    if (person?.personId !== p.id) setPinSignIn(p.id);
+    await openOffline(sessionId, p);
     return null;
-  }, [applyPerson, boot?.device.id]);
+  }, [applyPerson, newSession, openOffline, person?.personId]);
+
+  const signInPasskey = useCallback(async (p: BootPerson, a: Assertion, before?: () => Promise<void>) => {
+    const sessionId = uuid();
+    try { const r = await finishAuth(a, sessionId); await before?.(); await applyPerson(newSession(sessionId, p, false, r.role as Role)); return null; }
+    catch (e) {
+      const code = (e as Error)?.message ?? '';
+      if (code === 'PASSKEY_UNKNOWN') { await setPasskey(null); return 'This phone’s biometric sign-in was switched off. Use your PIN.'; }
+      return 'The server could not check this. Use your PIN.';
+    }
+  }, [applyPerson, newSession, setPasskey]);
+
+  const renewPasskey = useCallback(async (p: BootPerson, a: Assertion, c: Challenge) => {
+    const sessionId = uuid();
+    if (c.server) {
+      try { const r = await finishAuth(a, sessionId); await applyPerson(newSession(sessionId, p, false, r.role as Role)); return null; }
+      catch (e) {
+        const code = (e as Error)?.message ?? '';
+        if (code === 'PASSKEY_UNKNOWN') await setPasskey(null);
+        // refused by the server: the PIN decides. Not reached: on as offline.
+        if (/^(BAD_|PASSKEY_|NOT_|PERSON_|SIGN_|USER_)/.test(code)) return 'The server did not accept this. Use your PIN.';
+      }
+    }
+    if (!(await kvGet('floor'))) return 'Could not reach the server. Use your PIN.';
+    await openOffline(sessionId, p);
+    return null;
+  }, [applyPerson, newSession, openOffline, setPasskey]);
 
   const setFirstPin = useCallback(async (p: BootPerson, pin: string) => {
     if (!navigator.onLine) return 'Setting a PIN needs internet. Connect and try again.';
@@ -241,7 +301,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return !!me?.perms?.includes(code);
   }, [person, boot]);
 
-  const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can }),
-    [ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can]);
+  const bioReady = armed && boot?.device.mode === 'personal';
+  const value = useMemo<Ctx>(() => ({ ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can, passkey, bioReady, setPasskey, signInPasskey, renewPasskey, pinSignIn }),
+    [ready, signedIn, boot, person, online, bootError, signInDevice, signOutDevice, signInPerson, setFirstPin, signOutPerson, refreshBoot, syncNow, can, passkey, bioReady, setPasskey, signInPasskey, renewPasskey, pinSignIn]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }

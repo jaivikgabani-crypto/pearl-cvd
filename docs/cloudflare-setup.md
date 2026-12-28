@@ -55,6 +55,14 @@ These are baked into the app when it is built:
 Then **Deployments** → **Retry build** on the test branch (or tell Claude to push), and tell Claude "Cloudflare is set up".
 Claude then tests the test address on a phone-sized screen: sign-in, machines, a reading, a photo, Admin → Devices.
 
+### Face ID / Fingerprint on personal phones (PR 163, migration 0185)
+1. Make a key once: `openssl rand -base64 32`.
+2. Cloudflare → Worker **pearl-cvd** → Settings → Variables and Secrets: add `PASSKEY_SERVER_KEY` (type **Secret**) with that value.
+3. After 0185 is applied, Neon SQL editor: `select public.passkey_set_server_key('<the same value>');`
+
+Until step 3 no phone shows anything about biometrics. To switch it off for everybody: `delete from public.passkey_server_key;`
+(phones then fall back to the PIN). One lost phone: switch the device off under Admin → Devices.
+
 ## 4. The switch (only with the owner's OK, on a quiet shift)
 The domain pearllgd.com is with Wix today (its addresses are run by Wix: ns8/ns9.wixdns.net) and points to Vercel.
 1. Claude merges the test branch to `main` (owner's OK). Cloudflare builds `main` and the app is live at
