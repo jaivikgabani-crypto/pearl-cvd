@@ -19,6 +19,7 @@ import { END_RAIL, PostCooldown, Rail, useNow } from './Sop';
 import { HoursReceipt, LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { hoursReceipt, LOCK_OLD } from '@/lib/timeLock';
 import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
+import { describeSaved, FAILED, fromTorrMin, leakFailure, rateU } from '@/lib/leakRules';
 import { supabase } from '@/lib/supabase';
 import { usePinGate } from '@/components/SignOff';
 import { uuid } from '@/lib/outbox';
@@ -176,7 +177,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const cells = m.batch?.cells ?? [];
   const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', m.cycle?.shutdown_reason_id ?? '');
-  const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leak', '');
+  const [end, setEnd] = useDraftState(DK, 'end', toLocalInput(m.cycle?.shutdown_at ? new Date(m.cycle.shutdown_at) : new Date())); const [remark, setRemark] = useDraftState(DK, 'remark', ''); const [leak, setLeak] = useDraftState(DK, 'leakM', '');   // typed in mTorr/min, saved in Torr/min
   const [finals, setFinals] = useDraftState<Record<string, string>>(DK, 'finals', {});
   const [ch, setCh] = useDraftState(DK, 'ch', { weight: '', length: '', width: '' });
   const [color, setColor] = useDraftState(DK, 'color', floor.colors.find((c) => c.code === 'WHITE')?.id ?? '');
@@ -229,7 +230,8 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
         {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
-        {(m.cycle.leak_tests ?? []).some((t) => t.phase === 'post' && t.result === 'fail') && <p className="font-semibold text-red-800">⚠ Post-leak FAILED · check for brown / NVH</p>}
+        {leakFailure(m.cycle.leak_tests, 'pre') && <p className="font-semibold text-red-800">⚠ {FAILED} · Pre-leak</p>}
+        {leakFailure(m.cycle.leak_tests, 'post') && <p className="font-semibold text-red-800">⚠ {FAILED} · Post-leak · check for brown / NVH</p>}
         <PostLeakCard m={m} onRate={setRecRate} />
         {!m.cycle.shutdown_reason_id && <label className="block text-sm font-medium text-slate-900">End reason<ReasonSelect floor={floor} value={reasonId} onChange={setReasonId} /></label>}
         <p className="text-xs">The chamber is open and the lot is out: enter each piece&apos;s height and the result photos.</p></section>
@@ -303,7 +305,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         const cid = m.cycle!.id; const slip = { label: result === 'pieces' ? 'Print packet label' : 'Print chocolate label', href: `/labels/packet?cycle=${cid}` };
         // grow it again here (owner 21-12-2026): the machine opens its cleaning / pre-growth SOP with this batch already picked
         const again = isFinal ? [] : [{ label: result === 'pieces' ? `Continue batch on ${m.code}` : `Start same chocolate on ${m.code}`, href: `/machine?code=${encodeURIComponent(m.code)}&pick=${m.batch!.id}` }];
-        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Number(leak) : recRate,
+        await act('cycle.end', { cycle_id: m.cycle!.id, layout_version: ver, machine_id: m.id, end_at: endDate.toISOString(), reason_id: reasonId, remark: remark.trim() || null, post_leak_rate: leak ? Math.round(Number(leak) * 1000) / 1e6 : recRate,
           heights: cells.filter((c) => finals[String(c.cell_no)]).map((c) => ({ cell_no: c.cell_no, final: Number(finals[String(c.cell_no)]) })),
           result: result ?? 'chocolate', pieces_weight: result === 'pieces' && piecesW ? Number(piecesW) : null,
           chocolate: result === 'pieces' ? null : { weight: Number(ch.weight), length: ch.length ? Number(ch.length) : null, width: ch.width ? Number(ch.width) : null, height: avgH, color_id: color || null, stress_id: stress || null },
@@ -343,19 +345,20 @@ function PostLeakCard({ m, onRate }: { m: Machine; onRate: (rate: number | null)
   return (<div className="space-y-1 rounded-xl bg-white/60 p-3 text-sm text-slate-800 ring-1 ring-inset ring-slate-900/5" aria-label="Post-leak test values">
     <p className="font-semibold">Post-leak test{rows.length > 1 ? 's' : ''} (recorded)</p>
     {rows.map((t) => { const n = leakNumbers(t);
-      return <p key={t.id} className="tabular-nums"><span className={`mr-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{t.result.toUpperCase()}</span>
+      return <p key={t.id} className="tabular-nums"><span className={`mr-1 rounded-md px-1.5 py-0.5 text-xs font-semibold ${t.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{t.result === 'pass' ? 'PASS' : FAILED}</span>
         {torrU(t.start_torr)}{n.delta != null ? ` → ${torrU(Number(t.start_torr) + n.delta)} · Δ +${torr(n.delta)} Torr` : ''}
         {n.laps.length ? ` · laps (+0.0010 Torr each) ${n.laps.map(fmtSec).join(' · ')}` : n.secs ? ` · ${Math.round(n.secs / 6) / 10} min` : ''}
-        {n.rate != null ? <b> · {torr(n.rate)} Torr/min</b> : ''}</p>; })}
+        {n.rate != null ? <b> · {rateU(describeSaved(t).rate)}</b> : ''}{describeSaved(t).reason ? ` · ${describeSaved(t).reason}` : ''}</p>; })}
   </div>);
 }
 
 /** post leak rate in the Result (owner 20-12-2026): taken from the signed post-leak test; only an Admin may change it.
  *  With no recorded test (skipped / old cycle) it can be typed in. */
 function PostLeakRate({ rec, admin, edit, setEdit, value, onChange }: { rec: number | null; admin: boolean; edit: boolean; setEdit: (v: boolean) => void; value: string; onChange: (v: string) => void }) {
-  if (rec == null || edit) return (<div className="space-y-1"><Num label="Post leak rate" unit="Torr/min" value={value} onChange={onChange} placeholder={rec != null ? torr(rec) : '0.0010'} />
-    {rec != null && <button type="button" onClick={() => { onChange(''); setEdit(false); }} className="text-sm text-slate-600 underline">Use the recorded {torr(rec)} Torr/min</button>}</div>);
+  const recM = rec == null ? '' : (Math.round(rec * 1e5) / 100).toFixed(2);
+  if (rec == null || edit) return (<div className="space-y-1"><Num label="Post leak rate" unit="mTorr/min" value={value} onChange={onChange} placeholder={recM || '0.20'} />
+    {rec != null && <button type="button" onClick={() => { onChange(''); setEdit(false); }} className="text-sm text-slate-600 underline">Use the recorded {fromTorrMin(rec)}</button>}</div>);
   return (<div className="flex min-h-12 items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 text-sm ring-1 ring-inset ring-slate-200" aria-label="Post leak rate">
-    <span>Post leak rate <b className="tabular-nums">{torr(rec)} Torr/min</b> <span className="text-xs text-slate-500">· from the post-leak test</span></span>
-    {admin && <button type="button" onClick={() => { onChange(torr(rec)); setEdit(true); }} className="shrink-0 font-semibold text-violet-700">Edit (Admin)</button>}</div>);
+    <span>Post leak rate <b className="tabular-nums">{fromTorrMin(rec)}</b> <span className="text-xs text-slate-500">· from the post-leak test</span></span>
+    {admin && <button type="button" onClick={() => { onChange(recM); setEdit(true); }} className="shrink-0 font-semibold text-violet-700">Edit (Admin)</button>}</div>);
 }

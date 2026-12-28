@@ -15,7 +15,7 @@ describe('prepOf', () => {
     expect(prepOf([st('chamber_load', 0), st('condition_check', 5, 'R', 'fail')], []).next).toBe('Rework, then re-check');
     const cond = [st('chamber_load', 0), st('condition_check', 5, 'Rajesh', 'pass')];
     expect(prepOf(cond, [])).toMatchObject({ rail: 2, next: 'Pre-leak test' });
-    expect(prepOf(cond, [lk(10, 'fail')])).toMatchObject({ rail: 2, label: 'Leak · 1 fail', next: 'Escalation, then re-test', last: { by: 'Asha' } });
+    expect(prepOf(cond, [lk(10, 'fail')])).toMatchObject({ rail: 3, label: 'O₂ 0/2 · Leak rate failed', next: 'O₂ round 1', last: { by: 'Asha' } });   // a fail no longer blocks (owner 28-12-2026)
     expect(prepOf([...cond, st('o2_treatment', 30)], [lk(10, 'fail'), lk(20, 'pass')])).toMatchObject({ rail: 3, label: 'O₂ 1/2', next: 'O₂ round 2' });
     expect(prepOf([...cond, st('o2_treatment', 30), st('o2_treatment', 45)], [lk(20, 'pass')])).toMatchObject({ rail: 4, next: 'Start methane' });
   });

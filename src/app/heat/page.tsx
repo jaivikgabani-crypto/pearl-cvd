@@ -38,7 +38,7 @@ function HeatInner() {
   return (
     <Page title="Heat treatment" sub={`${d.run_no ? '' : `${d.machine} · `}${d.run_no ? batchName(d.machine, d.run_no) : d.batch_no ?? ''} · cycle ${d.cycle_no}`} back>
       <div className="space-y-4">
-        {d.post_leak?.result === 'fail' && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Post-leak failed on this cycle · check for brown / NVH</p>}
+        {d.post_leak?.result === 'fail' && <p className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">⚠ Leak rate failed · post-leak on this cycle · check for brown / NVH</p>}
         <Card><h2 className="mb-2 font-semibold">Rounds</h2>
           {d.rounds.length === 0 ? <p className="text-sm text-slate-600">No round yet.</p> : <ol className="divide-y divide-slate-100">{d.rounds.map((r) => (
             <li key={r.round} className="flex items-center gap-2 py-2 text-sm"><b className="w-16">Round {r.round}</b>

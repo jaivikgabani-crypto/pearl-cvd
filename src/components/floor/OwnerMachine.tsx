@@ -8,6 +8,7 @@
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
 import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
+import { describeSaved, FAILED, noteText, rateU, type SavedTest } from '@/lib/leakRules';
 import { type EditCell, heightGrid } from '@/lib/resultEdit';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
@@ -185,13 +186,14 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
     for (const t of lt) { const laps = ((t.laps ?? []) as unknown[]).map(Number).filter((x) => x > 0); const tot = num(t.total_s) ?? (laps.length ? laps.reduce((a, b) => a + b, 0) : null);
       const pass = t.result === 'pass';
       out.push({ id: `lk${t.id}`, at: t.at, type: 'leak', tag: t.phase === 'pre' ? 'Pre-Leak' : 'Post-Leak', by: t.by ?? null, changes: [], photos: [], quiet: false,
-        badges: [{ t: pass ? 'Pass' : 'Fail', tone: pass ? 'green' : 'red' }],
+        badges: [{ t: pass ? 'Pass' : FAILED, tone: pass ? 'green' : 'red' }],
         // a Timed Δ test (0137) has no laps but an end pressure and its seconds: Δ Torr over the minutes
         lines: [{ t: `${t.phase === 'pre' ? 'Pre' : 'Post'}-leak ${!laps.length && t.end_torr != null && tot ? 'timed Δ' : '3-lap'} test${t.start_torr != null ? ` · start ${Number(t.start_torr).toFixed(4)} Torr` : ''}${!laps.length && t.end_torr != null ? ` → ${Number(t.end_torr).toFixed(4)} Torr` : ''}`, tone: pass ? undefined : 'red' },
           ...(laps.length ? [{ t: `Laps (+0.0010 Torr each): ${laps.map(secs).join(' · ')}${tot ? ` · total ${secs(tot)}` : ''}` }] : []),
-          ...(!laps.length && t.end_torr != null && t.start_torr != null && tot ? [{ t: `Δ +${(Number(t.end_torr) - Number(t.start_torr)).toFixed(4)} Torr in ${Math.round(tot / 6) / 10} min · ${((Number(t.end_torr) - Number(t.start_torr)) / (tot / 60)).toFixed(4)} Torr/min · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
-          ...(tot && laps.length ? [{ t: `Leak rate ≈ ${((0.001 * laps.length) / (tot / 60)).toFixed(4)} Torr/min · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
-          ...(t.note ? [{ t: String(t.note), tone: 'quote' as const }] : [])] }); }
+          ...(!laps.length && t.end_torr != null && t.start_torr != null && tot ? [{ t: `Δ +${(Number(t.end_torr) - Number(t.start_torr)).toFixed(4)} Torr in ${Math.round(tot / 6) / 10} min · ${rateU(describeSaved(t as SavedTest).rate)} · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
+          ...(tot && laps.length ? [{ t: `Leak rate ≈ ${rateU(describeSaved(t as SavedTest).rate)} · ${pass ? 'holds vacuum' : 'vacuum does not hold'}`, tone: pass ? undefined : 'red' as const }] : []),
+          ...(!pass ? [{ t: `${FAILED}: ${describeSaved(t as SavedTest).reason}`, tone: 'red' as const }] : []),
+          ...(t.note ? [{ t: noteText(String(t.note)), tone: 'quote' as const }] : [])] }); }
     // an Admin corrected the result or answered a Final request (0149): who, why
     for (const o of feed?.overrides ?? []) if (o.kind === 'result_edit' || o.kind === 'final_approval') out.push({ id: `ov${o.id}`, at: o.at, type: 'edit', tag: o.kind === 'final_approval' ? 'Final approval' : undefined, by: o.by ?? null, changes: [], photos: [], quiet: false,
       lines: [{ t: o.kind === 'result_edit' ? `Edited by Admin · ${o.reason}` : o.field === 'approve' ? 'Final approved by Admin' : 'Kept for the next cycle by Admin' }, ...(o.kind === 'result_edit' && o.field ? [{ t: `Changed: ${o.field}` }] : [])] });

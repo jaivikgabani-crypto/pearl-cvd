@@ -2,6 +2,7 @@
 // is next. The rules of the steps are prepFlow's (prepOf / postOf); here they are only told step by step, for ONE batch.
 import { type Batch, type Floor, type Machine, nextCycleNo } from './floor';
 import { postOf, prepOf, type PrepProgress, type Signed } from './prepFlow';
+import { FAILED, leakFailure } from './leakRules';
 import { after, cleaningProgress, lastOf, sopDuplicate } from './sop';
 
 export interface PrepStep { name: string; state: 'done' | 'part' | 'fail' | 'todo'; note?: string }
@@ -30,15 +31,15 @@ export function prepView(m: M, floor?: Pick<Floor, 'batches' | 'checklist_steps'
   const rows = [...(m.prep?.stages ?? []), ...(m.prep?.leak_tests ?? [])]; const id = m.batch?.id ?? lastOf(rows.filter((r) => !!r.batch_id))?.batch_id ?? null;
   const batch = m.batch ?? floor?.batches?.find((b) => b.id === id) ?? null; const mine = (r: { batch_id?: string | null }) => !id || !r.batch_id || r.batch_id === id;
   const st = (m.prep?.stages ?? []).filter(mine), lt = (m.prep?.leak_tests ?? []).filter(mine); const p = prepOf(st, lt);
-  const check = lastOf(st.filter((s) => s.stage === 'condition_check')); const fails = p.rail === 2 ? after(lt.filter((t) => t.phase === 'pre'), check?.at).filter((t) => t.result === 'fail').length : 0;
+  const check = lastOf(st.filter((s) => s.stage === 'condition_check')); const failed = !!leakFailure(after(lt, check?.at), 'pre');
   const steps = [step('Machine cleaning', true), step('Chamber load', st.some((s) => s.stage === 'chamber_load')), step('Condition check', check?.result === 'pass', check?.result === 'fail' ? { state: 'fail', note: 'failed' } : {}),
-    step('Leak test', p.rail > 2, fails ? { state: 'fail', note: `${fails} failed` } : {}), step('O₂ plasma', p.rail > 3, p.rail === 3 && p.done ? { state: 'part', note: `${p.done} of ${p.total}` } : {})];
+    step('Leak test', p.rail > 2, failed ? { state: 'fail', note: FAILED } : {}), step('O₂ plasma', p.rail > 3, p.rail === 3 && p.done ? { state: 'part', note: `${p.done} of ${p.total}` } : {})];
   const free = !batch && !rows.length;   // cleaned, nobody has picked a batch yet
   return { ...base, batch, cycle: batch ? nextCycleNo(batch) : null, title: p.rail === 4 ? 'Prep done · ready to start' : free ? 'Cleaned · no batch picked yet' : `Prep · ${said(steps)} of ${steps.length} steps done`,
     short: free ? 'Cleaned' : p.rail === 4 ? p.label : `Prep ${said(steps)}/${steps.length}`, steps, next: free ? 'Pick a batch' : p.next, last: p.last ?? cleaned, view: 'start' };
 }
 function afterShut(m: M, c: NonNullable<Machine['cycle']>): PrepView {
-  const p: PrepProgress = postOf(c); const has = (s: string) => (c.stages ?? []).some((x) => x.stage === s); const leak = lastOf((c.leak_tests ?? []).filter((t) => t.phase === 'post'));
-  const steps = [step('Shut down', true), step('Post-leak test', !!leak, leak?.result === 'fail' ? { note: 'failed' } : {}), step('Chamber open photo', has('chamber_open')), step('Back-side cleaning', has('backside_clean')), step('Result', false)];
+  const p: PrepProgress = postOf(c); const has = (s: string) => (c.stages ?? []).some((x) => x.stage === s); const leak = lastOf((c.leak_tests ?? []).filter((t) => t.phase === 'post')); const preFail = leakFailure(c.leak_tests, 'pre');
+  const steps = [step('Shut down', true), step('Post-leak test', !!leak, leak?.result === 'fail' ? { note: FAILED } : preFail ? { note: 'pre-leak failed' } : {}), step('Chamber open photo', has('chamber_open')), step('Back-side cleaning', has('backside_clean')), step('Result', false)];
   return { kind: 'shutdown', batch: m.batch, cycle: c.cycle_no, title: p.done === p.total ? 'Shut down · ready for the result' : `Shut down · ${p.done} of ${p.total} steps done`, short: p.label, steps, next: p.next, last: p.last, view: 'end', button: 'Continue shutdown' };
 }

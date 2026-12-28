@@ -34,6 +34,7 @@ import StartWeight from './StartWeight';
 import { readWeight, weightPayload } from '@/lib/startWeight';
 import { setBacklog } from '@/lib/sop';
 import { pickerLine, prepOf, RAIL } from '@/lib/prepFlow';
+import { FAILED } from '@/lib/leakRules';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -89,7 +90,8 @@ export default function StartCycle({ m, done, pick }: { m: Machine; done: () => 
           <span className="flex min-w-0 items-baseline gap-2"><PeCode no={b.batch_no ?? 'New batch (number on sync)'} hint={batchHint(b)} now /></span>
           <span className="shrink-0 rounded-md bg-slate-500/10 px-1.5 py-0.5 text-xs font-semibold text-slate-800">C{nextCycleNo(b)}</span>
           {where.blocked ? <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-xs font-semibold text-amber-900">{where.text}</span>
-            : prep && <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-800">{prep.rail === 1 ? prep.label : RAIL[prep.rail - 1]}</span>}</span>
+            : prep && (prep.label.includes(FAILED) ? <span className="ml-auto shrink-0 rounded-full bg-red-500/10 px-2 py-0.5 text-xs font-semibold text-red-800">{FAILED}</span>
+              : <span className="ml-auto shrink-0 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-800">{prep.rail === 1 ? prep.label : RAIL[prep.rail - 1]}</span>)}</span>
         <span className="mt-0.5 block truncate text-xs text-slate-600">{pickerLine(b, m.code)}</span>
       </button>);
   };

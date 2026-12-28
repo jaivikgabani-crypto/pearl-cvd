@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Loading } from '@/components/ui';
 import { useSession } from '@/lib/session';
+import { describeSaved, FAILED, noteText, rateU } from '@/lib/leakRules';
 import { fmtSec, leakNumbers, torr } from '@/lib/sop';
 import { useAnswer } from '@/lib/answer';
 import { supabase } from '@/lib/supabase';
@@ -27,12 +28,13 @@ export default function LeakHistory({ machineId, batchId, title = 'Leak tests', 
         const laps = (r.laps ?? []).map(Number);
         return <li key={r.id} className="py-2 text-sm">
           <p className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${r.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{r.result.toUpperCase()}</span>
+            <span className={`rounded-md px-1.5 py-0.5 text-xs font-semibold ${r.result === 'pass' ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-700'}`}>{r.result === 'pass' ? 'PASS' : FAILED}</span>
             <b>{r.phase === 'pre' ? 'Pre-leak' : 'Post-leak'}</b>
             <span className="tabular-nums text-slate-700">{torr(r.start_torr)} → {torr(r.end_torr)} Torr</span></p>
-          <p className="tabular-nums text-slate-700">{(() => { const n = leakNumbers(r); const rate = n.rate != null ? ` · ${torr(n.rate)} Torr/min` : '';
+          <p className="tabular-nums text-slate-700">{(() => { const n = leakNumbers(r); const d = describeSaved(r); const rate = `${d.rate != null ? ` · ${rateU(d.rate)}` : ''}${d.reason ? ` · ${d.reason}` : ''}`;
             return laps.length ? `Laps (+0.0010 Torr each) ${laps.map(fmtSec).join(' · ')} = ${fmtSec(r.total_s ?? laps.reduce((a, b) => a + b, 0))}${rate}`
               : n.timed ? `Timed Δ +${torr(n.delta)} Torr in ${Math.round((n.secs ?? 0) / 6) / 10} min${rate}` : 'no lap locked'; })()}</p>
+          {r.note && <p className="text-xs text-slate-600">{noteText(r.note)}</p>}
           <p className="text-xs text-slate-600">{r.machine}{r.cycle_no ? ` · cycle ${r.cycle_no}` : ' · before start'}{r.run_no ? ` · ${r.run_no}` : ''} · {r.by ?? '—'} · {when(r.at)}</p>
         </li>; })}</ul>}
     </section>);
