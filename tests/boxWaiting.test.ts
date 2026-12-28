@@ -8,7 +8,8 @@ const boxes: WaitBox[] = (Object.keys(ROLES) as (keyof typeof ROLES)[]).map((box
 
 describe('to put in box (0177)', () => {
   it('a chocolate is never offered the Rejection, OK or Loading Box; pieces are (by role, never by number: 0180)', () => {
-    expect(boxesFor(lot(), boxes).map((b) => b.box_no)).toEqual(['BOX-1']); expect(boxesFor(lot({ kind: 'packet' }), boxes)).toHaveLength(4);
+    expect(boxesFor(lot(), boxes).map((b) => b.box_no)).toEqual(['BOX-1']); expect(boxesFor(lot({ kind: 'packet' }), boxes).map((b) => b.box_no)).toEqual(['BOX-1', 'BOX-4', 'BOX-5']);   // 0190: Rejection takes rejected pieces only
+    expect(boxesFor(lot({ kind: 'packet', hold: 'REJECT' }), boxes).map((b) => b.box_no)).toEqual(['BOX-3']);
     expect(boxesFor(lot(), [{ ...boxes[1], role: null }])).toHaveLength(1);
   });
   it('held pieces: choose first, then their packet; in a box or packet already they are only confirmed', () => {

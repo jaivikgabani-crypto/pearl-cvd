@@ -1,5 +1,6 @@
 // What is inside a storage box or a packet (owner 25-12-2026): totals over chocolates AND packets, one list by machine number, and the search
 // inside it. Pure rules, drawn by components/boxes/.
+import type { PieceState } from './boxRole';
 import { avgOf, type Ct, ctStats, ctText, type Stats, weigh, type Weighed } from './facts';
 import { type HoldTag, packetHoldTag } from './hold';
 import { numMatch } from './numMatch';
@@ -9,9 +10,9 @@ import { nameMatch } from './batchName';
 import { normCode, originMachine, type PeInfo, sizeKey, splitShortcut } from './peCode';
 import { readPe, sameRun } from './scanResolve';
 
-export type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; status?: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
+export type Item = { id: string; type?: 'block' | 'seed'; cell?: number | null; no: string; code: string | null; weight: number | null; pcs: number | null; height: number | null; color: string | null; status?: string | null; run: string | null; machine: string | null; ended: string | null; final?: boolean; misfit?: string | null; /** for the box rules (0190) */ state?: PieceState | null; /** OK / REJECT while it is on hold (0164) */ hold?: HoldTag | null; length?: number | null; width?: number | null; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
 export type Purpose = 'laser' | 'final' | 'any' | 'packet';
-export type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; /** what a vault box is for (0180) */ role?: BoxRole | null; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
+export type Box = { id: string; box_no: string; name: string | null; location: string | null; location_id?: string | null; note: string | null; purpose?: Purpose; /** what a vault box is for (0180) */ role?: BoxRole | null; /** the last signed Physical Check (0190) */ last_check?: { at: string; by: string | null; matched: number; missing: number; unexpected: number } | null; auto_fill?: boolean; in_box_id?: string | null; in_box_no?: string | null; created_at?: string | null; items: Item[]; /** seeds kept in a packet with its blocks (0163) */ seeds?: Item[] };
 
 export const isPkt = (b: Box | null | undefined) => b?.purpose === 'packet';
 /** everything in a packet: its blocks, then the seeds kept with them (owner 24-12-2026) */
@@ -85,6 +86,8 @@ const KIND = { CH: 0, PK: 1, B: 2, SR: 3 };
 export const byMachine = (a: BoxLot, b: BoxLot) => cmp(a.machine, b.machine) || cmp(a.run, b.run) || KIND[a.kind] - KIND[b.kind] || cmp(a.no, b.no);
 
 // ── search ──
+/** what the box rules look at (lib/boxRole mayHold): a whole chocolate, or the states of its pieces */
+export const lotRule = (l: BoxLot | undefined) => (l?.kind === 'CH' ? { chocolate: true } : { states: l?.parts.map((i) => i.state) ?? [] });
 export type LotFilter = 'all' | 'CH' | 'PK';
 /** PK = everything already separated */
 export const inLotFilter = (l: BoxLot, f: LotFilter) => f === 'all' || (l.kind === 'CH') === (f === 'CH');

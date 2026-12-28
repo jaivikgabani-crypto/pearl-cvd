@@ -105,6 +105,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'box.put': return p.block_ids || p.seed_ids ? { level: 'big', title: 'Pieces put in', sub: [n(p.block_ids) && `${n(p.block_ids)} block(s)`, n(p.seed_ids) && `${n(p.seed_ids)} seed(s)`].filter(Boolean).join(' + ') }
       : { level: 'big', title: 'Put in box', sub: `${(p.chocolate_ids as unknown[] | undefined)?.length ?? 0} chocolate(s)` };
     case 'box.edit': return { level: 'small', title: 'Box rules saved', sub: '' };
+    case 'box.check': return { level: 'small', title: 'Check signed off', sub: '' };
     case 'box.take': return { level: 'small', title: 'Taken out of box', sub: '' };
     case 'stock.old_chocolate': return { level: 'big', title: 'Old chocolate added', sub: `${String(p.machine_code ?? '')} · ${String(p.weight ?? '')} ct · waiting for laser` };
     case 'repair.back': return { level: 'big', title: 'Repair received back', sub: String(p.repair_no ?? '') };

@@ -1,8 +1,9 @@
 'use client';
 // The pieces of Make a batch (owner 24-12-2026, 25-12-2026 one list instead of three tabs): every free piece in groups (back from polish first, then packets, runs and purchase lots).
 // One tap puts a whole group or one piece on the holder; a group bigger than the free places gives the ones closest in height. Search, scan and four pills narrow it down.
+import { rolesOfPieces, TRIAL_FROM_REJECT } from '@/lib/batchBoxes';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { boxTitle, knownBox, roleOf } from '@/lib/boxRole';
 import { useGun } from '@/lib/gun';
 import { ctNum, ctText, weigh } from '@/lib/facts';
@@ -43,6 +44,7 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
   const [q, setQ] = useState(''); const [polish, setPolish] = useState(false); const [type, setType] = useState<'seed' | 'block' | null>(null); const [near, setNear] = useState(0); const [yellow, setYellow] = useState(false); const [anySize, setAnySize] = useState(false);
   const [load, setLoad] = useState(false); const [max, setMax] = useState(6); const [open, setOpen] = useState<string | null>(null); const [scan, setScan] = useState(false); const [said, setSaid] = useState<{ t: string; /** null = nothing happened yet, only a hint */ ok: boolean | null; g?: StockGroup } | null>(null);
   const box = useRef<HTMLInputElement>(null); useGun(box, false); const board = useBoxBoard(); const boxOf = useBoxOf();
+  const roles = useMemo(() => rolesOfPieces(board), [board]); const fromReject = useCallback((id: string) => roles.get(id) === 'reject', [roles]);
   const byId = useMemo(() => new Map((board ?? []).map((b) => [b.id, b.box_no])), [board]); const toBatch = (id: string) => roleOf(boxOf(id)) === 'loading';
   const taken = useMemo(() => new Set(used.keys()), [used]);
   const groups = useMemo(() => stockGroups(pieces, raw ?? [], boxes, taken), [pieces, raw, boxes, taken]);
@@ -76,7 +78,7 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
         return setSaid({ t: `${who} is not free: ${h.laser_job_id ? 'at laser' : h.polish_job_id ? 'at polish' : st === 'available' ? 'it came in a moment ago, open this page again' : STATUS_WORD[st ?? ''] ?? st ?? 'not in stock'}.`, ok: false }); }
       setSaid({ t: `${who}: no free piece of it is in the lab.`, ok: false }); })(); return { ok: false }; };
   const pill = (on: boolean) => `press min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold ${on ? 'ui-picked' : 'text-slate-800 ring-1 ring-inset ring-slate-300'}`;
-  const props = { room, roomFor, target, add: put, one }; const filtered = !!(q || load || polish || type || mm || yellow);
+  const props = { room, roomFor, target, add: put, one, fromReject }; const filtered = !!(q || load || polish || type || mm || yellow);
   if (!pieces) return <p className="text-sm text-amber-800">Piece list not downloaded yet. Connect to internet once.</p>;
   const full = room <= 0 && !filtered && !scan;   // nothing to add: the list only pushes the holder down
   return (
@@ -99,24 +101,25 @@ export default function PieceSources({ floor, pieces, seedSize, sizeFixed, used,
           <Link href={`/batches?make=1&continue=${encodeURIComponent(c.batch.batch_no ?? c.batch.id)}`} className="press inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-4 font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Continue</Link></li>))}</ul></details>}
       <ul className="space-y-2" aria-label="Groups of pieces">{list.slice(0, single.length ? Math.min(max, 3) : max).map((g) => <li key={g.key}><GroupCard g={g} open={open === g.key} setOpen={() => setOpen(open === g.key ? null : g.key)} {...props} /></li>)}</ul>
       {!single.length && list.length > max && <button type="button" onClick={() => setMax(max + 12)} className="press min-h-11 w-full rounded-xl text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Show more · {list.length - max} group{list.length - max === 1 ? '' : 's'}</button>}
-      {single.length > 0 && <section aria-label="Single pieces"><h4 className="text-sm font-semibold">Single pieces{target != null ? ', closest in height first' : ''}</h4><ul className="mt-1 divide-y divide-slate-100">{single.map((x) => <Line key={x.row[0]} x={x} room={room} one={one} />)}</ul>{n > single.length && <p className="pt-1 text-xs text-slate-600">{single.length} of {n} shown. Type more to narrow it down.</p>}</section>}
+      {single.length > 0 && <section aria-label="Single pieces"><h4 className="text-sm font-semibold">Single pieces{target != null ? ', closest in height first' : ''}</h4><ul className="mt-1 divide-y divide-slate-100">{single.map((x) => <Line key={x.row[0]} x={x} room={room} one={one} fromReject={fromReject} />)}</ul>{n > single.length && <p className="pt-1 text-xs text-slate-600">{single.length} of {n} shown. Type more to narrow it down.</p>}</section>}
       {!list.length && <Empty>{mm != null ? `No free piece within ±${mm.toFixed(2)} mm of the holder.` : filtered || size ? 'No free piece matches.' : 'No free piece in the lab.'}{near === 1 && <button type="button" className="mt-2 block min-h-11 w-full text-sm font-semibold text-slate-900 underline" onClick={() => setNear(2)}>Try ±0.20 mm</button>}{size ? <button type="button" className="mt-2 block min-h-11 w-full text-sm font-semibold text-slate-900 underline" onClick={() => setAnySize(true)}>Look in every size</button> : null}</Empty>}</>}
     </div>);
 }
 
 /** one free piece; the tap puts it on the holder */
-function Line({ x, room, one }: { x: Pick; room: number; one: (x: Pick) => void }) {
+function Line({ x, room, one, fromReject }: { x: Pick; room: number; one: (x: Pick) => void; fromReject: (id: string) => boolean }) {
   const [id, no, , weight, l, w, h, origin, machine, run, colour] = x.row; const ct = ctNum([{ weight, lot: useLotOf()(id) }]); const code = peShown(no, { machine, run, size: l }).code;
   return (
     <li><button type="button" disabled={room <= 0} onClick={() => one(x)} aria-label={`Add ${code} ${no}`} className="press flex min-h-14 w-full items-center gap-3 py-1.5 text-left disabled:opacity-50">
       <span className={`w-12 shrink-0 text-lg font-bold tabular-nums ${oddHeight(h) ? 'text-sm text-amber-800' : ''}`}>{h != null ? Number(h).toFixed(2) : '—'}</span>
       <span className="min-w-0 flex-1"><PeCode no={no} hint={{ machine, run, size: l }} /><span className="block text-xs text-slate-600">{[`${ct} ct`, `${l ?? '—'} × ${w ?? '—'} mm`, /^white$/i.test(colour ?? '') ? null : colour?.toLowerCase()].filter(Boolean).join(' · ')}</span>
-        {oddHeight(h) && <span className="block text-xs font-medium text-amber-800">Height to check</span>}{origin && <span className="block text-xs font-medium text-amber-800">Lab seed · {origin}</span>}</span>
+        {oddHeight(h) && <span className="block text-xs font-medium text-amber-800">Height to check</span>}{origin && <span className="block text-xs font-medium text-amber-800">Lab seed · {origin}</span>}{fromReject(id) && <span className="block text-xs font-semibold text-amber-800">{TRIAL_FROM_REJECT}</span>}</span>
       <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full ui-solid text-xl font-semibold leading-none">+</span></button></li>);
 }
 
 /** pieces that belong together: one tap puts them on the holder */
-function GroupCard({ g, open, setOpen, room, roomFor, target, add, one }: { g: StockGroup; open: boolean; setOpen: () => void; room: number; roomFor: (list: Pick[]) => number; target: number | null; add: (g: StockGroup) => void; one: (x: Pick) => void }) {
+function GroupCard({ g, open, setOpen, room, roomFor, target, add, one, fromReject }: { g: StockGroup; open: boolean; setOpen: () => void; room: number; roomFor: (list: Pick[]) => number; target: number | null; add: (g: StockGroup) => void; one: (x: Pick) => void; fromReject: (id: string) => boolean }) {
+  const rej = g.list.filter((x) => fromReject(x.row[0])).length;
   const n = g.list.length; const { take, left } = closest(g.list, roomFor(g.list), target); const far = target != null && g.mid != null && Math.abs(g.mid - target) > 0.4; const pending = !!g.ret?.pending; const [max, setMax] = useState(40);
   const lotOf = useLotOf(); const kept = useBoxOf()(g.list[0]?.row[0] ?? ''); const at = kept && kept !== g.no ? boxTitle(knownBox(kept)) : null;
   const sub = g.kind === 'polish' ? [`${ago(g.ret!.at)} from polish`, g.ret!.after_cycle && !/ C\d+$/.test(title(g)) ? `after cycle ${g.ret!.after_cycle}` : null, g.name, g.ret!.job_no] : g.kind === 'box' ? [g.name ?? 'packet', at] : g.kind === 'run' ? ['in stock'] : g.kind === 'lot' ? ['purchased'] : [];
@@ -125,10 +128,10 @@ function GroupCard({ g, open, setOpen, room, roomFor, target, add, one }: { g: S
       <div className="flex items-start justify-between gap-2"><p className="min-w-0 font-semibold">{(g.kind === 'polish' || g.kind === 'box') && g.no ? <PeCode no={g.no} hint={g.kind === 'polish' ? { kind: 'batch', machine: g.machine, run: g.run } : undefined} serial={false} /> : title(g)}<span className="block text-xs font-normal text-slate-600">{sub.filter(Boolean).join(' · ')}</span></p>
         <p className="shrink-0 text-right"><b className="text-lg tabular-nums leading-none">{n}</b> <span className="text-xs text-slate-600">pcs</span></p></div>
       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums text-slate-800"><b>{spreadText(g.heights)}</b><span>{ctText(weigh(g.list.map((x) => ({ weight: x.row[3], lot: lotOf(x.row[0]) }))))}</span>
-        {far ? <Pill tone="amber">{Math.abs(g.mid! - target!).toFixed(2)} mm {g.mid! > target! ? 'higher' : 'lower'} than the holder</Pill> : g.heights?.wide && <Pill tone="amber">{g.heights.gap.toFixed(2)} mm apart</Pill>}{g.odd > 0 && <Pill tone="amber">{g.odd} height{g.odd === 1 ? '' : 's'} to check</Pill>}</p>
+        {far ? <Pill tone="amber">{Math.abs(g.mid! - target!).toFixed(2)} mm {g.mid! > target! ? 'higher' : 'lower'} than the holder</Pill> : g.heights?.wide && <Pill tone="amber">{g.heights.gap.toFixed(2)} mm apart</Pill>}{g.odd > 0 && <Pill tone="amber">{g.odd} height{g.odd === 1 ? '' : 's'} to check</Pill>}{rej > 0 && <Pill tone="amber">{TRIAL_FROM_REJECT}</Pill>}</p>
       {pending ? <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Not accepted in the lab yet. Accept it first (Today → To receive).</p>
         : <div className="mt-2 flex gap-2"><button type="button" disabled={!take.length} onClick={() => add(g)} className={`press min-h-12 min-w-0 flex-1 rounded-xl px-3 font-semibold disabled:opacity-40 ${far ? 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300' : 'ui-picked'}`}>{room <= 0 ? 'Holder is full' : !take.length ? 'Add one by one' : left.length ? `Add ${take.length} closest` : n === 1 ? 'Add it' : `Add all ${n}`}</button>
           <button type="button" onClick={setOpen} aria-expanded={open} className="press min-h-12 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">{open ? 'Close' : 'Pieces'}</button></div>}
-      {open && !pending && <ul className="mt-2 divide-y divide-slate-100 rounded-xl bg-white px-3 ring-1 ring-inset ring-slate-200">{g.list.slice(0, max).map((x) => <Line key={x.row[0]} x={x} room={room} one={one} />)}{n > max && <li><button type="button" onClick={() => setMax(max + 60)} className="min-h-11 w-full text-sm font-semibold text-slate-900 underline">Show {Math.min(60, n - max)} more</button></li>}</ul>}
+      {open && !pending && <ul className="mt-2 divide-y divide-slate-100 rounded-xl bg-white px-3 ring-1 ring-inset ring-slate-200">{g.list.slice(0, max).map((x) => <Line key={x.row[0]} x={x} room={room} one={one} fromReject={fromReject} />)}{n > max && <li><button type="button" onClick={() => setMax(max + 60)} className="min-h-11 w-full text-sm font-semibold text-slate-900 underline">Show {Math.min(60, n - max)} more</button></li>}</ul>}
     </article>);
 }

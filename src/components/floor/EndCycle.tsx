@@ -229,7 +229,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <h2 className="text-lg font-bold">{m.cycle.shutdown_at ? 'Result' : 'End cycle'} {m.cycle.cycle_no} · {batchTitle(m.batch, 'new batch')}</h2></div>
       {m.cycle.shutdown_at ? <section className="space-y-1 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
-          {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
+          {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? m.cycle.shutdown_reason ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
         {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
         <ShutdownEdit m={m} />

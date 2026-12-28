@@ -91,21 +91,21 @@ begin
   r := pg_temp.send(s_adm, 'laser.cancel', jsonb_build_object('job_id', j, 'reason', 'not today')); set constraints all immediate; set constraints all deferred;
   if r->>'status' = 'applied' and (select box_id = bx2 and status = 'available' from chocolates where id = (c2->>'choc')::uuid) then passed := passed + 1; else failed := failed || ('V4 ' || r::text); end if;
   -- V5 "Keep out": decided too, so it waits for no box
-  c3 := pg_temp.lot(s_sup, 'PE09', 3, 'chocolate'); r := pg_temp.place(s_adm, pg_temp.one('chocolate', c3->>'choc'), null, null); perform pg_temp.wait(s_adm);
+  c3 := pg_temp.lot(s_sup, 'PE09', 3, 'chocolate'); r := pg_temp.send(s_adm, 'box.place', jsonb_build_object('lots', pg_temp.one('chocolate', c3->>'choc'), 'reason', 'Lab inspection'));   -- 0190: out of a box needs a reason perform pg_temp.wait(s_adm);
   if r->>'status' = 'applied' and (r->'result'->>'placed')::int = 1 and (select box_id is null and last_box_id = bx1 from chocolates where id = (c3->>'choc')::uuid) and pg_temp.line('chocolate:' || (c3->>'choc')) is null then passed := passed + 1; else failed := failed || ('V5 ' || r::text); end if;
   -- V6 a packet: into the Loading Box with the PIN; the incharge cannot do it by the old way either, but may take it out
   pk := gen_random_uuid(); perform pg_temp.send(s_sup, 'box.create', jsonb_build_object('box_id', pk, 'purpose', 'packet', 'name', 'x', 'block_ids', to_jsonb(b[1:2])));
   a := array[pg_temp.send(s_sup, 'box.edit', jsonb_build_object('box_id', pk, 'in_box_id', bx5)), pg_temp.place(s_sup, pg_temp.one('packet', pk::text), bx5, p_adm)];
   if a[1]->>'error' like 'ADMIN_ONLY%' and a[2]->>'status' = 'applied' and (select in_box_id from storage_boxes where id = pk) = bx5 and pg_temp.send(s_sup, 'box.edit', jsonb_build_object('box_id', pk, 'name', 'y', 'in_box_id', bx5))->>'status' = 'applied'
-     and pg_temp.send(s_sup, 'box.edit', jsonb_build_object('box_id', pk, 'in_box_id', null))->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('V6 ' || a::text); end if;
+     and pg_temp.send(s_sup, 'box.edit', jsonb_build_object('box_id', pk, 'in_box_id', null, 'signed_by', p_adm, 'reason', 'Re-weigh / Re-pack'))->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('V6 ' || a::text); end if;
   -- V7 right at Receive: not before it is accepted; its loose pieces get a packet of their own, in the box the Admin chose
   c4 := pg_temp.lot(s_sup, 'PE10', 4, 'chocolate'); j := gen_random_uuid(); inp := pg_temp.issue(s_sup, s_las, j, 'chocolate', array[(c4->>'choc')::uuid], '["Separate","Same Ht Facing"]', p_las); j2 := gen_random_uuid();
   r := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', j2, 'job_id', j, 'dest', 'lab', 'photos', pg_temp.photo(), 'work', jsonb_build_array(jsonb_build_object('input_id', inp, 'kind', 'separate',
       'layout_version', (select layout_version from batches where id = (c4->>'batch')::uuid), 'total_weight', 90, 'rows', (select jsonb_agg(jsonb_build_object('cell_no', g, 'before', 2.9, 'height', 2.503)) from generate_series(1, 4) g)))));
   select id into j2 from handovers where job_id = j and kind = 'laser_return' and gate is null;
-  a := array[pg_temp.place(s_adm, pg_temp.one('handover', j2::text), bx1, null), pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', j2)), pg_temp.place(s_adm, pg_temp.one('handover', j2::text), bx1, null)];
+  a := array[pg_temp.place(s_adm, pg_temp.one('handover', j2::text), bx5, null), pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', j2)), pg_temp.place(s_adm, pg_temp.one('handover', j2::text), bx5, null)];
   select max(e.id::text)::uuid into pk2 from storage_boxes e where e.id in (select k.box_id from blocks k join batch_cells bc on bc.block_id = k.id where bc.batch_id = (c4->>'batch')::uuid);
-  if r->>'status' = 'applied' and a[1]->>'error' like 'NOT_RECEIVED_YET%' and a[2]->>'status' = 'applied' and a[3]->>'status' = 'applied' and (select purpose = 'packet' and in_box_id = bx1 from storage_boxes where id = pk2)
+  if r->>'status' = 'applied' and a[1]->>'error' like 'NOT_RECEIVED_YET%' and a[2]->>'status' = 'applied' and a[3]->>'status' = 'applied' and (select purpose = 'packet' and in_box_id = bx5 from storage_boxes where id = pk2)
      and (select count(*) from blocks where box_id = pk2) = 4 then passed := passed + 1; else failed := failed || ('V7 ' || r::text || a::text); end if;
 
   c2 := pg_temp.lot(s_sup, 'PE12', 6, 'chocolate');

@@ -7,6 +7,7 @@ import { announce } from '@/lib/saved';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import UtilityForms from '@/components/admin/UtilityForms';
+import ShutdownReasons from '@/components/admin/ShutdownReasons';
 import { Loading, Page, Tabs, Swap } from '@/components/ui';
 import { roleLabel } from '@/components/PersonPicker';
 import { useSession, type Role } from '@/lib/session';
@@ -22,10 +23,13 @@ interface Machine { id: string; code: string; site_id: string; capacity_kw: numb
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
 const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
 const btn = 'h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-50';
+const TABS = ['people', 'machines', 'devices', 'parties', 'utilities', 'reasons', 'import'] as const;
+type Tab = (typeof TABS)[number];
+const tabName = (t: Tab) => (t === 'reasons' ? 'Shutdown reasons' : t[0].toUpperCase() + t.slice(1));
 
 export default function Admin() {
   const { refreshBoot, can } = useSession();
-  const [tab, setTab] = useKept<'people' | 'machines' | 'devices' | 'parties' | 'utilities' | 'import'>('admin.tab', 'people');
+  const [tab, setTab] = useKept<Tab>('admin.tab', 'people');
   const [sites, setSites] = useState<Site[]>([]); const [areas, setAreas] = useState<Area[]>([]);
   const [people, setPeople] = useState<Person[]>([]); const [devices, setDevices] = useState<Device[]>([]); const [machines, setMachines] = useState<Machine[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
@@ -45,14 +49,14 @@ export default function Admin() {
   }, []);
   useEffect(() => { void load(); }, [load]);
   // ?tab=machines etc. (from the admin desk, owner 08-12-2026)
-  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && ['people', 'machines', 'devices', 'parties', 'utilities', 'import'].includes(t)) setTab(t as typeof tab); }, []);
+  useEffect(() => { const t = new URLSearchParams(window.location.search).get('tab'); if (t && (TABS as readonly string[]).includes(t)) setTab(t as Tab); }, []);
   if (!can('admin.manage')) return <p className="p-6">Admin only.</p>;
   const siteName = (id: string | null) => sites.find((s) => s.id === id)?.name ?? '—';
   const done = async (m: string, level: 'big' | 'small' = 'big') => { setMsg(m); announce(level === 'big' ? { level, title: 'Saved', sub: m } : { level, title: m }); await load(); await refreshBoot(); };
 
   return (
     <Page title="Admin" back="/more" wide>
-      <Tabs value={tab} onChange={(t) => { setTab(t); setMsg(null); }} items={(['people', 'machines', 'devices', 'parties', 'utilities', 'import'] as const).map((t) => [t, t[0].toUpperCase() + t.slice(1)] as [typeof t, string])} />
+      <Tabs value={tab} onChange={(t) => { setTab(t); setMsg(null); }} items={TABS.map((t) => [t, tabName(t)] as [Tab, string])} />
       {msg && <p className="mb-3 rounded-xl bg-emerald-50 p-3 text-emerald-900" role="status">{msg}</p>}
 
       {tab === 'people' && <People sites={sites} people={people} devices={devices} siteName={siteName} done={done} setMsg={setMsg} />}
@@ -60,6 +64,7 @@ export default function Admin() {
       {tab === 'devices' && <Devices sites={sites} devices={devices} people={people} siteName={siteName} done={done} setMsg={setMsg} />}
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
       {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
+      {tab === 'reasons' && <ShutdownReasons done={done} setMsg={setMsg} />}
       {tab === 'import' && <><HistoryBench />
         <details className="mt-4"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Kodllin import report</summary><ImportReport /></details></>}
     </Page>
