@@ -221,7 +221,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       lines: [{ t: `Heat round ${h.round} · ${h.result === 'pass' ? 'stress removed' : 'stress remaining'}`, tone: h.result === 'pass' ? undefined : 'amber' }, ...(h.note ? [{ t: String(h.note), tone: 'quote' as const }] : [])] });
     // shut down (stage 1): reason, remark, the exact time (Back-dated by Admin when an admin set a past time), active methane hours, inside-chamber photos
     const back = (feed?.overrides ?? []).some((o) => o.field === 'shutdown_backdated');
-    const moved = (feed?.overrides ?? []).some((o) => o.kind === 'shutdown_at' && !!shutAt && Date.parse(String(o.new_value)) === Date.parse(shutAt));   // 0188
+    const moved = (feed?.overrides ?? []).some((o) => o.kind === 'shutdown_at' && !!shutAt && Date.parse(String(o.new_value)) === Date.parse(shutAt));   // 0189
     if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), photoLabel: 'Shutdown — inside chamber', quiet: false,
       badges: back || moved ? [...(back ? [{ t: 'Back-dated by Admin', tone: 'violet' as const }] : []), ...(moved ? [{ t: 'Shut-down time edited by Admin', tone: 'violet' as const }] : [])] : undefined,
       lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? mc?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),

@@ -1,4 +1,4 @@
--- 0187 (owner 28-12-2026): the laser sends the first pieces of a job ahead to polish, the rest later. When polish accepts the later lot while the first
+-- 0188 (owner 28-12-2026): the laser sends the first pieces of a job ahead to polish, the rest later. When polish accepts the later lot while the first
 -- is still open there, its pieces JOIN that job: one job, one "All N pieces" send, one packet. Same laser job, same batch, same cycle, same side only.
 --  · the open job keeps its number and everything typed for its pieces; only the total ct and the group photo of its draft are taken out (they were of fewer pieces)
 --  · the joined job is put away (deleted_at, merged_into): its receipt stays in the history with its own pieces and ct
@@ -10,7 +10,7 @@ create or replace function pg_temp.patch(p_fn regprocedure, p_mark text, p_old t
 declare d text := pg_get_functiondef(p_fn);
 begin
   if position(p_mark in d) > 0 then return; end if;   -- already patched
-  if (length(d) - length(replace(d, p_old, ''))) <> length(p_old) then raise exception '0187: % not patched (text not found once: %)', p_fn, left(p_old, 90); end if;
+  if (length(d) - length(replace(d, p_old, ''))) <> length(p_old) then raise exception '0188: % not patched (text not found once: %)', p_fn, left(p_old, 90); end if;
   execute replace(d, p_old, p_new);
 end $$;
 
@@ -52,23 +52,23 @@ begin
   return t.id;
 end $$;
 
-select pg_temp.patch('public.handover_accepted(handovers)', 'polish_join', $q$  if h.kind = 'vault' then$q$, $q$  if h.kind = 'polish' then perform polish_join(h.id, coalesce(h.done_at, now())); end if;   -- 0187
+select pg_temp.patch('public.handover_accepted(handovers)', 'polish_join', $q$  if h.kind = 'vault' then$q$, $q$  if h.kind = 'polish' then perform polish_join(h.id, coalesce(h.done_at, now())); end if;   -- 0188
   if h.kind = 'vault' then$q$);
 -- the list at polish never shows a job that was put away
-select pg_temp.patch('public.polish_board_core()', '/* 0187 */', $q$where status = 'issued' and site_id$q$, $q$where status = 'issued' and deleted_at is null /* 0187 */ and site_id$q$);
+select pg_temp.patch('public.polish_board_core()', '/* 0188 */', $q$where status = 'issued' and site_id$q$, $q$where status = 'issued' and deleted_at is null /* 0188 */ and site_id$q$);
 -- pieces from more than one packet of a joined job leave as one new packet
-select pg_temp.patch('public.polish_pack(uuid, uuid, timestamptz)', '/* 0187 */', $q$    continue when par is null and not split;$q$, $q$    if exists (select 1 from polish_jobs where merged_into = root.id) and (select count(distinct coalesce(from_box_id::text, '')) from polish_job_pieces where job_id = j.id and piece_id = any(ids)) > 1 then   /* 0187 */
+select pg_temp.patch('public.polish_pack(uuid, uuid, timestamptz)', '/* 0188 */', $q$    continue when par is null and not split;$q$, $q$    if exists (select 1 from polish_jobs where merged_into = root.id) and (select count(distinct coalesce(from_box_id::text, '')) from polish_job_pieces where job_id = j.id and piece_id = any(ids)) > 1 then   /* 0188 */
       bx := packet_for(j.site_id, ids, hold, null, null, false, md5(p_send || '-' || hold)::uuid, cardinality(ids), p_at);
       res := res || jsonb_build_array(packet_brief(bx, ids)); continue; end if;
     continue when par is null and not split;$q$);
 -- a part of a joined job is not a receipt of its own: its pieces are in the receipts already
-select pg_temp.patch('public.polish_split(uuid, integer[], uuid, timestamptz)', '/* 0187:', $q$  insert into polish_jobs(id, job_no,$q$, $q$  update handovers set pieces = '[]'::jsonb where id = p_part and exists (select 1 from handovers x where x.id = j.id and x.pieces is not null);   /* 0187: already in the receipts */
+select pg_temp.patch('public.polish_split(uuid, integer[], uuid, timestamptz)', '/* 0188:', $q$  insert into polish_jobs(id, job_no,$q$, $q$  update handovers set pieces = '[]'::jsonb where id = p_part and exists (select 1 from handovers x where x.id = j.id and x.pieces is not null);   /* 0188: already in the receipts */
   insert into polish_jobs(id, job_no,$q$);
 -- the history: a receipt that was kept says its own pieces and ct, and which job it joined
-select pg_temp.patch('public.handover_ids(handovers)', '/* 0187 */', $q$when 'polish' then array(select piece_id from polish_job_pieces where job_id = h.id and piece_id is not null)$q$,
-  $q$when 'polish' then case when h.pieces is not null /* 0187 */ then array(select (e->>'id')::uuid from jsonb_array_elements(h.pieces) e) else array(select piece_id from polish_job_pieces where job_id = h.id and piece_id is not null) end$q$);
-select pg_temp.patch('public.issue_history(text, timestamptz, text, integer, text, text)', '/* 0187 */', $q$h.deleted_at is null and h.site_id = any(sites)$q$, $q$h.deleted_at is null and h.site_id = any(sites) and not (h.kind = 'polish' and h.pieces is not distinct from '[]'::jsonb) /* 0187 */$q$);
-select pg_temp.patch('public.history_row(uuid, text, timestamptz)', '/* 0187 */', $q$  elsif p_kind = 'transfer' then$q$, $q$    if h.pieces is not null then ct := coalesce(h.receipt_ct, (pieces_ct(ids)).ct); end if;   /* 0187 */
+select pg_temp.patch('public.handover_ids(handovers)', '/* 0188 */', $q$when 'polish' then array(select piece_id from polish_job_pieces where job_id = h.id and piece_id is not null)$q$,
+  $q$when 'polish' then case when h.pieces is not null /* 0188 */ then array(select (e->>'id')::uuid from jsonb_array_elements(h.pieces) e) else array(select piece_id from polish_job_pieces where job_id = h.id and piece_id is not null) end$q$);
+select pg_temp.patch('public.issue_history(text, timestamptz, text, integer, text, text)', '/* 0188 */', $q$h.deleted_at is null and h.site_id = any(sites)$q$, $q$h.deleted_at is null and h.site_id = any(sites) and not (h.kind = 'polish' and h.pieces is not distinct from '[]'::jsonb) /* 0188 */$q$);
+select pg_temp.patch('public.history_row(uuid, text, timestamptz)', '/* 0188 */', $q$  elsif p_kind = 'transfer' then$q$, $q$    if h.pieces is not null then ct := coalesce(h.receipt_ct, (pieces_ct(ids)).ct); end if;   /* 0188 */
     if pj.merged_into is not null then r := r || (select jsonb_build_object('joined', t.job_no, 'joined_id', t.id, 'job_status', t.status) from polish_jobs t where t.id = pj.merged_into); end if;
   elsif p_kind = 'transfer' then$q$);
 select pg_temp.patch('public.history_row(uuid, text, timestamptz)', 'h.pieces is null', $q$where p_kind = 'polish' and job_id = p_id$q$, $q$where p_kind = 'polish' and job_id = p_id and h.pieces is null$q$);

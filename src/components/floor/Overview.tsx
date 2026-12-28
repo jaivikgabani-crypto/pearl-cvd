@@ -200,7 +200,7 @@ const istInput = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_00
 const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 
 /** start time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
- *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026). The shut-down time: ShutdownEdit (0188). */
+ *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026). The shut-down time: ShutdownEdit (0189). */
 export function StartTime({ m }: { m: Machine }) {
   const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const c = m.cycle!; const cur = c.start_at;

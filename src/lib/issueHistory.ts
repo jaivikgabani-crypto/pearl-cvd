@@ -5,7 +5,7 @@ import { aimText } from './seedHeight';
 
 export type HistoryFilter = 'all' | 'laser' | 'polish' | 'transfer' | 'owner' | 'old';
 export interface HistoryRow { id: string; kind: 'laser' | 'polish' | 'laser_return' | 'polish_return' | 'vault' | 'transfer' | 'owner' | 'old'; gate?: 'polish'; at: string; ref_no?: string; from?: string; to?: string; from_place?: string; status?: string; done_by?: string; done_at?: string; reason?: string;
-  job_id?: string; what?: string; target_um?: number; /** 0183 */ sr_target_um?: number; slices_per?: number; job_status?: string; back_at?: string; laser_by?: string; outside?: boolean; /** 0187: joined into this polish job */ joined?: string; joined_id?: string; pcs?: number; ct?: number; ct_in?: number; held?: number; batch_no?: string;
+  job_id?: string; what?: string; target_um?: number; /** 0183 */ sr_target_um?: number; slices_per?: number; job_status?: string; back_at?: string; laser_by?: string; outside?: boolean; /** 0188: joined into this polish job */ joined?: string; joined_id?: string; pcs?: number; ct?: number; ct_in?: number; held?: number; batch_no?: string;
   packets?: (Pick<PacketBrief, 'id' | 'no' | 'pcs' | 'ct' | 'about'> & { holds?: PacketBrief['holds']; parent?: string | null; line?: LineStep[][]; /** saved before 0179: the packet the pieces are in now */ now?: boolean })[]; lines?: { no: string; type?: string; weight?: number }[] }
 export interface HistoryPage { rows: HistoryRow[]; more: boolean; next: { at: string; id: string } | null }
 
@@ -60,6 +60,6 @@ export function rowDone(r: HistoryRow): { text: string; wait?: boolean; bad?: bo
   if (r.kind === 'old') return r.status ? { text: r.status === 'Completed' ? 'Came back' : r.status === 'In Process' ? 'Not received in Kodllin' : r.status } : null;
   if (r.status === 'rejected') return { text: `Turned back by ${r.done_by ?? r.to ?? '?'}${r.reason ? `: ${r.reason}` : ''}`, bad: true };
   if (r.status === 'pending_receipt') return { text: `Waits for ${r.kind === 'laser' ? 'the laser' : r.to ?? 'the receiver'}`, wait: true };
-  if (r.status === 'accepted') return { text: `${r.gate ? 'Approved' : 'Accepted'} by ${r.done_by ?? '—'}${r.done_by && r.to && r.kind !== 'laser' && r.done_by !== r.to && !r.to.includes('·') ? ` for ${r.to}` : ''}${r.joined ? ` · joined ${r.joined}` : ''}` };   // joined: a later lot of the same laser job went into the open polish job (0187)
+  if (r.status === 'accepted') return { text: `${r.gate ? 'Approved' : 'Accepted'} by ${r.done_by ?? '—'}${r.done_by && r.to && r.kind !== 'laser' && r.done_by !== r.to && !r.to.includes('·') ? ` for ${r.to}` : ''}${r.joined ? ` · joined ${r.joined}` : ''}` };   // joined: a later lot of the same laser job went into the open polish job (0188)
   return null;
 }

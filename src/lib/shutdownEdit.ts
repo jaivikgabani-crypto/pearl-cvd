@@ -1,4 +1,4 @@
-// 0188 (owner 28-12-2026): an Admin corrects a shut-down time before the Result. The same limits as the server (admin_override).
+// 0189 (owner 28-12-2026): an Admin corrects a shut-down time before the Result. The same limits as the server (admin_override).
 import { depositionHours, type Cycle } from './floor';
 
 type C = Pick<Cycle, 'start_at' | 'shutdown_at' | 'segments'>;

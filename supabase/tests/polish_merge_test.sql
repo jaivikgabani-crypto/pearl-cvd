@@ -1,4 +1,4 @@
--- 0187: the laser sends part of a job ahead to polish and the rest later: one open polish job, one send, one packet.
+-- 0188: the laser sends part of a job ahead to polish and the rest later: one open polish job, one send, one packet.
 -- Aborts at the end (nothing kept); message "TESTS n passed, m failed: ...".
 do $$
 declare

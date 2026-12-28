@@ -167,4 +167,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-27 (PR 157) Measurement standard app-wide, part of a packet with an exact or about rest, own ct for held pieces, own size at Final, multi-photo Share in the viewer; migration 0184 `measure_rules` tested on a local database only, NOT applied; staging e2e NOT run (no keys here).
 - 2026-12-27 (PR 160) Own keyboard bar removed (96 px clear above the native keyboard, holder map pinned), full-screen photo viewer with swipe and zoom, zoom while cropping; UI only, no migration; staging e2e NOT run (no keys here).
 - 2026-12-28 Leak tests in mTorr/min with auto pass/fail, proceed after fail, Admin/Owner alerts; migration 0186 tested on a local database only, NOT applied.
-- 2026-12-28 Department-wise Issues/Receives, 'Only some now' picker + part labels, laser→polish join (0187), Admin shut-down time edit (0188); SQL tested on a local database only, NOT applied; staging e2e not run.
+- 2026-12-28 Department-wise Issues/Receives, 'Only some now' picker + part labels, laser→polish join (0188), Admin shut-down time edit (0189); SQL tested on a local database only, NOT applied; staging e2e not run.

@@ -1,4 +1,4 @@
--- 0188: who may edit the shut-down time, between which limits, and what is kept. Aborts at the end (nothing kept).
+-- 0189: who may edit the shut-down time, between which limits, and what is kept. Aborts at the end (nothing kept).
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA'); u uuid := gen_random_uuid(); dev uuid; m uuid; cy uuid := gen_random_uuid(); ba uuid := gen_random_uuid(); r jsonb; x record; who record; t0 timestamptz := date_trunc('second', now());

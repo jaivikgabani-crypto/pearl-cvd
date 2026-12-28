@@ -1,5 +1,5 @@
 'use client';
-// 0188 (owner 28-12-2026): "Edit shut-down time (Admin)", before the Result. A plain Admin only (never the owner, an operator or a Shift
+// 0189 (owner 28-12-2026): "Edit shut-down time (Admin)", before the Result. A plain Admin only (never the owner, an operator or a Shift
 // Incharge; the server refuses them too). Old and new time, who and why are kept in admin_overrides.
 import { useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
