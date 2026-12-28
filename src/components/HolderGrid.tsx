@@ -50,6 +50,13 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
   const tiny = s / (2 * rim) < 0.085;   // over ~11 in a row: the height does not fit any more, the number does
   const square = (c: HolderCell, x: number, y: number, ghost = false) => { const [box, ink] = LOOK[!ghost && drag?.over === c ? 'target' : c.look]; const st = !ghost && drag?.over === c ? undefined : c.style; const w = s * 0.96;
     const two = !!c.main && !tiny && !mini;
+    // an empty place is only a square of the moly's grid, never a blank piece (28-12-2026); it lights up and shows + when it can be tapped
+    if (c.look === 'empty' && !c.piece && !ghost && drag?.over !== c) { const add = !!onTap && !mini; return <>
+      <rect x={x - s / 2} y={y - s / 2} width={s} height={s} strokeWidth={s * 0.018} className={`fill-transparent stroke-slate-300 ${add ? 'group-hover:fill-slate-500/15 group-focus-visible:fill-slate-500/15' : ''}`} />
+      {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
+      {c.no != null && <text x={x} y={y + s * 0.11} textAnchor="middle" fontSize={s * 0.3} className={`fill-slate-500 ${add ? 'group-hover:opacity-0 group-focus-visible:opacity-0' : ''}`}>{c.no}</text>}
+      {add && <text x={x} y={y + s * 0.2} textAnchor="middle" fontSize={s * 0.6} aria-hidden className="fill-slate-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">+</text>}
+    </>; }
     return <>
       <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.035} strokeDasharray={c.look === 'off' ? `${s * 0.1} ${s * 0.1}` : undefined} className={box} style={st} />
       {c.sel && <rect x={x - w / 2} y={y - w / 2} width={w} height={w} rx={s * 0.13} strokeWidth={s * 0.11} className="fill-none stroke-sky-500" />}
@@ -67,7 +74,7 @@ export default function HolderGrid({ D, size, cells, label, onTap, onMove, mini,
         <circle cx={0} cy={0} r={rim} className="fill-slate-100 stroke-slate-400" strokeWidth={D / 250} strokeDasharray={known ? undefined : `${D / 40} ${D / 40}`} />
         {cells.map((c) => (
           <g key={`${c.row}-${c.col}`} role={onTap && !mini ? 'button' : 'img'} aria-label={c.aria} aria-pressed={onTap && !mini ? c.pressed ?? (c.sel || undefined) : undefined} data-cell={c.no ?? ''} tabIndex={onTap && !mini ? 0 : undefined}
-            className={`outline-none focus-visible:[&>rect]:stroke-sky-500 ${onTap ? 'cursor-pointer' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
+            className={`group outline-none focus-visible:[&>rect]:stroke-sky-500 ${onTap ? 'cursor-pointer' : ''} ${drag?.from.row === c.row && drag.from.col === c.col ? 'opacity-30' : ''}`}
             onPointerDown={(e) => down(e, c)} onClick={() => { if (moved.current) { moved.current = false; return; } onTap?.(c); }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap?.(c); } }}>{square(c, c.x, c.y)}</g>))}
         {drag && <g className="pointer-events-none opacity-90">{square({ ...drag.from, sel: true }, drag.x, drag.y - (drag.touch ? s * 0.6 : 0), true)}</g>}

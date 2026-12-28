@@ -9,6 +9,7 @@
 import { type PeHint, peShown, usePeNames } from '@/lib/peNames';
 import type { HoldTag } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
+import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Qr from '@/components/Qr';
 import { useAdminPin } from '@/components/AdminPin';
@@ -30,15 +31,20 @@ import { isOwner, mayAct, mayBoxes, stationOf } from '@/lib/desk';
 import { type PlaceLot, placeLots } from '@/lib/placeBox';
 import { ctNum, ctText, weigh, type Weighed } from '@/lib/facts';
 import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
-import { type PacketInfo, packetMatch, packetTitle, usePacketCodes } from '@/lib/packets';
+import { type PacketInfo, packetTitle, usePacketCodes } from '@/lib/packets';
 import { LABEL_MM, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
 import { packetLot, runTight, runWords } from '@/lib/lotLabel';
 import BoxContents from '@/components/boxes/BoxContents';
+import FindInBoxes from '@/components/boxes/FindInBoxes';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import PacketPieces from '@/components/boxes/PacketPieces';
 import { type Box, boxLots, boxTotals, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
 import { packetCode, type PeInfo } from '@/lib/peCode';
+import { loadPeNames } from '@/lib/peNames';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
+
+// only Admin and Owner ever load it
+const PhysicalCheck = dynamic(() => import('@/components/boxes/PhysicalCheck'), { ssr: false });
 
 type Found = { id: string; no: string; code: string | null; weight: number | null; height: number | null; status: string; in_lab: boolean; box_no: string | null; run: string | null; seed?: boolean; hold?: HoldTag | null; length?: number | null; width?: number | null };
 // box rules (owner 09-12-2026): what may go in a box
@@ -176,7 +182,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const [blk, setBlk] = useState<Found[]>([]); const [busy, setBusy] = useState(false);
   const [newPkt, setNewPkt] = useState<{ code: string; name: string; location: string; found: Found[] | null; msg: string } | null>(null);
   const [to, setTo] = useState<string | null>(null);
-  const boxParam = sp.get('box') ?? sp.get('id'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print');
+  const boxParam = sp.get('box') ?? sp.get('id'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print'); const checking = sp.get('check') === '1';
   const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
   // the box's physical stock list (0135, owner 20-12-2026): print all its labels in Sr No. order
   const manifest = useManifest(box && box.purpose !== 'packet' ? box.id : null);
@@ -187,6 +193,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const wrong = !!box && isPkt(box) !== !!page && (!page || vault); const home = (b: Box, more = '') => `${isPkt(b) ? '/packet?id=' : '/boxes?box='}${b.id}${more}`;
   const moved = wrong ? home(box!, print ? `&print=${print}${sp.get('pdf') ? '&pdf=1' : ''}` : '') : null;
   useEffect(() => { if (moved) router.replace(moved); }, [moved, router]);
+  const numberOf = (id: string) => boxes?.find((b) => b.id === id)?.box_no;
   const where = useMemo(() => new Map((boxes ?? []).flatMap((b) => b.items.map((i) => [i.id, b] as const))), [boxes]);
   // self-decoding packet codes PK · PE04-MAY01 · C1-B (0134 packet_codes); the PKT no. stays as the small serial
   const codes = usePacketCodes((boxes ?? []).filter(isPkt).map((b) => b.id));
@@ -240,9 +247,10 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       : { ...b, items: b.items.filter((i) => !moved.has(i.id)) })));
     setAdding([]);
   });
-  const take = (i: Item) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${boxTitle(box)}`, async () => {
+  const take = (i: Item, done?: () => void) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${boxTitle(box)}`, async () => {
     await act('box.take', { chocolate_ids: [i.id] }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: b.items.filter((x) => x.id !== i.id) } : b)));
+    done?.();
   });
   const create = () => newBox && person && gate('New box', async () => {
     const id = uuid(); await act('box.create', { box_id: id, name: newBox.name.trim() || null, location_id: newBox.location || null, purpose: newBox.purpose, auto_fill: newBox.auto }, person.id);
@@ -272,9 +280,10 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     local((bs) => bs.map((b) => (b.id === box.id ? withIn(without(b, moved), blk) : without(b, moved))));
     setBlk([]);
   });
-  const takeBlock = (i: Item) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
+  const takeBlock = (i: Item, done?: () => void) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
     await act('box.take', i.type === 'seed' ? { seed_ids: [i.id] } : { block_ids: [i.id] }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? without(b, new Set([i.id])) : b)));
+    done?.();
   });
   const lookPkt = async () => {
     if (!newPkt?.code.trim()) return; setBusy(true); const r = await findBlocks(newPkt.code, boxes ?? []); setBusy(false);
@@ -338,6 +347,26 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       {pinEl}
     </Page>);
 
+  /** Excel of one box, or of all of them: the builder is loaded on the tap and only here on the phone (nothing of it on the server) */
+  const exportList = async (only: Box | null) => {
+    if (typeof window === 'undefined') return;
+    const x = await import('@/lib/boxExport');
+    const listOf = (b: Box) => boxLots(b, packetsOf(boxes ?? [], b.id), codes, (id) => { const c = chocOf(id); return c ? [c[4], c[5]] : null; });
+    const loosePk = loosePackets(boxes ?? []).filter((b) => inPkt(b).length);
+    const lists = only ? [{ box: only, lots: listOf(only) }] : [...store.map((b) => ({ box: b as Box | null, lots: listOf(b) })),
+      ...(loosePk.length ? [{ box: null, lots: boxLots({ id: 'no-box', box_no: '', name: null, location: null, note: null, items: [] }, loosePk, codes) }] : [])];
+    await loadPeNames(lists.flatMap((l) => l.lots.flatMap((y) => [y.no, ...y.parts.map((i) => i.no)])));
+    const ctx = { name: (no: string, i?: Item) => peShown(no, i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length }), codes, notIn };
+    x.download(x.fileName(only ? boxTitle(only) : 'All boxes'), only ? x.boxWorkbook(only, lists[0].lots, ctx) : x.allWorkbook(lists, ctx));
+  };
+  const checker = !!person && (person.role === 'admin' || isOwner(person, boot));
+
+  if (box && checking && checker) return (<>
+    <PhysicalCheck key={box.id} box={box} boxes={boxes ?? []} lots={lots} codes={codes} store={store} by={person.name} canAct={edit && admin}
+      onPlace={place} onTake={(i, done) => (i.type ? takeBlock(i, done) : take(i, done))} onLeave={() => router.replace(`/boxes?box=${box.id}`)} />
+    {pinEl}
+  </>);
+
   if (box) return (
     <Page back wide title={<BoxMark b={box} />} sub={box.location ?? undefined}>
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Box totals">
@@ -349,6 +378,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print box label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
+        <div className={checker ? '' : 'col-span-2'}><Button kind="secondary" full onClick={() => void exportList(box)}>Export Excel</Button></div>
+        {checker && <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&check=1`)}>Physical check</Button>}
         {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {boxName(box)} · {manifest.length}</Button></div>}
       </div>
       <section className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900" aria-label="Box rule">
@@ -379,11 +410,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
           <Button big full onClick={save}>Put {adding.length} in {boxName(box)} · sign with PIN</Button></>}
       </section>}
       {piecesOnly(box) && putForm}
-      <BoxContents key={box.id} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} onMove={edit && admin ? { boxes: store.filter((x) => x.id !== box.id), usual: box.role === 'hold_laser' ? 'laser' : null, go: place } : undefined} />
+      <BoxContents key={box.id} find={sp.get('find')} byId={numberOf} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} onMove={edit && admin ? { boxes: store.filter((x) => x.id !== box.id), usual: box.role === 'hold_laser' ? 'laser' : null, go: place } : undefined} />
       {pinEl}
     </Page>);
 
-  const inNoBox = loosePackets(boxes ?? []), loose = inNoBox.filter((b) => inPkt(b).length), bare = inNoBox.length - loose.length; const found = (boxes ?? []).filter(isPkt).filter((b) => packetMatch(pq, codes[b.id], b.box_no, inPkt(b).flatMap((i) => [i.no, i.code])));
+  const inNoBox = loosePackets(boxes ?? []), loose = inNoBox.filter((b) => inPkt(b).length), bare = inNoBox.length - loose.length;
   // title = the self-decoding code; custody / job info (e.g. the name LJ/0043 · Paresh) on the line under it, never in the title
   const pktRow = (b: Box) => { const k = store.find((x) => x.id === b.in_box_id); const rest = [b.location, b.name, pktTitle(b) !== b.box_no ? b.box_no : null].filter(Boolean).join(' · ');
     return <Row key={b.id} href={`/packet?id=${b.id}`} title={pktTitle(b)} sub={<>{`${inPkt(b).length} pcs · ${ctText(weigh(inPkt(b)))}`}{k && <span className="block"><BoxMark b={k} /></span>}{rest && <span className="block">{rest}</span>}</> as ReactNode} />; };
@@ -424,9 +455,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
             <Button full onClick={makePkt}>{newPkt.found?.length ? `Make packet of ${newPkt.found.length}` : 'Make packet'} · sign with PIN</Button></div>
         </section>)}
       {boxes && boxes.filter((b) => !isPkt(b)).length === 0 && <Empty>No boxes yet.</Empty>}
-      {/* one search over every packet, wherever it is kept: the packets themselves are listed inside their box (owner 25-12-2026) */}
-      {boxes && boxes.some(isPkt) && <input type="search" className={input} value={pq} onChange={(e) => setPq(e.target.value)} aria-label="Search packets" placeholder="Find a packet: PK, PKT-1, PE04 MAY01-26, C1073, B22408 …" />}
-      {boxes && pq.trim().length >= 2 && (found.length ? <List>{found.map(pktRow)}</List> : <Empty>No packet matches “{pq.trim()}”.</Empty>)}
+      {/* one search over everything in the boxes, typed or scanned (28-12-2026); the packets themselves are listed inside their box (owner 25-12-2026) */}
+      {boxes && boxes.length > 0 && <>
+        <FindInBoxes boxes={boxes} codes={codes} value={pq} onChange={setPq} byId={numberOf} />
+        {store.length > 0 && <Button kind="secondary" full onClick={() => void exportList(null)}>Export all boxes</Button>}
+      </>}
       {store.length > 0 && <List>{store.map((b) => (
         <Row key={b.id} wrap href={`/boxes?box=${b.id}`} title={<BoxMark b={b} />} sub={<><span className="block font-medium text-slate-800">{totalsText(b, boxTotals(b, packetsOf(boxes ?? [], b.id)))}</span>
           {[b.role ? ruleOf(b).rule : ruleOf(b).label, b.auto_fill && !piecesOnly(b) ? 'fills by itself' : null, b.location].filter(Boolean).join(' · ')}</>} />))}</List>}
