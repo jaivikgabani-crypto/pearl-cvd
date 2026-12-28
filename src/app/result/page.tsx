@@ -95,7 +95,7 @@ function ResultInner() {
           </div>
           <Card className="text-sm">
             <p>{d(c.start_at)} {t(c.start_at)} → {c.end_at ? `${d(c.end_at)} ${t(c.end_at)}` : <b className="text-green-700">growing</b>}</p>
-            <p className="text-slate-500">{[c.started_by && `started by ${c.started_by}`, c.ended_by && `closed by ${c.ended_by}`].filter(Boolean).join(' · ')}</p>
+            {c.started_by && <p className="text-slate-500">started by {c.started_by}</p>}
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? <> · <PeCode no={c.chocolate_no} /></> : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}

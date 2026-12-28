@@ -8,6 +8,7 @@
 // The data is loaded by useRunData; OwnerRun only draws, so it can be previewed. Read only, through the same rules as Running data.
 import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
+import ResultBy from '@/components/ResultBy';
 import { describeSaved, FAILED, noteText, rateU, type SavedTest } from '@/lib/leakRules';
 import { type EditCell, heightGrid } from '@/lib/resultEdit';
 import Link from 'next/link';
@@ -497,6 +498,7 @@ function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look }: 
   const f = (x: number | null, d: number, u: string) => (x !== null ? `${x.toFixed(d)}${u}` : '—');
   return <div className="mt-3 space-y-3 rounded-xl bg-slate-500/10 p-3" aria-label="Result">
     {c && !look && <ResultState c={c} cells={cells} onSaved={() => setAgain((n) => n + 1)} />}
+    {look && cyc.status === 'completed' && <ResultBy cycleId={cyc.id} />}
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
       <Fact k="Carats">{f(gain, 2, ' ct')} · {f(ctHr, 3, ' ct/hr')}</Fact>
