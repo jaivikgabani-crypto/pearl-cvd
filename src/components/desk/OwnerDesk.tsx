@@ -2,7 +2,7 @@
 // Owner desk = 30-sec Exception Triage (owner 20-12-2026, Phase 6; was the whole-factory desk of 08-12-2026): Red / Amber reactor
 // alerts first, then overnight results and the latest admin overrides. Read only: every row opens a page, nothing here saves.
 import Icon from '@/components/Icon';
-import { List, Loading, Row, Section, Stat } from '@/components/ui';
+import { List, Loading, Row, Section, Stat, Pill } from '@/components/ui';
 import { laserLot, polishLot, useLotTexts } from '@/components/LotTitle';
 import { type Fix, fixLabel } from '@/lib/adminFix';
 import { useEffect } from 'react';
@@ -14,7 +14,8 @@ import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
-import { activeAlarms, useTelemetry } from '@/lib/telemetry';
+import { CATEGORY_WORD } from '@/lib/alarmRules';
+import { deskText, useAlarmDesk } from '@/lib/telemetry';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
 
@@ -30,9 +31,9 @@ export function useAlerts(now: number): Alert[] | null {
   const seen = `${(floor?.machines ?? []).flatMap((m) => machineLeakFailures(m).map((t) => t.id)).join()}|${Math.floor(now / 300_000)}`;
   useEffect(() => { void reload(); }, [seen, reload]);
   // machine alarms from the live telemetry (0187): Admin and Owner only
-  const { person, boot } = useSession(); const tel = useTelemetry(person?.role === 'admin' || isOwner(person, boot) ? person?.personId : null);
+  const { person, boot } = useSession(); const desk = useAlarmDesk(person?.role === 'admin' || isOwner(person, boot) ? person?.personId : null);
   if (!floor) return null;
-  return reactorAlerts(floor.machines, now, { leaks, alarms: person?.role === 'admin' || isOwner(person, boot) ? activeAlarms(tel.list, tel.now) : [],
+  return reactorAlerts(floor.machines, now, { leaks, alarms: desk.rows.map((d) => ({ code: d.code, title: `${CATEGORY_WORD[d.category]} · ${d.label}`, sub: deskText(d), ack: () => desk.ack(d) })),
     laser: lj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[k] })),
     polish: pj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[lj.length + k] })),
     handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
@@ -43,7 +44,8 @@ const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/po
 export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limit?: number }) {
   if (!alerts) return <Loading text="Loading alerts…" inline />;
   return <List>
-    {alerts.slice(0, limit).map((a) => <Row key={a.key} href={a.href} lead={alertIcon(a)} title={a.title} sub={a.sub} />)}
+    {alerts.slice(0, limit).map((a) => <Row key={a.key} href={a.href} lead={a.kind === 'alarm' ? <Pill tone="red">{a.item}</Pill> : alertIcon(a)} title={a.title} sub={a.sub} wrap={a.kind === 'alarm'}
+      foot={a.ack && <div className="flex justify-end px-4 pb-2"><button type="button" onClick={a.ack} aria-label={`Acknowledge ${a.item} ${a.title}`} className="min-h-11 rounded-full px-3 text-sm font-semibold text-slate-700 ring-1 ring-inset ring-slate-400">Acknowledge</button></div>} />)}
     {alerts.length > limit && <Row href="/machines" lead={<Icon k="heat" />} title={`${alerts.length - limit} more`} sub="Open the heat grid" />}
     {!alerts.length && <Row lead={<Icon k="back" tone="green" />} title="No exceptions" sub="Readings on time, no defects, nothing overdue" />}
   </List>;

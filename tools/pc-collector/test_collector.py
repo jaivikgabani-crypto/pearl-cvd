@@ -133,6 +133,15 @@ class Queue(Folder):
     def collector(self):
         return c.Collector({"machine": "PE01", "api_url": "https://x", "token": "t", "data_dir": self.data}, self.home)
 
+    def test_quiet_pc_says_it_is_there(self):
+        sent = []
+        col = self.collector()
+        send = lambda cfg, b: (sent.append(json.loads(b)), (200, "ok"))[1]
+        col.tick(now=T0, send=send)
+        col.tick(now=T0 + 60, send=send)
+        col.tick(now=T0 + 400, send=send)
+        self.assertEqual(sent, [{"v": 1, "machine": "PE01"}] * 2)
+
     def test_offline_then_flush_in_order(self):
         sent = []
         col = self.collector()

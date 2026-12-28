@@ -1,22 +1,23 @@
 'use client';
 // Live telemetry card on a machine page (0187, owner 28-12-2026). Read only. A machine that sends nothing shows nothing at all.
-// Four numbers always, the rest folded under "Machine health & utilities". Gases and recipe: Owner only (the server sends no gas
-// to anyone else; this screen does not draw the strip for them either).
+// Four numbers always, the rest folded under "Machine health & utilities". A red banner only while an alarm is firing; past ones
+// in the folded "Alarm history", asked for when opened. Gases and recipe: Owner only (the server sends neither to anyone else).
 import { useState } from 'react';
 import { Pill } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
 import { useSession } from '@/lib/session';
-import { agoText, ageMin, healthAlarm, isFresh, isOn, type Live, type TelAlarm, useTelemetry } from '@/lib/telemetry';
+import { CATEGORY_WORD } from '@/lib/alarmRules';
+import { agoText, ageMin, type AlarmHistory, healthAlarm, isFresh, isOn, type Live, minutesText, useTelemetry } from '@/lib/telemetry';
 import { supabase } from '@/lib/supabase';
 
 const fmt = (v: number | string | null | undefined, dp = 0) => (v === null || v === undefined || v === '' ? '—' : Number.isNaN(Number(v)) ? String(v) : String(Number(Number(v).toFixed(dp))));
 const at = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' });
-const conditions = (m: string) => m.split(',').map((x) => x.trim()).filter(Boolean);
+const lasted = (from: string, to: number) => minutesText(Math.max(0, Math.floor((to - Date.parse(from)) / 60_000)));
 
-export default function LiveTelemetry({ machineId, recipe }: { machineId: string; recipe?: string | null }) {
+export default function LiveTelemetry({ machineId }: { machineId: string }) {
   const { person, boot } = useSession(); const { list, now } = useTelemetry(person?.personId);
   const l = list.find((x) => x.machine_id === machineId);
-  return l ? <LiveCard l={l} now={now} owner={isOwner(person, boot)} recipe={recipe} /> : null;
+  return l ? <LiveCard l={l} now={now} owner={isOwner(person, boot)} /> : null;
 }
 
 /** one of the four core numbers */
@@ -29,21 +30,23 @@ const Small = ({ label, value }: { label: string; value: string }) => <div><dt c
 const Group = ({ title, children }: { title: string; children: React.ReactNode }) => <div><p className="mb-1 text-xs font-semibold text-slate-500">{title}</p>{children}</div>;
 const pair = (a: unknown, b: unknown) => `${fmt(a as number, 1)}° → ${fmt(b as number, 1)}°`;
 
-export function LiveCard({ l, now, owner, recipe }: { l: Live; now: number; owner: boolean; recipe?: string | null }) {
-  const [all, setAll] = useState<TelAlarm[] | null>(null); const [asking, setAsking] = useState(false);
-  const age = ageMin(l, now), live = isFresh(l, now), w = l.water ?? {}, sick = healthAlarm(l.active_alarm), pump = isOn(l.rotary_pump);
-  const on = l.active_alarm ? conditions(l.active_alarm) : [];
+export function LiveCard({ l, now, owner }: { l: Live; now: number; owner: boolean }) {
+  const [history, setHistory] = useState<AlarmHistory | null>(null); const [past, setPast] = useState(false);
+  const on = l.alarms_now ?? [];
+  const age = ageMin(l, now), live = isFresh(l, now), w = l.water ?? {}, sick = healthAlarm(on), pump = isOn(l.rotary_pump);
   const [open, setOpen] = useState<boolean | null>(null); const shown = open ?? sick;
-  const more = async () => { setAsking(true); const { data } = await supabase().rpc('telemetry_alarm_history', { p_machine: l.machine_id, p_limit: 100 });
-    if (Array.isArray(data)) setAll(data as TelAlarm[]); setAsking(false); };
-  const alarms = all ?? l.alarms;
+  const openPast = async () => { setPast(!past); if (past) return;
+    const { data } = await supabase().rpc('telemetry_alarm_history', { p_machine: l.machine_id, p_limit: 50 });
+    if (data) setHistory(data as AlarmHistory); };
   return (
     <section aria-label="Live telemetry" className="surface space-y-3 rounded-2xl p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="sr-only">Live from the machine</h2>
         <Pill tone={live ? 'green' : 'amber'}>{age === null ? 'No readings yet' : `${live ? 'Live' : 'Stale'} · ${agoText(age)}`}</Pill>
-        {on.length > 0 && <Pill tone="red">⚠ {on[0]}{on.length > 1 ? ` +${on.length - 1}` : ''}</Pill>}
       </div>
+      {on.length > 0 && <div role="alert" className="rounded-xl bg-red-500/10 px-3 py-2 ring-1 ring-inset ring-red-500/40">
+        {on.map((a) => <p key={a.label} className="flex justify-between gap-2 text-sm font-semibold text-red-800"><span>⚠ {a.label}</span><span className="shrink-0 tabular-nums">{lasted(a.since, now)}</span></p>)}
+      </div>}
       {/* a stale card stays readable but is dimmed: these are old values */}
       {age !== null && <div className={`space-y-3 ${live ? '' : 'opacity-60'}`}>
         <dl className="grid grid-cols-2 gap-2">
@@ -55,7 +58,7 @@ export function LiveCard({ l, now, owner, recipe }: { l: Live; now: number; owne
         {owner && <dl aria-label="Gases and recipe" className="flex flex-wrap gap-1.5">
           {([['CH4', l.ch4], ['N2', l.n2], ['CO2', l.co2], ['Ar', l.ar]] as const).map(([k, v]) =>
             <div key={k} className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">{k}</dt><dd className="text-sm font-semibold tabular-nums text-slate-900">{fmt(v, 2)}</dd></div>)}
-          {recipe && <div className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">Recipe</dt><dd className="text-sm font-semibold text-slate-900">{recipe}</dd></div>}
+          {l.recipe && <div className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">Recipe</dt><dd className="text-sm font-semibold text-slate-900">{l.recipe}</dd></div>}
         </dl>}
         <div className={`rounded-xl ring-1 ring-inset ${sick ? 'bg-red-500/5 ring-red-500/40' : 'ring-slate-500/15'}`}>
           <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className={`flex min-h-11 w-full items-center justify-between px-3 text-left text-sm font-semibold ${sick ? 'text-red-800' : 'text-slate-700'}`}>
@@ -79,13 +82,19 @@ export function LiveCard({ l, now, owner, recipe }: { l: Live; now: number; owne
           </div>}
         </div>
       </div>}
-      {alarms.length > 0 && <div>
-        <h3 className="mb-1 text-xs font-semibold text-slate-500">Recent alarms</h3>
-        <ol className="space-y-2 border-l border-slate-500/20 pl-3 text-sm">{alarms.map((a, i) => <li key={`${a.at}-${i}`} className="relative">
-          <span aria-hidden className={`absolute -left-[15.5px] top-1.5 h-1.5 w-1.5 rounded-full ${a.cleared ? 'bg-emerald-500' : 'bg-red-500'}`} />
-          <span className="block text-xs tabular-nums text-slate-500">{at(a.at)}</span>
-          <span className={a.cleared ? 'text-slate-600' : 'font-medium text-red-700'}>{a.cleared ? 'Cleared' : conditions(a.message).join(', ')}</span></li>)}</ol>
-        {!all && l.alarms.length >= 5 && <button type="button" disabled={asking} onClick={() => void more()} className="min-h-11 text-sm font-semibold text-slate-700 underline">{asking ? 'Loading…' : 'Show more alarms'}</button>}
-      </div>}
+      <div>
+        <button type="button" aria-expanded={past} onClick={() => void openPast()} className="flex min-h-11 w-full items-center justify-between px-3 text-left text-sm font-semibold text-slate-700">
+          <span>Alarm history</span><span aria-hidden>{past ? '▴' : '▾'}</span></button>
+        {past && <div className="space-y-2 px-3 text-sm">
+          {!history && <p className="text-slate-500">Loading…</p>}
+          {history && history.top.length > 0 && <p className="text-slate-700">Top recurring (7d): {history.top.map((t) => `${t.label} ×${t.n}`).join(' · ')}</p>}
+          {history && !history.episodes.length && <p className="text-slate-500">No alarms recorded.</p>}
+          {history && <ol className="space-y-2 border-l border-slate-500/20 pl-3">{history.episodes.map((e) => <li key={`${e.label}-${e.started_at}`} className="relative">
+            <span aria-hidden className={`absolute -left-[15.5px] top-1.5 h-1.5 w-1.5 rounded-full ${e.cleared_at ? 'bg-emerald-500' : e.idle ? 'bg-slate-400' : 'bg-red-500'}`} />
+            <span className="block text-xs tabular-nums text-slate-500">{at(e.started_at)} · {CATEGORY_WORD[e.category]}</span>
+            <span className="block text-slate-900">{e.label}</span>
+            <span className="block text-xs tabular-nums text-slate-600">{e.cleared_at ? `Cleared after ${lasted(e.started_at, Date.parse(e.cleared_at))}` : 'Not cleared'}{e.idle ? ' · machine idle' : ''}</span></li>)}</ol>}
+        </div>}
+      </div>
     </section>);
 }

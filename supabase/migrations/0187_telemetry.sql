@@ -1,6 +1,6 @@
 -- 0187 (owner 28-12-2026): live telemetry pilot (PE01 first). The reactor PC's collector (tools/pc-collector) posts readings and
 -- Alam_logs alarms to api/telemetry/ingest. Additive and re-runnable; no existing table or row is touched.
--- Kept small on purpose: one live row per machine, per-minute points for 48 h, hourly avg/min/max for ever, alarms on change only.
+-- Kept small on purpose: one live row per machine, per-minute points for 48 h, hourly avg/min/max for ever, one row per alarm episode.
 --
 -- Two keys, both stored only as SHA-256, both set by the database owner in the Neon SQL editor (never granted to the app):
 --   select public.telemetry_set_server_key('<value of the Worker secret TELEMETRY_SERVER_KEY>');
@@ -27,9 +27,7 @@ create table if not exists public.machine_live_state (
   h2 numeric, ch4 numeric, n2 numeric, co2 numeric, ar numeric,
   rotary_pump         text,
   valves              jsonb, water jsonb,
-  cda_bar             numeric,
-  active_alarm        text,
-  alarm_at            timestamptz
+  cda_bar             numeric
 );
 -- stats = {"temperature_c": [avg, min, max, n], …}
 create table if not exists public.machine_telemetry_hot (
@@ -51,14 +49,29 @@ create table if not exists public.machine_telemetry_rollup (
   stats      jsonb not null,
   primary key (machine_id, hour_at)
 );
+-- one row per alarm EPISODE: from the first log line that names it until "No Alarm". The raw LabVIEW text is split and named by the
+-- route (src/lib/alarmRules.ts). utility = inlet pressure / water flow low / CDA low, the bundle a stopped reactor raises by itself;
+-- idle = such an episode that began while the machine was not running (kept quietly, never counted).
 create table if not exists public.machine_alarms (
-  id          bigint generated always as identity primary key,
-  machine_id  uuid not null references public.machines(id) on delete cascade,
-  alarm_at    timestamptz not null,
-  message     text not null check (length(message) between 1 and 500),
-  cleared     boolean not null default false,
-  received_at timestamptz not null default now(),
-  unique (machine_id, alarm_at, message)
+  id           bigint generated always as identity primary key,
+  machine_id   uuid not null references public.machines(id) on delete cascade,
+  label        text not null check (length(label) between 1 and 120),
+  category     text not null check (category in ('cooling', 'microwave', 'process', 'gas', 'utility', 'other')),
+  utility      boolean not null default false,
+  idle         boolean not null default false,
+  started_at   timestamptz not null,
+  last_seen_at timestamptz not null,
+  cleared_at   timestamptz,
+  occurrences  int not null default 1,
+  unique (machine_id, label, started_at)
+);
+create index if not exists machine_alarms_recent on public.machine_alarms (machine_id, started_at desc);
+create table if not exists public.machine_alarm_acks (
+  machine_id uuid not null references public.machines(id) on delete cascade,
+  category   text not null,
+  acked_at   timestamptz not null,
+  acked_by   uuid references public.people(id),
+  primary key (machine_id, category)
 );
 create table if not exists public.telemetry_maintenance (
   id            boolean primary key default true check (id),
@@ -67,7 +80,7 @@ create table if not exists public.telemetry_maintenance (
 
 do $$ declare t text; begin
   foreach t in array array['telemetry_server_key', 'machine_telemetry_keys', 'machine_live_state', 'machine_telemetry_hot',
-                           'machine_telemetry_rollup', 'machine_alarms', 'telemetry_maintenance'] loop
+                           'machine_telemetry_rollup', 'machine_alarms', 'machine_alarm_acks', 'telemetry_maintenance'] loop
     execute format('alter table public.%I enable row level security', t);   -- no policies: only the functions below
     execute format('revoke all on table public.%I from public, anon, authenticated', t);
     if exists (select 1 from pg_roles where rolname = 'anonymous') then execute format('revoke all on table public.%I from anonymous', t); end if;
@@ -133,11 +146,19 @@ begin
   return n;
 end $$;
 
+-- running = a cycle is on it, not shut down, and the rotary pump does not read Off
+create or replace function public.telemetry_running(p_machine uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from machine_state s left join cycles c on c.id = s.cycle_id
+                  where s.machine_id = p_machine and s.state = 'operational' and c.shutdown_at is null)
+     and not exists (select 1 from machine_live_state l where l.machine_id = p_machine and l.rotary_pump ~* '^\s*(off|false|stop|stopped|0+(\.0+)?)\s*$')
+$$;
+
 -- ── ingest (api/telemetry/ingest) ────────────────────────────────────────────────────────────────────────
--- p is already shaped and bounded by the route (src/lib/telemetryIngest.ts)
+-- p is already shaped and bounded by the route (src/lib/telemetryIngest.ts). An empty one is a heartbeat: the PC is there.
 create or replace function public.telemetry_ingest(p_server_key text, p_token text, p jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare h text; mid uuid; code_ text; s jsonb := p->'sample'; x jsonb; last_ machine_alarms; n_alarms int := 0; n_points int := 0; at_ timestamptz; due boolean;
+declare h text; mid uuid; code_ text; s jsonb := p->'sample'; x jsonb; i jsonb; busy boolean; n_alarms int := 0; n_points int := 0; at_ timestamptz; due boolean;
 begin
   select key_sha256 into h from telemetry_server_key;
   if h is null then raise exception 'TELEMETRY_NOT_CONFIGURED'; end if;
@@ -182,20 +203,25 @@ begin
     n_points := n_points + 1;
   end loop;
 
-  -- alarms oldest first; a row is kept only when the state changes (the same text again, or "No Alarm" with nothing on, is not news)
-  for x in select value from jsonb_array_elements(coalesce(p->'alarms', '[]'::jsonb)) order by (value->>'at')::timestamptz loop
+  -- alarm lines oldest first (same second: as they stand in the log). A label already open only moves on; "No Alarm" closes all
+  -- that began before it. A line sent again falls inside the episode it made, so nothing is counted twice.
+  busy := telemetry_running(mid);
+  for x in select value from jsonb_array_elements(coalesce(p->'alarms', '[]'::jsonb)) with ordinality o(value, n) order by (value->>'at')::timestamptz, n loop
     at_ := (x->>'at')::timestamptz;
-    select * into last_ from machine_alarms where machine_id = mid and alarm_at <= at_ order by alarm_at desc, id desc limit 1;
-    continue when (x->>'cleared')::boolean and (last_.id is null or last_.cleared);
-    continue when not (x->>'cleared')::boolean and last_.id is not null and not last_.cleared and last_.message = x->>'message';
-    insert into machine_alarms(machine_id, alarm_at, message, cleared) values (mid, at_, x->>'message', (x->>'cleared')::boolean)
-    on conflict (machine_id, alarm_at, message) do nothing;
-    if found then n_alarms := n_alarms + 1; end if;
+    if (x->>'cleared')::boolean then
+      update machine_alarms set cleared_at = at_ where machine_id = mid and cleared_at is null and started_at <= at_;
+      continue;
+    end if;
+    for i in select value from jsonb_array_elements(coalesce(x->'items', '[]'::jsonb)) loop
+      update machine_alarms set last_seen_at = greatest(last_seen_at, at_), occurrences = occurrences + (at_ > last_seen_at)::int
+       where machine_id = mid and label = i->>'label' and started_at <= at_ and (cleared_at is null or cleared_at > at_);
+      continue when found;
+      insert into machine_alarms(machine_id, label, category, utility, idle, started_at, last_seen_at)
+      values (mid, i->>'label', i->>'category', (i->>'utility')::boolean, (i->>'utility')::boolean and not busy, at_, at_)
+      on conflict (machine_id, label, started_at) do nothing;
+      if found then n_alarms := n_alarms + 1; end if;
+    end loop;
   end loop;
-  if jsonb_array_length(coalesce(p->'alarms', '[]'::jsonb)) > 0 then
-    select * into last_ from machine_alarms where machine_id = mid order by alarm_at desc, id desc limit 1;
-    update machine_live_state set active_alarm = case when last_.cleared then null else last_.message end, alarm_at = last_.alarm_at where machine_id = mid;
-  end if;
 
   -- at most once an hour, on the back of an ingest: no cron needed. A failure here never loses the readings above.
   insert into telemetry_maintenance(id, last_prune_at) values (true, now())
@@ -221,15 +247,67 @@ language sql stable security definer set search_path = public as $$
          then '{}'::text[] else array['ch4', 'n2', 'co2', 'ar'] end
 $$;
 
--- every machine that has sent data (empty for a site without the pilot), each with its last 5 alarm rows
+-- Admin and Owner: the alarm desk and its Acknowledge
+create or replace function public.telemetry_boss() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role = 'admin' from people where id = current_person_id()), false)
+$$;
+
+-- every machine that has sent data (empty for a site without the pilot) with the alarms firing now. An episode left open by a PC
+-- not heard for a day is not "now"; the idle utility bundle of a stopped machine is never "now". Recipe: Owner only, like the gases.
 create or replace function public.telemetry_live() returns jsonb
 language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(to_jsonb(l) || coalesce((select jsonb_object_agg(k, null::numeric) from unnest(telemetry_hidden()) k), '{}'::jsonb) || jsonb_build_object('code', m.code, 'server_now', now(), 'alarms', coalesce((
-      select jsonb_agg(jsonb_build_object('at', a.alarm_at, 'message', a.message, 'cleared', a.cleared) order by a.alarm_at desc, a.id desc)
-        from (select * from machine_alarms x where x.machine_id = l.machine_id order by x.alarm_at desc, x.id desc limit 5) a), '[]'::jsonb)) order by m.code), '[]'::jsonb)
+  select coalesce(jsonb_agg(to_jsonb(l) || coalesce((select jsonb_object_agg(k, null::numeric) from unnest(telemetry_hidden()) k), '{}'::jsonb) || jsonb_build_object('code', m.code, 'server_now', now(),
+      'recipe', case when cardinality(telemetry_hidden()) = 0 then (select r.name from machine_state s join batches b on b.id = s.batch_id join recipes r on r.id = b.recipe_id where s.machine_id = l.machine_id) end,
+      'alarms_now', coalesce((select jsonb_agg(jsonb_build_object('label', a.label, 'category', a.category, 'since', a.started_at) order by a.started_at, a.label)
+        from machine_alarms a where a.machine_id = l.machine_id and a.cleared_at is null and l.received_at > now() - interval '1 day'
+         and (not a.utility or telemetry_running(l.machine_id))), '[]'::jsonb)) order by m.code), '[]'::jsonb)
   from machine_live_state l join machines m on m.id = l.machine_id
   where current_person_id() is not null and m.site_id = any(array(select visible_site_ids()))
 $$;
+
+-- The Admin / Owner desk: one row per machine and category. A label gets there only when it is
+--   persistent: open 10 minutes or more on a running machine (timed up to when the PC was last heard), or
+--   recurring: 3 or more episodes begun within the last 60 minutes (idle ones never count).
+-- Acknowledge hides what had begun by then; the same alarm comes back only when it qualifies again with newer episodes.
+create or replace function public.telemetry_desk() returns jsonb
+language sql stable security definer set search_path = public as $$
+  with mine as (
+    select m.id as machine_id, m.code, l.received_at, telemetry_running(m.id) as busy
+      from machine_live_state l join machines m on m.id = l.machine_id
+     where telemetry_boss() and m.site_id = any(array(select visible_site_ids()))
+  ), seen as (
+    select y.machine_id, y.code, a.category, a.label,
+           max(floor(extract(epoch from least(now(), y.received_at) - a.started_at) / 60))
+             filter (where a.cleared_at is null and y.busy and y.received_at > now() - interval '1 day'
+                       and least(now(), y.received_at) - a.started_at >= interval '10 minutes') as minutes,
+           count(*) filter (where a.started_at > now() - interval '60 minutes' and not a.idle) as n,
+           min(a.started_at) filter (where a.started_at > now() - interval '60 minutes' and not a.idle) as first_at
+      from mine y
+      join machine_alarms a on a.machine_id = y.machine_id and (a.cleared_at is null or a.started_at > now() - interval '60 minutes')
+      left join machine_alarm_acks k on k.machine_id = a.machine_id and k.category = a.category
+     where k.acked_at is null or a.started_at > k.acked_at
+     group by y.machine_id, y.code, a.category, a.label
+  ), hit as (
+    select s.*, row_number() over (partition by machine_id, category order by minutes desc nulls last, n desc, label) as pos,
+           count(*) over (partition by machine_id, category) - 1 as more
+      from seen s where minutes is not null or n >= 3
+  )
+  select coalesce(jsonb_agg(jsonb_build_object('machine_id', machine_id, 'code', code, 'category', category, 'label', label, 'more', more,
+      'minutes', minutes, 'count', case when n >= 3 then n end, 'window_min', case when n >= 3 then greatest(1, ceil(extract(epoch from now() - first_at) / 60)) end)
+      order by code, category), '[]'::jsonb)
+    from hit where pos = 1
+$$;
+
+create or replace function public.telemetry_alarm_ack(p_machine uuid, p_category text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (telemetry_boss() and telemetry_may_read(p_machine)) then raise exception 'NOT_ALLOWED'; end if;
+  insert into machine_alarm_acks(machine_id, category, acked_at, acked_by)
+  select p_machine, p_category, greatest(now(), coalesce(max(started_at), now())), current_person_id()   -- a PC clock a little ahead
+    from machine_alarms where machine_id = p_machine and category = p_category
+  on conflict (machine_id, category) do update set acked_at = excluded.acked_at, acked_by = excluded.acked_by;
+end $$;
 
 -- up to 48 h: the stored points; longer: hourly (the rollup plus the hours still in the hot table)
 create or replace function public.telemetry_trend(p_machine uuid, p_hours int default 24) returns jsonb
@@ -255,17 +333,23 @@ begin
       from (select hour_at, jsonb_object_agg(k, v) as s from per_key group by hour_at) y), '[]'::jsonb));
 end $$;
 
-create or replace function public.telemetry_alarm_history(p_machine uuid, p_limit int default 100) returns jsonb
+-- the machine screen's history drawer: past episodes, and what came back most in 7 days (idle ones left out of that count)
+create or replace function public.telemetry_alarm_history(p_machine uuid, p_limit int default 50) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
 begin
   if not telemetry_may_read(p_machine) then raise exception 'NOT_ALLOWED'; end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('at', a.alarm_at, 'message', a.message, 'cleared', a.cleared) order by a.alarm_at desc, a.id desc)
-    from (select * from machine_alarms where machine_id = p_machine order by alarm_at desc, id desc limit greatest(1, least(coalesce(p_limit, 100), 500))) a), '[]'::jsonb);
+  return jsonb_build_object(
+    'episodes', coalesce((select jsonb_agg(jsonb_build_object('label', a.label, 'category', a.category, 'started_at', a.started_at, 'cleared_at', a.cleared_at, 'idle', a.idle) order by a.started_at desc, a.id desc)
+      from (select * from machine_alarms where machine_id = p_machine order by started_at desc, id desc limit greatest(1, least(coalesce(p_limit, 50), 500))) a), '[]'::jsonb),
+    'top', coalesce((select jsonb_agg(jsonb_build_object('label', label, 'n', n) order by n desc, label)
+      from (select label, count(*) as n from machine_alarms where machine_id = p_machine and not idle and started_at > now() - interval '7 days'
+             group by label having count(*) > 1 order by count(*) desc, label limit 3) t), '[]'::jsonb));
 end $$;
 
 do $$ declare f text; begin
   foreach f in array array['telemetry_set_server_key(text)', 'telemetry_register_key(text, text)', 'telemetry_stats_merge(jsonb, jsonb)',
       'telemetry_rollup_and_prune()', 'telemetry_ingest(text, text, jsonb)', 'telemetry_may_read(uuid)', 'telemetry_hidden()', 'telemetry_live()',
+      'telemetry_running(uuid)', 'telemetry_boss()', 'telemetry_desk()', 'telemetry_alarm_ack(uuid, text)',
       'telemetry_trend(uuid, int)', 'telemetry_alarm_history(uuid, int)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     if exists (select 1 from pg_roles where rolname = 'anonymous') then execute format('revoke all on function public.%s from anonymous', f); end if;
@@ -275,3 +359,5 @@ grant execute on function public.telemetry_ingest(text, text, jsonb) to authenti
 grant execute on function public.telemetry_live() to authenticated;
 grant execute on function public.telemetry_trend(uuid, int) to authenticated;
 grant execute on function public.telemetry_alarm_history(uuid, int) to authenticated;
+grant execute on function public.telemetry_desk() to authenticated;
+grant execute on function public.telemetry_alarm_ack(uuid, text) to authenticated;

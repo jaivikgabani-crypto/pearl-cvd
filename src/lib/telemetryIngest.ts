@@ -1,6 +1,7 @@
 // api/telemetry/ingest: what the reactor PC may send, and how it reaches the database (migration 0187). Pure rules here
 // (tests/telemetry.test.ts). The route answers 400 only for a payload that can never be accepted (the collector then drops it);
 // a value out of range is blanked, never the whole payload, so one bad sensor cannot block the queue behind it.
+import { isCleared, normalizeAlarm } from './alarmRules';
 
 export const MAX_BODY = 600_000;
 const MAX_POINTS = 500, MAX_ALARMS = 200;
@@ -65,7 +66,9 @@ export function shapePayload(body: unknown, now = Date.now()) {
   const alarms = ((b.alarms ?? []) as unknown[]).flatMap((a) => {
     if (!isObj(a)) return [];
     const at = time(a.at, now), message = typeof a.message === 'string' ? a.message.trim().slice(0, 500) : '';
-    return at && message ? [{ at, message, cleared: a.cleared === true }] : [];
+    if (!at || !message) return [];
+    const cleared = a.cleared === true || isCleared(message), items = cleared ? [] : normalizeAlarm(message);
+    return cleared || items.length ? [{ at, cleared, items }] : [];
   });
   return { machine, source_file, sample, points, alarms };
 }

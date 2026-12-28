@@ -28,6 +28,7 @@ SLOW_BYTES = 50 * 1024 * 1024  # a run file this big is read every 5 min instead
 BACKFILL_S = 6 * 3600          # after a pause, at most this much of the log is sent
 FIRST_S = 600                  # a file seen for the first time: its last 10 minutes
 SPOOL_MAX = 3000               # payloads kept while the internet is down (about 2 days)
+BEAT_S = 300                   # nothing new for this long: an empty post says the PC is still there (an alarm's clock runs on it)
 MAX_ALARMS = 200
 MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
 
@@ -232,7 +233,8 @@ def new_alarms(data_dir, state, now):
             text = f.read(2 * 1024 * 1024).decode("latin-1")  # newest are on top
         found += parse_alarms(text.splitlines(), since)
     seen = set(state.get("alarm_seen", []))
-    fresh = sorted({(t, m) for t, m in found if not (t == last and m in seen)})
+    # oldest first; lines of the same second stay in the log's own order (it is newest on top)
+    fresh = sorted(dict.fromkeys((t, m) for t, m in reversed(found) if not (t == last and m in seen)), key=lambda x: x[0])
     if last is None:
         fresh = fresh[-MAX_ALARMS:]
     if fresh:
@@ -322,6 +324,7 @@ class Collector:
         self.spool = os.path.join(home, "spool.jsonl")
         self.state = load_json(self.state_path, {})
         self.run_due = 0.0
+        self.beat = 0.0
 
     def run_part(self, now):
         """the run file's news: {source_file, interval_s, sample, points} or None"""
@@ -379,7 +382,13 @@ class Collector:
             # queued on disk before the position moves on: a crash here sends twice (the server ignores it), never loses
             spool_write(self.spool, queue)
             write_atomic(self.state_path, json.dumps(self.state))
-        return flush(self.cfg, self.spool, send)
+        sent = flush(self.cfg, self.spool, send)
+        if run or alarms or sent:
+            self.beat = now
+        elif now - self.beat >= BEAT_S and not spool_read(self.spool):
+            send(self.cfg, json.dumps({"v": 1, "machine": self.cfg["machine"]}))  # never queued: an old "I am here" says nothing
+            self.beat = now
+        return sent
 
 
 def lower_priority():

@@ -2,16 +2,21 @@
 // Live telemetry on the phone (0187, owner 28-12-2026). One small rpc for every machine that sends data; a site without the
 // pilot gets [] and no screen changes. Rules here are pure (tests/telemetry.test.ts).
 import { useEffect, useState } from 'react';
+import type { Category } from './alarmRules';
 import { useReload } from './answer';
 import { supabase } from './supabase';
 
-export interface TelAlarm { at: string; message: string; cleared: boolean }
+export interface AlarmNow { label: string; category: Category; since: string }
+export interface Episode { label: string; category: Category; started_at: string; cleared_at: string | null; idle: boolean }
+export interface AlarmHistory { episodes: Episode[]; top: { label: string; n: number }[] }
+/** one row of the Admin / Owner desk (telemetry_desk: the rules for getting there are in SQL) */
+export interface DeskAlarm { machine_id: string; code: string; category: Category; label: string; more: number; minutes: number | null; count: number | null; window_min: number | null }
 export interface Live {
   machine_id: string; code: string; sample_at: string | null; received_at: string; server_now?: string;
   temperature_c: number | null; fp_w: number | null; rp_w: number | null; pres_chamber_torr: number | null; pres_plenum_torr: number | null; tpr270_torr: number | null;
   h2: number | null; ch4: number | null; n2: number | null; co2: number | null; ar: number | null; rotary_pump: string | null;
   valves: Record<string, unknown> | null; water: Record<string, number | string> | null; cda_bar: number | null;
-  active_alarm: string | null; alarm_at: string | null; alarms: TelAlarm[];
+  alarms_now: AlarmNow[]; /** Owner only; null for everyone else */ recipe: string | null;
 }
 
 export const FRESH_MIN = 10;
@@ -32,8 +37,11 @@ export function autofill(l: Live | null | undefined, now: number, type: 'hourly'
   return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== null && Number.isFinite(x)).map(([k, x]) => [k, String(x)]));
 }
 
-/** an alarm about cooling, temperatures or compressed air: the health section opens and is marked */
-export const healthAlarm = (message: string | null | undefined) => !!message && /water|flow|temp|chiller|\bcda\b|\bair\b/i.test(message);
+/** an alarm about cooling or compressed air: the health section opens and is marked */
+export const healthAlarm = (on: Pick<AlarmNow, 'label' | 'category'>[]) => on.some((a) => a.category === 'cooling' || a.label === 'CDA Air Low');
+export const minutesText = (min: number) => (min < 1 ? 'under 1 min' : min < 60 ? `${min} min` : min < 2880 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${Math.floor(min / 1440)} days`);
+/** "Active 18 min · 4x in 45 min" */
+export const deskText = (d: DeskAlarm) => [d.minutes !== null ? `Active ${minutesText(d.minutes)}` : null, d.count ? `${d.count}x in ${d.window_min} min` : null, d.more ? `+${d.more} more` : null].filter(Boolean).join(' · ');
 /** a valve / pump value as on (true), off (false) or unknown (null) */
 export function isOn(v: unknown): boolean | null {
   const s = String(v ?? '').trim().toLowerCase();
@@ -42,10 +50,18 @@ export function isOn(v: unknown): boolean | null {
   return /^(off|close|closed|false|stop|stopped)$/.test(s) || Number(s) === 0 ? false : null;
 }
 
-/** alarms still on, for the desk alerts: only from a PC heard in the last day */
-export const activeAlarms = (list: Live[] | null | undefined, now: number) =>
-  (list ?? []).filter((l) => l.active_alarm && l.alarm_at && now - Date.parse(l.received_at) < 864e5)
-    .map((l) => ({ code: l.code, message: l.active_alarm!, at: l.alarm_at!, heard: l.received_at }));
+/** the desk's machine alarms, asked every minute while the screen is on. `who` = an Admin or the Owner; anyone else passes null. */
+export function useAlarmDesk(who: string | null | undefined): { rows: DeskAlarm[]; ack: (d: DeskAlarm) => void } {
+  const on = !!who;
+  const { data, reload } = useReload<DeskAlarm[]>(on ? `telemetry_desk:${who}` : null, () => supabase().rpc('telemetry_desk'));
+  useEffect(() => {
+    if (!on) return;
+    const t = setInterval(() => { if (document.visibilityState === 'visible') void reload(); }, 60_000);
+    return () => clearInterval(t);
+  }, [on, reload]);
+  const ack = (d: DeskAlarm) => { void supabase().rpc('telemetry_alarm_ack', { p_machine: d.machine_id, p_category: d.category }).then(() => reload()); };
+  return { rows: on && Array.isArray(data) ? data : [], ack };
+}
 
 /** all live rows, asked again every minute while the screen is on; `now` follows the server's clock (a phone's clock can be wrong).
  *  `who` = the person signed in: what the server sends depends on them (gases: Owner only) and phones are shared, so the kept copy is theirs. */

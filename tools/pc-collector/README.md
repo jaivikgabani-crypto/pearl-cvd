@@ -2,6 +2,7 @@
 
 Reads `C:\MPCVD\Data` (read only, never locks LabVIEW) and posts to `app.pearllgd.com/api/telemetry/ingest`.
 Every minute: new alarm lines and the run log's new rows (per-minute avg / min / max and the latest values).
+With nothing new, an empty post every 5 minutes says the PC is there (an alarm's "active for" time runs on it).
 A run file of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
 
 ## Once for the whole app (owner)

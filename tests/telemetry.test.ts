@@ -1,14 +1,15 @@
 // Live telemetry (0187): what the ingest route accepts, how it signs in, and what fills the Reading form.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactorAlerts } from '../src/lib/command';
-import { activeAlarms, agoText, autofill, healthAlarm, isFresh, isOn, type Live } from '../src/lib/telemetry';
+import { isCleared, normalizeAlarm } from '../src/lib/alarmRules';
+import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live } from '../src/lib/telemetry';
 import { forgetLogin, ingest, shapePayload, type Deps } from '../src/lib/telemetryIngest';
 
 const now = Date.parse('2026-12-28T06:00:00Z');
 const ago = (min: number) => new Date(now - min * 60_000).toISOString();
 const live = (o: Partial<Live> = {}): Live => ({ machine_id: 'm', code: 'PE01', sample_at: ago(2), received_at: ago(1), temperature_c: 973.6, fp_w: 5850.2, rp_w: 108.4,
   pres_chamber_torr: 90.004, pres_plenum_torr: 61.1, tpr270_torr: 0.012, h2: 500, ch4: 25, n2: 0.5, co2: 0, ar: null, rotary_pump: 'ON', valves: null, water: null,
-  cda_bar: 5.8, active_alarm: null, alarm_at: null, alarms: [], ...o });
+  cda_bar: 5.8, alarms_now: [], recipe: null, ...o });
 
 describe('reading form auto-fill', () => {
   it('fills the form in its own units: Power in W, not kW', () =>
@@ -28,21 +29,47 @@ describe('reading form auto-fill', () => {
 });
 
 describe('health section and valves', () => {
-  it('is marked for water, temperature and air alarms, not for a gas inlet', () => {
-    for (const m of ['Chamber Water Flow LO,', 'MW Head Temp HI', 'CDA Air Pressure LO']) expect(healthAlarm(m)).toBe(true);
-    for (const m of ['CH4 Inlet Pressure LO,', null]) expect(healthAlarm(m)).toBe(false);
+  it('is marked for cooling and compressed air alarms, not for a gas inlet', () => {
+    const on = (m: string) => healthAlarm(normalizeAlarm(m));
+    for (const m of ['Chamber Water Flow LO,', 'MW Head Temp High', 'CDA Air Pressure LO']) expect(on(m)).toBe(true);
+    for (const m of ['CH4 Inlet Pressure LO,', 'No Alarm']) expect(on(m)).toBe(false);
   });
   it('reads on, off or unknown', () => expect([1, 'Open', 'ON', 0, 'Close', 'OFF', '', null, 'n/a'].map(isOn)).toEqual([true, true, true, false, false, false, null, null, null]));
 });
 
+describe('LabVIEW alarm text', () => {
+  const names = (m: string) => normalizeAlarm(m).map((a) => a.label);
+  it('splits names run together without a comma, and keeps the comma inside one name', () => {
+    expect(names('Checksum errorMuegge busMW Head IN Water Temp High')).toEqual(['Muegge Bus Checksum Error', 'MW Head IN Water Temp High']);
+    expect(names('Checksum errorCommunication, magnetron headMagnetron not permissible')).toEqual(['Checksum Error', 'Magnetron Head Communication', 'Magnetron Not Permissible']);
+    expect(names('CH4 Inlet Pressure LO,N2 Inlet Pressure LO,CO2 Inlet Pressure LO,')).toEqual(['CH4 Inlet Pressure LO', 'N2 Inlet Pressure LO', 'CO2 Inlet Pressure LO']);
+  });
+  it('puts each in its category and marks the stopped-reactor bundle', () => {
+    const of = (m: string) => normalizeAlarm(m).map((a) => [a.category, a.utility]);
+    expect(of('Chamber Water FLow LowStage Water Flow Low,MW Water Flow Low')).toEqual([['cooling', true], ['cooling', true], ['cooling', true]]);
+    expect(of('MW Head Water Temp High,MW CPU OUT Water Temp High,Stage Water Temp High')).toEqual([['cooling', false], ['cooling', false], ['cooling', false]]);
+    expect(of('Mains voltage,Setpoint Power Too Low,power supply')).toEqual(Array(3).fill(['microwave', false]));
+    expect(of('Chamber Pressure Overshoot,Temperature Low')).toEqual(Array(2).fill(['process', false]));
+    expect(of('H2 Act Flow Error,O2 Below Low Alarm Value,Ar Act Flow Error')).toEqual(Array(3).fill(['gas', false]));
+    expect(of('CDA Air Low,H2 Inlet Pressure HI,Ar Inlet Pressure LO')).toEqual(Array(3).fill(['utility', true]));
+  });
+  it('keeps an unknown name as Other, once, and never counts "No Alarm"', () => {
+    expect(normalizeAlarm('Door open, Door open,Checksum error')).toEqual([{ label: 'Door open', category: 'other', utility: false }, { label: 'Checksum Error', category: 'microwave', utility: false }]);
+    expect(normalizeAlarm('No Alarm')).toEqual([]);
+    expect(isCleared(' No Alarm')).toBe(true);
+  });
+});
+
 describe('machine alarms on the desk', () => {
-  it('only alarms still on, from a PC heard in the last day, as a red alert', () => {
-    const on = activeAlarms([live({ active_alarm: 'CH4 Inlet Pressure LO,N2 Inlet Pressure LO,', alarm_at: ago(30) }), live({ code: 'PE02' }),
-      live({ code: 'PE03', active_alarm: 'x', alarm_at: ago(3000), received_at: ago(2000) })], now);
-    expect(on.map((a) => a.code)).toEqual(['PE01']);
-    const [a] = reactorAlerts([], now, { alarms: on });
-    expect(a).toMatchObject({ level: 'red', kind: 'alarm', title: 'PE01 machine alarm', href: '/machine?code=PE01' });
-    expect(a.sub).toContain('CH4 Inlet Pressure LO, N2 Inlet Pressure LO · ');
+  it('says how long it has been on, or how often it came back', () => {
+    const d = { machine_id: 'm', code: 'PE01', category: 'cooling' as const, label: 'x', more: 0, minutes: null, count: 4, window_min: 45 };
+    expect(deskText(d)).toBe('4x in 45 min');
+    expect(deskText({ ...d, minutes: 18, count: null, more: 2 })).toBe('Active 18 min · +2 more');
+  });
+  it('is a red alert with an Acknowledge', () => {
+    const ack = () => {};
+    const [a] = reactorAlerts([], now, { alarms: [{ code: 'PE01', title: 'Cooling · MW Head Water Temp High', sub: 'Active 18 min', ack }] });
+    expect(a).toMatchObject({ level: 'red', kind: 'alarm', item: 'PE01', href: '/machine?code=PE01', ack });
   });
 });
 
@@ -55,7 +82,7 @@ describe('ingest payload', () => {
     const s = shapePayload(good(), now);
     expect(s.sample).toMatchObject({ temperature_c: 970, fp_w: 5850, h2: null, valves: { V1: 1 } });
     expect(s.points[0].stats).toEqual({ temperature_c: [970, 969, 971, 30] });
-    expect(s.alarms).toEqual([{ at: '2026-12-28T05:46:22.000Z', message: 'CH4 LO,', cleared: false }]);
+    expect(s.alarms).toEqual([{ at: '2026-12-28T05:46:22.000Z', cleared: false, items: [{ label: 'CH4 LO', category: 'other', utility: false }] }]);
   });
   it('drops times without a zone, from the future or years old', () => {
     const b = good(); b.sample.at = '2026-12-28T05:59:00'; b.points[0].at = ago(-60); b.alarms[0].at = '2020-01-01T00:00:00Z';
