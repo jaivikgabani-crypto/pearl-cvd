@@ -107,12 +107,12 @@ function fakeDb(o: { mode?: 'personal' | 'shared' } = {}) {
     const fail = (message: string) => ({ data: null, error: { message } });
     if (fn !== 'passkey_revoke' && o.mode === 'shared') return fail('NOT_PERSONAL_DEVICE');
     if ((fn === 'passkey_register' || fn === 'passkey_auth') && args.p_server_key !== 'k'.repeat(32)) return fail('PASSKEY_SERVER_ONLY');
-    const use = () => { const c = args.p_challenge as string; if (!live.has(c) || used.has(c)) return false; used.add(c); return true; };
+    const consume = () => { const c = args.p_challenge as string; if (!live.has(c) || used.has(c)) return false; used.add(c); return true; };
     if (fn === 'passkey_challenge') { const challenge = `c${++n}`; live.add(challenge); return { data: { challenge }, error: null }; }
-    if (fn === 'passkey_register') { if (!use()) return fail('BAD_CHALLENGE'); keys.set(args.p_credential_id as string, { spki: args.p_public_key_spki as string, count: 0 }); return { data: { id: 'row' }, error: null }; }
+    if (fn === 'passkey_register') { if (!consume()) return fail('BAD_CHALLENGE'); keys.set(args.p_credential_id as string, { spki: args.p_public_key_spki as string, count: 0 }); return { data: { id: 'row' }, error: null }; }
     const k = keys.get(args.p_credential_id as string);
     if (fn === 'passkey_material') return k ? { data: { public_key_spki: k.spki, sign_count: k.count }, error: null } : fail('PASSKEY_UNKNOWN');
-    if (fn === 'passkey_auth') { if (!use()) return fail('BAD_CHALLENGE'); k!.count = args.p_sign_count as number; sessions.push(args.p_session_id as string); return { data: { ok: true }, error: null }; }
+    if (fn === 'passkey_auth') { if (!consume()) return fail('BAD_CHALLENGE'); k!.count = args.p_sign_count as number; sessions.push(args.p_session_id as string); return { data: { ok: true }, error: null }; }
     return fail('unexpected');
   };
   return { rpc, sessions };
