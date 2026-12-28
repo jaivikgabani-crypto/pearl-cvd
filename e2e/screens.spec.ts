@@ -57,6 +57,19 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await w.getByRole('button', { name: 'Select all' }).click(); await expect(w.getByRole('radio')).toHaveCount(2); await w.getByRole('radio', { name: /Laser Box/ }).click(); await text(p, /Laser Box · Admin PIN/); } },
   { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('button', { name: 'Lab', exact: true }).or(p.getByRole('tab', { name: 'Lab', exact: true })).click(); await text(p, 'To put in box (6)'); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
   { name: 'box-waiting-today', role: 'admin', path: '/', act: async (p) => text(p, 'To put in box (6)') },
+  // live telemetry (0187): the card on the machine that sends, nothing on the others; the reading form filled from it, Power in W
+  { name: 'telemetry-card', role: 'admin', path: '/machine?code=PE01', act: async (p) => { const c = p.getByRole('region', { name: 'Live telemetry' }); await expect(c.getByText(/^Live · /)).toBeVisible(); await expect(c.getByText('5850')).toBeVisible(); await expect(c.getByText('RP 108 W')).toBeVisible();
+    // an Admin who is not the Owner: no gas, no recipe; health is folded until asked (a gas alarm does not open it)
+    await expect(c.getByText('CO2')).toHaveCount(0); await expect(c.getByText('Recipe')).toHaveCount(0); await expect(c.getByText('Chamber water')).toHaveCount(0);
+    await c.getByRole('button', { name: /Machine health/ }).click(); await expect(c.getByText('Chamber water')).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V1 open' })).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V2 closed' })).toBeVisible(); } },
+  { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); } },
+  { name: 'telemetry-none', role: 'admin', path: '/machine?code=PE02', act: async (p) => { await expect(p.getByRole('heading', { name: 'PE02' })).toBeVisible(); await none(p, 'Live from the machine'); } },
+  { name: 'telemetry-reading', role: 'operator', path: '/machine?code=PE01&do=reading', act: async (p) => { const card = p.getByRole('region', { name: 'Live parameters' }); for (const x of ['973', '5850', '108', '90', '61.12', '500']) await expect(card.getByText(x, { exact: false }).first()).toBeVisible();
+    await expect(p.getByLabel(/^Temp/)).toHaveCount(0); await text(p, 'What do you see?'); } },
+  // "Enter manually" opens the usual boxes, already holding the live values; Power is in W
+  { name: 'telemetry-manual', role: 'operator', path: '/machine?code=PE01&do=reading', act: async (p) => { await p.getByRole('button', { name: 'Enter manually' }).click(); await expect(p.getByLabel(/^Power/).first()).toHaveValue('5850'); await expect(p.getByLabel(/^Temp/).first()).toHaveValue('973'); await expect(p.getByRole('button', { name: 'Use live values again' })).toBeVisible(); } },
+  // no collector on the machine: the form as it has always been
+  { name: 'telemetry-off-reading', role: 'operator', path: '/machine?code=PE02&do=reading', act: async (p) => { await expect(p.getByLabel(/^Temp/).first()).toBeVisible(); await none(p, /From the live machine|Enter manually/); } },
   // already done at laser (0181): where the pieces go is said before the PIN; the green tick shows the new number
   { name: 'backlog-confirm', role: 'admin', path: '/backlog', act: async (p) => { await p.getByRole('list', { name: 'Backlog chocolates' }).getByRole('button').click(); await p.getByRole('radio', { name: /Separated into blocks/ }).check(); await p.getByRole('button', { name: 'Check before saving' }).click();
     await text(p, 'The pieces STAY WITH THE BATCH'); await text(p, 'Already moved on: not changed (1)'); await text(p, 'This cannot be undone.'); } },

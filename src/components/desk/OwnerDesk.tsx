@@ -14,6 +14,9 @@ import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
 import { usePolish } from '@/lib/polish';
 import { supabase } from '@/lib/supabase';
+import { activeAlarms, useTelemetry } from '@/lib/telemetry';
+import { useSession } from '@/lib/session';
+import { isOwner } from '@/lib/desk';
 
 type Ovr = Pick<Fix, 'id' | 'kind' | 'field' | 'reason' | 'at' | 'machine' | 'by'>;
 const OVERNIGHT_H = 16;
@@ -26,15 +29,17 @@ export function useAlerts(now: number): Alert[] | null {
   const { data: leaks, reload } = useReload<LeakAlertRow[]>('leak_failures', () => supabase().rpc('leak_failures', { p_hours: 72 }));
   const seen = `${(floor?.machines ?? []).flatMap((m) => machineLeakFailures(m).map((t) => t.id)).join()}|${Math.floor(now / 300_000)}`;
   useEffect(() => { void reload(); }, [seen, reload]);
+  // machine alarms from the live telemetry (0187): Admin and Owner only
+  const { person, boot } = useSession(); const tel = useTelemetry(person?.role === 'admin' || isOwner(person, boot) ? person?.personId : null);
   if (!floor) return null;
-  return reactorAlerts(floor.machines, now, { leaks,
+  return reactorAlerts(floor.machines, now, { leaks, alarms: person?.role === 'admin' || isOwner(person, boot) ? activeAlarms(tel.list, tel.now) : [],
     laser: lj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[k] })),
     polish: pj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[lj.length + k] })),
     handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
 }
 
 /** the alert's own sign: what it is about by its shape, how urgent by its colour */
-const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/polish' ? 'polish' : 'laser') : a.kind === 'leak' ? 'gap' : a.kind ?? 'defect'} tone={a.level} />;
+const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/polish' ? 'polish' : 'laser') : a.kind === 'leak' || a.kind === 'alarm' ? 'gap' : a.kind ?? 'defect'} tone={a.level} />;
 export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limit?: number }) {
   if (!alerts) return <Loading text="Loading alerts…" inline />;
   return <List>
