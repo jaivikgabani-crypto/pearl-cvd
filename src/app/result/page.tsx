@@ -34,7 +34,7 @@ function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
     let stop = false; void supabase().from('batches').select('id').eq('batch_no', batchNo).is('deleted_at', null).maybeSingle().then(({ data }) => { if (!stop) setId((data as { id: string } | null)?.id ?? null); });
     return () => { stop = true; };
   }, [batchNo]);
-  return photos?.length ? <PhotoStrip photos={photos.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={label} /> : null;
+  return photos?.length ? <PhotoStrip photos={photos.map((g) => ({ src: g.src, full: g.full, caption: g.caption, taken_at: g.taken_at }))} label={label} /> : null;
 }
 
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
@@ -162,7 +162,7 @@ function NewLayout({ r }: { r: any }) {
   return (
     <Page back title={name} sub={[r.batch_no, r.machine].filter(Boolean).join(' · ') || undefined}
       meta={<div className="mt-1"><Pill tone="violet">New · not started</Pill></div>}>
-      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption }))} label={peShown(r.batch_no, rh(r)).code} />
+      <PhotoStrip photos={id === undefined ? undefined : photos?.map((g) => ({ src: g.src, full: g.full, caption: g.caption, taken_at: g.taken_at }))} label={peShown(r.batch_no, rh(r)).code} />
       <Card className="space-y-3">
         <div role="status"><p className="text-lg font-semibold text-slate-900">Newly made layout — no cycle results yet</p>
           <p className="text-sm text-slate-600">The result sheet fills in once cycle 1 starts and ends on a machine.</p></div>

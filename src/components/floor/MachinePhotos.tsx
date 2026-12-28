@@ -18,7 +18,7 @@ export default function MachinePhotos({ m, done }: { m: Machine; done: () => voi
     <div className="space-y-3">
       <h2 className="text-lg font-bold">Machine photos · {m.code}</h2>
       <div className="grid grid-cols-2 gap-4 rounded-2xl bg-white p-4 shadow-sm">
-        {SLOTS.map(([k, label]) => <PhotoInput key={k} label={label} kind={k} value={p[k] ?? []} onChange={(v) => setP((s) => ({ ...s, [k]: v }))} />)}
+        {SLOTS.map(([k, label]) => <PhotoInput key={k} label={label} kind={k} info={{ title: `${label} of the machine`, process: 'Machine photos', machine: m.code, by: person.name }} value={p[k] ?? []} onChange={(v) => setP((s) => ({ ...s, [k]: v }))} />)}
       </div>
       <button disabled={!all.length} onClick={() => gate(`Save photos ${m.code}`, async () => { await act('machine.photos', { machine_id: m.id, photos: all }, person.id); done(); })}
               className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-40">Save {all.length} photo{all.length === 1 ? '' : 's'}</button>

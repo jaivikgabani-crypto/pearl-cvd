@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
 import ActIcon from '@/components/ActIcon';
 import PhotoView from '@/components/PhotoView';
+import type { PhotoInfo } from '@/lib/photoInfo';
 import { isResult, photoCaption, resultOrder } from '@/lib/thumbs';
 import { BatchName, Button, Card, List, Loading, Row, Section } from '@/components/ui';
 import { batchName, batchTag } from '@/lib/batchName';
@@ -34,7 +35,8 @@ import Overview, { StartTime, StopResume, type View } from './Overview';
 import { isOwner } from '@/lib/desk';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
-import RunFeed, { type Entry, entryTitle, Shot } from './RunFeed';
+import RunFeed, { type Entry, entryTitle, Shot, shotInfo } from './RunFeed';
+import { peText, usePeNames } from '@/lib/peNames';
 import { bandOf, isOkay, mayRunFeed, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
 
 const TZ = 'Asia/Kolkata';
@@ -242,6 +244,10 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const offSince = running && !shutAt ? stoppedSince(live) : null;
   const status = !running ? `Ended ${when(cyc.end_at)}${reasons[cyc.end_reason_id] ? ` · ${reasons[cyc.end_reason_id]}` : ''}` : shutAt ? `Shut down ${when(shutAt)} · waiting for result` : offSince ? `Stopped · methane off since ${when(offSince)}` : 'Growing';
   const photoCount = ph.length;
+  // the run's batch as the Info panel of a photo says it: Pearl Exim code first
+  const batchNo: string | null = batch?.batch_no ?? mb?.batch_no ?? null; const peNames = usePeNames([batchNo]);
+  const batchShown = batchNo ? peText(peNames(batchNo, { kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no, on: m.code })) : null;
+  const infoOf = (e: Entry, p: Photo) => shotInfo(e, p, { code: m.code, batch: batchShown, who, label: keyLabel, unit: keyUnit });
 
   return (
     <div className="space-y-4">
@@ -270,7 +276,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} photos={resultOrder(runPh)} urls={urls} full={full} look={look} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} batch={batchShown} photos={resultOrder(runPh)} urls={urls} full={full} look={look} />}
         {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -301,7 +307,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         </Section>
 
         <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}>
-          <RunFeed entries={entries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} /></Section>
+          <RunFeed entries={entries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} infoOf={infoOf} /></Section>
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
@@ -383,7 +389,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       </div>}
 
       {tab === 'photos' && <div role="tabpanel" aria-label="Photos" className="space-y-5">
-        <Photos entries={entries} machPh={machPh} who={who} urls={urls} full={full} code={m.code} now={now} />
+        <Photos entries={entries} machPh={machPh} who={who} urls={urls} full={full} code={m.code} now={now} infoOf={infoOf} />
       </div>}
 
       {!!m.pending && <p className="rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
@@ -396,10 +402,11 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
   result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
 /** photos by day, then by moment (start, each reading, each defect report, shut down), with the time and who took them */
-function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
+function Photos({ entries, machPh, who, urls, full, code, now, infoOf }: { infoOf: (e: Entry, p: Photo) => PhotoInfo; entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
   const days = withPh.reduce<{ k: string; at: string; e: Entry[] }[]>((o, e) => { const k = dayKey(e.at); const g = o.find((x) => x.k === k); if (g) g.e.push(e); else o.push({ k, at: e.at, e: [e] }); return o; }, []);
-  const grid = (ps: Photo[], label: string) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption({ kind: p.kind }) : label} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>;
+  const machine = (p: Photo): PhotoInfo => ({ title: 'Machine photo', at: p.taken_at, by: p.created_by ? who[p.created_by] : null, machine: code, details: [{ k: 'View', v: photoCaption({ kind: p.kind }) }] });
+  const grid = (ps: Photo[], label: string, info: (p: Photo) => PhotoInfo) => <div className="grid grid-cols-3 gap-2">{ps.map((p) => <Shot key={p.id} p={p}><PhotoView info={info(p)} src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${code} ${isResult(p.kind) ? photoCaption({ kind: p.kind }) : label} ${when(p.taken_at)}`} className="block aspect-square w-full" /></Shot>)}</div>;
   if (!withPh.length && !machPh.length) return <p className="surface p-3 text-sm text-slate-700">No photos in this run yet.</p>;
   return <>
     {days.map((g) => <section key={g.k} aria-label={`Photos ${dayName(g.at, now)}`} className="space-y-2">
@@ -409,10 +416,10 @@ function Photos({ entries, machPh, who, urls, full, code, now }: { entries: Entr
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600"><span className={`rounded px-1.5 py-0.5 font-semibold ${TYPE[e.type].c}`}>{e.photoLabel ?? (e.type === 'start' ? 'Plotting' : e.type === 'result' ? 'Cycle result' : entryTitle({ type: e.type }))}</span>
             <span className="tabular-nums">{clock(e.at)}</span>{by && <span>· {by}</span>}<span className="ml-auto">{e.photos.length} photo{e.photos.length > 1 ? 's' : ''}</span></p>
           {e.lines.find((l) => l.tone === 'quote') && <p className="text-sm text-slate-800">“{e.lines.find((l) => l.tone === 'quote')!.t}”</p>}
-          {grid(e.photos, e.photoLabel ?? entryTitle({ type: e.type }))}</div>; })}
+          {grid(e.photos, e.photoLabel ?? entryTitle({ type: e.type }), (p) => infoOf(e, p))}</div>; })}
     </section>)}
     {machPh.length > 0 && <section aria-label="Machine photos" className="space-y-2"><h3 className="px-1 text-sm font-semibold text-slate-700">The machine</h3>
-      <div className="surface p-3">{grid(machPh, 'machine')}</div></section>}
+      <div className="surface p-3">{grid(machPh, 'machine', machine)}</div></section>}
   </>;
 }
 
@@ -467,7 +474,7 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
  *  Growth-side / Seed-side / Sheet photos (photos saved before the slots of 23-12-2026: by the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
-function ResultCard({ m, cyc, base, batchNo, photos, urls, full, look }: { look: boolean; m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
+function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look }: { /** as the photo's Info panel says it */ batch: string | null; look: boolean; m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
   const mine = (r: any) => (r === undefined ? undefined : (r?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); const seen = memGet<any>(`batch_result:${batchNo}`);   // heights at once when seen before
   const [c, setC] = useState<any>(() => mine(seen) ?? undefined); const [cells, setCells] = useState<EditCell[]>(() => seen?.cells ?? []); const [again, setAgain] = useState(0);
@@ -492,7 +499,8 @@ function ResultCard({ m, cyc, base, batchNo, photos, urls, full, look }: { look:
       <Fact k="Moly height spread">{f(spread, 2, ' mm')}</Fact>
     </dl>
     {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.map((p, i) => { const side = p.kind !== 'result' ? photoCaption({ kind: p.kind }) : ['Growth side', 'Seed side'][i] ?? 'Result'; return <figure key={p.id}>
-      <PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${side}`} className="block aspect-square w-full" />
+      <PhotoView info={{ title: side, process: 'Cycle result', at: p.taken_at, machine: m.code, batch, details: [{ k: 'Cycle', v: String(cyc.cycle_no) }, { k: 'Growth', v: f(um, 1, ' µm/h') }, { k: 'Carats', v: f(gain, 2, ' ct') }, { k: 'Deposition', v: hours !== null ? `${hhmm(hours)} active` : '—' }] }}
+        src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={`${m.code} ${side}`} className="block aspect-square w-full" />
       <figcaption className="text-center text-[11px] text-slate-600">{side}</figcaption></figure>; })}</div>}
     {hs.length > 0 && <div className="grid grid-cols-6 gap-1 text-center text-[11px] tabular-nums" aria-label="Height grid">{hs.map(({ key, no, h }) =>
       <span key={key} className="min-w-0 rounded bg-slate-500/10 px-0.5 py-1 text-slate-800"><span className="block truncate text-slate-500">{no}</span>{h !== null ? h.toFixed(2) : '—'}</span>)}</div>}

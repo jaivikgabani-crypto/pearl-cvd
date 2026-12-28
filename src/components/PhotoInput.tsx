@@ -5,11 +5,12 @@ import { useSession } from '@/lib/session';
 import { announce } from '@/lib/saved';
 import { Spinner } from '@/components/ui';
 import PhotoView from '@/components/PhotoView';
+import type { PhotoInfo } from '@/lib/photoInfo';
 import PhotoCrop from '@/components/PhotoCrop';
 
 // compact: a small button for a table row (label is only read out, not shown); many: compact but keeps adding (owner 14-12-2026: several photos per reading)
-export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false, many = false }:
-  { label: string; kind: string; value: PhotoRef[]; onChange: (v: PhotoRef[]) => void; required?: boolean; compact?: boolean; many?: boolean }) {
+export default function PhotoInput({ label, kind, value, onChange, required = false, compact = false, many = false, info }:
+  { label: string; kind: string; value: PhotoRef[]; onChange: (v: PhotoRef[]) => void; required?: boolean; compact?: boolean; many?: boolean; /** about these photos, for the viewer's Info panel */ info?: PhotoInfo }) {
   const { boot } = useSession(); const cam = useRef<HTMLInputElement>(null); const gal = useRef<HTMLInputElement>(null);
   const [urls, setUrls] = useState<Record<string, string>>({});
   // owner 19-12-2026: picked photos open the crop first (one or several); adding never waits for a save — the new photo shows a spinner
@@ -41,7 +42,7 @@ export default function PhotoInput({ label, kind, value, onChange, required = fa
       <div className={`flex flex-wrap ${compact ? 'gap-1' : 'gap-2'}`}>
         {value.map((p) => (
           <div key={p.id} className={`relative overflow-hidden bg-slate-200 ${compact ? 'h-11 w-11 rounded-lg' : 'h-20 w-20 rounded-xl'}`}>
-            {urls[p.id] && <PhotoView src={urls[p.id]} alt={label} className="block h-full w-full rounded-none" />}
+            {urls[p.id] && <PhotoView src={urls[p.id]} alt={label} info={info} className="block h-full w-full rounded-none" />}
             <button type="button" onClick={() => onChange(value.filter((x) => x.id !== p.id))} aria-label="Remove photo"
                     className={`absolute right-0 top-0 rounded-bl-xl bg-black/60 text-white ${compact ? 'h-5 w-5 text-xs' : 'h-7 w-7'}`}>×</button>
             {st[p.id] === 'failed' ? <button type="button" onClick={() => void uploadPhoto(p.id)} aria-label="Photo not uploaded · retry"
