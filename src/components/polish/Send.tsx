@@ -8,6 +8,7 @@ import HeightsPaste from '@/components/floor/HeightsPaste';
 import HoldPick from '@/components/HoldPick';
 import LossNote from '@/components/LossNote';
 import Num from '@/components/Num';
+import PartPick from '@/components/PartPick';
 import { PeCode } from '@/components/PeCode';
 import PhotoInput from '@/components/PhotoInput';
 import type { Sent } from '@/components/SentLot';
@@ -55,22 +56,27 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
   const put = (v: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => { setErr(null); d.set((x) => { const b = x.ver === ver ? { ...blank, ...x } : blank; return { ...b, ...(typeof v === 'function' ? v(b) : v) }; }); };
   // some of the pieces can go back now (0173): the rest stays on this job
   const some = w.some && w.some.filter((k) => all.some((x) => x.cell_no === k)); const part = !!some && some.length < all.length; const job: PolishJob = part ? { ...whole, pieces: all.filter((x) => some!.includes(x.cell_no)), weight_in: shareOf(whole.weight_in, all, all.filter((x) => some!.includes(x.cell_no))) } : whole;
+  // a total ct counts only for the pieces it was weighed with: another pick, another weighing
+  const [reweigh, setReweigh] = useState(false);
+  const pickSome = (next: number[] | null) => { const set = (s: number[] | null) => all.map((x) => x.cell_no).filter((k) => !s || s.includes(k)).join(); const changed = set(next) !== set(some);
+    if (changed && w.total) setReweigh(true); put(changed ? { some: next, total: '' } : { some: next }); };
+  const none = part && !job.pieces.length;
   const op = person?.role === 'polish';   // owner 20-12-2026: Die No. is the polish operator's own helper: shown and entered only on their screen
   const n = job.pieces.length, nh = job.pieces.filter((x) => w.held[x.cell_no]).length, t = Number(w.total) || 0; const warn = ctWarning(w.total, job.weight_in);
   const um = (v: string | undefined) => parseUm(v, true); const pre = (x: PolishPiece) => initialH(w, x);
   // ct off beside height off, once every piece has its height (0173)
   const polished = job.pieces.filter((x) => !w.held[x.cell_no]); const ready = polished.length > 0 && polished.every((x) => um(w.after[x.cell_no]) && um(pre(x)));
   const loss = warn || !t ? null : lossOf({ dept: 'polish', wi: job.weight_in, wo: t, pcs: n, ...(ready ? { hb: hRange(polished.map((x) => um(pre(x))! / 1000))?.avg, ha: hRange(polished.map((x) => um(w.after[x.cell_no])! / 1000))?.avg } : {}) });
-  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...all].sort((a, b) => order.indexOf(a.cell_no) - order.indexOf(b.cell_no)) : [...all].sort((a, b) => a.cell_no - b.cell_no);
+  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...job.pieces].sort((a, b) => order.indexOf(a.cell_no) - order.indexOf(b.cell_no)) : [...job.pieces].sort((a, b) => a.cell_no - b.cell_no);
   const send = () => {
-    const bad = part && !n ? 'Tap the pieces that go back now.' : sendProblem(job.pieces, w, w.total, w.photos.length); setErr(bad); if (bad) return;
+    const bad = sendProblem(job.pieces, w, w.total, w.photos.length); setErr(bad); if (bad) return;
     gate(`Send ${part ? `${n} of ${all.length}` : n} pcs · ${t.toFixed(2)} ct to Lab Office Vault`, async () => {
       let r: { packets?: PacketBrief[] } | null = null; const left = all.length - n;
       await act('polish.send', { send_id: sid, job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, layout_version: ver, total_weight: t, photos: w.photos, count: n, rows: sendRows(job.pieces, w, op), ...(part ? { cells: job.pieces.map((x) => x.cell_no), left } : {}), ...(reason ? { override_reason: reason } : {}) },
         person!.id, undefined, undefined, { onResult: (x) => { r = x as typeof r; } });
       const packets = (r as { packets?: PacketBrief[] } | null)?.packets ?? []; dropPacketCodes(packets.map((p) => p.id)); const gone = job.pieces.map((x) => x.cell_no);
       d.sent(part ? { ...blank, pre: without(w.pre, gone), after: without(w.after, gone), dia: without(w.dia, gone), held: without(w.held, gone) as Record<number, string>, heldCt: without(w.heldCt ?? {}, gone) } : null); setSid(uuid());
-      onSent({ title: 'Sent to Lab Office Vault', facts: `${n} pcs · ${t.toFixed(2)} ct${job.weight_in != null ? ` (${part ? 'about ' : ''}${Number(job.weight_in).toFixed(2)} ct before)` : ''}`, waits: ['Waits for the PIN of the Lab Office.'], packets, left: part ? left : 0 });
+      onSent({ title: 'Sent to Lab Office Vault', facts: `${n} pcs · ${t.toFixed(2)} ct${job.weight_in != null ? ` (${part ? 'about ' : ''}${Number(job.weight_in).toFixed(2)} ct before)` : ''}`, waits: ['Waits for the PIN of the Lab Office.'], packets, left: part ? left : 0, jobNo: job.job_no });
     });
   };
   const grid = `grid ${op ? 'grid-cols-[2.75rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)_2.75rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem]'} items-center gap-1.5`;
@@ -78,21 +84,20 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
     <div className="space-y-4">
       <WorkDraft d={d} />
       {all.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
-        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which pieces go now"><button type="button" aria-pressed={!some} onClick={() => put({ some: null })} className={chip(!some)}>All {all.length} pieces</button>
-          <button type="button" aria-pressed={!!some} onClick={() => put({ some: some ?? [] })} className={chip(!!some)}>Only some now</button></div>
-        {some && <><p className="text-sm text-slate-700">Tap the pieces that are finished. <b>{some.length} go now, {all.length - some.length} stay</b> at polish on this job.</p>
-          <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-8" role="group" aria-label="Pieces that go now">{[...all].sort((a, b) => a.cell_no - b.cell_no).map((x) => { const on = some.includes(x.cell_no); return (
-            <button key={x.cell_no} type="button" aria-pressed={on} aria-label={`Piece ${x.cell_no}`} onClick={() => put((v) => ({ some: on ? (v.some ?? []).filter((k) => k !== x.cell_no) : [...(v.some ?? []), x.cell_no] }))}
-              className={`h-11 rounded-lg text-sm font-bold tabular-nums ${on ? 'bg-emerald-700 text-white' : 'bg-slate-500/10 text-slate-800'}`}>{x.cell_no}</button>); })}</div></>}
+        <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which pieces go now"><button type="button" aria-pressed={!some} onClick={() => pickSome(null)} className={chip(!some)}>All {all.length} pieces</button>
+          <button type="button" aria-pressed={!!some} onClick={() => pickSome(some ?? [])} className={chip(!!some)}>Only some now</button></div>
+        {some && <PartPick items={all.map((x) => ({ key: String(x.cell_no), no: x.cell_no }))} picked={some.map(String)} set={(k) => pickSome(k.map(Number))} stays={whole.job_no ?? 'this job'} />}
+        {reweigh && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The pieces changed: weigh them again and enter the total ct.</p>}
       </section>}
+      {none ? <p className={`${card} text-center text-sm text-slate-600`}>Pick the pieces going now to enter heights.</p> : <>
       <section className={`${card} space-y-3`} aria-label="Heights before and after polish">
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Heights in µm</h2>
           {op && <button type="button" onClick={() => setOrder(order ? null : byDie(all, w.dia).map((x) => x.cell_no))} aria-pressed={!!order} className={chip(!!order)}>{order ? 'In piece order' : 'Sort by Die #'}</button>}</div>
         <p className="text-sm text-slate-600">Before is filled in from the laser. Tap the Sr # to hold a piece.</p>
         <div className="space-y-1.5" role="group" aria-label="Height table" data-cols>
           <div className={`${grid} text-xs font-semibold text-slate-600`} aria-hidden><span>Sr #</span><span className="text-right">Before Polish Ht (µm)</span>{op && <span className="text-center">Die No.</span>}<span className="text-right">After Polish Ht (µm)</span><span className="text-right">Loss (µm)</span></div>
-          {shown.map((x) => { const k = String(x.cell_no); const b = um(pre(x)), a = um(w.after[k]); const held = w.held[x.cell_no]; const stay = part && !some!.includes(x.cell_no); return (
-            <div key={k} className={`space-y-1 ${stay ? 'opacity-70' : ''}`}>
+          {shown.map((x) => { const k = String(x.cell_no); const b = um(pre(x)), a = um(w.after[k]); const held = w.held[x.cell_no]; return (
+            <div key={k} className="space-y-1">
               <div className={grid}>
                 <button type="button" aria-expanded={open === x.cell_no} aria-label={`Piece ${k}: hold or more`} onClick={() => setOpen(open === x.cell_no ? null : x.cell_no)} className={`press h-12 w-11 rounded-lg text-sm font-bold tabular-nums ${held ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-slate-900'}`}>{k}</button>
                 <UmBox col="b" tidy={(v) => v.trim()} label={`Piece ${k} height before polish (µm)`} value={pre(x)} known={w.pre[k] === undefined && !!pre(x)} bad={unitMistake(b, Number(x.before) * 1000)} onChange={(v) => put((s) => ({ pre: { ...s.pre, [k]: v } }))} />
@@ -113,7 +118,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         {op && <p className="text-xs text-slate-600">Die No. is optional. Only polish sees it.</p>}
       </section>
       <section className={`${card} space-y-2`} aria-label="Weight">
-        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => put({ total: v })} />
+        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => { setReweigh(false); put({ total: v }); }} />
         {job.weight_in != null && <p className="text-sm text-slate-600">{part ? 'About ' : ''}{Number(job.weight_in).toFixed(3)} ct went to polish{part ? ` for these ${n} (their share of ${Number(whole.weight_in).toFixed(3)} ct)` : ''}. The new total takes its place.</p>}
         {nh > 0 && <p className="text-sm text-slate-600">Weigh the held piece{nh === 1 ? '' : 's'} with the others. {nh === 1 ? 'Its' : 'Their'} own ct is then taken off by itself.</p>}
         {warn && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check the scale.</b> {warn} You can still send it.</p>}
@@ -122,6 +127,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
       <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put({ photos: v })} required /></section>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
+      </>}
       {pinEl}
     </div>);
 }

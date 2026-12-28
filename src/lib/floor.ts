@@ -54,6 +54,7 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   start_heights: Record<string, number | null> | null; weight_entering: number | null;
   // owner 14-12-2026: End cycle in two steps; set at Shut down, the result comes after the chamber is opened
   shutdown_at?: string | null; shutdown_reason_id?: string | null; shutdown_note?: string | null;
+  /** 0189: an Admin corrected the time above */ shutdown_edit?: { at: string; by: string | null } | null;
   // 0130 (owner 19-12-2026): active methane segments (stop / resume), deposition hours, SOP steps, leak tests, latest defect
   deposition_hours?: number | null; segments?: Segment[]; stages?: StageRow[]; leak_tests?: LeakRow[];
   latest_defect?: { at: string; defects: Record<string, number>; events: string[]; note: string | null } | null;
@@ -239,6 +240,8 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
         const cells: Record<string, string[]> = Object.fromEntries(Object.entries(p.defect_cells ?? {}).map(([k, l]) => [k, ids(l)]));
         const named = new Set(Object.values(cells).flat()); const any = ids(p.cells).filter((x) => !named.has(x)); if (any.length) cells.any = any;
         m.cycle.defect_log = [...(m.cycle.defect_log ?? []), { id: String(p.report_id), at: it.device_time, by: null, defects: p.defects ?? {}, cells, note: p.note ?? null, waiting: it.status !== 'sent' }]; } break;
+      case 'admin.override': if (p.kind === 'shutdown_at' && m.cycle?.shutdown_at) { const at = String(p.value); m.cycle.shutdown_at = at;   // 0189: the frozen hours follow at once
+        m.cycle.segments = m.cycle.segments?.map((g) => (g.end_reason === 'shutdown' ? { ...g, end_at: at } : g)); m.cycle.shutdown_edit = { at: it.device_time, by: null }; } break;
       case 'machine.down': m.state = 'down'; m.down_reason = p.reason; m.since = it.device_time; break;
       case 'machine.up': m.state = 'prep_needed'; m.down_reason = null; m.since = it.device_time; break;
       case 'maintenance.start': m.state = 'down'; m.down_reason = String(p.down_text ?? p.reason ?? 'Maintenance'); m.since = it.device_time; break;

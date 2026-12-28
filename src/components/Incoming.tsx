@@ -42,6 +42,7 @@ import { type Handover, type HandoverKind, type HandoverPiece, KIND_LABEL, ofKin
 import { lotOf, lotRef } from '@/lib/lot';
 import { piecesText, useLaser } from '@/lib/laser';
 import { returnAvgHeight } from '@/lib/polishReturn';
+import { usePolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -66,6 +67,20 @@ function PieceRow({ x, together }: { x: HandoverPiece; /** weighed as one lot: n
     </li>);
 }
 
+/** what came back from laser or polish: when only some came, how many stay there, and the new packet's label stands out */
+function SentPackets({ h }: { h: Handover }) {
+  const { board } = usePolish(); const { laser } = useLaser();
+  let job = h.ref_no ?? null; let stay: string | null = null;
+  if (h.kind === 'polish_return') {
+    const jobs = [...(board?.open ?? []), ...(board?.recent ?? [])]; const of = jobs.find((j) => j.id === h.job_id)?.part_of; const left = of ? board?.open.find((j) => j.job_no === of && j.id !== h.job_id) : null;
+    if (of) job = of; if (left?.pieces.length) stay = `${pcs(left.pieces.length)} stay at polish on ${of}`;
+  } else {
+    const open = laser?.pending.find((j) => j.id === h.job_id)?.inputs.filter((i) => i.status === 'pending') ?? [];
+    if (open.length) stay = `${piecesText(open)} stay at the laser on ${job ?? 'this job'}`;
+  }
+  return <div className="space-y-2">{stay && <p className="text-sm font-semibold text-slate-900">Only a part came: {stay}.</p>}<PacketCards list={h.packets} job={job} strong={!!stay} /></div>;
+}
+
 export function HandoverItem({ h, children, open: opened = true, found }: { h: Handover; children?: React.ReactNode; open?: boolean; /** its label was scanned: opened and marked */ found?: boolean }) {
   const open = opened || !!found;
   // a lot sent by the laser: each piece says height before → after, on the polish card too (0157)
@@ -83,7 +98,7 @@ export function HandoverItem({ h, children, open: opened = true, found }: { h: H
       <RouteLine r={handRoute(h)} />
       {h.status === 'rejected' && h.reason && <div className="text-sm font-medium text-red-700">Reason: {h.reason}</div>}
       {h.kind === 'laser' && (h.target_um || h.slices_per) ? <div className="mt-2"><IssuedWork job={{ ...h, processes: h.what?.split(', ') }} /></div> : !!h.sr_target_um && <div className="mt-2"><SrBig um={h.sr_target_um} /></div>}
-      {!!h.packets?.length && <div className="mt-2"><PacketCards list={h.packets} /></div>}
+      {!!h.packets?.length && <div className="mt-2">{h.kind === 'polish_return' || h.kind === 'laser_return' ? <SentPackets h={h} /> : <PacketCards list={h.packets} />}</div>}
       {h.note && <div className="mt-2 break-words rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Remarks:</b> {h.note}</div>}
       {h.send && <LotFacts send={h.send} />}
       {h.polish_send && <PolishFacts h={h} />}

@@ -10,7 +10,7 @@ import { HoldsBadge } from '@/components/PacketCard';
 import RouteLine from '@/components/RouteLine';
 import { Button, Empty, Loading, Swap } from '@/components/ui';
 import { useKept } from '@/lib/keep';
-import { dirTabs, type HistoryDir, type HistoryFilter, historyFilters, type HistoryPage, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid, rowSlip } from '@/lib/issueHistory';
+import { DIRS, type HistoryDir, type HistoryFilter, historyFilters, type HistoryPage, type HistoryRow, type HistorySide, historySide, KIND_TAG, rowDone, rowRoute, rowSaid, rowSlip, serverDir, sideKeeps } from '@/lib/issueHistory';
 import { lineText, pktCt, pktPcs } from '@/lib/packetCard';
 import { usePeNames } from '@/lib/peNames';
 import { useSession } from '@/lib/session';
@@ -19,8 +19,8 @@ import { supabase } from '@/lib/supabase';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' });
 const TONE = { sky: 'bg-slate-500/10 text-slate-900', green: 'bg-emerald-100 text-emerald-800', violet: 'bg-violet-100 text-violet-800', amber: 'bg-amber-100 text-amber-800', grey: 'bg-slate-200 text-slate-700' } as const;
 
-function Item({ r }: { r: HistoryRow }) {
-  const [open, setOpen] = useState(false); const [tag, tone] = KIND_TAG(r); const slip = rowSlip(r, usePathname() || '/transfers'); const done = rowDone(r); const n = r.lines?.length ?? 0;
+function Item({ r, side }: { r: HistoryRow; side: HistorySide }) {
+  const [open, setOpen] = useState(false); const [tag, tone] = KIND_TAG(r, side); const slip = rowSlip(r, usePathname() || '/transfers'); const done = rowDone(r); const n = r.lines?.length ?? 0;
   return (
     <li className="space-y-1.5 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
       <div className="flex items-start justify-between gap-2 text-xs"><span className={`rounded-full px-2 py-0.5 font-semibold ${TONE[tone]}`}>{tag}</span><time dateTime={r.at} className="shrink-0 tabular-nums text-slate-600">{when(r.at)}</time></div>
@@ -39,8 +39,11 @@ function Item({ r }: { r: HistoryRow }) {
 
 /** `only`: the list of one station, without the filters */
 export default function IssueHistory({ only, title }: { only?: 'laser' | 'polish'; title?: string }) {
-  const { person, can } = useSession(); const [dir, setDir] = useKept<HistoryDir>(`history.dir:${only ?? 'all'}`, 'out'); const filters = historyFilters(person?.role, can('reports.view') || can('admin.manage'), dir);
-  const [kept, setKept] = useKept<HistoryFilter>('history.kind', 'all'); const filter: HistoryFilter = only ?? (filters.some(([k]) => k === kept) ? kept : 'all');
+  const { person, can } = useSession(); const side = historySide(person?.role, only); const [tab, setTab] = useKept<HistoryDir>(`history.tab:${only ?? 'all'}`, 'out'); const dir = serverDir(side, tab);
+  // a station's own Issues are one kind only: without the filter the lot the laser passed on to polish would show as polish's issue
+  const fixed = only ?? (side !== 'lab' && tab === 'out' ? side : null);
+  const filters = historyFilters(person?.role, can('reports.view') || can('admin.manage'), dir);
+  const [kept, setKept] = useKept<HistoryFilter>('history.kind', 'all'); const filter: HistoryFilter = fixed ?? (filters.some(([k]) => k === kept) ? kept : 'all');
   const [text, setText] = useKept(`history.q:${only ?? 'all'}`, ''); const [q, setQ] = useState(text.trim());
   const [rows, setRows] = useState<HistoryRow[] | null>(null); const [next, setNext] = useState<HistoryPage['next'] | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false); const turn = useRef(0);
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 350); return () => clearTimeout(t); }, [text]);
@@ -52,17 +55,18 @@ export default function IssueHistory({ only, title }: { only?: 'laser' | 'polish
     const p = data as HistoryPage; setRows((x) => (from ? [...(x ?? []), ...p.rows] : p.rows)); setNext(p.next ?? null);
   }, [dir, filter, q]);
   const pid = person?.personId; useEffect(() => { if (pid) void load(null); }, [load, pid]);
+  const shown = (rows ?? []).filter((r) => sideKeeps(side, r));
   usePeNames((rows ?? []).flatMap((r) => [...(r.packets ?? []).map((p) => p.no), r.lines?.[0]?.no, r.batch_no]));
   return (
     <section aria-label={title ?? 'Issue and receive history'} className="space-y-3">
       {title && <h2 className="text-[15px] font-semibold text-slate-700">{title}</h2>}
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-500/10 p-1" role="tablist" aria-label="Issues or receives">{dirTabs(only).map(([k, t]) => (
-        <button key={k} type="button" role="tab" aria-selected={dir === k} onClick={() => setDir(k)} className={`press min-h-12 rounded-xl px-3 text-base font-semibold ${dir === k ? 'ui-picked' : 'text-slate-700'}`}>{t}</button>))}</div>
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-500/10 p-1" role="tablist" aria-label="Issues or receives">{DIRS.map(([k, t]) => (
+        <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`press min-h-12 rounded-xl px-3 text-base font-semibold ${tab === k ? 'ui-picked' : 'text-slate-700'}`}>{t}</button>))}</div>
       <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" placeholder="Search packet, code, piece or slip no." aria-label="Search the history" value={text} onChange={(e) => setText(e.target.value)} />
-      {!only && <FilterBar label="Type" value={filter} onChange={setKept} items={filters} />}
+      {!fixed && <FilterBar label="Type" value={filter} onChange={setKept} items={filters} />}
       {err && <div role="alert" className="flex items-center justify-between gap-2 text-sm text-amber-900"><span>{err}</span><Button kind="secondary" onClick={() => void load(rows ? next : null)}>Try again</Button></div>}
       {!rows && !err && <Loading text="Loading the history…" inline />}
-      {rows && (rows.length ? <ul className="grid gap-3 lg:grid-cols-2">{rows.map((r) => <Item key={r.id} r={r} />)}</ul> : <Empty>{q ? `Nothing found for “${q}”.` : dir === 'out' ? 'Nothing issued yet.' : 'Nothing received yet.'}</Empty>)}
+      {rows && (shown.length ? <ul className="grid gap-3 lg:grid-cols-2">{shown.map((r) => <Item key={r.id} r={r} side={side} />)}</ul> : <Empty>{q ? `Nothing found for “${q}”.` : tab === 'out' ? 'Nothing issued yet.' : 'Nothing received yet.'}</Empty>)}
       {rows && next && <Button full kind="secondary" disabled={busy} onClick={() => void load(next)}><Swap on={busy} busy="Loading…">Load more</Swap></Button>}
     </section>);
 }

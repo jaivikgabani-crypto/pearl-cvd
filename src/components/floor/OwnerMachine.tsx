@@ -33,6 +33,7 @@ import PrepCard from './PrepCard';
 import HolderMap, { type HolderUi } from './HolderMap';
 import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, goodRate, type Reading, remarkEvents, rpPct, usualGrowth, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
+import ShutdownEdit from './ShutdownEdit';
 import { isOwner } from '@/lib/desk';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
@@ -109,7 +110,7 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
   if (d === null) return <div className="space-y-4"><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {machineStatusLabel(m)}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
     <Work m={m} actions={actions} go={go} onFloor={onFloor} /></div>;
   const current = !pick || d.cyc.id === m.cycle?.id || pick === d.runs[0]?.id;
-  return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} holder={m.batch && current && d.cyc.id === m.cycle?.id ? <HolderMap m={m} ui={hui} /> : null} startTime={m.cycle && current ? <StartTime m={m} /> : null} pick={setPick} />;
+  return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} holder={m.batch && current && d.cyc.id === m.cycle?.id ? <HolderMap m={m} ui={hui} /> : null} startTime={m.cycle && current ? <><StartTime m={m} /><ShutdownEdit m={m} /></> : null} pick={setPick} />;
 }
 
 /** the owner page itself, drawn from RunData (no loading here) */
@@ -219,9 +220,10 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
     for (const h of heat) out.push({ id: `ht${h.round}`, at: h.at, type: 'heat', tag: h.furnace ?? 'PE15', by: h.by ?? null, changes: [], photos: [], quiet: false,
       lines: [{ t: `Heat round ${h.round} · ${h.result === 'pass' ? 'stress removed' : 'stress remaining'}`, tone: h.result === 'pass' ? undefined : 'amber' }, ...(h.note ? [{ t: String(h.note), tone: 'quote' as const }] : [])] });
     // shut down (stage 1): reason, remark, the exact time (Back-dated by Admin when an admin set a past time), active methane hours, inside-chamber photos
-    const back = (feed?.overrides ?? []).some((o) => o.field === 'shutdown_backdated' || o.kind === 'shutdown_at');
+    const back = (feed?.overrides ?? []).some((o) => o.field === 'shutdown_backdated');
+    const moved = (feed?.overrides ?? []).some((o) => o.kind === 'shutdown_at' && !!shutAt && Date.parse(String(o.new_value)) === Date.parse(shutAt));   // 0189
     if (shutAt) out.push({ id: 'shutdown', at: shutAt, type: 'shutdown', by: name(cyc.shutdown_by), changes: [], photos: runPh.filter((p) => p.kind === 'shutdown'), photoLabel: 'Shutdown — inside chamber', quiet: false,
-      badges: back ? [{ t: 'Back-dated by Admin', tone: 'violet' }] : undefined,
+      badges: back || moved ? [...(back ? [{ t: 'Back-dated by Admin', tone: 'violet' as const }] : []), ...(moved ? [{ t: 'Shut-down time edited by Admin', tone: 'violet' as const }] : [])] : undefined,
       lines: [{ t: `Shut down · ${reasons[cyc.shutdown_reason_id] ?? mc?.shutdown_reason_id ?? 'reason not loaded'}`, tone: 'amber' }, ...(cyc.shutdown_note ? [{ t: String(cyc.shutdown_note), tone: 'quote' as const }] : []),
         { t: `Stopped at ${new Date(shutAt).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} · active methane ${hrs(segHours(liveSegs ?? feed?.segments, cyc.start_at, shutAt, now))}` }] });
     // cycle result (stage 2 done): the summary and the result photos
@@ -454,6 +456,7 @@ function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: Re
         {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}</span> : null}</p>
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         <Fact k="Started" wide><StartTime m={m} /></Fact>
+        {m.cycle.shutdown_at && <Fact k="Shut down" wide><ShutdownEdit m={m} /></Fact>}
         <Fact k="Recipe">{m.batch?.recipe ?? '—'}</Fact>
         <Fact k="Pieces">{m.batch?.total_pieces ?? '—'}{m.cycle.weight_entering ? ` · ${Number(m.cycle.weight_entering).toFixed(2)} ct` : ''}</Fact>
         <Fact k="Last reading">{m.last_reading ? ago(m.last_reading.taken_at, now) : 'none yet'}</Fact></dl>}
