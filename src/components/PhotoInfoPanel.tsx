@@ -1,5 +1,5 @@
 'use client';
-// The Info panel of the full-screen viewer (PR 161), as in iOS Photos: swiped up or opened with ⓘ. Always dark (fixed colours, as the viewer).
+// The Info panel of the full-screen viewer (PR 162), as in iOS Photos: swiped up or opened with ⓘ. Always dark (fixed colours, as the viewer).
 import { forwardRef } from 'react';
 import { infoMoment, type PhotoInfo } from '@/lib/photoInfo';
 

@@ -131,7 +131,7 @@ const springZoom = (a: Zoom, b: Zoom) => frames<[number]>((ms) => [spring(1, 0, 
 
 type Gest = { mode: 'wait' | 'swipe' | 'pull' | 'pan' | 'pinch' | 'info' | 'off'; /** where the finger, the photo and the track were */ sx: number; sy: number; z: Zoom; ox: number; d0: number; mid: Pt; x: number; y: number; t: number; vx: number; vy: number };
 
-/** Full screen, edge to edge, black (owner 27-12-2026, PR 160; iOS Photos feel, PR 161). Three photos lie on one track (before, this, next): a
+/** Full screen, edge to edge, black (owner 27-12-2026, PR 160; iOS Photos feel, PR 162). Three photos lie on one track (before, this, next): a
  *  sideways drag moves it with the finger (rubber band at the first and last), a pull down closes, a swipe up or ⓘ shows Info, two fingers or a
  *  double tap zoom, one tap hides the bars. While a finger is down the transforms are written straight to the elements, so a drag never waits
  *  for React; on lift a spring takes over with the finger's speed (lib/photoGesture.ts). */

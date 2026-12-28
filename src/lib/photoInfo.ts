@@ -1,4 +1,4 @@
-// What the viewer's Info panel says about a photo (PR 161). Callers fill it from what they already hold: nothing here reads the database.
+// What the viewer's Info panel says about a photo (PR 162). Callers fill it from what they already hold: nothing here reads the database.
 export interface PhotoInfo { title?: string; process?: string | null; at?: string | null; by?: string | null; machine?: string | null;
   /** Pearl Exim code first (peText) */ batch?: string | null; details?: { k: string; v: string }[]; note?: string | null }
 

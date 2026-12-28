@@ -34,7 +34,7 @@ export const pullCloses = (dy: number, v: number, height: number) => (v < -0.2 ?
 /** turning a mouse wheel or pinching a trackpad (ctrl) */
 export const wheelScale = (s: number, deltaY: number, pinch: boolean) => s * Math.exp(-deltaY * (pinch ? 0.01 : 0.0015));
 
-// ── iOS Photos feel (PR 161): rubber bands, springs and momentum, all pure ──
+// ── iOS Photos feel (PR 162): rubber bands, springs and momentum, all pure ──
 /** dragged `d` past an edge: the photo follows less and less, never further than `dim` (the iOS curve) */
 export const rubber = (d: number, dim: number) => (dim > 0 ? (Math.sign(d) * dim * 0.55 * Math.abs(d)) / (dim + 0.55 * Math.abs(d)) : 0);
 /** a value kept inside lo…hi, with the rubber band past it */
