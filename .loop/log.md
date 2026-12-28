@@ -169,3 +169,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-28 Leak tests in mTorr/min with auto pass/fail, proceed after fail, Admin/Owner alerts; migration 0186 tested on a local database only, NOT applied.
 - 2026-12-28 Department-wise Issues/Receives, 'Only some now' picker + part labels, laser→polish join (0188), Admin shut-down time edit (0189); SQL tested on a local database only, NOT applied; staging e2e not run.
 - 2026-12-28 Box scan search, Excel export, physical check, 'Result by', moly grid; no migration. Unit + mock e2e run; staging e2e not run.
+- 2026-12-29 nightly-fix: 0 new Sentry issues since 2026-12-25T20:19Z (7,529 spans accepted in the last 24h, no errors); no code change, no PR, no tests run.
