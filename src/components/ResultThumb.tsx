@@ -3,6 +3,7 @@
 // so everyone sees the most recent condition of that lot. One result_thumbs (0134) call per 30 ms of asks + one photoLinks signing call.
 import { useEffect, useState } from 'react';
 import PhotoView from '@/components/PhotoView';
+import type { PhotoInfo } from '@/lib/photoInfo';
 import { photoLinks } from '@/lib/photos';
 import { supabase } from '@/lib/supabase';
 
@@ -38,12 +39,15 @@ export function useResultThumb(kind: Kind, id: string | null | undefined): Resul
   return cache.has(key) ? cache.get(key) : undefined;
 }
 
+const resultInfo = (kind: Kind, label: string, r: NonNullable<ResultThumb>): PhotoInfo => ({ title: 'Latest cycle result', process: r.cycle_no ? `Cycle ${r.cycle_no} result` : 'Cycle result', at: r.taken_at,
+  ...(kind === 'batch' ? { batch: label } : { details: [{ k: 'Chocolate', v: label }] }) });
+
 /** a small square result photo with its cycle under it (list rows); nothing when there is none */
 export function ResultPeek({ kind, id, label, still }: { kind: Kind; id: string | null | undefined; label: string; /** inside a tappable row: a plain picture (no button in a button) */ still?: boolean }) {
   const r = useResultThumb(kind, id);
   if (!r) return null;
   return <figure className="shrink-0 text-center">
-    {still ? <img src={r.src} alt={`${label} result photo`} className="block h-12 w-12 rounded-lg object-cover" /> : <PhotoView src={r.src} full={r.full ?? undefined} alt={`${label} result photo${r.cycle_no ? ` cycle ${r.cycle_no}` : ''}`} gallery={[{ src: r.src, full: r.full ?? undefined, alt: `${label} result` }]} className="block h-12 w-12 rounded-lg" />}
+    {still ? <img src={r.src} alt={`${label} result photo`} className="block h-12 w-12 rounded-lg object-cover" /> : <PhotoView src={r.src} full={r.full ?? undefined} alt={`${label} result photo${r.cycle_no ? ` cycle ${r.cycle_no}` : ''}`} gallery={[{ src: r.src, full: r.full ?? undefined, alt: `${label} result`, info: resultInfo(kind, label, r) }]} className="block h-12 w-12 rounded-lg" />}
     <figcaption className="text-[10px] leading-tight text-slate-600">Result{r.cycle_no ? ` C${r.cycle_no}` : ''}</figcaption></figure>;
 }
 
@@ -52,7 +56,7 @@ export function ResultFigure({ kind, id, label }: { kind: Kind; id: string | nul
   const r = useResultThumb(kind, id);
   if (!r) return null;
   return <figure className="ui-nest surface flex items-center gap-3 rounded-2xl p-2" aria-label="Latest cycle result photo">
-    <PhotoView src={r.src} full={r.full ?? undefined} alt={`${label} result photo`} gallery={[{ src: r.src, full: r.full ?? undefined, alt: `${label} result` }]} className="block h-24 w-24 shrink-0 rounded-xl" />
+    <PhotoView src={r.src} full={r.full ?? undefined} alt={`${label} result photo`} gallery={[{ src: r.src, full: r.full ?? undefined, alt: `${label} result`, info: resultInfo(kind, label, r) }]} className="block h-24 w-24 shrink-0 rounded-xl" />
     <figcaption className="min-w-0 text-sm"><b className="block">Latest cycle result{r.cycle_no ? ` · cycle ${r.cycle_no}` : ''}</b>
       <span className="text-xs text-slate-600">{new Date(r.taken_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })} · tap to open</span></figcaption>
   </figure>;

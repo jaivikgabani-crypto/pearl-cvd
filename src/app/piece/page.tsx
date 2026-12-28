@@ -173,7 +173,7 @@ function PieceInner() {
       {job && <OpenJobCard j={job} seed={data.type === 'chocolate' || data.type === 'block' ? p.id : null} />}
       {/* photos right under the title (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}
       {(() => { const own = stripOrder<any>((data.photos ?? []).filter((ph: any) => urls[ph.path]))
-          .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }) }));
+          .map((ph: any) => ({ src: urls[ph.path], full: full[ph.path] ?? null, caption: ph.purchase ? 'Purchase' : photoCaption({ kind: ph.kind, cycle_no: ph.cycle_no ?? null }), taken_at: ph.taken_at ?? null }));
         const loading = looking || (data.photos ?? []).length > 0 && !Object.keys(urls).length;
         return <PhotoStrip photos={loading ? undefined : own.length ? own : data.type === 'chocolate' ? chocGallery : []} label={pname(no).code} />; })()}
 

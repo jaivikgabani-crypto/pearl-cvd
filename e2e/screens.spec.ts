@@ -240,25 +240,42 @@ test.describe('run feed and its photos', () => {
   const touch = async (p: Page) => { const s = await p.context().newCDPSession(p); const send = (type: string, f: Fingers) => s.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: f.map((q, id) => ({ ...q, id })) });
     return { down: (f: Fingers) => send('touchStart', f), move: async (from: Fingers, to: Fingers, n = 6) => { for (let k = 1; k <= n; k++) { await send('touchMove', from.map((a, i) => ({ x: a.x + ((to[i].x - a.x) * k) / n, y: a.y + ((to[i].y - a.y) * k) / n }))); await p.waitForTimeout(16); } }, up: () => send('touchEnd', []) }; };
   test('phone: the viewer fills the screen; swipe, zoom, pan, one tap and a pull down', async ({ browser, baseURL }) => {
-    const { c, p } = await phone(browser, baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'), t = await touch(p); const at = (x: number, y: number) => [{ x, y }]; const shot = async (n: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/viewer-${n}.png` }); };
+    const { c, p } = await phone(browser, baseURL!); const theme = () => p.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content')));
+    const was = await theme(); expect(was).not.toContain('#000000');
+    await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); expect(await theme()).toEqual(was.map(() => '#000000')); const v = p.getByRole('dialog'), t = await touch(p); const at = (x: number, y: number) => [{ x, y }]; const shot = async (n: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/viewer-${n}.png` }); };
     expect(await v.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 }); expect(await v.evaluate((x) => getComputedStyle(x).backgroundColor)).toBe('rgb(0, 0, 0)'); await expect(v.getByText('1 / 2')).toBeVisible(); await expect(v.getByRole('button', { name: /^Share/ })).toBeVisible(); await shot('open');
     const mid = v.locator('[data-photo-stage] div:not([aria-hidden]) > img'), box = async () => (await mid.boundingBox())!;
     // sideways: with the finger, back when short, on when past 20 %
-    await t.down(at(300, 400)); await t.move(at(300, 400), at(250, 402)); expect((await box()).x).toBeCloseTo(-50, 0); await p.waitForTimeout(120); await t.up(); await p.waitForTimeout(350); await expect(v.getByText('1 / 2')).toBeVisible(); expect((await box()).x).toBe(0);
+    await t.down(at(300, 400)); await t.move(at(300, 400), at(250, 402)); expect((await box()).x).toBeCloseTo(-50, 0); await p.waitForTimeout(120); await t.up(); await p.waitForTimeout(600); await expect(v.getByText('1 / 2')).toBeVisible(); expect((await box()).x).toBe(0);
     await t.down(at(300, 400)); await t.move(at(300, 400), at(190, 402)); await shot('swipe'); await p.waitForTimeout(120); await t.up(); await expect(v.getByText('2 / 2')).toBeVisible(); expect((await box()).x).toBe(0);
     await t.down(at(100, 400)); await t.move(at(100, 400), at(170, 400), 3); await t.up(); await expect(v.getByText('1 / 2')).toBeVisible();   // a flick
-    await v.getByRole('button', { name: 'Next photo' }).tap(); await expect(v.getByText('2 / 2')).toBeVisible(); await v.getByRole('button', { name: 'Previous photo' }).tap(); await expect(v.getByText('1 / 2')).toBeVisible();
+    // on a touch screen no arrows lie over the photo
+    await expect(v.getByRole('button', { name: /^(Next|Previous) photo$/ })).toHaveCount(0);
+    // the first photo is an end: a long drag the other way gives a little and springs back
+    await t.down(at(60, 400)); await t.move(at(60, 400), at(360, 400)); const held = (await box()).x; expect(held).toBeGreaterThan(40); expect(held).toBeLessThan(200); await t.up(); await expect.poll(async () => (await box()).x).toBe(0); await expect(v.getByText('1 / 2')).toBeVisible();
     // one tap hides the bars, one more shows them
     const bars = async () => Number(await v.getByRole('button', { name: 'Close photo' }).evaluate((x) => getComputedStyle(x.parentElement!).opacity)); await p.touchscreen.tap(195, 300); await expect.poll(bars).toBe(0); await shot('bare'); await p.waitForTimeout(300); await p.touchscreen.tap(195, 300); await expect.poll(bars).toBe(1); await p.waitForTimeout(300);
     // two taps: 2.5× there, arrows away; a drag pans to the photo's edge and no further, it does not change the photo; two taps: back
-    await p.touchscreen.tap(195, 420); await p.touchscreen.tap(195, 420); await p.waitForTimeout(350); expect((await box()).width).toBeCloseTo(975, 0); await expect(v.getByRole('button', { name: 'Next photo' })).toHaveCount(0); await shot('zoomed');
-    await t.down(at(50, 420)); await t.move(at(50, 420), at(380, 420)); await t.up(); expect((await box()).x).toBeLessThanOrEqual(0.5); await expect(v.getByText('1 / 2')).toBeVisible(); await v.getByRole('button', { name: 'Back to 1×' }).tap(); await p.waitForTimeout(350); expect((await box()).width).toBe(390);
+    await p.touchscreen.tap(195, 420); await p.touchscreen.tap(195, 420); await expect.poll(async () => Math.round((await box()).width)).toBe(975); await shot('zoomed');
+    await t.down(at(20, 420)); await t.move(at(20, 420), at(380, 420)); expect((await box()).x, 'past the edge while held').toBeGreaterThan(5); await p.waitForTimeout(120); await t.up(); await expect.poll(async () => (await box()).x).toBeCloseTo(0, 0); await expect(v.getByText('1 / 2')).toBeVisible();
+    // a flick goes on after the finger has left, and stops at the other edge
+    await t.down(at(300, 420)); await t.move(at(300, 420), at(150, 420), 3); const left = (await box()).x; await t.up(); await p.waitForTimeout(100); expect((await box()).x).toBeLessThan(left - 20); await expect.poll(async () => (await box()).x + (await box()).width, { timeout: 4000 }).toBeCloseTo(390, 0);
+    await v.getByRole('button', { name: 'Back to 1×' }).tap(); await expect.poll(async () => (await box()).width).toBe(390);
     // two fingers: 3× and at most 5×, around their middle
-    const a = [{ x: 175, y: 422 }, { x: 215, y: 422 }]; await t.down(a); await t.move(a, [{ x: 135, y: 422 }, { x: 255, y: 422 }]); expect((await box()).width).toBeCloseTo(1170, -1); const b0 = await box(); expect(b0.x + b0.width / 2).toBeCloseTo(195, 0); await t.move([{ x: 135, y: 422 }, { x: 255, y: 422 }], [{ x: 5, y: 422 }, { x: 385, y: 422 }]); expect((await box()).width).toBeCloseTo(1950, 0); await t.up();
-    await v.getByRole('button', { name: 'Back to 1×' }).tap(); await p.waitForTimeout(350);
+    const a = [{ x: 175, y: 422 }, { x: 215, y: 422 }]; await t.down(a); await t.move(a, [{ x: 135, y: 422 }, { x: 255, y: 422 }]); expect((await box()).width).toBeCloseTo(1170, -1); const b0 = await box(); expect(b0.x + b0.width / 2).toBeCloseTo(195, 0); await t.move([{ x: 135, y: 422 }, { x: 255, y: 422 }], [{ x: 5, y: 422 }, { x: 385, y: 422 }]); const past = (await box()).width; expect(past, 'a little past 5× while held').toBeGreaterThan(1960); expect(past).toBeLessThan(2540); await t.up(); await expect.poll(async () => Math.round((await box()).width)).toBe(1950);
+    await v.getByRole('button', { name: 'Back to 1×' }).tap(); await expect.poll(async () => (await box()).width).toBe(390);
+    await t.down([{ x: 100, y: 422 }, { x: 290, y: 422 }]); await t.move([{ x: 100, y: 422 }, { x: 290, y: 422 }], [{ x: 175, y: 422 }, { x: 215, y: 422 }]); expect((await box()).width, 'a little under 1× while held').toBeLessThan(380); expect((await box()).width).toBeGreaterThan(290); await t.up(); await expect.poll(async () => (await box()).width).toBe(390);
+    // Info: swipe up, the panel comes and the photo moves up; a pull down on the photo, a tap or ✕ puts it away
+    const info = v.getByRole('region', { name: 'Photo info' }), top = async () => (await info.boundingBox())?.y ?? 844, middle = async () => (await box()).y + (await box()).height / 2;
+    await t.down(at(195, 500)); await t.move(at(195, 500), at(197, 200)); await t.up(); await expect.poll(async () => Math.round(await top())).toBe(371); await expect.poll(async () => Math.round(await middle())).toBeLessThan(200);
+    await expect(info).toContainText('PE09'); await expect(info).toContainText(/Photo size|Preview size/); await expect(info.getByText('Taken')).toBeVisible(); await shot('info');
+    await t.down(at(195, 150)); await t.move(at(195, 150), at(197, 420)); await t.up(); await expect.poll(async () => Math.round(await middle())).toBe(422); await expect(v).toBeVisible(); await expect(info).toHaveCount(0);
+    const i = v.getByRole('button', { name: 'Photo details' }); await i.tap(); await expect.poll(async () => Math.round(await top())).toBe(371); await p.touchscreen.tap(195, 150); await expect.poll(async () => Math.round(await middle())).toBe(422);
+    await i.tap(); await expect.poll(async () => Math.round(await top())).toBe(371); await t.down(at(195, 400)); await t.move(at(195, 400), at(195, 640)); await t.up(); await expect(info).toHaveCount(0); await expect(v).toBeVisible();
+    await i.tap(); await info.getByRole('button', { name: 'Close info' }).tap(); await expect(info).toHaveCount(0); await p.waitForTimeout(600);
     // down: a short pull springs back, a long one closes
-    await t.down(at(195, 300)); await t.move(at(195, 300), at(197, 370)); expect((await box()).y).toBeCloseTo(70, 0); await p.waitForTimeout(120); await t.up(); await p.waitForTimeout(350); expect((await box()).y).toBe(0);
-    await t.down(at(195, 300)); await t.move(at(195, 300), at(197, 520)); await shot('pull'); await t.up(); await expect(v).toHaveCount(0); await c.close();
+    await t.down(at(195, 300)); await t.move(at(195, 300), at(225, 370)); const pulled = await box(); expect(pulled.width).toBeLessThan(385); expect(pulled.x + pulled.width / 2).toBeCloseTo(225, 0); expect(pulled.y + pulled.height / 2).toBeCloseTo(492, 0); await p.waitForTimeout(120); await t.up(); await expect.poll(async () => (await box()).y).toBe(0); expect((await box()).width).toBe(390);
+    await t.down(at(195, 300)); await t.move(at(195, 300), at(197, 520)); await shot('pull'); await t.up(); await expect(v).toHaveCount(0); expect(await theme(), 'the bar colour is back').toEqual(was); await c.close();
   });
   test('phone: the cropper zooms with two fingers and saves exactly what the box shows', async ({ browser, baseURL }) => {
     const c = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await c.newPage(); await go(p, 'supervisor', '/batches?make=1', baseURL!);
@@ -273,10 +290,10 @@ test.describe('run feed and its photos', () => {
     const want = { w: 1200 * (1 - 60 / z.width), h: 900 * (1 - 60 / z.height) }; await d.getByRole('button', { name: 'Back to 1×' }).tap(); expect((await box()).width).toBeCloseTo(b.width, 0); expect((await box(rect)).x - b.x).toBeCloseTo(30, 0);
     await d.getByRole('button', { name: 'Save photo' }).tap(); await expect(d).toHaveCount(0); const [w, h] = (await made())[0].split('x').map(Number); expect(Math.abs(w - want.w)).toBeLessThanOrEqual(3); expect(Math.abs(h - want.h)).toBeLessThanOrEqual(3); await c.close();
   });
-  test('computer: the same button saves the files', async ({ page: p, baseURL }) => {
-    await p.setViewportSize({ width: 1280, height: 800 }); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Download · / }).click();
+  test('computer: arrows, ⓘ and the same button saves the files', async ({ browser, baseURL }) => {
+    const c = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false, acceptDownloads: true }); const p = await c.newPage(); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click(); const v = p.getByRole('dialog'); await expect(v.getByRole('button', { name: 'Next photo' })).toBeVisible(); await expect(v.getByRole('button', { name: 'Previous photo' })).toHaveCount(0); await v.getByRole('button', { name: 'Photo details' }).click(); await expect(v.getByRole('region', { name: 'Photo info' })).toContainText('PE09'); await p.keyboard.press('Escape'); await expect(v.getByRole('region', { name: 'Photo info' })).toHaveCount(0); await expect(v).toBeVisible(); await v.getByRole('button', { name: /^Download · / }).click();
     await v.getByRole('button', { name: 'Select all' }).click(); const names: string[] = []; p.on('download', (d) => names.push(d.suggestedFilename())); await v.getByRole('button', { name: /^Download \(2\)/ }).click(); await expect.poll(() => names.length).toBe(2);
-    expect(new Set(names).size).toBe(2); for (const n of names) expect(n).toMatch(/^PE09-Reading-.*\.png$/);
+    expect(new Set(names).size).toBe(2); for (const n of names) expect(n).toMatch(/^PE09-Reading-.*\.png$/); await c.close();
   });
 });
 

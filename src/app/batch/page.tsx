@@ -103,8 +103,8 @@ function BatchInner() {
   const live = d?.weight_now ?? bat?.weight_now ?? null; const ct = live != null && Number(live) > 0 ? Number(live) : weight;   // the loaded weight only when nothing newer is known (audit bug 6)
   const held = pieces.length - inMachine.length;
   // top photo strip (owner 16-12-2026, photo-first): newest first (a cycle's growth side, seed side, sheet in that order), whole photos; undefined while the server copy loads
-  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? ready?.map((g) => ({ src: g.src, caption: g.caption })) : stripOrder((d?.photos ?? []).filter((p) => urls[p.id]))
-    .map((p) => ({ src: urls[p.id], caption: caption(p) }))), [d, online, signed, urls, ready]);
+  const strip = useMemo(() => (online && (d === undefined || (!signed && d?.photos?.length)) ? ready?.map((g) => ({ src: g.src, caption: g.caption, taken_at: g.taken_at })) : stripOrder((d?.photos ?? []).filter((p) => urls[p.id]))
+    .map((p) => ({ src: urls[p.id], caption: caption(p), taken_at: p.taken_at }))), [d, online, signed, urls, ready]);
 
   if (!floor && d === undefined) return <Loading text="Loading…" />;
   if (!bat && d === null) return <Page back title="Batch"><Empty>Batch not found.</Empty></Page>;

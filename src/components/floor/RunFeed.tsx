@@ -11,6 +11,7 @@ import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
 import { type ArcKind, byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filterCount, FILTERS, inFilter, shiftOf, shiftSummary, storyArc, dateShown } from '@/lib/runFeed';
 import type { Photo } from '@/lib/runData';
+import type { PhotoInfo } from '@/lib/photoInfo';
 
 export type Entry = FeedEntry<Photo>;
 type Look = { t: string; ic: string; dot: string; tag: string };
@@ -34,7 +35,7 @@ const dayName = (ms: number, now: number) => { const k = (t: number) => new Date
   return k(ms) === k(now) ? `Today, ${d()}` : k(ms) === k(now - 864e5) ? `Yesterday, ${d()}` : d('short'); };
 const ago = (iso: string, now: number) => { const h = (now - Date.parse(iso)) / 3_600_000; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 
-type Pics = { urls: Record<string, string>; full: Record<string, string>; code: string };
+type Pics = { urls: Record<string, string>; full: Record<string, string>; code: string; infoOf: (e: Entry, p: Photo) => PhotoInfo };
 type LabelOf = (k: string) => string;
 
 export default function RunFeed({ entries, running, now, label, unit, ...pics }: { /** oldest first */ entries: Entry[]; running: boolean; now: number; label: LabelOf; unit: LabelOf } & Pics) {
@@ -115,11 +116,11 @@ function DeltaRow({ d, label, unit, crossed }: { d: Delta; label: LabelOf; unit:
 const DefectPill = ({ d }: { d: DefectChip }) => <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold ${d.serious ? 'bg-red-500/10 text-red-800 ring-1 ring-inset ring-red-600/30' : 'bg-amber-400/15 text-amber-900'}`}>
   {d.label}{d.n !== null && <span className="tabular-nums">{d.n} pc{d.n === 1 ? '' : 's'}</span>}{!!d.pieces?.length && <span className="text-xs font-medium tabular-nums">no. {d.pieces.join(', ')}</span>}</span>;
 
-function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; now: number; hit: boolean; label: LabelOf; unit: LabelOf } & Pics) {
+function EntryCard({ e, now, hit, label, unit, urls, full, code, infoOf }: { e: Entry; now: number; hit: boolean; label: LabelOf; unit: LabelOf } & Pics) {
   const k = LOOK[e.type]; const [all, setAll] = useState(false); const cap = e.type === 'result' || all ? 99 : 6; const warn = e.defects?.length || e.events?.length;
   const look = e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
   const altOf = (p: Entry['photos'][number]) => `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(e)} ${clock(p.taken_at)}`;
-  const have = e.photos.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p) }));   // all of the entry, also behind "Show all"
+  const have = e.photos.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p), info: infoOf(e, p) }));   // all of the entry, also behind "Show all"
   return <li data-entry={e.id} className="relative"><Dot look={look} />
     <div className={`surface space-y-2 p-3 transition-shadow ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${k.tag}`}>{entryTitle(e)}</b>
@@ -134,9 +135,22 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code }: { e: Entry; n
         : <p className="flex items-start gap-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
       {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => (
-          <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
+          <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} info={infoOf(e, p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
         {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-slate-900 underline">Show all {e.photos.length} photos</button>}</div>}
     </div></li>;
+}
+
+/** what the viewer's Info panel says about a photo of the feed: the moment it belongs to, from what the page already holds */
+export function shotInfo(e: Entry, p: Photo, at: { code: string; batch: string | null; who: Record<string, string>; label: LabelOf; unit: LabelOf }): PhotoInfo {
+  const quote = e.lines.find((l) => l.tone === 'quote');
+  return { title: isResult(p.kind) ? photoCaption(p) : e.photoLabel ?? entryTitle(e), process: entryTitle(e), at: p.taken_at,
+    by: (p.created_by ? at.who[p.created_by] : null) ?? e.by, machine: at.code, batch: at.batch, note: quote?.t ?? null,
+    details: [...(e.defects ?? []).map((d) => ({ k: d.label, v: [d.n !== null ? `${d.n} pc${d.n === 1 ? '' : 's'}` : 'seen', d.pieces?.length ? `no. ${d.pieces.join(', ')}` : ''].filter(Boolean).join(' · ') })),
+      ...(e.events ?? []).map((x) => ({ k: 'Event', v: x })),
+      ...(e.params ?? []).map((x) => ({ k: at.label(x.k), v: `${fmtN(x.v)} ${at.unit(x.k)}`.trim() })),
+      ...(e.badges ?? []).map((b) => ({ k: 'Result', v: b.t })),
+      // a step, a test, a stop: its own words (stage name and signer, leak rate, reason)
+      ...(e.type === 'reading' || e.type === 'defect' ? [] : e.lines.filter((l) => l !== quote).map((l) => ({ k: 'Note', v: l.t })))] };
 }
 
 /** a result photo with its side under it (Growth side, Seed side, Sheet); any other photo as it is */

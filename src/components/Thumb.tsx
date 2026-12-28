@@ -10,15 +10,16 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { Glyph } from '@/components/Icon';
 import PhotoView from '@/components/PhotoView';
 import RevealText from '@/components/RevealText';
+import { itemInfo } from '@/lib/photoInfo';
 import { coverOf, type ThumbKind, useThumb } from '@/lib/thumbs';
 
-export interface StripPhoto { src: string; full?: string | null; caption: string }
+export interface StripPhoto { src: string; full?: string | null; caption: string; taken_at?: string | null }
 
 export function PhotoStrip({ photos, label }: { photos: StripPhoto[] | undefined; label: string }) {
   if (photos === undefined) return <div aria-hidden className="h-44 w-64 max-w-full animate-pulse rounded-xl bg-slate-200" />;
   if (!photos.length) return null;
   const one = photos.length === 1;
-  const gallery = photos.map((p) => ({ src: p.src, full: p.full ?? null, alt: `${label} · ${p.caption}` }));
+  const gallery = photos.map((p) => ({ src: p.src, full: p.full ?? null, alt: `${label} · ${p.caption}`, info: itemInfo('Item', label, p.caption, p.taken_at) }));
   return (
     <section aria-label={`Photos of ${label}`} className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:thin]">
       {photos.map((p, i) => (
@@ -34,7 +35,7 @@ export function PhotoStrip({ photos, label }: { photos: StripPhoto[] | undefined
 export function PhotoPeek({ kind, id, label }: { kind: ThumbKind; id: string | null | undefined; label: string }) {
   const url = useThumb(kind, id);
   if (!url) return <span aria-hidden className="w-11 shrink-0" />;
-  return <PhotoView src={url} alt={`${label} photo`} gallery={[{ src: url, alt: `${label} photo` }]}
+  return <PhotoView src={url} alt={`${label} photo`} gallery={[{ src: url, alt: `${label} photo`, info: itemInfo('Item', label, 'Latest photo') }]}
     className="flex h-11 w-11 items-center justify-center rounded-full bg-slate-500/10 text-lg" trigger={<span aria-hidden>📷</span>} />;
 }
 
@@ -43,7 +44,7 @@ export function PhotoPeek({ kind, id, label }: { kind: ThumbKind; id: string | n
 export function CoverSlot({ id, label, rev }: { id: string; label: string; rev?: string }) {
   const url = useThumb('batch', id, rev); const cover = url ? coverOf(id) : null; const alt = `${label}${cover ? ` · ${cover.words}` : ''}`;
   return <figure className="w-16 shrink-0 text-center">
-    {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path }]} lazy className="block h-16 w-16 rounded-xl" />
+    {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path, info: itemInfo('Batch', label, cover?.words ?? 'Photo') }]} lazy className="block h-16 w-16 rounded-xl" />
       : <span aria-hidden className={`flex h-16 w-16 items-center justify-center rounded-xl bg-slate-500/5 text-slate-400 ${url === undefined ? 'animate-pulse' : ''}`}>{url === null && <Glyph k="photos" />}</span>}
     <figcaption className="mt-0.5 text-[10px] leading-tight text-slate-600">{cover?.words ?? (url === null ? 'No photo' : '\u00a0')}</figcaption></figure>;
 }
@@ -54,7 +55,7 @@ export function PhotoCard({ kind, id, href, title, line, pill, label, rev }: { k
   const url = useThumb(kind, id, rev); const cover = kind === 'batch' && url ? coverOf(id) : null; const alt = `${label} ${cover ? `· ${cover.words}` : 'photo'}`;
   return (
     <li className="surface flex h-full min-w-0 flex-col gap-1.5 p-2">
-      {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path }]} lazy className="block aspect-square h-auto w-full rounded-lg" />
+      {url ? <PhotoView src={url} alt={alt} path={cover?.path} gallery={[{ src: url, alt, path: cover?.path, info: itemInfo(kind === 'batch' ? 'Batch' : 'Item', label, cover?.words ?? 'Latest photo') }]} lazy className="block aspect-square h-auto w-full rounded-lg" />
         : <div aria-label={url === undefined ? undefined : 'No photo'} className={`flex aspect-square w-full flex-col items-center justify-center gap-1 rounded-lg bg-slate-100 text-slate-500 ${url === undefined ? 'animate-pulse' : ''}`}>
             {url === null && <><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
               <path d="M4 8h3l2-2.5h6L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg><span className="text-xs font-medium">No photo</span></>}
