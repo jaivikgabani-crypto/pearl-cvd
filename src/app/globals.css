@@ -250,18 +250,25 @@ button:disabled:has(.animate-spin) { opacity: 1; cursor: progress; }
   html[data-kb] .under-bar { top: calc(env(safe-area-inset-top) + var(--vv-top, 0px)); }   /* an iPhone slides the visible part over the page */
   html[data-kb] .kb-unstick { position: static; }
 }
-html[data-kb] .kb-room { padding-bottom: calc(var(--kb-h, 0px) + var(--kb-bar, 0px) + 7rem); }   /* a wide tablet too */
-/* final heights (HeightEntry, owner 27-12-2026): while a height is typed the holder map stands above its box, as large as the free part lets it */
+html[data-kb] .kb-room { padding-bottom: calc(var(--kb-h, 0px) + 8rem); }   /* a wide tablet too */
+/* room under the last box of a sheet, so it too scrolls clear of the keyboard and Safari's address pill (CLEAR in focus.ts) */
+html[data-kb] .kb-scroll:has(:is(input, select, textarea):focus) { padding-bottom: 7rem; }
+/* a long note scrolls inside itself, so its line being typed stays in sight */
+html[data-kb] textarea:focus { max-height: max(4.5rem, calc(var(--vv-h, 100dvh) - 16rem)); }
+/* final heights (HeightEntry, owner 27-12-2026): while a height is typed the holder map is pinned at the top of the visible part, its box right below it
+   and clear of the keyboard; the map is as large as that leaves room for (14rem = title, box and the 6rem kept clear) */
 .kb-map .kb-val { display: block; } @container (max-width: 1.75rem) { .kb-map .kb-val { display: none; } }
-html[data-kb] .kb-entry:focus-within { gap: 0.375rem; --kb-free: calc(var(--vv-h, 100dvh) - var(--sat) - var(--kb-bar, 0px) - 9.75rem); }
-html[data-kb] [role="dialog"] .kb-entry:focus-within { --kb-free: calc(var(--vv-h, 100dvh) - var(--sat) - var(--kb-bar, 0px) - 14rem); }
-html[data-kb] .kb-entry:focus-within .kb-map { order: 0; gap: 2px; width: max(6rem, min(100%, var(--kb-free) * var(--map-ratio, 1))); }
+html[data-kb] .kb-entry:focus-within { gap: 0.375rem; --kb-free: calc(var(--vv-h, 100dvh) - var(--sat) - 14rem); }
+/* in a sheet its title row steps aside meanwhile: that room is the map's */
+html[data-kb] .ui-sheet:has(.kb-entry:focus-within) .kb-head { display: none; }
+html[data-kb] [role="dialog"] .kb-entry:focus-within { --kb-free: calc(var(--vv-h, 100dvh) - var(--sat) - 15.5rem); }
+html[data-kb] .kb-entry:focus-within .kb-map { order: 0; gap: 2px; width: max(6rem, min(100%, var(--kb-free) * var(--map-ratio, 1))); position: sticky; top: calc(var(--sat) + var(--vv-top, 0px) + 0.5rem); }
+html[data-kb] [role="dialog"] .kb-entry:focus-within .kb-map { top: 0; }   /* the sheet's own padding is the gap */
+html[data-kb] .kb-entry:focus-within .kb-cur { position: relative; z-index: 1; outline: 3px solid var(--ink-1); outline-offset: 1px; }
 html[data-kb] .kb-entry:focus-within .kb-off { display: none; }
-html[data-kb] .kb-entry:focus-within .kb-box { padding: 0.375rem 0.75rem; }
+html[data-kb] .kb-entry:focus-within .kb-box { padding: 0.375rem 0.75rem; position: relative; z-index: 2; }   /* never under the map, on a phone on its side */
 html[data-kb] .kb-entry:focus-within .kb-box > * { margin-top: 0.125rem; }
 html[data-kb] .kb-entry:focus-within .kb-box input[data-kb-center] { height: 3rem; font-size: 1.5rem; }
-/* the part of the screen a sheet may use: above the keyboard and its bar (Sheet.tsx) */
-.kb-sheet { top: var(--vv-top, 0px); height: calc(var(--vv-h, 100dvh) - var(--kb-bar, 0px)); }
+/* the part of the screen a sheet may use: above the keyboard (Sheet.tsx) */
+.kb-sheet { top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); }
 html[data-kb] .kb-foot { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-/* the bar with the live value (FocusBar.tsx) shows only while the on-screen keyboard is up */
-[data-kb-bar] { display: none; } html[data-kb] [data-kb-bar] { display: flex; } @media print { html[data-kb] [data-kb-bar] { display: none; } }

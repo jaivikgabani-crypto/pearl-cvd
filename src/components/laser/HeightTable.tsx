@@ -17,7 +17,7 @@ export const clean = (t: string) => t.replace(',', '.').replace(/[^0-9.]/g, '');
 /** one height in µm. `known`: it was filled in, so Next passes it by */
 export function UmBox({ value, onChange, label, known, bad, placeholder, col, tidy = tidyUm }: { value: string; onChange: (v: string) => void; label: string; known?: boolean; bad?: boolean; placeholder?: string; /** Next stays in this column */ col?: string; tidy?: (t: string) => string }) {
   const nk = useNumKeys(); const [typed, setTyped] = useState(false);
-  return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-kb-unit="µm" data-col={col} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
+  return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-col={col} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
     onChange={(e) => { setTyped(true); onChange(clean(e.target.value)); }} onBlur={() => { setTyped(false); const t = tidy(value); if (t !== value) onChange(t); }}
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusNextField(e.currentTarget); } }}
     className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${bad ? 'border-red-500' : 'border-slate-300'}`} />;
@@ -58,7 +58,7 @@ export function PieceTable({ job, f, list, set }: { job: J; f: LotForm; list: Lo
           <div className={one ? ONE : GRID}>
             <Sr p={p} open={open === p.key} held={!!r.hold} onClick={() => setOpen(open === p.key ? null : p.key)} />
             {!one && <UmBox label={`${n} ${cuts ? 'height before slicing' : `${PRE.toLowerCase()} height`} (µm)`} value={bt} known={r.b === undefined && !!bt} placeholder={umText(p.before) || undefined} onChange={(v) => up({ b: v })} />}
-            {r.hold ? <input {...nk} value={r.w ?? ''} aria-label={`${n} ct (held)`} placeholder="its ct" data-kb-unit="ct" onChange={(e) => up({ w: clean(e.target.value) })} className="h-12 w-full min-w-0 rounded-lg border border-red-500 bg-white px-2 text-right text-lg tabular-nums" />
+            {r.hold ? <input {...nk} value={r.w ?? ''} aria-label={`${n} ct (held)`} placeholder="its ct" onChange={(e) => up({ w: clean(e.target.value) })} className="h-12 w-full min-w-0 rounded-lg border border-red-500 bg-white px-2 text-right text-lg tabular-nums" />
               : gone ? <span className="text-right text-sm font-medium text-teal-800">→ {slicesOf(job, r).length} seed{slicesOf(job, r).length === 1 ? '' : 's'}</span>
               : <UmBox label={`${n} ${one ? 'height' : cuts && !r.uncut ? 'height of the block left' : `${POST.toLowerCase()} height`} (µm)`} value={r.a ?? ''} placeholder={one ? umText(p.before) || undefined : hint(face)} bad={a != null && b != null && a > b} onChange={(v) => up({ a: v })} />}
             {r.hold ? <span className="text-right text-xs font-bold text-red-700">HOLD</span> : gone || one || slicing(job, p, r) ? <span /> : <Off b={b} a={a} />}

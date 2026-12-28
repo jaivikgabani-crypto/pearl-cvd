@@ -30,15 +30,15 @@ export default function Sheet({ label, title, sub, close, onScrim, action, foote
   const grip = place === 'bottom' && !!out;
   return (
     <div className={`kb-sheet ui-scrim fixed inset-x-0 flex animate-[fadein_.2s_ease-out] justify-center print:hidden ${z} ${PLACE[place]}`} onClick={(e) => { e.stopPropagation(); out?.(); }}>
-      <div ref={panel} role={role} aria-modal={role === 'group' ? undefined : true} aria-label={label} aria-live={live} data-kb-context={typeof title === 'string' ? title : undefined} onClick={(e) => e.stopPropagation()}
+      <div ref={panel} role={role} aria-modal={role === 'group' ? undefined : true} aria-label={label} aria-live={live} onClick={(e) => e.stopPropagation()}
         className={`ui-sheet flex max-h-[96%] w-full flex-col ${tall ? 'h-[min(94%,780px)]' : ''} ${width} ${place === 'bottom' ? 'sheet-up rounded-t-3xl sm:rounded-3xl' : 'sheet-pop rounded-3xl'}`}>
         {place === 'bottom' && <span aria-hidden data-grip={grip || undefined} {...(grip ? { onPointerDown: down, onPointerMove: follow, onPointerUp: up, onPointerCancel: () => { drag.current = null; move(0, true); } } : {})}
           className={`flex h-5 shrink-0 items-center justify-center sm:hidden ${grip ? 'ui-grab' : ''}`}><span className="ui-grip h-1 w-10 rounded-full" /></span>}
-        {title && <div className="flex shrink-0 items-center gap-2 p-3 pb-2">
+        {title && <div className="kb-head flex shrink-0 items-center gap-2 p-3 pb-2">
           <div className="min-w-0 flex-1"><h2 className="text-lg font-bold">{title}</h2>{sub && <p className="ui-ink-2 text-sm">{sub}</p>}</div>
           {action !== undefined ? action : close && <button type="button" onClick={close} className="press btn-glass min-h-11 shrink-0 rounded-xl px-4 text-sm font-medium">Close</button>}
         </div>}
-        <div className={`min-h-0 flex-1 overscroll-contain ${tall ? 'flex flex-col px-3 pb-3' : `overflow-y-auto ${bare ? '' : `space-y-4 px-3 py-2 ${footer ? '' : 'pb-[calc(env(safe-area-inset-bottom)+1rem)]'}`}`}`}>{children}</div>
+        <div className={`min-h-0 flex-1 overscroll-contain ${tall ? 'flex flex-col px-3 pb-3' : `overflow-y-auto ${place === 'top' ? '' : 'kb-scroll'} ${bare ? '' : `space-y-4 px-3 py-2 ${footer ? '' : 'pb-[calc(env(safe-area-inset-bottom)+1rem)]'}`}`}`}>{children}</div>
         {footer && <div className="kb-foot ui-hair shrink-0 space-y-2 border-t p-3 pb-[calc(env(safe-area-inset-bottom)+1rem)]">{footer}</div>}
       </div>
     </div>);

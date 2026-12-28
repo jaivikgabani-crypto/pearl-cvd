@@ -15,7 +15,6 @@ import LossNote from '@/components/LossNote';
 import { usePinGate } from '@/components/SignOff';
 import { HoldsBadge } from '@/components/PacketCard';
 import WorkDraft from '@/components/WorkDraft';
-import { laserLot, useLotTexts } from '@/components/LotTitle';
 import { Loading } from '@/components/ui';
 import { act, useFloor } from '@/lib/floor';
 import { aimsOf, comesBack, POST, PRE, SLICE, WHOLE_NO_POLISH } from '@/lib/laserRules';
@@ -55,7 +54,6 @@ function FillAll({ label, target, one, onFill }: { label: string; target?: numbe
 
 /** `reason`: an admin enters it for the laser (kept in the log) */
 export default function Send({ job, laser, pieces, d, onSent, reason }: { job: LaserJob; laser: Laser; /** the lot: one chocolate, what is left of one, or the loose pieces */ pieces: LaserInput[]; d: ServerDraft<LaserDraft>; onSent: (s: Sent) => void; reason?: string }) {
-  const [name] = useLotTexts([laserLot(job, pieces)]);
   const { floor, fresh } = useFloor(); const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
   const choc = pieces.find((i) => i.piece_type === 'chocolate') ?? null;
   const batch = choc ? floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === choc.piece_id) ?? null : null;
@@ -111,7 +109,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
   const head = (k: Kind, letter: string) => <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{k === 'blocks' ? 'Heights of the blocks' : 'Heights of the seeds'}</h2><span className="flex items-center gap-2 text-xs text-slate-600">{split && 'own packet'}{split && kinds.length === 2 && ` -${letter}`}<HoldsBadge holds={k} /></span></div>;
   const seedInputs = list.length > 0 && list.every((p) => p.type === 'seed'); const main: Kind = seedInputs ? 'seeds' : 'blocks';
   return (
-    <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
+    <div className="space-y-4">
       <WorkBar job={job} />
       <WorkDraft d={d} />
       {choc && <div className={`${card} space-y-2`}>

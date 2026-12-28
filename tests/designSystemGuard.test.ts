@@ -30,7 +30,7 @@ const FULL_BLEED: Allow = { 'src/components/Scanner.tsx': /./, 'src/components/P
 const RULES: [string, RegExp, Allow][] = [
   ['blue (actions and chosen chips are monochrome: <Button>, <FilterBar>, ui-picked)', /(?<![\w-])(bg|text|ring|border|fill|stroke|from|to)-(sky|blue)-\d|\bbtn-sky\b|\bbg-\[#(0369a1|0284c7|38bdf8|2563eb|2f6aad)\]/i, BLUE],
   ['a navy or near-black fill (L3 is neutral; the one solid is <Button> / ui-solid)', /(?<![\w-])bg-(slate|gray)-(7|8|9)\d0(?![/\d[])|\bbg-\[#(0f172a|1e293b|334155)\]/i, { 'src/components/Scanner.tsx': /./ }],
-  ['a hand-made sheet or dialog (<Sheet>)', /\bglass-sheet\b|\bfixed inset-0\b|\bfixed inset-x-0 (bottom-0|z-)/, { 'src/components/ui/Sheet.tsx': /kb-sheet/, 'src/components/AppShell.tsx': /<nav /, 'src/components/FocusBar.tsx': /data-kb-bar/, ...FULL_BLEED }],
+  ['a hand-made sheet or dialog (<Sheet>)', /\bglass-sheet\b|\bfixed inset-0\b|\bfixed inset-x-0 (bottom-0|z-)/, { 'src/components/ui/Sheet.tsx': /kb-sheet/, 'src/components/AppShell.tsx': /<nav /, ...FULL_BLEED }],
 ];
 
 describe('design system', () => {

@@ -1,8 +1,10 @@
 'use client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { clampPan, fitIn, ONE, PHOTO_GAP, type Pt, pullCloses, pullFade, SLIDE, SLIDE_MS, swipeTo, wheelScale, type Zoom, zoomAt } from '@/lib/photoGesture';
 import { originalLink, photoLinks } from '@/lib/photos';
 import { photoBytes, photoFile } from '@/lib/sharePhoto';
+import { useWheel } from '@/lib/useWheel';
 import SharePhoto, { barBtn, ShareIcon, useShares } from './SharePhoto';
 import ShareTray from './ShareTray';
 
@@ -24,9 +26,8 @@ async function whole(url: string, signal: AbortSignal): Promise<string | 'plain'
 }
 const give = () => { busy = Math.max(0, busy - 1); waiting.shift()?.(); };
 /** A small photo preview; tap opens it inside the app, with a ✕ to close (owner 14-12-2026: "a cross to close it, everywhere;
- *  photos open inside the app, not in another link"). Tapping outside the photo or Esc also closes it. `full` is a sharper copy.
- *  Redesign plan 16-12-2026: a centred viewer (not full-bleed) with pinch / mouse-wheel zoom, drag to pan when zoomed, and the other
- *  photos of the same group one swipe, ‹ › button or arrow key away. The group is `gallery` when given, else the photos inside the
+ *  photos open inside the app, not in another link"). Esc or a pull down also closes it. `full` is a sharper copy.
+ *  Full screen with zoom (owner 27-12-2026, `Viewer` below); the other photos of the same group are one swipe, ‹ › button or arrow key away. The group is `gallery` when given, else the photos inside the
  *  nearest [data-photo-group], else the photos next to this one (its grid or row). */
 // fit 'contain' (owner 16-12-2026, photo-first): the whole photo, never cropped again, on the frame's own background. lazy: list grids.
 // fit 'natural' (owner 19-12-2026): the photo at its own aspect ratio, as wide as the fixed height makes it (photo strips).
@@ -107,126 +108,177 @@ function groupOf(el: HTMLElement | null): (GalleryPhoto & { el: Element })[] {
   return read(el.parentElement ?? el);
 }
 
-const MAX = 4;
+const MAX = 5, TAP_ZOOM = 2.5, TAP_MS = 280;
+const mod = (k: number, n: number) => ((k % n) + n) % n;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+type Gest = { mode: 'wait' | 'swipe' | 'pull' | 'pan' | 'pinch' | 'off'; /** where the finger, the photo and the track were */ sx: number; sy: number; z: Zoom; ox: number; d0: number; mid: Pt; x: number; y: number; t: number; vx: number; vy: number };
+
+/** Full screen, edge to edge, black (owner 27-12-2026, PR 160). Three photos lie on one track (before, this, next): a sideways drag moves it with the
+ *  finger, a pull down closes, two fingers or a double tap zoom, one tap hides the bars. The transforms are written straight to the elements, so a
+ *  drag never waits for React; `pos` counts on without end (photo = pos mod n), so a photo keeps its element while it slides to the middle. */
 function Viewer({ list, start, close }: { list: GalleryPhoto[]; start: number; close: () => void }) {
-  const [i, setI] = useState(start);
-  const [z, setZ] = useState({ s: 1, x: 0, y: 0 });
-  const box = useRef<HTMLDivElement>(null);
-  const pts = useRef(new Map<number, { x: number; y: number }>());
-  const gest = useRef<{ d0: number; s0: number; x0: number; y0: number; px: number; py: number; moved: boolean; sx: number; sy: number } | null>(null);
-  const n = list.length; const cur0 = list[i];
+  const n = list.length; const [pos, setPos] = useState(start); const i = mod(pos, n);
+  const [zoomedAt, setZoomedAt] = useState<number | null>(null); const zoomed = zoomedAt === pos; const [bars, setBars] = useState(true);
+  const root = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), track = useRef<HTMLDivElement>(null), photo = useRef<HTMLImageElement>(null);
+  const zoom = useRef<Zoom>(ONE); const pts = useRef(new Map<number, Pt>()); const gest = useRef<Gest | null>(null);
+  const slide = useRef<{ d: number; t: number } | null>(null); const tap = useRef<{ x: number; y: number; t: number; wait: number } | null>(null); const leaving = useRef(0);
+  const cur0 = list[i];
   // the original is asked for when a photo is opened (owner 22-12-2026: not for every thumbnail on the page)
   const [fulls, setFulls] = useState<Record<string, string>>({});
-  const cur = cur0.full || !cur0.path ? cur0 : { ...cur0, full: fulls[cur0.path] ?? null };
+  const fullOf = (p: GalleryPhoto) => p.full || (p.path ? fulls[p.path] : null) || null;
+  const curFull = fullOf(cur0);
   useEffect(() => { const pth = cur0.path; if (cur0.full || !pth || fulls[pth]) return; let live = true;
     void photoLinks([pth], 'original').then((r) => { if (live && r[pth]) setFulls((f) => ({ ...f, [pth]: r[pth] })); }).catch(() => undefined);
     return () => { live = false; }; }, [cur0.full, cur0.path, fulls]);
   // 21-12-2026 (pre-launch): the cached preview (`src`) shows at once; the sharper `full` copy loads in the background and swaps in when
-  // it has arrived (kept on the preview if it fails). Per photo: sharp = full copy ready, seen = 'ok' | 'bad' for what is on screen.
+  // it has arrived (kept on the preview if it fails), so it is there for a zoom. Per photo: sharp = full copy ready, seen = 'ok' | 'bad' for what is on screen.
   const [sharp, setSharp] = useState<Record<number, true>>({});
   const [seen, setSeen] = useState<Record<string, 'ok' | 'bad'>>({});
   const [tries, setTries] = useState(0);
-  const go = useCallback((d: number) => { if (n > 1) { setI((k) => (k + d + n) % n); setZ({ s: 1, x: 0, y: 0 }); } }, [n]);
   // 27-12-2026: the sharp copy comes as bytes, once: the same bytes are what Share sends, so the share sheet opens on the first tap
   const [got, setGot] = useState<Record<string, { url: string; blob: Blob }>>({}); const urls = useRef<string[]>([]);
   useEffect(() => { const u = urls.current; return () => { u.forEach((x) => URL.revokeObjectURL(x)); u.length = 0; }; }, []);
   useEffect(() => {
-    if (!cur.full || cur.full === cur.src || sharp[i]) return;
+    const full = curFull; if (!full || full === cur0.src || sharp[i]) return;
     let live = true; const im = new Image(); const ctl = new AbortController();
-    const full = cur.full;
     void photoBytes(full, ctl.signal).then((blob) => {
       if (!live) return; const url = blob ? URL.createObjectURL(blob) : full; if (blob) urls.current.push(url);
       im.onload = () => { if (live && !looksBroken(im)) { if (blob) setGot((m) => ({ ...m, [full]: { url, blob } })); setSeen((m) => ({ ...m, [`${url}#${tries}`]: 'ok' })); setSharp((s) => ({ ...s, [i]: true })); } };
       im.src = url;
     });
     return () => { live = false; ctl.abort(); };
-  }, [i, cur.full, cur.src, sharp, tries]);
+  }, [i, curFull, cur0.src, sharp, tries]);
   /** the sharpest copy of a photo of the group that can be reached, as bytes */
   const bytes = async (k: number, signal?: AbortSignal) => { const p = list[k]; const f = p.full || (p.path ? fulls[p.path] ?? await originalLink(p.path) : null); return (f && (got[f]?.blob ?? await photoBytes(f, signal))) || photoBytes(p.src, signal); };
   const [tray, setTray] = useState(false); const shares = useShares();
-  useEffect(() => {   // the photos one swipe away are ready too
-    if (n < 2) return;
-    for (const d of [-1, 1]) { const p = list[(i + d + n) % n]; if (p?.src) new Image().src = p.src; }
-  }, [i, n, list]);
-  const url = sharp[i] && cur.full ? got[cur.full]?.url ?? cur.full : cur.src;
-  const key = `${url}#${tries}`; const state = seen[key];
+  /** what is on screen of photo k */
+  const look = (k: number) => { const p = list[k], full = fullOf(p); const url = sharp[k] && full ? got[full]?.url ?? full : p.src; const key = `${url}#${tries}`; return { url, key, state: seen[key], better: !sharp[k] && !!full && full !== p.src }; };
   // the preview failed / is cut: go straight to the full original; only when that fails too, say so (Retry)
-  const toFull = () => { if (!sharp[i] && cur.full && cur.full !== cur.src) setSharp((s) => ({ ...s, [i]: true })); else setSeen((m) => ({ ...m, [key]: 'bad' })); };
+  const toFull = (k: number) => { const l = look(k); if (l.better) setSharp((s) => ({ ...s, [k]: true })); else setSeen((m) => ({ ...m, [l.key]: 'bad' })); };
+  const state = look(i).state;
+
+  // ── moving things: the track (swipe, pull down) and the photo in the middle (zoom, pan) ──
+  const view = () => { const r = stage.current!.getBoundingClientRect(); return { w: r.width, h: r.height, left: r.left, top: r.top }; };
+  const rel = (x: number, y: number): Pt => { const v = view(); return { x: x - v.left - v.w / 2, y: y - v.top - v.h / 2 }; };
+  const put = (x: number, y = 0, smooth = false) => { const t = track.current; if (!t) return; t.style.transition = smooth && !calm() ? SLIDE : 'none'; t.style.transform = x || y ? `translate3d(${x}px, ${y}px, 0)` : ''; };
+  const fade = (a: number, smooth = false) => { const r = root.current; if (!r) return; r.style.transition = smooth && !calm() ? 'background-color 200ms ease' : 'none'; r.style.backgroundColor = a < 1 ? `rgba(0,0,0,${a})` : ''; r.style.setProperty('--fade', String(a < 1 ? Math.max(0, a * 2 - 1) : 1)); };
+  const setZ = (z: Zoom, smooth = false) => {
+    const im = photo.current, v = view(); if (!im) return;
+    const c = clampPan(z, fitIn({ w: im.naturalWidth, h: im.naturalHeight }, v), v); zoom.current = c;
+    im.style.transition = smooth && !calm() ? SLIDE : 'none'; im.style.transform = c.s === 1 ? '' : `translate(${c.x}px, ${c.y}px) scale(${c.s})`; setZoomedAt(c.s > 1 ? pos : null);
+  };
+  /** the photo that was sliding in is the middle one now */
+  const land = useCallback(() => { const s = slide.current; if (!s) return; clearTimeout(s.t); slide.current = null; flushSync(() => setPos((p) => p + s.d)); }, []);
+  useLayoutEffect(() => {   // same moment as the photos change places: no jump to see
+    zoom.current = ONE; stage.current?.querySelectorAll('img').forEach((im) => { im.style.transition = 'none'; im.style.transform = ''; });
+    if (track.current) { track.current.style.transition = 'none'; track.current.style.transform = ''; }
+  }, [pos]);
+  const go = useCallback((d: number) => {
+    if (n < 2 || leaving.current) return; land(); zoom.current = ONE; if (photo.current) photo.current.style.transform = '';
+    if (calm()) { setPos((p) => p + d); return; }
+    const t = track.current; if (!t) return; void t.offsetWidth;   // the place it starts from counts
+    t.style.transition = SLIDE; t.style.transform = `translate3d(${-d * (t.clientWidth + PHOTO_GAP)}px, 0, 0)`;
+    slide.current = { d, t: window.setTimeout(land, SLIDE_MS + 20) };
+  }, [n, land]);
+  useEffect(() => () => { clearTimeout(slide.current?.t); clearTimeout(tap.current?.wait); clearTimeout(leaving.current); }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (tray) { if (e.key === 'Escape') setTray(false); return; } if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
     const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
   }, [close, go, tray]);
-  // zoom to scale s2 keeping the point (cx, cy) (relative to the box centre) under the finger / cursor
-  const zoomAt = (s2: number, cx: number, cy: number, from = z) => {
-    const s = Math.min(MAX, Math.max(1, s2)); if (s === 1) return { s: 1, x: 0, y: 0 };
-    const k = s / from.s; return { s, x: cx - (cx - from.x) * k, y: cy - (cy - from.y) * k };
+  useEffect(() => { const turn = () => { pts.current.clear(); gest.current = null; put(0); fade(1); setZ(zoom.current); }; window.addEventListener('resize', turn); return () => window.removeEventListener('resize', turn); }, [pos]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** where a finger starts (again): one finger drags, two pinch */
+  const begin = (mode: Gest['mode'], now: number, ox = 0) => {
+    const p = [...pts.current.values()]; const two = p.length > 1;
+    gest.current = { mode, sx: p[0].x, sy: p[0].y, z: zoom.current, ox, d0: two ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1 : 0, mid: two ? rel((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2) : rel(p[0].x, p[0].y), x: p[0].x, y: p[0].y, t: now, vx: 0, vy: 0 };
   };
-  const rel = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left - r.width / 2, y: y - r.top - r.height / 2 }; };
   const down = (e: React.PointerEvent) => {
-    (e.target as Element).setPointerCapture?.(e.pointerId); pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const p = [...pts.current.values()];
-    const mid = p.length === 2 ? rel((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2) : rel(e.clientX, e.clientY);
-    gest.current = { d0: p.length === 2 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0, s0: z.s, x0: z.x, y0: z.y, px: mid.x, py: mid.y,
-      moved: p.length === 2 || !!gest.current?.moved, sx: e.clientX, sy: e.clientY };
+    if (e.button || leaving.current) return; if (e.isPrimary) pts.current.clear(); else if (pts.current.size > 1) return;   // a third finger does nothing
+    stage.current?.setPointerCapture?.(e.pointerId);
+    if (e.isPrimary) {   // caught while it still slides: the finger takes it from where it is
+      const t = track.current!, w = t.clientWidth + PHOTO_GAP, x = new DOMMatrix(getComputedStyle(t).transform).m41, d = slide.current?.d ?? 0; land(); const ox = Math.abs(x + d * w) < 1 ? 0 : x + d * w; put(ox);
+      pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); begin(zoom.current.s > 1 ? 'pan' : ox ? 'swipe' : 'wait', e.timeStamp, ox); return;
+    }
+    if (!pts.current.size) return;
+    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); put(0, 0, true); fade(1, true); begin('pinch', e.timeStamp);
   };
+  const moved = useRef(false);   // since the first finger came down: then it is no tap
   const move = (e: React.PointerEvent) => {
-    if (!pts.current.has(e.pointerId) || !gest.current) return;
-    pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); const g = gest.current; const p = [...pts.current.values()];
-    if (p.length === 2 && g.d0) { g.moved = true; setZ(zoomAt(g.s0 * Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) / g.d0, g.px, g.py, { s: g.s0, x: g.x0, y: g.y0 })); return; }
-    const dx = e.clientX - g.sx, dy = e.clientY - g.sy; if (Math.abs(dx) + Math.abs(dy) > 6) g.moved = true;
-    if (z.s > 1) setZ({ s: z.s, x: g.x0 + dx, y: g.y0 + dy });
+    const g = gest.current; if (!g || !pts.current.has(e.pointerId)) return; pts.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.mode === 'pinch') {
+      const [a, b] = [...pts.current.values()]; if (!b) return; moved.current = true;
+      setZ(zoomAt(g.z, g.z.s * Math.hypot(a.x - b.x, a.y - b.y) / g.d0, MAX, g.mid, rel((a.x + b.x) / 2, (a.y + b.y) / 2))); return;
+    }
+    const dx = e.clientX - g.sx, dy = e.clientY - g.sy; const now = e.timeStamp, dt = Math.max(1, now - g.t);
+    g.vx = g.vx * 0.3 + ((e.clientX - g.x) / dt) * 0.7; g.vy = g.vy * 0.3 + ((e.clientY - g.y) / dt) * 0.7; g.x = e.clientX; g.y = e.clientY; g.t = now;
+    if (Math.hypot(dx, dy) > 8) moved.current = true;
+    if (g.mode === 'wait' && moved.current) g.mode = Math.abs(dx) > Math.abs(dy) ? (n > 1 ? 'swipe' : 'off') : dy > 0 ? 'pull' : 'off';
+    if (g.mode === 'pan') { if (moved.current) setZ({ s: g.z.s, x: g.z.x + dx, y: g.z.y + dy }); }
+    else if (g.mode === 'swipe') put(g.ox + dx);
+    else if (g.mode === 'pull') { put(0, Math.max(0, dy)); fade(pullFade(Math.max(0, dy), view().h)); }
   };
   const up = (e: React.PointerEvent) => {
-    const g = gest.current; pts.current.delete(e.pointerId);
-    if (pts.current.size) { const [q] = [...pts.current.values()]; gest.current = g && { ...g, d0: 0, s0: z.s, x0: z.x, y0: z.y, sx: q.x, sy: q.y }; return; }
-    gest.current = null; if (!g) return;
-    const dx = e.clientX - g.sx;
-    if (g.moved && z.s === 1 && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - g.sy)) go(dx < 0 ? 1 : -1);   // swipe
-    else if (!g.moved && e.pointerType === 'mouse') { const c = rel(e.clientX, e.clientY); setZ(z.s > 1 ? { s: 1, x: 0, y: 0 } : zoomAt(2, c.x, c.y)); }   // click: 2× here
+    const g = gest.current; if (!pts.current.delete(e.pointerId)) return; const lost = e.type === 'pointercancel';
+    if (g?.mode === 'pinch' && zoom.current.s < 1.05) setZ(ONE, true);
+    if (pts.current.size) { begin(zoom.current.s > 1 ? 'pan' : 'off', e.timeStamp); return; }   // one finger of two lifted: go on dragging, never swipe
+    gest.current = null; const was = moved.current; moved.current = false; if (!g) return;
+    const still = e.timeStamp - g.t > 90; const vx = still ? 0 : g.vx, vy = still ? 0 : g.vy, dx = e.clientX - g.sx, dy = e.clientY - g.sy;
+    if (g.mode === 'swipe') { const d = lost ? 0 : swipeTo(dx, vx, view().w); if (d) go(d); else put(0, 0, true); return; }
+    if (g.mode === 'pull') {
+      if (lost || !pullCloses(dy, vy, view().h)) { put(0, 0, true); fade(1, true); return; }
+      if (calm()) { close(); return; } put(0, view().h, true); fade(0, true); leaving.current = window.setTimeout(close, 200); return;
+    }
+    if (was || lost || g.mode === 'pinch' || g.mode === 'off') return;
+    const last = tap.current; clearTimeout(last?.wait);
+    if (last && e.timeStamp - last.t < TAP_MS && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 32) {   // the second tap: zoom here, or back
+      tap.current = null; setZ(zoom.current.s > 1 ? ONE : zoomAt(ONE, TAP_ZOOM, MAX, rel(e.clientX, e.clientY)), true); return;
+    }
+    tap.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, wait: window.setTimeout(() => { tap.current = null; setBars((b) => !b); }, TAP_MS) };
   };
-  const wheel = (e: React.WheelEvent) => { const c = rel(e.clientX, e.clientY); setZ(zoomAt(z.s * Math.exp(-e.deltaY * 0.0015), c.x, c.y)); };
+  useWheel(stage, (e) => { if (slide.current || gest.current) return; setZ(zoomAt(zoom.current, wheelScale(zoom.current.s, e.deltaY, e.ctrlKey), MAX, rel(e.clientX, e.clientY))); });
+
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
-  // owner 19-12-2026: the viewer is the photo's own shape (no black bars above / below), and its controls and caption keep fixed
-  // dark-on-photo colours (arbitrary values are not remapped by the dark theme), so they read the same in Light and Dark.
-  const roundBtn = 'flex h-11 w-11 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-[rgba(0,0,0,0.6)] text-[#fff] shadow-lg';
+  // owner 19-12-2026: fixed dark-on-photo colours (arbitrary values are not remapped by the dark theme), the same in Light and Dark
+  const roundBtn = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[rgba(255,255,255,0.6)] bg-[rgba(0,0,0,0.6)] text-[#fff]';
+  const bar = `absolute z-[1] transition-opacity duration-200 motion-reduce:transition-none ${bars ? 'opacity-[var(--fade,1)]' : 'pointer-events-none opacity-0'}`;
+  const show = () => setBars(true);   // the Tab key reaches a hidden button: it shows again
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[rgba(0,0,0,0.85)] p-3" onClick={close} role="dialog" aria-modal="true" aria-label={cur.alt}>
-      <div className="relative overflow-hidden rounded-2xl shadow-2xl" onClick={stop}>
-        <div ref={box} className="flex min-h-[260px] min-w-[260px] touch-none select-none items-center justify-center overflow-hidden"
-             onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
-             style={{ cursor: z.s > 1 ? 'grab' : 'zoom-in' }}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
-          <img key={key} src={url} alt={cur.alt} draggable={false} className={`block max-h-[85dvh] max-w-[92vw] object-contain ${state === 'ok' ? '' : 'opacity-0'}`}
-               onLoad={(e) => { if (looksBroken(e.currentTarget) && !sharp[i] && cur.full && cur.full !== cur.src) toFull(); else setSeen((m) => ({ ...m, [key]: 'ok' })); }} onError={toFull}
-               style={{ transform: `translate(${z.x}px, ${z.y}px) scale(${z.s})`, transition: 'transform 60ms linear, opacity 150ms ease' }} />
-          {!state && <span role="status" aria-label="Loading photo" className="absolute left-1/2 top-1/2 -ml-4 -mt-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[rgba(255,255,255,0.25)] border-t-[#fff]" />}
-          {state === 'bad' && (
-            <button type="button" onClick={(e) => { e.stopPropagation(); setTries((t) => t + 1); }} onPointerDown={stop}
-                    className="absolute inset-x-4 top-1/2 -translate-y-1/2 rounded-xl bg-[rgba(0,0,0,0.6)] px-3 py-3 text-center text-sm text-[#fff]">
-              Could not load photo · <span className="underline">Retry</span>
-            </button>
-          )}
+    <div ref={root} className="fixed inset-0 z-[60] min-h-[100dvh] select-none overflow-hidden bg-[#000] print:hidden" onClick={stop} role="dialog" aria-modal="true" aria-label={cur0.alt}>
+      <div ref={stage} data-photo-stage className="absolute inset-0 touch-none overflow-hidden" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{ cursor: zoomed ? 'grab' : undefined }}>
+        <div ref={track} className="absolute inset-0">
+          {(n > 1 ? [-1, 0, 1] : [0]).map((d) => { const k = mod(pos + d, n), p = list[k], l = look(k); return (
+            <div key={pos + d} aria-hidden={d ? true : undefined} className="absolute inset-y-0 w-full overflow-clip" style={{ left: `calc(${d} * (100% + ${PHOTO_GAP}px))` }}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- signed / local photo */}
+              <img key={tries} ref={d ? undefined : photo} src={l.url} alt={p.alt} draggable={false} className={`block h-full w-full object-contain ${l.state === 'ok' ? '' : 'opacity-0'}`}
+                onLoad={(e) => { if (looksBroken(e.currentTarget) && l.better) toFull(k); else setSeen((m) => ({ ...m, [l.key]: 'ok' })); }} onError={() => toFull(k)} />
+              {!l.state && <span role={d ? undefined : 'status'} aria-label={d ? undefined : 'Loading photo'} className="absolute left-1/2 top-1/2 -ml-4 -mt-4 h-8 w-8 animate-spin rounded-full border-[3px] border-[rgba(255,255,255,0.25)] border-t-[#fff]" />}
+              {l.state === 'bad' && !d && (
+                <button type="button" onClick={() => setTries((t) => t + 1)} onPointerDown={stop} className="absolute inset-x-16 top-1/2 -translate-y-1/2 rounded-xl bg-[rgba(0,0,0,0.6)] px-3 py-3 text-center text-sm text-[#fff]">
+                  Could not load photo · <span className="underline">Retry</span>
+                </button>)}
+            </div>); })}
         </div>
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-[rgba(0,0,0,0.72)] px-3 py-2 text-sm text-[#fff]">
-          <span className="min-w-0 flex-1 truncate">{cur.alt}</span>
-          {n > 1 && <span className="tabular-nums text-[rgba(255,255,255,0.75)]" aria-live="polite">{i + 1} / {n}</span>}
-          {z.s > 1 && <button type="button" onClick={() => setZ({ s: 1, x: 0, y: 0 })} className="min-h-9 rounded-lg border border-[rgba(255,255,255,0.5)] px-2.5">1×</button>}
-          {/* one photo goes at once; of a group the person ticks which ones go together (owner 27-12-2026) */}
-          {state === 'ok' && (n > 1 ? <button type="button" onClick={() => setTray(true)} aria-haspopup="true" aria-expanded={tray} aria-label={`${shares ? 'Share' : 'Download'} · ${cur.alt}`} className={barBtn}><ShareIcon share={shares} />{shares ? 'Share' : 'Download'}</button>
-            : <SharePhoto alt={cur.alt} get={async () => { const b = await bytes(i); return b && [photoFile(b, cur.alt)]; }} />)}
-        </div>
-        {n > 1 && <>
-          <button type="button" onClick={() => go(-1)} aria-label="Previous photo" className={`${roundBtn} absolute left-2 top-1/2 -translate-y-1/2 text-2xl`}>‹</button>
-          <button type="button" onClick={() => go(1)} aria-label="Next photo" className={`${roundBtn} absolute right-2 top-1/2 -translate-y-1/2 text-2xl`}>›</button>
-        </>}
+      </div>
+      <div onFocusCapture={show} className={`${bar} inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-[rgba(0,0,0,0.6)] to-transparent pb-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-[max(0.75rem,env(safe-area-inset-top))] ${bars ? 'pointer-events-none [&>button]:pointer-events-auto' : ''}`}>
+        {n > 1 ? <span className="rounded-full bg-[rgba(0,0,0,0.6)] px-3 py-1 text-sm tabular-nums text-[#fff]" aria-live="polite">{i + 1} / {n}</span> : <span />}
+        <button type="button" onClick={close} aria-label="Close photo" autoFocus className={roundBtn}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      {n > 1 && !zoomed && <>
+        <button type="button" onFocus={show} onClick={() => go(-1)} aria-label="Previous photo" className={`${bar} ${roundBtn} left-[max(0.5rem,env(safe-area-inset-left))] top-1/2 -translate-y-1/2 text-2xl`}>‹</button>
+        <button type="button" onFocus={show} onClick={() => go(1)} aria-label="Next photo" className={`${bar} ${roundBtn} right-[max(0.5rem,env(safe-area-inset-right))] top-1/2 -translate-y-1/2 text-2xl`}>›</button>
+      </>}
+      <div onFocusCapture={show} className={`${bar} inset-x-0 bottom-0 flex items-center gap-2 bg-[rgba(0,0,0,0.72)] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] pt-2 text-sm text-[#fff]`}>
+        <span className="min-w-0 flex-1 truncate">{cur0.alt}</span>
+        {zoomed && <button type="button" onClick={() => setZ(ONE, true)} aria-label="Back to 1×" className="h-11 shrink-0 rounded-lg border border-[rgba(255,255,255,0.5)] px-3 font-semibold">1×</button>}
+        {/* one photo goes at once; of a group the person ticks which ones go together (owner 27-12-2026) */}
+        {state === 'ok' && (n > 1 ? <button type="button" onClick={() => setTray(true)} aria-haspopup="true" aria-expanded={tray} aria-label={`${shares ? 'Share' : 'Download'} · ${cur0.alt}`} className={barBtn}><ShareIcon share={shares} />{shares ? 'Share' : 'Download'}</button>
+          : <SharePhoto alt={cur0.alt} get={async () => { const b = await bytes(i); return b && [photoFile(b, cur0.alt)]; }} />)}
       </div>
       {tray && <ShareTray list={list} start={i} get={bytes} close={() => setTray(false)} />}
-      {/* ✕ on the backdrop's corner, never on the photo, so it can't sit on ‹ › of a small photo */}
-      <button type="button" onClick={close} aria-label="Close photo" autoFocus className={`${roundBtn} fixed right-3 top-[max(0.75rem,env(safe-area-inset-top))] z-[61]`}>
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-      </button>
     </div>
   );
 }

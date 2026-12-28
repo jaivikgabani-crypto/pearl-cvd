@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CONTRAST } from './helpers';
-import { type MockRole, mockServer, openAs, PIN, SAVED } from './mock/data';
+import { type MockRole, mockServer, openAs, PIN, RESULT, SAVED } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -178,27 +178,31 @@ test.describe('keyboard', () => {
       if (way === 'iphone') await p.addInitScript((kb) => { const vv = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetTop: 0, offsetLeft: 0, scale: 1 }); Object.defineProperty(window, 'visualViewport', { value: vv }); (window as unknown as KbWindow).kb = (up: boolean) => { vv.height = innerHeight - (up ? kb : 0); vv.dispatchEvent(new Event('resize')); }; }, f.kb);
       await mockServer(p, base); await openAs(p, role, 'light', path); };
     const up = async (p: Page, on = true) => { if (way === 'iphone') await p.evaluate((x) => (window as unknown as KbWindow).kb(x), on); else await p.setViewportSize({ width: f.width, height: on ? f.height - f.kb : f.height }); await p.waitForTimeout(900); };
-    /** the box, and what must be seen with it, stand in the free part; the bar says the value */
+    /** the box stands in the free part with 80 px or more under it (Safari's address pill), holds what was typed, and nothing of ours floats over the keyboard */
     const seen = async (p: Page, box: ReturnType<Page['getByLabel']>, value: string) => {
-      const bar = p.locator('[data-kb-bar]'); await expect(bar).toHaveCount(1); await expect(bar).toBeVisible(); await expect(bar.locator('[data-kb-value]')).toHaveText(value); const free = f.height - f.kb; const b = (await bar.boundingBox())!; expect(Math.round(b.y + b.height)).toBe(free);
-      const top = await p.locator('[data-kb-top]').evaluateAll((l) => Math.max(0, ...l.map((x) => x.getBoundingClientRect().bottom))); const r = (await box.boundingBox())!; expect(r.y, 'under the top of the screen').toBeGreaterThanOrEqual(top); expect(r.y + r.height, 'behind the bar').toBeLessThanOrEqual(b.y); };
+      await expect(box).toHaveValue(value); await expect(p.getByRole('group', { name: 'Keyboard bar' })).toHaveCount(0);
+      const top = await p.locator('[data-kb-top]').evaluateAll((l) => Math.max(0, ...l.map((x) => x.getBoundingClientRect().bottom))); const r = (await box.boundingBox())!; expect(r.y, 'under the top of the screen').toBeGreaterThanOrEqual(top); expect(r.y + r.height, 'too low').toBeLessThanOrEqual(f.height - f.kb - 80); };
     const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/kb-${name}-${f.n}-${way}.png` }); };
     test('a long table: the first, the last and the box after it', async ({ page: p, baseURL }) => {
-      await open(p, 'laser', '/laser?job=lj1', baseURL!); const a = p.getByLabel('Piece 1 post-facing height (µm)'); await a.focus(); await up(p); await p.keyboard.type('3100'); await seen(p, a, '3100'); await expect(p.locator('[data-kb-bar]')).toContainText('µm'); await shot(p, 'table');
-      const z = p.getByLabel('Piece 26 post-facing height (µm)'); await z.focus(); await p.keyboard.type('2950'); await p.waitForTimeout(900); await seen(p, z, '2950'); await p.getByRole('button', { name: 'Next →' }).click(); const t = p.getByLabel('Total ct of the blocks'); await expect(t).toBeFocused(); await p.keyboard.type('88.5'); await p.waitForTimeout(900); await seen(p, t, '88.5'); await shot(p, 'total');
-      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Previous box' }).click(); await expect(z).toBeFocused();
-      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Done' }).click(); await expect(z).not.toBeFocused();
+      await open(p, 'laser', '/laser?job=lj1', baseURL!); const a = p.getByLabel('Piece 1 post-facing height (µm)'); await a.focus(); await up(p); await p.keyboard.type('3100'); await seen(p, a, '3100'); await shot(p, 'table');
+      const z = p.getByLabel('Piece 26 post-facing height (µm)'); await z.focus(); await p.keyboard.type('2950'); await p.waitForTimeout(900); await seen(p, z, '2950'); await z.press('Enter'); const t = p.getByLabel('Total ct of the blocks'); await expect(t).toBeFocused(); await p.keyboard.type('88.5'); await p.waitForTimeout(900); await seen(p, t, '88.5'); await shot(p, 'total');
     });
     test('make a batch: heights, the total and what stays in the packet', async ({ page: p, baseURL }) => {
       await open(p, 'supervisor', '/batches?make=1', baseURL!); const pieces = p.getByRole('region', { name: 'Pieces', exact: true }); await pieces.getByRole('searchbox').fill('PKT-36'); await pieces.getByRole('button', { name: 'Pieces', exact: true }).first().click(); for (let k = 0; k < 2; k++) await pieces.getByRole('button', { name: /^Add B/ }).first().click();
       let first = true; for (const [l, v] of [[/^Piece \d+ height \(mm\)$/, '3.12'], ['Total Starting Weight (ct)', '2.8'], [/ remaining weight \(ct\)$/, '9.4']] as const) { const b = p.getByLabel(l).last(); await b.focus(); if (first) await up(p); first = false; await b.fill(''); await p.keyboard.type(v); await p.waitForTimeout(900); await seen(p, b, v); }
       await shot(p, 'part-packet');
     });
+    test('a sheet: its boxes, the map in it and its very last box stand clear of the keyboard and above Save', async ({ page: p, baseURL }) => {
+      await open(p, 'admin', '/more', baseURL!); await p.route('**/rpc/batch_result', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ ...RESULT, cycles: RESULT.cycles.map((c) => ({ ...c, status: 'completed', locks: {} })) }) }));
+      await p.goto('/result?q=P1062'); await p.getByRole('button', { name: 'Edit result (Admin)' }).click(); const d = p.getByRole('dialog', { name: /^Edit result/ }), save = d.getByRole('button', { name: /^Save correction/ }); await d.getByRole('button', { name: /^Final heights/ }).click();
+      const box = d.locator('input[data-kb-center]'), map = d.getByLabel('Holder map'); await box.focus(); await up(p); await box.fill('3.5'); await p.waitForTimeout(700); await seen(p, box, '3.5'); const m = (await map.boundingBox())!; expect(m.y).toBeGreaterThanOrEqual(0); expect(m.y + m.height).toBeLessThanOrEqual((await d.locator('.kb-box').boundingBox())!.y + 0.5); await shot(p, 'sheet-map');
+      const last = d.getByLabel(/^Reason/); await last.focus(); await last.fill('typed wrong'); await p.waitForTimeout(900); await seen(p, last, 'typed wrong'); const r = (await last.boundingBox())!, s = (await save.boundingBox())!; expect(r.y + r.height, 'under Save').toBeLessThanOrEqual(s.y); expect(s.y + s.height).toBeLessThanOrEqual(f.height - f.kb); await shot(p, 'sheet-last');
+    });
     test('cycle result: the holder map stays above the keyboard from cell to cell', async ({ page: p, baseURL }) => {
       await open(p, 'supervisor', '/machine?code=PE23', baseURL!); const go = p.getByRole('button', { name: /make (the )?result|enter result/i }).first(); await go.click(); if (!(await p.getByLabel('Holder map').isVisible().catch(() => false))) await go.click({ timeout: 3000 }).catch(() => {}); const map = p.getByLabel('Holder map'); await expect(map).toBeVisible(); const n = await map.getByRole('button').count(); const box = p.locator('input[data-kb-center]'); await box.focus(); await up(p);
-      for (const k of [1, 2, n]) { if (k === n) await map.getByRole('button').last().click(); await expect(box).toBeFocused(); await p.keyboard.type(`3.${k}`); await p.waitForTimeout(700); await seen(p, box, `3.${k}`); await expect(p.locator('[data-kb-bar]')).toContainText(`#${k}`);
-        const m = (await map.boundingBox())!, b = (await box.boundingBox())!; expect(m.y, 'map cut off at the top').toBeGreaterThanOrEqual(0); expect(m.y + m.height, 'map above its box').toBeLessThanOrEqual(b.y); await shot(p, `result-${k}`); if (k !== n) await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Next →' }).click(); }
-      await p.getByRole('group', { name: 'Keyboard bar' }).getByRole('button', { name: 'Done' }).click(); await up(p, false); await expect(p.locator('[data-kb-bar]')).toHaveCount(0);
+      for (const k of [1, 2, n]) { if (k === n) await map.getByRole('button').last().click(); await expect(box).toBeFocused(); await p.keyboard.type(`3.${k}`); await p.waitForTimeout(700); await seen(p, box, `3.${k}`); await expect(map.locator('[aria-current]')).toHaveAccessibleName(new RegExp(` ${k}(,|$)`));
+        const m = (await map.boundingBox())!, b = (await box.boundingBox())!; expect(m.y, 'map cut off at the top').toBeGreaterThanOrEqual(0); expect(m.y + m.height, 'map above its box').toBeLessThanOrEqual(b.y); await shot(p, `result-${k}`); expect(m.y, 'map at the top').toBeLessThanOrEqual(16); if (k !== n) await box.press('Enter'); }
+      await box.press('Enter'); await expect(box).not.toBeFocused(); await up(p, false); await expect(p.locator('html')).not.toHaveAttribute('data-kb');
     });
   });
 });
@@ -230,6 +234,44 @@ test.describe('run feed and its photos', () => {
   test('phone: a share sheet that came too late asks for one more tap', async ({ browser, baseURL }) => {
     const { c, p, sent } = await phone(browser, baseURL!, 'late'); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Share · / }).tap();
     await v.getByRole('button', { name: /^Share \(1\)/ }).tap(); await v.getByRole('button', { name: /^Ready: tap to send/ }).tap(); await expect.poll(async () => (await sent()).length).toBe(1); await c.close();
+  });
+  /** real fingers: each step is where every finger is now (Playwright's own touch is one tap) */
+  type Fingers = { x: number; y: number }[];
+  const touch = async (p: Page) => { const s = await p.context().newCDPSession(p); const send = (type: string, f: Fingers) => s.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: f.map((q, id) => ({ ...q, id })) });
+    return { down: (f: Fingers) => send('touchStart', f), move: async (from: Fingers, to: Fingers, n = 6) => { for (let k = 1; k <= n; k++) { await send('touchMove', from.map((a, i) => ({ x: a.x + ((to[i].x - a.x) * k) / n, y: a.y + ((to[i].y - a.y) * k) / n }))); await p.waitForTimeout(16); } }, up: () => send('touchEnd', []) }; };
+  test('phone: the viewer fills the screen; swipe, zoom, pan, one tap and a pull down', async ({ browser, baseURL }) => {
+    const { c, p } = await phone(browser, baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().tap(); const v = p.getByRole('dialog'), t = await touch(p); const at = (x: number, y: number) => [{ x, y }]; const shot = async (n: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/viewer-${n}.png` }); };
+    expect(await v.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 844 }); expect(await v.evaluate((x) => getComputedStyle(x).backgroundColor)).toBe('rgb(0, 0, 0)'); await expect(v.getByText('1 / 2')).toBeVisible(); await expect(v.getByRole('button', { name: /^Share/ })).toBeVisible(); await shot('open');
+    const mid = v.locator('[data-photo-stage] div:not([aria-hidden]) > img'), box = async () => (await mid.boundingBox())!;
+    // sideways: with the finger, back when short, on when past 20 %
+    await t.down(at(300, 400)); await t.move(at(300, 400), at(250, 402)); expect((await box()).x).toBeCloseTo(-50, 0); await p.waitForTimeout(120); await t.up(); await p.waitForTimeout(350); await expect(v.getByText('1 / 2')).toBeVisible(); expect((await box()).x).toBe(0);
+    await t.down(at(300, 400)); await t.move(at(300, 400), at(190, 402)); await shot('swipe'); await p.waitForTimeout(120); await t.up(); await expect(v.getByText('2 / 2')).toBeVisible(); expect((await box()).x).toBe(0);
+    await t.down(at(100, 400)); await t.move(at(100, 400), at(170, 400), 3); await t.up(); await expect(v.getByText('1 / 2')).toBeVisible();   // a flick
+    await v.getByRole('button', { name: 'Next photo' }).tap(); await expect(v.getByText('2 / 2')).toBeVisible(); await v.getByRole('button', { name: 'Previous photo' }).tap(); await expect(v.getByText('1 / 2')).toBeVisible();
+    // one tap hides the bars, one more shows them
+    const bars = async () => Number(await v.getByRole('button', { name: 'Close photo' }).evaluate((x) => getComputedStyle(x.parentElement!).opacity)); await p.touchscreen.tap(195, 300); await expect.poll(bars).toBe(0); await shot('bare'); await p.waitForTimeout(300); await p.touchscreen.tap(195, 300); await expect.poll(bars).toBe(1); await p.waitForTimeout(300);
+    // two taps: 2.5× there, arrows away; a drag pans to the photo's edge and no further, it does not change the photo; two taps: back
+    await p.touchscreen.tap(195, 420); await p.touchscreen.tap(195, 420); await p.waitForTimeout(350); expect((await box()).width).toBeCloseTo(975, 0); await expect(v.getByRole('button', { name: 'Next photo' })).toHaveCount(0); await shot('zoomed');
+    await t.down(at(50, 420)); await t.move(at(50, 420), at(380, 420)); await t.up(); expect((await box()).x).toBeLessThanOrEqual(0.5); await expect(v.getByText('1 / 2')).toBeVisible(); await v.getByRole('button', { name: 'Back to 1×' }).tap(); await p.waitForTimeout(350); expect((await box()).width).toBe(390);
+    // two fingers: 3× and at most 5×, around their middle
+    const a = [{ x: 175, y: 422 }, { x: 215, y: 422 }]; await t.down(a); await t.move(a, [{ x: 135, y: 422 }, { x: 255, y: 422 }]); expect((await box()).width).toBeCloseTo(1170, -1); const b0 = await box(); expect(b0.x + b0.width / 2).toBeCloseTo(195, 0); await t.move([{ x: 135, y: 422 }, { x: 255, y: 422 }], [{ x: 5, y: 422 }, { x: 385, y: 422 }]); expect((await box()).width).toBeCloseTo(1950, 0); await t.up();
+    await v.getByRole('button', { name: 'Back to 1×' }).tap(); await p.waitForTimeout(350);
+    // down: a short pull springs back, a long one closes
+    await t.down(at(195, 300)); await t.move(at(195, 300), at(197, 370)); expect((await box()).y).toBeCloseTo(70, 0); await p.waitForTimeout(120); await t.up(); await p.waitForTimeout(350); expect((await box()).y).toBe(0);
+    await t.down(at(195, 300)); await t.move(at(195, 300), at(197, 520)); await shot('pull'); await t.up(); await expect(v).toHaveCount(0); await c.close();
+  });
+  test('phone: the cropper zooms with two fingers and saves exactly what the box shows', async ({ browser, baseURL }) => {
+    const c = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await c.newPage(); await go(p, 'supervisor', '/batches?make=1', baseURL!);
+    const buffer = Buffer.from(await p.evaluate(() => { const k = document.createElement('canvas'); k.width = 1200; k.height = 900; const g = k.getContext('2d')!; g.fillStyle = '#446'; g.fillRect(0, 0, 1200, 900); g.fillStyle = '#c33'; g.fillRect(0, 0, 600, 450); return k.toDataURL('image/png').split(',')[1]; }), 'base64');
+    const made = () => p.evaluate(() => (window as unknown as { made: string[] }).made); await p.evaluate(() => { const w = window as unknown as { made: string[] }; w.made = []; const was = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (...a) { w.made.push(`${this.width}x${this.height}`); return was.apply(this, a); }; });
+    await p.locator('main input[type=file][accept^="image"]:not([capture])').first().setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer }); const d = p.getByRole('dialog', { name: 'Crop photo' }), im = d.getByAltText('Photo to crop'), rect = d.locator('[data-crop-rect]'); await expect(im).toBeVisible(); const t = await touch(p); const box = async (l = im) => (await l.boundingBox())!;
+    const b = await box(), m = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; const two = (r: number, dx = 0, dy = 0) => [{ x: m.x - r + dx, y: m.y + dy }, { x: m.x + r + dx, y: m.y + dy }]; await expect(d.getByRole('button', { name: 'Back to 1×' })).toHaveCount(0);
+    // one finger on the photo, then the second: a pinch, and the crop box stays as it was; the fingers also carry the photo to its corner
+    await t.down(two(40)); await t.move(two(40), two(80)); expect((await box()).width).toBeCloseTo(b.width * 2, 0); await t.move(two(80), two(80, 188, 170)); await t.up(); const z = await box(), r0 = await box(rect); expect(r0.width).toBeCloseTo(z.width, 0); expect(z.x).toBeGreaterThanOrEqual(19); await expect(d.getByRole('button', { name: 'Reset' })).toHaveCount(0);
+    // the corner handle: 60 screen px at 2× is half as much of the photo
+    const from = [{ x: z.x + 4, y: z.y + 4 }], to = [{ x: z.x + 64, y: z.y + 64 }]; await t.down(from); await t.move(from, to); await t.up(); const r1 = await box(rect); expect(r1.x - r0.x).toBeCloseTo(60, 0); expect(r1.y - r0.y).toBeCloseTo(60, 0); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/crop-zoomed.png` });
+    const want = { w: 1200 * (1 - 60 / z.width), h: 900 * (1 - 60 / z.height) }; await d.getByRole('button', { name: 'Back to 1×' }).tap(); expect((await box()).width).toBeCloseTo(b.width, 0); expect((await box(rect)).x - b.x).toBeCloseTo(30, 0);
+    await d.getByRole('button', { name: 'Save photo' }).tap(); await expect(d).toHaveCount(0); const [w, h] = (await made())[0].split('x').map(Number); expect(Math.abs(w - want.w)).toBeLessThanOrEqual(3); expect(Math.abs(h - want.h)).toBeLessThanOrEqual(3); await c.close();
   });
   test('computer: the same button saves the files', async ({ page: p, baseURL }) => {
     await p.setViewportSize({ width: 1280, height: 800 }); await go(p, 'admin', '/machine?code=PE09', baseURL!); await p.getByRole('button', { name: /^Open PE09 Reading/ }).first().click(); const v = p.getByRole('dialog'); await v.getByRole('button', { name: /^Download · / }).click();

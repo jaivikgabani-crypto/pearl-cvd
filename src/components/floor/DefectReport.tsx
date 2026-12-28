@@ -61,7 +61,7 @@ export default function DefectReport({ m: live, done }: { m: Machine; done: () =
     });
   };
   return (
-    <div className="space-y-4" data-kb-context={`${m.code} · Defect report`}>
+    <div className="space-y-4">
       <DraftBar draft={DK} />
       <p className="text-sm text-slate-600">Report what you see on {m.code}. The owner and supervisor see it on the machine&apos;s run page.</p>
       <DefectFields m={m} value={d} onChange={setD} />

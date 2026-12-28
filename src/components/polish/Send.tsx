@@ -7,7 +7,6 @@ import { clean, Off, UmBox } from '@/components/laser/HeightTable';
 import HeightsPaste from '@/components/floor/HeightsPaste';
 import HoldPick from '@/components/HoldPick';
 import LossNote from '@/components/LossNote';
-import { polishLot, useLotTexts } from '@/components/LotTitle';
 import Num from '@/components/Num';
 import { PeCode } from '@/components/PeCode';
 import PhotoInput from '@/components/PhotoInput';
@@ -48,7 +47,7 @@ function Hold({ x, held, ct, setCt, set, close }: { x: PolishPiece; held?: strin
 }
 
 export default function PolishSend({ job: whole, reason, onSent }: { job: PolishJob; reason?: string; onSent: (s: Sent) => void }) {
-  const [name] = useLotTexts([polishLot(whole)]); const all = whole.pieces; const [ver] = useState(() => layoutVer(whole));
+  const all = whole.pieces; const [ver] = useState(() => layoutVer(whole));
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid, setSid] = useState(() => uuid());
   const [blank] = useState<Draft>(() => ({ ver, pre: {}, after: {}, dia: {}, held: {}, total: '', photos: [], some: null }));
   const d = useServerDraft<Draft>('polish', whole.id, blank); const w: Draft = d.v.ver === ver ? { ...blank, ...d.v } : blank;   // pieces were moved since: the old numbers say nothing
@@ -76,7 +75,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
   };
   const grid = `grid ${op ? 'grid-cols-[2.75rem_minmax(0,1fr)_3.5rem_minmax(0,1fr)_2.75rem]' : 'grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem]'} items-center gap-1.5`;
   return (
-    <div className="space-y-4" data-kb-context={`${name} · Enter work`}>
+    <div className="space-y-4">
       <WorkDraft d={d} />
       {all.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
         <div className="grid grid-cols-2 gap-2" role="group" aria-label="Which pieces go now"><button type="button" aria-pressed={!some} onClick={() => put({ some: null })} className={chip(!some)}>All {all.length} pieces</button>

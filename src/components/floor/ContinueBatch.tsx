@@ -97,7 +97,7 @@ function ContinueForm({ floor, done, initial }: ContinueProps) {
     });
   };
   return (
-    <div className="space-y-4" data-kb-context={b ? `Continue ${batchTitle(b)}` : undefined}>
+    <div className="space-y-4">
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         {/* picker (owner 21-12-2026): search or scan, newest-ended first; once picked it folds behind Change batch */}
         <p className="text-sm font-medium">Batch (after its last cycle)</p>

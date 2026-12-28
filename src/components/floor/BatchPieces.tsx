@@ -67,7 +67,7 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
     </Card>
       {sel && !picking && <Sheet label={`Piece ${sel.cell_no}`} title={`Piece ${sel.cell_no}`} width="max-w-sm" close={close}
         footer={<Button kind="ghost" full onClick={close}>Cancel</Button>}>
-        <div data-kb-context={`${batchTitle(b, 'batch')} · piece ${sel.cell_no}`}>
+        <div>
           <p className="mb-4 text-sm text-slate-700"><PeCode no={sel.piece_no} hint={sel.piece_type === 'block' ? batchHint(b) : undefined} /><span className="block text-slate-600">{[sel.piece_type, hOf(sel) != null && `${hOf(sel)!.toFixed(2)} mm`, sel.start_weight != null && !grown && `${Number(sel.start_weight).toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></p>
           {!step ? <div className="space-y-2">
             <Button kind="danger" full onClick={() => setStep('hold')} disabled={b.cells.length < 2}>Hold it</Button>

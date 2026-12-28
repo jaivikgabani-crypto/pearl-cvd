@@ -32,8 +32,8 @@ export function AimFields({ procs, v, set, note }: { procs: string[]; v: AimText
     <div className="space-y-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900 ring-1 ring-inset ring-slate-300">
       <div className="grid gap-3 min-[360px]:grid-cols-2">
         {on.slices && <label className="flex flex-col justify-between font-medium">{SLICES_WORD}<input {...nk} className={box} placeholder="e.g. 4" aria-label={SLICES_WORD} value={v.n} onChange={(e) => set({ n: e.target.value })} /></label>}
-        {on.face && <label className={`flex flex-col justify-between font-medium ${on.slices || on.seed ? '' : 'col-span-full'}`}>{FACE_WORD} (µm)<input {...nk} data-kb-unit="µm" className={box} placeholder={on.slices ? '700 or 0.70' : '4500 or 4.50'} aria-label={FACE_WORD} value={v.face} onChange={(e) => set({ face: e.target.value })} /></label>}
-        {on.seed && <label className={`flex flex-col justify-between font-medium ${on.face && !on.slices ? '' : 'col-span-full'}`}>{SEED_WORD} (µm)<input {...nk} data-kb-unit="µm" className={box} placeholder="500 or 0.50" aria-label={SEED_WORD} value={v.seed} onChange={(e) => set({ seed: e.target.value })} /></label>}
+        {on.face && <label className={`flex flex-col justify-between font-medium ${on.slices || on.seed ? '' : 'col-span-full'}`}>{FACE_WORD} (µm)<input {...nk} className={box} placeholder={on.slices ? '700 or 0.70' : '4500 or 4.50'} aria-label={FACE_WORD} value={v.face} onChange={(e) => set({ face: e.target.value })} /></label>}
+        {on.seed && <label className={`flex flex-col justify-between font-medium ${on.face && !on.slices ? '' : 'col-span-full'}`}>{SEED_WORD} (µm)<input {...nk} className={box} placeholder="500 or 0.50" aria-label={SEED_WORD} value={v.seed} onChange={(e) => set({ seed: e.target.value })} /></label>}
       </div>
       {note}
       {bad ? <p className="text-red-700" role="alert">{bad}</p> : said ? <p className="font-semibold tabular-nums" aria-live="polite">{said}</p> : <p>In µm or mm. The laser sees it large on its job.</p>}

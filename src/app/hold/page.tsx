@@ -90,7 +90,7 @@ export default function HoldPage() {
           {holdParts(h.reason).why && <p className="break-words text-sm text-slate-600">Why: {holdParts(h.reason).why}</p>}
           {may && <HoldPick value={h.decision ?? null} label="This piece is" onChange={(d) => decide([h], d)} />}
           {may && (open?.id === h.cell_id ? (
-            <div className="flex gap-2" data-kb-context={`Hold · ${h.code ?? h.piece_no}`}>
+            <div className="flex gap-2">
               <input autoFocus value={val} onChange={(e) => setVal(e.target.value)}
                 aria-label="Scrap reason" placeholder="Why scrap?"
                 className="h-12 min-w-0 flex-1 rounded-xl border border-slate-300 px-3" />

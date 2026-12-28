@@ -14,6 +14,9 @@ export function initRect(W: number, H: number, aspect: number | null, size = 0.8
   return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
 }
 
+/** A drag in screen pixels as a part of the photo: `stage` is the photo as it is drawn now, so at 3× the same finger moves the box a third as far. */
+export const cropDelta = (px: number, py: number, stage: { width: number; height: number }) => ({ dx: px / stage.width, dy: py / stage.height });
+
 /** Drag the whole box, kept inside the photo. */
 export function moveRect(r: Rect, dx: number, dy: number): Rect {
   return { ...r, x: clamp(r.x + dx, 0, 1 - r.w), y: clamp(r.y + dy, 0, 1 - r.h) };

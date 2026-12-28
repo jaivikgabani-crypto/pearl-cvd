@@ -219,7 +219,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
   }, [pick, pieces, picked]);   // eslint-disable-line react-hooks/exhaustive-deps
   const hsOn = placed.map((c) => c.start_height); const sp = spread(hsOn); const odd = sp?.wide ? oddOnes(placed) : []; const mid = middle(hsOn); const full = slots.length ? Math.min(100, (placed.length / slots.length) * 100) : 0;
   return (
-    <div className="space-y-4" data-kb-context={['Batch', identCode, identRun.trim()].filter(Boolean).join(' · ')}>
+    <div className="space-y-4">
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
@@ -298,7 +298,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           <ol className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3" aria-label="Height of each piece">{placed.map((c) => { const row = stock.get(c.piece_id), was = row?.[6]; const moved = was != null && Number(was) > 0 && Number(c.start_height) > 0 && Math.abs(Number(was) - Number(c.start_height)) > 0.004; const bad = !(Number(c.start_height) > 0) || oddHeight(c.start_height); return (
             <li key={c.piece_id} className="min-w-0"><span className="flex min-w-0 items-baseline gap-1 text-xs"><b className="text-sm">{c.cell_no}.</b><PeCode no={c.piece_no} hint={{ machine: row?.[8], run: row?.[9], size: row?.[4] }} serial={false} /></span>
               <input {...nk} value={hText[c.piece_id] ?? (Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : '')} onChange={(e) => setHeight(c.piece_id, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNextField(e.currentTarget); } }}
-                enterKeyHint="next" data-kb-unit="mm" aria-label={`Piece ${c.cell_no} height (mm)`} aria-invalid={bad} className={`mt-0.5 h-12 w-full min-w-0 rounded-xl border bg-white px-3 text-right text-lg tabular-nums ${bad ? 'border-amber-500' : 'border-slate-300'}`} />
+                enterKeyHint="next" aria-label={`Piece ${c.cell_no} height (mm)`} aria-invalid={bad} className={`mt-0.5 h-12 w-full min-w-0 rounded-xl border bg-white px-3 text-right text-lg tabular-nums ${bad ? 'border-amber-500' : 'border-slate-300'}`} />
               {moved && <span className="block text-right text-xs text-slate-900">was {Number(was).toFixed(2)}</span>}</li>); })}</ol></div>}
       </section>
 

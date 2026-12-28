@@ -3,7 +3,7 @@
 :root {
   --l0: #f3f5f8;                          /* canvas */
   --l1: #ffffff;                          /* surface: cards, lists, tables; solid, never blurred */
-  --l2: rgba(255, 255, 255, 0.72);        /* floating chrome: top bar, tab bar, FocusBar, StickyBar */
+  --l2: rgba(255, 255, 255, 0.72);        /* floating chrome: top bar, tab bar, StickyBar */
   --l3: #ffffff;                          /* sheets and dialogs */
   --scrim: rgba(9, 11, 14, 0.55);
   --ink-1: rgba(17, 19, 23, 0.95);
