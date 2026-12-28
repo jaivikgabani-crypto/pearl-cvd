@@ -10,7 +10,7 @@ const T0 = Date.now(), H = 3_600_000; const ago = (h: number) => new Date(T0 - h
 const PERMS = ['floor.checklist', 'floor.end_cycle', 'floor.load_batch', 'floor.machine_status', 'floor.photos', 'floor.reading', 'floor.start_cycle', 'laser.issue', 'laser.receive', 'laser.supervise', 'laser.view', 'machines.view', 'machine.maintenance', 'polish.work', 'stock.boxes', 'stock.view'];
 const PEOPLE = ([['operator', 'Test Operator'], ['supervisor', 'Test Incharge'], ['admin', 'Test Admin'], ['owner', 'Test Owner'], ['laser', 'Test Laser'], ['polish', 'Test Polish']] as const).map(([k, name]) => ({
   id: `p-${k}`, name, role: k === 'owner' ? 'admin' : k, owner: k === 'owner', pin_hash: HASH, has_pin: true, locked_until: null, shift: null, perms: k === 'polish' ? ['polish.work'] : k === 'laser' ? ['laser.issue', 'laser.receive', 'laser.view'] : k === 'admin' || k === 'owner' ? [...PERMS, 'reports.view', 'admin.manage', 'utility.entry', 'stock.purchase'] : PERMS }));
-const BOOT = { device: { id: 'dev', label: 'Mock', site_id: 's', mode: 'personal', area: null, person_id: null, roles: [] }, site: { id: 's', code: 'T', name: 'Test' }, people: PEOPLE, server_time: ago(0) };
+export const BOOT = { device: { id: 'dev', label: 'Mock', site_id: 's', mode: 'personal', area: null, person_id: null, roles: [] }, site: { id: 's', code: 'T', name: 'Test' }, people: PEOPLE, server_time: ago(0) };
 
 // ── floor ──
 const code = (n: number) => `PE${String(n).padStart(2, '0')}`; const MON = ['DEC', 'NOV', 'OCT'];

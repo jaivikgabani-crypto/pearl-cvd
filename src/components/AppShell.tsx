@@ -18,6 +18,8 @@ import { DESK_PLACES, deskOf, mayBoxes, packetLink, stationAllows, stationOf } f
 import { counts, subscribe } from '@/lib/outbox';
 import { DEVICE_OFF, useSession } from '@/lib/session';
 import PersonPicker from './PersonPicker';
+import LockScreen from './passkey/LockScreen';
+import PasskeyOffer from './passkey/PasskeyOffer';
 import ReceiveBanner from './ReceiveBanner';
 import SavedAck from './SavedAck';
 import CropHost from './CropHost';
@@ -57,7 +59,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden><path d={d} /></svg>);
 
 export default function AppShell({ children }: { children: ReactNode }) {
-  const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice } = useSession();
+  const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice, passkey } = useSession();
   const [askOut, setAskOut] = useState(false);
   const path = usePathname(); const router = useRouter();
   useScrollKeep(path);   // Back returns to the same place in a list (owner 14-12-2026)
@@ -167,6 +169,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   });
   if (isSetup) return <>{children}</>;
   if (!ready || !signedIn) return <StartLoading />;
+  // a personal phone with Face ID / Fingerprint: its own lock screen, with nothing of the app around or behind it (PR 163)
+  const owner = passkey && boot?.people.find((p) => p.id === passkey.personId);
+  if (!person && passkey && owner && owner.has_pin && bootError !== DEVICE_OFF) return <LockScreen who={owner} passkey={passkey} />;
 
   // every place this person may open; the bottom bar shows the ones of their working screen (owner 08-12-2026), the rest are under More
   const all: { href: string; label: string; icon: string; on: boolean; aria?: string }[] = [
@@ -225,6 +230,7 @@ export default function AppShell({ children }: { children: ReactNode }) {
               {station ? `${pageName(bounced)} is not open for the ${station === 'laser' ? 'Laser' : 'Polish'} desk, so ${station === 'laser' ? 'Laser' : 'Polish'} is shown.` : `${pageName(bounced)} is for Admin and Shift Incharge, so Today is shown.`}</p>}
             <ReceiveBanner />{shut ? null /* being sent to its own screen: the other page does not ask the server first */ : children}</div>
           <SavedAck />
+          <PasskeyOffer />
           <CropHost />
           <RefractFilter />
           {/* phone: floating liquid-glass bar (owner 05-12-2026) — the places in one pill, More as its own round button */}

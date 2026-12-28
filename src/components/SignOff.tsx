@@ -6,6 +6,8 @@ import { checkPinOffline, triesText } from '@/lib/pin';
 import { type BootPerson, useSession } from '@/lib/session';
 import { type Staff, staffOf } from '@/lib/staff';
 import PinPad from './PinPad';
+import BioSign from './passkey/BioSign';
+import { mayUseBio } from '@/lib/passkey/fallback';
 import { roleLabel } from './PersonPicker';
 import { currentShift, onShift, SHIFT_LABEL } from '@/lib/shift';
 import { Button } from './ui/Button';
@@ -36,26 +38,30 @@ function SignerChips<P extends Staff>({ list, me, sug, onPick }: { list: P[]; me
 const cancelBtn = (onCancel: () => void) => <button onClick={onCancel} className="press btn-ghost min-h-11 shrink-0 rounded-xl px-3">Cancel</button>;
 
 /** renew the person's sign-in when it ends within this time */
-const RENEW_MS = 10 * 60_000;
+export const RENEW_MS = 10 * 60_000;
 
 export default function SignOff({ title, detail, allowOther = false, signer, onSigned, onCancel, fullTitle, allowedRoles }:
   { title: string; /** shown above the keypad: the locked time, the running hours */ detail?: ReactNode; allowOther?: boolean; allowedRoles?: string[]; signer?: string | null; /** title already names the signer */ fullTitle?: boolean; onSigned: (person: BootPerson) => void | Promise<void>; onCancel: () => void }) {
-  const { boot, person, signInPerson } = useSession();
+  const { boot, person, signInPerson, passkey } = useSession();
+  const [usePin, setUsePin] = useState(false);
   const me = boot?.people.find((p) => p.id === person?.personId) ?? null;
   const fixed = signer ? boot?.people.find((p) => p.id === signer) ?? null : null;
   const [who, setWho] = useState<BootPerson | null>(fixed ?? (allowOther ? null : me));
   if (!boot || !person) return null;
+  const signed = async (p: BootPerson) => { try { await onSigned(p); } catch (e) { return (e as Error)?.message || 'Not saved'; } return null; };   // refused by the server: say why, keep the form
   if (!who) return (
     <Sheet label={`${title}: who signs?`} title={`${title}: who signs?`} width="max-w-sm" onScrim={null} action={cancelBtn(onCancel)}>
       <SignerChips list={[...(me && mayPick(me, allowedRoles) ? [me] : []), ...boot.people.filter((p) => p.id !== me?.id && p.has_pin && mayPick(p, allowedRoles))]} me={me?.id} onPick={setWho} />
     </Sheet>);
+  // the phone's own person on their personal phone: Face ID / Fingerprint (PR 163). Anyone else always types their own PIN.
+  if (!usePin && passkey && mayUseBio(passkey, who.id, person.personId))
+    return <BioSign title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} who={who} passkey={passkey} onSigned={signed} onPin={() => setUsePin(true)} onCancel={onCancel} />;
   return <PinPad title={fullTitle ? title : `${title} · ${who.name}`} detail={detail} onCancel={onCancel} onSubmit={async (pin) => {
     const r = await checkPinOffline(who.id, pin, who.pin_hash);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : r.error === 'LOCKED' ? 'Locked for 5 minutes' : 'This person has no PIN yet';
     // the sign-in ends soon (owner 16-12-2026: saves failed on the server with NO_VALID_PERSON_SESSION): this PIN signs in again first
     if (who.id === person.personId && Date.parse(person.expiresAt) - Date.now() < RENEW_MS) { const e = await signInPerson(who, pin); if (e) return e; }
-    try { await onSigned(who); } catch (e) { return (e as Error)?.message || 'Not saved'; }   // refused by the server: say why, keep the form
-    return null;
+    return signed(who);
   }} />;
 }
 
