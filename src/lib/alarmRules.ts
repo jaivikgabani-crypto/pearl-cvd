@@ -14,14 +14,16 @@ const item = (label: string, category: Category, utility = false): AlarmItem => 
 
 const RULES: [RegExp, (m: RegExpExecArray) => AlarmItem][] = [
   [/(chamber|stage|mw)\s*water\s*flow(?:\s*(?:too\s*)?(?:low|lo))?/gi, (m) => item(`${word(m[1])} Water Flow Low`, 'cooling', true)],
-  [/(mw\s*head|mw\s*cpu|stage|chamber)\s*(?:(in|out)\s+)?(?:water\s*)?temp(?:erature|\.)?\s*(?:too\s*)?(?:high|hi)/gi,
-    (m) => item(`${word(m[1])}${m[2] ? ` ${m[2].toUpperCase()}` : ''} Water Temp High`, 'cooling')],
+  [/(mw\s*head|mw\s*cpu|stage|chamber)\s*(?:(in|out)\s+)?(water\s*)?temp(?:erature|\.)?\s*(?:too\s*)?(?:high|hi)/gi,
+    (m) => item(`${word(m[1])}${m[2] ? ` ${m[2].toUpperCase()}` : ''}${m[3] ? ' Water' : ''} Temp High`, 'cooling')],   // "MW Head Temp" is the head itself, not its water
+  [/water\s*temperature/gi, () => item('Water Temperature', 'cooling')],
   [/(?:checksum\s*error\s*)?muegge\s*bus(?:\s*checksum(?:\s*error)?)?/gi, () => item('Muegge Bus Checksum Error', 'microwave')],
   [/checksum\s*error/gi, () => item('Checksum Error', 'microwave')],
   [/communication,?\s*magnetron\s*head/gi, () => item('Magnetron Head Communication', 'microwave')],
+  [/magnetron\s*head/gi, () => item('Magnetron Head', 'microwave')],
   [/magnetron\s*not\s*permissible/gi, () => item('Magnetron Not Permissible', 'microwave')],
   [/mains\s*voltage(?:\s*(?:too\s*)?(?:low|high|lo|hi|failure|fail|error|missing))?/gi, (m) => item(m[0].replace(/\s+/g, ' '), 'microwave')],
-  [/set\s*point\s*power\s*too\s*low/gi, () => item('Setpoint Power Too Low', 'microwave')],
+  [/set\s*point\s*power\s*(?:is\s*)?too\s*low/gi, () => item('Setpoint Power Too Low', 'microwave')],
   [/power\s*supply(?:\s*(?:error|fault|failure|not ready|off))?/gi, (m) => item(m[0].replace(/\s+/g, ' '), 'microwave')],
   [/chamber\s*pressure\s*overshoot/gi, () => item('Chamber Pressure Overshoot', 'process')],
   [/temperature\s*(?:too\s*)?low/gi, () => item('Temperature Low', 'process')],

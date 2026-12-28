@@ -9,6 +9,8 @@ import PhotoView from '@/components/PhotoView';
 import { Empty, Loading, Section, Stat } from '@/components/ui';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
+import { isOwner } from '@/lib/desk';
+import { useSession } from '@/lib/session';
 import { plansText } from '@/lib/shiftHandover';
 import { defectLines } from '@/lib/saved';
 import { memItem } from '@/lib/answer';
@@ -20,6 +22,8 @@ export const FIELDS: [key: string, label: string, unit?: string][] = [
   ['temp', 'Temp', '°C'], ['power', 'Power', 'W'], ['ref_power', 'RP'], ['chamber_set', 'Chamber set'], ['chamber', 'Chamber'],
   ['plenum_set', 'Plenum set'], ['plenum', 'Plenum'], ['h2', 'H2', 'sccm'], ['ch4', 'CH4'], ['o2', 'O2'], ['n2', 'N2'], ['ar', 'Ar'],
   ['m_torr', 'Pressure', 'mTorr'], ['moly_temp', 'Moly temp', '°C'], ['moly_h', 'Moly H', 'mm'], ['total_pcs', 'Pcs'], ['size', 'Size', 'mm']];
+/** the recipe's gases: with the recipe name, the Owner's only (28-12-2026) */
+const GASES = ['ch4', 'n2', 'ar'];
 const TRENDS = ['temp', 'power', 'chamber', 'plenum', 'h2', 'moly_temp'];
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const hrs = (a?: string | null, b?: string | null) => (a ? Math.max(0, ((b ? new Date(b) : new Date()).getTime() - new Date(a).getTime()) / 3_600_000) : null);
@@ -34,6 +38,7 @@ export function Spark({ values }: { values: number[] }) {
 }
 
 export default function RunningData({ m }: { m: Machine }) {
+  const { person, boot } = useSession(); const owner = isOwner(person, boot);
   const picked = useRef(false); const [kept0] = useState<string>(() => memGet<any[]>(`run_list:${m.id}`)?.[0]?.id ?? '');
   const [cycles, setCycles] = useState<any[] | null>(() => memGet<any[]>(`run_list:${m.id}`) ?? null); const [pick, setPick] = useState<string>(kept0);
   const [d, setD] = useState<{ batch: any; recipe: string | null; readings: any[]; reports: any[]; who: Record<string, string>; dev: Record<string, string>; photos: any[] } | null>(() => memGet<any>(`run_data:${pick}`) ?? null);
@@ -87,7 +92,7 @@ export default function RunningData({ m }: { m: Machine }) {
     // the full originals only when a photo is opened (PhotoView path), not for every thumbnail (owner 22-12-2026)
   }, [d, machinePh]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const shown = useMemo(() => FIELDS.filter(([k]) => d?.readings.some((r) => num(r[k]) !== null)), [d]);
+  const shown = useMemo(() => FIELDS.filter(([k]) => (owner || !GASES.includes(k)) && d?.readings.some((r) => num(r[k]) !== null)), [d, owner]);
   if (err) return <p role="alert" className="m-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{err}</p>;
   if (!cycles) return <Loading text="Loading running data…" />;
   if (!cycles.length) return <Empty>No runs on {m.code} yet.</Empty>;
@@ -113,7 +118,8 @@ export default function RunningData({ m }: { m: Machine }) {
           <Stat label="Pieces" value={d.batch?.total_pieces ?? '—'} sub={d.batch?.total_weight ? `${d.batch.total_weight} ct` : undefined} />
           <Stat label="Moly" value={d.batch?.no_of_moly ?? '—'} sub={d.batch?.moly_stacking_text ?? undefined} />
           <Stat label="Seed size" value={d.batch?.seed_size ?? '—'} sub={d.batch?.seed_make ?? undefined} />
-          <Stat label="Recipe" value={d.recipe ?? '—'} sub={cyc?.avg_growth_rate ? `growth ${Number(cyc.avg_growth_rate).toFixed(2)} µm/h` : undefined} />
+          {owner ? <Stat label="Recipe" value={d.recipe ?? '—'} sub={cyc?.avg_growth_rate ? `growth ${Number(cyc.avg_growth_rate).toFixed(2)} µm/h` : undefined} />
+            : <Stat label="Growth" value={cyc?.avg_growth_rate ? `${Number(cyc.avg_growth_rate).toFixed(2)} µm/h` : '—'} />}
           <Stat label="Started by" value={cyc?.started_by_name ?? '—'} sub={cyc?.ended_by_name ? `ended by ${cyc.ended_by_name}` : undefined} />
           <Stat label="Readings" value={d.readings.length} sub={d.readings.length ? `last ${when(d.readings.at(-1)?.taken_at)}` : undefined} />
         </div>}

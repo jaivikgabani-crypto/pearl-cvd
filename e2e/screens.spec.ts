@@ -72,6 +72,8 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'telemetry-manual', role: 'operator', path: '/machine?code=PE01&do=reading', act: async (p) => { await p.getByRole('button', { name: 'Enter manually' }).click(); await expect(p.getByLabel(/^Power/).first()).toHaveValue('5850'); await expect(p.getByLabel(/^Temp/).first()).toHaveValue('973'); await expect(p.getByRole('button', { name: 'Use live values again' })).toBeVisible(); } },
   // no collector on the machine: the form as it has always been
   { name: 'telemetry-off-reading', role: 'operator', path: '/machine?code=PE02&do=reading', act: async (p) => { await expect(p.getByLabel(/^Temp/).first()).toBeVisible(); await none(p, /From the live machine|Enter manually/); } },
+  // recipe and its gases (CH4, N2, Ar) are the Owner's only, on the running data too (28-12-2026)
+  { name: 'telemetry-run-data', role: 'admin', path: '/machine?code=PE09&do=running', act: async (p) => { await text(p, 'H2'); await text(p, 'O2'); for (const x of ['CH4', 'N2', 'Ar', 'Recipe', 'R3']) await none(p, new RegExp(`^${x}$`)); } },
   // already done at laser (0181): where the pieces go is said before the PIN; the green tick shows the new number
   { name: 'backlog-confirm', role: 'admin', path: '/backlog', act: async (p) => { await p.getByRole('list', { name: 'Backlog chocolates' }).getByRole('button').click(); await p.getByRole('radio', { name: /Separated into blocks/ }).check(); await p.getByRole('button', { name: 'Check before saving' }).click();
     await text(p, 'The pieces STAY WITH THE BATCH'); await text(p, 'Already moved on: not changed (1)'); await text(p, 'This cannot be undone.'); } },

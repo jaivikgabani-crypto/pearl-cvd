@@ -53,6 +53,13 @@ describe('LabVIEW alarm text', () => {
     expect(of('H2 Act Flow Error,O2 Below Low Alarm Value,Ar Act Flow Error')).toEqual(Array(3).fill(['gas', false]));
     expect(of('CDA Air Low,H2 Inlet Pressure HI,Ar Inlet Pressure LO')).toEqual(Array(3).fill(['utility', true]));
   });
+  it('names the lines seen on PE07', () => {
+    expect(names('Setpoint Power Is Too Low')).toEqual(['Setpoint Power Too Low']);
+    expect(names('Checksum errorWater temperature, power supply')).toEqual(['Checksum Error', 'Water Temperature', 'power supply']);
+    expect(names('Checksum errorWater temperature, magnetron headStage OUT Water Temp High,')).toEqual(['Checksum Error', 'Water Temperature', 'Magnetron Head', 'Stage OUT Water Temp High']);
+    expect(normalizeAlarm('magnetron head')).toEqual([{ label: 'Magnetron Head', category: 'microwave', utility: false }]);
+    expect(names('MW Head Temp High,MW Head IN Water Temp High')).toEqual(['MW Head Temp High', 'MW Head IN Water Temp High']);
+  });
   it('keeps an unknown name as Other, once, and never counts "No Alarm"', () => {
     expect(normalizeAlarm('Door open, Door open,Checksum error')).toEqual([{ label: 'Door open', category: 'other', utility: false }, { label: 'Checksum Error', category: 'microwave', utility: false }]);
     expect(normalizeAlarm('No Alarm')).toEqual([]);

@@ -62,6 +62,7 @@ create table if not exists public.machine_alarms (
   started_at   timestamptz not null,
   last_seen_at timestamptz not null,
   cleared_at   timestamptz,
+  dropped      boolean not null default false,        -- closed only because a line left it out: undone if it is back within 5 s
   occurrences  int not null default 1,
   unique (machine_id, label, started_at)
 );
@@ -146,12 +147,11 @@ begin
   return n;
 end $$;
 
--- running = a cycle is on it, not shut down, and the rotary pump does not read Off
+-- running = a cycle is on it and not shut down. The rotary pump is not asked: a pump that trips mid-run must not quiet the alarms.
 create or replace function public.telemetry_running(p_machine uuid) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from machine_state s left join cycles c on c.id = s.cycle_id
                   where s.machine_id = p_machine and s.state = 'operational' and c.shutdown_at is null)
-     and not exists (select 1 from machine_live_state l where l.machine_id = p_machine and l.rotary_pump ~* '^\s*(off|false|stop|stopped|0+(\.0+)?)\s*$')
 $$;
 
 -- ── ingest (api/telemetry/ingest) ────────────────────────────────────────────────────────────────────────
@@ -203,16 +203,25 @@ begin
     n_points := n_points + 1;
   end loop;
 
-  -- alarm lines oldest first (same second: as they stand in the log). A label already open only moves on; "No Alarm" closes all
-  -- that began before it. A line sent again falls inside the episode it made, so nothing is counted twice.
+  -- alarm lines oldest first (same second: as they stand in the log). A line names what is on: a label already open only moves on,
+  -- an open one a newer line leaves out is over, and "No Alarm" closes all. LabVIEW writes one line per group of alarms, a second
+  -- apart (PE07: inlets, then water and CDA), so a name left out and back within 5 s never left. A line sent again falls inside
+  -- the episode it made, so nothing is counted twice.
   busy := telemetry_running(mid);
   for x in select value from jsonb_array_elements(coalesce(p->'alarms', '[]'::jsonb)) with ordinality o(value, n) order by (value->>'at')::timestamptz, n loop
     at_ := (x->>'at')::timestamptz;
     if (x->>'cleared')::boolean then
       update machine_alarms set cleared_at = at_ where machine_id = mid and cleared_at is null and started_at <= at_;
+      update machine_alarms set dropped = false where machine_id = mid and dropped and cleared_at >= at_ - interval '5 seconds';
       continue;
     end if;
+    if jsonb_array_length(coalesce(x->'items', '[]'::jsonb)) > 0 then
+      update machine_alarms set cleared_at = at_, dropped = true where machine_id = mid and cleared_at is null and last_seen_at < at_
+         and label not in (select value->>'label' from jsonb_array_elements(x->'items'));
+    end if;
     for i in select value from jsonb_array_elements(coalesce(x->'items', '[]'::jsonb)) loop
+      update machine_alarms set cleared_at = null, dropped = false
+       where machine_id = mid and label = i->>'label' and dropped and cleared_at between at_ - interval '5 seconds' and at_;
       update machine_alarms set last_seen_at = greatest(last_seen_at, at_), occurrences = occurrences + (at_ > last_seen_at)::int
        where machine_id = mid and label = i->>'label' and started_at <= at_ and (cleared_at is null or cleared_at > at_);
       continue when found;
