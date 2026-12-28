@@ -1,6 +1,8 @@
 'use client';
 // Hold, add or swap a piece of a batch that waits for its next cycle (owner 24-12-2026): the only place besides Make a batch where the pieces of a
 // batch change. Start cycle just starts the batch as it is. Same right as starting a cycle; the owner only looks.
+import TrialAsk from '@/components/boxes/TrialAsk';
+import { useBatchBoxes } from '@/lib/batchBoxes';
 import { Button } from '@/components/ui/Button';
 import Sheet from '@/components/ui/Sheet';
 import { useMemo, useState } from 'react';
@@ -32,7 +34,7 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
   const { person } = useSession(); const { gate, pinEl } = usePinGate();
   const [sel, setSel] = useState<Cell | null>(null); const [spot, setSpot] = useState<Spot | null>(null); const [picking, setPicking] = useState<'swap' | 'add' | null>(null);
   const [step, setStep] = useState<'hold' | 'swap' | null>(null); const [as, setAs] = useState<HoldTag | null>(null); const [why, setWhy] = useState<string | null>(null); const [own, setOwn] = useState('');
-  const next = nextCycleNo(b); const grown = b.cycles_done > 0; const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
+  const bx = useBatchBoxes(pieces); const [askTrial, setAskTrial] = useState<(() => void) | null>(null); const next = nextCycleNo(b); const grown = b.cycles_done > 0; const now = b.now_heights ?? b.last_cycle?.final_heights ?? {};
   const hOf = (c: Cell) => { const v = Number(now[String(c.cell_no)] ?? c.start_height); return v > 0 ? v : null; };
   const free = useMemo<Spot[]>(() => freeSlots(b.cells, b, b.layout?.rows?.length ? [] : serverGridCells(Number(b.seed_size) || 10, Math.floor(Number(b.holder_size) || 80)).cells), [b]);
   const g = useMemo(() => placeCells([...b.cells.map((c) => ({ row: c.row, col: c.col, x: c.x, y: c.y, c: c as Cell | null })), ...free.map((s) => ({ row: s.row, col: s.col, x: s.x, y: s.y, c: null as Cell | null }))], b, (c) => !!c.c), [b, free]);
@@ -44,8 +46,9 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
   const save = (title: string, op: 'hold' | 'unhold' | 'add' | 'swap', p: Record<string, unknown>) => gate(title, async () => {
     await act('batch.pieces', { op, batch_id: b.id, layout_version: layoutVer(b), ...p }, person.id, new Date(), undefined, { attempt: ['batch.pieces', op, p.cell_id, p.piece_id, p.row, p.col].join('|') });
     close(); saved(); });
-  const put = (t: 'seed' | 'block', r: PieceRow) => {
-    const what = { piece_type: t, piece_id: r[0] };
+  const put = (t: 'seed' | 'block', r: PieceRow, ok = false) => {
+    const rej = bx.fromReject(r[0]); if (rej && !ok) return setAskTrial(() => () => put(t, r, true));   // 0190
+    const what = { piece_type: t, piece_id: r[0], ...(rej ? { trial_from_reject: true } : {}) };
     if (picking === 'add' && spot) return save(`Add a piece · ${batchTitle(b, 'batch')}`, 'add', { row: spot.row, col: spot.col, x: spot.x ?? null, y: spot.y ?? null, ...what });
     if (picking === 'swap' && sel) save(`Swap piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'swap', { cell_id: sel.id, ...what, ...(as ? { reason: holdText(as, why), weight: Number(own) } : {}) });
   };
@@ -83,7 +86,8 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
             <Button kind={step === 'swap' ? 'primary' : 'danger'} full className="mt-4" disabled={!as || !why || !(Number(own) > 0)} onClick={() => (step === 'swap' ? setPicking('swap') : save(`Hold piece ${sel.cell_no} · ${batchTitle(b, 'batch')}`, 'hold', { cell_id: sel.id, reason: holdText(as!, why), weight: Number(own) }))}>{step === 'swap' ? 'Next: pick the new piece' : 'Hold · sign with PIN'}</Button></>}
         </div>
       </Sheet>}
-      {picking && <PiecePicker pieces={pieces} used={new Set(b.cells.map((c) => c.piece_id ?? ''))} onPick={put} onClose={close} cellNo={sel?.cell_no ?? 0} title={picking === 'swap' ? `Swap piece ${sel?.cell_no}: which one goes in?` : 'Add: which piece goes in?'}
+      {askTrial && <TrialAsk n={1} close={() => setAskTrial(null)} onOk={() => { setAskTrial(null); askTrial(); }} />}
+      {picking && <PiecePicker pieces={bx.pieces} used={new Set(b.cells.map((c) => c.piece_id ?? ''))} onPick={(t, r) => put(t, r)} onClose={close} cellNo={sel?.cell_no ?? 0} title={picking === 'swap' ? `Swap piece ${sel?.cell_no}: which one goes in?` : 'Add: which piece goes in?'}
         hMin={target != null ? Math.max(0, target - 0.2).toFixed(2) : ''} hMax={target != null ? (target + 0.2).toFixed(2) : ''} seedSize={Number(b.seed_size) || undefined}
         map={<HolderGrid mini D={g.D} size={g.size} label="Where the piece goes" className="mx-auto w-32 shrink-0" cells={g.cells.map((x) => ({ row: x.row, col: x.col, x: x.x, y: x.y, no: x.c?.cell_no ?? null,
           look: (sel ? x.c?.id === sel.id : x.row === spot?.row && x.col === spot?.col) ? 'target' : x.c ? x.c.piece_type : 'empty', aria: 'place' }))} />} />}

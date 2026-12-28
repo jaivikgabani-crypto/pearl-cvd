@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { FLOOR, type MockRole, mockServer, openAs, PIN, RESULT, SAVED } from './mock/data';
+import { FLOOR, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -31,7 +31,7 @@ async function label(page: Page, name: string, lot: string, n = 1) {
 const card = (p: Page, no: string) => p.locator('[data-lot="packet"]').filter({ has: p.locator('[data-packet]', { hasText: new RegExp(`^${no}$`) }) }).first();
 /** the group photo, the PIN, and what was sent to the server */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-const photo = async (p: Page, n = 0) => { const at = p.locator('main input[type=file][accept^="image"]:not([capture])').nth(n); await at.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG }); const b = p.getByRole('button', { name: 'Save photo', exact: true }); await b.click(); await expect(b).toBeHidden(); };
+const photo = async (p: Page, n = 0) => { const at = p.locator('main input[type=file][accept^="image"]:not([capture])').nth(n); await at.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG }); const b = p.getByRole('button', { name: 'Save photo', exact: true }); await b.click(); await expect(b).toBeHidden(); await expect(p.getByRole('button', { name: 'Remove photo' }).nth(n)).toBeVisible(); /* the photo lands a moment after the crop closes */ };
 const pin = async (p: Page) => p.locator('#pin-input').fill(PIN);
 const typePin = (p: Page) => typeAnyPin(p, PIN);
 const lastSaved = (kind: string) => SAVED.filter((x) => x.kind === kind).at(-1)?.payload;
@@ -54,7 +54,8 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'packet', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('link', { name: /^Rejection Box/ }).click(); await p.getByText('PKT-21').first().click(); await text(p, 'Take out'); } },
   // "To put in box" and seeds like blocks (0177)
   { name: 'box-waiting', role: 'admin', path: '/boxes', act: async (p) => { const w = p.locator('[data-box-waiting]'); await text(p, 'To put in box (6)'); await w.getByRole('button', { name: 'Show all 6' }).click(); await text(p, 'Make packet + label'); await text(p, 'Mark OK / REJECT');
-    await w.getByRole('button', { name: 'Select all' }).click(); await expect(w.getByRole('radio')).toHaveCount(2); await w.getByRole('radio', { name: /Laser Box/ }).click(); await text(p, /Laser Box · Admin PIN/); } },
+    await w.getByRole('button', { name: 'Select all' }).click(); await text(p, /No one box may hold all of these/); await w.getByRole('button', { name: 'Clear' }).click();   // 0190
+    for (const n of [0, 1]) await w.getByRole('checkbox').nth(n).check(); await expect(w.getByRole('radio')).toHaveCount(2); await w.getByRole('radio', { name: /Laser Box/ }).click(); await text(p, /Laser Box · Admin PIN/); } },
   { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('button', { name: 'Lab', exact: true }).or(p.getByRole('tab', { name: 'Lab', exact: true })).click(); await text(p, 'To put in box (6)'); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
   { name: 'box-waiting-today', role: 'admin', path: '/', act: async (p) => text(p, 'To put in box (6)') },
   // live telemetry (0187): the card on the machine that sends, nothing on the others; the reading form filled from it, Power in W
@@ -79,7 +80,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await text(p, 'The pieces STAY WITH THE BATCH'); await text(p, 'Already moved on: not changed (1)'); await text(p, 'This cannot be undone.'); } },
   { name: 'backlog-saved', role: 'admin', path: '/backlog', here: true, act: async (p) => { await p.getByRole('list', { name: 'Backlog chocolates' }).getByRole('button').click(); await p.getByRole('radio', { name: /Separated into blocks/ }).check(); await p.getByRole('button', { name: 'Check before saving' }).click();
     await p.getByRole('button', { name: 'Save · Admin PIN' }).click(); await pin(p); await text(p, 'Recorded as done at laser'); await text(p, 'New block'); expect(lastSaved('backlog.laser')).toMatchObject({ chocolate_id: 'old-choc', outcome: 'separated', destination: 'batch' }); } },
-  { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.getByRole('button', { name: /Confirm 1 in box/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
+  { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.locator('[data-box-waiting]').getByRole('radio', { name: /Laser Box/ }).click(); await p.getByRole('button', { name: /Admin PIN$/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
   { name: 'packet-label-box', role: 'supervisor', path: '/packet?no=PKT-22&print=label', act: async (p) => { await text(p, 'Put in box'); await text(p, 'Choose the box'); } },
   { name: 'cycle-label-box', role: 'supervisor', path: '/labels/packet?cycle=cy62', act: async (p) => text(p, 'Choose the box') },
   { name: 'box-1-not-in', role: 'supervisor', path: '/boxes?box=BOX-1', act: async (p) => text(p, 'Not in the box yet') },
@@ -171,6 +172,13 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'box-find', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('searchbox', { name: 'Find in all boxes' }).fill('https://pearllgd.com/scan?c=CH_1062'); await p.getByRole('searchbox', { name: 'Find in all boxes' }).press('Enter'); await text(p, /1 found · Hold for Laser/); await expect(p.getByRole('button', { name: 'Export all boxes' })).toBeVisible(); } },
   { name: 'box-export', role: 'supervisor', path: '/boxes?box=BOX-1', act: async (p) => { await expect(p.getByRole('button', { name: 'Physical check' })).toHaveCount(0);
     const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export Excel' }).click()]); expect(d.suggestedFilename()).toMatch(/^Hold-for-Laser_\d{4}-\d\d-\d\d\.xlsx$/); } },
+  // 0190: the box rules, the ledger, take-out with a reason, the signed check
+  { name: 'box-overview', role: 'admin', path: '/boxes', act: async (p) => { await text(p, /Last checked: .* Test Admin · 0 mismatches/); await text(p, /2 mismatches/); const w = p.getByRole('alert', { name: 'In no box' }); await w.getByText(/In no box:/).click(); await text(p, /1 chocolate · 1 loose piece/); } },
+  { name: 'box-ledger', role: 'owner', path: '/boxes?box=BOX-1', act: async (p) => { await p.getByRole('tab', { name: 'Ledger (IN / OUT)' }).click(); await expect(p.locator('[data-ledger]')).toHaveCount(3); await text(p, /Reason: Re-weigh/);
+    const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export Ledger (.xlsx)' }).click()]); expect(d.suggestedFilename()).toMatch(/^Ledger-Hold-for-Laser_.*\.xlsx$/); } },
+  { name: 'box-take-out', role: 'admin', path: '/boxes', act: async (p) => { await p.getByRole('link', { name: /^Rejection Box/ }).click(); await p.getByText('PKT-21').first().click(); await p.getByRole('button', { name: 'Take out' }).first().click(); const s = p.getByRole('dialog', { name: 'Why does it leave the box?' });
+    await expect(s.getByRole('button', { name: 'Choose the reason' })).toBeDisabled(); await s.getByRole('radio', { name: 'Lab inspection' }).click(); await s.getByRole('button', { name: /Take out · Admin PIN/ }).click(); await typePin(p); await expect.poll(() => lastSaved('box.take')).toMatchObject({ reason: 'Lab inspection' }); } },
+  { name: 'box-sign-off', role: 'admin', path: '/boxes?box=BOX-1&check=1', act: async (p) => { const i = p.getByLabel('Scan each chocolate and packet'); await i.fill('CH_1062'); await i.press('Enter'); await p.getByRole('button', { name: /Save check sign-off/ }).click(); await typePin(p); await expect.poll(() => lastSaved('box.check')).toMatchObject({ box_id: 'BOX-1', matched: 1 }); await expect(p.getByRole('button', { name: 'Signed off' })).toBeDisabled(); } },
   { name: 'box-check', role: 'admin', path: '/boxes?box=BOX-1&check=1', act: async (p) => { const i = p.getByLabel('Scan each chocolate and packet'); const scan = async (v: string, said: RegExp) => { await i.fill(v); await i.press('Enter'); await expect(p.getByRole('status').filter({ hasText: said })).toBeVisible(); };
     await scan('CH_1062', /^Matched/); await scan('CH_1062', /^Already scanned/); await scan('CH_1015', /^Not in this box.*Laser Box/); await scan('ZZZ-1', /Unknown code/);
     await expect(p.getByRole('tab', { name: 'Matched 1' })).toBeVisible(); await p.getByRole('tab', { name: 'Unexpected 2' }).click(); await expect(p.getByRole('button', { name: 'Move to this box' })).toHaveCount(1); await text(p, 'CH · PE11-OCT04');
@@ -396,6 +404,12 @@ test.describe('barcode gun', () => {
   test('scan page: at once, after a click elsewhere, and by the Scan button', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/scan'); const f = p.getByLabel('Code', { exact: true }); await expect(f).toBeFocused();
     await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await gun(p, 'PKT-43'); await expect(f).toHaveValue('PKT-43'); await p.evaluate(() => (document.activeElement as HTMLElement).blur()); await p.getByRole('link', { name: 'Scan', exact: true }).first().click(); await expect(f).toBeFocused(); await none(p, /No camera here/);
+  });
+  test('make a batch: a laser box is not offered, the Rejection Box only as a confirmed trial run (0190)', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await p.route('**/rest/v1/rpc/floor_pieces', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(picksWith(['PKT-2', 'PKT-21'])) }));
+    await openAs(p, 'supervisor', 'light', '/batches?make=1'); const pieces = p.getByRole('region', { name: 'Pieces', exact: true }), f = pieces.getByRole('searchbox'); await text(p, /6 pieces are in a laser box and not offered/);
+    await pieces.getByRole('button', { name: /Scan/ }).first().click(); await gun(p, 'PKT-21'); await p.keyboard.press('Enter'); await expect(f).toBeVisible(); await text(p, 'Trial run (from Rejection Box)');
+    await pieces.getByRole('button', { name: /Add all/ }).first().click(); const ask = p.getByRole('alertdialog', { name: 'Trial run (from Rejection Box)' }); await ask.getByRole('button', { name: /for a trial run/ }).click(); await expect(p.getByRole('note').filter({ hasText: /^Trial run \(from Rejection Box\) · piece/ })).toBeVisible();
   });
   test('make a batch: the whole packet from one scan, short code or old long one', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'supervisor', 'light', '/batches?make=1'); const pieces = p.getByRole('region', { name: 'Pieces', exact: true }), f = pieces.getByRole('searchbox'); await expect(f).toBeVisible();

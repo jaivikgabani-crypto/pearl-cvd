@@ -1,5 +1,5 @@
 // The only colours of the stock (owner 27-12-2026): chocolate, blocks, seeds, packets. A soft tint, a hairline and dark ink, the same on every screen
-// and in both themes. The vault boxes have none: icon and name only (components/boxes/BoxMark).
+// and in both themes. The vault boxes have their own, by role (lib/boxRole ROLE_COLOR, components/boxes/BoxMark).
 import type { ReactNode } from 'react';
 
 export type StockKind = 'chocolate' | 'block' | 'seed' | 'packet';

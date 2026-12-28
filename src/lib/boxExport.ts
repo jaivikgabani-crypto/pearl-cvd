@@ -3,6 +3,7 @@
 import { type Buckets, KIND_WORD, type Row } from './boxCheck';
 import { type Box, type BoxLot, heightText, type Item, sizeText } from './boxView';
 import { boxTitle } from './boxRole';
+import { ACTION_WORD, KIND_NAME, type LedgerRow } from './boxLedger';
 import { weigh } from './facts';
 import type { PacketInfo } from './packets';
 import { batchCode, type PeInfo } from './peCode';
@@ -62,6 +63,13 @@ export function checkWorkbook(o: { box: string; by: string; started: string; now
     ['Matched', b.matched.length], ['Missing (open)', b.missing.filter((r) => !r.resolution).length], ['Unexpected / wrong box (open)', b.unexpected.filter((r) => !r.resolution).length], []];
   const items = [...lines('Matched', b.matched), ...lines('Missing', b.missing), ...lines('Unexpected', b.unexpected)];
   return writeXlsx([{ name: 'Check', widths: [28, 14, 30, 16, 34, 20, 40], rows: [...head, CHECK_HEAD, ...items], styles: [4, ...head.slice(1).map(() => 0), 1] }]);
+}
+
+export const LEDGER_HEAD = ['Date / time', 'IN / OUT', 'Action', 'Type', 'Code / Packet ID', 'Number', 'Pieces', 'Weight (ct)', 'Signed by', 'From', 'To', 'Reason'];
+export function ledgerWorkbook(box: string, rows: LedgerRow[], name: (no: string) => string) {
+  const lines: Cell[][] = rows.map((r) => [stamp(r.at), r.way, ACTION_WORD[r.action] ?? r.action, KIND_NAME[r.lot_kind], r.code ? name(r.code) : '', r.code ?? '', r.pcs, r.ct == null ? null : r3(Number(r.ct)),
+    r.by_name ?? 'System', r.from_name ?? 'No box', r.to_name ?? 'No box', r.reason ?? '']);
+  return writeXlsx([{ name: 'Ledger', freeze: true, widths: [20, 9, 18, 10, 30, 14, 8, 12, 18, 18, 18, 36], rows: [LEDGER_HEAD, ...lines], styles: [1, ...lines.map(() => 0)] }]);
 }
 
 /** "Hold-for-Laser_2026-12-28.xlsx", the factory's day */

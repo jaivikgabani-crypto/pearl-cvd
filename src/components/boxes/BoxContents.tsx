@@ -7,10 +7,10 @@ import { BoxPick } from '@/components/boxes/BoxMark';
 import ScanInput from '@/components/boxes/ScanInput';
 import { filterText } from '@/lib/boxScan';
 import { Button, Empty, Tabs } from '@/components/ui';
-import { type BoxLot, inLotFilter, type Item, type LotFilter, lotMatch, tagOf, type Box } from '@/lib/boxView';
+import { type BoxLot, inLotFilter, type Item, type LotFilter, lotMatch, lotRule, tagOf, type Box } from '@/lib/boxView';
 import type { PlaceLot } from '@/lib/placeBox';
 import { NOT_IN_BOX } from '@/lib/boxWaiting';
-import { piecesOnly } from '@/lib/boxRole';
+import { mayHold } from '@/lib/boxRole';
 import { ctText, weigh } from '@/lib/facts';
 import { useKept } from '@/lib/keep';
 import { usePeNames } from '@/lib/peNames';
@@ -47,7 +47,7 @@ export default function BoxContents({ boxId, lots, pills, onTake, notIn, onMove,
           {onTake && l.item && <button type="button" className="h-10 px-2 text-sm font-semibold text-slate-600 underline" onClick={() => onTake(l.item!)}>Take out</button>}</div> : undefined} />))}</LotList>}
     {onMove && moving.length > 0 && <div className="surface sticky bottom-24 z-30 space-y-2 rounded-2xl p-3 shadow-lg lg:bottom-4" role="region" aria-label="Move to another box">
       <div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-800">Move {moving.length} lot{moving.length === 1 ? '' : 's'} to</h3><button type="button" className="min-h-10 px-2 text-sm font-semibold text-slate-600" onClick={() => setSel(new Set())}>Clear</button></div>
-      <BoxPick boxes={onMove.boxes.filter((b) => !(piecesOnly(b) && moving.some((l) => l.kind === 'CH')))} usual={onMove.boxes.find((b) => b.role && b.role === onMove.usual)?.box_no} value={to} none="Keep out to issue or batch now" onChange={setTo} />
+      <BoxPick boxes={onMove.boxes.filter((b) => moving.every((l) => mayHold(b, lotRule(l))))} usual={onMove.boxes.find((b) => b.role && b.role === onMove.usual)?.box_no} value={to} none="Keep out to issue or batch now" onChange={setTo} />
       <Button full disabled={!to} onClick={() => onMove.go(moving.map((l) => ({ type: TYPE[l.kind], id: l.id })), to, () => { setSel(new Set()); setTo(''); })}>Move · Admin PIN</Button></div>}
   </section>;
 }

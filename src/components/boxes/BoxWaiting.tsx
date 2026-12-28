@@ -74,6 +74,7 @@ export default function BoxWaiting() {
       </li>; })}</ul>
     {lots.length > FEW && <button type="button" className="min-h-11 w-full border-t border-slate-200 text-sm font-semibold text-slate-900" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${lots.length}`}</button>}
     {picked.length > 0 && <div className="space-y-3 border-t border-slate-200 p-3"><h3 className="text-sm font-semibold text-slate-700">Which box for {lotsWord(picked.length)}?</h3>
+      {!fits.length && <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">No one box may hold all of these. Tick lots that go in the same box.</p>}
       <BoxPick boxes={fits} value={to} usual={usual.size === 1 ? [...usual][0] : null} onChange={setTo} />
       <Button big full disabled={!box} onClick={() => box && c.ask(picked, box)}>{box ? `${lotsWord(picked.length)} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button></div>}
   </div>{c.note}{c.el}{mk.pinEl}</Section>;

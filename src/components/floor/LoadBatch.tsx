@@ -1,4 +1,6 @@
 'use client';
+import TrialAsk from '@/components/boxes/TrialAsk';
+import { TRIAL_FROM_REJECT, useBatchBoxes } from '@/lib/batchBoxes';
 import StickyBar from '@/components/ui/StickyBar';
 import { Button } from '@/components/ui/Button';
 import Sheet from '@/components/ui/Sheet';
@@ -56,7 +58,10 @@ type FullCell = Cell & { piece_id: string; start_length?: number | null; x: numb
 /** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces are put on the holder, any size */
 type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string };
 export default function LoadBatch(p: LoadProps) { return useIsOwner() ? <OwnerLooks what="Making a batch" back={p.done} /> : <LoadForm {...p} />; }
-function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
+function LoadForm({ m, floor, pieces: all, done, pick }: LoadProps) {
+  // 0190: the laser boxes are not offered; a Rejection Box piece only after "Trial run (from Rejection Box)"
+  const bx = useBatchBoxes(all); const pieces = bx.pieces; const [askTrial, setAskTrial] = useState<{ n: number; go: () => void } | null>(null);
+  const trialFirst = (ids: string[], go: () => void) => { const n = ids.filter(bx.fromReject).length; if (!n) return false; setAskTrial({ n, go }); return true; };
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const nk = useNumKeys();
@@ -129,7 +134,8 @@ function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
   const at = (r: number, c: number) => placed.find((x) => x.row === r && x.col === c);
   // after a piece is added the picker moves on to the next empty cell (row by row), so a whole layout is scanned in one go (plan 16-12-2026)
   const [added, setAdded] = useState<string | null>(null);
-  const add = (type: 'seed' | 'block', p: PieceRow) => {
+  const add = (type: 'seed' | 'block', p: PieceRow) => { if (!trialFirst([p[0]], () => addOne(type, p))) addOne(type, p); };
+  const addOne = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
     const here = picking; const g = slots.find((x) => x.row === here.row && x.col === here.col); if (!g) return;
     const next = nextEmptyCell(slots, here, (r, c) => !!at(r, c)); setUndo({ layout, cells }); setByHand(true);
@@ -154,7 +160,9 @@ function LoadForm({ m, floor, pieces, done, pick }: LoadProps) {
   /** free places for these pieces: on an empty holder they bring their own seed size */
 const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D ? gridCells(s, D).cells.length : 0)), [D]);
   const roomFor = (list: Pick[]) => { const s = !cells.length && !sizeTyped ? sizeOf(list) : null; return (s && fits[s]) || Math.max(0, empty); };
-  const addPieces = (list: Pick[], left: Pick[], from: string) => { if (!arrange(list)) return false; if (from) setNote(`Added ${list.length} from ${from}${left.length ? `. ${leftText(left)}` : ''}`); return true; };
+  const putPieces = (list: Pick[], left: Pick[], from: string) => { if (!arrange(list)) return false; if (from) setNote(`Added ${list.length} from ${from}${left.length ? `. ${leftText(left)}` : ''}`); return true; };
+  const addPieces = (list: Pick[], left: Pick[], from: string) => !trialFirst(list.map((x) => x.row[0]), () => { putPieces(list, left, from); }) && putPieces(list, left, from);
+  const rejects = placed.filter((c) => bx.fromReject(c.piece_id));
   const placedH = placed.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
   const shade = (h: number | null) => { if (h == null || maxH <= minH) return 'hsl(199, 89%, 40%)'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${44 - t * 20}%)`; };   // 44 → 24 % light: white numbers stay ≥ 3:1
 
@@ -175,11 +183,11 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     const badLeft = parts.map((x) => ({ x, r: readLeft(x, leftRead) })).find(({ r }) => r.problem); if (badLeft) return setErr(`Remaining weight in ${peShown(badLeft.x.no).code}: ${badLeft.r.problem}. Correct it, or leave it empty.`);
     // the saved numbers have no gaps: empty places are switched off with the save, and the PIN screen shows the numbers as they will be (one Save, owner 25-12-2026)
     const offNow = empty ? [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))] : off; const last = fillHolder(placed, { ...layout, off: offNow }); const final = last.placed;
-    gate(m ? `Load batch on ${m.code}` : 'Make batch', async (who) => { await act('batch.load', { batch_id: bid, total_weight: typed, heights_checked: true, ...packetsPayload(parts, leftRead), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
+    gate(`${m ? `Load batch on ${m.code}` : 'Make batch'}${rejects.length ? ` · ${TRIAL_FROM_REJECT}` : ''}`, async (who) => { await act('batch.load', { batch_id: bid, total_weight: typed, heights_checked: true, ...packetsPayload(parts, leftRead), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off: offNow }, cells: final, photos,   // x / y: mm from the holder's centre (0153)
-      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial,
+      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial: trial || rejects.length > 0, ...(rejects.length ? { trial_from_reject: true } : {}),
       ...(history.length ? { history: history.map((x) => x.batch_id), history_last: Math.max(...history.map((x) => x.hi)) } : {}) }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
     { const run = identMid ? identRun.trim().toUpperCase() : null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode || null, run }, machine: identCode || null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
@@ -256,6 +264,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
 
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces">
         <h3 className="mb-2 font-semibold">1 · Pieces</h3>
+        {bx.held > 0 && <p role="note" className="mb-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900">{bx.held} piece{bx.held === 1 ? ' is' : 's are'} in a laser box and not offered: laser {bx.held === 1 ? 'it' : 'them'} first.</p>}
         <PieceSources floor={floor} pieces={pieces} seedSize={ss} sizeFixed={cells.length > 0 || sizeTyped} used={usedAt} room={Math.max(0, empty)} roomFor={roomFor} target={mid} add={addPieces} />
       </section>
 
@@ -317,9 +326,10 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         <h3 className="font-semibold">4 · Recipe and notes</h3>
         <label className="block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
-        <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
+        <label className="flex min-h-11 items-center gap-3 text-sm font-medium"><input type="checkbox" className="h-5 w-5 shrink-0" checked={trial || rejects.length > 0} disabled={rejects.length > 0} onChange={(e) => setTrial(e.target.checked)} aria-label="Trial run" />
           <span>Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></span></label>
-        {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial })}</p>}
+        {rejects.length > 0 && <p role="note" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{TRIAL_FROM_REJECT} · piece{rejects.length === 1 ? '' : 's'} {rejects.map((c) => c.cell_no).join(', ')}</p>}
+        {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial: trial || rejects.length > 0 })}</p>}
         <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-500/5 p-3" aria-label="Earlier cycles"><p className="min-w-0 text-sm">{history.length ? <><b>Goes on from</b> {history.map((h) => <span key={h.batch_id} className="mr-1 inline-block"><PeCode no={h.batch_no} hint={{ kind: 'batch', machine: h.machine, run: h.run }} serial={false} /> {cyclesText(Array.from({ length: h.hi - h.lo + 1 }, (_, i) => h.lo + i))}</span>)}<span className="block text-slate-600">The first cycle here is cycle {Math.max(...history.map((h) => h.hi)) + 1}.</span></>
           : <><b className="font-medium">Goes on from an older batch?</b><span className="block text-slate-600">Link its Kodllin cycles, so the cycle numbers run on.</span></>}</p>
           <button type="button" onClick={() => setLinking(true)} className="press min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300">{history.length ? 'Change' : 'Link'}</button></div>
@@ -339,6 +349,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       <button onClick={() => void save()} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Save batch ({placed.length} pcs)</button>
 
+      {askTrial && <TrialAsk n={askTrial.n} close={() => setAskTrial(null)} onOk={() => { const go = askTrial.go; setAskTrial(null); go(); }} />}
       {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
         seedSize={ss > 0 ? ss : undefined} note={added}
@@ -358,7 +369,7 @@ type Kind = 'all' | 'seed' | 'block';
  *  behind keeps its scroll position. It is a dialog: typing in it never scrolls the grid page behind it. */
 export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = '', hMax: h1 = '', seedSize, note, map, cover, title }: { pieces: Pieces | null; used: Set<string>;
   onPick: (t: 'seed' | 'block', p: PieceRow) => void; onClose: () => void; cellNo: number; hMin?: string; hMax?: string; seedSize?: number; note?: string | null; map?: ReactNode; /** live deposition line (Make a batch) */ cover?: ReactNode; /** instead of "Cell 4: which piece?" */ title?: string }) {
-  const head = title ?? `Cell ${cellNo}: which piece?`;
+  const head = title ?? `Cell ${cellNo}: which piece?`; const { fromReject } = useBatchBoxes(null);
   const [own, setOwn] = useState({ hMin: h0, hMax: h1, kind: 'all' as Kind });
   const { hMin, setHMin, hMax, setHMax, kind, setKind } = { ...own, setHMin: (v: string) => setOwn((o) => ({ ...o, hMin: v })),
     setHMax: (v: string) => setOwn((o) => ({ ...o, hMax: v })), setKind: (v: Kind) => setOwn((o) => ({ ...o, kind: v })) };
@@ -438,7 +449,7 @@ export function PiecePicker({ pieces, used, onPick, onClose, cellNo, hMin: h0 = 
                 <PeCode no={r[1]} hint={{ machine: r[8], run: r[9], size: r[4] }} />
 
                 <span className="block text-xs text-slate-600">h <b>{r[6] ?? '—'}</b> · {r[3] ?? '—'} ct · {r[4] ?? '—'} × {r[5] ?? '—'} mm{r[10] ? ` · ${r[10]}` : ''}</span>
-                {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}</span></button>
+                {r[7] && <span className="mt-0.5 block text-xs font-medium text-amber-800">Lab seed · {r[7]}</span>}{fromReject(r[0]) && <span className="mt-0.5 block text-xs font-semibold text-amber-800">{TRIAL_FROM_REJECT}</span>}</span></button>
                 <PhotoPeek kind={t} id={r[0]} label={peShown(r[1]).code} /></li>))}
             {!results.length && pieces && <li className="py-4 text-sm text-slate-500">No available piece matches.</li>}
           </ul>

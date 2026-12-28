@@ -17,7 +17,7 @@ import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import { usePinGate } from '@/components/SignOff';
-import { Button, Empty, List, Page, Row } from '@/components/ui';
+import { Button, Empty, List, Page, Row, Tabs } from '@/components/ui';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { act } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
@@ -26,7 +26,10 @@ import { useSession } from '@/lib/session';
 import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
-import { boxTitle, byRole, piecesOnly, rememberBoxes, ROLE_RULE } from '@/lib/boxRole';
+import { boxTitle, byRole, mayHold, piecesOnly, rememberBoxes, ROLE_COLOR, ROLE_RULE } from '@/lib/boxRole';
+import TakeOutAsk from '@/components/boxes/TakeOutAsk';
+import NoBoxBanner from '@/components/boxes/NoBoxBanner';
+import { lastCheckText } from '@/lib/boxLedger';
 import { isOwner, mayAct, mayBoxes, stationOf } from '@/lib/desk';
 import { type PlaceLot, placeLots } from '@/lib/placeBox';
 import { ctNum, ctText, weigh, type Weighed } from '@/lib/facts';
@@ -43,6 +46,8 @@ import { packetCode, type PeInfo } from '@/lib/peCode';
 import { loadPeNames } from '@/lib/peNames';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
+// loaded on the tab only
+const BoxLedger = dynamic(() => import('@/components/boxes/BoxLedger'), { ssr: false });
 // only Admin and Owner ever load it
 const PhysicalCheck = dynamic(() => import('@/components/boxes/PhysicalCheck'), { ssr: false });
 
@@ -174,7 +179,8 @@ function ContentsSheet({ b, packets = [], manifest = null, info = {} }: { b: Box
 export default function Vault({ packet: page }: { /** the page of one packet, open to everyone */ packet?: boolean }) {
   const sp = useSearchParams(); const router = useRouter();
   const { person, can, boot } = useSession(); const { laser } = useLaser(); const { gate, pinEl: ownPin } = usePinGate(); const { may: admin, askAdmin, adminEl } = useAdminPin();
-  const pinEl = <>{ownPin}{adminEl}</>;
+  const [why, setWhy] = useState<{ title: string; run: (reason: string) => void } | null>(null); const [tab, setTab] = useState<'stock' | 'ledger'>('stock');
+  const pinEl = <>{ownPin}{why && <TakeOutAsk title={why.title} close={() => setWhy(null)} onOk={(reason) => { setWhy(null); why.run(reason); }} />}{adminEl}</>;
   const { boxes, err, local } = useBoxes(); const notIn = waitingIds(useBoxWaiting().data);
   const [adding, setAdding] = useState<string[]>([]); const [scan, setScan] = useState(''); const [msg, setMsg] = useState('');
   const [newBox, setNewBox] = useState<{ name: string; location: string; purpose: Purpose; auto: boolean } | null>(null);
@@ -200,7 +206,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const pname = usePeNames((boxes ?? []).filter(isPkt).map((b) => b.box_no));
   const pktTitle = (b: Box) => (codes[b.id]?.machine || codes[b.id]?.run ? packetTitle(codes[b.id], b.box_no) : pname(b.box_no).code);
   const [pq, setPq] = useKept('boxes.pq', '');
-  useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); setTo(null); }, [box?.id]);
+  useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); setTo(null); setTab('stock'); setWhy(null); }, [box?.id]);
   if (moved) return null;
   if (page && !(box && isPkt(box))) return <Page back title={box ? 'Boxes' : 'Packet'}>
     {box ? <Empty>Only an Admin or a Shift Incharge opens the boxes.</Empty> : boxes ? <Empty>{noParam || 'This packet'} was not found. It may be new: try again with internet.</Empty> : <p className="text-sm text-slate-600">{err || 'Loading…'}</p>}</Page>;
@@ -247,8 +253,10 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       : { ...b, items: b.items.filter((i) => !moved.has(i.id)) })));
     setAdding([]);
   });
-  const take = (i: Item, done?: () => void) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${boxTitle(box)}`, async () => {
-    await act('box.take', { chocolate_ids: [i.id] }, person.id);
+  /** out of a box into no box (0190): the reason first, then an Admin's PIN */
+  const takeOut = (title: string, run: (by: { reason: string; signed_by: string }) => Promise<void>) => setWhy({ title, run: (reason) => askAdmin(title, (id) => run({ reason, signed_by: id })) });
+  const take = (i: Item, done?: () => void) => box && person && takeOut(`Take ${peShown(i.no, i).code} out of ${boxTitle(box)}`, async (by) => {
+    await act('box.take', { chocolate_ids: [i.id], ...by }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? { ...b, items: b.items.filter((x) => x.id !== i.id) } : b)));
     done?.();
   });
@@ -280,8 +288,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     local((bs) => bs.map((b) => (b.id === box.id ? withIn(without(b, moved), blk) : without(b, moved))));
     setBlk([]);
   });
-  const takeBlock = (i: Item, done?: () => void) => box && person && gate(`Take ${peShown(i.no, i).code} out of ${box.box_no}`, async () => {
-    await act('box.take', i.type === 'seed' ? { seed_ids: [i.id] } : { block_ids: [i.id] }, person.id);
+  const takeBlock = (i: Item, done?: () => void) => box && person && takeOut(`Take ${peShown(i.no, i).code} out of ${boxName(box)}`, async (by) => {
+    await act('box.take', { ...(i.type === 'seed' ? { seed_ids: [i.id] } : { block_ids: [i.id] }), ...by }, person.id);
     local((bs) => bs.map((b) => (b.id === box.id ? without(b, new Set([i.id])) : b)));
     done?.();
   });
@@ -295,9 +303,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   };
   /** lots of this box (or this packet) into the chosen box, or kept out of every box: one Admin PIN */
   const place = (lots: PlaceLot[], toBox: string, done?: () => void) => { const t = store.find((x) => x.id === toBox) ?? null; if (!person || !lots.length || (toBox !== 'out' && !t)) return;
-    askAdmin(t ? `Put ${lots.length === 1 ? 'it' : `${lots.length} lots`} in ${boxTitle(t)}` : 'Keep out of the boxes', async (id) => {
-      await placeLots(lots, t && { id: t.id, name: boxTitle(t) }, id, person.id); const ids = new Set(lots.map((l) => l.id)); const took = (boxes ?? []).filter((b) => b.id !== t?.id).flatMap((b) => b.items.filter((i) => ids.has(i.id)));
-      local((bs) => bs.map((b) => (ids.has(b.id) ? { ...b, in_box_id: t?.id ?? null, in_box_no: t?.box_no ?? null } : b.id === t?.id ? { ...b, items: [...b.items, ...took] } : without(b, ids)))); setTo(null); done?.(); }); };
+    const move = (reason?: string) => askAdmin(t ? `Put ${lots.length === 1 ? 'it' : `${lots.length} lots`} in ${boxTitle(t)}` : 'Keep out of the boxes', async (id) => {
+      await placeLots(lots, t && { id: t.id, name: boxTitle(t) }, id, person.id, reason); const ids = new Set(lots.map((l) => l.id)); const took = (boxes ?? []).filter((b) => b.id !== t?.id).flatMap((b) => b.items.filter((i) => ids.has(i.id)));
+      local((bs) => bs.map((b) => (ids.has(b.id) ? { ...b, in_box_id: t?.id ?? null, in_box_no: t?.box_no ?? null } : b.id === t?.id ? { ...b, items: [...b.items, ...took] } : without(b, ids)))); setTo(null); done?.(); });
+    // out of a box it lies in = a take-out: why, first
+    if (!t && box && (isPkt(box) ? box.in_box_id : true)) setWhy({ title: 'Keep out of the boxes', run: move }); else move(); };
   const makePkt = () => newPkt && person && gate('New packet', async () => {
     const id = uuid(); const found = newPkt.found ?? [];
     await act('box.create', { box_id: id, name: newPkt.name.trim() || null, location_id: newPkt.location || null, purpose: 'packet', ...idsOf(found) }, person.id);
@@ -338,12 +348,12 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       <section className="surface space-y-2 rounded-2xl p-3" aria-label="Kept in">
         <div className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="shrink-0 text-sm text-slate-600">Kept in</span>{keptBox ? <BoxMark b={keptBox} /> : <span className="font-semibold text-slate-700">{box.in_box_no ?? 'No box'}</span>}
           {edit && admin && <button type="button" aria-expanded={to != null} className="ml-auto min-h-11 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => setTo(to == null ? '' : null)}>{to == null ? (keptBox ? 'Move' : 'Put in a box') : 'Close'}</button>}</div>
-        {to != null && <><BoxPick boxes={store.filter((x) => x.id !== box.in_box_id)} value={to} none={box.in_box_id ? 'Keep it out of the boxes' : undefined} onChange={setTo} />
+        {to != null && <><BoxPick boxes={store.filter((x) => x.id !== box.in_box_id && mayHold(x, { states: inPkt(box).map((i) => i.state) }))} value={to} none={box.in_box_id ? 'Keep it out of the boxes' : undefined} onChange={setTo} />
           <Button full disabled={!to} onClick={() => place([{ type: 'packet', id: box.id }], to)}>Save · Admin PIN</Button></>}
       </section>
       <p className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900">Plastic packet of separated blocks and seeds. A piece leaves the packet by itself when it is issued (laser, polish, owner) or its batch goes back into a machine.</p>
       {putForm}
-      <PacketPieces key={box.id} box={box} onTake={edit ? takeBlock : undefined} />
+      <PacketPieces key={box.id} box={box} onTake={edit && admin ? takeBlock : undefined} />
       {pinEl}
     </Page>);
 
@@ -363,7 +373,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
 
   if (box && checking && checker) return (<>
     <PhysicalCheck key={box.id} box={box} boxes={boxes ?? []} lots={lots} codes={codes} store={store} by={person.name} canAct={edit && admin}
-      onPlace={place} onTake={(i, done) => (i.type ? takeBlock(i, done) : take(i, done))} onLeave={() => router.replace(`/boxes?box=${box.id}`)} />
+      onPlace={place} onTake={(i, done) => (i.type ? takeBlock(i, done) : take(i, done))} onLeave={() => router.replace(`/boxes?box=${box.id}`)}
+      onSign={edit && admin ? (c, done) => person && askAdmin(`Sign the check of ${boxTitle(box)}`, async (id) => { await act('box.check', { check_id: uuid(), box_id: box.id, ...c, signed_by: id }, person.id); done(); }) : undefined} />
     {pinEl}
   </>);
 
@@ -375,6 +386,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
           [piecesOnly(box) && total.pcs ? words(total.blocks, total.seeds) : 'Pieces', String(total.pcs)], ['Total ct', ctText(total.ct).replace(/ ct\b/, '')]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}
       </div>
+      {box.last_check && <p data-last-check className={`text-sm ${lastCheckText(box.last_check).tone}`}>{lastCheckText(box.last_check).text}</p>}
       <div className="grid grid-cols-2 gap-2">
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=label`)}>Print box label</Button>
         <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&print=list`)}>Print contents list</Button>
@@ -382,8 +394,10 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         {checker && <Button kind="secondary" full onClick={() => router.push(`/boxes?box=${box.id}&check=1`)}>Physical check</Button>}
         {!!manifest?.length && <div className="col-span-2"><Button full onClick={() => router.push(`/boxlabels?box=${box.id}&no=${encodeURIComponent(box.box_no)}`)}>Print all labels in {boxName(box)} · {manifest.length}</Button></div>}
       </div>
-      <section className="rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900" aria-label="Box rule">
-        <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && <button className="text-sm font-semibold text-slate-900 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
+      <Tabs value={tab} onChange={setTab} items={[['stock', 'In the box'], ['ledger', 'Ledger (IN / OUT)']]} />
+      {tab === 'ledger' ? <BoxLedger key={box.id} boxId={box.id} title={boxName(box)} /> : <>
+      <section className={`rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-900 ${box.role ? ROLE_COLOR[box.role].strip : ''}`} aria-label="Box rule">
+        <div className="flex items-center justify-between gap-2"><b>{p.label}</b>{edit && !rules && !box.role && <button className="text-sm font-semibold text-slate-900 underline" onClick={() => setRules({ name: box.name ?? '', purpose: box.purpose ?? 'any', auto: !!box.auto_fill })}>Change rules</button>}</div>
         <p>{p.rule}.</p>
         <p className="mt-1 text-xs">{piecesOnly(box) ? `Pieces come in with their packet (open the packet and choose ${boxName(box)} under “Kept in”), or scan them here. Each lot needs an Admin’s PIN.`
           : `${box.auto_fill ? 'New chocolates go in by themselves when a cycle ends (or old stock is added).' : 'Chocolates go in when scanned here.'} Issued to the laser → out of the box; a recalled laser issue goes to the Laser Box.`}</p>
@@ -410,7 +424,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
           <Button big full onClick={save}>Put {adding.length} in {boxName(box)} · sign with PIN</Button></>}
       </section>}
       {piecesOnly(box) && putForm}
-      <BoxContents key={box.id} find={sp.get('find')} byId={numberOf} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} onMove={edit && admin ? { boxes: store.filter((x) => x.id !== box.id), usual: box.role === 'hold_laser' ? 'laser' : null, go: place } : undefined} />
+      <BoxContents key={box.id} find={sp.get('find')} byId={numberOf} boxId={box.id} lots={lots} pills={!piecesOnly(box)} onTake={edit && admin ? (i) => (i.type ? takeBlock(i) : take(i)) : undefined} notIn={notIn} onMove={edit && admin ? { boxes: store.filter((x) => x.id !== box.id), usual: box.role === 'hold_laser' ? 'laser' : null, go: place } : undefined} />
+      </>}
       {pinEl}
     </Page>);
 
@@ -422,6 +437,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     <Page back title="Boxes & packets" sub="Where the chocolates and separated blocks are kept">
       {err && <p role="alert" className="text-sm text-amber-800">{err}</p>}
       {noParam && boxes && !box && <p role="alert" className="text-sm text-amber-800">{noParam} not found.</p>}
+      {boxes && <NoBoxBanner packets={loosePackets(boxes).filter((b) => inPkt(b).length).map((b) => ({ id: b.id, no: b.box_no }))} />}
       <BoxWaiting />
       {edit && !newBox && !newPkt && <div className="grid grid-cols-2 gap-2">
         <Button full onClick={() => setNewBox({ name: '', purpose: 'any', auto: false, location: laser?.locations.find((l) => /laser/i.test(l.name))?.id ?? '' })}>+ New box</Button>
@@ -461,8 +477,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
         {store.length > 0 && <Button kind="secondary" full onClick={() => void exportList(null)}>Export all boxes</Button>}
       </>}
       {store.length > 0 && <List>{store.map((b) => (
-        <Row key={b.id} wrap href={`/boxes?box=${b.id}`} title={<BoxMark b={b} />} sub={<><span className="block font-medium text-slate-800">{totalsText(b, boxTotals(b, packetsOf(boxes ?? [], b.id)))}</span>
-          {[b.role ? ruleOf(b).rule : ruleOf(b).label, b.auto_fill && !piecesOnly(b) ? 'fills by itself' : null, b.location].filter(Boolean).join(' · ')}</>} />))}</List>}
+        <Row key={b.id} wrap edge={b.role ? ROLE_COLOR[b.role].strip : undefined} href={`/boxes?box=${b.id}`} title={<BoxMark b={b} />} sub={<><span className="block font-medium text-slate-800">{totalsText(b, boxTotals(b, packetsOf(boxes ?? [], b.id)))}</span>
+          {[b.role ? ruleOf(b).rule : ruleOf(b).label, b.auto_fill && !piecesOnly(b) ? 'fills by itself' : null, b.location].filter(Boolean).join(' · ')}{b.last_check && <span data-last-check className={`block ${lastCheckText(b.last_check).tone}`}>{lastCheckText(b.last_check).text}</span>}</>} />))}</List>}
       {/* only packets that lie in no box: the others are in their box's list */}
       {pq.trim().length < 2 && loose.length > 0 && <section aria-label="Packets in no box">
         <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Packets in no box ({loose.length})</h2>

@@ -2,6 +2,7 @@
 // A partial issue splits the packet: the issued pieces are -A, what stays is -B; the next split of the same packet -C / -D, and so on
 // (storage_boxes.split_seq counts the splits, 0134 packet.split). Never an unrelated PKT-2. The DB serial (PKT-1) stays underneath for
 // QR labels and lookups, and old numbers (PKT-1, C1073, B22408) keep working in every search.
+import type { BoxRole, PieceState } from './boxRole';
 import { useEffect, useMemo, useState } from 'react';
 import { rememberBoxes } from './boxRole';
 import { codeSearch, keptLetter, leadMachine, packetCode, runFrom, splitLetter } from './peCode';
@@ -62,8 +63,8 @@ export function usePacketCodes(ids: string[]): Record<string, PacketInfo> {
 export const dropPacketCodes = (ids: string[]) => ids.forEach((id) => cache.delete(id));
 
 // ---- packets as pickable stock on /laser and /polish issue (owner 20-12-2026) ----
-export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null; /** where it is, and OK / REJECT while it is on hold */ status?: string | null; hold?: string | null; type?: 'block' | 'seed'; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
-export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[]; seeds?: PItem[] };
+export type PItem = { id: string; no: string; code: string | null; weight: number | null; height: number | null; length?: number | null; width?: number | null; pcs?: number | null; run: string | null; machine: string | null; /** where it is, and OK / REJECT while it is on hold */ status?: string | null; hold?: string | null; type?: 'block' | 'seed'; /** for the box rules (0190) */ state?: PieceState | null; /** weighed together with others (0178) */ lot?: Weighed['lot'] };
+export type PBox = { id: string; box_no: string; name: string | null; location: string | null; purpose?: string; /** what a vault box is for */ role?: BoxRole | null; /** the box this packet is kept in */ in_box_no?: string | null; items: PItem[]; seeds?: PItem[] };
 
 /** the pieces of a packet that can be issued now, and in plain words why the others stay: the server refuses them after the PIN (audit 25-12-2026, PKT-17 = 17 REJECT
  *  pieces). `home`: pieces of the batches that stand separated in the Lab, they go with their batch */

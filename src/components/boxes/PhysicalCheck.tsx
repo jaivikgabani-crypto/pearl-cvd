@@ -9,8 +9,8 @@ import { ScanSheet } from '@/components/Scanner';
 import { Button, Empty, List, Page, Tabs } from '@/components/ui';
 import { STATUS_WORD } from '@/lib/adminFix';
 import { addScan, boardIndex, buckets, type Check, keyOf, type Kind, KIND_WORD, loadCheck, lotKind, matchLabel, newCheck, openCount, type Ref, removeScan, resolve, type Row, saveCheck, type Seen, unknownKey, whereText } from '@/lib/boxCheck';
-import { boxTitle, piecesOnly } from '@/lib/boxRole';
-import { type Box, type BoxLot, type Item } from '@/lib/boxView';
+import { boxTitle, mayHold, piecesOnly } from '@/lib/boxRole';
+import { type Box, type BoxLot, type Item, lotRule } from '@/lib/boxView';
 import { useTouch } from '@/lib/device';
 import { useGun } from '@/lib/gun';
 import { fetchOpenJob } from '@/lib/openJob';
@@ -24,12 +24,13 @@ import { supabase } from '@/lib/supabase';
 
 const TABLE = { chocolate: 'chocolates', block: 'blocks', seed: 'seeds' } as const;
 
-export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canAct, onPlace, onTake, onLeave }: { box: Box; boxes: Box[]; /** the chocolates, packets and loose pieces the app has in this box */ lots: BoxLot[]; codes: Record<string, PacketInfo>;
+export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canAct, onPlace, onTake, onLeave, onSign }: { box: Box; boxes: Box[]; /** the chocolates, packets and loose pieces the app has in this box */ lots: BoxLot[]; codes: Record<string, PacketInfo>;
   /** the storage boxes, to move to */ store: Box[]; by: string; /** an Admin can sign the moves here */ canAct: boolean;
-  onPlace: (lots: PlaceLot[], to: string, done: () => void) => void; onTake: (i: Item, done: () => void) => void; onLeave: () => void }) {
+  onPlace: (lots: PlaceLot[], to: string, done: () => void) => void; onTake: (i: Item, done: () => void) => void; onLeave: () => void; /** the signed record of this check (0190): an Admin's PIN, the owner only reads */ onSign?: (c: { matched: number; missing: number; unexpected: number; note: string }, done: () => void) => void }) {
   const touch = useTouch(); const input = useRef<HTMLInputElement>(null); useGun(input, touch === false);
   const [text, setText] = useState(''); const [last, setLast] = useState<ScanReply | null>(null); const [cam, setCam] = useState(false);
   const [tab, setTab] = useState<'matched' | 'missing' | 'unexpected'>('missing'); const [moving, setMoving] = useState<string | null>(null); const [ask, setAsk] = useState<'reset' | 'finish' | null>(null);
+  const [note, setNote] = useState(''); const [signed, setSigned] = useState(false);
   const [check, setCheck] = useState<Check>(() => loadCheck(box.id) ?? newCheck(by)); const now = useRef(check);
   const change = (f: (c: Check) => Check) => { const next = f(now.current); now.current = next; setCheck(next); saveCheck(box.id, next); };
 
@@ -134,9 +135,14 @@ export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canA
             {tab === 'missing' && !r.closed && canAct && <div className="flex flex-wrap gap-2">
               <button type="button" className={link} onClick={() => takeOut(r)}>Take out</button>
               <button type="button" className={link} aria-expanded={moving === r.key} onClick={() => setMoving(moving === r.key ? null : r.key)}>Move to another box</button></div>}
-            {tab === 'missing' && moving === r.key && <BoxPick boxes={store.filter((x) => x.id !== box.id && !(piecesOnly(x) && r.type === 'chocolate'))} value="" onChange={(to) => onPlace([{ type: r.type as Kind, id: r.id! }], to, done(r, 'missing', `Moved to ${boxTitle(store.find((x) => x.id === to)!)}`))} />}
+            {tab === 'missing' && moving === r.key && <BoxPick boxes={store.filter((x) => x.id !== box.id && mayHold(x, lotRule(lots.find((l) => l.id === r.id))))} value="" onChange={(to) => onPlace([{ type: r.type as Kind, id: r.id! }], to, done(r, 'missing', `Moved to ${boxTitle(store.find((x) => x.id === to)!)}`))} />}
           </li>))}</List>}
 
+        {onSign && <section className="surface space-y-2 rounded-2xl p-3" aria-label="Sign off">
+          <p className="text-sm text-slate-800">{b.matched.length} matched · {openCount(b.missing)} missing · {openCount(b.unexpected)} unexpected</p>
+          <input className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Check note (optional)" placeholder="Note (optional)" maxLength={200} />
+          <Button full disabled={signed || (!scanned && expected.length > 0)} onClick={() => onSign({ matched: b.matched.length, missing: openCount(b.missing), unexpected: openCount(b.unexpected), note }, () => setSigned(true))}>{signed ? 'Signed off' : 'Save check sign-off · Admin PIN'}</Button>
+        </section>}
         <Button kind="secondary" full onClick={() => void report()} disabled={!scanned && !Object.keys(check.resolved).length}>Export check report (.xlsx)</Button>
         {ask ? <div className="surface space-y-2 rounded-2xl p-3" role="group" aria-label={ask === 'reset' ? 'Reset the check' : 'Finish the check'}>
           <p className="text-sm text-slate-800">{ask === 'reset' ? `Forget the ${scanned} scanned and start again?` : 'Finish and clear this check from the phone? Export the report first if you need it.'}</p>
