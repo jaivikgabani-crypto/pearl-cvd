@@ -4,8 +4,8 @@
 //   E2E_MOCK=1 E2E_SHOTS=/tmp/shots npx playwright test screens --trace off
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { CONTRAST } from './helpers';
-import { type MockRole, mockServer, openAs, PIN, RESULT, SAVED } from './mock/data';
+import { CONTRAST, typePin as typeAnyPin } from './helpers';
+import { FLOOR, type MockRole, mockServer, openAs, PIN, RESULT, SAVED } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -33,6 +33,7 @@ const card = (p: Page, no: string) => p.locator('[data-lot="packet"]').filter({ 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 const photo = async (p: Page, n = 0) => { const at = p.locator('main input[type=file][accept^="image"]:not([capture])').nth(n); await at.setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: PNG }); const b = p.getByRole('button', { name: 'Save photo', exact: true }); await b.click(); await expect(b).toBeHidden(); };
 const pin = async (p: Page) => p.locator('#pin-input').fill(PIN);
+const typePin = (p: Page) => typeAnyPin(p, PIN);
 const lastSaved = (kind: string) => SAVED.filter((x) => x.kind === kind).at(-1)?.payload;
 /** fill a column of a height table */
 const col = async (p: Page, label: RegExp, v: (i: number) => string) => { const l = p.getByLabel(label); for (let i = 0; i < await l.count(); i++) await l.nth(i).fill(v(i)); };
@@ -164,6 +165,43 @@ test.describe('sends', () => {
     const go = p.getByRole('button', { name: /^Send 2 of 18/ }); await go.click(); await text(p, /31100 µm after polish cannot be right/); await p.getByLabel('Piece 2 height after polish (µm)').fill('3110'); await go.click(); await pin(p); await text(p, 'PKT-51-A'); await text(p, '18 → 2 + 16');
     expect(lastSaved('polish.send')).toMatchObject({ total_weight: 9.7, cells: [1, 2], left: 16, rows: [{ cell_no: 1, before: 3.1, after: 3.09 }, { cell_no: 2, before: 3.12, after: 3.11 }] });
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/sent-polish.png`, fullPage: true });
+  });
+});
+
+// a failed leak test (owner 28-12-2026): said at once, signed, the floor carries on showing it, and Admin / Owner see it
+test.describe('failed leak test', () => {
+  test.use(SIZES.phone);
+  /** PE12 after its condition check: the leak tests on the floor are the ones this phone has saved */
+  const sent = () => SAVED.filter((x) => x.kind === 'leak.test').map((x) => ({ id: x.payload.test_id, phase: x.payload.phase, result: x.payload.result, start_torr: x.payload.start_torr, end_torr: x.payload.end_torr ?? null, total_s: x.payload.total_s ?? null, laps: x.payload.laps, batch_id: x.payload.batch_id, at: new Date().toISOString(), by: 'Test Operator' }));
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
+  const readable = async (p: Page) => expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  const open = async (p: Page, role: MockRole, path: string, base: string, theme: 'light' | 'dark' = 'light') => { await mockServer(p, base);
+    await p.route('**/rpc/floor_snapshot', (r) => r.fulfill(json({ ...FLOOR, machines: FLOOR.machines.map((m: { code: string; prep?: { stages: unknown[] } }) => (m.code === 'PE12' ? { ...m, prep: { stages: m.prep?.stages, leak_tests: sent() } } : m)) })));
+    await openAs(p, role, theme, path); };
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true }); };
+
+  for (const theme of ['light', 'dark'] as const) test(`timed: high rate fails by itself, is signed, the operator carries on ${theme === 'dark' ? '@dark-mode' : ''}`, async ({ page: p, baseURL }) => {
+    await open(p, 'operator', '/machine?code=PE12&do=start', baseURL!, theme);
+    await p.getByRole('tab', { name: 'Timed Δ' }).click(); await p.getByLabel('Start pressure').fill('0.0100'); await p.getByLabel('End pressure').fill('0.0358'); await p.getByRole('button', { name: 'Use these values' }).click();
+    await text(p, 'Leak rate is high — failed'); await text(p, /0\.86 mTorr\/min/); await expect(p.getByRole('button', { name: 'PASS', exact: true })).toHaveCount(0); await none(p, 'Mark it failed instead'); await readable(p); await shot(p, `leak-decided-${theme}`);
+    await p.getByRole('button', { name: 'Sign Pre-leak test with PIN' }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('leak.test')).toMatchObject({ phase: 'pre', result: 'fail', mode: 'timed', end_torr: 0.0358, total_s: 1800 });
+    await text(p, 'Admin and Owner are alerted. You can carry on.'); await shot(p, 'leak-card'); await p.getByRole('button', { name: 'OK', exact: true }).click();
+    await text(p, /Leak rate failed · Pre-leak · 0\.86 mTorr\/min/); await text(p, '✗ failed'); const o2 = p.getByRole('button', { name: 'Sign O₂ treatment · round 1 with PIN' }); await expect(o2).toBeEnabled(); await readable(p); await shot(p, `leak-carry-on-${theme}`);
+    await o2.click(); await typePin(p); await expect.poll(() => lastSaved('cycle.stage')).toMatchObject({ stage: 'o2_treatment' });
+  });
+
+  test('3-lap: lap 1 under 2:30 fails at once', async ({ page: p, baseURL }) => {
+    await open(p, 'operator', '/machine?code=PE12&do=start', baseURL!);
+    await p.getByLabel('Starting pressure').fill('96'); await p.getByRole('button', { name: 'Start pre-leak test' }).click(); await p.getByRole('button', { name: /lock lap 1/ }).click();
+    await text(p, '✗ Failed: under 2:30'); await text(p, /— failed/); await expect(p.getByRole('button', { name: /lock lap 2/ })).toHaveCount(0); await shot(p, 'leak-lap');
+    await expect(p.getByRole('button', { name: 'Sign Pre-leak test with PIN' })).toBeEnabled();
+  });
+
+  test('the Admin desk lists it', async ({ page: p, baseURL }) => {
+    await open(p, 'admin', '/', baseURL!);
+    await p.route('**/rpc/leak_failures', (r) => r.fulfill(json([{ id: 'lf1', phase: 'post', result: 'fail', start_torr: 0.01, end_torr: 0.043, total_s: 1800, laps: [], at: new Date().toISOString(), machine: 'PE07', by: 'Test Operator' }])));
+    await p.reload(); await text(p, 'PE07 Leak rate failed · Post-leak'); await text(p, /1\.10 mTorr\/min · over limit .* Test Operator/); await shot(p, 'leak-admin');
   });
 });
 

@@ -5,8 +5,10 @@ import Icon from '@/components/Icon';
 import { List, Loading, Row, Section, Stat } from '@/components/ui';
 import { laserLot, polishLot, useLotTexts } from '@/components/LotTitle';
 import { type Fix, fixLabel } from '@/lib/adminFix';
-import { useAnswer } from '@/lib/answer';
-import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert } from '@/lib/command';
+import { useEffect } from 'react';
+import { useAnswer, useReload } from '@/lib/answer';
+import { alertSummary, alertWhere as where, reactorAlerts, useCycles, type Alert, type LeakAlertRow } from '@/lib/command';
+import { machineLeakFailures } from '@/lib/leakRules';
 import { machineStatus, useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { useLaser } from '@/lib/laser';
@@ -20,15 +22,19 @@ const OVERNIGHT_H = 16;
 export function useAlerts(now: number): Alert[] | null {
   const { floor } = useFloor(); const { laser } = useLaser(); const { board } = usePolish(); const { handovers } = useHandovers();
   const lj = laser?.pending ?? [], pj = board?.open ?? []; const names = useLotTexts([...lj.map((j) => laserLot(j)), ...pj.map((j) => polishLot(j))]);
+  // failed leak tests from the server (they stay after the cycle's result is saved): asked again when the floor shows a new one, and every 5 min
+  const { data: leaks, reload } = useReload<LeakAlertRow[]>('leak_failures', () => supabase().rpc('leak_failures', { p_hours: 72 }));
+  const seen = `${(floor?.machines ?? []).flatMap((m) => machineLeakFailures(m).map((t) => t.id)).join()}|${Math.floor(now / 300_000)}`;
+  useEffect(() => { void reload(); }, [seen, reload]);
   if (!floor) return null;
-  return reactorAlerts(floor.machines, now, {
+  return reactorAlerts(floor.machines, now, { leaks,
     laser: lj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[k] })),
     polish: pj.map((j, k) => ({ id: j.id, issued_at: j.issued_at, name: names[lj.length + k] })),
     handovers: (handovers?.pending ?? []).filter((h) => h.status !== 'rejected') });
 }
 
 /** the alert's own sign: what it is about by its shape, how urgent by its colour */
-const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/polish' ? 'polish' : 'laser') : a.kind ?? 'defect'} tone={a.level} />;
+const alertIcon = (a: Alert) => <Icon k={a.kind === 'overdue' ? (a.href === '/polish' ? 'polish' : 'laser') : a.kind === 'leak' ? 'gap' : a.kind ?? 'defect'} tone={a.level} />;
 export function AlertList({ alerts, limit = 12 }: { alerts: Alert[] | null; limit?: number }) {
   if (!alerts) return <Loading text="Loading alerts…" inline />;
   return <List>

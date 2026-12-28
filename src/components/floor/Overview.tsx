@@ -14,6 +14,7 @@ import PrepCard, { useMayPrep } from './PrepCard';
 import DownCard from '@/components/maintenance/DownCard';
 import HolderMap from './HolderMap';
 import LeakHistory from './LeakHistory';
+import { describeSaved, FAILED, machineLeakFailures, phaseName, rateU } from '@/lib/leakRules';
 import { LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { LOCK_OLD, lockFresh } from '@/lib/timeLock';
 import { downText, REASONS } from '@/lib/maintenance';
@@ -79,6 +80,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
     : { t: 'Clean · free', s: waiting ? `${waiting} batch${waiting > 1 ? 'es' : ''} waiting — start one` : 'No batch waiting' };
   return (
     <div className="space-y-5">
+      {machineLeakFailures(m).map((t) => { const d = describeSaved(t); return <p key={t.id} className="rounded-xl bg-red-500/10 p-3 text-sm font-semibold text-red-800" role="alert">
+        ⚠ {FAILED} · {phaseName(t.phase)}{d.rate != null ? ` · ${rateU(d.rate)}` : ''}<span className="block font-normal">{[d.reason, t.by, fmt(t.at)].filter(Boolean).join(' · ')}</span></p>; })}
       <PrepCard m={m} floor={floor} go={go} />
       {prep.v?.kind !== 'prep' && !(m.state === 'down' && m.maintenance && !m.batch && !m.pending) && <Card>
         <div className="flex items-start gap-3">

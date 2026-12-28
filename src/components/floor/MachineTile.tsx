@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { BatchName, type Tone } from '@/components/ui';
 import { LIMIT } from '@/lib/command';
+import { FAILED, machineLeakFailures } from '@/lib/leakRules';
 import { depositionHours, hhmm, hoursSince, type Machine, machineStatus, machineStatusLabel, nextCycleNo, readingAge, stoppedSince, type MState } from '@/lib/floor';
 import { bareRun, batchTag, nowOn } from '@/lib/batchName';
 import { cycleDefects, rpPct } from '@/lib/runInsight';
@@ -47,7 +48,7 @@ export default function MachineTile({ m, now, href, onPick, me, prep }: { m: Mac
   const pill = 'block max-w-full rounded-md px-1.5 py-0.5 text-xs font-semibold leading-4 line-clamp-2';
   const red = [rp !== null && rp > LIMIT.rpRed ? `RP ${rp.toFixed(1)}%` : null, def.serious.length ? `⚠ ${def.serious.join(', ')}` : null].filter(Boolean).join(' · ');
   // a Crack stays for the whole cycle, so it may not take the place of "Reading due": both show. Routine defects only fill an empty line
-  const alerts: { t: string; c: string; /** one line only, with who and when under it */ by?: string }[] = [red ? { t: red, c: 'bg-red-500/10 text-red-700' } : null,
+  const alerts: { t: string; c: string; /** one line only, with who and when under it */ by?: string }[] = [machineLeakFailures(m).length ? { t: FAILED, c: 'bg-red-500/10 text-red-700' } : null, red ? { t: red, c: 'bg-red-500/10 text-red-700' } : null,
     late ? { t: none ? `No reading · ${read == null ? '—' : `${Math.floor(read)}h`}` : `Reading due · ${Math.floor(read!)}h`, c: 'bg-amber-500/10 text-amber-800' }
       : down ? { t: m.down_reason ?? 'Maintenance', c: 'bg-red-500/10 text-red-700' } : null].filter((x) => x !== null);
   if (prep) alerts.push({ t: prep.short, by: `→ ${prep.next}`, c: `w-fit ${prep.kind === 'shutdown' ? 'bg-sky-500/10 text-sky-800' : 'bg-emerald-500/10 text-emerald-800'}` });

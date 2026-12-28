@@ -2,6 +2,7 @@
 // what is next. Worked out from the floor snapshot only (m.prep rows carry the signer's name since 0130), so the Machines board,
 // Lab Today, the batch picker and the checklist rail all read the same progress without another query.
 import type { Batch, LeakRow, Machine, StageRow } from './floor';
+import { FAILED, leakFailure } from './leakRules';
 import { after, cleaningProgress, lastOf, sopDuplicate } from './sop';
 
 /** the 4 steps of the progress rail on Start cycle */
@@ -27,17 +28,18 @@ export function prepOf(st: StageRow[], lt: LeakRow[]): PrepProgress {
     return { rail: 1, label: `Prep ${done}/3`, done, total: 3, last,
       next: !load ? 'Chamber load' : check?.result === 'fail' ? 'Rework, then re-check' : 'Condition check' };
   }
-  const leaks = after(lt.filter((t) => t.phase === 'pre'), check.at); const pass = leaks.find((t) => t.result === 'pass');
-  if (!pass) { const fails = leaks.filter((t) => t.result === 'fail').length;
-    return { rail: 2, label: fails ? `Leak · ${fails} fail${fails > 1 ? 's' : ''}` : 'Leak 0/1', done: 0, total: 1, last, next: fails ? 'Escalation, then re-test' : 'Pre-leak test' }; }
-  const o2 = after(st.filter((s) => s.stage === 'o2_treatment'), pass.at).length;
-  if (o2 < 2) return { rail: 3, label: `O₂ ${o2}/2`, done: o2, total: 2, last, next: `O₂ round ${o2 + 1}` };
-  return { rail: 4, label: 'Ready to start', done: 1, total: 1, last, next: 'Start methane' };
+  const leaks = after(lt.filter((t) => t.phase === 'pre'), check.at).sort((a, b) => a.at.localeCompare(b.at));
+  if (!leaks.length) return { rail: 2, label: 'Leak 0/1', done: 0, total: 1, last, next: 'Pre-leak test' };
+  // a failed test does not stop the prep (owner 28-12-2026); it stays said
+  const failed = leakFailure(leaks, 'pre') ? ` · ${FAILED}` : '';
+  const o2 = after(st.filter((s) => s.stage === 'o2_treatment'), leaks[0].at).length;
+  if (o2 < 2) return { rail: 3, label: `O₂ ${o2}/2${failed}`, done: o2, total: 2, last, next: `O₂ round ${o2 + 1}` };
+  return { rail: 4, label: `Ready to start${failed}`, done: 1, total: 1, last, next: 'Start methane' };
 }
 
 type AnyRow = { by?: string | null; at: string; stage?: string; phase?: string; result?: string | null };
 const rowName = (r: AnyRow) => (r.stage ? `${STAGE_NAME[r.stage] ?? r.stage}${r.stage === 'condition_check' && r.result ? ` ${r.result === 'pass' ? 'Pass' : 'Fail'}` : ''}`
-  : `${r.phase === 'post' ? 'Post' : 'Pre'}-leak ${r.result === 'pass' ? 'Pass' : 'Fail'}`);
+  : `${r.phase === 'post' ? 'Post' : 'Pre'}-leak ${r.result === 'pass' ? 'Pass' : FAILED}`);
 const latest = (rows: AnyRow[]): Signed | null => { const r = lastOf(rows); return r ? { by: r.by ?? null, at: r.at, what: rowName(r) } : null; };
 
 /** after Mark Shut down (owner 21-12-2026, End cycle rail): post-leak → chamber open photo → back-side cleaning → result */
@@ -46,8 +48,9 @@ export function postOf(c: { shutdown_at?: string | null; stages?: StageRow[]; le
   const leak = lt.length > 0; const open = st.some((s) => s.stage === 'chamber_open'); const clean = st.some((s) => s.stage === 'backside_clean');
   const done = (leak ? 1 : 0) + (open ? 1 : 0) + (clean ? 1 : 0);
   const last = latest([...st.filter((s) => !c.shutdown_at || s.at >= c.shutdown_at), ...lt]) ?? (c.shutdown_at ? { by: null, at: c.shutdown_at, what: 'Shut down' } : null);
+  const failed = leakFailure(lt, 'post') ? ` · ${FAILED}` : '';
   const next = !leak ? 'Post-leak test' : !open ? 'Chamber open photo' : !clean ? 'Back-side cleaning' : 'Result entry';
-  return { rail: !leak || !open ? 2 : !clean ? 3 : 4, label: `Post-cycle ${done}/3`, done, total: 3, last, next };
+  return { rail: !leak || !open ? 2 : !clean ? 3 : 4, label: `Post-cycle ${done}/3${failed}`, done, total: 3, last, next };
 }
 
 /** the relay of a machine in prep (cleaning → loaded), else null: progress, next task, last signer and how long it has been quiet */
@@ -95,7 +98,7 @@ export function snapshotActivity(ms: Pick<Machine, 'code' | 'prep' | 'cycle'>[],
     const st = [...(m.prep?.stages ?? []), ...(m.cycle?.stages ?? [])]; const lt = [...(m.prep?.leak_tests ?? []), ...(m.cycle?.leak_tests ?? [])];
     for (const s of st) if (s.by && Date.parse(s.at) >= since) out.push({ by: s.by, at: s.at, code: m.code,
       what: `${STAGE_NAME[s.stage] ?? s.stage}${s.stage === 'condition_check' && s.result ? ` ${s.result === 'pass' ? 'Pass' : 'Fail'}` : ''}` });
-    for (const t of lt) if (t.by && Date.parse(t.at) >= since) out.push({ by: t.by, at: t.at, code: m.code, what: `${t.phase === 'pre' ? 'Pre' : 'Post'}-leak ${t.result === 'pass' ? 'Pass' : 'Fail'}` });
+    for (const t of lt) if (t.by && Date.parse(t.at) >= since) out.push({ by: t.by, at: t.at, code: m.code, what: `${t.phase === 'pre' ? 'Pre' : 'Post'}-leak ${t.result === 'pass' ? 'Pass' : FAILED}` });
   }
   return out;
 }

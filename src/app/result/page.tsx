@@ -1,4 +1,5 @@
 'use client';
+import { fromTorrMin } from '@/lib/leakRules';
 import { peShown } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { ResultState } from '@/components/EditResult';
@@ -125,7 +126,7 @@ function ResultInner() {
           <dt className="text-slate-500">Seed</dt><dd>{[r.seed_size && `${r.seed_size} mm`, r.seed_make].filter(Boolean).join(' · ') || '—'}</dd>
           <dt className="text-slate-500">Recipe</dt><dd>{r.recipe ?? '—'}</dd>
           {c?.microscope_by && <><dt className="text-slate-500">Microscope</dt><dd>{c.microscope_by}</dd></>}
-          {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{c.post_leak_rate}</dd></>}
+          {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{fromTorrMin(c.post_leak_rate)}</dd></>}
           {c?.max_rate != null && <><dt className="text-slate-500">Max / min rate</dt><dd>{n2(c.max_rate)} / {n2(c.min_rate)} µm/h</dd></>}
         </dl>
       </details>

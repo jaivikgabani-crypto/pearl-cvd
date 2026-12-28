@@ -25,7 +25,7 @@ const LOOK: Record<EType, Look> = {
   edit: { t: 'Admin edit', ic: 'override', dot: VI, tag: 'text-violet-900' } };
 export const entryTitle = (e: Pick<Entry, 'type' | 'tag'>) => e.tag ?? LOOK[e.type].t;
 const ARC: Record<ArcKind, { t: string; ic: string; dot: string }> = { start: { t: 'Start', ic: 'start', dot: EM }, defect: { t: 'Defect', ic: 'defect', dot: AM }, change: { t: 'Changed', ic: 'pre', dot: SK }, recipe: { t: 'Recipe', ic: 'pre', dot: SK },
-  plan: { t: 'Plan', ic: 'checklist', dot: SK }, stop: { t: 'Stop', ic: 'idle', dot: RD }, resume: { t: 'Resume', ic: 'start', dot: EM }, leak: { t: 'Leak fail', ic: 'gap', dot: RD }, escalation: { t: 'Escalation', ic: 'maintenance', dot: AM },
+  plan: { t: 'Plan', ic: 'checklist', dot: SK }, stop: { t: 'Stop', ic: 'idle', dot: RD }, resume: { t: 'Resume', ic: 'start', dot: EM }, leak: { t: 'Leak rate failed', ic: 'gap', dot: RD }, escalation: { t: 'Escalation', ic: 'maintenance', dot: AM },
   heat: { t: 'PE15', ic: 'heat', dot: AM }, shutdown: { t: 'Shut down', ic: 'end', dot: AM }, result: { t: 'Result', ic: 'result', dot: SK } };
 const BADGE = { green: 'bg-emerald-500/10 text-emerald-800', red: 'bg-red-500/10 text-red-800', violet: 'bg-violet-500/10 text-violet-900', amber: 'bg-amber-400/15 text-amber-900' } as const;
 const TONE = { red: 'font-semibold text-red-800', amber: 'text-amber-800', sky: 'font-semibold text-slate-900', quote: 'text-slate-900' } as const;

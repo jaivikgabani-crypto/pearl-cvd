@@ -3,6 +3,7 @@
 //  · 'big'   — a whole form submitted (cycle ended, reading, batch, purchase…): a full-screen tick card.
 // Single typed fields get their own tiny tick on leaving the box (see SavedAck).
 import type { MadeGroup } from './newNumbers';
+import { FAILED, rateU } from './leakRules';
 import { EVENTS, ISSUES } from './runInsight';
 import { plansText } from './shiftHandover';
 export type Ack = { level: 'small' | 'big' | 'fail'; title: string; sub?: string;
@@ -88,7 +89,9 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'maintenance.end': return { level: 'big', title: 'Back from maintenance', sub: 'Next: the prep checklist' };
     case 'recipe.change': return { level: 'big', title: 'Recipe changed', sub: String(p.recipe_name ?? '') };
     case 'cycle.stage': return { level: 'small', title: 'Step saved', sub: String(p.stage ?? '').replace(/_/g, ' ') };
-    case 'leak.test': return { level: 'big', title: `${p.phase === 'post' ? 'Post' : 'Pre'}-leak ${String(p.result ?? '').toUpperCase()}`, sub: `${(p.laps as unknown[] | undefined)?.length ?? 0} of 3 laps` };
+    case 'leak.test': { const phase = p.phase === 'post' ? 'Post' : 'Pre'; const rate = typeof p.rate_mtorr === 'number' ? rateU(p.rate_mtorr) : null;
+      return p.result === 'fail' ? { level: 'big', title: FAILED, sub: [`${phase}-leak`, rate, p.reason ? String(p.reason) : null].filter(Boolean).join(' · '), head: 'Alert', lines: [{ text: 'Admin and Owner are alerted. You can carry on.', tone: 'red' }], keep: true }
+        : { level: 'big', title: `${phase}-leak PASS`, sub: rate ?? `${(p.laps as unknown[] | undefined)?.length ?? 0} of 3 laps` }; }
     case 'cycle.stop': return { level: 'big', title: 'Stopped', sub: 'Deposition hours paused until Resume' };
     case 'cycle.resume': return { level: 'big', title: 'Methane resumed', sub: 'Deposition hours count again' };
     case 'heat.round': return { level: 'big', title: p.result === 'pass' ? 'Stress removed ✓' : 'Stress remaining', sub: p.result === 'pass' ? 'Submit to the vault next' : 'Run another heat treatment round' };

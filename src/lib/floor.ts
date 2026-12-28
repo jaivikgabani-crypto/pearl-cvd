@@ -61,7 +61,7 @@ export interface Cycle { id: string; cycle_no: number; run_no: string | null; st
   /** defect remarks of the whole cycle, one per kind (0149): a newer clean reading does not erase an older Crack */ defect_remarks?: { at: string; remark: string }[] }
 export interface Segment { seq: number; start_at: string; end_at: string | null; end_reason: 'stop' | 'shutdown' | null; note: string | null }
 export interface StageRow { id: string; stage: string; result: 'pass' | 'fail' | 'done' | null; data: Record<string, unknown>; at: string; batch_id?: string | null; /** who signed */ by?: string | null }
-export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
+export interface LeakRow { id: string; phase: 'pre' | 'post'; result: 'pass' | 'fail'; start_torr: number; laps: number[]; at: string; /** 0186 */ end_torr?: number | null; total_s?: number | null; by?: string | null; /** 0147: prep before a cycle */ batch_id?: string | null }
 export interface Reading { id: string; taken_at: string; record_type: string; [k: string]: unknown }
 export interface Machine { id: string; code: string; site_id: string; capacity_kw: number | null; area: string | null; area_sort: number | null;
   state: MState; since: string; down_reason: string | null; checklist_run_id: string | null; checklist_done: number[]; checklist_complete: boolean | null;
@@ -466,7 +466,9 @@ export async function actMany(list: { kind: string; payload: Record<string, unkn
     void Promise.all([refreshFloor(true), refreshLaser(true), refreshUtility(true)]);
     const bad = items.map((x) => res!.find((r) => r.client_id === x.item.client_id)).find((r) => !r || r.status !== 'applied');
     if (bad !== undefined) fail(bad ? refusedText(bad.error ?? bad.status) : CONNECTION_LOST, bad?.error ?? 'NO_ANSWER');
-    announce({ level: 'big', title, state: 'confirmed' });
+    // a failed leak test says so on the card, not "1 task signed" (owner 28-12-2026)
+    const leak = list.find((x) => x.kind === 'leak.test' && x.payload.result === 'fail');
+    announce({ ...(leak ? ackFor(leak.kind, leak.payload)! : { level: 'big' as const, title }), state: 'confirmed' });
   } finally { saving(false); }
 }
 
