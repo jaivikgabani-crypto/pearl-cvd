@@ -4,7 +4,7 @@ import { approveProblem } from '../src/components/laser/Approve';
 import { aimOf, aimSaved, badAim } from '../src/components/SrTarget';
 import { refusedText } from '../src/lib/floor';
 import { type Handover, ofKinds, type SendItem } from '../src/lib/handover';
-import { dirTabs, historyFilters, type HistoryRow, KIND_TAG, rowDone, rowRoute, rowSaid } from '../src/lib/issueHistory';
+import { DIRS, historyFilters, historySide, type HistoryRow, KIND_TAG, serverDir, sideKeeps, rowDone, rowRoute, rowSaid } from '../src/lib/issueHistory';
 import { briefLabel, lineText, pktCt, pktHeight, pktPcs } from '../src/lib/packetCard';
 import { handRoute, routeText } from '../src/lib/route';
 import { readScan } from '../src/lib/scanResolve';
@@ -53,7 +53,18 @@ describe('target of a laser issue', () => {
 describe('history', () => {
   const row = (o: Partial<HistoryRow>): HistoryRow => ({ id: '1', kind: 'laser', at: '2026-12-27T00:00:00Z', ...o });
   it('each reader has the filters they may use', () => { expect(historyFilters('laser', false, 'out').map((x) => x[0])).toEqual(['all', 'laser', 'transfer']); expect(historyFilters('supervisor', false, 'out').map((x) => x[0])).toEqual(['all', 'laser', 'polish', 'transfer']); expect(historyFilters('admin', true, 'out').map((x) => x[1])).toEqual(['All', 'Laser', 'Polish', 'Dept transfers', 'Issued to owner', 'Old Kodllin']);
-    expect(historyFilters('admin', true, 'in').map((x) => x[1])).toEqual(['All', 'Laser', 'Polish']); expect(historyFilters('polish', false, 'in').map((x) => x[0])).toEqual(['all', 'polish']); expect(dirTabs().map((x) => x[1])).toEqual(['Issues', 'Receives']); expect(dirTabs('laser').map((x) => x[1])).toEqual(['Issued to laser', 'Back from laser']); });
+    expect(historyFilters('admin', true, 'in').map((x) => x[1])).toEqual(['All', 'Laser', 'Polish']); expect(historyFilters('polish', false, 'in').map((x) => x[0])).toEqual(['all', 'polish']); expect(DIRS.map((x) => x[1])).toEqual(['Issues', 'Receives']); });
+  it('Issues and Receives are each department\'s own', () => {
+    expect([historySide('admin'), historySide('supervisor'), historySide('laser'), historySide('polish'), historySide('admin', 'polish')]).toEqual(['lab', 'lab', 'laser', 'polish', 'polish']);
+    // the Lab asks the server for what it says; a station's Issues are what came back to the Lab, its Receives what the Lab issued
+    expect([serverDir('lab', 'out'), serverDir('lab', 'in'), serverDir('polish', 'out'), serverDir('polish', 'in'), serverDir('laser', 'out')]).toEqual(['out', 'in', 'in', 'out', 'in']);
+    const tag = (o: Partial<HistoryRow>, side: 'lab' | 'laser' | 'polish') => KIND_TAG(row(o), side)[0];
+    expect(tag({ kind: 'polish', status: 'accepted' }, 'polish')).toBe('Received from Lab Office'); expect(tag({ kind: 'polish', laser_by: 'Jayesh' }, 'polish')).toBe('Received from Laser');
+    expect(tag({ kind: 'polish', status: 'pending_receipt' }, 'polish')).toBe('Coming from Lab Office'); expect(tag({ kind: 'polish', status: 'rejected' }, 'polish')).toBe('Sent by Lab Office');
+    expect(tag({ kind: 'polish_return' }, 'polish')).toBe('Sent to Lab Office Vault'); expect(tag({ kind: 'laser' }, 'laser')).toBe('Received from Lab Office');
+    expect(tag({ kind: 'laser_return', gate: 'polish' }, 'laser')).toBe('Sent to Polish'); expect(tag({ kind: 'vault' }, 'laser')).toBe('Sent to Lab Office Vault');
+    expect(tag({ kind: 'polish' }, 'lab')).toBe('Issued to polish'); expect(tag({ kind: 'polish_return' }, 'lab')).toBe('Back from polish');
+    expect([sideKeeps('laser', row({ outside: true })), sideKeeps('lab', row({ outside: true }))]).toEqual([false, true]); });
   it('says what, from, to and who signed', () => {
     const g = row({ kind: 'laser_return', gate: 'polish', from: 'Jayesh', to: 'Deenanath', status: 'accepted', done_by: 'Ravi', pcs: 15, ct: 20 }); expect(KIND_TAG(g)[0]).toBe('Laser → Polish'); expect(rowDone(g)!.text).toBe('Approved by Ravi for Deenanath'); expect(rowSaid(g)).toBe('15 pcs · 20.00 ct');
     expect(rowSaid(row({ kind: 'polish_return', pcs: 7, ct_in: 10, ct: 9.5, held: 1 }))).toBe('7 pcs · 10.00 → 9.50 ct · 1 held'); expect(rowDone(row({ status: 'rejected', done_by: 'Ravi', reason: 'ct' }))).toEqual({ text: 'Turned back by Ravi: ct', bad: true }); expect(rowDone(row({ status: 'pending_receipt' }))).toMatchObject({ wait: true });

@@ -106,7 +106,7 @@ export function useLotOf(): (id: string | null | undefined) => Weighed['lot'] {
 }
 
 /** one label to print after an issue (Brother 62 × 28.9 mm) */
-export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number | null; about?: boolean; avgH: number | null; tag: string; /** blocks unless said */ kind?: 'blocks' | 'seeds'; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string };
+export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number | null; about?: boolean; avgH: number | null; tag: string; /** the laser / polish job it was split off */ job?: string | null; /** blocks unless said */ kind?: 'blocks' | 'seeds'; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string };
 const labelCt = (xs: PItem[]) => { const w = ctStats(xs); return { ct: w.ct == null ? null : Number(w.ct), about: w.about }; };
 const avgH = (xs: PItem[]) => { const h = xs.map((i) => Number(i.height) || 0).filter((x) => x > 0); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
 

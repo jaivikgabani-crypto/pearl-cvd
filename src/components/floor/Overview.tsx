@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
+import ShutdownEdit from './ShutdownEdit';
 import PrepCard, { useMayPrep } from './PrepCard';
 import DownCard from '@/components/maintenance/DownCard';
 import HolderMap from './HolderMap';
@@ -145,7 +146,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
         <Section title="Details">
           <Card><dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
             {m.cycle && <><dt className="text-slate-500">Started</dt><dd className="min-w-0"><StartTime m={m} /></dd></>}
-            {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0"><StartTime m={m} field="shutdown_at" /></dd></>}
+            {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0">{fmt(m.cycle.shutdown_at)}<ShutdownEdit m={m} /></dd></>}
             {(m.cycle?.segments?.length ?? 0) > 1 && <><dt className="text-slate-500">Stops</dt><dd>{m.cycle!.segments!.filter((g) => g.end_reason === 'stop').map((g) => `${fmt(g.end_at)}${g.note ? ` · ${g.note}` : ''}`).join(' · ')}</dd></>}
             {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
             {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly</dt><dd>{m.batch.moly_stacking_text}</dd></>}
@@ -198,27 +199,26 @@ function RecipeBox({ m, floor }: { m: Machine; floor: Floor }) {
 const istInput = (iso: string) => new Date(new Date(iso).getTime() + 330 * 60_000).toISOString().slice(0, 16);
 const fromIst = (v: string) => new Date(`${v}:00+05:30`).toISOString();
 
-/** start / shut-down time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
- *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026) */
-export function StartTime({ m, field = 'start_at' }: { m: Machine; field?: 'start_at' | 'shutdown_at' }) {
+/** start time of the cycle (owner 19-12-2026): locked; only an admin (not the owner) changes it, with PIN + a one-line reason,
+ *  logged in admin_overrides for the owner (was a floor edit, 14-12-2026). The shut-down time: ShutdownEdit (0188). */
+export function StartTime({ m }: { m: Machine }) {
   const { person, boot } = useSession(); const { gate, pinEl } = usePinGate();
-  const c = m.cycle!; const cur = (field === 'start_at' ? c.start_at : c.shutdown_at) ?? c.start_at;
+  const c = m.cycle!; const cur = c.start_at;
   const [open, setOpen] = useState(false); const [val, setVal] = useState(''); const [note, setNote] = useState('');
   const canEdit = isPlainAdmin(person, boot) && m.state === 'operational';
-  const future = !!val && new Date(fromIst(val)).getTime() > Date.now() + (field === 'shutdown_at' ? 5 * 60_000 : 0);
-  const name = field === 'start_at' ? 'start time' : 'shut-down time';
+  const future = !!val && new Date(fromIst(val)).getTime() > Date.now();
   return (<>
     <div className="flex flex-wrap items-center gap-2">{fmt(cur)} <span className="text-xs text-slate-500">🔒</span>
       {canEdit && !open && <button type="button" onClick={() => { setVal(istInput(cur)); setOpen(true); }} className="text-sm font-semibold text-violet-700">Admin edit</button>}</div>
     {open && <div className="mt-2 w-full space-y-2">
-      <input type="datetime-local" aria-label={`New ${name}`} className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
+      <input type="datetime-local" aria-label={`New start time`} className="h-12 w-full rounded-xl border border-slate-300 px-3" value={val} max={istInput(new Date().toISOString())} onChange={(e) => setVal(e.target.value)} />
       {val && future && <p className="text-xs text-red-700">The time cannot be in the future</p>}
-      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (one line, needed)" aria-label={`Reason for ${name} change`} value={note} onChange={(e) => setNote(e.target.value)} />
+      <input className="h-12 w-full rounded-xl border border-slate-300 px-3" placeholder="Why? (one line, needed)" aria-label={`Reason for start time change`} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="flex gap-2">
         <Button kind="ghost" onClick={() => { setOpen(false); setNote(''); }}>Cancel</Button>
-        <Button disabled={!val || future || !note.trim() || fromIst(val) === new Date(cur).toISOString()} onClick={() => gate(`Admin: change ${name} on ${m.code}`, async () => {
-          await act('admin.override', { override_id: uuid(), kind: field, machine_id: m.id, cycle_id: c.id, field, value: fromIst(val), reason: note.trim() }, person!.id);
-          setOpen(false); setNote(''); })}>Save {name}</Button>
+        <Button disabled={!val || future || !note.trim() || fromIst(val) === new Date(cur).toISOString()} onClick={() => gate(`Admin: change start time on ${m.code}`, async () => {
+          await act('admin.override', { override_id: uuid(), kind: 'start_at', machine_id: m.id, cycle_id: c.id, field: 'start_at', value: fromIst(val), reason: note.trim() }, person!.id);
+          setOpen(false); setNote(''); })}>Save start time</Button>
       </div></div>}
     {pinEl}</>);
 }

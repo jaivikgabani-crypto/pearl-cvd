@@ -2,6 +2,7 @@
 // "Enter work & send" (owner 23-12-2026, 0157; table, parts and approval 27-12-2026, 0179): the laser sees what was issued and the target height, types
 // one height, or before → after facing, of every piece in one table (laserRules), one ct for the blocks and one for the seeds, a group photo of each, and sends them with its own PIN: to
 // Polish (an Admin or a Shift Incharge approves it first) or to the Lab Office Vault. Some pieces can go now, the rest stays. An admin can do it for the laser with a reason.
+import PartPick from '@/components/PartPick';
 import { PeCode } from '@/components/PeCode';
 import { useState } from 'react';
 import Dest from '@/components/laser/Dest';
@@ -58,13 +59,16 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
   const choc = pieces.find((i) => i.piece_type === 'chocolate') ?? null;
   const batch = choc ? floor?.batches?.find((b) => b.last_cycle?.chocolate?.id === choc.piece_id) ?? null : null;
   const [ver] = useState(() => layoutVer(batch ?? choc)); const [sid, setSid] = useState(() => uuid());
-  const [err, setErr] = useState<string | null>(null); const [picking, setPicking] = useState(false); const [size, setSize] = useState(false);
+  const [err, setErr] = useState<string | null>(null); const [reweigh, setReweigh] = useState(false); const [size, setSize] = useState(false);
   // wait for the floor before height entry: the job's own cell list can still hold pieces that left the batch
   if (choc && !batch && !fresh) return <Loading text="Loading the pieces…" />;
   const key = lotKey(pieces, ver); const f: LotForm = { ...emptyLot, ...d.v[key] };
   const put = (v: Partial<LotForm> | ((x: LotForm) => Partial<LotForm>)) => { setErr(null); d.set((all) => { const x = { ...emptyLot, ...all[key] }; return { ...all, [key]: { ...x, ...(typeof v === 'function' ? v(x) : v) } }; }); };
   const row = (k: string, v: Partial<LotRow>) => put((x) => ({ rows: { ...x.rows, [k]: { ...x.rows[k], ...v } } }));
 
+  // a total ct counts only for the pieces it was weighed with: another pick, another weighing
+  const pickSome = (next: string[] | null) => { const set = (s: string[] | null) => list.map((p) => p.key).filter((k) => !s || s.includes(k)).join(); const changed = set(next) !== set(f.some);
+    if (changed && (f.total.blocks || f.total.seeds)) setReweigh(true); put(changed ? { some: next, total: {} } : { some: next }); };
   const whole = !!choc && isWhole(job, f); const j = whole ? wholeJob(job) : job;
   const prev = batch?.now_heights ?? batch?.last_cycle?.final_heights ?? {};
   const cells = (batch?.cells.length ? batch.cells : choc?.cells ?? []).map(({ cell_no: n }) => { const c = choc?.cells?.find((x) => x.cell_no === n); return { cell_no: n, before: Number(prev[String(n)] ?? c?.height ?? 0) || null, seed: c?.seed_on !== false }; });
@@ -99,12 +103,12 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
       // what is still open keeps its typed heights; the other lots of the job keep theirs
       const rest = Object.fromEntries(Object.entries(d.v).filter(([k]) => k !== key)); if (!all) rest[choc ? choc.id : key] = restForm(f, now.map((p) => p.key));
       const left = all ? 0 : list.length - now.length; d.sent(Object.keys(rest).length ? rest : null); setSid(uuid());
-      onSent({ title: `Sent to ${where}`, facts: `${count} pcs · ${out!.toFixed(2)} ct`, packets: res?.packets ?? [], left,
+      onSent({ title: `Sent to ${where}`, facts: `${count} pcs · ${out!.toFixed(2)} ct`, packets: res?.packets ?? [], left, jobNo: job.job_no,
         waits: [...(polish.length ? [`Waits for the approval of ${res?.approver ?? who}. Polish gets it after that.`] : []), ...(polish.length < kinds.length || held.length ? [`${polish.length ? `The ${polish.length < kinds.length ? 'rest' : 'held pieces'}: ` : ''}waits for the PIN of the Lab Office.`] : [])] });
     });
   };
   const total = (k: Kind) => { const l = lines.filter((x) => x.kind === k); const own = l.length > 0 && l.every((x) => x.w); return (
-    <Num label={`Total ct of ${l.length === 1 ? `the ${WORD[k].slice(0, -1)}` : `all ${l.length} ${WORD[k]} together`}${held.length && k === 'blocks' ? ', without the held' : ''}`} ariaLabel={`Total ct of the ${WORD[k]}`} unit="ct" value={own ? kindCt(lines, k, f)!.toFixed(3) : f.total[k] ?? ''} onChange={(v) => put((x) => ({ total: { ...x.total, [k]: v } }))} />); };
+    <Num label={`Total ct of ${l.length === 1 ? `the ${WORD[k].slice(0, -1)}` : `all ${l.length} ${WORD[k]} together`}${held.length && k === 'blocks' ? ', without the held' : ''}`} ariaLabel={`Total ct of the ${WORD[k]}`} unit="ct" value={own ? kindCt(lines, k, f)!.toFixed(3) : f.total[k] ?? ''} onChange={(v) => { setReweigh(false); put((x) => ({ total: { ...x.total, [k]: v } })); }} />); };
   const photo = (k: Kind) => <PhotoInput label={kinds.length > 1 ? `Group photo of the ${WORD[k]}` : 'Group photo: every piece clearly in it'} kind="laser" value={f.photos[k] ?? []} onChange={(v) => put((x) => ({ photos: { ...x.photos, [k]: v } }))} required />;
   const head = (k: Kind, letter: string) => <div className="flex items-center justify-between gap-2"><h2 className="font-semibold">{k === 'blocks' ? 'Heights of the blocks' : 'Heights of the seeds'}</h2><span className="flex items-center gap-2 text-xs text-slate-600">{split && 'own packet'}{split && kinds.length === 2 && ` -${letter}`}<HoldsBadge holds={k} /></span></div>;
   const seedInputs = list.length > 0 && list.every((p) => p.type === 'seed'); const main: Kind = seedInputs ? 'seeds' : 'blocks';
@@ -118,12 +122,12 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
           <button key={String(w)} type="button" aria-pressed={whole === w} onClick={() => put({ whole: w, some: null })} className={chip(whole === w)}>{w ? 'Whole chocolate' : 'Separated'}</button>))}</div>}</div>}
       {!list.length ? <p className="rounded-2xl bg-amber-50 p-4 text-amber-900">The pieces of this chocolate are not loaded. Go back and open the job again.</p> : <>
         {list.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
-          <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={!f.some} onClick={() => { setPicking(false); put({ some: null }); }} className={chip(!f.some)}>All {list.length} now</button>
-            <button type="button" aria-pressed={!!f.some} onClick={() => { setPicking(true); if (!f.some) put({ some: [] }); }} className={chip(!!f.some)}>{f.some ? `${now.length} of ${list.length} now` : 'Only some now'}</button></div>
-          {f.some && <>{(picking || !now.length) ? <div className="grid grid-cols-6 gap-1.5" role="group" aria-label="Pieces that go now">{list.map((p) => { const on = f.some!.includes(p.key); return (
-            <button key={p.key} type="button" aria-pressed={on} aria-label={`Piece ${p.sr}`} onClick={() => put((x) => ({ some: on ? (x.some ?? []).filter((k) => k !== p.key) : [...(x.some ?? []), p.key] }))} className={`h-11 rounded-lg text-sm font-bold tabular-nums ${on ? 'ui-picked' : 'bg-slate-500/10 text-slate-800'}`}>{p.sr}</button>); })}</div> : null}
-            <div className="flex items-center justify-between gap-2 text-sm"><span className="text-slate-600">The other {list.length - now.length} stay at the laser with their number.</span><button type="button" onClick={() => setPicking(!picking)} className="min-h-11 shrink-0 font-semibold text-slate-900 underline">{picking ? 'Done' : 'Change'}</button></div></>}
+          <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={!f.some} onClick={() => pickSome(null)} className={chip(!f.some)}>All {list.length} now</button>
+            <button type="button" aria-pressed={!!f.some} onClick={() => { if (!f.some) pickSome([]); }} className={chip(!!f.some)}>{f.some ? `${now.length} of ${list.length} now` : 'Only some now'}</button></div>
+          {f.some && <PartPick items={list.map((p) => ({ key: p.key, no: p.sr }))} picked={f.some} set={pickSome} stays={job.job_no ?? 'this job'} />}
+          {reweigh && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The pieces changed: weigh them again and enter the total ct.</p>}
         </section>}
+        {!now.length && <p className={`${card} text-center text-sm text-slate-600`}>Pick the pieces going now to enter heights.</p>}
         {now.length > 0 && <>
           <section className={`${card} space-y-3`} aria-label={`Heights of the ${WORD[main]}`}>
             {head(main, 'A')}
@@ -148,7 +152,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
         </>}
       </>}
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
-      <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{polish.length ? 'Send for approval' : go.blocks || go.seeds ? 'Send to Lab Office Vault' : 'Send'}{count && out ? ` · ${count} pcs · ${out.toFixed(2)} ct` : ''} · PIN</button>
+      {(!list.length || now.length > 0) && <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{polish.length ? 'Send for approval' : go.blocks || go.seeds ? 'Send to Lab Office Vault' : 'Send'}{count && out ? ` · ${count} pcs · ${out.toFixed(2)} ct` : ''} · PIN</button>}
       {pinEl}
     </div>);
 }

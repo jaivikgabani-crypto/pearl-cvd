@@ -26,6 +26,7 @@ import { uuid } from '@/lib/outbox';
 import { LASER_PLAN, mayPlanLaser } from '@/lib/labels';
 import { parseTarget, SEED_REMOVE } from '@/lib/seedHeight';
 import SrTarget, { badTarget } from '@/components/SrTarget';
+import ShutdownEdit from './ShutdownEdit';
 
 const input = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3';
 
@@ -52,6 +53,7 @@ function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; on
       <h2 className="text-lg font-bold">{m.code} · cycle {c.cycle_no} · {fmtH(dep)} active methane</h2>
       {short && <p className="mt-1 rounded-xl bg-amber-400/15 p-3 text-sm font-medium text-amber-900">Short run (under {SHORT_H} h). Choose how this cycle goes on.</p>}</div>
     {c.shutdown_at && <HoursReceipt r={hoursReceipt(c, Date.parse(c.shutdown_at))} title={<PeCode no={m.batch?.batch_no} hint={m.batch ? batchHint(m.batch, m) : undefined} serial={false} />} />}
+    <ShutdownEdit m={m} />
     {short && <section className="surface space-y-2 rounded-2xl p-4 ring-1 ring-inset ring-emerald-500/30" aria-label="Resume same cycle">
       <h3 className="font-semibold">Resume same cycle (no Result)</h3>
       <p className="text-sm text-slate-700">No result is made. Do the needed prep (re-leak, O₂; also if the chamber was opened / cleaned and the same pieces reloaded without Laser / Polish), then <b>Resume methane</b>.
@@ -230,6 +232,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
         {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
+        <ShutdownEdit m={m} />
         {leakFailure(m.cycle.leak_tests, 'pre') && <p className="font-semibold text-red-800">⚠ {FAILED} · Pre-leak</p>}
         {leakFailure(m.cycle.leak_tests, 'post') && <p className="font-semibold text-red-800">⚠ {FAILED} · Post-leak · check for brown / NVH</p>}
         <PostLeakCard m={m} onRate={setRecRate} />
