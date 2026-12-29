@@ -67,6 +67,20 @@ begin
      and exists (select 1 from machine_run_events where machine_id = mid and key = 'temp') then passed := passed + 1; else failed := failed || 'signals not kept'::text; end if;
   perform telemetry_rollup_and_prune();
 
+  -- minutes that arrive late for an hour rolled up before 0200: its coverage stays unknown; a counted hour adds up
+  begin
+    insert into machine_telemetry_rollup(machine_id, hour_at, samples, stats, cover_min) values (manual_, s, 40, '{}', null), (manual_, s + interval '1 hour', 10, '{}', 10);
+    update machine_telemetry_rollup set h2_min = 0, growth_min = 10 where machine_id = manual_ and cover_min = 10;
+    insert into machine_telemetry_hot(machine_id, bucket_at, source_file, first_serial, last_serial, samples, stats)
+    select manual_, s + hh * interval '1 hour' + mm * interval '1 minute', 'late', 1, 1, 1, pg_temp.min_(950, 5000, 25, 100, 0, 10, 6.2) from generate_series(0, 1) hh, generate_series(0, 4) mm;
+    perform telemetry_rollup_and_prune();
+    if (select cover_min is null and h2_min is null and growth_min is null and samples = 45 from machine_telemetry_rollup where machine_id = manual_ and hour_at = s)
+      then passed := passed + 1; else failed := failed || 'late minutes made an old hour look covered'::text; end if;
+    if (select cover_min = 15 and growth_min = 15 from machine_telemetry_rollup where machine_id = manual_ and hour_at = s + interval '1 hour')
+      then passed := passed + 1; else failed := failed || 'late minutes not added to a counted hour'::text; end if;
+    raise exception 'UNDO';
+  exception when others then if sqlerrm <> 'UNDO' then raise; end if; end;
+
   -- a hole in the log: not covered, so the segments count
   begin
     delete from machine_telemetry_hot where machine_id = mid and bucket_at >= s + interval '30 hours' and bucket_at < s + interval '33 hours';

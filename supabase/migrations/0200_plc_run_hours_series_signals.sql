@@ -208,7 +208,7 @@ begin
     on conflict (machine_id, hour_at) do update
       set samples = machine_telemetry_rollup.samples + excluded.samples,
           stats = telemetry_stats_merge(machine_telemetry_rollup.stats, excluded.stats),
-          cover_min = least(60, machine_telemetry_rollup.cover_min + excluded.cover_min),
+          cover_min = case when machine_telemetry_rollup.cover_min is not null then least(60, machine_telemetry_rollup.cover_min + excluded.cover_min) end,
           h2_min = machine_telemetry_rollup.h2_min + excluded.h2_min,
           growth_min = machine_telemetry_rollup.growth_min + excluded.growth_min
   )
