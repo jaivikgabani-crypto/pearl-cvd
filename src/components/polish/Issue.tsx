@@ -7,6 +7,8 @@ import { peShown, peText } from '@/lib/peNames';
 import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
 import DraftBar from '@/components/DraftBar';
+import EnteringCt from '@/components/EnteringCt';
+import { ctFor, ctValue, knownCt, lotKey } from '@/lib/enteringCt';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
 import ScanField from '@/components/ScanField';
@@ -60,6 +62,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   const picked = pickedAll.filter((p) => { const b = p.batch_id ? waiting.find((x) => x.id === p.batch_id) : null; return !b || layoutVer(b) === (p.ver ?? 0); });
   const [q, setQ] = useState(''); const [toPick, setTo] = useDraftState(DK, 'to', ''); const [notes, setNotes] = useDraftState(DK, 'notes', '');
   const [err, setErr] = useState<string | null>(null); const [signing, setSigning] = useState(false);
+  const [typedCt, setTypedCt] = useDraftState<Record<string, { key: string; v: string }>>(DK, 'ct', {});   // entering weight of each job as typed
   const [override, setOverride] = useDraftState(DK, 'override', ''); const [why, setWhy] = useDraftState(DK, 'why', '');
   const eff = (p: Pick): Side => p.side ?? jobSide;
   const taken = new Set(picked.map((p) => p.key));
@@ -127,10 +130,19 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   // owner 19-12-2026: only polish people take pieces to polish (the owner never)
   const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
+  // entering weight of each job (0193): compulsory; filled in only when exactly known
+  const jobCt = groups.map((g) => {
+    const list = picked.filter((p) => (p.batch_id ?? '') === g); const b = waiting.find((x) => x.id === g);
+    const known = knownCt(list.map(ctOf), b && !b.rest && b.cells.length === list.length ? b.weight_now : null);
+    const key = lotKey(list.map((p) => p.key)); const value = ctFor(typedCt[g], key, known);
+    return { g, key, known, value, ct: ctValue(value), label: groups.length > 1 ? `Entering weight (ct) · ${g ? peText(peShown(list[0].batch_no ?? 'Batch', b ? batchHint(b) : undefined)) : 'stock pieces'}` : 'Entering weight (ct)' };
+  });
+  const noCt = picked.length > 0 && jobCt.some((x) => x.ct === null);
   const plainAdmin = person.role === 'admin' && !boot.people.find((p) => p.id === person.personId)?.owner;
   const go = () => {
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
+    if (noCt) return setErr('Enter the entering weight (ct) of each job.');
     if (!to) return setErr('Choose who takes it to polish.');
     if (groups.some((g) => repeat(g) && waiting.find((b) => b.id === g)?.route?.acid)) return setErr('These pieces were polished and are not boiled in acid yet. Do the acid boiling first.');
     if (again && !why.trim()) return setErr('Say why it goes to polish again.');
@@ -142,7 +154,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       const list = picked.filter((p) => (p.batch_id ?? '') === g);
       const view = { batch_no: list[0].batch_no, to: toName, pieces: list.map((p, k) => ({ cell_no: p.cell_no ?? k + 1, type: p.type, piece_id: p.piece_id, no: p.no, code: p.code,
         side: eff(p), before: p.before, after: null, held: false, reason: null })) };
-      const base = { job_id: uuid(), side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
+      const base = { job_id: uuid(), total_ct: jobCt.find((x) => x.g === g)!.ct, side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
         override_reason: override.trim() || null, ...(before(g) ? { rework: { no: before(g)!.no, why: why.trim() } } : {}) };
       if (g) {
         const b = waiting.find((x) => x.id === g)!; const all = !b.rest && b.cells.length === list.length;
@@ -204,6 +216,8 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       {plainAdmin && <details className="rounded-2xl bg-white p-4 shadow-sm"><summary className="cursor-pointer text-sm font-medium text-slate-600">Admin override (pieces not faced)</summary>
         <p className="mt-2 text-xs text-slate-500">Only faced pieces go to polish. Give a reason to send unfaced pieces; it is logged with your PIN.</p>
         <input className={`${input} mt-2`} placeholder="Override reason" aria-label="Override reason" value={override} onChange={(e) => setOverride(e.target.value)} /></details>}
+      {picked.length > 0 && <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Weight">{jobCt.map((x) => (
+        <EnteringCt key={x.g} label={x.label} value={x.value} known={x.known} onChange={(v) => setTypedCt((s) => ({ ...s, [x.g]: { key: x.key, v } }))} />))}</section>}
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <select className={input} value={to} onChange={(e) => setTo(e.target.value)} aria-label="Given to">
           <option value="">{workers.length ? 'Given to (polish)…' : 'No active polish person: add one in Admin → People'}</option>
@@ -212,7 +226,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
         <input className={input} placeholder="Note (optional)" aria-label="Note" value={notes} onChange={(e) => setNotes(e.target.value)} />
       </section>
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={go} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Send {picked.length} pcs to polish · PIN</button>
+      <button onClick={go} disabled={noCt} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">Send {picked.length} pcs to polish · PIN</button>
       {signing && <TwoSignOff first={{ title: 'Taken by (polish)', signer: to, allowedRoles: ['polish'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)}
         onSigned={async (taker) => send(taker?.id ?? to)} />}
     </div>);
