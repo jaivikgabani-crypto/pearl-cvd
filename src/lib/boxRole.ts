@@ -3,7 +3,7 @@ export type BoxRole = 'hold_laser' | 'laser' | 'reject' | 'ok' | 'loading';
 export const ROLE_NAME: Record<BoxRole, string> = { hold_laser: 'Hold for Laser', laser: 'Laser Box', reject: 'Rejection Box', ok: 'OK Box', loading: 'Loading Box' };
 export const ROLE_RULE: Record<BoxRole, string> = {
   hold_laser: 'Chocolates whose cycle ended, and reserve stock, waiting for the laser', laser: 'Goes to the laser first: lots put ready ahead of time, and recalled laser issues',
-  reject: 'Rejected held pieces: separated blocks and seeds only', ok: 'OK and polished held pieces: separated blocks and seeds only', loading: 'Polished blocks and seeds, ready to load in a machine' };
+  reject: 'Rejected held pieces: separated blocks and seeds only', ok: 'OK and polished held pieces: separated blocks and seeds only', loading: 'Separated blocks and seeds ready to load in a machine; facing or polish not needed' };
 /** one calm colour per role (owner 28-12-2026): the strip on a card, the tinted icon and the pill. The same on every screen, both themes. */
 export const ROLE_COLOR: Record<BoxRole, { strip: string; tint: string; /** its share in a bar */ bar: string }> = {
   hold_laser: { strip: 'border-l-4 !border-l-blue-500', tint: 'bg-blue-500/15 text-blue-700', bar: 'bg-blue-500' },
@@ -11,9 +11,9 @@ export const ROLE_COLOR: Record<BoxRole, { strip: string; tint: string; /** its 
   ok: { strip: 'border-l-4 !border-l-emerald-500', tint: 'bg-emerald-500/15 text-emerald-700', bar: 'bg-emerald-500' },
   reject: { strip: 'border-l-4 !border-l-rose-500', tint: 'bg-rose-500/15 text-rose-700', bar: 'bg-rose-500' },
   loading: { strip: 'border-l-4 !border-l-violet-500', tint: 'bg-violet-500/15 text-violet-700', bar: 'bg-violet-500' } };
-/** what a block or seed is, for the box rules (0190 box_piece_state) */
+/** what a block or seed is, for the box rules (0190 box_piece_state, rules 0197) */
 export type PieceState = 'reject' | 'ok' | 'held' | 'needs_laser' | 'rough' | 'ready' | 'new';
-const TAKES: Record<BoxRole, PieceState[]> = { hold_laser: ['needs_laser', 'rough', 'new'], laser: ['needs_laser', 'rough', 'new'], ok: ['ok', 'rough', 'ready', 'new'], reject: ['reject'], loading: ['ready', 'new'] };
+const TAKES: Record<BoxRole, PieceState[]> = { hold_laser: ['needs_laser', 'rough', 'new'], laser: ['needs_laser', 'rough', 'new'], ok: ['ok', 'rough', 'ready', 'new'], reject: ['reject'], loading: ['ok', 'needs_laser', 'rough', 'ready', 'new'] };
 /** may this lot go into that box? The server says no in any case (0190); this only hides the choice. `states`: of the pieces in the lot */
 export const mayHold = (b: { role?: BoxRole | null } | null | undefined, lot: { chocolate?: boolean; states?: (PieceState | null | undefined)[] }) => {
   const r = b?.role; if (!r) return true;

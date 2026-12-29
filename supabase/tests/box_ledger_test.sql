@@ -94,11 +94,11 @@ begin
   if r->>'status' = 'applied' and exists (select 1 from box_ledger where lot_id = (c1->>'choc')::uuid and action = 'ISSUE_LASER' and from_box_id = bx1 and to_box_id is null)
      and (select to_box_id from box_ledger where lot_id = (c1->>'choc')::uuid order by id desc limit 1) = bx2 then passed := passed + 1; else failed := failed || ('L3 ' || r::text || (select jsonb_agg(to_jsonb(x))::text from box_ledger x where lot_id = (c1->>'choc')::uuid)); end if;
 
-  -- L4 grown pieces that were not lasered: laser boxes only
+  -- L4 grown pieces that were not lasered: the laser boxes and, since 0197, the Loading Box
   c2 := pg_temp.lot(s_sup, 'PE08', 2, 'pieces'); ids := array(select block_id from batch_cells where batch_id = (c2->>'batch')::uuid and block_id is not null order by cell_no);
   pks := gen_random_uuid(); r := pg_temp.send(s_sup, 'box.create', jsonb_build_object('box_id', pks, 'purpose', 'packet', 'name', 'grown', 'block_ids', to_jsonb(ids)));
   a := array[pg_temp.place(s_adm, pg_temp.one('packet', pks::text), bx5, null), pg_temp.place(s_adm, pg_temp.one('packet', pks::text), bx4, null), pg_temp.place(s_adm, pg_temp.one('packet', pks::text), bx3, null), pg_temp.place(s_adm, pg_temp.one('packet', pks::text), bx1, null)];
-  if cardinality(ids) = 4 and box_piece_state(ids[1]) = 'needs_laser' and a[1]->>'error' like 'BOX_RULE%not lasered yet%' and a[2]->>'error' like 'BOX_RULE%' and a[3]->>'error' like 'BOX_RULE%' and a[4]->>'status' = 'applied'
+  if cardinality(ids) = 4 and box_piece_state(ids[1]) = 'needs_laser' and a[1]->>'status' = 'applied' and a[2]->>'error' like 'BOX_RULE%' and a[3]->>'error' like 'BOX_RULE%' and a[4]->>'status' = 'applied'
      then passed := passed + 1; else failed := failed || ('L4 ' || box_piece_state(ids[1]) || a::text); end if;
 
   -- L5 nothing goes into a batch straight out of a laser box
@@ -132,12 +132,12 @@ begin
   if a[1]->>'error' like 'ADMIN_ONLY%' and a[2]->>'error' like 'REASON_REQUIRED%' and a[3]->>'status' = 'applied' and a[4]->>'error' like 'ADMIN_ONLY%'
      and exists (select 1 from box_ledger where lot_id = ids[2] and action = 'TAKE_OUT' and reason = 'Lab inspection' and signed_by = p_adm and from_vault_id = bx1) then passed := passed + 1; else failed := failed || ('L8 ' || a::text); end if;
 
-  -- L9 laser work: separated only = rough (laser boxes, not Loading); faced = ready (Loading, not the laser boxes)
+  -- L9 laser work: separated only = rough (laser, OK and, since 0197, Loading Box); faced = ready (Loading, not the laser boxes)
   c4 := pg_temp.lot(s_sup, 'PE12', 5, 'chocolate'); j := gen_random_uuid(); inp := pg_temp.issue(s_sup, s_las, j, 'chocolate', array[(c4->>'choc')::uuid], '["Separate"]', p_las);
   r := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', gen_random_uuid(), 'job_id', j, 'dest', 'lab', 'photos', pg_temp.photo(), 'work', jsonb_build_array(jsonb_build_object('input_id', inp, 'kind', 'separate',
       'layout_version', (select layout_version from batches where id = (c4->>'batch')::uuid), 'total_weight', 90, 'rows', (select jsonb_agg(jsonb_build_object('cell_no', g, 'height', 2.503)) from generate_series(1, 4) g)))));
   select block_id into sd from batch_cells where batch_id = (c4->>'batch')::uuid and cell_no = 1;
-  if r->>'status' = 'applied' and box_piece_state(sd) = 'rough' and box_rule_why('loading', 'block', sd) is not null and box_rule_why('laser', 'block', sd) is null
+  if r->>'status' = 'applied' and box_piece_state(sd) = 'rough' and box_rule_why('loading', 'block', sd) is null and box_rule_why('laser', 'block', sd) is null
      and box_rule_why('ok', 'block', sd) is null then passed := passed + 1; else failed := failed || ('L9 ' || r::text || coalesce(box_piece_state(sd), '-')); end if;
   update laser_job_outputs set height_before = height + 0.3 where piece_id = sd;
   if box_piece_state(sd) = 'ready' and box_rule_why('loading', 'block', sd) is null and box_rule_why('hold_laser', 'block', sd) is not null and box_rule_why('reject', 'block', sd) is not null then passed := passed + 1; else failed := failed || ('L10 ' || box_piece_state(sd)); end if;
@@ -188,6 +188,27 @@ begin
   update batch_cells set held_at_cycle = 1 where block_id = ids[1] and batch_id = (c2->>'batch')::uuid;
   if piece_ended(ids[1]) is not null then txt := txt || 'held '; end if;
   if txt = '' then passed := passed + 1; else failed := failed || ('L15 ' || txt); end if;
+
+  perform pg_temp.as_(s_adm);
+  -- L16 (0197) a separated block that is not faced or polished goes into the Loading Box and into a batch from there;
+  -- a whole chocolate that was not lasered and a rejected separated block are still refused
+  p1 := pg_temp.lot(s_sup, 'PE13', 6, 'pieces'); ids := array(select block_id from batch_cells where batch_id = (p1->>'batch')::uuid and block_id is not null order by cell_no);
+  c3 := pg_temp.lot(s_sup, 'PE14', 7, 'chocolate');
+  update batch_cells set held_at_cycle = 1, hold_reason = 'REJECT · chip' where block_id = ids[2] and batch_id = (p1->>'batch')::uuid;
+  a := array[pg_temp.place(s_adm, pg_temp.one('block', ids[1]::text), bx5, null), pg_temp.place(s_adm, pg_temp.one('chocolate', c3->>'choc'), bx5, null),
+             pg_temp.place(s_adm, pg_temp.one('block', ids[2]::text), bx5, null)];
+  if box_piece_state(ids[1]) = 'needs_laser' and a[1]->>'status' = 'applied' and (select box_id from blocks where id = ids[1]) = bx5
+     then passed := passed + 1; else failed := failed || ('L16a ' || a[1]::text); end if;
+  if a[2]->>'error' like 'NO_WHOLE_CHOCOLATE%' and (select box_id from chocolates where id = (c3->>'choc')::uuid) is distinct from bx5
+     then passed := passed + 1; else failed := failed || ('L16b ' || a[2]::text); end if;
+  if a[3]->>'error' like 'BOX_RULE%rejected%' and (select box_id from blocks where id = ids[2]) is distinct from bx5
+     then passed := passed + 1; else failed := failed || ('L16c ' || a[3]::text); end if;
+  -- the separated blocks still belong to their batch: it grows again straight out of the Loading Box
+  perform pg_temp.place(s_adm, pg_temp.one('block', ids[3]::text), bx5, null); perform pg_temp.place(s_adm, pg_temp.one('block', ids[4]::text), bx5, null);
+  r := pg_temp.send(s_sup, 'batch.continue', jsonb_build_object('id', gen_random_uuid(), 'batch_id', p1->>'batch', 'layout_version', (select layout_version from batches where id = (p1->>'batch')::uuid),
+         'total_weight', 60, 'photos', pg_temp.photo(), 'heights', '{"1":3,"3":3.2,"4":3.2}'::jsonb));
+  if r->>'status' = 'applied' and (select count(*) from box_ledger where lot_id = any(array[ids[1], ids[3], ids[4]]) and action = 'LOAD_BATCH' and from_vault_id = bx5) = 3
+     then passed := passed + 1; else failed := failed || ('L16d ' || r::text); end if;
 
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
 end $$;
