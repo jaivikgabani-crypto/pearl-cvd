@@ -12,6 +12,12 @@ export const RANGE = {
 } as const;
 export type Key = keyof typeof RANGE;
 const KEYS = Object.keys(RANGE) as Key[];
+/** water flows and temperatures: kept per point (so the hourly min / max hold their dips and spikes), not as live columns */
+export const WATER_RANGE = {
+  chamber_flow: [0, 10_000], stage_flow: [0, 10_000], mw_flow: [0, 10_000], stage_out_c: [-50, 300], mw_head_c: [-50, 500],
+  mw_head_in_c: [-50, 300], mw_head_out_c: [-50, 300], cpu_in_c: [-50, 300], cpu_out_c: [-50, 300],
+} as const;
+const STAT_RANGE: Record<string, readonly [number, number]> = { ...RANGE, ...WATER_RANGE };
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -55,14 +61,20 @@ export function shapePayload(body: unknown, now = Date.now()) {
     const at = time(p.at, now), first = num(p.first_serial, [0, 1e12]), last = num(p.last_serial, [0, 1e12]), n = num(p.n, [1, 100_000]);
     if (!at || first === null || last === null || n === null || last < first) return [];
     const stats: Record<string, number[]> = {};
-    for (const k of KEYS) {
+    for (const [k, range] of Object.entries(STAT_RANGE)) {
       const v = (p.stats as Obj)[k];
       if (!Array.isArray(v) || v.length !== 4) continue;
-      const [avg, min, max] = v.slice(0, 3).map((x) => num(x, RANGE[k])), c = num(v[3], [1, 100_000]);
+      const [avg, min, max] = v.slice(0, 3).map((x) => num(x, range)), c = num(v[3], [1, 100_000]);
       if (avg !== null && min !== null && max !== null && c !== null) stats[k] = [avg, min, max, Math.round(c)];
     }
     return [{ at, first_serial: Math.round(first), last_serial: Math.round(last), n: Math.round(n), stats, latest: isObj(p.latest) ? values(p.latest) : null }];
   });
+  // a collector installed before 29-12-2026 sends water only as the latest reading: keep that one in its own minute
+  const last = isObj(b.sample) ? points.find((p) => p.last_serial === (b.sample as Obj).serial) : undefined;
+  if (last && isObj(sample?.water)) for (const [k, range] of Object.entries(WATER_RANGE)) {
+    const v = num((sample.water as Obj)[k], range);
+    if (v !== null && !last.stats[k]) last.stats[k] = [v, v, v, 1];
+  }
   const alarms = ((b.alarms ?? []) as unknown[]).flatMap((a) => {
     if (!isObj(a)) return [];
     const at = time(a.at, now), message = typeof a.message === 'string' ? a.message.trim().slice(0, 500) : '';

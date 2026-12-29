@@ -91,6 +91,16 @@ begin
   if (select samples from machine_telemetry_rollup where machine_id = other and hour_at = old) = 50
      and exists (select 1 from machine_telemetry_rollup where machine_id = other and hour_at = old - interval '5 hours')
      and (select last_prune_at > now() - interval '1 minute' from telemetry_maintenance) then passed := passed + 1; else failed := failed || 'auto prune'::text; end if;
+  -- water flows and temperatures are kept per point too: a short dip and a spike stay in the hourly min / max for good
+  insert into machine_telemetry_hot(machine_id, bucket_at, source_file, first_serial, last_serial, samples, stats) values
+    (other, old - interval '8 hours', 'f', 61, 90, 30, '{"mw_flow":[5,4.9,5.2,30],"mw_head_c":[28,27,29,30],"temperature_c":[950,940,960,30]}'),
+    (other, old - interval '8 hours' + interval '1 min', 'f', 91, 120, 30, '{"mw_flow":[4.8,0.4,5.1,30],"mw_head_c":[31,28,66,30],"temperature_c":[950,700,1150,30]}');
+  update telemetry_maintenance set last_prune_at = now() - interval '2 hours';
+  perform telemetry_ingest(skey, repeat('u', 64), '{}'::jsonb);   -- a bare heartbeat is enough to run the prune
+  if (select (stats->'mw_flow'->>1)::numeric = 0.4 and (stats->'mw_head_c'->>2)::numeric = 66 and (stats->'temperature_c'->>1)::numeric = 700 and (stats->'temperature_c'->>2)::numeric = 1150
+        from machine_telemetry_rollup where machine_id = other and hour_at = old - interval '8 hours')
+     and not exists (select 1 from machine_telemetry_hot where bucket_at < date_trunc('hour', now() - interval '48 hours')) then passed := passed + 1; else failed := failed || 'water min max'::text; end if;
+  delete from machine_telemetry_rollup where machine_id = other and hour_at = old - interval '8 hours';
 
   -- reads: only with a signed-in person
   perform set_config('request.jwt.claims', json_build_object('sub', u1)::text, true); perform set_config('request.jwt.claim.sub', u1::text, true);

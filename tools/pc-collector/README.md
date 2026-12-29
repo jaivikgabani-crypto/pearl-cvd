@@ -2,6 +2,9 @@
 
 Reads `C:\MPCVD\Data` (read only, never locks LabVIEW) and posts to `app.pearllgd.com/api/telemetry/ingest`.
 Every minute: new alarm lines and the run log's new rows (per-minute avg / min / max and the latest values).
+The per-minute values include the water flows and temperatures from every log row, so the hourly min / max in the app keep short
+dips and spikes. A PC installed before 29-12-2026 sends only the latest water reading: run `install_pe01.ps1` again on it to update.
+The log as known has no set point columns (`--check` prints the column names: look there on each new reactor).
 With nothing new, an empty post every 5 minutes says the PC is there (an alarm's "active for" time runs on it).
 A run file of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
 

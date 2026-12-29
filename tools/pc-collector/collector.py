@@ -119,13 +119,24 @@ def iso(unix):
     return datetime.fromtimestamp(unix, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def parse_log(text):
-    """-> rows [{serial, t (unix seconds), col: {name: text}}] in file order; a cut last line is left out"""
-    lines = text.splitlines()
+def header_of(lines):
     head = next((i for i, l in enumerate(lines) if l.lower().startswith("serial no")), None)
     if head is None:
         raise Unreadable("no header line")
-    names = [c.strip().lower() for c in lines[head].rstrip("\t").split("\t")]
+    return head
+
+
+def column_names(text):
+    """the header of the run log as LabVIEW wrote it"""
+    lines = text.splitlines()
+    return [c.strip() for c in lines[header_of(lines)].rstrip("\t").split("\t")]
+
+
+def parse_log(text):
+    """-> rows [{serial, t (unix seconds), col: {name: text}}] in file order; a cut last line is left out"""
+    lines = text.splitlines()
+    head = header_of(lines)
+    names = [c.lower() for c in column_names(text)]
     rows = []
     for line in lines[head + 1:]:
         cells = line.split("\t")
@@ -143,6 +154,10 @@ def values(row):
     return {k: num(row["col"].get(c)) for k, c in CORE.items()}
 
 
+def water_of(row):
+    return {k: num(row["col"].get(c)) for k, c in WATER.items() if num(row["col"].get(c)) is not None}
+
+
 def sample_of(row):
     col = row["col"]
     out = {"at": iso(row["t"]), "serial": row["serial"], **values(row)}
@@ -153,21 +168,23 @@ def sample_of(row):
             valves["V%d" % i] = num(v) if num(v) is not None else v
     out["valves"] = valves
     out["rotary_pump"] = col.get("rotary pump")
-    out["water"] = {k: num(col.get(c)) for k, c in WATER.items() if num(col.get(c)) is not None}
+    out["water"] = water_of(row)
     return out
 
 
 def points_of(rows, step):
-    """per `step` seconds: how many rows and [avg, min, max, n] of every value"""
+    """per `step` seconds: how many rows and [avg, min, max, n] of every value, water flows and temperatures included
+    (every row of the log, so a dip of a few seconds stays in the hourly min / max for good)"""
     buckets = {}
     for r in rows:
         buckets.setdefault(int(r["t"] // step) * step, []).append(r)
     out = []
     for at, rs in sorted(buckets.items()):
         vals = [values(r) for r in rs]
+        every = [{**v, **water_of(r)} for r, v in zip(rs, vals)]
         stats = {}
-        for k in CORE:
-            xs = [v[k] for v in vals if v[k] is not None]
+        for k in [*CORE, *WATER]:
+            xs = [v[k] for v in every if v.get(k) is not None]
             if xs:
                 stats[k] = [round(sum(xs) / len(xs), 4), min(xs), max(xs), len(xs)]
         out.append({"at": iso(at), "n": len(rs), "first_serial": min(r["serial"] for r in rs),
@@ -425,7 +442,9 @@ def main(argv=None):
         path = find_run_file(cfg["data_dir"])
         print("run file:", path)
         if path:
-            rows = parse_log(read_run(path)[0])
+            text = read_run(path)[0]
+            rows = parse_log(text)
+            print("columns:", " | ".join(column_names(text)))   # what the log really holds (set points are not in it as far as known)
             print("rows:", len(rows), "\nlast reading:", json.dumps(sample_of(rows[-1]), indent=2) if rows else None)
         print("alarm lines (48 h):", json.dumps(new_alarms(cfg["data_dir"], {}, time.time())[-5:], indent=2))
         return

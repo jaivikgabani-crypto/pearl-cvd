@@ -34,6 +34,7 @@ import PrepCard from './PrepCard';
 import HolderMap, { type HolderUi } from './HolderMap';
 import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, paramRows, pieceHealth, projection, goodRate, type Reading, remarkEvents, rpPct, usualGrowth, verdict } from '@/lib/runInsight';
 import Overview, { StartTime, StopResume, type View } from './Overview';
+import PauseEdit from './PauseEdit';
 import ShutdownEdit from './ShutdownEdit';
 import { isOwner } from '@/lib/desk';
 import { useRecipesHidden, withoutGases } from '@/lib/recipeLock';
@@ -112,7 +113,7 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
   if (d === null) return <div className="space-y-4"><QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} /><Card><p className="font-semibold">{m.code} · {machineStatusLabel(m)}</p><p className="text-sm text-slate-600">No run on this machine yet.</p></Card>
     <Work m={m} actions={actions} go={go} onFloor={onFloor} /></div>;
   const current = !pick || d.cyc.id === m.cycle?.id || pick === d.runs[0]?.id;
-  return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} holder={m.batch && current && d.cyc.id === m.cycle?.id ? <HolderMap m={m} ui={hui} /> : null} startTime={m.cycle && current ? <><StartTime m={m} /><ShutdownEdit m={m} /></> : null} pick={setPick} />;
+  return <OwnerRun m={m} d={d} actions={current ? actions : []} go={go} onFloor={onFloor} holder={m.batch && current && d.cyc.id === m.cycle?.id ? <HolderMap m={m} ui={hui} /> : null} startTime={m.cycle && current ? <><StartTime m={m} /><ShutdownEdit m={m} /><PauseEdit m={m} /></> : null} pick={setPick} />;
 }
 
 /** the owner page itself, drawn from RunData (no loading here) */
@@ -216,10 +217,12 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
     const segs = liveSegs ?? feed?.segments ?? [];
     segs.forEach((g, i) => { if (g.end_reason !== 'stop' || !g.end_at) return; const nx = segs[i + 1];
       const wasShut = /^Shut down/.test(String(g.note ?? ''));
-      out.push({ id: `sp${g.seq}`, at: g.end_at, type: 'stop', tag: wasShut ? 'Shut down → resumed' : 'Methane stop', by: g.by ?? null, changes: [], photos: [], quiet: false,
+      const fixed = (field: string, at: string) => ((feed?.overrides ?? []).some((o) => o.field === field && Date.parse(String(o.new_value)) === Date.parse(at))   // 0195
+        ? [{ t: `${field.startsWith('pause') ? 'Pause' : 'Resume'} time edited by Admin`, tone: 'violet' as const }] : undefined);
+      out.push({ id: `sp${g.seq}`, at: g.end_at, type: 'stop', tag: wasShut ? 'Shut down → resumed' : 'Methane stop', by: g.by ?? null, changes: [], photos: [], quiet: false, badges: fixed(`pause:${g.seq}`, g.end_at),
         lines: [{ t: wasShut ? 'Shut down early · same cycle resumed (no result made)' : 'Methane stopped (accidental stop)', tone: 'amber' }, ...(g.note ? [{ t: String(g.note), tone: 'quote' as const }] : []),
           { t: `Active methane so far ${hrs(segHours(segs.slice(0, i + 1), cyc.start_at, g.end_at, now))}` }] });
-      if (nx) out.push({ id: `rs${nx.seq}`, at: nx.start_at, type: 'resume', by: nx.by ?? null, changes: [], photos: [], quiet: false,
+      if (nx) out.push({ id: `rs${nx.seq}`, at: nx.start_at, type: 'resume', by: nx.by ?? null, changes: [], photos: [], quiet: false, badges: fixed(`resume:${g.seq}`, nx.start_at),
         lines: [{ t: `Methane resumed · segment ${nx.seq}`, tone: 'sky' }, { t: `Downtime ${hrs((Date.parse(nx.start_at) - Date.parse(g.end_at)) / 3_600_000)} excluded from deposition hours` },
           ...(nx.resume_note ? [{ t: String(nx.resume_note), tone: 'quote' as const }] : [])] }); });
     for (const h of heat) out.push({ id: `ht${h.round}`, at: h.at, type: 'heat', tag: h.furnace ?? 'PE15', by: h.by ?? null, changes: [], photos: [], quiet: false,
@@ -463,6 +466,7 @@ function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: Re
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         <Fact k="Started" wide><StartTime m={m} /></Fact>
         {m.cycle.shutdown_at && <Fact k="Shut down" wide><ShutdownEdit m={m} /></Fact>}
+        <div className="col-span-2 min-w-0 empty:hidden"><PauseEdit m={m} /></div>
         <Fact k="Recipe">{hidden ? 'Locked' : m.batch?.recipe ?? '—'}</Fact>
         <Fact k="Pieces">{m.batch?.total_pieces ?? '—'}{m.cycle.weight_entering ? ` · ${Number(m.cycle.weight_entering).toFixed(2)} ct` : ''}</Fact>
         <Fact k="Last reading">{m.last_reading ? ago(m.last_reading.taken_at, now) : 'none yet'}</Fact></dl>}
