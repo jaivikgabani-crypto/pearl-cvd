@@ -1,14 +1,16 @@
 'use client';
 // Live telemetry card on a machine page (0187, owner 28-12-2026). Read only. A machine that sends nothing shows nothing at all.
 // Four numbers always, the rest folded under "Machine health & utilities". A red banner only while an alarm is firing; past ones
-// in the folded "Alarm history", asked for when opened. Gases and recipe: an unlocked Owner only (0193; the server sends neither to anyone else).
+// in the folded "Alarm history", asked for when opened. The detected .rcp and each gas's % from its set point (0198): everyone.
+// CH4 / N2 / CO2 / Ar numbers and the batch's recipe: an unlocked Owner only (0193; the server sends neither to anyone else).
 import { useState } from 'react';
+import RecipeCheck from '@/components/floor/RecipeCheck';
 import { Pill } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
 import { useRecipesHidden } from '@/lib/recipeLock';
 import { useSession } from '@/lib/session';
 import { CATEGORY_WORD } from '@/lib/alarmRules';
-import { agoText, ageMin, type AlarmHistory, healthAlarm, isFresh, isOn, type Live, minutesText, useTelemetry } from '@/lib/telemetry';
+import { agoText, ageMin, type AlarmHistory, GASES, healthAlarm, isFresh, isOn, type Live, minutesText, useTelemetry } from '@/lib/telemetry';
 import { supabase } from '@/lib/supabase';
 
 const fmt = (v: number | string | null | undefined, dp = 0) => (v === null || v === undefined || v === '' ? '—' : Number.isNaN(Number(v)) ? String(v) : String(Number(Number(v).toFixed(dp))));
@@ -57,10 +59,12 @@ export function LiveCard({ l, now, owner }: { l: Live; now: number; owner: boole
           <Core label="Pressure" value={fmt(l.pres_chamber_torr, 2)} unit="Torr" sub={`Plenum ${fmt(l.pres_plenum_torr, 2)} Torr`} />
           <Core label="H2" value={fmt(l.h2, 1)} unit="sccm" sub={`TPR270 ${fmt(l.tpr270_torr, 4)}`} />
         </dl>
+        <RecipeCheck l={l} />
         {owner && <dl aria-label="Gases and recipe" className="flex flex-wrap gap-1.5">
-          {([['CH4', l.ch4], ['N2', l.n2], ['CO2', l.co2], ['Ar', l.ar]] as const).map(([k, v]) =>
-            <div key={k} className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">{k}</dt><dd className="text-sm font-semibold tabular-nums text-slate-900">{fmt(v, 2)}</dd></div>)}
-          {l.recipe && <div className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">Recipe</dt><dd className="text-sm font-semibold text-slate-900">{l.recipe}</dd></div>}
+          {GASES.map(([k, name]) => { const sp = l[`${k}_sp`];
+            return <div key={k} className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">{name}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-slate-900">{fmt(l[k], 2)}{sp !== null && sp !== undefined && <span className="ml-1 text-xs font-normal text-slate-500">set {fmt(sp, 2)}</span>}</dd></div>; })}
+          {l.recipe && <div className="flex items-baseline gap-1.5 rounded-full bg-slate-500/10 px-3 py-1"><dt className="text-xs text-slate-500">Batch recipe</dt><dd className="text-sm font-semibold text-slate-900">{l.recipe}</dd></div>}
         </dl>}
         <div className={`rounded-xl ring-1 ring-inset ${sick ? 'bg-red-500/5 ring-red-500/40' : 'ring-slate-500/15'}`}>
           <button type="button" aria-expanded={shown} onClick={() => setOpen(!shown)} className={`flex min-h-11 w-full items-center justify-between px-3 text-left text-sm font-semibold ${sick ? 'text-red-800' : 'text-slate-700'}`}>

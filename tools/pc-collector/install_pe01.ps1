@@ -2,6 +2,7 @@
 #   powershell -ExecutionPolicy Bypass -File .\install_pe01.ps1
 # Needs Python 3.8 or newer (python.org installer, "Add python.exe to PATH" ticked). Run it again to update the files.
 param([string]$Machine = "PE01", [string]$Dir = "C:\PearlCollector", [string]$DataDir = "C:\MPCVD\Data",
+      [string]$RecipeDir = "C:\MPCVD\Part A Recipe",
       [string]$ApiUrl = "https://app.pearllgd.com/api/telemetry/ingest")
 $ErrorActionPreference = "Stop"
 function Check($what) { if ($LASTEXITCODE -ne 0) { throw "$what failed (exit $LASTEXITCODE)" } }
@@ -22,7 +23,7 @@ if (-not (Test-Path $config)) {
   $bytes = New-Object byte[] 32
   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
   $token = -join ($bytes | ForEach-Object { $_.ToString("x2") })
-  $json = @{ machine = $Machine; api_url = $ApiUrl; token = $token; data_dir = $DataDir } | ConvertTo-Json
+  $json = @{ machine = $Machine; api_url = $ApiUrl; token = $token; data_dir = $DataDir; recipe_dir = $RecipeDir } | ConvertTo-Json
   [IO.File]::WriteAllText($config, $json)
   # only this user and administrators may read the token
   & icacls $config /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(M)" "*S-1-5-32-544:(F)" "*S-1-5-18:(F)" | Out-Null; Check "icacls"

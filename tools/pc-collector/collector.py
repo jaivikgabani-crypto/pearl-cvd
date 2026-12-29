@@ -4,6 +4,9 @@
 Run log: [uint32 BE N][N pairs of BE float64 (real, imag)] = FFT of (tab-separated ASCII log * 4). The text is real, so the
 spectrum is conjugate-symmetric and the first N//2+1 pairs are enough: irfft, divide by 4, round.
 Alam_logs: "28-Dec-26<TAB>11:16:22 AM<TAB>msg,msg," newest at the top, India time.
+Recipes (owner 29-12-2026): "C:\\MPCVD\\Part A Recipe\\*.rcp", the same FFT format, one step a line:
+Step Duration H2 CH4 N2 CO2 Ar Ramp/Rate Pressure Power (tabs). LabVIEW keeps the running recipe's name in memory only, so it
+is found by matching the live gases, pressure and power against every step.
 
 Usage: python collector.py [--config config.json] [--once] [--check]
 Needs only numpy. No secret is kept in this file: machine, address and token come from config.json (outside git)."""
@@ -104,6 +107,135 @@ def find_run_file(data_dir):
             if m > when:
                 best, when = e.path, m
     return best
+
+
+# ── which recipe is running ─────────────────────────────────────────────────────────────────────────────
+GASES = ("h2", "ch4", "n2", "co2", "ar")
+MANUAL = "Manual / Custom"
+OFF_SCCM = {"h2": 5.0, "ch4": 0.5, "n2": 0.5, "co2": 0.5, "ar": 0.5}  # below this a gas is off (an idle MFC reads a little)
+OFF_RECIPE = 5.0 / 100     # a gas further than this from its set point is the "bad" one (the app's Alert)
+PROCESS_TOL = 10.0 / 100   # pressure and power must be this close: they say which step it is
+OVER_MAX = 1.5             # a bad gas reading more than this times its set point was turned by hand, not drifting
+TIE = 0.005                # closer together than this = equally good
+
+
+def parse_recipe(text):
+    """-> [{h2, ch4, n2, co2, ar, pressure, power}] per step; a heading or a cut line is left out"""
+    steps = []
+    for line in text.splitlines():
+        cells = [x.strip() for x in line.split("\t")]
+        if len(cells) < 10:
+            continue
+        v = [num(x) for x in cells[2:7] + cells[8:10]]
+        if any(x is None or x < 0 for x in v):
+            continue
+        step = dict(zip(GASES + ("pressure", "power"), v))
+        if 0 < step["power"] < 100:  # written in kW: the log's power is W
+            step["power"] *= 1000
+        steps.append(step)
+    return steps
+
+
+def off_limits(recipes):
+    """per gas: below this the gas is off; never above half the smallest set point any recipe asks"""
+    out = {}
+    for g in GASES:
+        small = [s[g] for steps in recipes.values() for s in steps if s[g] > 0]
+        out[g] = min([OFF_SCCM[g]] + [x / 2 for x in small])
+    return out
+
+
+def rel_error(actual, sp, zero):
+    """how far from the set point, as a share of it; a set point of 0 wants a reading under `zero`"""
+    if sp > 0:
+        return abs(actual - sp) / sp
+    return 0.0 if abs(actual) < zero else 1.0
+
+
+def score(live, step, off):
+    """-> (tier, bad gases, distance) or None when this step cannot be what is running"""
+    pressure, power = rel_error(live["pressure"], step["pressure"], 2), rel_error(live["power"], step["power"], 100)
+    if pressure > PROCESS_TOL or power > PROCESS_TOL:
+        return None
+    tier, bad, distance = 0, 0, pressure + power
+    for g in GASES:
+        a, sp = live[g], step[g]
+        on, wanted = a >= off[g], sp > 0
+        if on and not wanted:
+            return None  # a gas flows that the step does not ask for
+        if wanted and not on:
+            tier = 1  # asked but not flowing: a shut or clogged MFC
+            bad += 1
+        elif wanted:
+            e = rel_error(a, sp, off[g])
+            if a > sp * OVER_MAX:
+                return None
+            bad += e > OFF_RECIPE
+        distance += rel_error(a, sp, off[g])
+    return (tier, bad, distance) if bad <= 1 else None
+
+
+def detect(live, recipes):
+    """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}
+    -> None (nothing to say: no recipes, a value missing, all gas off) or {"detected_recipe_name", "<gas>_sp"…}.
+    The gas pattern counts first (a step with the same gases on beats one with a gas missing), then the fewest bad gases, then
+    the closest. Recipes that fit equally well are all named; a set point they disagree on is not sent."""
+    if not recipes or any(live.get(k) is None for k in GASES + ("pressure", "power")):
+        return None
+    off = off_limits(recipes)
+    if not any(live[g] >= off[g] for g in GASES):
+        return None
+    best = {}
+    for name, steps in recipes.items():
+        fits = [(sc, s) for s in steps for sc in [score(live, s, off)] if sc]
+        if fits:
+            best[name] = min(fits, key=lambda x: x[0])
+    if not best:
+        return {"detected_recipe_name": MANUAL}
+    top = min(sc for sc, _ in best.values())
+    tied = sorted(n for n, (sc, _) in best.items() if sc[:2] == top[:2] and sc[2] - top[2] <= TIE)
+    out = {"detected_recipe_name": (" / ".join(tied[:3]) + (" / …" if len(tied) > 3 else ""))[:80]}
+    for g in GASES:
+        sps = {best[n][1][g] for n in tied}
+        if len(sps) == 1:
+            out[g + "_sp"] = sps.pop()
+    return out
+
+
+class Recipes:
+    """every .rcp in the folder, read only, read again when a file is added, removed or written"""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.files = {}  # file name -> ((size, mtime_ns), steps)
+
+    def load(self):
+        """-> {recipe name: steps}. A file caught half written keeps what it last said and is tried again."""
+        try:
+            with os.scandir(self.folder) as it:
+                found = {e.name: e for e in it if e.name.lower().endswith(".rcp") and not e.name.startswith(".") and e.is_file()}
+        except OSError:
+            found = {}
+        for name in set(self.files) - set(found):
+            del self.files[name]
+        for name, e in found.items():
+            try:
+                st = os.stat(e.path)
+                sig = (st.st_size, st.st_mtime_ns)
+                if name in self.files and self.files[name][0] == sig:
+                    continue
+                self.files[name] = (sig, parse_recipe(read_run(e.path)[0]))
+                log.info("recipe %s: %d steps", name, len(self.files[name][1]))
+            except (Unreadable, OSError) as err:
+                log.warning("recipe %s: %s", name, err)
+        return {os.path.splitext(n)[0]: steps for n, (_, steps) in self.files.items() if steps}
+
+
+def detect_sample(sample, recipes):
+    """the latest reading against the recipes"""
+    live = {g: sample.get(g) for g in GASES}
+    live["pressure"], live["power"] = sample.get("pres_chamber_torr"), sample.get("fp_w")
+    return detect(live, recipes)
 
 
 # ── the log text ────────────────────────────────────────────────────────────────────────────────────────
@@ -342,6 +474,7 @@ class Collector:
         self.state = load_json(self.state_path, {})
         self.run_due = 0.0
         self.beat = 0.0
+        self.recipes = Recipes(cfg.get("recipe_dir") or r"C:\MPCVD\Part A Recipe")
 
     def run_part(self, now):
         """the run file's news: {source_file, interval_s, sample, points} or None"""
@@ -371,7 +504,12 @@ class Collector:
         if not fresh:
             return None
         self.state["source_file"], self.state["last_serial"] = name, fresh[-1]["serial"]
-        return {"source_file": name, "interval_s": step, "sample": sample_of(fresh[-1]), "points": points_of(fresh, step)}
+        sample = sample_of(fresh[-1])
+        try:
+            sample.update(detect_sample(sample, self.recipes.load()) or {})
+        except Exception:  # the readings go out whatever the recipe folder holds
+            log.exception("recipe detection failed")
+        return {"source_file": name, "interval_s": step, "sample": sample, "points": points_of(fresh, step)}
 
     def tick(self, now=None, send=post):
         now = now or time.time()
@@ -432,6 +570,7 @@ def main(argv=None):
     if not cfg["api_url"].startswith("https://") and not cfg["api_url"].startswith("http://localhost"):
         sys.exit("api_url must start with https://")
     cfg.setdefault("data_dir", r"C:\MPCVD\Data")
+    cfg.setdefault("recipe_dir", r"C:\MPCVD\Part A Recipe")
     home = os.path.dirname(os.path.abspath(args.config))
     handlers = [logging.handlers.RotatingFileHandler(os.path.join(home, "collector.log"), maxBytes=1_000_000, backupCount=2, encoding="utf-8")]
     if sys.stderr:  # pythonw has none
@@ -441,11 +580,15 @@ def main(argv=None):
     if args.check:
         path = find_run_file(cfg["data_dir"])
         print("run file:", path)
+        recipes = Recipes(cfg["recipe_dir"]).load()
+        print("recipes:", ", ".join("%s (%d steps)" % (n, len(s)) for n, s in sorted(recipes.items())) or "none found in " + cfg["recipe_dir"])
         if path:
             text = read_run(path)[0]
             rows = parse_log(text)
             print("columns:", " | ".join(column_names(text)))   # what the log really holds (set points are not in it as far as known)
             print("rows:", len(rows), "\nlast reading:", json.dumps(sample_of(rows[-1]), indent=2) if rows else None)
+            if rows:
+                print("recipe match:", json.dumps(detect_sample(sample_of(rows[-1]), recipes)))
         print("alarm lines (48 h):", json.dumps(new_alarms(cfg["data_dir"], {}, time.time())[-5:], indent=2))
         return
     c = Collector(cfg, home)

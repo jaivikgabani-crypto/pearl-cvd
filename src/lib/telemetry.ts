@@ -17,8 +17,23 @@ export interface Live {
   temperature_c: number | null; fp_w: number | null; rp_w: number | null; pres_chamber_torr: number | null; pres_plenum_torr: number | null; tpr270_torr: number | null;
   h2: number | null; ch4: number | null; n2: number | null; co2: number | null; ar: number | null; rotary_pump: string | null;
   valves: Record<string, unknown> | null; water: Record<string, number | string> | null; cda_bar: number | null;
-  alarms_now: AlarmNow[]; /** Owner only; null for everyone else */ recipe: string | null;
+  alarms_now: AlarmNow[]; /** the batch's recipe, unlocked Owner only */ recipe: string | null;
+  /** the .rcp the reactor PC matched (0198), everyone; null / missing = none */ detected_recipe?: string | null;
+  /** set points (sccm): H2 for everyone, the rest null unless an unlocked Owner */ h2_sp?: number | null; ch4_sp?: number | null; n2_sp?: number | null; co2_sp?: number | null; ar_sp?: number | null;
+  /** how far each gas is from its set point, worked out in SQL: everyone */ gas_check?: Partial<Record<Gas, GasCheck>> | null;
 }
+export const GASES = [['h2', 'H2'], ['ch4', 'CH4'], ['n2', 'N2'], ['co2', 'CO2'], ['ar', 'Ar']] as const;
+export type Gas = (typeof GASES)[number][0];
+export interface GasCheck { diff?: number | null; status: 'ok' | 'drift' | 'alert' | 'off' }
+const GAS_WORD = { ok: 'OK', drift: 'Drift', alert: 'Alert', off: 'Off' } as const;
+export const GAS_TONE = { ok: 'green', drift: 'amber', alert: 'red', off: 'neutral' } as const;
+/** "CH4 Drift +4.2%", "N2 Off" */
+export function gasText(name: string, c: GasCheck): string {
+  const d = c.diff;
+  return `${name} ${GAS_WORD[c.status]}${c.status === 'off' || d === null || d === undefined ? '' : ` ${d > 0 ? '+' : ''}${d}%`}`;
+}
+/** the gases that have a set point to be checked against, in H2 · CH4 · N2 · CO2 · Ar order */
+export const gasChecks = (l: Pick<Live, 'gas_check'>) => GASES.flatMap(([k, name]) => { const c = l.gas_check?.[k]; return c ? [{ key: k, text: gasText(name, c), tone: GAS_TONE[c.status] }] : []; });
 
 export const FRESH_MIN = 10;
 /** minutes since the reading was taken on the machine (never negative); null = only alarms have come so far */

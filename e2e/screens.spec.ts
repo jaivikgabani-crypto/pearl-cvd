@@ -3,7 +3,7 @@
 //   NEXT_PUBLIC_SUPABASE_URL=https://mock.invalid NEXT_PUBLIC_SUPABASE_ANON_KEY=mock npm run build && npm start
 //   E2E_MOCK=1 E2E_SHOTS=/tmp/shots npx playwright test screens --trace off
 import fs from 'node:fs';
-import { type Browser, expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
 import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED } from './mock/data';
 
@@ -39,6 +39,9 @@ const typePin = (p: Page) => typeAnyPin(p, PIN);
 const lastSaved = (kind: string) => SAVED.filter((x) => x.kind === kind).at(-1)?.payload;
 /** fill a column of a height table */
 const col = async (p: Page, label: RegExp, v: (i: number) => string) => { const l = p.getByLabel(label); for (let i = 0; i < await l.count(); i++) await l.nth(i).fill(v(i)); };
+/** the badge and the five gas pills, as every role reads them */
+const recipeCheck = async (within: Locator) => { const g = within.getByRole('group', { name: 'Recipe check' });
+  for (const x of ['Recipe: k1', 'H2 OK 0%', 'CH4 Drift +4.2%', 'N2 Alert -16.7%', 'CO2 Off', 'Ar Off']) await expect(g.getByText(x, { exact: true })).toBeVisible(); };
 const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; act?: (page: Page) => Promise<void> }[] = [
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
@@ -64,13 +67,18 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // live telemetry (0187): the card on the machine that sends, nothing on the others; the reading form filled from it, Power in W
   { name: 'telemetry-card', role: 'admin', path: '/machine?code=PE01', act: async (p) => { const c = p.getByRole('region', { name: 'Live telemetry' }); await expect(c.getByText(/^Live · /)).toBeVisible(); await expect(c.getByText('5850')).toBeVisible(); await expect(c.getByText('RP 108 W')).toBeVisible();
     await expect(c.getByRole('alert').getByText(/MW Head Water Temp High/)).toBeVisible(); await expect(c.getByText(/Top recurring/)).toHaveCount(0);
-    // an Admin who is not the Owner: no gas, no recipe; health is open already (a cooling alarm is firing)
-    await expect(c.getByText('CO2')).toHaveCount(0); await expect(c.getByText('Recipe')).toHaveCount(0); await expect(c.getByText('Chamber water')).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V1 open' })).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V2 closed' })).toBeVisible(); } },
+    // an Admin who is not the Owner: the detected recipe and each gas's %, never a restricted number or the batch's recipe (0198)
+    await recipeCheck(c); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); await expect(c.getByText(/sccm/)).toHaveCount(1); await expect(c.getByText(/^set /)).toHaveCount(0); await expect(c.getByText('Batch recipe')).toHaveCount(0);
+    // health is open already (a cooling alarm is firing)
+    await expect(c.getByText('Chamber water')).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V1 open' })).toBeVisible(); await expect(c.getByRole('listitem', { name: 'V2 closed' })).toBeVisible(); } },
   { name: 'telemetry-history', role: 'admin', path: '/machine?code=PE01', act: async (p) => { await p.getByRole('button', { name: /Alarm history/ }).click(); await text(p, /Top recurring \(7d\): MW Head Water Temp High ×4/); await text(p, /machine idle/); } },
   { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
-  { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); } },
+  { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.getByText('set 24')).toBeVisible(); await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); } },
+  // the recipe the reactor PC matched and each gas's % (0198): every role, on the machine and on the board
+  { name: 'recipe-operator', role: 'operator', path: '/machine?code=PE01', act: async (p) => { await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); } },
+  { name: 'recipe-board', role: 'supervisor', path: '/machines', act: async (p) => { const t = p.getByRole('link', { name: /^PE01,.*recipe k1.*CH4 Drift \+4\.2%/ }); await recipeCheck(t); await none(p, /sccm/); } },
   // the Owner's 6 h Authenticator unlock (0193): locked = no gas and no recipe anywhere, one button; a code opens it
-  { name: 'recipes-locked', role: 'owner', path: '/machine?code=PE01', lock: { unlocked: false }, act: async (p) => { await text(p, 'Recipes locked'); await expect(p.getByRole('region', { name: 'Live telemetry' })).toBeVisible(); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); for (const x of ['CH4', 'N2', 'Ar', 'R3']) await none(p, new RegExp(`^${x}$`)); await expect(p.getByRole('button', { name: 'Unlock recipes (valid for 6 hours)' })).toBeVisible(); } },
+  { name: 'recipes-locked', role: 'owner', path: '/machine?code=PE01', lock: { unlocked: false }, act: async (p) => { await text(p, 'Recipes locked'); await expect(p.getByRole('region', { name: 'Live telemetry' })).toBeVisible(); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); await recipeCheck(p.getByRole('region', { name: 'Live telemetry' })); for (const x of ['CH4', 'N2', 'Ar', 'R3']) await none(p, new RegExp(`^${x}$`)); await expect(p.getByRole('button', { name: 'Unlock recipes (valid for 6 hours)' })).toBeVisible(); } },
   { name: 'recipes-unlock', role: 'owner', path: '/machine?code=PE01', lock: { unlocked: false }, act: async (p) => { await p.getByRole('button', { name: 'Unlock recipes (valid for 6 hours)' }).click(); const d = p.getByRole('dialog', { name: 'Unlock recipes' }), code = d.getByLabel('6-digit code');
     await expect(code).toHaveAttribute('autocomplete', 'one-time-code'); await expect(code).toHaveAttribute('inputmode', 'numeric'); await code.fill('000000'); await expect(d.getByRole('alert')).toHaveText('That code is not right. 4 tries left.'); await code.fill(CODE); await expect(d).toHaveCount(0);
     await text(p, /Recipes unlocked · Valid for 6 hours \((6h 0m|5h 59m) left\)/); await expect(p.getByLabel('Gases and recipe')).toBeVisible(); await p.getByRole('button', { name: 'Lock now' }).click(); await text(p, 'Recipes locked'); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); } },

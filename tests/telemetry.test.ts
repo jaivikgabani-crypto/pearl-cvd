@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactorAlerts } from '../src/lib/command';
 import { isCleared, normalizeAlarm } from '../src/lib/alarmRules';
-import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live } from '../src/lib/telemetry';
+import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasChecks } from '../src/lib/telemetry';
 import { forgetLogin, ingest, shapePayload, type Deps } from '../src/lib/telemetryIngest';
 
 const now = Date.parse('2026-12-28T06:00:00Z');
@@ -90,6 +90,19 @@ describe('ingest payload', () => {
     expect(s.sample).toMatchObject({ temperature_c: 970, fp_w: 5850, h2: null, valves: { V1: 1 } });
     expect(s.points[0].stats).toEqual({ temperature_c: [970, 969, 971, 30] });
     expect(s.alarms).toEqual([{ at: '2026-12-28T05:46:22.000Z', cleared: false, items: [{ label: 'CH4 LO', category: 'other', utility: false }] }]);
+  });
+  it('takes the detected recipe and its set points; an older collector sends neither', () => {
+    const b = good();
+    Object.assign(b.sample, { detected_recipe_name: ' k1 / m1\u0007', h2_sp: 500, ch4_sp: 25, n2_sp: 1e12, co2_sp: 0 });
+    expect(shapePayload(b, now).sample).toMatchObject({ detected_recipe_name: 'k1 / m1', h2_sp: 500, ch4_sp: 25, n2_sp: null, co2_sp: 0, ar_sp: null });
+    expect(shapePayload(good(), now).sample).not.toHaveProperty('detected_recipe_name');
+    expect(shapePayload(good(), now).sample).not.toHaveProperty('ch4_sp');
+  });
+  it('says each gas as a word and a %, never a number of sccm', () => {
+    expect(gasChecks({ gas_check: { ch4: { diff: 4.2, status: 'drift' }, h2: { diff: -0.4, status: 'ok' }, n2: { status: 'off' }, ar: { diff: 0, status: 'ok' }, co2: { diff: -100, status: 'alert' } } }))
+      .toEqual([{ key: 'h2', text: 'H2 OK -0.4%', tone: 'green' }, { key: 'ch4', text: 'CH4 Drift +4.2%', tone: 'amber' }, { key: 'n2', text: 'N2 Off', tone: 'neutral' },
+        { key: 'co2', text: 'CO2 Alert -100%', tone: 'red' }, { key: 'ar', text: 'Ar OK 0%', tone: 'green' }]);
+    expect(gasChecks({ gas_check: null })).toEqual([]);
   });
   it('keeps water flows and temperatures per point', () => {
     const b = good();
