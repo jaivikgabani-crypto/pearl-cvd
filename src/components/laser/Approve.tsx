@@ -18,7 +18,7 @@ import { pickedOr, staffFor, staffName } from '@/lib/staff';
 interface Hold { tag: HoldTag | null; why: string; ct: string }
 const um = (mm: number | null | undefined) => (mm == null ? '—' : String(Math.round(Number(mm) * 1000)));
 /** what the approval still needs, or null; `items` = the pieces of this lot */
-export function approveProblem(side: Side | null, to: string, items: SendItem[], holds: Record<string, Hold>, /** the ct going to polish (0193); null = not entered */ ct?: number | null): string | null {
+export function approveProblem(side: Side | null, to: string, items: SendItem[], holds: Record<string, Hold>, /** the ct going to polish (0194); null = not entered */ ct?: number | null): string | null {
   const name = (x: SendItem) => (x.cell_no ? `Piece ${x.cell_no}` : x.no);
   if (!side) return 'Choose the side to polish: Growth, Seed or Both.';
   for (const x of items) { const h = holds[x.id]; if (!h) continue; if (!h.tag || !h.why.trim()) return `${name(x)}: say OK or REJECT, and why it is held.`; if (!(Number(x.weight) > 0) && !(Number(h.ct) > 0)) return `${name(x)}: weigh it on its own, so the ct of the rest stays right.`; }
@@ -31,7 +31,7 @@ export default function Approve({ h, go, reject }: { h: Handover; go: (x: Record
   const [side, setSide] = useState<Side | null>(h.side ?? null); const [who, setWho] = useState(h.polish_to ?? ''); const to = pickedOr(workers, who); const [note, setNote] = useState('');
   const [holds, setHolds] = useState<Record<string, Hold>>({}); const [err, setErr] = useState<string | null>(null);
   const items = (h.send?.items ?? []).filter((x) => !x.rest && x.piece_id && h.pieces?.some((p) => p.no === x.no)); const held = items.filter((x) => holds[x.id]); const n = items.length - held.length;
-  // what goes to polish (0193): the laser's weight of the lot less the held pieces, or as weighed now
+  // what goes to polish (0194): the laser's weight of the lot less the held pieces, or as weighed now
   const heldCt = held.reduce((s, x) => s + (Number(x.weight) || Number(holds[x.id].ct) || 0), 0); const lot = Number(h.send?.weight) - heldCt;
   const known = lot > 0 ? String(Math.round(lot * 1e4) / 1e4) : ''; const key = lotKey(held.map((x) => `${x.id}:${holds[x.id].ct}`));
   const [typedCt, setTypedCt] = useState<{ key: string; v: string }>({ key: '', v: '' }); const value = ctFor(typedCt, key, known); const ct = ctValue(value);

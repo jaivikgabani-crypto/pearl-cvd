@@ -1,5 +1,5 @@
 'use client';
-// The compulsory weight box of an issue to the laser or to polish (0193).
+// The compulsory weight box of an issue to the laser or to polish (0194).
 import { NumField } from '@/components/ui/Field';
 import { ctCheck, ctValue } from '@/lib/enteringCt';
 

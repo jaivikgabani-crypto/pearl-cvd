@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ctCheck, ctFor, ctValue, knownCt, lotKey } from '@/lib/enteringCt';
 
-describe('entering ct for laser and polish (0193)', () => {
+describe('entering ct for laser and polish (0194)', () => {
   it('refuses blank, zero, negative and words', () => {
     for (const s of ['', '  ', '0', '0.00', '-1', 'abc', '.', null, undefined]) expect(ctValue(s)).toBeNull();
     expect(ctValue('12.5')).toBe(12.5);

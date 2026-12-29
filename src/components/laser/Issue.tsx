@@ -199,7 +199,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const together = forBatch && picked.length === batchPicks(forBatch).length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
   const total = Number(together ?? sum); const lots = picked.map((p) => ({ weight: p.weight, lot: lotOf(p.piece_id) }));
   const totalText = together == null && lots.some((x) => x.lot || !(Number(x.weight) > 0)) ? ctText(weigh(lots)) : `${total.toFixed(3)} ct`;   // weighed with others (0178), or not at all: never 0.000 ct
-  // entering weight (0193): filled in when exactly known, typed from the scale when not
+  // entering weight (0194): filled in when exactly known, typed from the scale when not
   const ctKey = lotKey(picked.map((p) => p.piece_id)); const known = knownCt(lots, together); const ctText0 = ctFor(typedCt, ctKey, known); const ct = ctValue(ctText0);
   const go = () => {
     setErr(null);

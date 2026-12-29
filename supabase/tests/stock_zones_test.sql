@@ -48,7 +48,7 @@ begin
   z := stock_zones(1);
   if pg_temp.d(a, z, 1, 'pcs') = 1 and exists (select 1 from jsonb_array_elements(z->'items') i where i->>'no' = 'TEST/Z/S' and i->>'sub' = 'Final stock') then passed := passed + 1; else failed := failed || format('Z5 vault %s', pg_temp.d(a, z, 1, 'pcs')); end if;
 
-  -- 0193: a batch piece out with no weight of its own takes the share taken off the floor, marked about: the factory total does not drop
+  -- 0194: a batch piece out with no weight of its own takes the share taken off the floor, marked about: the factory total does not drop
   a := stock_zones(null); bat := gen_random_uuid(); pj := gen_random_uuid();
   with y as (insert into blocks(block_no, barcode, site_id, weight, height, status)
     select 'TEST/Z/N' || g, '39999930' || g, masma, null, 4, case g when 1 then 'at_polish' else 'in_batch' end from generate_series(1, 4) g returning id, block_no) select array_agg(id order by block_no) into b from y;

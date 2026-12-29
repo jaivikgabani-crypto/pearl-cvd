@@ -1,10 +1,11 @@
 'use client';
 // Live telemetry card on a machine page (0187, owner 28-12-2026). Read only. A machine that sends nothing shows nothing at all.
 // Four numbers always, the rest folded under "Machine health & utilities". A red banner only while an alarm is firing; past ones
-// in the folded "Alarm history", asked for when opened. Gases and recipe: Owner only (the server sends neither to anyone else).
+// in the folded "Alarm history", asked for when opened. Gases and recipe: an unlocked Owner only (0193; the server sends neither to anyone else).
 import { useState } from 'react';
 import { Pill } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
+import { useRecipesHidden } from '@/lib/recipeLock';
 import { useSession } from '@/lib/session';
 import { CATEGORY_WORD } from '@/lib/alarmRules';
 import { agoText, ageMin, type AlarmHistory, healthAlarm, isFresh, isOn, type Live, minutesText, useTelemetry } from '@/lib/telemetry';
@@ -16,8 +17,9 @@ const lasted = (from: string, to: number) => minutesText(Math.max(0, Math.floor(
 
 export default function LiveTelemetry({ machineId }: { machineId: string }) {
   const { person, boot } = useSession(); const { list, now } = useTelemetry(person?.personId);
+  const hidden = useRecipesHidden();
   const l = list.find((x) => x.machine_id === machineId);
-  return l ? <LiveCard l={l} now={now} owner={isOwner(person, boot)} /> : null;
+  return l ? <LiveCard l={l} now={now} owner={isOwner(person, boot) && !hidden} /> : null;
 }
 
 /** one of the four core numbers */

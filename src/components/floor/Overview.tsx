@@ -22,6 +22,7 @@ import { downText, REASONS } from '@/lib/maintenance';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { useRecipesHidden } from '@/lib/recipeLock';
 import { mayRunFeed } from '@/lib/runFeed';
 import { BatchName, Button, Card, List, Row, Section } from '@/components/ui';
 
@@ -29,7 +30,7 @@ export type View = 'overview' | 'checklist' | 'load' | 'start' | 'reading' | 'pr
 const fmt = (iso?: string | null) => iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
 
 export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; go: (v: View) => void }) {
-  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate();
+  const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate(); const recipeHidden = useRecipesHidden();
   const plots = usePlotUrls([m.state === 'operational' ? m.cycle?.id : null]); const plot = m.cycle ? plots[m.cycle.id] : undefined;
   const [downReason, setDownReason] = useState(''); const [askDown, setAskDown] = useState(false); const [code, setCode] = useState('');
   const nextCycle = nextCycleNo(m.batch);
@@ -96,7 +97,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs{Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight) ? ` · ${Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight).toFixed(2)} ct` : ''}{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}
         </div>
-        {m.state === 'operational' && m.cycle && m.batch && <RecipeBox m={m} floor={floor} />}
+        {m.state === 'operational' && m.cycle && m.batch && !recipeHidden && <RecipeBox m={m} floor={floor} />}
         {!!m.pending && <p className="mt-3 rounded-lg bg-slate-500/10 p-2 text-xs text-slate-900">{m.pending} entr{m.pending > 1 ? 'ies' : 'y'} on this phone not synced yet.</p>}
       </Card>}
 

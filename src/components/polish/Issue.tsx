@@ -130,7 +130,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   // owner 19-12-2026: only polish people take pieces to polish (the owner never)
   const workers = staffFor(boot, ['polish']); const to = pickedOr(workers, toPick);
   const summary = picked.length ? sidesText(picked.map(eff)) : '';
-  // entering weight of each job (0193): compulsory; filled in only when exactly known
+  // entering weight of each job (0194): compulsory; filled in only when exactly known
   const jobCt = groups.map((g) => {
     const list = picked.filter((p) => (p.batch_id ?? '') === g); const b = waiting.find((x) => x.id === g);
     const known = knownCt(list.map(ctOf), b && !b.rest && b.cells.length === list.length ? b.weight_now : null);

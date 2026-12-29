@@ -16,7 +16,7 @@ import type { CardKind } from '@/lib/lotCard';
 import { supabase } from '@/lib/supabase';
 
 /** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
-/** about: some ct in it is a batch piece's share of the batch weight, not a reading (0193) */
+/** about: some ct in it is a batch piece's share of the batch weight, not a reading (0194) */
 interface Sub { sub: string; pcs: number; ct: number; ch?: number; about?: boolean }
 interface Zone { zone: number; name: string; pcs: number; ct: number; ch?: number; about?: boolean; subs: Sub[] }
 interface Item { sub: string; type: string; id: string; no: string; about?: boolean; ct: number | null; height: number | null; note: string | null; pcs: number }

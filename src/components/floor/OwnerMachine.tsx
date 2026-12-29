@@ -36,6 +36,7 @@ import { fmtN, ISSUES, logging, machineEvents, num, PARAMS, reportAsReading, par
 import Overview, { StartTime, StopResume, type View } from './Overview';
 import ShutdownEdit from './ShutdownEdit';
 import { isOwner } from '@/lib/desk';
+import { useRecipesHidden, withoutGases } from '@/lib/recipeLock';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
 import RunFeed, { type Entry, entryTitle, Shot, shotInfo } from './RunFeed';
@@ -116,7 +117,10 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
 
 /** the owner page itself, drawn from RunData (no loading here) */
 export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, look = false }: { look?: boolean; m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; /** the live holder (current run only) */ holder?: React.ReactNode; startTime?: React.ReactNode; pick?: (id: string) => void }) {
-  const { cyc: cyc0, runs, reasons, rd, reps, hist, who, ph, urls, full, batch, recipe, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
+  const { cyc: cyc0, runs, reasons, rd: rd0, reps, hist: hist0, who, ph, urls, full, batch, recipe: recipe0, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
+  // 0193: a locked Owner gets no gas value and no recipe from this run, also not from the copy the phone already has
+  const hidden = useRecipesHidden(); const recipe = hidden ? null : recipe0;
+  const rd = useMemo(() => (hidden ? withoutGases(rd0) : rd0), [rd0, hidden]); const hist = useMemo(() => (hidden ? withoutGases(hist0) : hist0), [hist0, hidden]);
   // PE10 (21-12-2026): an Admin edit of the start time reaches the live floor copy (m.cycle) first; the run loaded on open kept the old
   // start, so the header, the progress bar and the Run Feed disagreed with Deposition. The running cycle reads start / shut down /
   // segments from the live copy, and every hour on this page comes from one depositionHours() call.
@@ -271,7 +275,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
         <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <Fact k="Started" wide={!!startTime}>{startTime ?? when(cyc.start_at)}</Fact>
-          <Fact k="Recipe">{recipe ?? mb?.recipe ?? '—'}</Fact>
+          <Fact k="Recipe">{hidden ? 'Locked' : recipe ?? mb?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
           {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
@@ -322,7 +326,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
             <Line k="Carats in">{ctIn ? `${ctIn.toFixed(2)} ct${pieces ? ` · ${(ctIn / pieces).toFixed(3)} ct a piece` : ''}` : '—'}</Line>
             <Line k="Start height">{startH !== null ? `${startH.toFixed(2)} mm (average)` : '—'}</Line>
             <Line k="Seed">{batch?.seed_size ? `${batch.seed_size} mm${batch.seed_make ? ` · ${batch.seed_make}` : ''}` : '—'}</Line>
-            <Line k="Recipe">{recipe ?? mb?.recipe ?? '—'}{(mb?.recipe_changes?.length ?? 0) > 0 ? ` · changed ${mb!.recipe_changes!.length}×` : ''}</Line>
+            <Line k="Recipe">{hidden ? 'Locked' : recipe ?? mb?.recipe ?? '—'}{(mb?.recipe_changes?.length ?? 0) > 0 ? ` · changed ${mb!.recipe_changes!.length}×` : ''}</Line>
             <Line k="Moly">{[batch?.no_of_moly, batch?.moly_stacking_text].filter(Boolean).join(' · ') || '—'}</Line>
             {(batch?.holder_size || batch?.deposition_area_pct) && <Line k="Holder">{[batch?.holder_size, batch?.deposition_area_pct ? `area ${batch.deposition_area_pct}%` : null].filter(Boolean).join(' · ')}</Line>}
             <Line k="Started">{when(cyc.start_at)}{cyc.started_by_name ? ` · ${cyc.started_by_name}` : ''}</Line>
@@ -447,6 +451,7 @@ function Work({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v:
  *  and a slim loader where the Run Feed will be */
 function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: React.ReactNode; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
   const [now] = useState(() => Date.now());   // the shell shows for a moment: one clock read
+  const hidden = useRecipesHidden();
   const run = batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? null; const h = m.cycle ? depositionHours(m.cycle, now) : null;
   return <div className="space-y-4">
     <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
@@ -458,7 +463,7 @@ function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: Re
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         <Fact k="Started" wide><StartTime m={m} /></Fact>
         {m.cycle.shutdown_at && <Fact k="Shut down" wide><ShutdownEdit m={m} /></Fact>}
-        <Fact k="Recipe">{m.batch?.recipe ?? '—'}</Fact>
+        <Fact k="Recipe">{hidden ? 'Locked' : m.batch?.recipe ?? '—'}</Fact>
         <Fact k="Pieces">{m.batch?.total_pieces ?? '—'}{m.cycle.weight_entering ? ` · ${Number(m.cycle.weight_entering).toFixed(2)} ct` : ''}</Fact>
         <Fact k="Last reading">{m.last_reading ? ago(m.last_reading.taken_at, now) : 'none yet'}</Fact></dl>}
     </Card>

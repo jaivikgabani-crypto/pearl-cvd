@@ -26,7 +26,7 @@ type Sb = ReturnType<typeof supabase>;
 /** every per-run read that needs only the cycle id, its batch and its start: one round of parallel reads, then one more for the rows that hang off them */
 async function fetchCore(sb: Sb, machineId: string, c: { id: string; batch_id: string | null; start_at: string | null }) {
   const [{ data: r }, { data: dr }, { data: b }, { data: cp }, { data: mp }, { data: ch }, { data: bc }, { data: lk }, { data: ht }, { data: fd }, { data: cl }] = await Promise.all([
-    sb.rpc('readings_seen', { p_cycles: [c.id] }).order('taken_at'),   // 0193: the gases leave the database for the Owner only
+    sb.rpc('readings_seen', { p_cycles: [c.id] }).order('taken_at'),   // 0194: the gases leave the database for the Owner only
     sb.from('defect_reports').select('id, at, defects, cells, defect_cells, events, note, plan, plan_hours, plans, person_id').eq('cycle_id', c.id).is('deleted_at', null).order('at'),
     c.batch_id ? sb.from('batches').select('batch_no, ident_run, total_pieces, total_weight, no_of_moly, moly_stacking_text, seed_size, seed_make, holder_size, deposition_area_pct, recipe_id, loaded_at').eq('id', c.batch_id).maybeSingle() : Promise.resolve({ data: null as any }),
     sb.from('photos').select(PH).eq('entity_type', 'cycle').eq('entity_id', c.id).is('deleted_at', null),

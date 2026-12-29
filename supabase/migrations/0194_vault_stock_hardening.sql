@@ -1,10 +1,10 @@
--- 0193: entering weight (ct) is compulsory for Laser and Polish; "To put in box" time; quieter "No box"; faster box_board();
+-- 0194: entering weight (ct) is compulsory for Laser and Polish; "To put in box" time; quieter "No box"; faster box_board();
 -- estimated piece ct at Laser / Polish; gas flows and ended sessions closed on the server. Re-runnable; no existing row is changed.
 create or replace function pg_temp.patch(p_fn text, p_mark text, p_old text, p_new text) returns void language plpgsql as $f$
 declare src text := pg_get_functiondef(p_fn::regprocedure);
 begin
   if src like '%' || p_mark || '%' then return; end if;
-  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0193: text not found exactly once in % (%)', p_fn, p_mark; end if;
+  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0194: text not found exactly once in % (%)', p_fn, p_mark; end if;
   execute replace(src, p_old, p_new);
 end $f$;
 
@@ -61,27 +61,27 @@ begin
   if p ? 'total_ct' then update polish_jobs set weight_in = v where id = p_job; end if;
 end $$;
 
-select pg_temp.patch('public.laser_issue(jsonb,timestamptz)', '/* 0193 ct */',
+select pg_temp.patch('public.laser_issue(jsonb,timestamptz)', '/* 0194 ct */',
   E'  if cardinality(fin) > 0 then\n    update laser_job_inputs set was_finished',
-  E'  if not replay then perform laser_entering_ct(p, bid); end if;   /* 0193 ct */\n  if cardinality(fin) > 0 then\n    update laser_job_inputs set was_finished');
+  E'  if not replay then perform laser_entering_ct(p, bid); end if;   /* 0194 ct */\n  if cardinality(fin) > 0 then\n    update laser_job_inputs set was_finished');
 
-select pg_temp.patch('public.polish_issue(jsonb,timestamptz)', '/* 0193 ct */',
+select pg_temp.patch('public.polish_issue(jsonb,timestamptz)', '/* 0194 ct */',
   $o$if n = 0 then raise exception 'NO_PIECES'; end if;$o$,
   $o$if n = 0 then raise exception 'NO_PIECES'; end if;
-  perform polish_entering_ct(p, jid);   /* 0193 ct */$o$);
+  perform polish_entering_ct(p, jid);   /* 0194 ct */$o$);
 
 -- the approval hands the lot to polish: what the approver enters, else what the laser weighed less the held pieces
 select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', 'lot_ct numeric;',
   'hid uuid;', 'hid uuid; lot_ct numeric; held_ct numeric := 0; given_ct numeric; all_ct numeric; part_ct numeric;');
-select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0193 lot */',
+select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0194 lot */',
   $o$sd := coalesce(nullif(p->>'side', ''), s.side);$o$,
-  $o$lot_ct := nullif(laser_send_json(h)->>'weight', '')::numeric;   /* 0193 lot */
+  $o$lot_ct := nullif(laser_send_json(h)->>'weight', '')::numeric;   /* 0194 lot */
   sd := coalesce(nullif(p->>'side', ''), s.side);$o$);
-select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0193 held */',
-  'held := held || o.piece_id;', 'held := held || o.piece_id; held_ct := held_ct + wt;   /* 0193 held */');
-select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0193 total */',
+select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0194 held */',
+  'held := held || o.piece_id;', 'held := held || o.piece_id; held_ct := held_ct + wt;   /* 0194 held */');
+select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0194 total */',
   $o$  for x in select value from jsonb_array_elements(jsonb_build_array(case when cells$o$,
-  $o$  given_ct := entering_ct_given(p); all_ct := coalesce(given_ct, lot_ct - held_ct);   /* 0193 total */
+  $o$  given_ct := entering_ct_given(p); all_ct := coalesce(given_ct, lot_ct - held_ct);   /* 0194 total */
   if coalesce(all_ct, 0) <= 0 then raise exception 'WEIGHT_REQUIRED (enter the total weight going to polish in ct)'; end if;
   if cells is not null and stock is not null then   -- two polish jobs: each gets its share, by weight (by count when a piece has none)
     select case when w.missing = 0 and r.missing = 0 and w.ct + r.ct > 0 then round(all_ct * w.ct / (w.ct + r.ct), 4) else round(all_ct * w.n / cardinality(ids), 4) end into part_ct
@@ -89,9 +89,9 @@ select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 01
            (select (pieces_ct(y.a)).* from (select array(select u from unnest(ids) u where not exists (select 1 from batch_cells b where b.batch_id = bid and b.held_at_cycle is null and b.block_id = u)) a) y) r;
   end if;
   for x in select value from jsonb_array_elements(jsonb_build_array(case when cells$o$);
-select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0193 share */',
+select pg_temp.patch('public.laser_release(handovers,jsonb,timestamptz)', '/* 0194 share */',
   $o$perform station_guard('polish.issue', x);$o$,
-  $o$x := x || jsonb_build_object('total_ct', case when part_ct is null then all_ct when x ? 'batch_id' then part_ct else all_ct - part_ct end);   /* 0193 share */
+  $o$x := x || jsonb_build_object('total_ct', case when part_ct is null then all_ct when x ? 'batch_id' then part_ct else all_ct - part_ct end);   /* 0194 share */
     perform station_guard('polish.issue', x);$o$);
 
 select pg_temp.patch('public.laser_output(jsonb,timestamptz)', 'laser_output_id, weight_in)',
@@ -100,8 +100,8 @@ select pg_temp.patch('public.laser_output(jsonb,timestamptz)', '(s->>''id'')::uu
   '(s->>''id'')::uuid);', '(s->>''id'')::uuid, jnum(s, ''weight''));');
 
 -- ── 2. "To put in box": a chocolate shows when its cycle ended ─────────────
-select pg_temp.patch('public.box_waiting_rows()', '/* 0193 at */',
-  'ch.created_at at, ch.box_id', 'coalesce(c.end_at, ch.created_at) /* 0193 at */ at, ch.box_id');
+select pg_temp.patch('public.box_waiting_rows()', '/* 0194 at */',
+  'ch.created_at at, ch.box_id', 'coalesce(c.end_at, ch.created_at) /* 0194 at */ at, ch.box_id');
 
 -- ── 3. "No box": only real gaps. Stock from before the vault was in use (never in a box) is not one, and what already waits
 -- in "To put in box" is not counted twice ───────────────────────────────────
@@ -130,7 +130,7 @@ declare src text := pg_get_functiondef('public.box_board()'::regprocedure);
 begin
   if src like '%) bs%' then return; end if;
   src := replace(replace(src, 'box_piece_state(k.id)', 'bs.state'), 'box_piece_state(s.id)', 'bs.state');
-  if position('limit 1) bc on true' in src) = 0 or position('from seeds s where s.box_id = b.id' in src) = 0 then raise exception '0193: box_board() text not found'; end if;
+  if position('limit 1) bc on true' in src) = 0 or position('from seeds s where s.box_id = b.id' in src) = 0 then raise exception '0194: box_board() text not found'; end if;
   src := replace(src, 'limit 1) bc on true', 'limit 1) bc on true cross join lateral (select box_piece_state(k.id) state offset 0) bs');
   execute replace(src, 'from seeds s where s.box_id = b.id', 'from seeds s cross join lateral (select box_piece_state(s.id) state offset 0) bs where s.box_id = b.id');
 end $$;
@@ -146,9 +146,9 @@ create or replace function public.batch_is_faced(p_batch uuid) returns boolean l
                   where ch.batch_id = p_batch and 'Same Ht Facing' = any(coalesce(lj.processes, '{}')) and i.status = 'received' and lj.deleted_at is null and i.received_at >= g.at) $$;
 
 -- piece_id = any(..) and the output lookup apart, so each uses its index
-select pg_temp.patch('public.box_piece_state(uuid)', '/* 0193 faced */',
+select pg_temp.patch('public.box_piece_state(uuid)', '/* 0194 faced */',
   $o$where i.status = 'received' and i.received_at >= grown_at and (i.piece_id in (p_id, cho) or exists (select 1 from laser_job_outputs o where o.input_id = i.id and o.piece_id = p_id)))$o$,
-  $o$where i.status = 'received' and i.received_at >= grown_at and i.piece_id = any(array[p_id, cho]))   /* 0193 faced */
+  $o$where i.status = 'received' and i.received_at >= grown_at and i.piece_id = any(array[p_id, cho]))   /* 0194 faced */
      or exists (select 1 from laser_job_outputs o join laser_job_inputs i on i.id = o.input_id join laser_jobs j on j.id = i.job_id and j.deleted_at is null and 'Same Ht Facing' = any(coalesce(j.processes, '{}'))
               where o.piece_id = p_id and i.status = 'received' and i.received_at >= grown_at)$o$);
 
@@ -179,9 +179,9 @@ select pg_temp.patch('public.stock_zones(integer)', '''about'', c.about',
 
 -- ── 6. security ────────────────────────────────────────────────────────────
 -- a session that was signed out or closed takes no work done after that (1 h grace, as for expiry: phone clocks)
-select pg_temp.patch('public.sync_push(jsonb)', '/* 0193 ended */',
+select pg_temp.patch('public.sync_push(jsonb)', '/* 0194 ended */',
   $o$and at <= s.expires_at + interval '1 hour'$o$,
-  $o$and at <= s.expires_at + interval '1 hour' and (s.ended_at is null or at <= s.ended_at + interval '1 hour') and p.deleted_at is null   /* 0193 ended */$o$);
+  $o$and at <= s.expires_at + interval '1 hour' and (s.ended_at is null or at <= s.ended_at + interval '1 hour') and p.deleted_at is null   /* 0194 ended */$o$);
 
 -- gas flows are the recipe (telemetry_hidden, 0187): for everyone but the Owner they never leave the readings table either
 create or replace function public.readings_seen(p_cycles uuid[]) returns setof public.readings

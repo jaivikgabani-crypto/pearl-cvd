@@ -1,11 +1,11 @@
--- 0193: the "No box" list, gas flows off the readings table, a signed-out session.
+-- 0194: the "No box" list, gas flows off the readings table, a signed-out session.
 -- Aborts at the end (nothing kept); message "TESTS n passed, m failed: ...".
 do $$
 declare
   masma uuid := (select id from sites where code = 'MASMA'); u uuid := gen_random_uuid(); dev uuid; p_op uuid; p_own uuid; s_op uuid := gen_random_uuid(); s_own uuid := gen_random_uuid();
   old_c uuid; new_c uuid; cyc uuid; m uuid := (select id from machines where code = 'PE01'); r jsonb; n int; bat uuid := gen_random_uuid(); passed int := 0; failed text[] := '{}';
 begin
-  insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST 0193') returning id into dev;
+  insert into devices(auth_user_id, site_id, label) values (u, masma, 'TEST 0194') returning id into dev;
   insert into people(name, role, home_site_id) values ('TEST Op', 'operator', masma) returning id into p_op;
   insert into people(name, role, home_site_id, is_owner) values ('TEST Own', 'admin', masma, true) returning id into p_own;
   insert into person_sessions(id, person_id, device_id, started_at, expires_at) values (s_op, p_op, dev, now() - interval '10 hours', now() + interval '1 hour'), (s_own, p_own, dev, now() - interval '10 hours', now() + interval '1 hour');
@@ -22,8 +22,8 @@ begin
     if (box_outside()->>'chocolates')::int = n + 2 then passed := passed + 1; else failed := failed || ('H1b ' || box_outside()::text); end if;
   else failed := failed || ('H1 ' || box_outside()::text); end if;
 
-  -- H2 gas flows: not readable from the table; readings_seen gives them to the Owner only
-  insert into batches(id, batch_no, site_id, status, loaded_at) values (bat, 'TEST-0193', masma, 'completed', now());
+  -- H2 gas flows: not readable from the table; readings_seen gives them to an unlocked Owner only
+  insert into batches(id, batch_no, site_id, status, loaded_at) values (bat, 'TEST-0194', masma, 'completed', now());
   insert into cycles(id, batch_id, machine_id, site_id, cycle_no, status, start_at, input_type, start_entered_at) values (gen_random_uuid(), bat, m, masma, 1, 'running', now() - interval '2 hours', 'batch', now()) returning id into cyc;
   perform set_config('request.headers', json_build_object('x-person-session', s_own)::text, true);   -- only the Owner's writes keep the gases
   insert into readings(id, machine_id, site_id, cycle_id, record_type, taken_at, h2, ch4, n2, ar) values (gen_random_uuid(), m, masma, cyc, 'pre_process', now(), 500, 25, 1, 2);
@@ -32,7 +32,10 @@ begin
      and has_column_privilege('authenticated', 'public.readings', 'h2', 'select')
      and (select x.ch4 is null and x.n2 is null and x.ar is null and x.h2 = 500 from readings_seen(array[cyc]) x) then passed := passed + 1; else failed := failed || 'H2'::text; end if;
   perform set_config('request.headers', json_build_object('x-person-session', s_own)::text, true);
-  if (select x.ch4 = 25 and x.n2 = 1 from readings_seen(array[cyc]) x) then passed := passed + 1; else failed := failed || 'H3'::text; end if;
+  if (select x.ch4 is null and x.n2 is null from readings_seen(array[cyc]) x) then   -- locked Owner (0193): no gases either
+    insert into owner_recipe_unlocks(person_id, device_id, unlocked_at, unlocked_until) values (p_own, dev, now(), now() + interval '1 hour');
+    if (select x.ch4 = 25 and x.n2 = 1 from readings_seen(array[cyc]) x) then passed := passed + 1; else failed := failed || 'H3 unlocked'::text; end if;
+  else failed := failed || 'H3 locked'::text; end if;
 
   -- H4 a signed-out session: work done before the sign-out still syncs, work dated after it does not
   update person_sessions set ended_at = now() - interval '5 hours' where id = s_op;

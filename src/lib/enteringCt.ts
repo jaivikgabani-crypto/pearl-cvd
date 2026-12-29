@@ -1,4 +1,4 @@
-// The entering weight of a lot going to the laser or to polish (0193): compulsory, the server refuses without it.
+// The entering weight of a lot going to the laser or to polish (0194): compulsory, the server refuses without it.
 // Filled in only when exactly known; a part of a lot weighed together, or an unweighed piece, is typed from the scale.
 import { weigh, type Weighed } from '@/lib/facts';
 
