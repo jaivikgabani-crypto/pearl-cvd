@@ -170,3 +170,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-28 Department-wise Issues/Receives, 'Only some now' picker + part labels, laser→polish join (0188), Admin shut-down time edit (0189); SQL tested on a local database only, NOT applied; staging e2e not run.
 - 2026-12-28 Box scan search, Excel export, physical check, 'Result by', moly grid; no migration. Unit + mock e2e run; staging e2e not run.
 - 2026-12-29 Entering ct compulsory to laser/polish + vault/stock/hardening polish (0194); SQL + unit + mock e2e on a local database only, migration NOT applied to Neon; staging e2e not run.
+- 2026-12-29 One-off on Neon: DB trip recovery batch 1 (PE23 P1168 C1 + PE20 P1033 C2 go on, PE24 P1080 C7, PE05 P1015 C6, PE11 P1171 C1 live, P1059 C1 backfilled, P1155 C2-ready note); applied, all checks passed. scripts/oneoff/2026-12-29_db_trip_recovery_batch1.sql
