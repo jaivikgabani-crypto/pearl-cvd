@@ -564,6 +564,7 @@ for (const [size, use] of Object.entries(SIZES)) test.describe(`${size} recipe`,
       body: JSON.stringify([{ machine_id: FLOOR.machines[0].id, code: 'PE01', sample_at: new Date().toISOString(), received_at: new Date().toISOString(), alarms_now: [], detected_recipe: 'k1', gas_check }]) }));
     await openAs(p, 'supervisor', theme, '/machines'); await tileCheck(p.getByRole('link', { name: /^PE01,/ }), ...shown);
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/recipe-tile-${name}-${size}-${theme}.png` });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));   // a card still fading in reads paler than it is
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
   });
 });
