@@ -41,6 +41,8 @@ import BoxContents from '@/components/boxes/BoxContents';
 import FindInBoxes from '@/components/boxes/FindInBoxes';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
 import PacketPieces from '@/components/boxes/PacketPieces';
+import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
+import { batchFacts, type BatchLot, batchLots, findBatch, isBatchNo } from '@/lib/batchLots';
 import { type Box, boxLots, boxTotals, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
 import { packetCode, type PeInfo } from '@/lib/peCode';
 import { loadPeNames } from '@/lib/peNames';
@@ -188,6 +190,8 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const [blk, setBlk] = useState<Found[]>([]); const [busy, setBusy] = useState(false);
   const [newPkt, setNewPkt] = useState<{ code: string; name: string; location: string; found: Found[] | null; msg: string } | null>(null);
   const [to, setTo] = useState<string | null>(null);
+  // a batch or packet label scanned into a box: what was said, what to choose from, the packets waiting for the PIN
+  const [said, setSaid] = useState(''); const [choose, setChoose] = useState<ScanReply | null>(null); const [pkIn, setPkIn] = useState<string[]>([]);
   const boxParam = sp.get('box') ?? sp.get('id'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print'); const checking = sp.get('check') === '1';
   const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
   // the box's physical stock list (0135, owner 20-12-2026): print all its labels in Sr No. order
@@ -206,7 +210,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const pname = usePeNames((boxes ?? []).filter(isPkt).map((b) => b.box_no));
   const pktTitle = (b: Box) => (codes[b.id]?.machine || codes[b.id]?.run ? packetTitle(codes[b.id], b.box_no) : pname(b.box_no).code);
   const [pq, setPq] = useKept('boxes.pq', '');
-  useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); setTo(null); setTab('stock'); setWhy(null); }, [box?.id]);
+  useEffect(() => { setAdding([]); setBlk([]); setMsg(''); setRules(null); setTo(null); setTab('stock'); setWhy(null); setSaid(''); setChoose(null); setPkIn([]); }, [box?.id]);
   if (moved) return null;
   if (page && !(box && isPkt(box))) return <Page back title={box ? 'Boxes' : 'Packet'}>
     {box ? <Empty>Only an Admin or a Shift Incharge opens the boxes.</Empty> : boxes ? <Empty>{noParam || 'This packet'} was not found. It may be new: try again with internet.</Empty> : <p className="text-sm text-slate-600">{err || 'Loading…'}</p>}</Page>;
@@ -231,15 +235,49 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     const v = fromShortCode(normalizeScan(raw)).toUpperCase(); const no = parseLabel(raw)?.no?.toUpperCase();
     return laser?.chocolates.find((c) => c[0] === v.toLowerCase() || c[1] === v || c[2] === v || (c[9] ?? '').toUpperCase() === v || (!!no && c[1] === no));
   };
-  const addCodes = (raw: string) => {
-    if (piecesOnly(box)) return;   // Rejection, OK, Loading: never a whole chocolate
-    const parts = /^PEARL/i.test(raw.trim()) ? [raw.trim()] : raw.split(/[\s,]+/).filter(Boolean); const miss: string[] = []; const ids: string[] = [];
+  /** a batch label (P1038) or a packet's own label scanned into this box (29-12-2026): the chocolate or packet it stands for, taken when there is one,
+   *  asked when there are several. false = no such label: the old reading goes on */
+  const scanLots = async (raw: string): Promise<boolean> => {
+    const code = normalizeScan(raw).toUpperCase(); if (!box || isPkt(box)) return false;
+    const pkt = (boxes ?? []).find((b) => isPkt(b) && b.box_no.toUpperCase() === code); if (!pkt && !isBatchNo(code)) return false;
+    let all: BatchLot[]; let unpacked = false;   // pieces of the batch that are in no packet
+    if (pkt) all = [{ key: `packet:${pkt.id}`, type: 'packet', id: pkt.id, no: pkt.box_no, boxId: pkt.in_box_id ?? null, onBoard: true, items: inPkt(pkt), others: 0 }];
+    else {
+      const m = await findBatch(code); if (m === null) { setMsg(`${code}: could not look it up. Check the internet and scan it again.`); return true; }
+      if (m === 'none') return false;
+      all = batchLots(m, boxes ?? []).filter((l) => l.type === 'packet' || (l.type === 'chocolate' && !piecesOnly(box)));
+      unpacked = m.pieces.size > all.reduce((n, l) => n + (l.type === 'packet' ? l.items.length : 0), 0);
+      if (!all.length) { if (piecesOnly(box)) return false; setMsg(`${code}: no chocolate or packet of this batch is in a box or in stock.`); return true; }
+    }
+    await loadPeNames(all.map((l) => l.no));
+    const name = (l: BatchLot) => { const p = l.type === 'packet' ? boxes?.find((b) => b.id === l.id) : null; const c = p ? pktTitle(p) : peShown(l.no, l.items[0] && { machine: l.items[0].machine, run: l.items[0].run }).code; return c === l.no ? c : `${c} (${l.no})`; };
+    const inHere = (l: BatchLot) => l.boxId === box.id || (l.type === 'chocolate' && box.items.some((i) => i.id === l.id));
+    const why = (l: BatchLot) => (l.type === 'packet' ? (!(edit && admin) ? 'an Admin moves a packet' : !mayHold(box, { states: l.items.map((i) => i.state) }) ? 'does not fit this box' : null)
+      : !chocOf(l.id) ? 'not in stock (or already issued)' : box.purpose === 'laser' && chocOf(l.id)![13] === false ? 'laser job already done' : box.purpose === 'final' && !chocOf(l.id)![7] ? 'not final' : null);
+    const can = all.filter((l) => !inHere(l) && !why(l));
+    const take = (l: BatchLot): ScanReply => {
+      if (l.type === 'packet') setPkIn((a) => (a.includes(l.id) ? a : [...a, l.id])); else setAdding((a) => (a.includes(l.id) ? a : [...a, l.id]));
+      const text = `${isBatchNo(code) ? `${code} → ` : ''}${name(l)} is in the list below.`; setSaid(text); setChoose(null); return { ok: true, text };
+    };
+    if (!can.length && piecesOnly(box) && unpacked) return false;   // no packet to move: its loose pieces are read as before
+    if (!can.length) setMsg(`${code}: ${all.map((l) => `${name(l)} ${inHere(l) ? `is already in ${boxTitle(box)}` : why(l)}`).join(', ')}.`);
+    else if (can.length === 1) take(can[0]);
+    else setChoose({ ok: false, text: `${code} is on ${can.length} lots. Which one is in your hand?`, choose: can.map((l) => ({ key: l.key, no: l.no,
+      facts: [l.no, batchFacts(l, codes[l.id]?.cycle ?? peShown(l.no).info?.cycle), l.boxId ? `now in ${numberOf(l.boxId)}` : 'in no box'].filter(Boolean).join(' · '), pick: () => take(l) })) });
+    return true;
+  };
+  const addCodes = async (raw: string) => {
+    setMsg(''); setSaid(''); setChoose(null);
+    const one = normalizeScan(raw).toUpperCase(); const label = isBatchNo(one) || /^PKT-/.test(one);
+    if (label) setScan('');   // cleared at once: the next label of the gun is not lost while this one is looked up
+    const parts = label ? [one] : /^PEARL/i.test(raw.trim()) ? [raw.trim()] : raw.split(/[\s,]+/).filter(Boolean); const miss: string[] = []; const ids: string[] = [];
     const misfit: string[] = [];
-    for (const p of parts) { const c = find(p); if (!c) { miss.push(p); continue; }
+    for (const p of parts) { if (await scanLots(p)) continue; if (piecesOnly(box)) continue;   // Rejection, OK, Loading: never a whole chocolate
+      const c = find(p); if (!c) { miss.push(p); continue; }
       const why = box?.purpose === 'laser' && c[13] === false ? 'laser job already done' : box?.purpose === 'final' && !c[7] ? 'not final' : null;
       if (why) misfit.push(`${peShown(c[1], { machine: c[11], run: c[14] }).code} (${why})`); else ids.push(c[0]); }
     setAdding((a) => [...a, ...ids.filter((id) => !a.includes(id) && !box?.items.some((i) => i.id === id))]);
-    setMsg([miss.length && `Not in stock (or already issued): ${miss.join(', ')}`, misfit.length && `Does not fit this box: ${misfit.join(', ')}`].filter(Boolean).join(' · ')); setScan('');
+    const bad = [miss.length && `Not in stock (or already issued): ${miss.join(', ')}`, misfit.length && `Does not fit this box: ${misfit.join(', ')}`].filter(Boolean).join(' · '); if (bad) setMsg(bad); if (!label) setScan('');
   };
   const chocOf = (id: string) => laser?.chocolates.find((c) => c[0] === id);
   const itemOf = (id: string): Item => { const c = chocOf(id); return { id, no: c?.[1] ?? id, code: c?.[9] ?? null, weight: c?.[3] ?? null, pcs: null, height: c?.[6] ?? null, color: null, run: null, machine: c?.[11] ?? null, ended: c?.[10] ?? null }; };
@@ -276,7 +314,9 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
 
   // ── packets, and the boxes for separated pieces: blocks and seeds ──
   const addBlocks = async (raw: string) => {
-    if (!raw.trim()) return; setBusy(true); const r = await findBlocks(raw, boxes ?? []); setBusy(false); setScan('');
+    if (!raw.trim()) return; setSaid(''); setChoose(null); setMsg('');
+    setBusy(true); if (await scanLots(raw)) { setBusy(false); setScan(''); return; }   // a batch or packet label into a box: the packet goes whole, never piece by piece
+    const r = await findBlocks(raw, boxes ?? []); setBusy(false); setScan('');
     if (!r) { setMsg('Could not look that up. Check the internet and try again.'); return; }
     const ok = r.blocks.filter((f) => f.in_lab && !(box && inPkt(box).some((i) => i.id === f.id))); const away = r.blocks.filter((f) => !f.in_lab);
     setBlk((a) => [...a, ...ok.filter((f) => !a.some((x) => x.id === f.id))]);
@@ -317,6 +357,15 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     setNewPkt(null); router.push(`/packet?id=${id}`);
   });
 
+  const scanAnswer = box && !isPkt(box) && <>
+    {said && <p role="status" className="text-sm font-semibold text-emerald-800">{said}</p>}
+    {choose?.choose && <><p role="status" className="text-sm font-semibold text-amber-800">{choose.text}</p><ScanChoice options={choose.choose} onPick={(o) => o.pick()} onClose={() => setChoose(null)} /></>}
+    {pkIn.length > 0 && <>
+      <List>{pkIn.map((id) => { const p = boxes?.find((b) => b.id === id); return p && <Row key={id} chevron={false} title={pktTitle(p)} sub={`${pktTitle(p) !== p.box_no ? `${p.box_no} · ` : ''}${inPkt(p).length} pcs · ${ctText(weigh(inPkt(p)))}${p.in_box_no ? ` · now in ${p.in_box_no}: will move here` : ''}`}
+        right={<button type="button" className="h-10 px-3 text-sm font-semibold text-red-700" onClick={() => setPkIn((a) => a.filter((x) => x !== id))}>Remove</button>} />; })}</List>
+      <Button big full kind={adding.length || blk.length ? 'secondary' : 'primary'} onClick={() => place(pkIn.map((id) => ({ type: 'packet', id })), box.id, () => { setPkIn([]); setSaid(''); })}>Put {pkIn.length === 1 ? 'the packet' : `${pkIn.length} packets`} in {boxName(box)} · Admin PIN</Button></>}
+  </>;
+
   // blocks and seeds alike, in a packet or straight into a box for separated pieces (owner 25-12-2026)
   const putForm = box && edit && <section className="surface space-y-2 rounded-2xl p-4" aria-label="Put pieces in">
     <h2 className="font-semibold">Put blocks or seeds in this {isPkt(box) ? 'packet' : 'box'}</h2>
@@ -324,6 +373,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       <input className={input} value={scan} onChange={(e) => setScan(e.target.value)} aria-label="Scan or type block or seed" placeholder="Scan block or seed label, or type B22408, S20140, C1073 …" autoFocus />
       <Button type="submit" disabled={busy}>Add</Button></form>
     {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
+    {scanAnswer}
     {blk.length > 0 && <>
       <List>{blk.map((f) => <Row key={f.id} chevron={false} title={<><PeCode no={f.no} hint={foundHint(f)} />{f.weight != null ? ` · ${Number(f.weight).toFixed(2)} ct` : ''}</>}
         sub={[f.seed && 'Seed', f.hold && `On hold: ${f.hold}`, f.height != null && `H ${Number(f.height).toFixed(2)} mm`, f.run, f.box_no && `now in ${f.box_no}: will move here`].filter(Boolean).join(' · ')}
@@ -413,10 +463,11 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
       </section>
       {edit && !piecesOnly(box) && <section className="surface space-y-2 rounded-2xl p-4" aria-label="Put chocolates in this box">
         <h2 className="font-semibold">Put chocolates in this box</h2>
-        <form onSubmit={(e) => { e.preventDefault(); if (scan.trim()) addCodes(scan); }} className="flex gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); if (scan.trim()) void addCodes(scan); }} className="flex gap-2">
           <input className={input} value={scan} onChange={(e) => setScan(e.target.value)} aria-label="Scan or type chocolate" placeholder="Scan label or type C1004, C1005 …" autoFocus />
           <Button type="submit">Add</Button></form>
         {msg && <p role="alert" className="text-sm text-amber-800">{msg}</p>}
+        {scanAnswer}
         {adding.length > 0 && <>
           <List>{adding.map((id) => { const c = chocOf(id); const from = where.get(id);
             return <Row key={id} chevron={false} title={<><PeCode no={c?.[1] ?? id} hint={{ machine: c?.[11], run: c?.[14] }} />{c?.[3] != null ? ` · ${Number(c[3]).toFixed(2)} ct` : ''}</>} sub={from ? `now in ${from.box_no}: will move here` : c?.[11] ?? ''}
