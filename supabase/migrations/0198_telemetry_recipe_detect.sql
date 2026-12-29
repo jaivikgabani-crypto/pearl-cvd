@@ -8,19 +8,20 @@ alter table public.machine_live_state
   add column if not exists h2_sp numeric, add column if not exists ch4_sp numeric, add column if not exists n2_sp numeric,
   add column if not exists co2_sp numeric, add column if not exists ar_sp numeric;
 
--- one gas against its set point: OK within ±2 %, Drift to ±5 %, Alert beyond; Off when the set point is 0. null = no set point known
-create or replace function public.telemetry_gas_check(p_actual numeric, p_sp numeric) returns jsonb
+-- one gas against its set point: OK within ±2 %, Drift to ±5 %, Alert beyond. With a set point of 0: Off, or Alert (no %) when gas
+-- still flows, at or above p_floor (a stuck or leaking MFC; an idle one reads a little). null = no set point known
+create or replace function public.telemetry_gas_check(p_actual numeric, p_sp numeric, p_floor numeric) returns jsonb
 language sql immutable set search_path = public as $$
   select case
     when p_sp is null or p_actual is null then null
-    when p_sp <= 0 then jsonb_build_object('diff', null, 'status', 'off')
+    when p_sp <= 0 then jsonb_build_object('diff', null, 'status', case when p_actual >= p_floor then 'alert' else 'off' end)
     else (select jsonb_build_object('diff', d, 'status', case when abs(d) <= 2 then 'ok' when abs(d) <= 5 then 'drift' else 'alert' end)
             from (select round((p_actual - p_sp) / p_sp * 100, 1) as d) x)
   end
 $$;
 do $$ begin
-  revoke all on function public.telemetry_gas_check(numeric, numeric) from public, anon, authenticated;
-  if exists (select 1 from pg_roles where rolname = 'anonymous') then revoke all on function public.telemetry_gas_check(numeric, numeric) from anonymous; end if;
+  revoke all on function public.telemetry_gas_check(numeric, numeric, numeric) from public, anon, authenticated;
+  if exists (select 1 from pg_roles where rolname = 'anonymous') then revoke all on function public.telemetry_gas_check(numeric, numeric, numeric) from anonymous; end if;
 end $$;
 
 -- 0187's ingest; the only change is detected_recipe and the set points on the live row
@@ -120,8 +121,9 @@ language sql stable security definer set search_path = public as $$
   blank as (select coalesce(jsonb_object_agg(k, null::numeric) || jsonb_object_agg(k || '_sp', null::numeric), '{}'::jsonb) as n from h, unnest(h.gases) k)
   select coalesce(jsonb_agg(to_jsonb(l) || blank.n || jsonb_build_object('code', m.code, 'server_now', now(),
       'gas_check', case when l.detected_recipe is not null then jsonb_strip_nulls(jsonb_build_object(
-          'h2', telemetry_gas_check(l.h2, l.h2_sp), 'ch4', telemetry_gas_check(l.ch4, l.ch4_sp), 'n2', telemetry_gas_check(l.n2, l.n2_sp),
-          'co2', telemetry_gas_check(l.co2, l.co2_sp), 'ar', telemetry_gas_check(l.ar, l.ar_sp))) end,
+          -- the floors are the collector's (OFF_SCCM)
+          'h2', telemetry_gas_check(l.h2, l.h2_sp, 5), 'ch4', telemetry_gas_check(l.ch4, l.ch4_sp, 0.5), 'n2', telemetry_gas_check(l.n2, l.n2_sp, 0.5),
+          'co2', telemetry_gas_check(l.co2, l.co2_sp, 0.5), 'ar', telemetry_gas_check(l.ar, l.ar_sp, 0.5))) end,
       'recipe', case when cardinality(h.gases) = 0 then (select r.name from machine_state s join batches b on b.id = s.batch_id join recipes r on r.id = b.recipe_id where s.machine_id = l.machine_id) end,
       'alarms_now', coalesce((select jsonb_agg(jsonb_build_object('label', a.label, 'category', a.category, 'since', a.started_at) order by a.started_at, a.label)
         from machine_alarms a where a.machine_id = l.machine_id and a.cleared_at is null and l.received_at > now() - interval '1 day'

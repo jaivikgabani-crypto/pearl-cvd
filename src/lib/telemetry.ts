@@ -27,13 +27,16 @@ export type Gas = (typeof GASES)[number][0];
 export interface GasCheck { diff?: number | null; status: 'ok' | 'drift' | 'alert' | 'off' }
 const GAS_WORD = { ok: 'OK', drift: 'Drift', alert: 'Alert', off: 'Off' } as const;
 export const GAS_TONE = { ok: 'green', drift: 'amber', alert: 'red', off: 'neutral' } as const;
-/** "CH4 Drift +4.2%", "N2 Off" */
+/** "CH4 Drift +4.2%"; "CO2 Alert, flowing" = gas where the set point is 0 */
 export function gasText(name: string, c: GasCheck): string {
   const d = c.diff;
-  return `${name} ${GAS_WORD[c.status]}${c.status === 'off' || d === null || d === undefined ? '' : ` ${d > 0 ? '+' : ''}${d}%`}`;
+  if (d === null || d === undefined) return `${name} ${GAS_WORD[c.status]}${c.status === 'alert' ? ', flowing' : ''}`;
+  return `${name} ${GAS_WORD[c.status]} ${d > 0 ? '+' : ''}${d}%`;
 }
-/** the gases that have a set point to be checked against, in H2 · CH4 · N2 · CO2 · Ar order */
-export const gasChecks = (l: Pick<Live, 'gas_check'>) => GASES.flatMap(([k, name]) => { const c = l.gas_check?.[k]; return c ? [{ key: k, text: gasText(name, c), tone: GAS_TONE[c.status] }] : []; });
+/** the gas pills, in H2 · CH4 · N2 · CO2 · Ar order. A gas that is off (set point 0, nothing flowing) never shows. */
+export const gasChecks = (l: Pick<Live, 'gas_check'>) => GASES.flatMap(([k, name]) => { const c = l.gas_check?.[k]; return c && c.status !== 'off' ? [{ key: k, status: c.status, text: gasText(name, c), tone: GAS_TONE[c.status] }] : []; });
+/** the board tile (owner 29-12-2026): alerts only, so a healthy machine stays clean */
+export const gasAlerts = (l: Pick<Live, 'gas_check'>) => gasChecks(l).filter((g) => g.status === 'alert');
 
 export const FRESH_MIN = 10;
 /** minutes since the reading was taken on the machine (never negative); null = only alarms have come so far */

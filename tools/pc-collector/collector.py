@@ -162,9 +162,10 @@ def score(live, step, off):
         a, sp = live[g], step[g]
         on, wanted = a >= off[g], sp > 0
         if on and not wanted:
-            return None  # a gas flows that the step does not ask for
-        if wanted and not on:
-            tier = 1  # asked but not flowing: a shut or clogged MFC
+            tier = 2  # not asked but flowing: a stuck or leaking MFC
+            bad += 1
+        elif wanted and not on:
+            tier = max(tier, 1)  # asked but not flowing: a shut or clogged MFC
             bad += 1
         elif wanted:
             e = rel_error(a, sp, off[g])
@@ -178,7 +179,8 @@ def score(live, step, off):
 def detect(live, recipes):
     """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}
     -> None (nothing to say: no recipes, a value missing, all gas off) or {"detected_recipe_name", "<gas>_sp"…}.
-    The gas pattern counts first (a step with the same gases on beats one with a gas missing), then the fewest bad gases, then
+    The gas pattern counts first (a step with the same gases on beats one with a gas missing, and that one beats one with a gas
+    it does not ask for, which is taken only when nothing else is wrong), then the fewest bad gases, then
     the closest. Recipes that fit equally well are all named; a set point they disagree on is not sent."""
     if not recipes or any(live.get(k) is None for k in GASES + ("pressure", "power")):
         return None

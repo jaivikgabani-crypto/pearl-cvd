@@ -224,6 +224,15 @@ class Recipe(Folder):
         self.assertEqual(c.detect(live(n2=0), only)["detected_recipe_name"], "k1")  # nothing flows where a flow is asked
         self.assertEqual(c.detect(live(ch4=0), only)["ch4_sp"], 25)
 
+    def test_a_leak_on_a_gas_set_to_zero_still_names_the_recipe(self):
+        books = self.recipes().load()
+        for leak in (dict(ar=30), dict(co2=0.8)):
+            got = c.detect(live(**leak), books)
+            self.assertEqual((got["detected_recipe_name"], got["ar_sp"], got["co2_sp"]), ("k1", 0, 0), leak)
+        # a step that asks for that gas wins over calling it a leak
+        books = self.recipes({"k1": GROW["k1"], "y1": (500, 25, 0.5, 0, 30, 103, 7900)}).load()
+        self.assertEqual(c.detect(live(ar=30), books)["detected_recipe_name"], "y1")
+
     def test_ties(self):
         books = self.recipes({"k1": GROW["k1"], "m1": GROW["k1"]}).load()
         got = c.detect(live(), books)
@@ -236,7 +245,7 @@ class Recipe(Folder):
 
     def test_manual_and_nothing_to_say(self):
         books = self.recipes().load()
-        for odd in (dict(ch4=60), dict(ch4=20, h2=420), dict(ar=30), dict(pressure=150), dict(power=6000)):
+        for odd in (dict(ch4=60), dict(ch4=20, h2=420), dict(ar=30, ch4=20), dict(ar=30, co2=10), dict(pressure=150), dict(power=6000)):
             self.assertEqual(c.detect(live(**odd), books), {"detected_recipe_name": "Manual / Custom"}, odd)
         self.assertIsNone(c.detect(live(h2=0, ch4=0, n2=0, pressure=0.01, power=0), books))  # idle
         self.assertIsNone(c.detect(live(ch4=None), books))

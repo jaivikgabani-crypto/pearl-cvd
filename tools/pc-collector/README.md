@@ -9,8 +9,8 @@ With nothing new, an empty post every 5 minutes says the PC is there (an alarm's
 Recipes (needs migration `0198`): every `.rcp` in `C:\MPCVD\Part A Recipe` is read (read only, again when a file changes) and
 the live gases, pressure and power are matched against every step. The app gets the recipe's name and that step's gas set points;
 everyone sees the name and each gas's % from its set point, the CH4 / N2 / CO2 / Ar numbers only an unlocked Owner. `k1 / m1` =
-two recipes fit equally; `Manual / Custom` = none does (two gases off by more than 5 %, pressure or power by more than 10 %, or
-an extra gas on). Another folder: add `"recipe_dir"` to `config.json`. To update a PC, run `install_pe01.ps1` again.
+two recipes fit equally; `Manual / Custom` = none does (two gases off by more than 5 %, or pressure or power by more than 10 %).
+A gas that flows with a set point of 0 (stuck or leaking MFC), when nothing else is wrong, keeps the name and shows as an Alert. Another folder: add `"recipe_dir"` to `config.json`. To update a PC, run `install_pe01.ps1` again.
 A run file of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
 
 ## Once for the whole app (owner)

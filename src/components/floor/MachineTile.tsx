@@ -10,7 +10,7 @@ import { cycleDefects, rpPct } from '@/lib/runInsight';
 import { readyText } from '@/lib/maintenance';
 import { byLine, clock, countdown, handoverOf, unreadFor } from '@/lib/shiftHandover';
 import type { PrepView } from '@/lib/prepView';
-import { gasChecks, type Live } from '@/lib/telemetry';
+import { gasAlerts, type Live } from '@/lib/telemetry';
 
 
 export const READING_OVERDUE_H = 4;
@@ -63,7 +63,7 @@ export default function MachineTile({ m, now, href, onPick, me, prep, live }: { 
   else if (!alerts.length && def.routine.length) alerts.push({ t: def.routine.join(', '), c: 'bg-slate-500/10 text-slate-700' });
   return (
     <Link href={href} onClick={onPick ? (e) => { e.preventDefault(); onPick(); } : undefined} className={`relative flex h-full min-h-[6.5rem] min-w-0 flex-col gap-1 rounded-2xl p-3 shadow-sm ring-1 transition-transform active:scale-[0.98] ${t.cls}`}
-      aria-label={[m.code, unread ? 'handover not read' : null, state, runNo ? `run ${runNo}` : null, cycNo ? `cycle ${cycNo}` : null, cyc ? hhmm(run) : null, ...alerts.map((x) => x.t), live?.detected_recipe ? `recipe ${live.detected_recipe}` : null, ...(live ? gasChecks(live).map((g) => g.text) : []), prep ? `next ${prep.next}` : null].filter(Boolean).join(', ')}>
+      aria-label={[m.code, unread ? 'handover not read' : null, state, runNo ? `run ${runNo}` : null, cycNo ? `cycle ${cycNo}` : null, cyc ? hhmm(run) : null, ...alerts.map((x) => x.t), live?.detected_recipe ? `recipe ${live.detected_recipe}` : null, ...(live ? gasAlerts(live).map((g) => g.text) : []), prep ? `next ${prep.next}` : null].filter(Boolean).join(', ')}>
       <span className="flex min-w-0 items-baseline justify-between gap-1">
         <span className="flex items-center gap-1 text-lg font-semibold leading-tight text-slate-900">{m.code}{unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-600" title="Handover not read yet" />}{!!m.pending && <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" title="Not synced yet" />}</span>
         {b?.total_pieces ? <span className="whitespace-nowrap text-xs font-medium tabular-nums text-slate-600">{b.total_pieces} pcs</span> : null}</span>

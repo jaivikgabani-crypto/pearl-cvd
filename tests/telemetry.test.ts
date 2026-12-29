@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactorAlerts } from '../src/lib/command';
 import { isCleared, normalizeAlarm } from '../src/lib/alarmRules';
-import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasChecks } from '../src/lib/telemetry';
+import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasAlerts, gasChecks } from '../src/lib/telemetry';
 import { forgetLogin, ingest, shapePayload, type Deps } from '../src/lib/telemetryIngest';
 
 const now = Date.parse('2026-12-28T06:00:00Z');
@@ -100,9 +100,14 @@ describe('ingest payload', () => {
   });
   it('says each gas as a word and a %, never a number of sccm', () => {
     expect(gasChecks({ gas_check: { ch4: { diff: 4.2, status: 'drift' }, h2: { diff: -0.4, status: 'ok' }, n2: { status: 'off' }, ar: { diff: 0, status: 'ok' }, co2: { diff: -100, status: 'alert' } } }))
-      .toEqual([{ key: 'h2', text: 'H2 OK -0.4%', tone: 'green' }, { key: 'ch4', text: 'CH4 Drift +4.2%', tone: 'amber' }, { key: 'n2', text: 'N2 Off', tone: 'neutral' },
-        { key: 'co2', text: 'CO2 Alert -100%', tone: 'red' }, { key: 'ar', text: 'Ar OK 0%', tone: 'green' }]);
+      .toMatchObject([{ key: 'h2', text: 'H2 OK -0.4%', tone: 'green' }, { key: 'ch4', text: 'CH4 Drift +4.2%', tone: 'amber' },
+        { key: 'co2', text: 'CO2 Alert -100%', tone: 'red' }, { key: 'ar', text: 'Ar OK 0%', tone: 'green' }]);   // N2 is off: no pill
     expect(gasChecks({ gas_check: null })).toEqual([]);
+  });
+  it('the board tile has alerts only, a flow against a set point of 0 among them', () => {
+    const gas_check = { h2: { diff: 0, status: 'ok' as const }, ch4: { diff: 4.2, status: 'drift' as const }, n2: { diff: -16.7, status: 'alert' as const }, co2: { status: 'alert' as const }, ar: { status: 'off' as const } };
+    expect(gasAlerts({ gas_check }).map((g) => g.text)).toEqual(['N2 Alert -16.7%', 'CO2 Alert, flowing']);
+    expect(gasAlerts({ gas_check: { h2: { diff: 1, status: 'ok' }, ar: { status: 'off' } } })).toEqual([]);
   });
   it('keeps water flows and temperatures per point', () => {
     const b = good();
