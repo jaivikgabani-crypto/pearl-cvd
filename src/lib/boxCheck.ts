@@ -3,6 +3,7 @@
 // Pure rules (the screen is components/boxes/PhysicalCheck); the count stays on the phone, per box, until it is finished.
 import { type Box, type BoxLot, inPkt, isPkt, type Item } from './boxView';
 import { boxTitle } from './boxRole';
+import { ctStats, ctText } from './facts';
 import type { PacketInfo } from './packets';
 import type { PeInfo } from './peCode';
 import type { PeHint } from './peNames';
@@ -14,7 +15,7 @@ export const lotKind = (l: Pick<BoxLot, 'kind'>): Kind => (l.kind === 'CH' ? 'ch
 export const keyOf = (type: Kind, id: string) => `${type}:${id}`;
 
 /** one physical thing: what it is and where the app has it now */
-export interface Ref { key: string; type: Kind; id: string; /** its DB number */ no: string; /** the storage box it is in, through its packet too */ boxId: string | null; /** a piece inside a packet */ packetId: string | null; /** what its Pearl Exim code can be built from without the server */ hint?: PeHint }
+export interface Ref { key: string; type: Kind; id: string; /** its DB number */ no: string; /** the storage box it is in, through its packet too */ boxId: string | null; /** a piece inside a packet */ packetId: string | null; /** what its Pearl Exim code can be built from without the server */ hint?: PeHint; /** itself, or a packet's blocks and seeds */ items: Item[] }
 
 const kindOf = (i: Item): Exclude<Kind, 'packet'> => (i.type === 'seed' ? 'seed' : i.type ? 'block' : 'chocolate');
 
@@ -23,13 +24,13 @@ export function boardIndex(boxes: Box[]) {
   const refs = new Map<string, Ref>(); const pieces: (ScanPiece & { key: string })[] = []; const packets: ScanPacket[] = [];
   const add = (i: Item, boxId: string | null, packetId: string | null) => {
     const type = kindOf(i); const key = keyOf(type, i.id);
-    refs.set(key, { key, type, id: i.id, no: i.no, boxId, packetId, hint: { machine: i.machine, run: i.run, cell: i.cell, size: i.length } }); pieces.push({ key, id: i.id, no: i.no, type, code: i.code, machine: i.machine, run: i.run });
+    refs.set(key, { key, type, id: i.id, no: i.no, boxId, packetId, items: [i], hint: { machine: i.machine, run: i.run, cell: i.cell, size: i.length } }); pieces.push({ key, id: i.id, no: i.no, type, code: i.code, machine: i.machine, run: i.run });
   };
   const storage = new Set(boxes.filter((b) => !isPkt(b)).map((b) => b.id));
   for (const b of boxes) {
     if (!isPkt(b)) { inPkt(b).forEach((i) => add(i, b.id, null)); continue; }
     const boxId = b.in_box_id && storage.has(b.in_box_id) ? b.in_box_id : null; const key = keyOf('packet', b.id);
-    refs.set(key, { key, type: 'packet', id: b.id, no: b.box_no, boxId, packetId: null });
+    refs.set(key, { key, type: 'packet', id: b.id, no: b.box_no, boxId, packetId: null, items: inPkt(b) });
     inPkt(b).forEach((i) => add(i, boxId, b.id));
   }
   return { boxes, refs, pieces, packets };
@@ -38,6 +39,18 @@ export type Index = ReturnType<typeof boardIndex>;
 /** the packets with their codes (packet_codes), empty ones too: one may lie on the shelf */
 export const indexPackets = (ix: Index, codes: Record<string, PacketInfo>): ScanPacket[] => ix.boxes.filter(isPkt).map((b) => { const c = codes[b.id], one = inPkt(b)[0];
   return { id: b.id, no: b.box_no, machine: c?.machine ?? one?.machine, now_machine: c?.now_machine, run: c?.run ?? one?.run, cycle: c?.cycle, split_seq: c?.split_seq, letter: c?.letter }; });
+
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+/** the figures under a row's name: pieces, ct, ct a piece, and the last cycle that ended. What is not known is left out, never a 0 (the ct is a
+ *  total only when every piece has one; "≈" for a share of a lot weighed together) */
+export function rowMeta(ref: Pick<Ref, 'type' | 'items'> | undefined): string[] {
+  if (!ref) return [];
+  const pcs = ref.type === 'packet' ? ref.items.length : ref.type === 'chocolate' ? ref.items[0]?.pcs ?? 0 : 1;
+  const w = ctStats(ref.items); const ct = Number(w.ct); const about = !!w.about;
+  const ended = ref.items.map((i) => i.ended).filter((x): x is string => !!x && !Number.isNaN(Date.parse(x))).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1);
+  return [pcs > 0 ? `${pcs.toLocaleString('en-IN')} ${pcs === 1 ? 'pc' : 'pcs'}` : null, ct > 0 ? ctText({ ct, about, missing: 0 }) : null,
+    ct > 0 && pcs > 0 ? `${about ? '≈ ' : ''}${(ct / pcs).toFixed(2)} ct/pc` : null, ended ? `Ended ${day(ended)}` : null].filter((x): x is string => !!x);
+}
 
 export type Match =
   | { kind: 'hit'; ref: Ref }
