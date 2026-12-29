@@ -165,6 +165,8 @@ const FINAL = { batches: [{ batch_id: 'fb1', batch_no: 'P1050', layout_version: 
 /** 0187: PE01 sends live telemetry, no other machine does */
 const TELEMETRY = [{ machine_id: FLOOR.machines[0].id, code: 'PE01', sample_at: ago(0.05), received_at: ago(0), temperature_c: 973.4, fp_w: 5850, rp_w: 108, pres_chamber_torr: 90, pres_plenum_torr: 61.12, tpr270_torr: 0.012,
   h2: 500, ch4: 25, n2: 0.5, co2: 0, ar: 0, rotary_pump: 'ON', valves: { V1: 1, V2: 0, V3: 0, V4: 1, V5: 0, V6: 0, V7: 0, V8: 0, V9: 1 }, water: { chamber_flow: 4.1, stage_flow: 3.9, mw_flow: 5.2, stage_out_c: 31.5, mw_head_c: 28, mw_head_in_c: 23.2, mw_head_out_c: 27, cpu_in_c: 23, cpu_out_c: 24 }, cda_bar: 5.8, recipe: null,
+  detected_recipe: 'k1', h2_sp: 500, ch4_sp: 24, n2_sp: 0.6, co2_sp: 0, ar_sp: 0,
+  gas_check: { h2: { diff: 0, status: 'ok' }, ch4: { diff: 4.2, status: 'drift' }, n2: { diff: -16.7, status: 'alert' }, co2: { status: 'off' }, ar: { status: 'off' } },
   alarms_now: [{ label: 'MW Head Water Temp High', category: 'cooling', since: ago(0.2) }] }];
 const ALARM_PAST = { top: [{ label: 'MW Head Water Temp High', n: 4 }], episodes: [{ label: 'MW Head Water Temp High', category: 'cooling', started_at: ago(0.2), cleared_at: null, idle: false }, { label: 'CDA Air Low', category: 'utility', started_at: ago(5), cleared_at: ago(4.9), idle: true }] };
 const ALARM_DESK = [{ machine_id: FLOOR.machines[0].id, code: 'PE01', category: 'cooling', label: 'MW Head Water Temp High', more: 0, minutes: 18, count: 4, window_min: 45 }];

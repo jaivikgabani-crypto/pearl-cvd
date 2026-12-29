@@ -184,5 +184,108 @@ class Queue(Folder):
         self.assertEqual(c.spool_read(spool), ["kept"])
 
 
+RCP_HEAD = "Step\tDuration\tH2\tCH4\tN2\tCO2\tAr\tRamp/Rate\tPressure\tPower"
+
+
+def rcp(*steps):
+    """a .rcp as LabVIEW writes it; a step = (h2, ch4, n2, co2, ar, pressure, power)"""
+    lines = [RCP_HEAD] + ["%d\t00:10:00\t%s\t%s\t%s\t%s\t%s\t1\t%s\t%s" % ((i,) + s) for i, s in enumerate(steps, 1)]
+    return encode("\r\n".join(lines) + "\r\n")
+
+
+GROW = {"k1": (500, 25, 0.5, 0, 0, 103, 7900), "m1": (500, 30, 0.5, 0, 0, 103, 7900), "Treatment Run": (500, 0, 0, 0, 0, 60, 4000),
+        "stage clean": (200, 0, 0, 10, 50, 40, 2500)}
+
+
+def live(h2=500, ch4=25, n2=0.5, co2=0, ar=0, pressure=103, power=7900):
+    return {"h2": h2, "ch4": ch4, "n2": n2, "co2": co2, "ar": ar, "pressure": pressure, "power": power}
+
+
+class Recipe(Folder):
+    def recipes(self, books=GROW, mtime=None):
+        for name, step in books.items():
+            self.write(name + ".rcp", rcp(step), mtime)
+        return c.Recipes(self.data)
+
+    def test_single_match(self):
+        got = c.detect(live(), self.recipes().load())
+        self.assertEqual(got, {"detected_recipe_name": "k1", "h2_sp": 500, "ch4_sp": 25, "n2_sp": 0.5, "co2_sp": 0, "ar_sp": 0})
+        books = self.recipes().load()
+        self.assertEqual(c.detect(live(h2=500, ch4=0.1, n2=0, pressure=60.5, power=3990), books)["detected_recipe_name"], "Treatment Run")
+        self.assertEqual(c.detect(live(h2=201, ch4=0, n2=0, co2=10, ar=49.6, pressure=40, power=2500), books)["detected_recipe_name"], "stage clean")
+
+    def test_one_drifting_or_clogged_mfc_still_names_the_recipe(self):
+        books = self.recipes().load()
+        for bad in (dict(ch4=23), dict(ch4=26.6), dict(n2=0.4), dict(h2=440)):
+            got = c.detect(live(**bad), books)
+            self.assertEqual((got["detected_recipe_name"], got["ch4_sp"]), ("k1", 25), bad)
+        self.assertEqual(c.detect(live(ch4=28.5), books)["detected_recipe_name"], "m1")  # the closest one
+        only = {"k1": books["k1"]}
+        self.assertEqual(c.detect(live(n2=0), only)["detected_recipe_name"], "k1")  # nothing flows where a flow is asked
+        self.assertEqual(c.detect(live(ch4=0), only)["ch4_sp"], 25)
+
+    def test_a_leak_on_a_gas_set_to_zero_still_names_the_recipe(self):
+        books = self.recipes().load()
+        for leak in (dict(ar=30), dict(co2=0.8)):
+            got = c.detect(live(**leak), books)
+            self.assertEqual((got["detected_recipe_name"], got["ar_sp"], got["co2_sp"]), ("k1", 0, 0), leak)
+        # a step that asks for that gas wins over calling it a leak
+        books = self.recipes({"k1": GROW["k1"], "y1": (500, 25, 0.5, 0, 30, 103, 7900)}).load()
+        self.assertEqual(c.detect(live(ar=30), books)["detected_recipe_name"], "y1")
+
+    def test_ties(self):
+        books = self.recipes({"k1": GROW["k1"], "m1": GROW["k1"]}).load()
+        got = c.detect(live(), books)
+        self.assertEqual((got["detected_recipe_name"], got["ch4_sp"]), ("k1 / m1", 25))
+        books = self.recipes({"k1": (500, 24, 0.5, 0, 0, 103, 7900), "m1": (500, 26, 0.5, 0, 0, 103, 7900)}).load()
+        got = c.detect(live(), books)
+        self.assertEqual(got["detected_recipe_name"], "k1 / m1")
+        self.assertNotIn("ch4_sp", got)  # they disagree: no made-up set point
+        self.assertEqual(got["h2_sp"], 500)
+
+    def test_manual_and_nothing_to_say(self):
+        books = self.recipes().load()
+        for odd in (dict(ch4=60), dict(ch4=20, h2=420), dict(ar=30, ch4=20), dict(ar=30, co2=10), dict(pressure=150), dict(power=6000)):
+            self.assertEqual(c.detect(live(**odd), books), {"detected_recipe_name": "Manual / Custom"}, odd)
+        self.assertIsNone(c.detect(live(h2=0, ch4=0, n2=0, pressure=0.01, power=0), books))  # idle
+        self.assertIsNone(c.detect(live(ch4=None), books))
+        self.assertIsNone(c.detect(live(), {}))
+
+    def test_heading_kw_and_bad_files(self):
+        self.write("kw.rcp", rcp((500, 25, 0.5, 0, 0, 103, 7.9)))
+        self.write("broken.rcp", b"\x00\x00\x00\x09half")
+        self.write("notes.txt", b"not a recipe")
+        books = c.Recipes(self.data).load()
+        self.assertEqual(list(books), ["kw"])
+        self.assertEqual(len(books["kw"]), 1)
+        self.assertEqual(books["kw"][0]["power"], 7900)
+        self.assertEqual(c.Recipes(os.path.join(self.data, "nowhere")).load(), {})
+
+    def test_reload_on_change(self):
+        book = self.recipes({"k1": GROW["k1"]}, mtime=T0)
+        self.assertEqual(c.detect(live(), book.load())["ch4_sp"], 25)
+        self.write("k1.rcp", rcp((500, 26, 0.5, 0, 0, 103, 7900)), T0 + 60)
+        self.assertEqual(c.detect(live(), book.load())["ch4_sp"], 26)
+        self.write("k1.rcp", b"\x00\x00", T0 + 120)  # caught half written: what it said before stays
+        self.assertEqual(c.detect(live(), book.load())["ch4_sp"], 26)
+        self.write("y1.rcp", rcp((500, 25, 0.5, 0, 0, 103, 7900)), T0 + 180)
+        self.assertEqual(c.detect(live(), book.load())["detected_recipe_name"], "y1")
+        os.remove(os.path.join(self.data, "y1.rcp"))
+        self.assertEqual(c.detect(live(), book.load())["detected_recipe_name"], "k1")
+
+    def test_sent_with_the_sample(self):
+        folder = os.path.join(self.tmp.name, "Part A Recipe")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "k1.rcp"), "wb") as f:
+            f.write(rcp((500, 25, 0.5, 0, 0, 103, 7900)))
+        self.write("PE01_run", encode(text([row(1, T0)])))
+        cfg = {"machine": "PE01", "data_dir": self.data, "recipe_dir": folder, "api_url": "http://localhost", "token": "t"}
+        sample = c.Collector(cfg, self.home).run_part(T0 + 5)["sample"]
+        self.assertEqual((sample["detected_recipe_name"], sample["ch4_sp"], sample["h2_sp"]), ("k1", 25, 500))
+        other = tempfile.mkdtemp(dir=self.tmp.name)
+        plain = c.Collector({**cfg, "recipe_dir": os.path.join(self.tmp.name, "none")}, other).run_part(T0 + 5)["sample"]
+        self.assertNotIn("detected_recipe_name", plain)
+
+
 if __name__ == "__main__":
     unittest.main()

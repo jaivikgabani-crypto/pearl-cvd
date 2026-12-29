@@ -40,6 +40,12 @@ function flat(v: unknown): Obj | null {
   }
   return out;
 }
+/** the .rcp the collector matched and that step's gas set points (0198); an older collector sends none of it */
+function recipeOf(s: Obj) {
+  const name = typeof s.detected_recipe_name === 'string' ? s.detected_recipe_name.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80) : '';
+  if (!name) return {};
+  return { detected_recipe_name: name, ...Object.fromEntries((['h2', 'ch4', 'n2', 'co2', 'ar'] as const).map((k) => [`${k}_sp`, num(s[`${k}_sp`], RANGE[k])])) };
+}
 const values = (s: Obj) => Object.fromEntries(KEYS.map((k) => [k, num(s[k], RANGE[k])])) as Record<Key, number | null>;
 
 export function shapePayload(body: unknown, now = Date.now()) {
@@ -54,7 +60,7 @@ export function shapePayload(body: unknown, now = Date.now()) {
   if (b.sample != null) {
     if (!isObj(b.sample)) bad('sample');
     const s = b.sample as Obj, at = time(s.at, now);
-    if (at) sample = { at, ...values(s), rotary_pump: s.rotary_pump == null ? null : String(s.rotary_pump).slice(0, 20), valves: flat(s.valves), water: flat(s.water) };
+    if (at) sample = { at, ...values(s), ...recipeOf(s), rotary_pump: s.rotary_pump == null ? null : String(s.rotary_pump).slice(0, 20), valves: flat(s.valves), water: flat(s.water) };
   }
   const points = ((b.points ?? []) as unknown[]).flatMap((p) => {
     if (!isObj(p) || !isObj(p.stats)) return [];

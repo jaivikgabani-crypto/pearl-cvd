@@ -1,4 +1,4 @@
--- 0187: live telemetry. Keys, grants, ingest, resend safety, alarm transitions, rollup + prune twice, reads.
+-- 0187: live telemetry. Keys, grants, ingest, resend safety, alarm transitions, rollup + prune twice, reads. 0198: recipe + % check.
 -- Aborts at the end (nothing kept); message "TESTS n passed, m failed: ...".
 do $$
 declare
@@ -129,6 +129,41 @@ begin
   r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
   if r->>'ch4' = '25' and r->>'n2' = '2' and r->>'co2' = '1' and r->>'ar' = '3' and telemetry_trend(mid, 24)::text ~ '"ch4"' and telemetry_trend(other, 200)::text ~ '"ar"'
     then passed := passed + 1; else failed := failed || ('owner gases ' || r::text); end if;
+
+  -- ── 0198: the recipe the PC's collector names, and each gas against its set point ──
+  -- % and status for everyone; CH4 / N2 / CO2 / Ar numbers and set points for an unlocked Owner only
+  perform telemetry_ingest(skey, tok, jsonb_build_object('sample', jsonb_build_object('at', t0 + interval '1 sec', 'temperature_c', 970,
+    'h2', 500, 'ch4', 25, 'n2', 2, 'co2', 0.2, 'ar', 3, 'detected_recipe_name', 'k1', 'h2_sp', 495, 'ch4_sp', 24, 'n2_sp', 3, 'co2_sp', 0, 'ar_sp', 3)));
+  for who in select unnest(array[s_me, s_inc, s_adm, s_boss]) loop
+    perform set_config('request.jwt.claims', json_build_object('sub', case when who = s_boss then u2 else u1 end)::text, true);
+    perform set_config('request.jwt.claim.sub', (case when who = s_boss then u2 else u1 end)::text, true);
+    perform set_config('request.headers', json_build_object('x-person-session', who)::text, true);
+    -- the last pass is the Owner with the unlock gone: exactly what everyone else gets
+    if who = s_boss then delete from owner_recipe_unlocks where person_id = boss; end if;
+    r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
+    if r->>'detected_recipe' = 'k1' and r->'gas_check' = '{"h2":{"diff":1.0,"status":"ok"},"ch4":{"diff":4.2,"status":"drift"},"n2":{"diff":-33.3,"status":"alert"},"co2":{"status":"off"},"ar":{"diff":0.0,"status":"ok"}}'::jsonb
+      then passed := passed + 1; else failed := failed || ('recipe check ' || r::text); end if;
+    if r ?& array['ch4', 'n2', 'co2', 'ar', 'ch4_sp', 'n2_sp', 'co2_sp', 'ar_sp'] and coalesce(r->>'ch4', r->>'n2', r->>'co2', r->>'ar', r->>'ch4_sp', r->>'n2_sp', r->>'co2_sp', r->>'ar_sp') is null
+       and r->>'h2_sp' = '495' then passed := passed + 1; else failed := failed || ('set points leak ' || r::text); end if;
+  end loop;
+  insert into owner_recipe_unlocks(person_id, device_id, unlocked_at, unlocked_until) values (boss, mine, now(), now() + interval '6 hours');
+  r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
+  if r->>'ch4' = '25' and r->>'ch4_sp' = '24' and r->>'n2_sp' = '3' and r->>'co2_sp' = '0' and r->>'ar_sp' = '3' and r->'gas_check'->'ch4'->>'status' = 'drift'
+    then passed := passed + 1; else failed := failed || ('owner set points ' || r::text); end if;
+  -- a set point of 0: Off while nothing flows (idle noise too), Alert with no % when gas does (a stuck or leaking MFC)
+  perform telemetry_ingest(skey, tok, jsonb_build_object('sample', jsonb_build_object('at', t0 + interval '1500 msec', 'h2', 3, 'ch4', 0.4, 'n2', 0.5, 'co2', 12, 'ar', 0,
+    'detected_recipe_name', 'k1', 'h2_sp', 0, 'ch4_sp', 0, 'n2_sp', 0, 'co2_sp', 0, 'ar_sp', 0)));
+  r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
+  if r->'gas_check' = '{"h2":{"status":"off"},"ch4":{"status":"off"},"n2":{"status":"alert"},"co2":{"status":"alert"},"ar":{"status":"off"}}'::jsonb
+    then passed := passed + 1; else failed := failed || ('leak ' || r::text); end if;
+  -- "Manual / Custom" has no set points: a name and no check. An older collector sends neither.
+  perform telemetry_ingest(skey, tok, jsonb_build_object('sample', jsonb_build_object('at', t0 + interval '2 sec', 'h2', 500, 'ch4', 90, 'detected_recipe_name', 'Manual / Custom')));
+  r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
+  if r->>'detected_recipe' = 'Manual / Custom' and r->'gas_check' = '{}'::jsonb and r->>'ch4_sp' is null then passed := passed + 1; else failed := failed || ('manual ' || r::text); end if;
+  perform telemetry_ingest(skey, tok, jsonb_build_object('sample', jsonb_build_object('at', t0 + interval '3 sec', 'h2', 500, 'ch4', 25)));
+  r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZZ01');
+  if r->>'detected_recipe' is null and r->>'gas_check' is null and r->>'h2_sp' is null then passed := passed + 1; else failed := failed || ('old collector ' || r::text); end if;
+  if not has_function_privilege('authenticated', 'public.telemetry_gas_check(numeric,numeric,numeric)', 'execute') then passed := passed + 1; else failed := failed || 'gas check granted'::text; end if;
 
   -- ── escalation: ZZ01 runs a cycle now (ZZ02 does not) ──
   delete from machine_alarms where machine_id in (mid, other);

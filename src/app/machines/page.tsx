@@ -14,6 +14,7 @@ import { fmtHours, hoursSince, type Machine, machineStatus, readingAge, useFloor
 import { clock, countdown, handoverSummary } from '@/lib/shiftHandover';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { isFresh, useTelemetry } from '@/lib/telemetry';
 import { mayRunFeed } from '@/lib/runFeed';
 import { prepView } from '@/lib/prepView';
 import { warmMachines } from '@/lib/warm';
@@ -36,6 +37,7 @@ export default function MachinesPage() {
   const relay = (person?.role === 'operator' || person?.role === 'supervisor') && !isOwner(person, boot);
   const [now, setNow] = useState(() => Date.now()); const router = useRouter(); const [pick, setPick] = useState<Machine | null>(null);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
+  const tel = useTelemetry(person?.personId);   // the detected recipe and gas check on the tiles (0198), only from a reading under 10 min old
   // old links to the Growing batches view now go to Batches
   useEffect(() => { if (new URLSearchParams(location.search).get('view') === 'growing') router.replace('/batches'); }, [router]);
   useEffect(() => { const t = setTimeout(() => void warmMachines().catch(() => {}), 600); return () => clearTimeout(t); }, []);   // the board first, then every machine behind it
@@ -65,7 +67,7 @@ export default function MachinesPage() {
             className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${!hand && filter === k ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
       <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
+        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} live={tel.list.find((x) => x.machine_id === m.id && isFresh(x, tel.now))} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
       </div>
       {picked && <Sheet label={`${picked.code}: what to do`} title={picked.code} width="max-w-sm" z="z-[70]" close={() => setPick(null)} action={null}
         sub={`Cycle ${picked.cycle?.cycle_no ?? '—'} · last reading ${picked.last_reading ? `${fmtHours(hoursSince(picked.last_reading.taken_at, now))} ago` : 'none'}`}>
