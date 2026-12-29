@@ -37,12 +37,16 @@ import Overview, { StartTime, StopResume, type View } from './Overview';
 import PauseEdit from './PauseEdit';
 import ShutdownEdit from './ShutdownEdit';
 import { isOwner } from '@/lib/desk';
-import { useRecipesHidden, withoutGases } from '@/lib/recipeLock';
+import { isOpen, useRecipesHidden, withoutGases } from '@/lib/recipeLock';
+import { buildFeed, health, type PlcHours, STAGE_WORD, type Stage, useLive, useRunSignal } from '@/lib/runSignal';
+import { plcOf, useTelemetry } from '@/lib/telemetry';
+import { PLC_PARAMS, plcParams, pointsOf, type Series } from '@/lib/plcSeries';
+import PlcMark from './PlcMark';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
 import RunFeed, { type Entry, entryTitle, Shot, shotInfo } from './RunFeed';
 import { peText, usePeNames } from '@/lib/peNames';
-import { bandOf, isOkay, mayRunFeed, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
+import { bandOf, filtered, isOkay, mayRunFeed, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
 
 const TZ = 'Asia/Kolkata';
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -118,6 +122,7 @@ export default function OwnerMachine({ m, go, onFloor, initialPick = null, onPas
 
 /** the owner page itself, drawn from RunData (no loading here) */
 export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, look = false }: { look?: boolean; m: Machine; d: RunData; actions: Act[]; go: (v: View) => void; onFloor: () => void; /** the live holder (current run only) */ holder?: React.ReactNode; startTime?: React.ReactNode; pick?: (id: string) => void }) {
+  const { person } = useSession();
   const { cyc: cyc0, runs, reasons, rd: rd0, reps, hist: hist0, who, ph, urls, full, batch, recipe: recipe0, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
   // 0193: a locked Owner gets no gas value and no recipe from this run, also not from the copy the phone already has
   const hidden = useRecipesHidden(); const recipe = hidden ? null : recipe0;
@@ -130,7 +135,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   // the batch on the machine now says something about this run only when it is this run's batch; a past run shows its own (owner 23-12-2026)
   const mb = cyc.batch_id && cyc.batch_id === m.batch?.id ? m.batch : null; const mc = m.cycle?.id === cyc.id ? m.cycle : null;
   const liveSegs = live?.segments?.length ? live.segments : null;
-  const [chart, setChart] = useState<(typeof FLOOR_PARAMS)[number] | null>(null);
+  const [chart, setChart] = useState<{ key: string; label: string; unit: string; set?: string; /** its series in the machine's log */ plc?: string } | null>(null);
   const [tab, setTab] = useState<Tab>('story');
   const running = cyc.status === 'running'; const shutAt: string | null = cyc.shutdown_at ?? mc?.shutdown_at ?? null;
   const run = batchTag(mb, m.code)?.run ?? batchTag(batch, m.code)?.run ?? cyc.run_no ?? cyc.kodllin_job_no ?? null;
@@ -142,9 +147,20 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const phOf = (id: string) => ph.filter((p) => (p.entity_type === 'reading' || p.entity_type === 'defect_report') && p.entity_id === id);
   const runPh = ph.filter((p) => p.entity_type === 'cycle'); const machPh = ph.filter((p) => p.entity_type === 'machine');
 
+  // 0200: what the machine's own log says about this run (nothing on an unconnected machine)
+  const sig = useRunSignal(cyc.id, person?.personId, running);
+  const tel = useTelemetry(person?.personId);
+  const plc: PlcHours | null = (running && plcOf(tel.list, cyc.id)) || sig?.hours || null;
+  const plcGrowth = plc?.growth_h || null;
+  const series = useLive<Series>(tab === 'params' && person && cyc.start_at ? `series:${person.personId}:${cyc.id}${isOpen(person.personId) ? ':open' : ''}` : null,
+    () => supabase().rpc('telemetry_series', { p_machine: m.id, p_from: new Date(Date.parse(cyc.start_at) - 3_600_000).toISOString(),
+      p_to: cyc.end_at ?? (shutAt ? new Date(Date.parse(shutAt) + 6 * 3_600_000).toISOString() : null) }), running ? 60_000 : 0);
+  const logged = plcParams(series, hidden);
+  const logOf = (key?: string) => (key && !(hidden && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
+
   const a = useMemo(() => {
     const endMs = running ? (shutAt ? new Date(shutAt).getTime() : now) : cyc.end_at ? new Date(cyc.end_at).getTime() : now;
-    const hours = live ? depositionHours(live, now) : cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours);
+    const hours = plcGrowth ?? (live ? depositionHours(live, now) : cyc.start_at ? (endMs - new Date(cyc.start_at).getTime()) / 3_600_000 : num(cyc.run_hours));
     const vals = rd.filter(hasValues);
     const rows = paramRows(vals, hist); const both = [...rd, ...reps].sort((x, y) => x.taken_at.localeCompare(y.taken_at));
     const health = pieceHealth(both); const log = logging(vals, cyc.start_at, endMs);
@@ -155,7 +171,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
     const events = machineEvents(both);
     const planned = [...both].reverse().find((x) => x.plan) ?? null;
     return { hours, rows, health, log, last, pr, events, planned, vals, v: verdict({ running: running && !shutAt, lastGapH, rows, health, rp: rpPct(last), events }) };
-  }, [rd, reps, hist, cyc, cells, done, running, shutAt, now, live]);
+  }, [rd, reps, hist, cyc, cells, done, running, shutAt, now, live, plcGrowth]);
 
   // one timeline of everything that happened in the run, oldest first: start, readings (with what changed), defect reports, recipe changes, shut down
   const entries = useMemo(() => {
@@ -248,7 +264,6 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   // the shared verdict calls a first, non-serious defect "normal"; on this page anything the floor reported is a reason to look
   const v = a.v.level === 'good' && a.health.length ? { level: 'watch' as const, reasons: a.health.map((h) => `${h.label}: ${h.last ?? '?'} pcs (last written ${ago(h.at, now)})`) } : a.v;
   const L = LEVEL[v.level];
-  const notes = entries.filter((e) => !e.quiet);
   const lastBy = a.last ? byOf(a.last) : null;
   const pieces = cells?.n ? cells.inMachine : batch?.total_pieces ?? mb?.total_pieces ?? null;
   const ctIn = num(cyc.weight_entering) ?? num(batch?.total_weight);
@@ -256,6 +271,11 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const offSince = running && !shutAt ? stoppedSince(live) : null;
   const status = !running ? `Ended ${when(cyc.end_at)}${reasons[cyc.end_reason_id] ? ` · ${reasons[cyc.end_reason_id]}` : ''}` : shutAt ? `Shut down ${when(shutAt)} · waiting for result` : offSince ? `Stopped · methane off since ${when(offSince)}` : 'Growing';
   const photoCount = ph.length;
+  // the feed (0200): milestones, changes and faults from the log, one digest a shift, and everything a person entered
+  const feedEntries = buildFeed({ human: entries, signal: sig, now, running: running && !shutAt, endAt: cyc.end_at ?? shutAt,
+    hoursIn: (from, to) => { const segs: any[] = liveSegs ?? feed?.segments ?? []; const stop = Date.parse(cyc.end_at ?? shutAt ?? new Date(now).toISOString());
+      return (segs.length ? segs : cyc.start_at ? [{ start_at: cyc.start_at }] : []).reduce((h: number, g: any) => h + Math.max(0, Math.min(to, stop, g.end_at ? Date.parse(g.end_at) : stop) - Math.max(from, Date.parse(g.start_at))), 0) / 3_600_000; } });
+  const stage: Stage = !running ? 'stopped' : sig?.stage ?? (shutAt ? 'cooldown' : offSince ? 'stopped' : 'growth');
   // the run's batch as the Info panel of a photo says it: Pearl Exim code first
   const batchNo: string | null = batch?.batch_no ?? mb?.batch_no ?? null; const peNames = usePeNames([batchNo]);
   const batchShown = batchNo ? peText(peNames(batchNo, { kind: 'batch', machine: batch?.ident_machine ?? mb?.ident_machine ?? m.code, run: batch?.ident_run ?? mb?.ident_run ?? cyc.run_no, cycle: cyc.cycle_no, on: m.code })) : null;
@@ -272,7 +292,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           {pick && runs.length > 1 && <label className="ml-auto flex items-center gap-1 text-xs text-slate-600 print:hidden">Last 10 runs
             <select value={cyc.id} onChange={(e) => pick(e.target.value)} className="h-9 max-w-[8.5rem] rounded-lg border border-slate-300 bg-white px-1 text-sm text-slate-900">
               {runs.slice(0, 11).map((c) => <option key={c.id} value={c.id}>{(c.run_no && batchName(m.code, c.run_no)) || c.kodllin_job_no || day(c.start_at)} · C{c.cycle_no}</option>)}</select></label>}</p>
-        <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}</span> : null}</p>
+        <p className={`mt-1 text-base font-semibold ${(shutAt || offSince) && running ? 'text-amber-800' : ''}`}>{status}{running && !shutAt && a.hours !== null ? <span className="font-normal text-slate-600"> · {hhmm(a.hours)}{plcGrowth ? <PlcMark /> : null}</span> : null}</p>
         {a.hours !== null && a.pr.typical && running && <div className="mt-2">
           <div className="h-2 rounded-full bg-slate-500/15"><div className={`h-2 rounded-full ${shutAt ? 'bg-amber-500' : 'bg-sky-600'}`} style={{ width: `${a.pr.pct ?? 0}%` }} /></div>
           <p className="mt-1 flex justify-between text-xs text-slate-600"><span>{hhmm(a.hours)} of about {hhmm(a.pr.typical)}</span>{!shutAt && a.pr.endAt && <span>usual end ~{day(a.pr.endAt)}</span>}</p></div>}
@@ -281,14 +301,15 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           <Fact k="Recipe">{hidden ? 'Locked' : recipe ?? mb?.recipe ?? '—'}</Fact>
           <Fact k="Pieces">{pieces ?? '—'}{ctIn ? ` · ${ctIn.toFixed(2)} ct` : ''}</Fact>
           <Fact k="Last reading">{a.last ? `${ago(a.last.taken_at, now)}${lastBy ? ` · ${lastBy}` : ''}` : 'none yet'}</Fact>
-          {running && m.cycle?.id === cyc.id && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
+          {running && m.cycle?.id === cyc.id && !plc && <Fact k="Deposition">{hhmm(a.hours ?? 0)} active</Fact>}
+          {plc && <Fact k="Run hours, from the machine" wide>{hhmm(plc.growth_h)} growth · {hhmm(plc.treatment_h)} treatment · {hhmm(plc.total_h)} total<PlcMark /></Fact>}
           {running && base !== null && <Fact k="Usual growth">{base.toFixed(1)} µm/h (last {usual?.n} runs)</Fact>}
         </dl>
         {running && !shutAt && <div className={`mt-3 rounded-xl p-3 ${L.c}`} role="status">
           <p className="flex items-center gap-2 font-semibold"><span className={`h-2.5 w-2.5 rounded-full ${L.d}`} aria-hidden />{L.t}</p>
           <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm">{v.reasons.slice(0, 3).map((x) => <li key={x}>{x}</li>)}</ul>
           {v.reasons.length > 3 && <p className="mt-1 text-xs">+{v.reasons.length - 3} more in Concerns below</p>}</div>}
-        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} batch={batchShown} photos={resultOrder(runPh)} urls={urls} full={full} look={look} />}
+        {!running && <ResultCard m={m} cyc={cyc} base={base} batchNo={batch?.batch_no ?? mb?.batch_no ?? null} batch={batchShown} photos={resultOrder(runPh)} urls={urls} full={full} look={look} plc={plc} />}
         {running && a.planned && !m.handover && <p className="mt-2 rounded-xl bg-slate-500/10 p-3 text-sm text-slate-900"><b>Floor plan:</b> {plansText(a.planned, a.planned.taken_at)}
           <span className="block text-xs">{when(a.planned.taken_at)}{byOf(a.planned) ? ` · ${byOf(a.planned)}` : ''}</span></p>}
       </Card>
@@ -298,7 +319,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       {holder}
 
       <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
-        {([['story', 'Run Feed', notes.length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
+        {([['story', 'Run Feed', filtered(feedEntries, 'key').length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
           <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
             className={`min-h-12 rounded-xl px-0.5 text-[12.5px] font-semibold leading-tight ${tab === k ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : 'text-slate-600'}`}>
             {label}{n !== null && <span className="block text-[11px] font-normal tabular-nums">{n}</span>}</button>)}
@@ -306,6 +327,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
 
       {tab === 'story' && <div role="tabpanel" aria-label="Run Feed" className="space-y-5">
 
+        <Health stage={stage} plc={plc} manual={a.hours} {...health(feedEntries, sig)} />
         <Section title="Concerns">
           {a.health.length || a.events.length ? <ul className="surface divide-y divide-slate-500/10">
             {a.health.map((h) => <li key={h.key} className="flex items-center justify-between gap-2 p-3">
@@ -319,7 +341,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         </Section>
 
         <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}>
-          <RunFeed entries={entries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} infoOf={infoOf} /></Section>
+          <RunFeed entries={feedEntries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} infoOf={infoOf} /></Section>
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
@@ -357,14 +379,14 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         </Section>}
 
       </div>}
-      {chart && <ParamChart p={{ key: chart.key, label: chart.label, unit: chart.unit, set: 'set' in chart ? chart.set : undefined }} readings={a.vals} startAt={cyc.start_at} byOf={byOf} onClose={() => setChart(null)} />}
+      {chart && <ParamChart p={chart} plc={logOf(chart.plc)} readings={a.vals} startAt={cyc.start_at} byOf={byOf} onClose={() => setChart(null)} />}
 
       {tab === 'params' && <div role="tabpanel" aria-label="Parameters" className="space-y-5">
         <Section title="Now, and since the start" action={a.last && <span className="text-xs text-slate-600">{when(a.last.taken_at)}</span>}>
           {a.vals.length ? <ul className="surface divide-y divide-slate-500/10">
             {FLOOR_PARAMS.map((p) => { const r = a.rows.find((x) => x.key === p.key); if (!r) return null;
               const set = 'set' in p ? num(a.last?.[p.set]) : null; const moved = r.start !== null && r.now !== null && r.now !== r.start;
-              return <li key={p.key}><button type="button" onClick={() => setChart(p)} aria-label={`${p.label}: open the detailed chart`}
+              return <li key={p.key}><button type="button" onClick={() => setChart({ ...p, plc: PLC_PARAMS.find((x) => x.manual === p.key)?.key })} aria-label={`${p.label}: open the detailed chart`}
                 className="press grid w-full grid-cols-[1fr_auto] items-center gap-x-3 p-3 text-left">
                 <div className="min-w-0">
                   <p className="text-xs text-slate-600">{p.label}{set !== null ? ` · set ${fmtN(set)}` : ''}</p>
@@ -377,6 +399,15 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           {a.vals.length > 0 && <p className="mt-1 px-1 text-xs text-slate-600">Tap a parameter for its full chart and reading log.</p>}
           {a.log.missing.length > 0 && <p className="mt-1 px-1 text-xs text-amber-800">Never written in this run: {a.log.missing.join(', ')}</p>}
         </Section>
+
+        {logged.length > 0 && <Section title="Machine log" action={<span className="text-xs text-slate-600">latest · tap for the chart</span>}>
+          <ul className="surface grid grid-cols-2 gap-px overflow-hidden">
+            {logged.map((p) => { const last = logOf(p.key).at(-1)!; return <li key={p.key}><button type="button" aria-label={`${p.label}: open the machine log chart`}
+              onClick={() => setChart({ key: p.manual ?? p.key, label: p.label, unit: p.unit, set: p.manual === 'chamber' || p.manual === 'plenum' ? `${p.manual}_set` : undefined, plc: p.key })} className="press block min-h-14 w-full p-3 text-left">
+              <span className="block text-xs text-slate-600">{p.label}</span>
+              <span className="text-base font-semibold tabular-nums">{fmtN(Math.round(last.avg * 100) / 100)}<span className="text-xs font-normal text-slate-600"> {p.unit}</span></span></button></li>; })}
+          </ul>
+        </Section>}
 
         <Section title="Changes made in this run" action={<span className="text-xs text-slate-600">power, set points, gases</span>}>
           {entries.some((e) => e.changes.length || e.type === 'recipe') ? <ul className="surface divide-y divide-slate-500/10">
@@ -412,7 +443,7 @@ const TYPE = { reading: { t: 'Reading', c: 'bg-slate-500/10 text-slate-800' }, d
   shutdown: { t: 'Shut down', c: 'bg-amber-400/15 text-amber-900' }, recipe: { t: 'Recipe', c: 'bg-sky-500/10 text-sky-900' },
   leak: { t: 'Leak test', c: 'bg-violet-500/10 text-violet-900' }, heat: { t: 'PE15', c: 'bg-amber-400/15 text-amber-900' },
   stage: { t: 'Chamber prep', c: 'bg-sky-500/10 text-sky-900' }, stop: { t: 'Methane stop', c: 'bg-amber-400/15 text-amber-900' }, resume: { t: 'Resume', c: 'bg-emerald-500/10 text-emerald-800' },
-  result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
+  result: { t: 'Cycle result', c: 'bg-sky-500/10 text-sky-900' }, milestone: { t: 'Machine', c: 'bg-emerald-500/10 text-emerald-800' }, episode: { t: 'Machine', c: 'bg-amber-400/15 text-amber-900' }, digest: { t: 'Shift digest', c: 'bg-slate-500/10 text-slate-800' }, clean: { t: 'Cleaning', c: 'bg-emerald-500/10 text-emerald-800' }, edit: { t: 'Admin edit', c: 'bg-violet-500/10 text-violet-900' } } as const;
 /** photos by day, then by moment (start, each reading, each defect report, shut down), with the time and who took them */
 function Photos({ entries, machPh, who, urls, full, code, now, infoOf }: { infoOf: (e: Entry, p: Photo) => PhotoInfo; entries: Entry[]; machPh: Photo[]; who: Record<string, string>; urls: Record<string, string>; full: Record<string, string>; code: string; now: number }) {
   const withPh = [...entries].reverse().filter((e) => e.photos.length);
@@ -455,14 +486,15 @@ function Work({ m, actions, go, onFloor }: { m: Machine; actions: Act[]; go: (v:
 function RunShell({ m, actions, go, onFloor, holder }: { m: Machine; holder?: React.ReactNode; actions: Act[]; go: (v: View) => void; onFloor: () => void }) {
   const [now] = useState(() => Date.now());   // the shell shows for a moment: one clock read
   const hidden = useRecipesHidden();
-  const run = batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? null; const h = m.cycle ? depositionHours(m.cycle, now) : null;
+  const tel = useTelemetry(useSession().person?.personId); const plc = plcOf(tel.list, m.cycle?.id);
+  const run = batchTag(m.batch, m.code)?.run ?? m.cycle?.run_no ?? null; const h = m.cycle ? plc?.growth_h || depositionHours(m.cycle, now) : null;
   return <div className="space-y-4">
     <QuickLinks m={m} batchNo={m.batch?.batch_no ?? null} />
     <Card>
       <p className="flex flex-wrap items-center gap-2"><span className="flex min-w-0 text-xl">{m.batch?.batch_no ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} serial={false} now /> : <BatchName machine={m.code} run={run} asTitle />}</span>
         {m.cycle && <span className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-sm font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span>}</p>
       <p className={`mt-1 text-base font-semibold ${m.cycle?.shutdown_at ? 'text-amber-800' : ''}`}>{m.cycle?.shutdown_at ? `Shut down ${when(m.cycle.shutdown_at)} · waiting for result` : machineStatusLabel(m)}
-        {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}</span> : null}</p>
+        {m.cycle && !m.cycle.shutdown_at && h !== null ? <span className="font-normal text-slate-600"> · {hhmm(h)}{plc?.growth_h ? <PlcMark /> : null}</span> : null}</p>
       {m.cycle && <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
         <Fact k="Started" wide><StartTime m={m} /></Fact>
         {m.cycle.shutdown_at && <Fact k="Shut down" wide><ShutdownEdit m={m} /></Fact>}
@@ -489,7 +521,7 @@ export function QuickLinks({ m, batchNo }: { m: Machine; batchNo: string | null 
 
 /** an ended run's pinned result card (owner 19/20-12-2026): growth vs the last-10 baseline, ct/hr, deposition hours, moly height spread,
  *  Growth-side / Seed-side / Sheet photos (photos saved before the slots of 23-12-2026: by the order taken), the height grid and Print (owner 20-12-2026: no WhatsApp copy, the run is inspected in the app) */
-function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look }: { /** as the photo's Info panel says it */ batch: string | null; look: boolean; m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
+function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look, plc }: { plc: PlcHours | null; /** as the photo's Info panel says it */ batch: string | null; look: boolean; m: Machine; cyc: any; base: number | null; batchNo: string | null; photos: Photo[];
   urls: Record<string, string>; full: Record<string, string> }) {
   const mine = (r: any) => (r === undefined ? undefined : (r?.cycles ?? []).find((x: any) => x.cycle_id === cyc.id) ?? null); const seen = memGet<any>(`batch_result:${batchNo}`);   // heights at once when seen before
   const [c, setC] = useState<any>(() => mine(seen) ?? undefined); const [cells, setCells] = useState<EditCell[]>(() => seen?.cells ?? []); const [again, setAgain] = useState(0);
@@ -511,7 +543,7 @@ function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look }: 
     <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
       <Fact k="Growth">{f(um, 1, ' µm/h')}{um !== null && base !== null ? <span className={`ml-1 text-xs ${um >= base ? 'text-emerald-800' : 'text-amber-800'}`}>{um >= base ? '▲' : '▼'} vs {base.toFixed(1)}</span> : null}</Fact>
       <Fact k="Carats">{f(gain, 2, ' ct')} · {f(ctHr, 3, ' ct/hr')}</Fact>
-      <Fact k="Deposition">{hours !== null ? `${hhmm(hours)} active` : '—'}</Fact>
+      <Fact k="Deposition">{hours !== null ? `${hhmm(hours)} active` : '—'}{hours !== null && plc?.growth_h && Math.abs(hours - plc.growth_h) < 0.02 ? <PlcMark /> : null}</Fact>
       <Fact k="Moly height spread">{f(spread, 2, ' mm')}</Fact>
     </dl>
     {photos.length > 0 && <div className="grid grid-cols-3 gap-1.5">{photos.map((p, i) => { const side = p.kind !== 'result' ? photoCaption({ kind: p.kind }) : ['Growth side', 'Seed side'][i] ?? 'Result'; return <figure key={p.id}>
@@ -526,6 +558,16 @@ function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look }: 
       {batchNo && <Link href={`/result?q=${encodeURIComponent(batchNo)}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 ring-1 ring-slate-900/10">Result sheet →</Link>}
       <Link href={`/labels/packet?cycle=${cyc.id}`} className="press inline-flex h-10 items-center rounded-xl bg-white px-3 text-sm font-semibold text-slate-800 ring-1 ring-slate-900/10">{cyc.output_type === 'pieces' ? 'Print packet label' : 'Print chocolate label'}</Link>
     </div>
+  </div>;
+}
+
+/** the pinned line above the feed (0200): what the machine is doing, the hours, and whether anything went wrong */
+function Health({ stage, plc, manual, ok, text }: { stage: Stage; plc: PlcHours | null; /** methane hours without a log */ manual: number | null; ok: boolean; text: string }) {
+  const stat = (k: string, h: number | null) => <span className="min-w-0"><span className="block text-[10px] leading-none text-slate-600">{k}</span><b className="text-[13px] tabular-nums text-slate-900">{h !== null ? hhmm(h) : '—'}</b></span>;
+  return <div aria-label="Run health" className="surface sticky top-14 z-10 flex items-center justify-between gap-1.5 px-2.5 py-1.5 whitespace-nowrap print:hidden">
+    <span className="text-[13px] font-semibold text-slate-900">{STAGE_WORD[stage]}</span>
+    {stat('Total', plc ? plc.total_h : manual)}{stat('Treatment', plc ? plc.treatment_h : null)}{stat(plc ? 'Growth · PLC' : 'Growth', plc ? plc.growth_h : manual)}
+    <span className={`min-w-0 truncate rounded-full px-2 py-1 text-[11px] font-semibold ${ok ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-800'}`}>{text}</span>
   </div>;
 }
 

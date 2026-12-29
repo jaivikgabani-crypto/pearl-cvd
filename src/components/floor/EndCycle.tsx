@@ -17,6 +17,8 @@ import type { PhotoRef } from '@/lib/photos';
 import { useSession } from '@/lib/session';
 import { fromLocalInput, toLocalInput } from './time';
 import { END_RAIL, PostCooldown, Rail, useNow } from './Sop';
+import { plcOf, useTelemetry } from '@/lib/telemetry';
+import PlcMark from './PlcMark';
 import { HoursReceipt, LockedLine, TimeLock, useTimeLock } from './TimeLock';
 import { hoursReceipt, LOCK_OLD } from '@/lib/timeLock';
 import { backlogOn, fmtSec, isPlainAdmin, leakNumbers, SHORT_H, shutdownChoices, torr, torrU } from '@/lib/sop';
@@ -48,7 +50,7 @@ export default function EndCycle({ m, floor, done }: { m: Machine; floor: Floor;
 /** the 2-way decision after Mark Shut down and before a Result exists (owner 20-12-2026, esp. short runs < 40 h) */
 function AfterShutdown({ m, done, onResult }: { m: Machine; done: () => void; onResult: () => void }) {
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [note, setNote] = useState(''); const [ask, setAsk] = useState(false);
-  const c = m.cycle!; const dep = depositionHours(c) ?? 0; const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
+  const c = m.cycle!; const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, c.id); const dep = plc?.growth_h || (depositionHours(c) ?? 0); const short = shutdownChoices(dep).includes('resume');   // < 40 h only (owner 21-12-2026)
   if (!person) return null;
   return (<div className="space-y-3" aria-label="After shut down">
     <div><p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Shut down · no result yet</p>
@@ -179,6 +181,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const [ver] = useState(() => layoutVer(m.batch));   // the piece numbers this form was opened with (0153)
   const DK = verKey(`endcycle:${m.cycle?.id ?? m.id}`, { layout_version: ver });   // form draft on this phone (owner 16-12-2026)
   const { person, boot } = useSession(); const admin = isPlainAdmin(person, boot);
+  const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, m.cycle?.id);
   const cells = m.batch?.cells ?? [];
   const [recRate, setRecRate] = useState<number | null>(null); const [editLeak, setEditLeak] = useState(false);
   const [reasonId, setReasonId] = useDraftState(DK, 'reasonId', m.cycle?.shutdown_reason_id ?? '');
@@ -202,7 +205,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
 
   // live metrics with the same formulas the server uses
   // µm/h and ct/h on the frozen deposition hours (active methane segments), not wall-clock start → end (owner 19-12-2026)
-  const depH = m.cycle.shutdown_at ? depositionHours(m.cycle) : null;
+  const depH = plc?.growth_h || (m.cycle.shutdown_at ? depositionHours(m.cycle) : null);
   const metrics = cycleMetrics({ startAt: depH != null ? new Date(endDate.getTime() - depH * 3_600_000) : new Date(m.cycle.start_at), endAt: endDate,
     cells: cells.map((c) => ({ start: startH(c.cell_no), final: finals[String(c.cell_no)] ? Number(finals[String(c.cell_no)]) : null })),
     inputWidths: cells.map((c) => Number(c.start_width ?? 0)), weightEntering: Number(m.cycle.weight_entering ?? 0), outputChocolateWeight: Number((result === 'pieces' ? piecesW : ch.weight) || 0) });
@@ -235,7 +238,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <p><b>Shut down</b> {new Date(m.cycle.shutdown_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
           {' · '}{floor.reasons.find((r) => r.id === m.cycle!.shutdown_reason_id)?.name ?? m.cycle.shutdown_reason ?? 'reason not loaded'}</p>
         {m.cycle.shutdown_note && <p>“{m.cycle.shutdown_note}”</p>}
-        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b> (frozen at shut down)</p>}
+        {depH != null && <p>Deposition hours <b>{hhmm(depH)}</b>{plc?.growth_h ? <PlcMark /> : null} (frozen at shut down)</p>}
         <ShutdownEdit m={m} />
         <PauseEdit m={m} />
         {leakFailure(m.cycle.leak_tests, 'pre') && <p className="font-semibold text-red-800">⚠ {FAILED} · Pre-leak</p>}
@@ -292,7 +295,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
 
       <section className="surface grid grid-cols-3 gap-2 p-4" aria-label="Live results">
         {/* height results wait for at least one final height: with none they came out negative */}
-        {[['Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
+        {[[plc?.growth_h ? 'Run hrs · PLC' : 'Run hrs', hhmm(metrics.runHours)], ['Net height', filled ? `${metrics.netHeight} mm` : '—'], ['Growth', filled ? `${metrics.avgGrowthRate} µm/h` : '—'],
           ['MKB', filled ? `${metrics.mkbPct} %` : '—'], ['Max/Min', filled ? `${metrics.maxGrowthRate}/${metrics.minGrowthRate}` : '—'],
           ['Net weight', (result === 'pieces' ? piecesW : ch.weight) ? `${metrics.netWeight} ct` : '—']].map(([k, v]) => (
           <div key={String(k)}><div className="text-[11px] text-slate-600">{k}</div><div className="text-lg font-bold">{v}</div></div>))}

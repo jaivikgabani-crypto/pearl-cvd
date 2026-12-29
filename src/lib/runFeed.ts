@@ -1,17 +1,17 @@
 // Run Feed (owner 24-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
-//  - every reading is written out with all its values (owner 26-12-2026; before, the steady ones were folded into a strip)
-//  - steady: a reading with nothing to look at ("Okay", plan "continue", no change, nothing newly outside the usual); it and a small trim (≤ 10 %) are left
-//    out of Highlights only · one filter chip per question the owner asks
+//  - signal only (owner 29-12-2026): a steady reading ("Okay", plan "continue", no change or a small trim, nothing newly outside the usual) is folded into
+//    its shift's digest (lib/runSignal.ts); every other entry is a card. Filters: Key events · Alerts only · Notes & photos
 //  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
 import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
 export type Tone = 'red' | 'amber' | 'sky' | 'quote';
-export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit';
+export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit' | 'milestone' | 'episode' | 'digest';
 export type Delta = { k: string; from: number; to: number; /** the new value against this machine's usual range */ out?: 'high' | 'low' | null; band?: string };
 export type DefectChip = { label: string; n: number | null; pieces?: number[]; serious: boolean };
 export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: Tone }[];
   changes: Delta[]; photos: P[]; /** nothing to look at: not in Highlights */ quiet: boolean;
   badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string;
+  /** a fault, a trip or an alarm */ alert?: boolean; /** a shift digest: the steady readings folded into it */ folded?: FeedEntry<P>[];
   defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
   /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;
   /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null }; /** everything typed in the reading, in the order of the form */ params?: { k: string; v: number }[] };
@@ -71,17 +71,16 @@ export function bandOf(hist: Reading[]) {
   };
 }
 
-export type FeedFilter = 'highlights' | 'all' | 'defects' | 'photos' | 'sop';
-export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'highlights', label: 'Highlights' }, { k: 'defects', label: 'Defects & Plans' }, { k: 'photos', label: 'Photos' }, { k: 'sop', label: 'SOP & Leaks' }];
-const SOP: EType[] = ['stage', 'leak', 'clean', 'heat', 'stop', 'resume'];
-export function inFilter(e: FeedEntry, f: FeedFilter): boolean {
-  if (f === 'all') return true;
-  if (f === 'highlights') return !(e.quiet || minorTrim(e));
-  if (f === 'photos') return e.photos.length > 0;
-  if (f === 'sop') return SOP.includes(e.type);
-  return e.type === 'defect' || e.type === 'recipe' || !!e.defects?.length || !!e.events?.length || (!!e.plan && !e.plan.go);
+export type FeedFilter = 'key' | 'alerts' | 'notes';
+export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'key', label: 'Key events' }, { k: 'alerts', label: 'Alerts only' }, { k: 'notes', label: 'Notes & photos' }];
+export const isAlert = (e: FeedEntry) => !!e.alert || e.type === 'stop' || e.type === 'defect' || !!e.defects?.length || !!e.events?.length || (e.type === 'leak' && !!e.badges?.some((b) => b.tone === 'red'));
+const written = (e: FeedEntry) => e.photos.length > 0 || e.lines.some((l) => l.tone === 'quote');
+/** the cards a filter shows, keeping their order; in Notes & photos a digest gives back the readings that carry one */
+export function filtered<P>(list: FeedEntry<P>[], f: FeedFilter): FeedEntry<P>[] {
+  if (f === 'key') return list;
+  if (f === 'alerts') return list.filter(isAlert);
+  return list.flatMap((e) => (e.type === 'digest' ? [...(e.folded ?? [])].sort((a, b) => b.at.localeCompare(a.at)).filter(written) : written(e) ? [e] : []));
 }
-export const filterCount = (list: FeedEntry[], f: FeedFilter) => list.filter((e) => inFilter(e, f)).length;
 
 /** low–high of the values given, or the one value ("905–912", "3200") */
 export function span(xs: (number | null | undefined)[]): string | null {

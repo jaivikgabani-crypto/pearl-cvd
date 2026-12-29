@@ -3,6 +3,7 @@
 // pilot gets [] and no screen changes. Rules here are pure (tests/telemetry.test.ts).
 import { useEffect, useState } from 'react';
 import type { Category } from './alarmRules';
+import type { PlcHours } from './runSignal';
 import { useReload } from './answer';
 import { isOpen, useLockState } from './recipeLock';
 import { supabase } from './supabase';
@@ -17,6 +18,7 @@ export interface Live {
   temperature_c: number | null; fp_w: number | null; rp_w: number | null; pres_chamber_torr: number | null; pres_plenum_torr: number | null; tpr270_torr: number | null;
   h2: number | null; ch4: number | null; n2: number | null; co2: number | null; ar: number | null; rotary_pump: string | null;
   valves: Record<string, unknown> | null; water: Record<string, number | string> | null; cda_bar: number | null;
+  /** the running cycle's hours from the machine's log (0200); null = not covered, the Start / Stop times count */ run_hours?: (PlcHours & { cycle_id: string }) | null;
   alarms_now: AlarmNow[]; /** the batch's recipe, unlocked Owner only */ recipe: string | null;
   /** the .rcp the reactor PC matched (0198), everyone; null / missing = none */ detected_recipe?: string | null;
   /** set points (sccm): H2 for everyone, the rest null unless an unlocked Owner */ h2_sp?: number | null; ch4_sp?: number | null; n2_sp?: number | null; co2_sp?: number | null; ar_sp?: number | null;
@@ -38,6 +40,8 @@ export const gasChecks = (l: Pick<Live, 'gas_check'>) => GASES.flatMap(([k, name
 /** the board tile (owner 29-12-2026): alerts only, so a healthy machine stays clean */
 export const gasAlerts = (l: Pick<Live, 'gas_check'>) => gasChecks(l).filter((g) => g.status === 'alert');
 
+/** the PLC hours of this cycle, when the machine's log covers it */
+export const plcOf = (list: Pick<Live, 'run_hours'>[], cycleId: string | null | undefined): PlcHours | null => (cycleId && list.find((x) => x.run_hours?.cycle_id === cycleId)?.run_hours) || null;
 export const FRESH_MIN = 10;
 /** minutes since the reading was taken on the machine (never negative); null = only alarms have come so far */
 export const ageMin = (l: Pick<Live, 'sample_at'> | null | undefined, now: number) => (l?.sample_at ? Math.max(0, Math.floor((now - Date.parse(l.sample_at)) / 60_000)) : null);

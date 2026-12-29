@@ -14,7 +14,7 @@ import { fmtHours, hoursSince, type Machine, machineStatus, readingAge, useFloor
 import { clock, countdown, handoverSummary } from '@/lib/shiftHandover';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
-import { isFresh, useTelemetry } from '@/lib/telemetry';
+import { isFresh, plcOf, useTelemetry } from '@/lib/telemetry';
 import { mayRunFeed } from '@/lib/runFeed';
 import { prepView } from '@/lib/prepView';
 import { warmMachines } from '@/lib/warm';
@@ -67,7 +67,7 @@ export default function MachinesPage() {
             className={`h-9 shrink-0 rounded-full px-3 text-sm font-semibold ring-1 ${!hand && filter === k ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>{l} {n}</button>; })}
       </div>
       <div className="grid auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
-        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} live={tel.list.find((x) => x.machine_id === m.id && isFresh(x, tel.now))} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
+        {shown.map((m) => <MachineTile key={m.id} m={m} now={now} me={person?.id} prep={relay ? prepView(m, floor) : null} live={tel.list.find((x) => x.machine_id === m.id && isFresh(x, tel.now))} plc={plcOf(tel.list, m.cycle?.id)} href={`/machine?code=${m.code}`} onPick={machineStatus(m) === 'running' && toReading ? () => setPick(m) : undefined} />)}
       </div>
       {picked && <Sheet label={`${picked.code}: what to do`} title={picked.code} width="max-w-sm" z="z-[70]" close={() => setPick(null)} action={null}
         sub={`Cycle ${picked.cycle?.cycle_no ?? '—'} · last reading ${picked.last_reading ? `${fmtHours(hoursSince(picked.last_reading.taken_at, now))} ago` : 'none'}`}>
