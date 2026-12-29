@@ -75,7 +75,8 @@ begin
     r := pg_temp.send(s_adm, 'handover.confirm', jsonb_build_object('id', sid)); if r->>'status' <> 'applied' then raise exception 'accept: %', r; end if;
     return jsonb_build_object('batch', bid, 'packet', pk, 'input', inp, 'send', sid); end $f$;
   create or replace function pg_temp.polish(s uuid, j uuid, bat uuid, cells jsonb, pol uuid) returns jsonb language sql as $f$
-    select pg_temp.send(s, 'polish.issue', jsonb_build_object('job_id', j, 'batch_id', bat, 'side', 'growth', 'issued_to', pol, 'layout_version', (select layout_version from batches where id = bat), 'cells', cells)) $f$;
+    select pg_temp.send(s, 'polish.issue', jsonb_build_object('job_id', j, 'batch_id', bat, 'side', 'growth', 'issued_to', pol, 'layout_version', (select layout_version from batches where id = bat), 'cells', cells)
+      || case when jsonb_array_length(cells) > 0 then jsonb_build_object('total_ct', 22.5 * jsonb_array_length(cells)) else '{}'::jsonb end) $f$;   -- 0193: the entering ct of a part
   create or replace function pg_temp.back(s uuid, j uuid, ct numeric, cells int[]) returns jsonb language sql as $f$
     select pg_temp.send(s, 'polish.send', jsonb_build_object('send_id', gen_random_uuid(), 'job_id', j, 'total_weight', ct, 'photos', pg_temp.photo(), 'cells', to_jsonb(cells), 'rows', (select jsonb_agg(jsonb_build_object('cell_no', c, 'before', 2.503, 'after', 2.497)) from unnest(cells) c))) $f$;
   create or replace function pg_temp.ct(box uuid) returns text language sql as $f$ select concat_ws(' ', x.ct::float8, x.about, x.missing) from pieces_ct(array(select id from blocks where box_id = box)) x $f$;
@@ -133,6 +134,19 @@ begin
   -- W15 a cycle that still has the ct from before the laser (100): the loss comes off once, as before (P1080)
   update cycles set output_weight = 100 where id = (select origin_cycle_id from chocolates where id = (select piece_id from laser_job_inputs where id = (a[1]->>'input')::uuid));
   if batch_weight_now(bid) = 90 and (floor_batch_json(bid)->>'weight_now')::numeric = 90 then passed := passed + 1; else failed := failed || ('W15 ' || concat_ws(' ', batch_weight_now(bid), floor_batch_json(bid)->>'weight_now')); end if;
+  -- W16 (0193) part of a batch with no ct of its own: blank, 0, a minus, or none sent is refused for laser and polish, and nothing is made; the entered ct is kept
+  a := array[pg_temp.sep(s_sup, s_las, s_adm, 'PE13', 7, p_las)]; bid := (a[1]->>'batch')::uuid; ids := array(select block_id from batch_cells where batch_id = bid order by cell_no);
+  j := gen_random_uuid(); x := jsonb_build_object('job_id', j, 'operation', 'facing', 'person_id', p_las, 'processes', '["Same Ht Facing"]'::jsonb, 'taken_by', p_las, 'batch_id', bid, 'layout_version', (select layout_version from batches where id = bid),
+    'pieces', jsonb_build_array(jsonb_build_object('piece_type', 'block', 'piece_id', ids[1], 'input_id', gen_random_uuid())));
+  pj := gen_random_uuid(); w := jsonb_build_object('job_id', pj, 'batch_id', bid, 'side', 'growth', 'issued_to', p_pol, 'layout_version', (select layout_version from batches where id = bid), 'cells', '[2,3]'::jsonb);
+  txt := '';
+  for f in select * from unnest(array['{}', '{"total_ct":""}', '{"total_ct":0}', '{"total_ct":-1}', '{"total_ct":null}', '{"total_ct":"abc"}']::jsonb[]) v(c) loop
+    r := pg_temp.send(s_sup, 'laser.issue', x || f.c); r2 := pg_temp.send(s_sup, 'polish.issue', w || f.c);
+    if r->>'error' like 'WEIGHT_REQUIRED%' and r2->>'error' like 'WEIGHT_REQUIRED%' then txt := txt || '+'; else txt := txt || f.c::text || r::text || r2::text; end if;
+  end loop;
+  if txt = '++++++' and not exists (select 1 from laser_jobs where id = j) and not exists (select 1 from polish_jobs where id = pj) then passed := passed + 1; else failed := failed || ('W16 ' || txt); end if;
+  r := pg_temp.send(s_sup, 'laser.issue', x || '{"total_ct":"21.5"}'); r2 := pg_temp.send(s_sup, 'polish.issue', w || '{"total_ct":44}');
+  if r->>'status' = 'applied' and (select input_weight from laser_jobs where id = j) = 21.5 and (select issue_weight from laser_job_inputs where job_id = j) = 21.5 and r2->>'status' = 'applied' and polish_weight_in(pj) = 44 then passed := passed + 1; else failed := failed || ('W17 ' || r::text || r2::text); end if;
   -- W12 nobody reads or writes it around the functions
   if not has_table_privilege('authenticated', 'weighed_lots', 'select') and not has_table_privilege('authenticated', 'weighed_lot_pieces', 'update') and not has_table_privilege('anon', 'weighed_lots', 'select')
      and not exists (select 1 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('pieces_ct', 'weigh_lot', 'weigh_lot_fix', 'weigh_cycle', 'piece_lot', 'polish_ct_known', 'piece_at_work') and has_function_privilege('authenticated', oid, 'execute'))

@@ -48,5 +48,17 @@ begin
   z := stock_zones(1);
   if pg_temp.d(a, z, 1, 'pcs') = 1 and exists (select 1 from jsonb_array_elements(z->'items') i where i->>'no' = 'TEST/Z/S' and i->>'sub' = 'Final stock') then passed := passed + 1; else failed := failed || format('Z5 vault %s', pg_temp.d(a, z, 1, 'pcs')); end if;
 
+  -- 0193: a batch piece out with no weight of its own takes the share taken off the floor, marked about: the factory total does not drop
+  a := stock_zones(null); bat := gen_random_uuid(); pj := gen_random_uuid();
+  with y as (insert into blocks(block_no, barcode, site_id, weight, height, status)
+    select 'TEST/Z/N' || g, '39999930' || g, masma, null, 4, case g when 1 then 'at_polish' else 'in_batch' end from generate_series(1, 4) g returning id, block_no) select array_agg(id order by block_no) into b from y;
+  insert into batches(id, batch_no, site_id, loaded_at, status, total_pieces, total_weight) values (bat, 'TEST/Z2', masma, now(), 'loaded', 4, 44);
+  insert into batch_cells(batch_id, cell_no, row, col, piece_type, block_id) select bat, g, 1, g, 'block', b[g] from generate_series(1, 4) g;
+  insert into polish_jobs(id, job_no, site_id, batch_id, issued_at, status) values (pj, 'TEST-PJ3', masma, bat, now(), 'issued');
+  insert into polish_job_pieces(job_id, cell_no, piece_type, piece_id, piece_no) values (pj, 1, 'block', b[1], 'TEST/Z/N1');
+  update handovers set status = 'accepted' where id = pj or job_id = pj;
+  z := stock_zones(4);
+  if pg_temp.d(a, z, 2, 'ct') = 33 and pg_temp.d(a, z, 4, 'ct') = 11 and exists (select 1 from jsonb_array_elements(z->'items') i where i->>'no' = 'TEST/Z/N1' and (i->>'ct')::numeric = 11 and (i->>'about')::boolean) then passed := passed + 1; else failed := failed || format('Z6 floor %s polish %s', pg_temp.d(a, z, 2, 'ct'), pg_temp.d(a, z, 4, 'ct')); end if;
+
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
 end $$;
