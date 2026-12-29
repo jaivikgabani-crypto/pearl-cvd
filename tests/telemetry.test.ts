@@ -91,6 +91,21 @@ describe('ingest payload', () => {
     expect(s.points[0].stats).toEqual({ temperature_c: [970, 969, 971, 30] });
     expect(s.alarms).toEqual([{ at: '2026-12-28T05:46:22.000Z', cleared: false, items: [{ label: 'CH4 LO', category: 'other', utility: false }] }]);
   });
+  it('keeps water flows and temperatures per point', () => {
+    const b = good();
+    (b.points[0].stats as Record<string, number[]>).mw_flow = [4.8, 0.4, 5.1, 30];
+    (b.points[0].stats as Record<string, number[]>).mw_head_c = [28, 27, 900, 30];   // out of range: that one is dropped
+    expect(shapePayload(b, now).points[0].stats).toEqual({ temperature_c: [970, 969, 971, 30], mw_flow: [4.8, 0.4, 5.1, 30] });
+  });
+  it('an older collector: its latest water reading goes into its own minute, never over real min / max', () => {
+    const old = good(); Object.assign(old.sample, { serial: 30, water: { mw_flow: 5.2, stage_out_c: 31.5 } });
+    const s = shapePayload(old, now);
+    expect(s.points[0].stats).toMatchObject({ mw_flow: [5.2, 5.2, 5.2, 1], stage_out_c: [31.5, 31.5, 31.5, 1] });
+    (old.points[0].stats as Record<string, number[]>).mw_flow = [4.8, 0.4, 5.1, 30];
+    expect(shapePayload(old, now).points[0].stats.mw_flow).toEqual([4.8, 0.4, 5.1, 30]);
+    Object.assign(old.sample, { serial: 99 });
+    expect(shapePayload(old, now).points[0].stats.stage_out_c).toBeUndefined();
+  });
   it('drops times without a zone, from the future or years old', () => {
     const b = good(); b.sample.at = '2026-12-28T05:59:00'; b.points[0].at = ago(-60); b.alarms[0].at = '2020-01-01T00:00:00Z';
     expect(shapePayload(b, now)).toMatchObject({ sample: null, points: [], alarms: [] });

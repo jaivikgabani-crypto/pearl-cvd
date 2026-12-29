@@ -98,6 +98,24 @@ class Decoder(Folder):
         self.assertEqual([r["serial"] for r in c.new_rows(rows, 58)], [59, 60])
         self.assertEqual(len(c.new_rows(rows, 900)), 60)  # numbering started again
 
+    def test_water_min_max_from_every_row(self):
+        lines = [row(i, T0 + 2 * i) for i in range(1, 31)]
+        cells = lines[7].split("\t")
+        cells[COLS.index("MW Water Flow")] = "0.4"  # a dip of one row
+        lines[7] = "\t".join(cells)
+        p = c.points_of(c.parse_log(text(lines)), 60)
+        stats = {}
+        for x in p:
+            for k, v in x["stats"].items():
+                stats.setdefault(k, []).append(v)
+        self.assertEqual(min(v[1] for v in stats["mw_flow"]), 0.4)
+        self.assertEqual(max(v[2] for v in stats["mw_flow"]), 5.2)
+        self.assertEqual(set(c.WATER) - set(stats), set())
+        self.assertEqual(set(p[0]["latest"]), set(c.CORE))  # unchanged for the server
+
+    def test_column_names(self):
+        self.assertEqual(c.column_names(text([])), [x.strip() for x in COLS])
+
     def test_picks_the_newest_run(self):
         self.write("PE01_old", b"x", 1000)
         self.write("PE01_new", b"x", 2000)

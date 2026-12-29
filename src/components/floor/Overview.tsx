@@ -10,6 +10,7 @@ import { useState } from 'react';
 import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
+import PauseEdit from './PauseEdit';
 import ShutdownEdit from './ShutdownEdit';
 import PrepCard, { useMayPrep } from './PrepCard';
 import DownCard from '@/components/maintenance/DownCard';
@@ -149,6 +150,7 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.cycle && <><dt className="text-slate-500">Started</dt><dd className="min-w-0"><StartTime m={m} /></dd></>}
             {m.cycle?.shutdown_at && <><dt className="text-slate-500">Shut down</dt><dd className="min-w-0">{fmt(m.cycle.shutdown_at)}<ShutdownEdit m={m} /></dd></>}
             {(m.cycle?.segments?.length ?? 0) > 1 && <><dt className="text-slate-500">Stops</dt><dd>{m.cycle!.segments!.filter((g) => g.end_reason === 'stop').map((g) => `${fmt(g.end_at)}${g.note ? ` · ${g.note}` : ''}`).join(' · ')}</dd></>}
+            {m.cycle && <dd className="col-span-2 min-w-0 empty:hidden"><PauseEdit m={m} /></dd>}
             {m.batch?.recipe && <><dt className="text-slate-500">Recipe</dt><dd>{m.batch.recipe}</dd></>}
             {m.batch?.moly_stacking_text && <><dt className="text-slate-500">Moly</dt><dd>{m.batch.moly_stacking_text}</dd></>}
             {m.capacity_kw && <><dt className="text-slate-500">Capacity</dt><dd>{m.capacity_kw} kW</dd></>}

@@ -13,6 +13,7 @@ describe('edit of the shut-down time (0189)', () => {
     const now = Date.parse(at(31));
     expect(badShutdown(c, at(-1), now)).toMatch(/methane start/);
     expect(badShutdown(c, at(11), now)).toMatch(/last Resume/);
+    expect(badShutdown({ start_at: at(0), shutdown_at: at(30), segments: [seg(1, 0, 10, 'stop')] }, at(9), now)).toMatch(/last pause/);
     expect(badShutdown(c, at(32), now)).toMatch(/future/);
     expect(badShutdown(c, at(20), now)).toBeNull();
   });

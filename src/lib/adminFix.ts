@@ -5,7 +5,7 @@ import { targetText } from './seedHeight';
 
 export interface Fix { id: string; kind: string; field: string | null; old: unknown; new: unknown; reason: string; at: string; machine: string | null; cycle_no: number | null; run_no: string | null; by: string | null;
   /** 0172 */ type?: string | null; id_of?: string | null; no?: string | null; pcs?: number | null }
-export const FIX_LABEL: Record<string, string> = { start_at: 'Start time changed', shutdown_at: 'Shut-down time changed', skip_step: 'Step skipped', backlog: 'Backlog mode', polish_unfaced: 'Unfaced pieces to polish',
+export const FIX_LABEL: Record<string, string> = { start_at: 'Start time changed', shutdown_at: 'Shut-down time changed', pause_at: 'Pause time changed', resume_at: 'Resume time changed', skip_step: 'Step skipped', backlog: 'Backlog mode', polish_unfaced: 'Unfaced pieces to polish',
   handover_receipt: 'Receipt accepted for a missing receiver', result_edit: 'Result corrected', final_approval: 'Final approval', laser_entry: 'Entered for the laser', polish_entry: 'Entered for polish',
   fix_pieces: 'Pieces corrected', fix_moly: 'Molies corrected', fix_batch_name: 'Batch name corrected', fix_batch_moly: 'Molies of a batch corrected', fix_cycle_no: 'Cycle numbers corrected',
   cancel_start: 'Start cancelled', cancel_batch: 'Batch cancelled', cancel_laser: 'Laser issue cancelled', cancel_polish: 'Polish issue cancelled' };
@@ -13,7 +13,7 @@ export const FIX_LABEL: Record<string, string> = { start_at: 'Start time changed
 const JOB = 'job_details';
 export const fixLabel = (kind: string, field?: string | null) => (field === JOB ? (kind === 'polish_entry' ? 'Polish job corrected' : 'Laser job corrected') : FIX_LABEL[kind] ?? kind.replace(/_/g, ' '));
 export const FIX_GROUPS = [['cancel', 'Cancelled', ['cancel_start', 'cancel_batch', 'cancel_laser', 'cancel_polish']], ['pieces', 'Pieces, molies & jobs', ['fix_pieces', 'fix_moly', 'fix_batch_moly']],
-  ['time', 'Times & names', ['start_at', 'shutdown_at', 'backlog', 'fix_batch_name', 'fix_cycle_no']], ['result', 'Results', ['result_edit', 'final_approval']],
+  ['time', 'Times & names', ['start_at', 'shutdown_at', 'pause_at', 'resume_at', 'backlog', 'fix_batch_name', 'fix_cycle_no']], ['result', 'Results', ['result_edit', 'final_approval']],
   ['step', 'Steps skipped', ['skip_step', 'polish_unfaced', 'handover_receipt', 'laser_entry', 'polish_entry']]] as const;
 export type FixGroup = (typeof FIX_GROUPS)[number][0];
 export const groupOf = (kind: string, field?: string | null): FixGroup => field === JOB ? 'pieces' : FIX_GROUPS.find(([, , ks]) => (ks as readonly string[]).includes(kind))?.[0] ?? 'step';
