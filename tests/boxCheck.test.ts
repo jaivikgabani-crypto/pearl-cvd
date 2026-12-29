@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addScan, boardIndex, buckets, keyOf, matchLabel, newCheck, openCount, removeScan, resolve, type Seen, unknownKey, whereText } from '../src/lib/boxCheck';
+import { addScan, boardIndex, buckets, keyOf, matchLabel, newCheck, openCount, removeScan, resolve, rowMeta, type Seen, unknownKey, whereText } from '../src/lib/boxCheck';
 import type { Box, Item } from '../src/lib/boxView';
 import { peGuess } from '../src/lib/peCode';
 
@@ -45,5 +45,30 @@ describe('the count', () => {
     let c = addScan(newCheck('A'), { key: unknownKey('CH_1090'), type: 'unknown', id: null, no: 'CH_1090', at: '', where: 'Not looked up' }).check;
     c = addScan(c, seen('chocolate:CH_1090', 'CH_1090')).check;
     expect(Object.keys(c.scans)).toEqual(['chocolate:CH_1090']);
+  });
+});
+
+describe('the figures under a row (29-12-2026)', () => {
+  const meta = (type: 'chocolate' | 'packet' | 'block', items: Item[]) => rowMeta({ type, items }).join(' · ');
+  const ended = '2026-12-26T09:00:00Z';
+  it('pieces, ct, ct a piece, last shutdown in factory time', () => {
+    expect(meta('chocolate', [item('CH_1', { pcs: 30, weight: 258.79, ended })])).toBe('30 pcs · 258.79 ct · 8.63 ct/pc · Ended 26 Dec');
+    expect(meta('chocolate', [item('CH_1', { pcs: 2, weight: 4, ended: '2026-12-26T20:00:00Z' })])).toBe('2 pcs · 4.00 ct · 2.00 ct/pc · Ended 27 Dec');
+  });
+  it('a packet adds its blocks and seeds and takes the latest end', () => {
+    expect(meta('packet', [item('B1', { weight: 1.5, ended: '2026-12-20T09:00:00Z' }), item('B2', { weight: 2.5, ended }), item('S1', { weight: 0.5 })])).toBe('3 pcs · 4.50 ct · 1.50 ct/pc · Ended 26 Dec');
+    const lot = { id: 'l', ct: 100, pcs: 4, part: 25 };
+    expect(meta('packet', [item('B1', { weight: null, lot }), item('B2', { weight: null, lot })])).toBe('2 pcs · ≈ 50.00 ct · ≈ 25.00 ct/pc');
+  });
+  it('what is not known is left out, never a 0', () => {
+    expect(meta('chocolate', [item('CH_1', { pcs: null, weight: 12, ended })])).toBe('12.00 ct · Ended 26 Dec');
+    expect(meta('chocolate', [item('CH_1', { pcs: 30, weight: null })])).toBe('30 pcs');
+    expect(meta('packet', [item('B1', { weight: 2 }), item('B2', { weight: 0 })])).toBe('2 pcs');   // not every piece weighed: no total
+    expect(meta('packet', [])).toBe('');
+    expect(rowMeta(undefined)).toEqual([]);
+  });
+  it('the board gives each row its own pieces', () => {
+    expect(ix.refs.get('packet:PKT-21')!.items.map((i) => i.no)).toEqual(['B22408']);
+    expect(ix.refs.get('chocolate:CH_1062')!.items).toHaveLength(1);
   });
 });

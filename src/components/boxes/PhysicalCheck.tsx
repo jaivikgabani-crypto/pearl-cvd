@@ -1,7 +1,7 @@
 'use client';
 // Physical check of one box (28-12-2026, Admin and Owner): scan every chocolate and packet in it, see what matches, what is missing and what
 // does not belong, and put each one right by hand with the box actions the Vault already has. Rules: lib/boxCheck.ts.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
 import { PeCode } from '@/components/PeCode';
 import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
@@ -9,7 +9,7 @@ import { ScanSheet } from '@/components/Scanner';
 import { Button, Empty, List, Page, Tabs } from '@/components/ui';
 import { STATUS_WORD } from '@/lib/adminFix';
 import { batchFacts, type BatchLot, batchLots, fetchBatchMembers, preferredLots } from '@/lib/batchLots';
-import { addScan, boardIndex, buckets, type Check, keyOf, type Kind, KIND_WORD, loadCheck, lotKind, matchLabel, newCheck, openCount, type Ref, removeScan, resolve, type Row, saveCheck, type Seen, unknownKey, whereText } from '@/lib/boxCheck';
+import { addScan, boardIndex, buckets, type Check, keyOf, type Kind, KIND_WORD, loadCheck, lotKind, matchLabel, newCheck, openCount, type Ref, removeScan, resolve, type Row, rowMeta, saveCheck, type Seen, unknownKey, whereText } from '@/lib/boxCheck';
 import { boxTitle, mayHold, piecesOnly } from '@/lib/boxRole';
 import { type Box, type BoxLot, type Item, lotRule } from '@/lib/boxView';
 import { useTouch } from '@/lib/device';
@@ -145,7 +145,8 @@ export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canA
         {!rows.length ? <Empty>{tab === 'matched' ? 'Nothing matched yet.' : tab === 'missing' ? (expected.length ? 'Nothing is missing.' : 'The app has nothing in this box.') : 'Nothing unexpected.'}</Empty> : <List>{rows.map((r) => (
           <li key={r.key} className="space-y-2 px-4 py-3" data-row={tab}>
             <p>{r.type === 'unknown' ? <span className="break-all font-semibold text-slate-900">{r.no}</span> : <PeCode no={r.no} hint={hints.get(r.no)} />}
-              <span className="block text-sm text-slate-600">{r.type === 'unknown' ? r.where : [KIND_WORD[r.type], tab === 'unexpected' ? `App has it: ${r.where}` : null].filter(Boolean).join(' · ')}</span>
+              <span className="block text-sm text-slate-600" data-meta>{r.type === 'unknown' ? r.where : [KIND_WORD[r.type], ...rowMeta(ix.refs.get(r.key))].map((m, i) => <Fragment key={i}>{i > 0 && ' · '}<span className="whitespace-nowrap">{m}</span></Fragment>)}</span>
+              {r.type !== 'unknown' && tab === 'unexpected' && <span className="block text-sm text-slate-600">App has it: {r.where}</span>}
               {r.resolution && <span className="block text-sm font-semibold text-emerald-800">{r.resolution}</span>}
               {tab === 'unexpected' && !r.resolution && check.scans[r.key]?.cannot && <span className="block text-sm text-amber-800">{check.scans[r.key].cannot}</span>}</p>
             {tab === 'unexpected' && !r.resolution && <div className="flex flex-wrap gap-2">
