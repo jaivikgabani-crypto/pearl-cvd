@@ -1,7 +1,7 @@
 'use client';
 // The Run Feed of a machine's run (owner 24-12-2026): the story bar on top (tap a dot → that moment), filter chips, then the run shift by
-// shift on one rail: what changed, what was found, what is planned. Every reading stands there with all its values (owner 26-12-2026).
-// All rules live in lib/runFeed.ts; this file only draws.
+// shift on one rail. Signal only (owner 29-12-2026): milestones, changes and faults, one digest per shift with the steady readings folded
+// into it, and everything a person entered. All rules live in lib/runFeed.ts and lib/runSignal.ts; this file only draws.
 import FilterBar from '@/components/ui/FilterBar';
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
@@ -9,7 +9,7 @@ import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
 import { fmtN } from '@/lib/runInsight';
-import { type ArcKind, byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filterCount, FILTERS, inFilter, shiftOf, shiftSummary, storyArc, dateShown } from '@/lib/runFeed';
+import { type ArcKind, byShiftGroup, type Delta, type DefectChip, type EType, type FeedEntry, type FeedFilter, filtered, FILTERS, shiftOf, storyArc, dateShown } from '@/lib/runFeed';
 import type { Photo } from '@/lib/runData';
 import type { PhotoInfo } from '@/lib/photoInfo';
 
@@ -22,7 +22,8 @@ const LOOK: Record<EType, Look> = {
   shutdown: { t: 'Shut down', ic: 'end', dot: AM, tag: 'text-amber-900' }, recipe: { t: 'Recipe', ic: 'pre', dot: SK, tag: 'text-slate-900' }, leak: { t: 'Leak test', ic: 'gap', dot: VI, tag: 'text-violet-900' },
   heat: { t: 'PE15', ic: 'heat', dot: AM, tag: 'text-amber-900' }, stage: { t: 'Chamber prep', ic: 'checklist', dot: SK, tag: 'text-slate-900' }, stop: { t: 'Methane stop', ic: 'idle', dot: AM, tag: 'text-amber-900' },
   resume: { t: 'Resume', ic: 'start', dot: EM, tag: 'text-emerald-800' }, result: { t: 'Cycle result', ic: 'result', dot: SK, tag: 'text-slate-900' }, clean: { t: 'Cleaning', ic: 'back', dot: EM, tag: 'text-emerald-800' },
-  edit: { t: 'Admin edit', ic: 'override', dot: VI, tag: 'text-violet-900' } };
+  edit: { t: 'Admin edit', ic: 'override', dot: VI, tag: 'text-violet-900' },
+  milestone: { t: 'Machine', ic: 'start', dot: EM, tag: 'text-slate-900' }, episode: { t: 'Change', ic: 'pre', dot: SK, tag: 'text-slate-900' }, digest: { t: 'Shift digest', ic: 'checklist', dot: SL, tag: 'text-slate-700' } };
 export const entryTitle = (e: Pick<Entry, 'type' | 'tag'>) => e.tag ?? LOOK[e.type].t;
 const ARC: Record<ArcKind, { t: string; ic: string; dot: string }> = { start: { t: 'Start', ic: 'start', dot: EM }, defect: { t: 'Defect', ic: 'defect', dot: AM }, change: { t: 'Changed', ic: 'pre', dot: SK }, recipe: { t: 'Recipe', ic: 'pre', dot: SK },
   plan: { t: 'Plan', ic: 'checklist', dot: SK }, stop: { t: 'Stop', ic: 'idle', dot: RD }, resume: { t: 'Resume', ic: 'start', dot: EM }, leak: { t: 'Leak rate failed', ic: 'gap', dot: RD }, escalation: { t: 'Escalation', ic: 'maintenance', dot: AM },
@@ -39,21 +40,21 @@ type Pics = { urls: Record<string, string>; full: Record<string, string>; code: 
 type LabelOf = (k: string) => string;
 
 export default function RunFeed({ entries, running, now, label, unit, ...pics }: { /** oldest first */ entries: Entry[]; running: boolean; now: number; label: LabelOf; unit: LabelOf } & Pics) {
-  const [f, setF] = useState<FeedFilter>('all'); const [more, setMore] = useState(false); const [hit, setHit] = useState<string | null>(null);
+  const [f, setF] = useState<FeedFilter>('key'); const [more, setMore] = useState(false); const [hit, setHit] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const list = useMemo(() => [...entries].reverse(), [entries]); const arc = useMemo(() => storyArc(entries), [entries]);
-  const groups = useMemo(() => byShiftGroup(list.filter((e) => inFilter(e, f))), [list, f]);
-  const shown = more ? groups : groups.slice(0, 4); const cur = shiftOf(now).key;
+  const groups = useMemo(() => byShiftGroup(filtered(list, f)), [list, f]);
+  const shown = more ? groups : groups.slice(0, 10); const cur = shiftOf(now).key;
   // a dot on the bar: make sure its entry is on the page, then bring it to the middle and light it up for a moment
-  const go = (id: string) => { if (!entries.some((e) => e.id === id && inFilter(e, f))) setF('all'); setMore(true); setHit(id);
+  const go = (id: string) => { if (!filtered(list, f).some((e) => e.id === id)) setF('key'); setMore(true); setHit(id);
     setTimeout(() => box.current?.querySelector(`[data-entry="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60); setTimeout(() => setHit(null), 2600); };
   return <div ref={box} className="space-y-3">
     {arc.length > 1 && <StoryBar arc={arc} running={running} on={hit} go={go} />}
-    <FilterBar label="Filter the feed" value={f} onChange={(k) => { setF(k); setMore(false); }} items={FILTERS.map((x) => { const n = filterCount(list, x.k);
-      return [x.k, <>{x.label}<span className="ui-ink-2 ml-1.5 text-xs font-medium tabular-nums">{n}</span></>, !n && x.k !== 'all']; })} />
+    <FilterBar label="Filter the feed" value={f} onChange={(k) => { setF(k); setMore(false); }} items={FILTERS.map((x) => { const n = filtered(list, x.k).length;
+      return [x.k, <>{x.label}<span className="ui-ink-2 ml-1.5 text-xs font-medium tabular-nums">{n}</span></>, !n && x.k !== 'key']; })} />
     {!groups.length && <p className="surface p-3 text-sm text-slate-700">Nothing written in this run yet.</p>}
     {shown.map((g) => <section key={g.key} aria-label={`${g.kind === 'day' ? 'Day' : 'Night'} shift ${dayName(g.from, now)}`}>
-      <ShiftHead g={g} all={list.filter((e) => shiftOf(e.at).key === g.key)} now={now} live={running && g.key === cur} />
+      <ShiftHead g={g} now={now} live={running && g.key === cur} />
       <ol className="relative mt-2 space-y-2.5 pl-9">
         <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-0.5 rounded bg-slate-500/20" />
         {g.e.map((e) => <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
@@ -82,17 +83,10 @@ function StoryBar({ arc, running, on, go }: { arc: ReturnType<typeof storyArc>; 
     </ol></div>;
 }
 
-function ShiftHead({ g, all, now, live }: { g: ReturnType<typeof byShiftGroup<Entry>>[number]; all: Entry[]; now: number; live: boolean }) {
-  const s = shiftSummary(all); const pill = 'rounded-md px-1.5 py-0.5 font-medium tabular-nums';
+function ShiftHead({ g, now, live }: { g: ReturnType<typeof byShiftGroup<Entry>>[number]; now: number; live: boolean }) {
   return <header className="rounded-xl bg-slate-500/10 px-3 py-2">
     <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-slate-900">{g.kind === 'day' ? '☀' : '☾'} {g.kind === 'day' ? 'Day' : 'Night'} · {dayName(g.from, now)}
-      <span className="text-xs font-normal tabular-nums text-slate-600">{SHIFT_HOURS[g.kind]}</span>{live && <span className="ml-auto rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">Now</span>}</p>
-    <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-700">
-      {s.readings > 0 && <span className={`${pill} bg-white`}>{s.readings} reading{s.readings > 1 ? 's' : ''}</span>}{s.temp && <span className={`${pill} bg-white`}>{s.temp} °C</span>}
-      {s.changes > 0 && <span className={`${pill} bg-slate-500/10 text-slate-900`}>{s.changes} change{s.changes > 1 ? 's' : ''}</span>}
-      {s.stops > 0 && <span className={`${pill} bg-red-500/10 text-red-800`}>{s.stops} stop{s.stops > 1 ? 's' : ''}</span>}
-      {s.defects.slice(0, 3).map((d) => <span key={d.label} className={`${pill} ${d.serious ? 'bg-red-500/10 text-red-800' : 'bg-amber-400/15 text-amber-900'}`}>{d.label}{d.n ? ` ${d.n}` : ''}</span>)}
-      {s.people.length > 0 && <span className="text-slate-600">{s.people.slice(0, 3).join(', ')}{s.people.length > 3 ? ` +${s.people.length - 3}` : ''}</span>}</p></header>;
+      <span className="text-xs font-normal tabular-nums text-slate-600">{SHIFT_HOURS[g.kind]}</span>{live && <span className="ml-auto rounded-full bg-emerald-700 px-2 py-0.5 text-[11px] font-semibold text-white">Now</span>}</p></header>;
 }
 
 const Dot = ({ look }: { look: Look }) => <span aria-hidden className={`absolute -left-9 top-2.5 grid h-7 w-7 place-items-center rounded-full ring-1 ring-inset ${look.dot}`} style={{ backgroundClip: 'padding-box' }}><Glyph k={look.ic} className="h-4 w-4" /></span>;
@@ -117,15 +111,17 @@ const DefectPill = ({ d }: { d: DefectChip }) => <span className={`inline-flex i
   {d.label}{d.n !== null && <span className="tabular-nums">{d.n} pc{d.n === 1 ? '' : 's'}</span>}{!!d.pieces?.length && <span className="text-xs font-medium tabular-nums">no. {d.pieces.join(', ')}</span>}</span>;
 
 function EntryCard({ e, now, hit, label, unit, urls, full, code, infoOf }: { e: Entry; now: number; hit: boolean; label: LabelOf; unit: LabelOf } & Pics) {
-  const k = LOOK[e.type]; const [all, setAll] = useState(false); const cap = e.type === 'result' || all ? 99 : 6; const warn = e.defects?.length || e.events?.length;
-  const look = e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
-  const altOf = (p: Entry['photos'][number]) => `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(e)} ${clock(p.taken_at)}`;
-  const have = e.photos.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p), info: infoOf(e, p) }));   // all of the entry, also behind "Show all"
+  const k = LOOK[e.type]; const [all, setAll] = useState(false); const cap = e.type === 'result' || all ? 99 : e.type === 'digest' ? 3 : 6; const warn = e.defects?.length || e.events?.length;
+  const look = e.alert && (e.type === 'episode' || e.type === 'milestone') ? { ...k, dot: RD, tag: 'text-red-800' } : e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
+  const own = (p: Entry['photos'][number]) => (e.folded as Entry[] | undefined)?.find((x) => x.photos.includes(p)) ?? e;   // a digest's photo is its reading's
+  const altOf = (p: Entry['photos'][number]) => `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(own(p))} ${clock(p.taken_at)}`;
+  const have = e.photos.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p), info: infoOf(own(p), p) }));   // all of the entry, also behind "Show all"
   return <li data-entry={e.id} className="relative"><Dot look={look} />
     <div className={`surface space-y-2 p-3 transition-shadow ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
-      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${k.tag}`}>{entryTitle(e)}</b>
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${look.tag}`}>{entryTitle(e)}</b>
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
-        <span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></p>
+        {e.type !== 'digest' && <><span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></>}
+        {!!e.folded?.length && <span className="ml-auto tabular-nums">{e.folded.length} reading{e.folded.length > 1 ? 's' : ''}{e.photos.length ? ` · ${e.photos.length} photo${e.photos.length > 1 ? 's' : ''}` : ''}</span>}</p>
       {!!warn && <p className="flex flex-wrap gap-1.5">{e.defects?.map((d) => <DefectPill key={d.label} d={d} />)}{e.events?.map((x) => <span key={x} className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-sm font-semibold text-amber-900">{x}</span>)}</p>}
       {e.type === 'recipe' ? <div className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900">{e.lines.map((l, i) => <p key={i} className={i ? '' : 'font-semibold'}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}</div>
         : e.lines.map((l, i) => <p key={i} className={`text-[15px] leading-snug ${l.tone ? TONE[l.tone] : 'text-slate-800'}`}>{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
@@ -135,7 +131,7 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code, infoOf }: { e: 
         : <p className="flex items-start gap-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
       {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
         <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => (
-          <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} info={infoOf(e, p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
+          <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} info={infoOf(own(p), p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
         {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-slate-900 underline">Show all {e.photos.length} photos</button>}</div>}
     </div></li>;
 }

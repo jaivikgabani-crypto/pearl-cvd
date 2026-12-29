@@ -7,7 +7,9 @@ import KodllinRecord from '@/components/KodllinRecord';
 import PhotoView from '@/components/PhotoView';
 import { usePlotUrls } from '@/lib/plots';
 import { useState } from 'react';
-import { act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
+import { hhmm, act, batchTitle, depositionHours, fmtHours, type Floor, hoursSince, type Machine, nextCycleNo, stoppedSince, batchHint } from '@/lib/floor';
+import { plcOf, useTelemetry } from '@/lib/telemetry';
+import PlcMark from './PlcMark';
 import { cleaningProgress, isPlainAdmin } from '@/lib/sop';
 import HandoverCard from './HandoverCard';
 import PauseEdit from './PauseEdit';
@@ -71,7 +73,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
   const runView = m.state === 'operational' ? actions.find((a) => a.view === 'running') : undefined;
   const others = actions.filter((a) => a !== primary && a !== runView && !(a.primary && prep.may && a.view === prep.v?.view));
   const age = (iso?: string | null) => fmtHours(hoursSince(iso));
-  const stopped = stoppedSince(m.cycle); const depH = m.state === 'operational' ? depositionHours(m.cycle) : null;
+  const stopped = stoppedSince(m.cycle); const tel = useTelemetry(person?.personId); const plc = plcOf(tel.list, m.cycle?.id);
+  const depH = m.state === 'operational' ? (plc?.growth_h || depositionHours(m.cycle)) : null;
   const head = shut ? { t: 'Shut down · result due', s: `Shut down ${fmt(m.cycle!.shutdown_at)} · deposition ${fmtHours(depH)} (frozen) · resume same cycle, or post-leak test → open the chamber → result` }
     : stopped ? { t: 'Stopped · methane off', s: `Since ${fmt(stopped)} · deposition ${fmtHours(depH)} · resume when it runs again` }
     : m.state === 'operational' ? { t: 'Growing', s: `Deposition ${fmtHours(depH)} · last reading ${m.last_reading ? `${age(m.last_reading.taken_at)} ago` : 'none'}` }
@@ -93,7 +96,8 @@ export default function Overview({ m, floor, go }: { m: Machine; floor: Floor; g
             {m.state === 'operational' && m.cycle && <p className="mb-1.5 flex flex-wrap items-center gap-2">
               <span className="flex min-w-0 text-xl">{m.batch ? <PeCode no={m.batch.batch_no} hint={batchHint(m.batch, m)} now serial={false} /> : <BatchName machine={m.code} run={m.cycle.run_no} asTitle />}</span>
               <span aria-label={`Cycle ${m.cycle.cycle_no}`} className="rounded-lg bg-slate-500/10 px-2.5 py-1 text-base font-semibold leading-none text-slate-800">Cycle {m.cycle.cycle_no}</span></p>}
-            <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}</p>
+            <p className="text-xl font-bold">{head.t}</p><p className="text-sm text-slate-500">{head.s}{plc?.growth_h && m.state === 'operational' ? <PlcMark /> : null}</p>
+            {plc && m.state === 'operational' && <p className="text-xs text-slate-600">{hhmm(plc.growth_h)} growth · {hhmm(plc.treatment_h)} treatment · {hhmm(plc.total_h)} total</p>}
             {m.batch && <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm">{m.state !== 'operational' ? <PeCode no={m.batch.batch_no ?? 'New batch (number on sync)'} hint={batchHint(m.batch, m)} now /> : <span className="text-slate-500">{m.batch.batch_no ?? 'New batch (number on sync)'}</span>}
               <span className="text-slate-500"> · {m.batch.total_pieces} pcs{Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight) ? ` · ${Number(m.cycle?.weight_entering ?? m.batch.weight_now ?? m.batch.total_weight).toFixed(2)} ct` : ''}{m.cycle?.run_no && m.state !== 'operational' ? ` · ${m.cycle.run_no}` : ''}</span></p>}</div>
           {plot && <PhotoView src={plot} alt={`Plotting photo ${m.code}`} className="h-16 w-16" />}

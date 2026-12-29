@@ -10,7 +10,9 @@ import { cycleDefects, rpPct } from '@/lib/runInsight';
 import { readyText } from '@/lib/maintenance';
 import { byLine, clock, countdown, handoverOf, unreadFor } from '@/lib/shiftHandover';
 import type { PrepView } from '@/lib/prepView';
+import type { PlcHours } from '@/lib/runSignal';
 import { gasAlerts, type Live } from '@/lib/telemetry';
+import PlcMark from './PlcMark';
 
 
 export const READING_OVERDUE_H = 4;
@@ -21,13 +23,13 @@ const WHITE = 'bg-white ring-slate-900/[0.06]'; const RED = 'bg-red-50 ring-red-
 const TONE: Record<MState, Tone> = { operational: 'green', down: 'red', prep_needed: 'neutral', cleaning: 'neutral', available: 'neutral', loaded: 'neutral' };
 const DOT: Record<Tone, string> = { neutral: 'bg-slate-400', green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-500', blue: 'bg-sky-500', violet: 'bg-violet-500' };
 
-export default function MachineTile({ m, now, href, onPick, me, prep, live }: { m: Machine; now: number; href: string; /** the person looking: their own notes are not unread to them */ me?: string | null; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
+export default function MachineTile({ m, now, href, onPick, me, prep, live, plc }: { m: Machine; now: number; href: string; /** the person looking: their own notes are not unread to them */ me?: string | null; /** tap asks what to do (reading or machine page) instead of opening href */ onPick?: () => void;
   /** prep, cleaning and shut-down progress: only for the CVD operator and the Shift Incharge (owner 25-12-2026) */ prep?: PrepView | null;
-  /** the reactor PC's reading, passed only while it is fresh: the detected recipe and gas check (0198) */ live?: Live }) {
+  /** the reactor PC's reading, passed only while it is fresh: the detected recipe and gas check (0198) */ live?: Live; /** growth hours from the machine's log (0200) */ plc?: PlcHours | null }) {
   const status = machineStatus(m);   // one status for every screen (audit P1-6)
   const shut = status === 'shut';   // owner 14-12-2026: shut down, waiting for the result
   // active methane hours as H:MM, the same depositionHours() as the machine page (owner 21-12-2026)
-  const run = m.state === 'operational' ? (m.cycle?.start_at ? depositionHours(m.cycle, now) : hoursSince(m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now)) : null;
+  const run = m.state === 'operational' ? (plc?.growth_h ? plc.growth_h : m.cycle?.start_at ? depositionHours(m.cycle, now) : hoursSince(m.since, shut ? new Date(m.cycle!.shutdown_at!).getTime() : now)) : null;
   const { h: read, none } = readingAge(m, now); const late = m.state === 'operational' && !shut && (read == null || read > READING_OVERDUE_H);
   // the batch's name on every machine card (owner 10-12-2026: machine + run name); its first machine in front when it started elsewhere
   // owner 20-12-2026: a machine in Maintenance shows "No run" (no stale run name or piece count), only its reason pill
@@ -70,7 +72,7 @@ export default function MachineTile({ m, now, href, onPick, me, prep, live }: { 
       <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-slate-700"><span className={`h-2 w-2 shrink-0 rounded-full ${DOT[t.tone]}`} />{state}</span>
       <span className="flex min-h-5 flex-wrap items-baseline gap-x-1.5 text-sm">{runNo ? <><BatchName run={tag} asTitle />{cycNo ? <span className="text-xs font-semibold text-slate-600">· C{cycNo}</span> : null}</>
         : <span className="text-slate-500">No run</span>}</span>
-      {cyc && <span className="text-sm tabular-nums text-slate-700"><span className="font-semibold text-slate-900">{hhmm(run)}</span> active</span>}
+      {cyc && <span className="text-sm tabular-nums text-slate-700"><span className="font-semibold text-slate-900">{hhmm(run)}</span> active{plc?.growth_h ? <PlcMark /> : null}</span>}
       {live && <RecipeCheck l={live} compact />}
       {alerts.length > 0 && <span className="mt-auto flex flex-col items-start gap-1">{alerts.map((x) => <span key={x.t} className="max-w-full"><span className={`${pill} ${x.by || plans.length ? 'line-clamp-1!' : ''} ${x.c}`}>{x.t}</span>{x.by && <span className="block truncate px-1.5 text-[11px] leading-4 text-slate-600">{x.by}</span>}</span>)}</span>}
     </Link>
