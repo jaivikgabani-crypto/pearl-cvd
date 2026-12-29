@@ -33,3 +33,9 @@ export const labelHref = (l: WaitLot): string | null => (l.packet_id ? `/packet?
 export const waitingIds = (w: Waiting | null) => new Set((w?.lots ?? []).flatMap((l) => (l.kind === 'chocolate' ? [l.id] : l.packet_id ? [l.packet_id] : [])));
 export const lotHint = (l: WaitLot): PeHint => (l.kind === 'pieces' || l.kind === 'held' ? { kind: 'batch', machine: l.machine, run: l.run, on: l.machine } : { machine: l.machine, run: l.run });
 export const NOT_IN_BOX = 'Not in the box yet';
+/** "Ended 28 Dec, 8:50 pm" for what came out of a cycle, the time alone for a packet or held pieces; factory time */
+export function waitTime(l: Pick<WaitLot, 'kind' | 'at'>): string | null {
+  const t = new Date(l.at); if (!l.at || Number.isNaN(t.getTime())) return null;
+  const s = t.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true });
+  return l.kind === 'chocolate' || l.kind === 'pieces' ? `Ended ${s}` : s;
+}

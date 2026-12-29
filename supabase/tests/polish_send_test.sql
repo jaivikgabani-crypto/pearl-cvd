@@ -184,6 +184,7 @@ begin
   update weighed_lot_pieces set is_current = false where piece_id in (select piece_id from polish_job_pieces where job_id in (pj, pj2));   -- 0178: as before that polish weighed them
   update polish_jobs set status = 'issued' where id = pj2; update batches set layout_version = layout_version where id = bat;
   if polish_weight_in(pj2) = 20 and polish_weight_in(pj) = 90 then n := 1; else n := 0; end if;
+  update polish_jobs set weight_in = null where id = pj;   -- a job from before 0194: nothing was entered at issue
   delete from polish_job_pieces where job_id = pj and cell_no = 3;
   if n = 1 and polish_weight_in(pj) is null then passed := passed + 1; else failed := failed || ('P18 ' || coalesce(polish_weight_in(pj)::text, 'null') || ' ' || n); end if;
 

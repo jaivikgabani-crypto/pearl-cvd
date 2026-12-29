@@ -72,7 +72,7 @@ export function projectLaser(base: Laser, items: OutboxItem[]): Laser {
       if (l.pending.some((j) => j.id === p.job_id)) continue;   // the snapshot already has it
       l.pending.push({ id: p.job_id, job_no: null, operation: p.operation, processes: p.processes ?? null, notes: p.notes ?? null, sr_target_um: p.sr_target_um ?? null, target_um: p.target_um ?? null, slices_per: p.slices_per ?? null, status: 'issued', issued_at: it.device_time, pending: true,
         to: l.operators.find((o) => o.id === p.person_id)?.name ?? l.parties.find((o) => o.id === p.party_id)?.name ?? '?', outside: !!p.party_id,
-        challan_no: p.challan_no ?? null, input_weight: p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
+        challan_no: p.challan_no ?? null, input_weight: p.total_ct ?? p.pieces.reduce((s: number, x: { weight?: number }) => s + (x.weight ?? 0), 0),
         inputs: p.pieces.map((x: Record<string, unknown>) => ({ id: x.input_id as string, piece_type: x.piece_type, piece_id: x.piece_id, piece_no: x.piece_no,
           code: x.code ?? null, status: 'pending', weight: x.weight ?? null, length: x.length ?? null, width: x.width ?? null, height: x.height ?? null,
           has_seed: null, seed: null, batch_no: x.batch_no ?? null, cells: null })) });

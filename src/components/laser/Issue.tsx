@@ -5,6 +5,8 @@ import { PeCode } from '@/components/PeCode';
 import { useDraftState } from '@/lib/drafts';
 import { useNumKeys } from '@/lib/numkeys';
 import DraftBar from '@/components/DraftBar';
+import EnteringCt from '@/components/EnteringCt';
+import { ctFor, ctValue, knownCt, lotKey } from '@/lib/enteringCt';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Issued from '@/components/Issued';
@@ -71,6 +73,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   });
   const [dropped, setDropped] = useDraftState<string[]>(DK, 'dropped', []);   // taken off the list by hand: never put back by a refresh
   const [sr, setSr] = useDraftState(DK, 'sr', ''); const [per, setPer] = useDraftState(DK, 'per', '');   // target height of the seed and slices per block, as typed
+  const [typedCt, setTypedCt] = useDraftState<{ key: string; v: string }>(DK, 'ct', { key: '', v: '' });   // entering weight as typed, for these pieces
   const [face, setFace] = useDraftState<string | null>(DK, 'face', null);   // height after facing; null = not touched: the average of the picked pieces
   useEffect(() => { if (batchId) void refreshFloor(true); }, [batchId]);   // a piece put on hold or taken out a moment ago must not be on this list
   useEffect(() => {   // the batch arrived or changed: its pieces come in, those that left it (held, swapped) go out (the chosen process stays)
@@ -193,12 +196,15 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
   const opsShown = allOps || !opsMain.length ? ops : opsMain; const opsHidden = ops.length - opsMain.length;
   const sum = picked.reduce((s, p) => s + Number(p.weight ?? 0), 0);
   // all picked pieces are one batch's, weighed only together at end cycle: that weight is the total
-  const together = forBatch && picked.length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
+  const together = forBatch && picked.length === batchPicks(forBatch).length && picked.every((p) => p.weight == null && p.batch_no === (forBatch.batch_no ?? null)) ? forBatch.weight_now ?? forBatch.last_cycle?.output_weight ?? null : null;
   const total = Number(together ?? sum); const lots = picked.map((p) => ({ weight: p.weight, lot: lotOf(p.piece_id) }));
   const totalText = together == null && lots.some((x) => x.lot || !(Number(x.weight) > 0)) ? ctText(weigh(lots)) : `${total.toFixed(3)} ct`;   // weighed with others (0178), or not at all: never 0.000 ct
+  // entering weight (0194): filled in when exactly known, typed from the scale when not
+  const ctKey = lotKey(picked.map((p) => p.piece_id)); const known = knownCt(lots, together); const ctText0 = ctFor(typedCt, ctKey, known); const ct = ctValue(ctText0);
   const go = () => {
     setErr(null);
     if (!picked.length) return setErr('Add at least one piece.');
+    if (ct === null) return setErr('Enter the entering weight (ct) of this lot.');
     if (!to) return setErr(outside ? 'Choose the outside party.' : 'Choose the laser operator.');
     const bad = badAim(procs, aim) ?? issueProblem(procs, types, aims); if (bad) return setErr(bad);
     if (!forBatch && mixed && homes.some(Boolean)) return setErr(`${batchTitle(homes.find(Boolean)!, 'A batch')}: the pieces of a batch go on their own issue. Take the others off this list.`);
@@ -258,6 +264,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
                 <span className="block text-xs text-slate-500">After cycle {lastCycleNo(b)} · separated, in the lab</span></span>
               <span className="font-semibold text-slate-900">Pick all →</span></Link></li>))}</ul>
         </section>)}
+      {picked.length > 0 && <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Weight"><EnteringCt value={ctText0} known={known} onChange={(v) => setTypedCt({ key: ctKey, v })} /></section>}
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Operator">
         {/* in-house laser is the usual way; an outside party is rare (owner 09-12-2026), so it is a small link */}
         <div className="flex items-center justify-between gap-2">
@@ -293,12 +300,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       <div className="ui-nest kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
         <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {totalText}{together != null ? ' (weighed together)' : ''}</p>
         {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
-        <button onClick={go} disabled={!picked.length} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
+        <button onClick={go} disabled={!picked.length || ct === null} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>
       {signing && <TwoSignOff first={outside ? undefined : { title: 'Taken by (laser)', signer: to, allowedRoles: ['laser'] }} second={{ title: 'Handed over by (lab)' }} onCancel={() => setSigning(false)} onSigned={async (taker) => {
         const jobId = uuid();
         await act('laser.issue', { job_id: jobId, operation: op, person_id: outside ? null : to, party_id: outside ? to : null,
-          challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null,
+          challan_no: outside ? challan.trim() || null : null, rate_basis: outside ? basis : null, rate: outside && rate ? Number(rate) : null, total_ct: ct,
           gate_out_at: outside ? new Date().toISOString() : null, notes: notes.trim() || null, processes: procs, ...Object.fromEntries(Object.entries(aimSaved(procs, aims)).filter(([k, v]) => v != null || (k === 'sr_target_um' && aimsFor(procs).seed))), taken_by: taker?.id ?? null,
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(jobBatch ? { batch_id: jobBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
@@ -307,7 +314,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
         dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);
-        setIssued({ id: jobId, what: `${picked.length} pcs · ${totalText}`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${ct} ct`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
       }} />}
     </div>
   );
