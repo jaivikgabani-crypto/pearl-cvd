@@ -1,10 +1,10 @@
--- 0195: box_board() says when a block or seed last came out of a cycle ('ended'; chocolates have had it since 0085), for the Physical Check rows.
+-- 0196: box_board() says when a block or seed last came out of a cycle ('ended'; chocolates have had it since 0085), for the Physical Check rows.
 -- Read only: one function and two new fields. Safe to run twice.
 create or replace function pg_temp.patch(p_fn text, p_mark text, p_old text, p_new text) returns void language plpgsql as $f$
 declare src text := pg_get_functiondef(p_fn::regprocedure);
 begin
   if src like '%' || p_mark || '%' then return; end if;
-  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0195: text not found exactly once in % (%)', p_fn, p_mark; end if;
+  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0196: text not found exactly once in % (%)', p_fn, p_mark; end if;
   execute replace(src, p_old, p_new);
 end $f$;
 
@@ -29,5 +29,5 @@ do $$ declare r text; begin   -- only box_board() (security definer) calls it
   end loop;
 end $$;
 
-select pg_temp.patch('public.box_board()', '/* 0195 block */', $q$/* 0190 block */ 'state', bs.state,$q$, $q$/* 0190 block */ 'state', bs.state, /* 0195 block */ 'ended', piece_ended(k.id),$q$);
-select pg_temp.patch('public.box_board()', '/* 0195 seed */', $q$/* 0190 seed */ 'state', bs.state,$q$, $q$/* 0190 seed */ 'state', bs.state, /* 0195 seed */ 'ended', piece_ended(s.id),$q$);
+select pg_temp.patch('public.box_board()', '/* 0196 block */', $q$/* 0190 block */ 'state', bs.state,$q$, $q$/* 0190 block */ 'state', bs.state, /* 0196 block */ 'ended', piece_ended(k.id),$q$);
+select pg_temp.patch('public.box_board()', '/* 0196 seed */', $q$/* 0190 seed */ 'state', bs.state,$q$, $q$/* 0190 seed */ 'state', bs.state, /* 0196 seed */ 'ended', piece_ended(s.id),$q$);

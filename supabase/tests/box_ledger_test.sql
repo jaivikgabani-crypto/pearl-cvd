@@ -179,7 +179,7 @@ begin
      and exists (select 1 from jsonb_array_elements(lot->'rows') e where e->>'id' = ids[2]::text) = (select box_id is null and last_box_id is not null and status = 'available' from blocks where id = ids[2])
      then passed := passed + 1; else failed := failed || ('L14 ' || lot::text); end if;
 
-  -- L15 (0195) a piece says when it last came out of a cycle: grown = that end; never grown = nothing; held before the cycle = nothing
+  -- L15 (0196) a piece says when it last came out of a cycle: grown = that end; never grown = nothing; held before the cycle = nothing
   perform pg_temp.as_(s_adm);
   txt := '';
   if piece_ended(ids[1]) is distinct from (select end_at from cycles where id = (c2->>'cycle')::uuid) then txt := txt || 'grown '; end if;
