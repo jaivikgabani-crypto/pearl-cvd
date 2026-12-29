@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { Category } from './alarmRules';
 import { useReload } from './answer';
+import { isOpen, useLockState } from './recipeLock';
 import { supabase } from './supabase';
 
 export interface AlarmNow { label: string; category: Category; since: string }
@@ -67,7 +68,8 @@ export function useAlarmDesk(who: string | null | undefined): { rows: DeskAlarm[
  *  `who` = the person signed in: what the server sends depends on them (gases: Owner only) and phones are shared, so the kept copy is theirs. */
 export function useTelemetry(who: string | null | undefined): { list: Live[]; now: number } {
   const on = !!who;
-  const { data, reload } = useReload<Live[]>(on ? `telemetry_live:${who}` : null, () => supabase().rpc('telemetry_live'));
+  useLockState(who);   // an unlock or a lock asks again: the server sends more, or less
+  const { data, reload } = useReload<Live[]>(on ? `telemetry_live:${who}${isOpen(who) ? ':open' : ''}` : null, () => supabase().rpc('telemetry_live'));
   const [tick, setTick] = useState(() => Date.now()); const [skew, setSkew] = useState(0);
   useEffect(() => {
     if (!on) return;
