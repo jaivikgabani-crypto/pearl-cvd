@@ -10,6 +10,7 @@ import { Empty, Loading, Section, Stat } from '@/components/ui';
 import type { Machine } from '@/lib/floor';
 import { photoLinks } from '@/lib/photos';
 import { isOwner } from '@/lib/desk';
+import { GAS_KEYS, useRecipesHidden, withoutGases } from '@/lib/recipeLock';
 import { useSession } from '@/lib/session';
 import { plansText } from '@/lib/shiftHandover';
 import { defectLines } from '@/lib/saved';
@@ -22,8 +23,8 @@ export const FIELDS: [key: string, label: string, unit?: string][] = [
   ['temp', 'Temp', '°C'], ['power', 'Power', 'W'], ['ref_power', 'RP'], ['chamber_set', 'Chamber set'], ['chamber', 'Chamber'],
   ['plenum_set', 'Plenum set'], ['plenum', 'Plenum'], ['h2', 'H2', 'sccm'], ['ch4', 'CH4'], ['o2', 'O2'], ['n2', 'N2'], ['ar', 'Ar'],
   ['m_torr', 'Pressure', 'mTorr'], ['moly_temp', 'Moly temp', '°C'], ['moly_h', 'Moly H', 'mm'], ['total_pcs', 'Pcs'], ['size', 'Size', 'mm']];
-/** the recipe's gases: with the recipe name, the Owner's only (28-12-2026) */
-const GASES = ['ch4', 'n2', 'ar'];
+/** the recipe's gases: with the recipe name, an unlocked Owner's only (28-12-2026, 0193) */
+const GASES: string[] = [...GAS_KEYS];
 const TRENDS = ['temp', 'power', 'chamber', 'plenum', 'h2', 'moly_temp'];
 const when = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 const hrs = (a?: string | null, b?: string | null) => (a ? Math.max(0, ((b ? new Date(b) : new Date()).getTime() - new Date(a).getTime()) / 3_600_000) : null);
@@ -38,7 +39,7 @@ export function Spark({ values }: { values: number[] }) {
 }
 
 export default function RunningData({ m }: { m: Machine }) {
-  const { person, boot } = useSession(); const owner = isOwner(person, boot);
+  const { person, boot } = useSession(); const hidden = useRecipesHidden(); const owner = isOwner(person, boot) && !hidden;
   const picked = useRef(false); const [kept0] = useState<string>(() => memGet<any[]>(`run_list:${m.id}`)?.[0]?.id ?? '');
   const [cycles, setCycles] = useState<any[] | null>(() => memGet<any[]>(`run_list:${m.id}`) ?? null); const [pick, setPick] = useState<string>(kept0);
   const [d, setD] = useState<{ batch: any; recipe: string | null; readings: any[]; reports: any[]; who: Record<string, string>; dev: Record<string, string>; photos: any[] } | null>(() => memGet<any>(`run_data:${pick}`) ?? null);

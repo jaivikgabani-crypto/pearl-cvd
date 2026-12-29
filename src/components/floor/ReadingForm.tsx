@@ -10,6 +10,7 @@ import type { PhotoRef } from '@/lib/photos';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
 import { isOwner } from '@/lib/desk';
+import { useRecipesHidden } from '@/lib/recipeLock';
 import { kindName, sizeOf } from '@/lib/moly';
 import PhotoInput from '@/components/PhotoInput';
 import PlanPicker from './PlanPicker';
@@ -36,6 +37,7 @@ const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'm
 export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   { m: Machine; floor: Floor; type: 'hourly' | 'pre_process'; done: () => void; goEnd: () => void; goNext: (code: string) => void }) {
   const { person, can, boot } = useSession(); const { gate, pinEl } = usePinGate({ allowOther: true });   // 0148: the next operator signs with their own PIN
+  const recipeHidden = useRecipesHidden();
   const MORE = type === 'pre_process' ? PRE : [];
   const ALL = [...MAIN, H2, ...MORE];
   const start = useMemo(() => { const last: Record<string, unknown> = m.last_reading ?? {};
@@ -152,7 +154,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
       </div>
       {askTime && m.cycle && when && sheetTime(when)! < new Date(m.cycle.start_at) && <p className="text-sm font-medium text-red-600" role="alert">That time is before this cycle started.</p>}
       <HandoverCard m={m} />
-      {m.cycle && m.batch && <RunDetails m={m} owner={isOwner(person, boot)} />}
+      {m.cycle && m.batch && <RunDetails m={m} owner={isOwner(person, boot) && !recipeHidden} />}
 
       {liveMode && <section aria-label="Live parameters" className="surface space-y-2 rounded-2xl p-3">
         <p className="text-sm font-semibold text-slate-700">From the live machine · {liveAge === null ? '' : agoText(liveAge)}<span className="block text-xs font-normal text-slate-500">Saved with this reading. Set points are from the last reading.</span></p>

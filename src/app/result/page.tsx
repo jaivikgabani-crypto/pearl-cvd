@@ -15,6 +15,8 @@ import { halfCols } from '@/lib/layout';
 import { usePlotUrls } from '@/lib/plots';
 import { memGet, memSet } from '@/lib/db';
 import { useSession } from '@/lib/session';
+import { useRecipesHidden } from '@/lib/recipeLock';
+import { RecipeLockCard } from '@/components/RecipeLock';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
 
@@ -40,7 +42,7 @@ function SheetPhotos({ batchNo, label }: { batchNo: string; label: string }) {
 
 /** Result Data sheet (owner 02-12-2026): one column per run, worked out from the app — plus the final-height drawing. Printable. */
 function ResultInner() {
-  const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession();
+  const q = useSearchParams().get('q') ?? ''; const { online, person } = useSession(); const recipeHidden = useRecipesHidden();
   // the sheet seen before opens at once and is refreshed behind it; kept per person, because the server decides who may read it
   const key = `result:${person?.personId}:${q}`;
   const [r, setR] = useState<any>(() => memGet(key));
@@ -81,6 +83,7 @@ function ResultInner() {
       <style>{'@media print { header, nav, .no-print { display: none !important } @page { size: A4 landscape; margin: 8mm } .result-print td, .result-print th { padding-top: 0.25rem; padding-bottom: 0.25rem; font-size: 11px; break-inside: avoid; } .result-print tr { break-inside: avoid; } }'}</style>
       {/* screen: one run at a time, key numbers only */}
       <div className="no-print space-y-3">
+        <RecipeLockCard />
         <SheetPhotos batchNo={r.batch_no} label={peShown(r.batch_no, rh(r)).code} />
         {cols.length > 1 && <Tabs value={String(sel)} onChange={(v) => setSel(Number(v))} items={cols.map((h, i) => [String(i), h] as [string, string])} />}
         {c && <>
@@ -124,7 +127,7 @@ function ResultInner() {
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt className="text-slate-500">Moly</dt><dd>{[r.moly_stacking_text, r.moly_dia && `Ø ${r.moly_dia}`, r.moly_height && `height ${r.moly_height}`].filter(Boolean).join(' · ') || '—'}</dd>
           <dt className="text-slate-500">Seed</dt><dd>{[r.seed_size && `${r.seed_size} mm`, r.seed_make].filter(Boolean).join(' · ') || '—'}</dd>
-          <dt className="text-slate-500">Recipe</dt><dd>{r.recipe ?? '—'}</dd>
+          <dt className="text-slate-500">Recipe</dt><dd>{recipeHidden ? 'Locked' : r.recipe ?? '—'}</dd>
           {c?.microscope_by && <><dt className="text-slate-500">Microscope</dt><dd>{c.microscope_by}</dd></>}
           {c?.post_leak_rate != null && <><dt className="text-slate-500">Post leak rate</dt><dd>{fromTorrMin(c.post_leak_rate)}</dd></>}
           {c?.max_rate != null && <><dt className="text-slate-500">Max / min rate</dt><dd>{n2(c.max_rate)} / {n2(c.min_rate)} µm/h</dd></>}

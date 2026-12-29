@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { FLOOR, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -37,7 +37,7 @@ const typePin = (p: Page) => typeAnyPin(p, PIN);
 const lastSaved = (kind: string) => SAVED.filter((x) => x.kind === kind).at(-1)?.payload;
 /** fill a column of a height table */
 const col = async (p: Page, label: RegExp, v: (i: number) => string) => { const l = p.getByLabel(label); for (let i = 0; i < await l.count(); i++) await l.nth(i).fill(v(i)); };
-const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; act?: (page: Page) => Promise<void> }[] = [
+const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; act?: (page: Page) => Promise<void> }[] = [
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
     await p.getByRole('button', { name: '+ Another cylinder type' }).click(); await p.getByLabel('Cylinder 2').selectOption('ct-o2'); await expect(p.getByLabel('C/Amount 2')).toHaveValue('');
@@ -66,6 +66,16 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'telemetry-history', role: 'admin', path: '/machine?code=PE01', act: async (p) => { await p.getByRole('button', { name: /Alarm history/ }).click(); await text(p, /Top recurring \(7d\): MW Head Water Temp High ×4/); await text(p, /machine idle/); } },
   { name: 'telemetry-desk', role: 'admin', path: '/', act: async (p) => { await text(p, 'Cooling · MW Head Water Temp High'); await text(p, 'Active 18 min · 4x in 45 min'); await p.getByRole('button', { name: /Acknowledge PE01/ }).click(); } },
   { name: 'telemetry-owner', role: 'owner', path: '/machine?code=PE01', act: async (p) => { const g = p.getByLabel('Gases and recipe'); for (const x of ['CH4', 'N2', 'CO2', 'Ar']) await expect(g.getByText(x, { exact: true })).toBeVisible(); } },
+  // the Owner's 6 h Authenticator unlock (0193): locked = no gas and no recipe anywhere, one button; a code opens it
+  { name: 'recipes-locked', role: 'owner', path: '/machine?code=PE01', lock: { unlocked: false }, act: async (p) => { await text(p, 'Recipes locked'); await expect(p.getByRole('region', { name: 'Live telemetry' })).toBeVisible(); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); for (const x of ['CH4', 'N2', 'Ar', 'R3']) await none(p, new RegExp(`^${x}$`)); await expect(p.getByRole('button', { name: 'Unlock recipes (valid for 6 hours)' })).toBeVisible(); } },
+  { name: 'recipes-unlock', role: 'owner', path: '/machine?code=PE01', lock: { unlocked: false }, act: async (p) => { await p.getByRole('button', { name: 'Unlock recipes (valid for 6 hours)' }).click(); const d = p.getByRole('dialog', { name: 'Unlock recipes' }), code = d.getByLabel('6-digit code');
+    await expect(code).toHaveAttribute('autocomplete', 'one-time-code'); await expect(code).toHaveAttribute('inputmode', 'numeric'); await code.fill('000000'); await expect(d.getByRole('alert')).toHaveText('That code is not right. 4 tries left.'); await code.fill(CODE); await expect(d).toHaveCount(0);
+    await text(p, /Recipes unlocked · Valid for 6 hours \((6h 0m|5h 59m) left\)/); await expect(p.getByLabel('Gases and recipe')).toBeVisible(); await p.getByRole('button', { name: 'Lock now' }).click(); await text(p, 'Recipes locked'); await expect(p.getByLabel('Gases and recipe')).toHaveCount(0); } },
+  { name: 'recipes-setup', role: 'owner', path: '/machine?code=PE01', here: true, lock: { enrolled: false, unlocked: false }, act: async (p) => { await p.getByRole('button', { name: 'Set up Authenticator' }).click(); const d = p.getByRole('dialog', { name: 'Set up Authenticator' });
+    await expect(d.getByRole('img', { name: 'QR code to set up the Authenticator' })).toBeVisible(); await expect(d.getByLabel('Setup key')).toHaveText('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP'); await expect(d.getByRole('button', { name: 'Copy setup key' })).toBeVisible(); await expect(d.getByText('Verification stays valid for 6 hours.', { exact: false })).toBeVisible(); await expect(d.getByRole('button', { name: 'Turn on' })).toBeDisabled(); } },
+  { name: 'recipes-run-data', role: 'owner', path: '/machine?code=PE09&do=running', lock: { unlocked: false }, act: async (p) => { await text(p, 'H2'); await text(p, 'Recipes locked'); for (const x of ['CH4', 'N2', 'Ar', 'Recipe', 'R3']) await none(p, new RegExp(`^${x}$`)); } },
+  { name: 'recipes-run-feed', role: 'owner', path: '/machine?code=PE09', here: true, lock: { unlocked: false }, act: async (p) => { await text(p, 'Recipes locked'); await expect(p.getByRole('tabpanel', { name: 'Run Feed' })).toBeVisible(); await none(p, /CH4|recipe R\d/); await p.getByRole('tab', { name: /^Parameters/ }).click(); await none(p, /^(CH4|N2|Ar)$/); } },
+  { name: 'recipes-more', role: 'owner', path: '/more', lock: { unlocked: false }, act: async (p) => { await text(p, 'Security'); await p.getByRole('button', { name: /Unlock recipes/ }).click(); const d = p.getByRole('dialog', { name: 'Unlock recipes' }); await d.getByLabel('6-digit code').fill(CODE); await expect(d).toHaveCount(0); await text(p, /Recipes unlocked · Valid for 6 hours/); } },
   { name: 'telemetry-none', role: 'admin', path: '/machine?code=PE02', act: async (p) => { await expect(p.getByRole('heading', { name: 'PE02' })).toBeVisible(); await none(p, 'Live from the machine'); } },
   { name: 'telemetry-reading', role: 'operator', path: '/machine?code=PE01&do=reading', act: async (p) => { const card = p.getByRole('region', { name: 'Live parameters' }); for (const x of ['973', '5850', '108', '90', '61.12', '500']) await expect(card.getByText(x, { exact: false }).first()).toBeVisible();
     await expect(p.getByLabel(/^Temp/)).toHaveCount(0); await text(p, 'What do you see?'); } },
@@ -452,7 +462,7 @@ for (const [size, use] of Object.entries(SIZES)) test.describe(size, () => {
   test.use({ ...use, deviceScaleFactor: Number(process.env.E2E_SCALE ?? 1) });
   for (const theme of ['light', 'dark'] as const) for (const s of SCREENS) test(`${s.name} ${theme}`, async ({ page, baseURL }) => {
     const broken: string[] = []; page.on('pageerror', (e) => broken.push(e.message));
-    await mockServer(page, baseURL!); await openAs(page, s.role, theme, s.path); await s.act?.(page); await page.waitForTimeout(400);
+    await mockServer(page, baseURL!); Object.assign(LOCK, s.lock); await openAs(page, s.role, theme, s.path); await s.act?.(page); await page.waitForTimeout(400);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${s.name}-${size}-${theme}.png`, fullPage: !s.here });
     expect(broken).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page is wider than the screen').toBeLessThanOrEqual(0);

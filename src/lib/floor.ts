@@ -6,7 +6,8 @@ import { type Ack, ackFor, announce } from './saved';
 import { leftNote } from './partialPick';
 // Machine floor data on the phone: the last server snapshot (cached for offline) + every not-yet-synced
 // action applied on top (same rules as the server), so the screen is always up to date, online or not.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useRecipesHidden } from './recipeLock';
 import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import { announceNumbers, entityKeys, itemsSince, resultNumbers, subscribe, uuid } from './outbox';
 import { db } from './db';
@@ -362,7 +363,14 @@ export function useFloor() {
     const stop = poll(() => { void refreshFloor().then((ok) => setCached(!ok)); }, 60_000);
     return () => { un1(); listeners.delete(show); stop(); clearTimeout(t2); };
   }, []);
-  return { floor, pieces, cached, fresh, refresh: refreshFloor };
+  // 0193: an Owner who has not unlocked gets no recipe name from any screen that reads the floor
+  const hidden = useRecipesHidden();
+  const shown = useMemo(() => (hidden && floor ? withoutRecipes(floor) : floor), [floor, hidden]);
+  return { floor: shown, pieces, cached, fresh, refresh: refreshFloor };
+}
+export function withoutRecipes(f: Floor): Floor {
+  const bare = <T extends Batch | null | undefined>(b: T): T => (b ? { ...b, recipe: null, recipe_changes: null } : b);
+  return { ...f, recipes: [], machines: f.machines.map((m) => (m.batch ? { ...m, batch: bare(m.batch) } : m)), ...(f.batches ? { batches: f.batches.map((b) => bare(b)) } : {}) };
 }
 
 /** The server said no (or could not be reached): the screen keeps its form (the caller's `done()` is not reached). */

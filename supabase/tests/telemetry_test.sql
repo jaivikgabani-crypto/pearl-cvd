@@ -18,6 +18,8 @@ begin
   -- the Owner is never admitted on a shared phone
   insert into devices(auth_user_id, site_id, label, mode, area, person_id) values (u2, masma, 'TEST owner phone', 'personal', 'lab', boss) returning id into mine;
   insert into person_sessions(id, person_id, device_id, expires_at) values (s_boss, boss, mine, now() + interval '1 hour');
+  -- 0193: gases and recipe need the Owner's 6 h Authenticator unlock on this phone (owner_totp_test.sql tests the unlock itself)
+  insert into owner_recipe_unlocks(person_id, device_id, unlocked_at, unlocked_until) values (boss, mine, now(), now() + interval '6 hours');
   insert into machines(code, site_id) values ('ZZ01', masma) returning id into mid;
   insert into machines(code, site_id) values ('ZZ02', masma) returning id into other;
   delete from telemetry_server_key; delete from telemetry_maintenance;

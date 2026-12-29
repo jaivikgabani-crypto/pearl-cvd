@@ -11,10 +11,10 @@ export function qrPath(value: string, margin: number): { d: string; size: number
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { if (!data[y * n + x]) continue; const from = x; while (x < n && data[y * n + x]) x++; d += `M${from + margin} ${y + margin}h${x - from}v1h${from - x}z`; }
   return { d, size: n + 2 * margin };
 }
-export default function Qr({ value, className = '', mm, margin = 1 }: { value: string; className?: string; /** width and height on paper */ mm?: number; margin?: number }) {
+export default function Qr({ value, className = '', mm, margin = 1, label }: { value: string; /** said instead of the value, for a code that is a secret */ label?: string; className?: string; /** width and height on paper */ mm?: number; margin?: number }) {
   const { d, size } = useMemo(() => qrPath(value, margin), [value, margin]);
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} className={`block shrink-0 ${className}`} role="img" aria-label={`QR code ${value}`} data-qr={value} shapeRendering="crispEdges"
+    <svg viewBox={`0 0 ${size} ${size}`} className={`block shrink-0 ${className}`} role="img" aria-label={label ?? `QR code ${value}`} data-qr={label ? undefined : value} shapeRendering="crispEdges"
       style={{ ...(mm ? { width: `${mm}mm`, height: `${mm}mm` } : {}), opacity: 1, printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}>
       <rect width={size} height={size} fill="#ffffff" /><path d={d} fill="#000000" /></svg>);
 }
