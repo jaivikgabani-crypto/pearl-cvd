@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import Num from '@/components/Num';
 import { layoutVer, verKey } from '@/lib/layout';
 import HeightEntry from './HeightEntry';
+import C1SeedHeight, { useC1Seed } from './C1SeedHeight';
 import PhotoInput from '@/components/PhotoInput';
 import SignOff from '@/components/SignOff';
 import { PeCode } from '@/components/PeCode';
@@ -194,6 +195,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
   const [lplan, setLplan] = useDraftState<string[]>(DK, 'lplan', []); const [lrem, setLrem] = useDraftState(DK, 'lrem', ''); const [lsr, setLsr] = useDraftState(DK, 'lsr', '');   // target seed height of Seed Remove
   const planner = mayPlanLaser(person?.role, !!boot?.people.find((p) => p.id === person?.personId)?.owner);
   const [signing, setSigning] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const c1 = useC1Seed(m);
   if (!person || !m.cycle || !m.batch) return <p>No running cycle.</p>;
   const startH = (n: number) => Number(m.cycle!.start_heights?.[String(n)] ?? cells.find((c) => c.cell_no === n)?.start_height ?? 0);
   const endDate = fromLocalInput(end);
@@ -256,7 +258,8 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         </div>
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
+      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+        <C1SeedHeight h={c1} />
         <HeightEntry cells={cells} plot={m.batch} start={startH} values={finals} label={result === 'pieces' ? 'piece' : 'cell'} outliers
           onChange={(n, v) => setFinals((f) => ({ ...f, [String(n)]: v }))} />
       </section>
@@ -299,7 +302,7 @@ function EndResult({ m, floor, done }: { m: Machine; floor: Floor; done: () => v
         <div className="grid grid-cols-2 gap-2">{LASER_PLAN.map((k) => <label key={k} className="flex min-h-11 items-center gap-2 rounded-xl px-2 ring-1 ring-inset ring-slate-200">
           <input type="checkbox" className="h-5 w-5 shrink-0" checked={lplan.includes(k)} onChange={(e) => setLplan((x) => (e.target.checked ? [...x, k] : x.filter((y) => y !== k)))} />
           <span className="text-sm font-medium">{k}</span></label>)}</div>
-        {lplan.includes(SEED_REMOVE) && <SrTarget value={lsr} onChange={setLsr} />}
+        {lplan.includes(SEED_REMOVE) && <><C1SeedHeight h={c1} /><SrTarget value={lsr} onChange={setLsr} /></>}
         <input className={input} placeholder="Remarks for the laser (optional)" aria-label="Laser remarks" value={lrem} onChange={(e) => setLrem(e.target.value)} />
       </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}

@@ -62,11 +62,19 @@ describe('batch card (owner 24-12-2026)', () => {
   const line = (c: Parameters<typeof batchStats>[0]) => batchStats(c).map((x) => `${x.label} ${x.value}`).join(' | ');
   it('three numbers: pieces, weight now, cycle and where it stands', () => {
     const [layout] = flowCards(floor([], [batch({ cycles_done: 0, last_cycle: null })])); expect(line(layout)).toBe('Pieces 3 | Weight ct 1.20 | next C1');
-    const [ended] = flowCards(floor([], [batch({ weight_now: 3 })])); expect(line(ended)).toBe('Pieces 3 | Weight ct 3.00 | done · PE01 C1');
+    const [ended] = flowCards(floor([], [batch({ weight_now: 3 })])); expect(line(ended)).toBe('Pieces 3 | Weight ct 3.00 | Height mm 2.00');
     const [ready] = flowCards(floor([machine({ batch: batch() })], [])); expect(line(ready)).toBe('Pieces 3 | Weight ct 1.20 | next · PE05 C2');
     const cycle = { id: 'c', cycle_no: 7, run_no: 'DEC01-26', start_at: '2026-12-04T00:00:00Z', input_type: 'batch' as const, start_heights: null, weight_entering: null };
     const [run] = flowCards(floor([machine({ state: 'operational', cycle, batch: batch() })], [])); expect(line(run)).toBe('Pieces 3 | Weight ct 1.20 | on PE05 C7');
     expect(cardNote(run)).toBe('Main Run'); expect(cardNote(ready)).toBe('');
+  });
+  it('after a cycle the third number is the average height in mm, with the machine under it; without one the cycle stays', () => {
+    const lc = batch().last_cycle!; const of = (o: Parameters<typeof batch>[0]) => batchStats(flowCards(floor([], [batch(o)]))[0])[2];
+    expect(of({ last_cycle: { ...lc, final_heights: { 1: 3.1, 2: 3.14, 3: null } } })).toEqual({ label: 'Height mm', value: '3.12', note: 'done · PE01' });
+    expect(of({ now_heights: { 1: 2.9 }, last_cycle: { ...lc, final_heights: { 1: 3.1 } } })).toMatchObject({ value: '2.90' });   // after polish / laser
+    expect(of({ last_cycle: { ...lc, final_heights: null, chocolate: { ...lc.chocolate!, height: 3.4 } } })).toMatchObject({ value: '3.40' });
+    for (const h of [0, null]) expect(of({ last_cycle: { ...lc, final_heights: { 1: 0 }, chocolate: { ...lc.chocolate!, height: h as number } } })).toEqual({ label: 'done · PE01', value: 'C1' });
+    expect(of({ last_cycle: { ...lc, output: 'pieces', final_heights: null, chocolate: { ...lc.chocolate!, height: 3.4 } } })).toEqual({ label: 'done · PE01', value: 'C1' });   // a consumed chocolate says nothing about the pieces
   });
   it('the note keeps only what the numbers do not say; the button is short', () => {
     const [c] = flowCards(floor([], [batch({ ident_machine: 'PE01', ident_run: 'DEC01-26' })])); expect(cardNote(c)).toContain('CH_1002'); expect(cardNote(c)).not.toMatch(/After cycle|3\.00 ct/);

@@ -1,6 +1,6 @@
 'use client';
 // One batch on the Batches board (owner 24-12-2026, was a row in one long list): a card of its own with room around it.
-// Top: its name, the serial small, what it is, how long it waits · middle: pieces, weight, cycle and its photo, always in the same place ·
+// Top: its name, the serial small, what it is, how long it waits · middle: pieces, weight, height (cycle until it has one) and its photo, always in the same place ·
 // bottom: the next step in words and one button, so the buttons of all cards stand in one straight line. Same look as LotCard.
 import Link from 'next/link';
 import { PeCode } from '@/components/PeCode';
@@ -39,7 +39,8 @@ export default function BatchCard({ c, hours, limit, edge, stage, trial, step, r
           {batchStats(c).map((s, i) => (
             <div key={i} className="flex min-w-0 flex-col justify-center px-0.5 text-center">
               <span className="text-lg font-semibold leading-tight tabular-nums text-slate-900">{s.value}</span>
-              <span className="text-[11px] leading-tight text-slate-600">{s.label}</span></div>))}
+              <span className="text-[11px] leading-tight text-slate-600">{s.label}</span>
+              {s.note && <span className="truncate text-[10px] leading-tight text-slate-500">{s.note}</span>}</div>))}
         </div>
         <div className="relative z-[1]"><CoverSlot id={b.id} label={c.title} rev={rev} /></div>
       </div>
