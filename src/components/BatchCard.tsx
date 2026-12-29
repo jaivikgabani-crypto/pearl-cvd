@@ -1,6 +1,6 @@
 'use client';
 // One batch on the Batches board (owner 24-12-2026, was a row in one long list): a card of its own with room around it.
-// Top: its name, the serial small, what it is, how long it waits · middle: pieces, weight, cycle and its photo, always in the same place ·
+// Top: its name, the serial small, what it is, how long it waits · middle: pieces, weight, height (cycle until it has one) and its photo, always in the same place ·
 // bottom: the next step in words and one button, so the buttons of all cards stand in one straight line. Same look as LotCard.
 import Link from 'next/link';
 import { PeCode } from '@/components/PeCode';

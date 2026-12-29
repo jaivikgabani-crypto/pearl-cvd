@@ -4,6 +4,7 @@
 import { chocolateCode } from './peCode';
 import { type Batch, type Floor, lastCycleNo, type Machine, nextCycleNo } from './floor';
 import { batchTag } from './batchName';
+import { avgOf } from './facts';
 
 export type Stage = 'layout' | 'ready' | 'growing' | 'ended' | 'laser' | 'lasered' | 'polish' | 'polished' | 'final';
 export const STAGES: { k: Stage; label: string; /** on the narrow state bar */ short: string; hint: string; lateH: number }[] = [
@@ -106,11 +107,20 @@ export const runOf = (c: Card) => batchTag(c.batch, machineOf(c))?.run ?? ((c.ru
 
 export const waitText = (h: number | null) => (h == null ? '' : h < 1 ? `${Math.max(1, Math.round(h * 60))} min` : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} days`);
 
-/** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05") */
+/** average height (mm) of the pieces as they are now: after polish / laser, else the last result, else the chocolate's own; null = not recorded */
+export const batchHeight = (b: Batch): number | null => {
+  const at = b.now_heights ?? b.last_cycle?.final_heights ?? {};
+  return avgOf(b.cells.map((c) => at[String(c.cell_no)])) ?? avgOf([b.last_cycle?.output === 'pieces' ? null : b.last_cycle?.chocolate?.height]);
+};
+/** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05").
+ *  After a cycle the title already says C1, so the third number is the height (mm); with no height recorded the cycle stays. */
 export function batchStats(c: Card): { label: string; value: string }[] {
   const b = c.batch; const mc = machineOf(c); const w = b.weight_now ?? (Number(b.total_weight) || null);
-  const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : c.stage === 'layout' || c.stage === 'ready' ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
-  return [{ label: 'Pieces', value: String(b.cells.length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) }, { label: word, value: `C${n}` }];
+  const done = !c.running && c.stage !== 'layout' && c.stage !== 'ready';
+  const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : !done ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
+  const h = done ? batchHeight(b) : null;
+  return [{ label: 'Pieces', value: String(b.cells.length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) },
+    h != null ? { label: 'Height mm', value: h.toFixed(2) } : { label: word, value: `C${n}` }];
 }
 /** what the card still has to say after its numbers: the line of the board without the machine, the pieces, the weight and the cycle */
 export const cardNote = (c: Card) => c.sub.replace(/^After cycle \d+( on PE\d+)?/, '').split(' · ')

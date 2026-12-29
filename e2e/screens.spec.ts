@@ -252,10 +252,30 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     if (process.env.E2E_SHOTS) for (const [t, n] of [['Matched 1', 'matched'], [/^Missing/, 'missing'], ['Unexpected 2', 'unexpected']] as const) { await p.getByRole('tab', { name: t }).click(); await p.screenshot({ path: `${process.env.E2E_SHOTS}/check-${n}.png`, fullPage: true }); }
     await p.getByRole('tab', { name: 'Unexpected 2' }).click();
     const [d] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export check report (.xlsx)' }).click()]); expect(d.suggestedFilename()).toMatch(/^Check-Hold-for-Laser_/); } },
+  // after a cycle the card's third number is the height (29-12-2026); an old batch with none recorded keeps its cycle
+  { name: 'batches-height', role: 'supervisor', path: '/batches', act: async (p) => { const card = (no: string) => p.getByRole('listitem', { name: new RegExp(`^${no} ·`) });
+    const search = p.getByRole('searchbox', { name: 'Search batches' }); await search.fill('P1013'); await expect(card('P1013')).toContainText('C2done · PE14'); await expect(card('P1013')).not.toContainText(/Height mm|0\.00/);   // old: listed only when searched
+    await search.fill(''); await p.getByRole('button', { name: /^Cycle ended/ }).click(); await card('P1001').scrollIntoViewIfNeeded(); await expect(card('P1001')).toContainText('3.30Height mm'); await expect(card('P1001')).not.toContainText('done ·'); } },
+  // the Result form says what cycle 1 started with, above the heights and at the seed height target
+  { name: 'result-c1-seed', role: 'supervisor', path: '/machine?code=PE23', act: async (p) => { await openResult(p); const c1 = p.getByLabel('C1 seed height'); await expect(c1).toHaveText('C1 seed height0.30 mm · 300 µm');
+    await p.getByRole('checkbox', { name: 'Seed Remove' }).check(); await expect(c1).toHaveCount(2); await c1.last().scrollIntoViewIfNeeded(); } },
   { name: 'moly-grid', role: 'supervisor', path: '/batch?id=b6', act: async (p) => { await text(p, /Before cycle \d+ starts/); const free = p.getByRole('button', { name: /^Empty place/ }).first(); await expect(free).toBeVisible(); await free.scrollIntoViewIfNeeded(); await free.hover(); } },
   { name: 'economics', role: 'admin', path: '/economics', act: async (p) => { await text(p, 'µm/h (median)'); } },
 ];
+/** the Result form of a machine that was shut down and has only its result to make */
+async function openResult(p: Page) { await p.getByRole('button', { name: /^Continue shutdown/ }).click(); const map = p.getByLabel('Holder map'), make = p.getByRole('button', { name: /^Make Result & close cycle/ });
+  await expect(map.or(make).first()).toBeVisible(); if (await make.isVisible()) await make.click(); await expect(map).toBeVisible(); }
 const SIZES = { phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, desktop: { viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false } };
+
+test.describe('result form without a known C1 seed height', () => {
+  test.use(SIZES.phone);
+  for (const [why, cycles] of [['no cycle 1 on record', []], ['cycle 1 has no height', [{ no: 1, start: '2026-11-01T00:00:00Z', h_in: null }]]] as const) test(why, async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); const asked = p.waitForResponse('**/rpc/batch_timeline');
+    await p.route('**/rpc/batch_timeline', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ cycles }) }));
+    await openAs(p, 'supervisor', 'light', '/machine?code=PE23'); await openResult(p); await asked; await expect(p.getByLabel('C1 seed height')).toHaveCount(0); await none(p, /C1 seed height/);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/result-no-c1-${cycles.length}.png`, fullPage: true });
+  });
+});
 
 // what the new forms send (0179): heights in mm, only the pieces that go, the approver and the side
 test.describe('hold routing', () => {
