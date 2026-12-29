@@ -175,3 +175,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-29 oneoff pe18_pe12_pe25_jun01_cutover: P1162 loaded on PE18 (C3, 63.975 ct), P1014 C1-C4 backfilled and on PE12 for C5 (31 pcs, 2 held, PE12 still needs cleaning), PE25/P00208 C2 placeholder + C3, 36 pcs for C4 (B23814-B23822 new).
 - 2026-12-29 oneoff fix_pe13_p1155_pkt54_c2_weight_height: PKT-54 55.730 ct / 1.56 mm -> 55.455 ct / 1.49 mm (21 pcs, C2 ready, not started).
 - 2026-12-29 One-off on Neon: PE22 P1059 C1 end 180.155 ct, PKT-35 150.520 ct / 3.179 mm -> 139.050 ct / 3.08 mm (C2 ready); PE05 C6 times and PJ/0034 + PJ/0035 were already done, only asserted. scripts/oneoff/2026-12-29_pe05_pe11_pe22_final_fixes.sql
+- 2026-12-29 Migration 0199 applied to Neon by hand: floor_batch_json.weight_now takes the saved continuation weight first (P1155 55.455 and 7 more batches); PE25/P00208 machine cleared so the floor list shows it. supabase/migrations/0199_floor_weight_continuation.sql
