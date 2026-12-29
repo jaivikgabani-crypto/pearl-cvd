@@ -15,3 +15,7 @@ export function rangeText(nos: number[]): string {
   for (let i = 0, j = 0; i < s.length; i = j + 1) { for (j = i; s[j + 1] === s[j] + 1;) j++; out.push(j > i ? `${s[i]}–${s[j]}` : `${s[i]}`); }
   return out.join(', ');
 }
+/** drag over the number tiles (owner 29-12-2026): the tile is added (`on`) or taken off. The picks come back in the order of `all` */
+export function paint(all: string[], picked: string[], key: string, on: boolean): string[] {
+  const s = new Set(picked); if (on) s.add(key); else s.delete(key); return all.filter((k) => s.has(k));
+}

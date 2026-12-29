@@ -268,6 +268,52 @@ test.describe('sends', () => {
     expect(lastSaved('laser.send')).toMatchObject({ dest: 'polish', approver: 'p-supervisor', to_polish: ['blocks'], work: [{ kind: 'lot', part: true, blocks_total: 7, rows: [{ cell_no: 2, height: 3 }] }] });
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/sent-laser.png`, fullPage: true });
   });
+  // owner 29-12-2026: drag over the number tiles; heights of 1-5, then 1-10, then 10 go to polish and the rest keep theirs
+  const at = async (p: Page, n: number) => { const b = (await p.getByRole('button', { name: `Piece ${n}`, exact: true }).boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+  const grid = (p: Page) => p.getByRole('group', { name: 'Pieces that go now' });
+  const swipe = async (p: Page, from: number, to: number) => {
+    await grid(p).evaluate((e) => e.scrollIntoView({ block: 'center' })); const cdp = await p.context().newCDPSession(p); const a = await at(p, from), b = await at(p, to); const y = await p.evaluate(() => window.scrollY);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+    for (let i = 1; i <= 3; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + ((b.x - a.x) * i) / 3, y: a.y + ((b.y - a.y) * i) / 3 }] });   // fewer events than tiles
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+    expect(await p.evaluate(() => window.scrollY)).toBe(y);   // the page does not scroll under the finger
+  };
+  const picked = (p: Page) => grid(p).locator('button[aria-pressed=true]').allInnerTexts().then((t) => t.map(Number));
+  const span = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const pre = (p: Page, n: number) => p.getByLabel(`Piece ${n} pre-facing height (µm)`); const post = (p: Page, n: number) => p.getByLabel(`Piece ${n} post-facing height (µm)`);
+  test('laser: drag to pick; heights of 1-5 stay when 6-10 join; 10 go to polish, the rest keeps its own', async ({ page: p, baseURL }) => {
+    const drafts: Record<string, { rows: object }>[] = []; p.on('request', (r) => { if (r.url().endsWith('/rpc/work_draft_save')) drafts.push(r.postDataJSON().p_data); });
+    await open(p, 'laser', '/laser?job=lj1', baseURL!); await p.getByRole('button', { name: 'Only some now' }).click();
+    await swipe(p, 1, 5); expect(await picked(p)).toEqual(span(1, 5));
+    await swipe(p, 3, 4); expect(await picked(p)).toEqual([1, 2, 5]);   // started on a picked tile: takes off
+    await swipe(p, 3, 4); expect(await picked(p)).toEqual(span(1, 5));
+    await p.getByRole('button', { name: 'Piece 20', exact: true }).tap(); await post(p, 20).fill('2700'); await p.getByRole('button', { name: 'Piece 20', exact: true }).tap();
+    for (const n of span(1, 5)) { await pre(p, n).fill(String(3200 + n)); await post(p, n).fill(String(3000 + n)); }
+    await p.getByRole('button', { name: 'Save progress' }).click(); await text(p, /Progress saved/);   // 5 of 26: nothing else is asked
+    await p.getByRole('button', { name: 'Piece 6', exact: true }).tap(); await swipe(p, 7, 10); expect(await picked(p)).toEqual(span(1, 10));
+    for (const n of span(1, 5)) { await expect(pre(p, n)).toHaveValue(String(3200 + n)); await expect(post(p, n)).toHaveValue(String(3000 + n)); }
+    await expect(grid(p).locator('[data-saved]')).toHaveCount(6); await text(p, 'Height entered: 6 of 26 pcs');
+    if (process.env.E2E_SHOTS) await p.locator('[aria-label="Which pieces go now"]').screenshot({ path: `${process.env.E2E_SHOTS}/laser-grid.png` });
+    await p.getByRole('button', { name: 'Save progress' }).click(); await text(p, /Progress saved/); await p.reload();
+    await expect(post(p, 5)).toHaveValue('3005'); await expect(post(p, 1)).toHaveValue('3001');
+    for (const n of span(6, 10)) await post(p, n).fill(String(3000 + n));
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/laser-drag.png`, fullPage: true });
+    await p.getByLabel('Total ct of the blocks').fill('68'); await photo(p); await p.getByRole('button', { name: /Polish/ }).first().click(); await p.getByRole('button', { name: /^Test Incharge/ }).click(); await p.getByRole('button', { name: /Send for approval/ }).click(); await pin(p); await text(p, 'Sent to Polish');
+    const rows = (lastSaved('laser.send') as { work: { rows: { cell_no: number; before: number; height: number }[] }[] }).work[0].rows;
+    expect(rows.map((r) => r.cell_no)).toEqual(span(1, 10)); expect(rows.map((r) => r.height)).toEqual(span(1, 10).map((n) => (3000 + n) / 1000)); expect(rows[0].before).toBe(3.201);
+    // what stays open on the job after the send: only piece 20, as typed (the made-up job does not turn into its rest, so the draft is read)
+    await expect.poll(() => Object.values(drafts.at(-1) ?? {}).map((f) => f.rows)).toEqual([{ c20: { a: '2700' } }]);
+  });
+  test('polish: the same drag, with a mouse too', async ({ page: p, baseURL }) => {
+    await open(p, 'polish', '/polish?job=pj1', baseURL!); await p.getByRole('button', { name: 'Only some now' }).click();
+    await swipe(p, 1, 4); expect(await picked(p)).toEqual(span(1, 4));
+    await grid(p).evaluate((e) => e.scrollIntoView({ block: 'center' })); const a = await at(p, 2), b = await at(p, 6);
+    await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(b.x, b.y); await p.mouse.up(); expect(await picked(p)).toEqual([1]);
+    await p.getByRole('button', { name: 'First 5' }).click(); expect(await picked(p)).toEqual(span(1, 5));
+    await p.getByRole('button', { name: 'Invert' }).click(); expect(await picked(p)).toEqual(span(6, 18));
+    await p.getByRole('button', { name: 'Clear', exact: true }).click(); await p.getByLabel('Piece numbers to send').fill('1-5, 12'); await p.getByRole('button', { name: 'Pick', exact: true }).click(); expect(await picked(p)).toEqual([...span(1, 5), 12]);
+    await p.getByRole('button', { name: 'Piece 12', exact: true }).press('Space'); expect(await picked(p)).toEqual(span(1, 5));   // keyboard
+  });
   test('approval: the side, a held piece with its ct', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/receive', baseURL!); const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack'); await p.getByLabel('Held piece ct').fill('4.5');
     await p.getByRole('button', { name: /^Growth/ }).last().click(); await p.getByRole('button', { name: /^Approve 14 pcs/ }).click(); await pin(p); await expect.poll(() => lastSaved('handover.confirm')).toMatchObject({ id: 'gate1', side: 'growth', to_person: 'p-polish', holds: [{ id: 'gp3', weight: 4.5 }] });

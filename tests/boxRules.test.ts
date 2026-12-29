@@ -14,17 +14,17 @@ const offered = (lot: Parameters<typeof mayHold>[1]) => roles.filter((role) => m
 describe('box rules', () => {
   it('offers only the boxes the rules allow', () => {
     expect(offered({ chocolate: true })).toEqual(['hold_laser', 'laser']);
-    expect(offered({ states: ['needs_laser'] })).toEqual(['hold_laser', 'laser']);
-    expect(offered({ states: ['rough'] })).toEqual(['hold_laser', 'laser', 'ok']);
+    expect(offered({ states: ['needs_laser'] })).toEqual(['hold_laser', 'laser', 'loading']);   // 0197
+    expect(offered({ states: ['rough'] })).toEqual(['hold_laser', 'laser', 'ok', 'loading']);
     expect(offered({ states: ['ready'] })).toEqual(['ok', 'loading']);
     expect(offered({ states: ['new'] })).toEqual(['hold_laser', 'laser', 'ok', 'loading']);
-    expect(offered({ states: ['ok'] })).toEqual(['ok']);
+    expect(offered({ states: ['ok'] })).toEqual(['ok', 'loading']);
     expect(offered({ states: ['reject'] })).toEqual(['reject']);
     expect(offered({ states: ['held'] })).toEqual([]);
     expect(offered({ states: ['ready', 'reject'] })).toEqual([]);   // a mixed packet goes nowhere
   });
   it('the server has the same table', () => {
-    const sql = fs.readFileSync('supabase/migrations/0190_box_rules_ledger.sql', 'utf8');
+    const sql = fs.readFileSync('supabase/migrations/0197_loading_box_unfaced.sql', 'utf8');
     for (const role of roles) {
       const states = (['reject', 'ok', 'held', 'needs_laser', 'rough', 'ready', 'new'] as const).filter((s) => mayHold({ role }, { states: [s] }));
       const line = sql.match(new RegExp(`when '${role}' then p_state (?:in \\(([^)]*)\\)|= ('[a-z_]+'))`))!;

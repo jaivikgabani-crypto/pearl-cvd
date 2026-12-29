@@ -22,7 +22,7 @@ import { aimsOf, comesBack, POST, PRE, SLICE, WHOLE_NO_POLISH } from '@/lib/lase
 import { lossOf } from '@/lib/passes';
 import { hRange } from '@/lib/polishSend';
 import { type Laser, type LaserInput, type LaserJob, lossText, piecesText } from '@/lib/laser';
-import { converted, emptyLot, has, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, oneCol, outLines, parseUm, restForm, rowOf, seedOff, slicesOf, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
+import { converted, emptyLot, has, heightSaved, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, oneCol, outLines, parseUm, restForm, rowOf, seedOff, slicesOf, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
 import type { Dest as To } from '@/lib/laserSend';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
@@ -124,7 +124,7 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
         {list.length > 1 && <section className={`${card} space-y-2`} aria-label="Which pieces go now">
           <div className="grid grid-cols-2 gap-2"><button type="button" aria-pressed={!f.some} onClick={() => pickSome(null)} className={chip(!f.some)}>All {list.length} now</button>
             <button type="button" aria-pressed={!!f.some} onClick={() => { if (!f.some) pickSome([]); }} className={chip(!!f.some)}>{f.some ? `${now.length} of ${list.length} now` : 'Only some now'}</button></div>
-          {f.some && <PartPick items={list.map((p) => ({ key: p.key, no: p.sr }))} picked={f.some} set={pickSome} stays={job.job_no ?? 'this job'} />}
+          {f.some && <PartPick items={list.map((p) => ({ key: p.key, no: p.sr }))} picked={f.some} set={pickSome} stays={job.job_no ?? 'this job'} saved={new Set(list.filter((p) => heightSaved(f.rows[p.key])).map((p) => p.key))} />}
           {reweigh && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">The pieces changed: weigh them again and enter the total ct.</p>}
         </section>}
         {!now.length && <p className={`${card} text-center text-sm text-slate-600`}>Pick the pieces going now to enter heights.</p>}

@@ -47,6 +47,8 @@ export function lotsOf(pending: LaserInput[]): LaserInput[][] {
   return [...by].sort(([a], [b]) => Number(a === 'pieces') - Number(b === 'pieces')).map(([, l]) => [...l].sort((a, b) => (a.cell_no ?? 0) - (b.cell_no ?? 0)));
 }
 
+/** has a height been typed for this piece? (a height only filled in from the floor is not one) */
+export const heightSaved = (r: LotRow | undefined) => !!r && [r, r.seed, ...(r.slices ?? [])].some((x) => !!(x?.b?.trim() || x?.a?.trim()));
 export const rowOf = (f: LotForm, p: LotPiece): LotRow => f.rows[p.key] ?? {};
 export const slicing = (job: Job, p: LotPiece, r: LotRow) => p.type === 'block' && has(job, SLICE) && !r.uncut;
 export const seedOff = (job: Job, p: LotPiece, r: LotRow) => p.type === 'block' && p.seed && has(job, SEED_REMOVE) && !r.uncut;
