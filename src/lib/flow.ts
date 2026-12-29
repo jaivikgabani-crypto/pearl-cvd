@@ -114,13 +114,13 @@ export const batchHeight = (b: Batch): number | null => {
 };
 /** the three numbers of a batch card (owner 24-12-2026): pieces · weight · cycle, and under the cycle where it stands ("on PE08", "next · PE05").
  *  After a cycle the title already says C1, so the third number is the height (mm); with no height recorded the cycle stays. */
-export function batchStats(c: Card): { label: string; value: string; note?: string }[] {
+export function batchStats(c: Card): { label: string; value: string }[] {
   const b = c.batch; const mc = machineOf(c); const w = b.weight_now ?? (Number(b.total_weight) || null);
   const done = !c.running && c.stage !== 'layout' && c.stage !== 'ready';
   const [n, word] = c.running ? [c.machine?.cycle?.cycle_no ?? nextCycleNo(b), mc ? `on ${mc}` : 'running'] : !done ? [nextCycleNo(b), mc ? `next · ${mc}` : 'next'] : [lastCycleNo(b), mc ? `done · ${mc}` : 'done'];
   const h = done ? batchHeight(b) : null;
   return [{ label: 'Pieces', value: String(b.cells.length || b.total_pieces) }, { label: 'Weight ct', value: w == null ? '—' : Number(w).toFixed(2) },
-    h != null ? { label: 'Height mm', value: h.toFixed(2), note: word } : { label: word, value: `C${n}` }];
+    h != null ? { label: 'Height mm', value: h.toFixed(2) } : { label: word, value: `C${n}` }];
 }
 /** what the card still has to say after its numbers: the line of the board without the machine, the pieces, the weight and the cycle */
 export const cardNote = (c: Card) => c.sub.replace(/^After cycle \d+( on PE\d+)?/, '').split(' · ')

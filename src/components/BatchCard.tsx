@@ -39,8 +39,7 @@ export default function BatchCard({ c, hours, limit, edge, stage, trial, step, r
           {batchStats(c).map((s, i) => (
             <div key={i} className="flex min-w-0 flex-col justify-center px-0.5 text-center">
               <span className="text-lg font-semibold leading-tight tabular-nums text-slate-900">{s.value}</span>
-              <span className="text-[11px] leading-tight text-slate-600">{s.label}</span>
-              {s.note && <span className="truncate text-[10px] leading-tight text-slate-500">{s.note}</span>}</div>))}
+              <span className="text-[11px] leading-tight text-slate-600">{s.label}</span></div>))}
         </div>
         <div className="relative z-[1]"><CoverSlot id={b.id} label={c.title} rev={rev} /></div>
       </div>

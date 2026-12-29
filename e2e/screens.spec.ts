@@ -255,7 +255,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // after a cycle the card's third number is the height (29-12-2026); an old batch with none recorded keeps its cycle
   { name: 'batches-height', role: 'supervisor', path: '/batches', act: async (p) => { const card = (no: string) => p.getByRole('listitem', { name: new RegExp(`^${no} ·`) });
     const search = p.getByRole('searchbox', { name: 'Search batches' }); await search.fill('P1013'); await expect(card('P1013')).toContainText('C2done · PE14'); await expect(card('P1013')).not.toContainText(/Height mm|0\.00/);   // old: listed only when searched
-    await search.fill(''); await p.getByRole('button', { name: /^Cycle ended/ }).click(); await card('P1001').scrollIntoViewIfNeeded(); await expect(card('P1001')).toContainText('3.30Height mmdone · PE02'); } },
+    await search.fill(''); await p.getByRole('button', { name: /^Cycle ended/ }).click(); await card('P1001').scrollIntoViewIfNeeded(); await expect(card('P1001')).toContainText('3.30Height mm'); await expect(card('P1001')).not.toContainText('done ·'); } },
   // the Result form says what cycle 1 started with, above the heights and at the seed height target
   { name: 'result-c1-seed', role: 'supervisor', path: '/machine?code=PE23', act: async (p) => { await openResult(p); const c1 = p.getByLabel('C1 seed height'); await expect(c1).toHaveText('C1 seed height0.30 mm · 300 µm');
     await p.getByRole('checkbox', { name: 'Seed Remove' }).check(); await expect(c1).toHaveCount(2); await c1.last().scrollIntoViewIfNeeded(); } },
