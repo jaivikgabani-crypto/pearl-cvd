@@ -124,7 +124,21 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     /* no name broken letter by letter, nothing cut off at the side (seen on a computer, 26-12-2026) */ for (const r of await c.locator('[data-piece]').all()) { expect((await r.boundingBox())!.height).toBeLessThan(180); expect(await r.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1); } } },
   { name: 'stock-search-inside', role: 'supervisor', path: '/stock', act: async (p) => { const c = card(p, 'PKT-21'); await c.getByRole('button').first().click(); const no = (await c.locator('[data-piece]').nth(2).getAttribute('data-piece'))!; await c.getByRole('button').first().click(); await p.getByRole('textbox', { name: 'Search', exact: true }).fill(no); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); await expect(c.locator(`[data-piece="${no}"]`)).toBeVisible(); await p.getByRole('textbox', { name: 'Search', exact: true }).fill('PKT-43'); await expect(card(p, 'PKT-43')).toBeVisible(); await expect(p.locator('[data-lot="packet"]')).toHaveCount(1); } },
   { name: 'stock-loose', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('tab', { name: /^Blocks/ }).click(); await text(p, /^130 loose · \d+ in packets$/); await none(p, /^PKT-/); await text(p, 'Page 1 / 2'); await p.getByRole('button', { name: 'Next →' }).click(); await text(p, 'Page 2 / 2'); await expect(p.getByRole('checkbox', { name: /^Select [BS]/ })).toHaveCount(30); } },
-  { name: 'stock-tile', role: 'supervisor', path: '/stock', act: async (p) => { const t = p.getByRole('button', { name: /^Free stock/ }); await t.click(); await expect(t).toHaveAttribute('aria-pressed', 'true'); await expect(p.getByRole('tab', { name: 'All', exact: true })).toHaveAttribute('aria-selected', 'true'); await t.click(); await expect(t).toHaveAttribute('aria-pressed', 'false'); await text(p, /loose/); const h = p.getByRole('button', { name: /^On hold:/ }); await h.click(); await expect(h).toHaveAttribute('aria-pressed', 'true'); await text(p, 'PKT-43'); expect(await h.evaluate((e) => { const c = getComputedStyle(e); return c.backgroundImage + (c.backgroundColor === getComputedStyle(e.nextElementSibling!).backgroundColor); })).toBe('nonefalse'); } },
+  { name: 'stock-zones', role: 'supervisor', path: '/stock', act: async (p) => {
+    for (const n of [/^Lab Office Vault: 49,271\.18 ct/, /^Lab Floor \(Machines\): 4,285\.37 ct, 2 CH · 1,085 pcs/, /^At Laser: 1,204\.60 ct/, /^At Polish: 402\.75 ct, 103 pcs/, /^Final: 3,410\.55 ct/, /^On hold: 640\.23 ct/]) await expect(p.getByRole('button', { name: n })).toBeVisible();
+    await text(p, /Factory stock 55,163\.90 ct/); await text(p, '24/30 running'); await none(p, 'Free stock (in lab)'); await none(p, 'On machines');
+    for (const t of await p.getByRole('tab').all()) expect(await t.evaluate((e) => e.scrollWidth - e.clientWidth), 'a tab label is cut off').toBeLessThanOrEqual(0); } },
+  { name: 'stock-vault-open', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('button', { name: /^Lab Office Vault/ }).click(); const g = p.getByRole('group', { name: 'Vault boxes' }); await expect(g.getByRole('link')).toHaveCount(5); await expect(p.getByRole('list', { name: 'Lab Office Vault pieces' })).toBeVisible(); } },
+  { name: 'stock-on-hold', role: 'supervisor', path: '/stock', act: async (p) => { const h = p.getByRole('button', { name: /^On hold:/ }); await h.click(); await expect(h).toHaveAttribute('aria-pressed', 'true'); await expect(p.getByRole('button', { name: /^Hold box ·/ })).toHaveAttribute('aria-pressed', 'true'); } },
+  { name: 'hold', role: 'admin', path: '/hold', act: async (p) => {
+    const card = (cell: number) => p.locator('.surface').filter({ hasText: `cell ${cell} · held` });
+    await expect(card(4)).toContainText('In OK Box'); await expect(card(4).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
+    await expect(card(5)).toContainText('Not in box yet'); await expect(card(5).getByRole('button', { name: 'Put in OK Box' })).toBeVisible();
+    await expect(card(6)).toContainText('In OK Box'); await expect(card(6).getByRole('button', { name: 'Put in Rejection Box' })).toBeVisible();
+    await expect(card(7)).toContainText('In Rejection Box'); await expect(card(7).getByRole('button', { name: /^(Put in|Return to)/ })).toHaveCount(0);
+    await expect(card(8)).toContainText('Choose OK or REJECT first'); await expect(card(8).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
+    await none(p, /Back to stock/); await none(p, /^Scrap/); } },
+  { name: 'hold-more', role: 'admin', path: '/hold', here: true, act: async (p) => { await p.getByRole('button', { name: /^More for/ }).first().click(); const d = p.getByRole('dialog'); await expect(d.getByRole('button', { name: /^Release to stock · 2\.25 mm/ })).toBeVisible(); await d.getByRole('button', { name: 'Scrap…' }).click(); await expect(d.getByRole('button', { name: 'Scrap this piece' })).toBeDisabled(); } },
   { name: 'stock-quick', role: 'supervisor', path: '/stock', act: async (p) => { const b = p.getByRole('button', { name: /^Back from polish/ }); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true'); await expect(p.locator('[data-packet]').filter({ visible: true }).first()).toBeVisible(); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false'); await b.click(); } },
   { name: 'more', role: 'admin', path: '/more', act: async (p) => { for (const h of ['Inventory & Vault', 'Reports & Load', 'Plant & Facilities', 'Admin & System']) await text(p, h); await none(p, 'Scan a piece'); await none(p, 'Final Blocks'); await text(p, '6 to put in box');
     const t = p.getByRole('list', { name: 'Quick places' }).getByRole('link'); await expect(t).toHaveCount(4); const b = await Promise.all([0, 1, 2, 3].map((i) => t.nth(i).boundingBox())); expect(b[0]!.y).toBe(b[1]!.y); expect(b[2]!.y).toBeGreaterThan(b[0]!.y); expect(new Set(b.map((x) => Math.round(x!.height))).size).toBeLessThanOrEqual(2); } },
@@ -194,6 +208,18 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
 const SIZES = { phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }, desktop: { viewport: { width: 1280, height: 900 }, isMobile: false, hasTouch: false } };
 
 // what the new forms send (0179): heights in mm, only the pieces that go, the approver and the side
+test.describe('hold routing', () => {
+  test.use(SIZES.phone);
+  const card = (p: Page, cell: number) => p.locator('.surface').filter({ hasText: `cell ${cell} · held` });
+  test('put in the box of the decision; a flip moves a boxed piece', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', 'light', '/hold');
+    await card(p, 5).getByRole('button', { name: 'Put in OK Box' }).click(); await pin(p);
+    await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: 'BOX-4', signed_by: 'p-admin', lots: [{ type: 'block', id: 'bl901' }] });
+    await card(p, 4).getByRole('button', { name: 'REJECT' }).click(); await pin(p);
+    await expect.poll(() => lastSaved('hold.decide')).toMatchObject({ cell_ids: ['hc4'], decision: 'REJECT' });
+    await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: 'BOX-3', signed_by: 'p-admin' });
+  });
+});
 test.describe('sends', () => {
   test.use(SIZES.phone);
   const open = async (page: Page, role: MockRole, path: string, base: string) => { await mockServer(page, base); await openAs(page, role, 'light', path); };

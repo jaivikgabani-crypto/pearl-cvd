@@ -10,15 +10,14 @@ import RangeSlider from '@/components/RangeSlider';
 import RevealText from '@/components/RevealText';
 import { PktPill } from '@/components/KindPill';
 import PacketStock from '@/components/PacketStock';
-import StockZones from '@/components/StockZones';
+import StockZones, { useZones } from '@/components/StockZones';
 import { FixPieces } from '@/components/AdminFix';
 import MolyRegister from '@/components/MolyRegister';
-import StockTower from '@/components/StockTower';
+import StockChecks from '@/components/StockChecks';
 import { useReload } from '@/lib/answer';
 import { isPlainAdmin } from '@/lib/sop';
 import { listOf, molyCount, tabCount, tileOf, type Tower, viewCount, VIEWS } from '@/lib/stockTower';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
-import { isOwner } from '@/lib/desk';
 import { Button, Page, Pill, SeedBadge, Tabs } from '@/components/ui';
 import { useSeedState } from '@/lib/seedState';
 import { keep, kept, useKept } from '@/lib/keep';
@@ -26,6 +25,7 @@ import { type Box, inPkt, isPkt } from '@/lib/boxView';
 import { useBoxBoard } from '@/lib/packets';
 import { holdPlace } from '@/lib/hold';
 import { useSession } from '@/lib/session';
+import { isOwner, mayBoxes } from '@/lib/desk';
 import { lotCode } from '@/lib/pieceSearch';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
 import { sawRow } from '@/lib/pieceSeen';
@@ -100,8 +100,8 @@ export default function Stock() {
   // the list, search, filters and page come back as they were after opening a piece (owner 14-12-2026)
   const [tab, setTab] = useKept<Tab>('stock.tab', 'packets'); const [q, setQ] = useKept('stock.q', ''); const [status, setStatus] = useKept('stock.status', 'available'); const [band, setBand] = useKept('stock.band', '');
   const [f, setF] = useKept<Record<string, string>>('stock.f', {}); const [showF, setShowF] = useState(false);
-  // owner 26-12-2026: packets first; Seeds and Blocks show what lies loose, or all with the packet of each. A tile, a quick list or a search is always about all
-  const [mode, setMode] = useKept<'loose' | 'all'>('stock.mode', 'loose'); const [picked, setPicked] = useKept('stock.tile', '');
+  // owner 26-12-2026: packets first; Seeds and Blocks show what lies loose, or all with the packet of each. A data check or a search is always about all
+  const [mode, setMode] = useKept<'loose' | 'all'>('stock.mode', 'loose');
   const board = useBoxBoard() as Box[] | null; const packets = useMemo(() => board?.filter(isPkt) ?? null, [board]); const pktOf = useMemo(() => new Map((packets ?? []).flatMap((p) => inPkt(p).map((i) => [i.id, p.box_no] as const))), [packets]);
   useEffect(() => { if (new URLSearchParams(window.location.search).get('tab') === 'purchases') setTab('purchases'); }, [setTab]);   // from More
   // owner 02-12-2026: pick a measure first (carat, length, …), then a from–to slider appears for just that one
@@ -120,8 +120,8 @@ export default function Stock() {
   const [total, setTotal] = useState(() => start()?.total ?? 0);
   const [view, setView] = useListView('stock');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   const searching = !!q.trim();   // owner 19-12-2026: plain text list by default; photos only while searching
-  // 0172: the strip on top, the quick lists and the Admin corrections
-  const admin = isPlainAdmin(person, boot); const [zones, setZones] = useState(false); const [fixing, setFixing] = useState(false);
+  // the custody zones on top, the data checks (0172) and the Admin corrections
+  const admin = isPlainAdmin(person, boot); const [fixing, setFixing] = useState(false); const zones = useZones(online);
   const { data: tower, reload: reTower } = useReload<Tower>(online ? 'stock_tower' : null, () => supabase().rpc('stock_tower'));
   const [sel, setSel] = useState<Record<string, Row>>({}); const [sum, setSum] = useState<Summary | null>(() => (masters.sum?.v as Summary) ?? memGet<Summary>('stock_sum') ?? null);
   const [purchases, setPurchases] = useState<{ id: string; purchase_no: string; purchase_date: string; kind: string; total_pcs: number; weight_ct: number | null; party: { name: string } | null }[]>([]);
@@ -211,21 +211,19 @@ export default function Stock() {
 
   if (!online && !rows.length && !purchases.length && !packets) return <p className="p-6">Stock needs internet.</p>;
   const selList = Object.values(sel); const selCt = selList.reduce((n, r) => n + Number(r.weight ?? 0), 0); const view0 = f.view ?? ''; const ptab = tab === 'moly' || tab === 'purchases' || tab === 'packets' ? null : tab; const found = loose ? free.length : total; const nPkt = packets?.filter((p) => inPkt(p).length > 0).length;
-  // a tab shows how many it has of what is picked above: a tile, a quick list, else what is in stock
+  // a tab shows how many it has of what is picked: a data check, the status filter, else what is in stock
   const tile = ptab ? tileOf(ptab, status, view0) : null; const quick = VIEWS.find(([v]) => v === view0)?.[0];
   const countIn = (k: 'seed' | 'block' | 'chocolate') => (!tower ? sum?.totals[TOTALS[k]]?.available ?? '' : quick ? viewCount(tower, quick, k) : tabCount(tower, tile ?? 'ok', k));
-  const show = (t: Tab, st: string, v: string, tl?: string) => { setPicked(tl ?? ''); setMode(tl || v ? 'all' : 'loose'); setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(st); setBand(''); setF(v ? { view: v } : {}); setMeasures([]); if (t !== 'packets') setQ(''); };
-  const fixed = () => { setFixing(false); setSel({}); masters.sum = undefined; memo.clear(); rangesMemo.clear(); setRetry((n) => n + 1); void reTower(); };
+  const show = (t: Tab, st: string, v: string) => { setMode(v ? 'all' : 'loose'); setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(st); setBand(''); setF(v ? { view: v } : {}); setMeasures([]); if (t !== 'packets') setQ(''); };
+  const fixed = () => { void zones.reload(); setFixing(false); setSel({}); masters.sum = undefined; memo.clear(); rangesMemo.clear(); setRetry((n) => n + 1); void reTower(); };
   const canBatch = (tab === 'seed' || tab === 'block') && !owner && can('floor.load_batch') && selList.every((r) => r.status === 'available');
   const canBuy = can('stock.purchase') && !owner;   // owner 19-12-2026: the owner only looks (no + Purchase)
   return (
     <Page title="Stock" sub="Seeds, blocks, chocolates and moly" wide
       action={canBuy ? <Button href="/purchase" ariaLabel="+ Purchase seeds / blocks / moly">+ Purchase</Button> : undefined}>
-      {!q.trim() && <StockTower data={tower} tab={ptab} status={status} view={view0} admin={admin || owner} picked={picked} onPick={show} />}
-      {!q.trim() && <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-slate-900/5" onToggle={(e) => setZones((e.target as HTMLDetailsElement).open)}>
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-semibold text-slate-800"><span>Who holds it: lab, machines, laser, polish</span><span aria-hidden className="text-slate-500 group-open:rotate-90">›</span></summary>
-        {zones && <div className="p-3 pt-0"><StockZones /></div>}</details>}
-      <Tabs value={tab} onChange={(t) => { if (t === 'packets') return show(t, 'available', ''); const l = t !== 'moly' && t !== 'purchases' && tile ? listOf(tile, t) : null; setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(l?.status ?? (quick ? 'all' : 'available')); setBand(''); setF(l?.view ? { view: l.view } : quick ? { view: quick } : {}); setMeasures([]); }} items={[
+      {!q.trim() && <StockZones data={zones.data} err={zones.err} running={tower ? `${tower.running}/${tower.machines} running` : null} boxes={board} mayOpenBoxes={mayBoxes(person, boot)} />}
+      {!q.trim() && <StockChecks data={tower} tab={ptab} view={view0} admin={admin || owner} onPick={show} />}
+      <Tabs wrap value={tab} onChange={(t) => { if (t === 'packets') return show(t, 'available', ''); const l = t !== 'moly' && t !== 'purchases' && tile ? listOf(tile, t) : null; setTab(t); setRows([]); setTotal(0); setErr(null); setStatus(l?.status ?? (quick ? 'all' : 'available')); setBand(''); setF(l?.view ? { view: l.view } : quick ? { view: quick } : {}); setMeasures([]); }} items={[
         ['packets', nPkt == null ? 'Packets' : `Packets ${nPkt}`], ['seed', `Seeds ${countIn('seed')}`], ['block', `Blocks ${countIn('block')}`],
         ['chocolate', `Chocolates ${countIn('chocolate')}`], ['moly', sum?.totals.molies ? <span key="moly" title="free / all molies">Moly {molyCount(sum.totals.molies)}<span className="sr-only"> free of all</span></span> : 'Moly'], ['purchases', 'Purchases']]} />
       {tab === 'chocolate' && canBuy && <Link href="/oldstock" className="press flex min-h-12 items-center justify-between rounded-2xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800">
@@ -281,11 +279,11 @@ export default function Stock() {
             </section>}
           </>);
         })()}
-        {tab === 'packets' ? <PacketStock packets={packets} q={q} elsewhere={(t) => { setTab(t); setRows([]); setTotal(0); setStatus('available'); setF({}); setPicked(''); }} /> : tab === 'moly' ? <MolyRegister q={q} online={online} admin={admin} onChange={() => { masters.sum = undefined; setRetry((n) => n + 1); }} /> : <>
+        {tab === 'packets' ? <PacketStock packets={packets} q={q} elsewhere={(t) => { setTab(t); setRows([]); setTotal(0); setStatus('available'); setF({}); }} /> : tab === 'moly' ? <MolyRegister q={q} online={online} admin={admin} onChange={() => { masters.sum = undefined; setRetry((n) => n + 1); }} /> : <>
         {(err || !online) && <div role="alert" className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
           <span>{!online ? 'Offline: showing the last list.' : err}</span>
           {online && <button onClick={() => setRetry((x) => x + 1)} className="h-9 shrink-0 rounded-lg bg-amber-900 px-3 font-semibold text-white">Try again</button>}</div>}
-        {(tab === 'seed' || tab === 'block') && !searching && <div className="mb-3"><Tabs value={mode} onChange={(m) => { setMode(m); setPicked(''); }} items={[['loose', 'Loose · in no packet'], ['all', 'All']]} /></div>}
+        {(tab === 'seed' || tab === 'block') && !searching && <div className="mb-3"><Tabs value={mode} onChange={setMode} items={[['loose', 'Loose · in no packet'], ['all', 'All']]} /></div>}
         <div className="mb-2 flex items-center justify-between text-sm text-slate-600">
           <span aria-live="polite" className="flex items-center gap-2">
             {list.length > 0 && <input type="checkbox" className="h-6 w-6" aria-label="Select all shown" checked={list.every((r) => sel[r.id])}
