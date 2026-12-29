@@ -173,3 +173,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-29 One-off on Neon: DB trip recovery batch 1 (PE23 P1168 C1 + PE20 P1033 C2 go on, PE24 P1080 C7, PE05 P1015 C6, PE11 P1171 C1 live, P1059 C1 backfilled, P1155 C2-ready note); applied, all checks passed. scripts/oneoff/2026-12-29_db_trip_recovery_batch1.sql
 - 2026-12-29 One-off on Neon: PE05 P1015 C6 resume corrected to 28-12 00:04; PJ/0034 + PJ/0035 closed, 31 seeds superseded by P1171 (LJ/0050 still open); applied, all checks passed. scripts/oneoff/2026-12-29_pe05_timing_and_pe11_polish_close.sql
 - 2026-12-29 oneoff pe18_pe12_pe25_jun01_cutover: P1162 loaded on PE18 (C3, 63.975 ct), P1014 C1-C4 backfilled and on PE12 for C5 (31 pcs, 2 held, PE12 still needs cleaning), PE25/P00208 C2 placeholder + C3, 36 pcs for C4 (B23814-B23822 new).
+- 2026-12-29 oneoff fix_pe13_p1155_pkt54_c2_weight_height: PKT-54 55.730 ct / 1.56 mm -> 55.455 ct / 1.49 mm (21 pcs, C2 ready, not started).
