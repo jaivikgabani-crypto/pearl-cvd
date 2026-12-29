@@ -8,8 +8,9 @@ import { useAdminPin } from '@/components/AdminPin';
 import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
 import { usePinGate } from '@/components/SignOff';
 import { Button, Pill, Section } from '@/components/ui';
-import { boxTitle } from '@/lib/boxRole';
-import { boxesFor, type Confirmed, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot } from '@/lib/boxWaiting';
+import Sheet from '@/components/ui/Sheet';
+import { boxTitle, ROLE_COLOR } from '@/lib/boxRole';
+import { boxesFor, type Confirmed, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot, waitTime } from '@/lib/boxWaiting';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { madeGroups } from '@/lib/newNumbers';
@@ -18,7 +19,7 @@ import { peShown } from '@/lib/peNames';
 import { announce } from '@/lib/saved';
 import { useSession } from '@/lib/session';
 
-const FEW = 4;
+const FEW = 3;
 const lotsWord = (n: number) => `${n} lot${n === 1 ? '' : 's'}`;
 
 /** one Admin PIN for all of them; on a phone where someone else is signed in, the Admin picks their name. `may`: an Admin can sign here */
@@ -31,7 +32,7 @@ function useConfirm(done: () => void, boxes: WaitBox[]) {
       announce({ level: 'big', title: a?.confirmed ? `${lotsWord(a.confirmed)} in the box` : 'Already confirmed', made: madeGroups(a), sub: [...new Set((a?.lots ?? []).map((x) => nameOf(x.box_no)))].join(' · '), state: 'confirmed' }); }); };
   const made = (res?.lots ?? []).filter((x) => x.key.startsWith('pieces:') && x.packet_id);
   const note = res && (made.length > 0 || res.skipped.length > 0) ? <div role="status" className="space-y-1 rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-800">
-    {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className="font-semibold text-slate-900 underline" href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
+    {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className={chip} href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
     {res.skipped.map((x) => <p key={x.no} className="text-amber-900">Left out: <PeCode no={x.no} /> ({x.why})</p>)}</div> : null;
   return { may, ask, el: adminEl, note };
 }
@@ -47,37 +48,53 @@ function useMakePacket() {
 
 const sub = (l: WaitLot) => [l.kind === 'pieces' ? 'Separate pieces' : l.kind === 'held' ? 'Held pieces' : null, l.pcs ? `${l.pcs} pcs` : null, l.ct ? `${l.about ? '≈ ' : ''}${Number(l.ct).toFixed(2)} ct` : null].filter(Boolean).join(' · ');
 const Tag = ({ l }: { l: WaitLot }) => (l.hold ? <Pill tone={l.hold === 'REJECT' ? 'red' : l.hold === 'OK' ? 'green' : 'amber'}>{l.hold === '?' ? 'OK or REJECT?' : l.hold}</Pill> : null);
-const link = 'flex min-h-11 items-center px-1 text-sm font-semibold text-slate-900 underline';
+/** a quiet 44px button: no underlined text links on these cards */
+const chip = 'press btn-glass inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl px-3 text-sm font-semibold text-slate-900';
+/** the box a lot is meant for, in its role's colour (0180 roles, PR 168 colours) */
+function ToBox({ b }: { b: WaitBox }) {
+  return <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${b.role ? ROLE_COLOR[b.role].tint : 'bg-slate-500/10 text-slate-700'}`} data-to-box={b.role ?? 'any'}>{boxTitle(b)}</span>;
+}
 
-/** the list: tick what is ready, choose its box, one PIN for all. The box is always chosen by hand (owner 27-12-2026): the usual one is only marked. Nothing waits = nothing shown */
-export default function BoxWaiting() {
-  const { can } = useSession(); const { data, reload } = useBoxWaiting(); const [sel, setSel] = useState<Set<string>>(new Set()); const [to, setTo] = useState(''); const [all, setAll] = useState(false);
+/** the list: tick what is ready, choose its box, one PIN for all. The box is always chosen by hand (owner 27-12-2026): the usual one is only marked.
+ *  Nothing waits = nothing shown. `compact` (Today): the first three, the rest behind "Show all" */
+export default function BoxWaiting({ compact }: { compact?: boolean }) {
+  const { can } = useSession(); const { data, reload } = useBoxWaiting(); const [sel, setSel] = useState<Set<string>>(new Set()); const [to, setTo] = useState(''); const [all, setAll] = useState(false); const [more, setMore] = useState<string | null>(null);
   const lots = data?.lots ?? [], boxes = data?.boxes ?? []; const c = useConfirm(() => { setSel(new Set()); setTo(''); void reload(); }, boxes); const mk = useMakePacket(); if (!lots.length) return c.note;
   const ready = lots.filter((l) => !firstStep(l)); const picked = ready.filter((l) => sel.has(l.key)); const full = ready.length > 0 && picked.length === ready.length;
   const fits = boxes.filter((b) => picked.every((l) => boxesFor(l, [b]).length)); const box = fits.find((b) => b.id === to); const usual = new Set(picked.map((l) => l.to_box));
   const pick = (n: Set<string>) => { setSel(n); setTo(''); };
   const flip = (k: string) => { const n = new Set(sel); if (!n.delete(k)) n.add(k); pick(n); };
-  return <Section title={`After cycle · To put in box (${lots.length})`}><div className="surface overflow-hidden rounded-2xl" data-box-waiting>
-    <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-2"><p className="text-sm text-slate-600">Paste the label, tick the lots, then choose their box. The laser can take them any time.</p>
-      {c.may && ready.length > 1 && <button type="button" className="min-h-11 shrink-0 px-1 text-sm font-semibold text-slate-900 underline" onClick={() => pick(full ? new Set() : new Set(ready.map((l) => l.key)))}>{full ? 'Clear' : 'Select all'}</button>}</div>
-    <ul className="divide-y divide-slate-200">{(all ? lots : lots.slice(0, FEW)).map((l) => { const step = firstStep(l), href = labelHref(l), b = boxes.find((x) => x.box_no === l.to_box);
-      return <li key={l.key} className="flex flex-wrap items-center gap-x-3 px-4 py-2">
-        <label className="flex min-h-11 min-w-0 flex-1 basis-52 items-center gap-3">
-          {c.may && !step && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${peShown(l.no, lotHint(l)).code}`} />}
-          <span className="min-w-0"><span className="flex flex-wrap items-center gap-x-2"><PeCode no={l.no} hint={lotHint(l)} /><Tag l={l} />{!!l.plan?.length && <Pill tone="blue">Laser plan: {l.plan.join(', ')}</Pill>}</span><span className="block text-sm text-slate-600">{sub(l)}{!step && b && <> · usually {boxTitle(b)}</>}</span></span></label>
-        <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3">
-          {l.kind === 'chocolate' && l.cycle_id && can('floor.end_cycle') && <Link href={`/heat?cycle=${l.cycle_id}`} className={link}>Heat treatment</Link>}
-          {(l.kind === 'chocolate' || l.kind === 'pieces') && l.batch_no && can('laser.issue') && <Link href={`/laser?batch=${encodeURIComponent(l.batch_no)}`} className={link}>Direct to laser</Link>}
-          {href && <Link href={href} className={link}>Print label</Link>}
-          {step === 'decide' ? <Link href="/hold" className={link}>Mark OK / REJECT</Link>
-            : step === 'packet' ? (mk.make ? <button type="button" className={link} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>) : null}</span>
+  /** what else can be done with a lot, behind "⋯" */
+  const actions = (l: WaitLot) => [
+    ...(l.kind === 'chocolate' && l.cycle_id && can('floor.end_cycle') ? [{ label: 'Heat treatment', href: `/heat?cycle=${l.cycle_id}` }] : []),
+    ...((l.kind === 'chocolate' || l.kind === 'pieces') && l.batch_no && can('laser.issue') ? [{ label: 'Direct to laser', href: `/laser?batch=${encodeURIComponent(l.batch_no)}` }] : [])];
+  const open = lots.find((l) => l.key === more);
+  return <Section><div className="surface overflow-hidden rounded-2xl" data-box-waiting>
+    <div className="flex min-h-14 items-center justify-between gap-2 border-b border-slate-200 px-3 py-1.5"><h2 className="flex items-center gap-2 font-semibold">To put in box <Pill>{lots.length}</Pill></h2>
+      {c.may && ready.length > 1 && <button type="button" className={chip} onClick={() => pick(full ? new Set() : new Set(ready.map((l) => l.key)))}>{full ? 'Clear' : 'Select all'}</button>}</div>
+    <ul className="divide-y divide-slate-200">{(compact && !all ? lots.slice(0, FEW) : lots).map((l) => { const step = firstStep(l), href = labelHref(l), b = boxes.find((x) => x.box_no === l.to_box), name = peShown(l.no, lotHint(l)).code, when = waitTime(l);
+      return <li key={l.key} className="px-3 py-2" data-lot={l.kind}>
+        <div className="flex items-center gap-2">
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
+            {c.may && !step && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${name}`} />}
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2"><b><PeCode no={l.no} hint={lotHint(l)} /></b><Tag l={l} /></span></label>
+          {href && <Link href={href} className={chip} aria-label={`Print label: ${name}`}>Label</Link>}
+          {actions(l).length > 0 && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${name}`} onClick={() => setMore(l.key)}>⋯</button>}
+        </div>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600"><span className="tabular-nums">{sub(l)}{when && <> · <span className="whitespace-nowrap">{when}</span></>}</span>{!step && b && <ToBox b={b} />}</p>
+        {!!l.plan?.length && <p className="mt-1 truncate rounded-lg bg-slate-500/10 px-2 py-1 text-xs font-medium text-slate-800" aria-label="Laser plan">{l.plan.join(' · ')}</p>}
+        {step === 'decide' ? <p className="mt-1"><Link href="/hold" className={chip}>Mark OK / REJECT</Link></p>
+          : step === 'packet' ? <p className="mt-1">{mk.make ? <button type="button" className={chip} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>}</p> : null}
       </li>; })}</ul>
-    {lots.length > FEW && <button type="button" className="min-h-11 w-full border-t border-slate-200 text-sm font-semibold text-slate-900" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${lots.length}`}</button>}
+    {compact && lots.length > FEW && <button type="button" className="min-h-12 w-full border-t border-slate-200 text-sm font-semibold text-slate-900" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${lots.length}`}</button>}
     {picked.length > 0 && <div className="space-y-3 border-t border-slate-200 p-3"><h3 className="text-sm font-semibold text-slate-700">Which box for {lotsWord(picked.length)}?</h3>
       {!fits.length && <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">No one box may hold all of these. Tick lots that go in the same box.</p>}
       <BoxPick boxes={fits} value={to} usual={usual.size === 1 ? [...usual][0] : null} onChange={setTo} />
       <Button big full disabled={!box} onClick={() => box && c.ask(picked, box)}>{box ? `${lotsWord(picked.length)} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button></div>}
-  </div>{c.note}{c.el}{mk.pinEl}</Section>;
+  </div>
+    {open && <Sheet label={`More for ${peShown(open.no, lotHint(open)).code}`} title={<PeCode no={open.no} hint={lotHint(open)} />} close={() => setMore(null)}>
+      {actions(open).map((a) => <Button key={a.href} kind="secondary" full href={a.href} onClick={() => setMore(null)}>{a.label}</Button>)}</Sheet>}
+    {c.note}{c.el}{mk.pinEl}</Section>;
 }
 
 /** under a label, after Print: this one lot. The app cannot know that the printer printed, so the Admin's PIN says it */
@@ -88,7 +105,7 @@ export function ConfirmBox({ match }: { match: (l: WaitLot) => boolean }) {
   const fits = boxesFor(l, boxes), b = fits.find((x) => x.id === to), usual = boxes.find((x) => x.box_no === l.to_box);
   return <section className="no-print surface space-y-3 rounded-2xl p-4" aria-label="Put in box" data-box-waiting>
     <div className="flex flex-wrap items-center gap-2"><h2 className="font-semibold">Put in box</h2><Tag l={l} /><Pill tone="amber">Not in the box yet</Pill></div>
-    {firstStep(l) === 'decide' ? <Link href="/hold" className={link}>Mark OK / REJECT first</Link> : c.may ? <>
+    {firstStep(l) === 'decide' ? <Link href="/hold" className={chip}>Mark OK / REJECT first</Link> : c.may ? <>
       <p className="text-sm text-slate-600">Print, paste the label, then choose the box it goes in.</p>
       <BoxPick boxes={fits} value={to} usual={l.to_box} onChange={setTo} />
       <Button full disabled={!b} onClick={() => b && c.ask(lots, b)}>{b ? `In ${boxTitle(b)} · Admin PIN` : 'Choose the box'}</Button></>

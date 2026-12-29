@@ -52,7 +52,7 @@ export default function AdminDesk({ now }: { now: number }) {
   return (
     <>
       <FinalApprovals />
-      <BoxWaiting />
+      <BoxWaiting compact />
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" lead={<Icon k="sync" tone="red" />} title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}

@@ -48,7 +48,7 @@ export default function Today() {
       {/* owner 22-12-2026: readings and the relay cards first, for the Shift Incharge too; the vault queue and alerts below */}
       {view === 'lab' && (shift || rank === 'owner') && <FinalApprovals />}
       {/* everyone on the lab desk (owner 27-12-2026): what "Later" left after a result is here, with its next steps */}
-      {view === 'lab' && <BoxWaiting />}
+      {view === 'lab' && <BoxWaiting compact />}
       {view === 'lab' && <LabDesk now={now} />}
       {view === 'lab' && mine === 'lab' && person?.role === 'supervisor' && <ShiftDesk now={now} />}
       {/* who signed what this shift: Today (LabDesk) has it below the relay cards; the Owner and Admin desks get it here */}

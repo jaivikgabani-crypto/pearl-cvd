@@ -16,9 +16,10 @@ import type { CardKind } from '@/lib/lotCard';
 import { supabase } from '@/lib/supabase';
 
 /** ch = chocolates in it (0138); pcs = single pieces, a chocolate's inner pieces included (owner 20-12-2026) */
-interface Sub { sub: string; pcs: number; ct: number; ch?: number }
-interface Zone { zone: number; name: string; pcs: number; ct: number; ch?: number; subs: Sub[] }
-interface Item { sub: string; type: string; id: string; no: string; ct: number | null; height: number | null; note: string | null; pcs: number }
+/** about: some ct in it is a batch piece's share of the batch weight, not a reading (0193) */
+interface Sub { sub: string; pcs: number; ct: number; ch?: number; about?: boolean }
+interface Zone { zone: number; name: string; pcs: number; ct: number; ch?: number; about?: boolean; subs: Sub[] }
+interface Item { sub: string; type: string; id: string; no: string; about?: boolean; ct: number | null; height: number | null; note: string | null; pcs: number }
 export type Zones = { zones: Zone[] };
 const NAME: Record<number, string> = { 1: 'Lab Office Vault', 2: 'Lab Floor (Machines)', 3: 'At Laser', 4: 'At Polish' };
 const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, final, reserved for laser, older chocolates (not boxed)', 2: 'Layout / loading, growing, post-cycle result & PE15 (last 14 days)',
@@ -27,6 +28,7 @@ const HINT: Record<number, string> = { 1: 'Deenanath · available, hold box, fin
 const APART: [string, string][] = [['Final', 'Final stock'], ['On hold', 'Hold box']];
 const KIND: Record<string, CardKind> = { chocolate: 'chocolate', batch: 'batch', seed: 'seeds', block: 'blocks' };
 const ct = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const appr = (about?: boolean) => (about ? '≈ ' : '');
 const n = (v: number) => v.toLocaleString('en-IN');
 const count = (x: { ch?: number; pcs: number }) => `${x.ch ? `${n(x.ch)} CH · ` : ''}${n(x.pcs)} pcs`;
 const href = (x: Item) => (x.type === 'batch' ? `/batch?id=${x.id}` : `/piece?q=${encodeURIComponent(x.no)}`);
@@ -47,10 +49,10 @@ export default function StockZones({ data, err: zErr, running, boxes, mayOpenBox
       {zErr && !zones && <p role="alert" className="text-sm text-red-700">Could not count the stock: {zErr}</p>}
       <div className="grid grid-cols-2 gap-2">
         {[1, 2, 3, 4].map((id) => { const x = zones?.find((y) => y.zone === id); const on = open === id && !sub;
-          return <button key={id} type="button" onClick={() => show(id, null)} disabled={!x} aria-pressed={on} aria-label={x ? `${NAME[id]}: ${ct(x.ct)} ct, ${count(x)}` : NAME[id]}
+          return <button key={id} type="button" onClick={() => show(id, null)} disabled={!x} aria-pressed={on} aria-label={x ? `${NAME[id]}: ${appr(x.about)}${ct(x.ct)} ct, ${count(x)}` : NAME[id]}
             className={`press surface flex min-w-0 flex-col rounded-2xl p-3 text-left ${on ? PICKED : ''}`}>
             <span className="block text-[13px] font-semibold leading-tight text-slate-700">{NAME[id]}</span>
-            <span className="mt-1 block text-lg font-semibold leading-tight tabular-nums text-slate-900 sm:text-2xl">{x ? `${ct(x.ct)} ct` : 'Counting…'}</span>
+            <span className="mt-1 block text-lg font-semibold leading-tight tabular-nums text-slate-900 sm:text-2xl">{x ? `${appr(x.about)}${ct(x.ct)} ct` : 'Counting…'}</span>
             <span className="block text-xs tabular-nums text-slate-600">{x ? count(x) : ' '}</span>
             {id === 2 && running && <span className="block text-xs tabular-nums text-slate-600">{running}</span>}
             {id === 1 && boxed > 0 && <span aria-hidden data-box-shares className="mt-auto flex h-1.5 w-full gap-px overflow-hidden rounded-full">
@@ -65,7 +67,7 @@ export default function StockZones({ data, err: zErr, running, boxes, mayOpenBox
               <span className="block text-[13px] font-semibold text-slate-700">{label}</span>
               <span className="block text-sm tabular-nums text-slate-900"><b className="font-semibold">{ct(x.ct)} ct</b> <span className="whitespace-nowrap text-xs text-slate-600">· {count(x)}</span></span></button>; })}
         </div>
-        <p className="border-t border-slate-200 px-3 pb-1.5 pt-2 text-xs text-slate-600" data-factory-total>Factory stock <b className="font-semibold tabular-nums text-slate-900">{ct(total.ct)} ct</b> · <span className="tabular-nums">{count(total)}</span>. Final and On hold are part of the Vault.</p>
+        <p className="border-t border-slate-200 px-3 pb-1.5 pt-2 text-xs text-slate-600" data-factory-total>Factory stock <b className="font-semibold tabular-nums text-slate-900">{appr(zones.some((x) => x.about))}{ct(total.ct)} ct</b> · <span className="tabular-nums">{count(total)}</span>. Final and On hold are part of the Vault.</p>
       </div>}
       {z && (
         <div className="surface grid gap-2 rounded-2xl p-3">
@@ -80,12 +82,12 @@ export default function StockZones({ data, err: zErr, running, boxes, mayOpenBox
             {z.subs.map((s) => (
               <button key={s.sub} type="button" onClick={() => setSub(sub === s.sub ? null : s.sub)} aria-pressed={sub === s.sub}
                 className={`min-h-11 rounded-full px-3 text-left text-sm ${sub === s.sub ? 'ui-picked font-semibold' : 'bg-slate-100 text-slate-700'}`}>
-                {s.sub} · {count(s)} · {ct(s.ct)} ct</button>))}
+                {s.sub} · {count(s)} · {appr(s.about)}{ct(s.ct)} ct</button>))}
           </div>
           {err && !items ? <p role="alert" className="text-sm text-red-700">Could not load the pieces: {err}</p> : !items ? <Loading text="Loading pieces…" inline /> : (
             <div className="grid gap-3"><LotList label={`${NAME[z.zone]} pieces`}>
               {list.slice(0, 200).map((x) => <LotCard key={`${x.sub}-${x.type}-${x.id}`} href={href(x)} kind={KIND[x.type] ?? 'blocks'} title={<PeCode no={x.no} hint={x.type === 'batch' ? { kind: 'batch' } : undefined} />}
-                stats={{ pcs: x.type === 'chocolate' || x.type === 'batch' ? x.pcs || null : 1, h: x.height, ct: x.ct }} chips={[!sub && x.sub]} refNo={x.note} />)}</LotList>
+                stats={{ pcs: x.type === 'chocolate' || x.type === 'batch' ? x.pcs || null : 1, h: x.height, ct: x.ct, about: x.about }} chips={[!sub && x.sub]} refNo={x.note} />)}</LotList>
               {list.length > 200 && <p className="text-xs text-slate-500">Showing 200 of {list.length}. Pick a group above or search below.</p>}
               {!list.length && <p className="text-sm text-slate-500">Nothing here.</p>}
             </div>)}

@@ -437,7 +437,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
     <Page back title="Boxes & packets" sub="Where the chocolates and separated blocks are kept">
       {err && <p role="alert" className="text-sm text-amber-800">{err}</p>}
       {noParam && boxes && !box && <p role="alert" className="text-sm text-amber-800">{noParam} not found.</p>}
-      {boxes && <NoBoxBanner packets={loosePackets(boxes).filter((b) => inPkt(b).length).map((b) => ({ id: b.id, no: b.box_no }))} />}
+      {boxes && <NoBoxBanner />}
       <BoxWaiting />
       {edit && !newBox && !newPkt && <div className="grid grid-cols-2 gap-2">
         <Button full onClick={() => setNewBox({ name: '', purpose: 'any', auto: false, location: laser?.locations.find((l) => /laser/i.test(l.name))?.id ?? '' })}>+ New box</Button>
