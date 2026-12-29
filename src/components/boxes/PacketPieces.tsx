@@ -10,6 +10,7 @@ import { type Box, inPkt, type Item, pieceMatch } from '@/lib/boxView';
 import { ctNum, ctText, weigh } from '@/lib/facts';
 import { useKept } from '@/lib/keep';
 import { type PeHint, usePeNames } from '@/lib/peNames';
+import { useBatchSearch } from '@/lib/useBatchSearch';
 
 const COLS = 'lg:grid-cols-[2.25rem_minmax(0,1fr)_11rem_5rem_13rem_5rem]';
 const mm = (v: number | null | undefined) => (v == null || !(Number(v) > 0) ? '–' : Number(v).toFixed(2));
@@ -20,12 +21,13 @@ const hint = (i: Item): PeHint => ({ machine: i.machine, run: i.run, cell: i.cel
 /** `mark`: pieces found by a search outside this packet, tinted. `bare`: no search field of its own */
 export default function PacketPieces({ box, onTake, mark, bare }: { box: Box; onTake?: (i: Item) => void; mark?: Set<string>; bare?: boolean }) {
   const [q0, setQ] = useKept(`boxes.in.${box.id}`, ''); const q = bare ? '' : q0; const all = inPkt(box); const name = usePeNames(all.map((i) => i.no));
-  const list = all.map((i, k) => ({ i, k })).filter(({ i }) => pieceMatch(q, i, name(i.no, hint(i))));
+  const batch = useBatchSearch(q);
+  const list = all.map((i, k) => ({ i, k })).filter(({ i }) => (batch.on ? !!batch.m?.pieces.has(i.id) : pieceMatch(q, i, name(i.no, hint(i)))));
   if (!all.length) return <Empty>Packet is empty.</Empty>;
   return <section aria-label="In this packet" className="space-y-3">
-    {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={`${list.length} of ${all.length} · ${ctText(weigh(list.map((x) => x.i)))}`} />}
+    {!bare && <SearchIn what="packet" value={q} onChange={setQ} shown={batch.wait ?? `${batch.lead}${list.length} of ${all.length} · ${ctText(weigh(list.map((x) => x.i)))}`} />}
     {all.some((i) => i.lot) && <p className="px-1 text-sm text-slate-600">{weigh(all).about ? <><b className="text-amber-800">≈ about: the total is an estimate.</b> Pieces were taken out and the rest was not weighed.</> : 'Weighed together: the total is exact, ≈ is a piece’s share of it.'}</p>}
-    {list.length === 0 ? <Empty>Nothing in this packet matches “{q.trim()}”.</Empty> : <div className="surface overflow-hidden">
+    {list.length === 0 ? <Empty>{batch.wait ?? `Nothing in this packet matches “${q.trim()}”.`}</Empty> : <div className="surface overflow-hidden">
       <div aria-hidden className={`hidden gap-x-3 border-b border-slate-200 bg-slate-500/5 px-4 py-2 text-xs font-semibold text-slate-600 lg:grid ${COLS}`}>
         <span className="text-right">#</span><span>Block / seed</span><span className="text-right">L × W × H (mm)</span><span className="text-right">Weight (ct)</span><span>Colour · status · hold</span><span /></div>
       <ul className="divide-y divide-slate-200">{list.map(({ i, k }) => { const st = i.status ? STATUS[i.status] ?? i.status.replace(/_/g, ' ') : null;

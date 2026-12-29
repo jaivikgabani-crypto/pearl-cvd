@@ -5,7 +5,7 @@
 import type { BoxRole, PieceState } from './boxRole';
 import { useEffect, useMemo, useState } from 'react';
 import { rememberBoxes } from './boxRole';
-import { codeSearch, keptLetter, leadMachine, packetCode, runFrom, splitLetter } from './peCode';
+import { codeSearch, keptLetter, packetCode, runFrom, splitLetter } from './peCode';
 import { STATUS_WORD } from './adminFix';
 import { ctStats, type Weighed } from './facts';
 import { qrText } from './shortcode';
@@ -30,13 +30,6 @@ export function packetTitle(i: PacketInfo | null | undefined, box_no?: string, s
 
 /** the same inside a sentence, with the old number beside it: "PK · PE04-MAY01 · C1 (PKT-1)"; once only when that is all there is */
 export const packetText = (i: PacketInfo | null | undefined, box_no: string) => { const t = packetTitle(i, box_no); return t === box_no ? t : `${t} (${box_no})`; };
-
-/** the packet a cycle's separate pieces were put in at the BOX-1 confirm, for a label printed again; null when it is not certain (another packet of the
- *  run, a REJECT one, a different number of pieces): the label then keeps the batch number */
-export function cyclePacket(s: { machine: string | null; run: string | null; cycle: number | null; pcs: number | null }, packets: PBox[], codes: Record<string, PacketInfo>): string | null {
-  const hit = packets.filter((p) => { const i = codes[p.id]; return !!i && !!s.run && i.run === s.run && i.cycle === s.cycle && leadMachine(i.now_machine ?? i.machine, i.run) === leadMachine(s.machine, s.run) && !packetTag(p.name) && p.items.length === s.pcs; });
-  return hit.length === 1 ? hit[0].box_no : null;
-}
 
 /** search a packet by its new code, the old PKT no., its parent chocolate (C1073), run (PE04 MAY01-26) or any block in it (B22408) */
 export const packetMatch = (q: string, i: PacketInfo | null | undefined, box_no: string, more: (string | null | undefined)[] = []) =>

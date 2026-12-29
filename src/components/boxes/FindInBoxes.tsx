@@ -11,16 +11,18 @@ import { type Box, type BoxLot, boxLots, inPkt, isPkt, lotMatch, packetsOf } fro
 import { ctText, weigh } from '@/lib/facts';
 import { type PacketInfo, packetMatch } from '@/lib/packets';
 import { usePeNames } from '@/lib/peNames';
+import { lotInBatch, useBatchSearch } from '@/lib/useBatchSearch';
 
 export default function FindInBoxes({ boxes, codes, value, onChange, byId }: { boxes: Box[]; codes: Record<string, PacketInfo>; value: string; onChange: (v: string) => void; byId: (id: string) => string | null | undefined }) {
   const q = filterText(value).trim(); const on = q.length >= 2;
   const store = boxes.filter((b) => !isPkt(b)).sort(byRole);
   const all: { box: Box | null; lot: BoxLot }[] = !on ? [] : store.flatMap((box) => boxLots(box, packetsOf(boxes, box.id), codes).map((lot) => ({ box, lot })));
   const name = usePeNames(all.map((x) => x.lot.no));
-  const found = all.filter((x) => lotMatch(q, x.lot, (no, i) => name(no, i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length })));
+  const batch = useBatchSearch(on ? q : '');
+  const found = all.filter((x) => (batch.on ? !!batch.m && lotInBatch(batch.m, x.lot) : lotMatch(q, x.lot, (no, i) => name(no, i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length }))));
   // packets in no box (empty ones too)
   const kept = new Set(found.map((x) => x.lot.id));
-  const loose = !on ? [] : boxes.filter((b) => isPkt(b) && !kept.has(b.id) && !store.some((s) => s.id === b.in_box_id) && packetMatch(q, codes[b.id], b.box_no, inPkt(b).flatMap((i) => [i.no, i.code])));
+  const loose = !on ? [] : boxes.filter((b) => isPkt(b) && !kept.has(b.id) && !store.some((s) => s.id === b.in_box_id) && (batch.on ? inPkt(b).some((i) => batch.m?.pieces.has(i.id)) : packetMatch(q, codes[b.id], b.box_no, inPkt(b).flatMap((i) => [i.no, i.code]))));
   const n = found.length + loose.length;
   return <section aria-label="Find in the boxes" className="space-y-3">
     <ScanInput value={value} onChange={onChange} byId={byId} label="Find in all boxes" placeholder="Find in any box: code, CH_1113, PKT-21 …" />
@@ -28,7 +30,7 @@ export default function FindInBoxes({ boxes, codes, value, onChange, byId }: { b
       {found.map(({ box, lot }) => <Row key={lot.id} href={lot.packet ? `/packet?id=${lot.id}` : `/boxes?box=${box!.id}&find=${encodeURIComponent(lot.no)}`} title={<PeCode no={lot.no} hint={{ machine: lot.item?.machine ?? lot.machine, run: lot.run, cell: lot.item?.cell, size: lot.item?.length }} />}
         sub={<><span className="block">In <BoxMark b={box!} /></span><span className="block">{[lot.packet ? `${lot.parts.length} pcs` : null, ctText(weigh(lot.parts)), box!.location].filter(Boolean).join(' · ')}</span></>} />)}
       {loose.map((b) => <Row key={b.id} href={`/packet?id=${b.id}`} title={<PeCode no={b.box_no} />} sub={`In no box · ${inPkt(b).length} pcs · ${ctText(weigh(inPkt(b)))}`} />)}
-    </List> : <Empty>Nothing in any box matches “{value.trim()}”. It may be issued out, or still to be put in a box.</Empty>)}
-    {on && n > 0 && <p role="status" className="px-1 text-sm text-slate-600">{n} found{found.length ? ` · ${[...new Set(found.map((x) => boxTitle(x.box!)))].join(', ')}` : ''}</p>}
+    </List> : <Empty>{batch.wait ?? `Nothing in any box matches “${value.trim()}”. It may be issued out, or still to be put in a box.`}</Empty>)}
+    {on && n > 0 && <p role="status" className="px-1 text-sm text-slate-600">{batch.lead}{n} found{found.length ? ` · ${[...new Set(found.map((x) => boxTitle(x.box!)))].join(', ')}` : ''}</p>}
   </section>;
 }

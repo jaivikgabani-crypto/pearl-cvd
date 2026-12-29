@@ -15,7 +15,9 @@ import { Button, Empty, Loading } from '@/components/ui';
 import { act, hhmm } from '@/lib/floor';
 import { LabelPaper, LotLabel, LOT_PRINT_CSS } from '@/components/labels/LotLabel';
 import { lotStats, runLine, runTight, runWords } from '@/lib/lotLabel';
-import { cyclePacket, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { useOwnCode } from '@/lib/resultLabel';
+import Link from 'next/link';
+import { PeCode } from '@/components/PeCode';
 import { LASER_PLAN, LASER_PLAN_SHORT, mayPlanLaser, packetQr, slipDate, slipQr } from '@/lib/labels';
 import { printDoc } from '@/lib/print';
 import { parseTarget, SEED_REMOVE, type SeedStart, seedStartText, srText, umToMm } from '@/lib/seedHeight';
@@ -51,23 +53,17 @@ function useSlip(cycleId: string) {
   return { s, err, load };
 }
 
-/** separate pieces: once the BOX-1 confirm made their packet, a label printed again carries its PKT number */
-function PiecesLabel({ s, size }: { s: Slip; size: Size }) {
-  const packets = usePacketBoard() ?? []; const near = packets.filter((p) => p.items.some((i) => i.run === s.run)); const codes = usePacketCodes(near.map((p) => p.id));
-  return <Label s={s} size={size} packet={cyclePacket(s, near, codes)} />;
-}
-
-function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: string | null }) {
+function Label({ s, size, packet = null, batch = null }: { s: Slip; size: Size; packet?: string | null; /** printed beside the thing's own number */ batch?: string | null }) {
   // PE20/PE22 = it came off PE20, its batch started on PE22 (27-12-2026)
   const pe = usePeNames([s.no])(s.no, { machine: s.machine, run: s.run, cycle: s.cycle, trial: s.trial });
   const words = s.kind === 'chocolate' ? pe.code : packetCode(s.machine ?? s.first_machine, runFrom(s.first_machine, s.run), { cycle: s.cycle, trial: s.trial });
-  const qr = slipQr(s.machine ?? s.first_machine, s.run, packet ?? s.no);
+  const qr = slipQr(s.machine ?? s.first_machine, s.run, packet ?? s.no); const alsoBatch = batch && batch !== (packet ?? s.no) ? batch : null;
   const hours = s.hours ?? (s.sd && s.start ? (Date.parse(s.sd) - Date.parse(s.start)) / 3_600_000 : null); const sr = s.plan.includes(SEED_REMOVE) ? srText(s.sr_target_um) : null;
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runShort(s.run)], ['Run Hrs', hhmm(hours)],
     ['Pcs Qty', s.pcs != null ? String(s.pcs) : '—'], ['Avg Ht', `${f(s.height, 2)} mm`], ['Growth Rate', `${f(s.rate, 1)} µm/h`], ['WT', `${f(s.ct, 2)} ct`]];
   if (size === 'brother') return (
     <LotLabel kind={s.kind === 'chocolate' ? 'chocolate' : 'blocks'} qr={qr} caption={runTight(words)} run={runWords(words)} own={packet ?? s.no} stats={lotStats(s.kind === 'chocolate' ? 'chocolate' : 'blocks', { pcs: s.pcs }, s.height, s.ct)}
-      spec={runLine(s.sd, hours, s.rate)} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
+      lead={alsoBatch} spec={runLine(s.sd, hours, s.rate)} plan={LASER_PLAN.map((k) => ({ word: k === SEED_REMOVE && sr ? sr.replace(' µm', 'µm') : LASER_PLAN_SHORT[k], on: s.plan.includes(k) }))}
       foot={<>C1 <b>{s.seed ? umToMm(s.seed.um) : 'not linked'}</b></>} remark={s.remark} />);
   const big = size === 'a4';
   return (
@@ -75,7 +71,7 @@ function Label({ s, size, packet = null }: { s: Slip; size: Size; packet?: strin
       <div className={`flex items-center gap-[2mm] border-b-[0.3mm] border-[#000] ${big ? 'p-[3mm]' : 'p-[1.5mm]'}`}>
         <Qr value={qr} mm={big ? 34 : 20} />
         <div className="min-w-0 flex-1"><div className={`${big ? 'text-[20pt]' : 'text-[12pt]'} font-black leading-tight`}>{words}</div>
-          <div className="font-bold">Pearl CVD · packet{packet ?? s.no ? ` · ${packet ?? s.no}` : ''}</div></div>
+          <div className="font-bold">Pearl CVD · packet{packet ?? s.no ? ` · ${packet ?? s.no}` : ''}{alsoBatch ? ` · ${alsoBatch}` : ''}</div></div>
       </div>
       <div className="grid grid-cols-4">{cells.map(([k, v]) => (
         <div key={k} className={`border-b-[0.3mm] border-r-[0.3mm] border-[#000] ${big ? 'px-[2mm] py-[2mm]' : 'px-[1mm] py-[0.8mm]'} [&:nth-child(4n)]:border-r-0`}>
@@ -111,7 +107,7 @@ const Paper = ({ size, children }: { size: Size; children: React.ReactNode }) =>
 
 function PacketInner() {
   const sp = useSearchParams(); const cycleId = sp.get('cycle') ? `cycle:${sp.get('cycle')}` : sp.get('batch') ? `batch:${sp.get('batch')}` : '';
-  const { s, err, load } = useSlip(cycleId);
+  const { s, err, load } = useSlip(cycleId); const own = useOwnCode(s);
   const [size, setSize] = useState<Size>('brother'); const { person, boot } = useSession();
   const [saved, setSaved] = useState('');   // kept here: the editor below starts anew with the saved plan and lost its own message (audit bug 10)
   const owner = !!boot?.people.find((p) => p.id === person?.personId)?.owner;
@@ -131,10 +127,16 @@ function PacketInner() {
         <Button kind="ghost" onClick={() => history.back()}>Back</Button>
         <select className="h-12 rounded-xl border border-slate-300 bg-white px-3" value={size} onChange={(e) => setSize(e.target.value as Size)} aria-label="Label size">
           {(Object.keys(SIZES) as Size[]).map((k) => <option key={k} value={k}>{SIZES[k].label}</option>)}</select>
-        <button onClick={() => void printDoc({ name: `Packet ${packetQr(s.machine ?? s.first_machine, s.run)}`, w: z.w, h: z.h, margin: size === 'a4' ? 10 : 0, pages: '.label' })} className="h-12 rounded-xl btn-liquid px-5 font-semibold">Print</button>
+        <button onClick={() => void printDoc({ name: `Packet ${packetQr(s.machine ?? s.first_machine, s.run)}`, w: z.w, h: z.h, margin: size === 'a4' ? 10 : 0, pages: '.label' })} disabled={own === undefined} className="h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-40">Print</button>
       </div>
       <p className="no-print text-xs text-slate-600">{z.label} · margins None · scale 100%</p>
-      {s.kind === 'chocolate' ? <Paper size={size}><Label s={s} size={size} /></Paper> : <Paper size={size}><PiecesLabel s={s} size={size} /></Paper>}
+      <Paper size={size}><Label s={s} size={size} packet={own?.packet} batch={own?.batch} /></Paper>
+      {s.kind !== 'chocolate' && own !== undefined && !own?.packet && <section className="no-print space-y-2 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900" aria-label="Packet number">
+        {own?.packets.length ? <><p>These pieces are in {own.packets.length === 1 ? 'a packet with another count' : `${own.packets.length} packets`}: print each packet’s own label.</p>
+          {own.packets.map((l) => <Link key={l.id} href={`/packet?id=${l.id}&print=label`} className="flex min-h-11 items-center font-semibold underline">Print packet label ·&nbsp;<PeCode no={l.no} />&nbsp;· {l.items.length} pcs</Link>)}</>
+          : own ? <p>No packet yet: this label carries the batch number {s.no}. {s.issued ? '' : 'Choose the box first, then print: the label then carries the packet’s own number.'}</p>
+          : <p>The packet could not be read: this label carries {s.no}. Check the internet and open this page again.</p>}
+      </section>}
       {!s.issued && <ConfirmBox match={(l) => l.cycle_id === s.cycle_id} />}
       {saved && <p role="status" className="no-print rounded-2xl bg-emerald-600 p-4 text-lg font-semibold text-white">✓ Laser plan saved · {saved}</p>}
       {!s.issued && person && mayPlanLaser(person.role, owner) && <PlanEditor key={`${s.plan.join()}|${s.remark}|${s.sr_target_um}`} s={s} reload={load} saved={setSaved} />}

@@ -8,6 +8,7 @@ import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
 import { ScanSheet } from '@/components/Scanner';
 import { Button, Empty, List, Page, Tabs } from '@/components/ui';
 import { STATUS_WORD } from '@/lib/adminFix';
+import { batchFacts, type BatchLot, batchLots, fetchBatchMembers, preferredLots } from '@/lib/batchLots';
 import { addScan, boardIndex, buckets, type Check, keyOf, type Kind, KIND_WORD, loadCheck, lotKind, matchLabel, newCheck, openCount, type Ref, removeScan, resolve, type Row, saveCheck, type Seen, unknownKey, whereText } from '@/lib/boxCheck';
 import { boxTitle, mayHold, piecesOnly } from '@/lib/boxRole';
 import { type Box, type BoxLot, type Item, lotRule } from '@/lib/boxView';
@@ -45,18 +46,18 @@ export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canA
   usePeNames([...b.matched, ...b.missing, ...b.unexpected].filter((r) => r.type !== 'unknown').map((r) => r.no));
 
   /** one thing is in the hand */
-  const count = (type: Kind, id: string, no: string, where: string | null, cannot: string | null): ScanReply => {
-    const key = keyOf(type, id); const here = expected.some((e) => e.key === key); const name = nameOf(no);
+  const count = (type: Kind, id: string, no: string, where: string | null, cannot: string | null, /** the batch label it was found by */ label?: string): ScanReply => {
+    const key = keyOf(type, id); const here = expected.some((e) => e.key === key); const name = label ? `${nameOf(no)} (${nameOf(no) === no ? '' : `${no} · `}label ${label})` : nameOf(no);
     const s: Seen = { key, type, id, no, at: new Date().toISOString(), where: here ? title : where ?? 'Not in any box', ...(here || !cannot ? {} : { cannot }) };
     const { check: next, dup } = addScan(now.current, s); if (dup) return { ok: false, text: `Already scanned: ${name}` };
     change(() => next);
     return here ? { ok: true, text: `Matched: ${name}` } : { ok: false, text: `Not in this box: ${name}. The app has it: ${s.where}.` };
   };
-  const onBoard = (r: Ref): ScanReply => {
+  const onBoard = (r: Ref, label?: string): ScanReply => {
     const where = whereText(r, ix, nameOf);
     if (r.packetId && r.boxId === box.id) return { ok: false, text: `${nameOf(r.no)} is inside a packet of this box: scan the packet’s own label. (${where})` };
     return count(r.type, r.id, r.no, where, r.packetId ? 'It is inside a packet: check that packet' : (r.type === 'block' || r.type === 'seed') && !piecesOnly(box) ? 'Loose pieces go into this box with their packet'
-      : r.type === 'chocolate' && piecesOnly(box) ? 'This box takes separated blocks and seeds only' : null);
+      : r.type === 'chocolate' && piecesOnly(box) ? 'This box takes separated blocks and seeds only' : null, label);
   };
   /** not in any box on this phone: the server says what it is and where */
   const lookUp = async (raw: string, code: string): Promise<ScanReply> => {
@@ -71,16 +72,35 @@ export default function PhysicalCheck({ box, boxes, lots, codes, store, by, canA
     const hit = data as ScanHit | null;
     if (!hit) return unknown('Unknown code');
     if (hit.type === 'choose') return { ok: false, text: `${code} fits more than one thing. Scan the lot’s own label.` };
-    if (hit.type === 'batch') return { ok: false, text: `${code} is a batch label. Scan the chocolate’s own label.` };
+    if (hit.type === 'batch') return fromBatch(hit.id, hit.no);
     if (hit.type === 'machine') return { ok: false, text: `${code} is a machine label.` };
     if (hit.type === 'packet') { const r = ix.refs.get(keyOf('packet', hit.id)); return r ? onBoard(r) : count('packet', hit.id, hit.no, 'Not on the list of packets', 'Open the packet to see where it is'); }
     const known = ix.refs.get(keyOf(hit.type, hit.id)); if (known) return onBoard(known);
-    const [{ data: row }, job] = await Promise.all([supabase().from(TABLE[hit.type]).select('status').eq('id', hit.id).maybeSingle(), fetchOpenJob('piece', hit.id).catch(() => null)]);
+    const o = await offList(hit.type, hit.id);
+    return count(hit.type, hit.id, hit.no, o.where, o.cannot);
+  };
+  /** not on the list of the boxes: where the server has it now, and why it cannot simply be put in this box */
+  const offList = async (type: keyof typeof TABLE, id: string): Promise<{ where: string; cannot: string | null }> => {
+    const [{ data: row }, job] = await Promise.all([supabase().from(TABLE[type]).select('status').eq('id', id).maybeSingle(), fetchOpenJob('piece', id).catch(() => null)]);
     const status = (row as { status?: string } | null)?.status ?? null;
     const where = job ? `At ${job.dept === 'laser' ? 'the laser' : 'polish'}${job.job_no ? ` (${job.job_no}${job.to ? `, ${job.to}` : ''})` : ''}`
       : !status ? 'Where it is could not be read' : status === 'available' ? 'In stock, in no box' : `${STATUS_WORD[status] ?? status.replace(/_/g, ' ')}`;
-    return count(hit.type, hit.id, hit.no, where, status !== 'available' ? 'It is not in stock: receive it first' : hit.type !== 'chocolate' && !piecesOnly(box) ? 'Loose pieces go into this box with their packet'
-      : hit.type === 'chocolate' && piecesOnly(box) ? 'This box takes separated blocks and seeds only' : null);
+    return { where, cannot: status !== 'available' ? 'It is not in stock: receive it first' : type !== 'chocolate' && !piecesOnly(box) ? 'Loose pieces go into this box with their packet'
+      : type === 'chocolate' && piecesOnly(box) ? 'This box takes separated blocks and seeds only' : null };
+  };
+  /** a batch label (29-12-2026): the chocolate or packet of that batch, taken by itself when there is one, asked when there are several */
+  const fromBatch = async (id: string, batch: string): Promise<ScanReply> => {
+    const m = await fetchBatchMembers(id, batch); if (!m) return { ok: false, text: `${batch}: could not look it up. Scan it again.` };
+    const found = preferredLots(batchLots(m, boxes), box.id);
+    if (!found.length) return { ok: false, text: `${batch}: no chocolate or packet of this batch is in a box or in stock.` };
+    await Promise.race([loadPeNames(found.map((l) => l.no)), new Promise((r) => setTimeout(r, 3000))]);
+    // what the boxes do not list is asked about first, so a tap answers at once
+    const off = new Map(await Promise.all(found.filter((l) => !ix.refs.has(l.key)).map(async (l) => [l.key, l.type === 'packet' ? { where: 'Not on the list of packets', cannot: 'Open the packet to see where it is' } : await offList(l.type, l.id)] as const)));
+    const pick = (l: BatchLot): ScanReply => { const r = ix.refs.get(l.key), o = off.get(l.key); return r ? onBoard(r, batch) : count(l.type, l.id, l.no, o!.where, o!.cannot, batch); };
+    if (found.length === 1) return pick(found[0]);
+    return { ok: false, text: `${batch} is on ${found.length} lots. Which one is in your hand?`, choose: found.map((l) => ({ key: l.key, no: l.no,
+      facts: [l.no, batchFacts(l, codes[l.id]?.cycle ?? peShown(l.no, hints.get(l.no)).info?.cycle), ix.refs.has(l.key) ? whereText(ix.refs.get(l.key)!, ix, nameOf) ?? 'Not in any box' : off.get(l.key)!.where, now.current.scans[l.key] ? 'already scanned' : null].filter(Boolean).join(' · '),
+      pick: () => pick(l) })) };
   };
   const scan = async (raw: string): Promise<ScanReply> => {
     if (readScan(raw).pe) await Promise.race([names.current, new Promise((r) => setTimeout(r, 3000))]);

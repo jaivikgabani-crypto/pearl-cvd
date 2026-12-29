@@ -13,6 +13,7 @@ import { NOT_IN_BOX } from '@/lib/boxWaiting';
 import { mayHold } from '@/lib/boxRole';
 import { ctText, weigh } from '@/lib/facts';
 import { useKept } from '@/lib/keep';
+import { lotInBatch, useBatchSearch } from '@/lib/useBatchSearch';
 import { usePeNames } from '@/lib/peNames';
 
 const CARD = { CH: 'chocolate', PK: 'packet', B: 'blocks', SR: 'seeds' } as const;
@@ -33,12 +34,13 @@ export default function BoxContents({ boxId, lots, pills, onTake, notIn, onMove,
   useEffect(() => { if (find) setQ(find); }, [find, setQ]);
   const name = usePeNames(lots.map((l) => l.no)); const n = (k: LotFilter) => lots.filter((l) => inLotFilter(l, k)).length;
   const say = (no: string, i?: Item) => name(no, i && { machine: i.machine, run: i.run, cell: i.cell, size: i.length });
-  const list = lots.filter((l) => inLotFilter(l, pills ? f : 'all') && lotMatch(filterText(q), l, say));
+  const batch = useBatchSearch(filterText(q));
+  const list = lots.filter((l) => inLotFilter(l, pills ? f : 'all') && (batch.on ? !!batch.m && lotInBatch(batch.m, l) : lotMatch(filterText(q), l, say)));
   if (!lots.length) return <Empty>Box is empty.</Empty>; const moving = lots.filter((l) => sel.has(l.id));
   return <section aria-label="In this box" className="space-y-3">
     {pills && <Tabs value={f} onChange={setF} items={[['all', `All ${n('all')}`], ['CH', `CH ${n('CH')}`], ['PK', `PK ${n('PK')}`]]} />}
-    <SearchIn what="box" value={q} onChange={setQ} byId={byId} shown={`${list.length} of ${lots.length} · ${ctText(weigh(list.flatMap((l) => l.parts)))}`} />
-    {list.length === 0 ? <Empty>{q.trim() ? `Nothing in this box matches “${q.trim()}”.` : 'None in this box.'}</Empty> : <LotList cols>{list.map((l) => (
+    <SearchIn what="box" value={q} onChange={setQ} byId={byId} shown={batch.wait ?? `${batch.lead}${list.length} of ${lots.length} · ${ctText(weigh(list.flatMap((l) => l.parts)))}`} />
+    {list.length === 0 ? <Empty>{batch.wait ?? (q.trim() ? `Nothing in this box matches “${q.trim()}”.` : 'None in this box.')}</Empty> : <LotList cols>{list.map((l) => (
       <LotCard key={l.id} kind={CARD[l.kind]} title={<PeCode no={l.no} hint={{ machine: l.item?.machine ?? l.machine, run: l.run, cell: l.item?.cell, size: l.item?.length }} />} stats={l.stats} statsAs="packet"
         chips={[l.packet && tagOf(l.packet), ...l.chips]} refNo={l.packet?.name ?? null} href={l.packet ? `/packet?id=${l.id}` : `/piece?q=${encodeURIComponent(l.no)}`}
         pills={(notIn?.has(l.id) || l.item?.misfit || l.item?.hold) && <>{notIn?.has(l.id) && <CardPill tone="wait">{NOT_IN_BOX}</CardPill>}{l.item?.misfit && <CardPill tone="no">Does not fit: {l.item.misfit}</CardPill>}{l.item?.hold && <CardPill tone={l.item.hold === 'REJECT' ? 'no' : 'calm'}>On hold: {l.item.hold}</CardPill>}</>}
