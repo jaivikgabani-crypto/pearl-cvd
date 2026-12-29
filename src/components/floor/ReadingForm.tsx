@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type FocusEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { usePinGate } from '@/components/SignOff';
 import ValueTile from '@/components/ValueTile';
 import { BatchName, Spinner, Swap } from '@/components/ui';
@@ -59,7 +59,11 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   // the machine's values are saved as they are; "Enter manually" opens the boxes, and so does old or no data. A back-dated
   // reading is always typed. Set points are not in the machine's log: they carry on from the last reading.
   const tel = useTelemetry(person?.personId); const live = tel.list.find((x) => x.machine_id === m.id); const [manual, setManual] = useState(false);
-  const fill = !manual && !when ? autofill(live, tel.now, type) : {}; const liveMode = Object.keys(fill).length > 0;
+  // live data never changes a box someone is in, or has typed in (owner 29-12-2026): while a box has the cursor the form keeps its shape and values;
+  // `own` = typed before the data came (every box stays), `mine` = the boxes typed beside the live card
+  const [own, setOwn] = useState(false); const [mine, setMine] = useState<string[]>([]); const [kept, setKept] = useState<Record<string, string> | null>(null);
+  const release = useRef<ReturnType<typeof setTimeout>>(undefined); useEffect(() => () => clearTimeout(release.current), []);
+  const fill: Record<string, string> = manual || own || when ? {} : kept ?? Object.fromEntries(Object.entries(autofill(live, tel.now, type)).filter(([k]) => !mine.includes(k))); const liveMode = Object.keys(fill).length > 0;
   const vals: Record<string, string> = liveMode ? { ...v, ...fill } : v; const fillKey = liveMode ? JSON.stringify(fill) : '';
   // kept in the boxes too, so they hold the latest values if the data stops while the form is open
   const [taken, setTaken] = useState<Record<string, string> | null>(null);
@@ -134,10 +138,15 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const focusNext = (key: string) => { const i = order.indexOf(key); const nk = i >= 0 ? order[i + 1] : undefined; if (nk) refs.current[nk]?.focus(); else refs.current[key]?.blur(); };
   const tile = (f: F, small = false) => (
     <ValueTile key={f.key} ref={(el) => { refs.current[f.key] = el; }} label={f.label} unit={f.unit} value={vals[f.key]} last={start[f.key]} muted={f.set} small={small}
-      lastField={order[order.length - 1] === f.key} missing={need.keys.includes(f.key) && (vals[f.key] === '' || Number.isNaN(Number(vals[f.key])))} onChange={(x) => setV((s) => ({ ...s, [f.key]: x }))} onEnter={() => focusNext(f.key)} />);
+      lastField={order[order.length - 1] === f.key} missing={need.keys.includes(f.key) && (vals[f.key] === '' || Number.isNaN(Number(vals[f.key])))} onChange={(x) => { if (liveMode) setMine((l) => (l.includes(f.key) ? l : [...l, f.key])); else setOwn(true); setV((s) => ({ ...s, [f.key]: x })); }} onEnter={() => focusNext(f.key)} />);
+
+  // let go a moment after the last box: a tap on Save must land before anything folds
+  const inBox = (el: EventTarget | null) => el instanceof HTMLElement && el.matches('input:not([type="file"]), textarea');
+  const hold = (e: FocusEvent) => { if (!inBox(e.target)) return; clearTimeout(release.current); setKept((k) => k ?? fill); };
+  const letGo = (e: FocusEvent) => { if (inBox(e.relatedTarget) && e.currentTarget.contains(e.relatedTarget as Node)) return; clearTimeout(release.current); release.current = setTimeout(() => setKept(null), 600); };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onFocus={hold} onBlur={letGo}>
       <div className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <div className="min-w-0 flex-1 text-sm">
           {/* owner 10-12-2026: the run name stands out, with the pieces, moly and batch that are running */}
@@ -164,7 +173,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <button type="button" onClick={() => setManual(true)} className="min-h-11 text-sm font-semibold text-slate-700 underline">Enter manually</button>
       </section>}
       {stopped && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900" role="status">Live data stopped ({liveAge === null ? 'no reading' : agoText(liveAge)}). Check each value before you save.</p>}
-      {manual && liveAge !== null && liveAge < 10 && <button type="button" onClick={() => setManual(false)} className="min-h-11 text-sm font-semibold text-slate-700 underline">Use live values again</button>}
+      {(manual || own || mine.length > 0) && liveAge !== null && liveAge < 10 && <button type="button" onClick={() => { setManual(false); setOwn(false); setMine([]); setKept(null); }} className="min-h-11 text-sm font-semibold text-slate-700 underline">Use live values again</button>}
 
       {/* same layout as the Running Sheet: Temp · Power · RP, then Chamber Set | Act., Plenum Set | Act. */}
       {liveMode ? open.length > 0 && <div className="grid grid-cols-2 gap-2">{open.map((f) => tile(f))}</div> : <>
@@ -172,13 +181,13 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
         <div className="grid grid-cols-2 gap-2">{[...MAIN.slice(3), H2].map((f) => tile(f))}</div>
         {more && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{MORE.map((f) => tile(f))}</div>}
       </>}
-      {MORE.length > 0 && <button onClick={() => setMore((x) => !x)} className="text-sm font-medium text-slate-500 underline">{more ? 'Show fewer' : `More values (${MORE.length})`}</button>}
+      {MORE.length > 0 && <button data-keep-kb onClick={() => setMore((x) => !x)} className="text-sm font-medium text-slate-500 underline">{more ? 'Show fewer' : `More values (${MORE.length})`}</button>}
 
       {/* owner 14-12-2026: with every reading the operator can write what he observes and the plan (continue, shut after X h …);
           a defect is reported on its own page, only when one is found */}
       <section aria-label="Observation" className="space-y-2 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-900/5">
         <h3 className="font-semibold">What do you see?</h3>
-        <ObsPicker value={tags} onChange={setSeen} />
+        <div data-keep-kb><ObsPicker value={tags} onChange={setSeen} /></div>
         <textarea ref={obsRef} className="min-h-12 w-full rounded-xl border border-slate-300 p-3" rows={1} placeholder="Anything else (optional)"
           aria-label="Your observation" value={obs} onChange={(e) => setObs(e.target.value)} />
         <PhotoInput label={`Photos inside the machine · ${photos.length} of 3${type === 'hourly' ? ' needed' : ''}`} kind="reading" value={photos} onChange={setPhotos} compact many />

@@ -1,22 +1,22 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { centreDelta, CLEAR, clearOf, isHidden, keyboardInset, placeDelta, topDelta } from '../src/lib/focus';
+import { CLEAR, clearOf, isHidden, keyboardInset, placeDelta, topDelta } from '../src/lib/focus';
 
 // the focus area (owner 23-12-2026): 390 × 844 phone, 300 px keyboard → 544 px visible. PR 160: no bar of ours on it; the lowest CLEAR px stay free for Safari's address pill and its ∧ ∨ ✓ row
 const view = { top: 0, height: 544 };
 const after = (b: { top: number; bottom: number }, d: number) => ({ top: b.top - d, bottom: b.bottom - d });
 describe('focus area above the phone keyboard', () => {
-  it('a box behind the keyboard ends in the middle of the clear part', () => {
+  it('a box behind the keyboard comes up only as far as needed, never to the middle', () => {
     const b = { top: 600, bottom: 690 }; const x = after(b, placeDelta(b, view));
-    expect(x.top).toBeGreaterThan(100); expect(x.bottom).toBeLessThanOrEqual(544 - CLEAR);
+    expect(x.bottom).toBe(544 - CLEAR); expect(placeDelta({ top: 440, bottom: 500 }, view)).toBe(500 - (544 - CLEAR));   // the next row of a table: one small step
   });
   it('a box that already sits well does not move the page', () => { expect(placeDelta({ top: 200, bottom: 290 }, view)).toBe(0); });
   it('a box flush on the keyboard is moved up, one under the notch down', () => {
     expect(placeDelta({ top: 420, bottom: 490 }, view)).toBeGreaterThan(0); expect(placeDelta({ top: 378, bottom: 448 }, view)).toBe(0); expect(placeDelta({ top: 10, bottom: 90 }, { top: 47, height: 497 })).toBeLessThan(0);
   });
   it('a tall block starts at the top instead of losing its label', () => {
-    const b = { top: 300, bottom: 780 }; expect(after(b, centreDelta(b, view)).top).toBeGreaterThanOrEqual(8);
+    const b = { top: 300, bottom: 780 }; expect(after(b, placeDelta(b, view)).top).toBe(8);
   });
   it('an iPhone that slid its visible part down: the strip moves with it', () => {
     const b = { top: 700, bottom: 760 }; expect(placeDelta(b, { top: 300, height: 544 })).toBeGreaterThan(0); expect(placeDelta({ top: 500, bottom: 560 }, { top: 300, height: 544 })).toBe(0);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contFind } from '../src/lib/continuePick';
 import type { Batch } from '../src/lib/floor';
-import { centreDelta, CLEAR, keyboardInset } from '../src/lib/focus';
+import { placeDelta, CLEAR, keyboardInset } from '../src/lib/focus';
 import { startQr } from '../src/lib/labels';
 import { cycleDefects } from '../src/lib/runInsight';
 import { withBatch } from '../src/lib/scanRoute';
@@ -24,9 +24,9 @@ describe('start label QR names its batch', () => {
 });
 describe('height cell above the keyboard', () => {
   it('counts a keyboard, not the address bar', () => { expect(keyboardInset(844, 508, 0)).toBe(336); expect(keyboardInset(844, 790, 0)).toBe(0); });
-  it('a centred box needs no scroll, a covered one scrolls up', () => {
-    const view = { top: 0, height: 500 }; const d = centreDelta({ top: 600, bottom: 650 }, view); expect(d).toBeGreaterThan(300);
-    expect(centreDelta({ top: 600 - d, bottom: 650 - d }, view)).toBe(0); expect(650 - d).toBeLessThan(500 - CLEAR);
+  it('a box that fits needs no scroll, a covered one scrolls up just far enough', () => {
+    const view = { top: 0, height: 500 }; const d = placeDelta({ top: 600, bottom: 650 }, view); expect(d).toBe(650 - (500 - CLEAR));
+    expect(placeDelta({ top: 600 - d, bottom: 650 - d }, view)).toBe(0);
   });
 });
 describe('cycle-wide defects on the tile', () => {

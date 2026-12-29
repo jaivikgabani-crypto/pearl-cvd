@@ -43,7 +43,7 @@ interface Reply { send_id: string; gate_id?: string; approver?: string | null; t
 function FillAll({ label, target, one, onFill }: { label: string; target?: number | null; /** a single height */ one?: boolean; onFill: (col: 'b' | 'a', v: string) => void }) {
   const [b, setB] = useState(''); const [a, setA] = useState(''); const [open, setOpen] = useState(false);
   return (
-    <div className="space-y-2">
+    <div data-keep-kb className="space-y-2">
       <div className="flex flex-wrap gap-2">
         {!!target && <button type="button" onClick={() => onFill('a', String(target))} className={chip(false)}>{POST} = {target} µm for all</button>}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={chip(open)}>Same height for all</button></div>

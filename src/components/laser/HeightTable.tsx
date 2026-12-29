@@ -50,7 +50,7 @@ const Sr = ({ p, open, onClick, held }: { p: LotPiece; open: boolean; onClick: (
 export function PieceTable({ job, f, list, set }: { job: J; f: LotForm; list: LotPiece[]; set: (key: string, v: Partial<LotRow>) => void }) {
   const [open, setOpen] = useState<string | null>(null); const nk = useNumKeys(); const one = oneCol(job); const cuts = has(job, SLICE); const face = cuts ? null : aimsOf(job).face;
   return (
-    <div className="space-y-1.5" role="group" aria-label={one ? 'Heights' : 'Heights before and after facing'}>
+    <div data-keep-kb className="space-y-1.5" role="group" aria-label={one ? 'Heights' : 'Heights before and after facing'}>
       <HeadRow cols={one ? ['Sr #', 'Height (µm)', ''] : cuts ? ['Sr #', 'Block µm', 'Slices / block left', 'Loss'] : PAIR} />
       {list.map((p) => { const r = rowOf(f, p), n = pieceName(p); const bt = one ? '' : beforeText(job, p, r), b = parseUm(bt), a = parseUm(r.a); const gone = converted(job, p, r); const up = (v: Partial<LotRow>) => set(p.key, v);
         return <div key={p.key} className="space-y-1">
@@ -73,7 +73,7 @@ export function PieceTable({ job, f, list, set }: { job: J; f: LotForm; list: Lo
 export function SeedTable({ job, f, list, set }: { job: J; f: LotForm; list: LotPiece[]; set: (key: string, v: Partial<LotRow>) => void }) {
   const aim = aimsOf(job);
   return (
-    <div className="space-y-1.5" role="group" aria-label="Seed heights before and after facing">
+    <div data-keep-kb className="space-y-1.5" role="group" aria-label="Seed heights before and after facing">
       <HeadRow cols={PAIR} />
       {list.filter((p) => !rowOf(f, p).hold).map((p) => { const r = rowOf(f, p), n = pieceName(p); const up = (v: Partial<LotRow>) => set(p.key, v); const sl = slicesOf(job, r); const at = (k: number, v: object) => up({ slices: sl.map((s, x) => (x === k ? { ...s, ...v } : s)) }); const k = kerf(job, p, r); const cut = slicing(job, p, r);
         if (!cut && !seedOff(job, p, r)) return null; const sb = r.seed?.b ?? '';

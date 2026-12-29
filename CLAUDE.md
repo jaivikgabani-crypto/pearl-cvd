@@ -30,7 +30,9 @@ Map: `src/app/<route>/page.tsx` screens · `src/components/{floor,laser,polish,d
 
 ## Keyboard (owner 27-12-2026, permanent)
 - The phone keyboard never hides the box being filled or what is typed in it. **No bar of our own over the keyboard** (owner, PR 160): it collided with Safari's address pill and its ∧ ∨ ✓ row. The box is scrolled into the free part with 96 px clear under it (`CLEAR` in `src/lib/focus.ts`), checked again while the keyboard slides in. It works by itself (`watchKeyboard`): never float anything above the keyboard, never `scrollIntoView` a box yourself.
-- A new form gives: an `aria-label` per box that names the piece ("Piece 4 post-facing height (µm)") and `useNumKeys()` for numbers; Enter / Next goes to the next box. Bars at the bottom get `kb-unstick`; one that stays on top gets `under-bar` + `data-kb-top`; what must be seen with the box (a holder map) goes with it in one `data-kb-block`.
+- The phone's own keyboard only, no keypad in the page (owner 29-12-2026): numbers open the 3×4 pad (`inputMode`, never `type="number"` on iPhone). The iPhone pad has no Enter (its ∧ ∨ ✓ row moves between boxes) and no minus (a value that can be below zero gets `ValueTile signed`).
+- Nothing bounces (same date): one scroll per box, only as far as needed; no spring on top bars while the keyboard is up; a button that works on the form sits inside `data-keep-kb` so the keyboard stays; data arriving (telemetry, sync) never folds or rewrites a box being typed in.
+- A new form gives: an `aria-label` per box that names the piece ("Piece 4 post-facing height (µm)") and `useNumKeys()` for numbers; Enter / Next goes to the next box (Android, computer). Bars at the bottom get `kb-unstick`; one that stays on top gets `under-bar` + `data-kb-top`; what must be seen with the box (a holder map) goes with it in one `data-kb-block`.
 - Heights of a plotted holder (`HeightEntry`): the map is pinned at the top of the visible part, the box right under it, the cell in use marked.
 - Checked by `tests/focus.test.ts` and the "keyboard" tests in `e2e/screens.spec.ts` (small and large phone, iPhone and Android way).
 
