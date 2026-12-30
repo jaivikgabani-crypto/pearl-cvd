@@ -11,7 +11,7 @@ import { supabase } from './supabase';
 export type PlcHours = { treatment_h: number; growth_h: number; total_h: number };
 export type Stage = 'treatment' | 'growth' | 'cooldown' | 'stopped';
 export const STAGE_WORD: Record<Stage, string> = { treatment: 'Treatment', growth: 'Growth', cooldown: 'Cooldown', stopped: 'Stopped' };
-export type SignalEvent = { kind: 'plasma' | 'growth' | 'step' | 'fault'; key: string; at: string; end: string; from: number | null; to: number | null; peak: number | null; /** the gas itself at a drift's worst: only for who may see it */ raw: number | null };
+export type SignalEvent = { kind: 'plasma' | 'growth' | 'treatment' | 'chamber' | 'step' | 'fault'; key: string; at: string; end: string; from: number | null; to: number | null; peak: number | null; /** the gas itself at a drift's worst: only for who may see it */ raw: number | null };
 export type SignalAlarm = { at: string; end: string | null; labels: string[] };
 export type SignalShift = { from: string; hours: number; temp_lo: number | null; temp_hi: number | null; fp: number | null; pres: number | null };
 export type RunSignal = { connected: boolean; hours: PlcHours | null; stage: Stage | null; events: SignalEvent[]; alarms: SignalAlarm[]; shifts: SignalShift[] };
@@ -26,7 +26,9 @@ const signed = (v: number) => `${v > 0 ? '+' : ''}${fmtN(v)}`;
 export function eventText(e: SignalEvent): { tag: string; line: string | null; alert: boolean; badge?: { t: string; tone: 'green' | 'red' | 'amber' } } {
   if (e.kind === 'plasma') return e.key === 'on' ? { tag: 'Plasma ignited', line: null, alert: false }
     : e.key === 'off_trip' ? { tag: 'Shutdown', line: 'Power was lost at once: no ramp-down', alert: true, badge: { t: 'Sudden / DB trip', tone: 'red' } }
-      : { tag: 'Shutdown', line: null, alert: false, badge: { t: 'Normal ramp-down', tone: 'green' } };
+      : { tag: 'Shutdown', line: e.peak && e.peak >= 5 ? `Ramp-down took ${lasted(new Date(Date.parse(e.at) - e.peak * 60_000).toISOString(), e.at)}` : null, alert: false, badge: { t: 'Normal ramp-down', tone: 'green' } };
+  if (e.kind === 'treatment') return { tag: e.key === 'on' ? 'Treatment Run started' : 'Treatment Run ended', line: null, alert: false };
+  if (e.kind === 'chamber') return { tag: e.key === 'open' ? 'Chamber opened' : 'Chamber closed · vacuum', line: e.from !== null && e.to !== null ? `${fmtN(e.from)} → ${fmtN(e.to)} Torr` : null, alert: false };
   if (e.kind === 'growth') return e.key === 'on' ? { tag: 'CH4 on · Growth started', line: null, alert: false } : { tag: 'CH4 off · Cooldown', line: null, alert: false };
   if (e.kind === 'step') { const s = STEP[e.key]; return { tag: `${s?.label ?? e.key} changed`, line: `${fmtN(e.from!)} → ${fmtN(e.to!)} ${s?.unit ?? ''}`.trim(), alert: false }; }
   const d = lasted(e.at, e.end);
@@ -37,9 +39,37 @@ export function eventText(e: SignalEvent): { tag: string; line: string | null; a
   return { tag: `${gas} MFC drift`, line: `${signed(e.peak!)}% from its set point · ${d}${e.raw !== null ? ` · ${fmtN(e.raw)} sccm` : ''}`, alert: true };
 }
 
-/** a person's entry that says the same moment as the log: the log's words go onto it instead of a second card */
-const PAIR: Partial<Record<string, FeedEntry['type'][]>> = { 'growth:on': ['start', 'resume'], 'growth:off': ['stop'], 'plasma:off_ramp': ['shutdown'], 'plasma:off_trip': ['shutdown'] };
-const PAIR_MS = 30 * 60_000;
+const MIN = 60_000;
+/** how long before a person's "start" the log's chamber closing and plasma still belong to it */
+const BEFORE_START = 12 * 60 * MIN;
+const SHORT: Record<string, string> = { temp: 'Temp', fp: 'Power', pres: 'Pressure' };
+/** "Temp -83 °C" */
+const moved = (s: SignalEvent) => `${SHORT[s.key] ?? s.key} ${signed(Math.round((s.to! - s.from!) * 10) / 10)} ${STEP[s.key]?.unit ?? ''}`.trim();
+/** the log's ramp-down start of a plasma-off event (its peak = minutes the ramp took) */
+export const rampStart = (s: SignalEvent) => new Date(Date.parse(s.at) - (s.key === 'off_ramp' ? (s.peak ?? 0) : 0) * MIN).toISOString();
+
+/** steps that moved within 2 minutes of the first one are one change */
+export function stepGroups(events: SignalEvent[]): SignalEvent[][] {
+  const out: SignalEvent[][] = [];
+  for (const s of events.filter((x) => x.kind === 'step' && x.from !== null && x.to !== null).sort((a, b) => a.at.localeCompare(b.at))) {
+    const g = out.at(-1);
+    if (g && Date.parse(s.at) - Date.parse(g[0].at) <= 2 * MIN && !g.some((x) => x.key === s.key)) g.push(s); else out.push([s]);
+  }
+  return out;
+}
+
+/** the person's entry that tells the same moment as this signal: the log's time goes onto it instead of a second card */
+function partner<P>(cards: FeedEntry<P>[], s: SignalEvent): number {
+  const at = Date.parse(s.at);
+  const near = (types: FeedEntry['type'][], from: number, to: number) => cards.findIndex((c) => types.includes(c.type) && Date.parse(c.at) >= from && Date.parse(c.at) <= to);
+  if (s.kind === 'plasma' && s.key !== 'on') return near(['shutdown'], Date.parse(rampStart(s)) - 30 * MIN, at + 30 * MIN);
+  if (s.kind === 'growth') return near(s.key === 'on' ? ['start', 'resume'] : ['stop'], at - 30 * MIN, at + 30 * MIN);
+  if ((s.kind === 'plasma' && s.key === 'on') || (s.kind === 'chamber' && s.key === 'closed')) return near(['start'], at - 30 * MIN, at + BEFORE_START);
+  if (s.kind === 'chamber') return cards.findIndex((c) => c.type === 'stage' && /chamber open/i.test(`${c.tag ?? ''} ${c.photoLabel ?? ''}`) && Math.abs(Date.parse(c.at) - at) <= 120 * MIN);
+  return -1;
+}
+const PLC_WORD: Record<string, string> = { 'plasma:on': 'Plasma ignited', 'plasma:off_ramp': 'Plasma off', 'plasma:off_trip': 'Plasma lost at once', 'growth:on': 'Growth started', 'growth:off': 'Cooldown started',
+  'chamber:closed': 'Chamber closed · vacuum', 'chamber:open': 'Chamber opened' };
 
 /** a run of routine SOP signatures in one shift is one card */
 function oneStageCard<P>(list: FeedEntry<P>[]): FeedEntry<P>[] {
@@ -65,14 +95,29 @@ export function buildFeed<P>({ human, signal, now, running, endAt, hoursIn }: Fe
   const cards: FeedEntry<P>[] = []; const folded: FeedEntry<P>[] = [];
   for (const e of oneStageCard(human)) (e.type === 'reading' && !isAlert(e) && (e.quiet || minorTrim(e)) ? folded : cards).push(e);
   const base = { by: null, changes: [], photos: [], quiet: false };
-  for (const s of signal?.events ?? []) {
-    const w = eventText(s); const types = PAIR[`${s.kind}:${s.key}`];
-    const i = types ? cards.findIndex((c) => types.includes(c.type) && Math.abs(Date.parse(c.at) - Date.parse(s.at)) <= PAIR_MS) : -1;
-    if (i >= 0) { if (w.badge || w.alert) cards[i] = { ...cards[i], alert: cards[i].alert || w.alert, badges: [...(cards[i].badges ?? []), ...(w.badge ? [w.badge] : [])] }; continue; }
-    cards.push({ ...base, id: `sg-${s.kind}-${s.key}-${s.at}`, at: s.at, type: s.kind === 'fault' || s.kind === 'step' ? 'episode' : 'milestone', tag: w.tag, alert: w.alert,
-      badges: w.badge ? [w.badge] : undefined, lines: w.line ? [{ t: w.line }] : [] });
+  const events = signal?.events ?? [];
+  for (const s of events) {
+    if (s.kind === 'step') continue;
+    const w = eventText(s); const i = partner(cards, s); const ramp = s.kind === 'plasma' && s.key !== 'on' ? rampStart(s) : null;
+    const plc = [...(ramp && ramp !== s.at && Date.parse(s.at) - Date.parse(ramp) >= 5 * MIN ? [{ t: 'Ramp-down started', at: ramp }] : []), { t: PLC_WORD[`${s.kind}:${s.key}`] ?? w.tag, at: s.at }];
+    if (i >= 0) { const c = cards[i];
+      cards[i] = { ...c, alert: c.alert || w.alert, badges: w.badge ? [...(c.badges ?? []), w.badge] : c.badges, plc: [...(c.plc ?? []), ...plc].sort((x, y) => x.at.localeCompare(y.at)),
+        span: ramp ? { from: ramp, to: s.at } : c.span };
+      continue; }
+    cards.push({ ...base, id: `sg-${s.kind}-${s.key}-${s.at}`, at: s.at, type: s.kind === 'fault' ? 'episode' : 'milestone', tag: w.tag, alert: w.alert,
+      badges: w.badge ? [w.badge] : undefined, lines: w.line ? [{ t: w.line }] : [], plc: ramp ? plc : undefined, span: { from: ramp ?? s.at, to: s.end } });
   }
-  for (const a of signal?.alarms ?? []) cards.push({ ...base, id: `al-${a.at}`, at: a.at, type: 'episode', tag: 'LabVIEW alarm', alert: true,
+  // temperature, power and pressure that moved together: one card, or part of the shut-down / recipe card of the same moment
+  for (const g of stepGroups(events)) {
+    const at = Date.parse(g[0].at); const lines = g.map((s) => ({ t: `${SHORT[s.key] ?? s.key} ${eventText(s).line}` }));
+    const i = cards.findIndex((c) => (c.type === 'recipe' && Math.abs(Date.parse(c.at) - at) <= 10 * MIN)
+      || ((c.type === 'shutdown' || c.tag === 'Shutdown') && !!c.span && at >= Date.parse(c.span.from) - 2 * MIN && at <= Date.parse(c.span.to) + 2 * MIN));
+    if (i >= 0) { cards[i] = { ...cards[i], lines: [...cards[i].lines, ...lines] }; continue; }
+    const to = g.map((s) => s.end).sort().at(-1)!;
+    cards.push({ ...base, id: `sg-step-${g.map((s) => s.key).join('-')}-${g[0].at}`, at: g[0].at, type: 'episode', alert: false, span: { from: g[0].at, to },
+      tag: g.length > 1 ? g.map(moved).join(' · ') : eventText(g[0]).tag, lines: g.length > 1 ? lines : [{ t: eventText(g[0]).line! }] });
+  }
+  for (const a of signal?.alarms ?? []) cards.push({ ...base, id: `al-${a.at}`, span: { from: a.at, to: a.end ?? a.at }, at: a.at, type: 'episode', tag: 'LabVIEW alarm', alert: true,
     lines: [{ t: a.labels.join(' · '), tone: 'red' }, { t: a.end ? `Lasted ${lasted(a.at, a.end)}` : 'Not cleared' }] });
 
   // one line per 12 h shift (ends 08:00 and 20:00 IST); the shift still open shows only the readings folded so far
@@ -90,7 +135,8 @@ export function buildFeed<P>({ human, signal, now, running, endAt, hoursIn }: Fe
     const fp = p ? p.fp : median(mine.map((e) => e.vals?.power)); const pres = p ? p.pres : median(mine.map((e) => e.params?.find((x) => x.k === 'chamber')?.v));
     const alerts = cards.filter((c) => isAlert(c) && shiftOf(c.at).key === key).length;
     const at = open ? mine.at(-1)!.at : new Date(Math.max(mine.length ? Date.parse(mine.at(-1)!.at) : from, Math.min(to, from + 12 * 3_600_000 - 1))).toISOString();
-    cards.push({ ...base, id: `dg-${key}`, at, type: 'digest', quiet: true, tag: open ? 'This shift so far' : 'Shift digest', folded: mine,
+    const notes = human.filter((e) => shiftOf(e.at).key === key && (e.type === 'defect' || !!e.plan || !!e.defects?.length || !!e.events?.length || e.lines.some((l) => l.tone === 'quote')));
+    cards.push({ ...base, id: `dg-${key}`, at, type: 'digest', notes, span: { from: new Date(from).toISOString(), to: new Date(Math.max(from, to)).toISOString() }, quiet: true, tag: open ? 'This shift so far' : 'Shift digest', folded: mine,
       photos: mine.flatMap((e) => e.photos),
       lines: [{ t: [`${fmtN(Math.round(hours * 10) / 10)} h`, temp ? `${temp} °C` : null, fp !== null && fp !== undefined ? `${fmtN(fp)} W` : null, pres !== null && pres !== undefined ? `${fmtN(pres)} Torr` : null,
         alerts ? `${alerts} alert${alerts > 1 ? 's' : ''}` : 'no alerts'].filter(Boolean).join(' · ') }] });

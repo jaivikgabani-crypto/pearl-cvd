@@ -172,7 +172,7 @@ export const TELEMETRY = [{ machine_id: FLOOR.machines[0].id, code: 'PE01', samp
 /** 0200: what PE09's log says about its run (cy9); a locked phone gets no gas value, as the server does it */
 const sig = (kind: string, key: string, h: number, o: any = {}) => ({ kind, key, at: ago(h), end: ago(h - 0.15), from: null, to: null, peak: null, raw: null, ...o });
 export const RUN_SIGNAL = (a: any) => (a.p_cycle !== 'cy9' ? { connected: false, hours: null, stage: null, events: [], alarms: [], shifts: [] } : { connected: true, hours: { treatment_h: 1.5, growth_h: 57.25, total_h: 58.75 }, stage: 'growth',
-  events: [sig('plasma', 'on', 60.5), sig('growth', 'on', 59), sig('step', 'temp', 31, { from: 905, to: 922 }), sig('fault', 'rp', 20, { from: 40, peak: 210 }), sig('fault', 'drift_ch4', 9, { peak: 11.1, raw: LOCK.unlocked ? 33.4 : null })],
+  events: [sig('plasma', 'on', 60.5), sig('growth', 'on', 59), sig('step', 'temp', 31, { from: 905, to: 922 }), sig('step', 'temp', 26, { from: 922, to: 839 }), sig('step', 'pres', 26, { from: 145, to: 130.5 }), sig('step', 'fp', 26, { from: 3450, to: 2401 }), sig('fault', 'rp', 20, { from: 40, peak: 210 }), sig('fault', 'drift_ch4', 9, { peak: 11.1, raw: LOCK.unlocked ? 33.4 : null })],
   alarms: [{ at: ago(12), end: ago(11.8), labels: ['MW Head Water Temp High'] }], shifts: [] });
 /** 0200: hours older than 48 h with their band, then the minutes */
 export const SERIES = () => { const st = (k: number) => ({ temperature_c: [910 + k % 7, 905 + k % 7, 915 + k % 7, 60], fp_w: [3400 + k * 2, 3390 + k * 2, 3410 + k * 2, 60], rp_w: [40, 38, 44, 60], pres_chamber_torr: [145, 144, 146, 60], stage_flow: [3.9, 3.8, 4, 60], h2: [400, 399, 401, 60], ...(LOCK.unlocked ? { ch4: [30 + k % 3, 29, 33, 60] } : {}) });

@@ -178,3 +178,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-29 Migration 0199 applied to Neon by hand: floor_batch_json.weight_now takes the saved continuation weight first (P1155 55.455 and 7 more batches); PE25/P00208 machine cleared so the floor list shows it. supabase/migrations/0199_floor_weight_continuation.sql
 - 2026-12-29 PR card height mm + C1 seed height on Result + MKB audit: no migration; 1000+ unit, mock screens pass; worker 2,710 KiB.
 - 2026-12-30 One-off on Neon: PE22 P1059 C2 (running) = 33 pcs, B21511 held in PKT-35 (1.320 mm, not weighed alone); 139.050 ct / 3.08 mm now over the 33. scripts/oneoff/2026-12-30_pe22_p1059_hold_1pc_b21511.sql
+- 2026-12-30 PR 182: migration 0201 (PLC idle power, 5-min cadence, Treatment recipe, chamber) NOT applied live; Run Feed v2 (grouped moves, PLC+operator card, detail sheets, pinned header); worker +3.9 KiB gzip (2,723 KiB).
