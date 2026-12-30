@@ -6,9 +6,10 @@ import PartPick from '@/components/PartPick';
 import { PeCode } from '@/components/PeCode';
 import { useRef, useState } from 'react';
 import BlockCards from '@/components/laser/BlockCards';
+import CutPlan from '@/components/laser/CutPlan';
 import LotHeader from '@/components/laser/LotHeader';
 import Dest from '@/components/laser/Dest';
-import { PieceTable, UmBox } from '@/components/laser/HeightTable';
+import { PieceTable } from '@/components/laser/HeightTable';
 import { WorkBar } from '@/components/OpenJobCard';
 import Num from '@/components/Num';
 import PhotoInput from '@/components/PhotoInput';
@@ -20,12 +21,12 @@ import { HoldsBadge } from '@/components/PacketCard';
 import WorkDraft from '@/components/WorkDraft';
 import { Loading } from '@/components/ui';
 import { act, useFloor } from '@/lib/floor';
-import { aimsOf, comesBack, POST, PRE, SEED_REMOVE, SLICE, WHOLE_NO_POLISH } from '@/lib/laserRules';
+import { aimsOf, comesBack, POST, SEED_REMOVE, SLICE, WHOLE_NO_POLISH } from '@/lib/laserRules';
 import { lossOf } from '@/lib/passes';
 import { hRange } from '@/lib/polishSend';
 import { slotsOf, putAt } from '@/lib/laserCard';
 import { type Laser, type LaserInput, type LaserJob, lossText, piecesText } from '@/lib/laser';
-import { converted, emptyLot, has, heightSaved, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, oneCol, outLines, parseUm, restForm, rowOf, seedOff, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
+import { converted, emptyLot, has, heightSaved, heldOf, isWhole, type Kind, kindCt, lotCt, type LotForm, lotKey, lotOfCells, lotOfInputs, lotPayload, lotProblem, type LotRow, notFaced, nowIn, outLines, parseUm, restForm, rowOf, seedOff, slicing, wholeJob, wholeLot, wholePayload } from '@/lib/laserLot';
 import type { Dest as To } from '@/lib/laserSend';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
@@ -38,22 +39,14 @@ import { pickedOr, staffFor, staffName } from '@/lib/staff';
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
 const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'ui-picked' : 'border-slate-200 bg-white text-slate-700'}`;
 const WORD: Record<Kind, string> = { blocks: 'blocks', seeds: 'seeds' };
+const um = (mm?: number) => (mm ? Math.round(mm * 1000) : null);
 /** the typed work of a job on the server, one form per lot */
 export type LaserDraft = Record<string, LotForm>;
 interface Reply { send_id: string; gate_id?: string; approver?: string | null; to_polish?: number; to_lab?: number; left?: number; held?: number; packets?: PacketBrief[] }
 
-/** the same height for every box that is still empty; what is typed or known stays */
-function FillAll({ label, target, one, of = '', cols = [PRE, POST], onFill }: { label: string; target?: number | null; /** a single height */ one?: boolean; /** "blocks" / "seeds" when both stand together */ of?: string; /** what the two boxes are called on this screen */ cols?: string[]; onFill: (col: 'b' | 'a', v: string) => void }) {
-  const [b, setB] = useState(''); const [a, setA] = useState(''); const [open, setOpen] = useState(false);
-  return (
-    <div data-keep-kb className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        {!!target && <button type="button" onClick={() => onFill('a', String(target))} className={chip(false)}>{cols[1]} = {target} µm for all {of}</button>}
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={chip(open)}>Same height for all {of}</button></div>
-      {open && <div className={`grid items-end gap-2 ${one ? 'grid-cols-[1fr_auto]' : 'grid-cols-[1fr_1fr_auto]'}`}>
-        {!one && <label className="text-xs font-medium">{cols[0]} µm<UmBox label={`${label}: ${PRE.toLowerCase()} height for all (µm)`} value={b} onChange={setB} /></label>}<label className="text-xs font-medium">{one ? 'Height (µm)' : `${cols[1]} µm`}<UmBox label={`${label}: ${one ? '' : `${POST.toLowerCase()} `}height for all (µm)`} value={a} onChange={setA} /></label>
-        <button type="button" disabled={!parseUm(a) && !parseUm(b)} onClick={() => { if (parseUm(b)) onFill('b', String(parseUm(b))); if (parseUm(a)) onFill('a', String(parseUm(a))); setOpen(false); }} className="h-12 rounded-xl btn-liquid px-4 font-semibold disabled:opacity-40">Fill</button></div>}
-    </div>);
+/** the target height into every "after" box that is still empty; what is typed or known stays (no copy of a measured height: owner 30-12-2026) */
+function FillAll({ target, of = '', col = POST, onFill }: { target?: number | null; /** "blocks" / "seeds" when both stand together */ of?: string; /** what the box is called on this screen */ col?: string; onFill: (v: string) => void }) {
+  return target ? <button data-keep-kb type="button" onClick={() => onFill(String(target))} className={chip(false)}>{col} = {target} µm for all {of}</button> : null;
 }
 
 /** `reason`: an admin enters it for the laser (kept in the log) */
@@ -90,9 +83,9 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
 
   // Seed Remove and Slice are typed one card per block; a fill writes only empty boxes
   const cards = !whole && (has(job, SLICE) || has(job, SEED_REMOVE));
-  const fill = (what: 'pieces' | 'seeds') => (col: 'b' | 'a', v: string) => put((x) => ({ rows: { ...x.rows, ...Object.fromEntries(nowIn(x, list).flatMap((p) => {
+  const fill = (what: 'pieces' | 'seeds') => (v: string) => put((x) => ({ rows: { ...x.rows, ...Object.fromEntries(nowIn(x, list).flatMap((p) => {
     let r = rowOf(x, p), touched = false;
-    for (const s of slotsOf(j, p, r)) if (!s.shown.trim() && (what === 'pieces' ? s.at === col : s.at !== col && s.at.endsWith(col))) { r = putAt(j, r, s.at, v); touched = true; }
+    for (const s of slotsOf(j, p, r)) if (!s.shown.trim() && (what === 'pieces' ? s.at === 'a' : s.at !== 'a' && s.at.endsWith('a'))) { r = putAt(j, r, s.at, v); touched = true; }
     return touched ? [[p.key, r]] : []; })) } }));
 
   const send = () => {
@@ -138,19 +131,20 @@ export default function Send({ job, laser, pieces, d, onSent, reason }: { job: L
         {now.length > 0 && <>
           {cards ? <>
             {has(job, SLICE) && <p className="px-1 text-sm text-slate-600">Slice: Before = as cut · After = what is left</p>}
-            <details className={`${card} !py-1`}>
+            {(now.length > 1 || seeds) && <details className={`${card} !py-1`}>
               <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-slate-600">Fill many at once</summary>
-              <div className="space-y-2 pb-3">
-                {now.length > 1 && <FillAll cols={['Before', 'After']} of="blocks" label="The blocks" target={has(job, SLICE) ? null : aimsOf(job).face} onFill={fill('pieces')} />}
-                {seeds && <FillAll cols={['Before', 'After']} of="seeds" label="The seeds" target={has(job, SLICE) ? aimsOf(job).face : aimsOf(job).seed} onFill={fill('seeds')} />}
+              <div className="flex flex-col items-start gap-2 pb-3">
+                {now.length > 1 && <FillAll col="After" of="blocks" target={has(job, SLICE) ? null : aimsOf(job).face} onFill={fill('pieces')} />}
+                {seeds && <FillAll col="After" of="seeds" target={has(job, SLICE) ? aimsOf(job).face : aimsOf(job).seed} onFill={fill('seeds')} />}
                 {now.length > 1 && now.some((p) => !converted(j, p, rowOf(f, p))) && paste}
               </div>
-            </details>
+            </details>}
+            <CutPlan slices={has(job, SLICE) ? aimsOf(job).slices ?? 1 : 0} um={has(job, SLICE) ? aimsOf(job).face : aimsOf(job).seed} main={now.some((p) => rowOf(f, p).remains)} avg={um(hRange(now.map((p) => p.before ?? 0).filter(Boolean))?.avg)} />
             <BlockCards job={j} f={f} list={now} set={row} onBox={(id) => { lastBox.current = id; }} />
             {(['blocks', 'seeds'] as const).filter((k) => kinds.includes(k)).map((k) => <section key={k} className={`${card} space-y-3`} aria-label={`Weigh the ${WORD[k]}`}>{head(k, k === 'blocks' ? 'A' : 'B', `Weigh the ${WORD[k]}`)}{total(k)}{photo(k)}</section>)}
           </> : <section className={`${card} space-y-3`} aria-label={`Heights of the ${WORD[main]}`}>
             {head(main, 'A', `Heights of the ${WORD[main]}`)}
-            {!whole && now.length > 1 && <FillAll label={`The ${WORD[main]}`} one={oneCol(j)} target={aimsOf(job).face} onFill={fill('pieces')} />}
+            {!whole && now.length > 1 && <FillAll target={aimsOf(job).face} onFill={fill('pieces')} />}
             {!whole && now.length > 1 && paste}
             <PieceTable job={j} f={f} list={now} set={row} />
             {whole && <><button type="button" onClick={() => setSize(!size)} aria-expanded={size} className="min-h-11 text-sm font-medium text-slate-900 underline">{size ? 'Hide L / W' : 'L / W changed?'}</button>

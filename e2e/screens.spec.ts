@@ -364,8 +364,14 @@ test.describe('sends', () => {
     await post(1).fill('3100'); await sb(1).fill('700'); await sa(1).fill('500'); await expect(p.getByRole('img', { name: 'Piece 1 done' })).toBeVisible();
     await post(1).focus(); await p.getByRole('button', { name: /^1 of 3 done/ }).evaluate((b: HTMLButtonElement) => b.click()); await expect(pre(2)).toBeFocused();
     await post(2).fill('3050'); await p.getByText('Fill many at once').click(); await p.getByRole('button', { name: 'After = 500 µm for all seeds' }).click(); await expect(sa(2)).toHaveValue('500'); await expect(post(2), 'what was typed stays').toHaveValue('3050');
-    await p.getByRole('button', { name: 'Same height for all blocks' }).click(); await p.getByLabel('The blocks: pre-facing height for all (µm)').fill('3300'); await p.getByLabel('The blocks: post-facing height for all (µm)').fill('2900'); await p.getByRole('button', { name: 'Fill', exact: true }).click();
-    await expect(pre(3)).toHaveValue('3300'); await expect(pre(1)).toHaveValue('3200'); await expect(post(1)).toHaveValue('3100'); await expect(post(2)).toHaveValue('3050');
+    await expect(sa(3)).toHaveValue('500'); await expect(sa(1)).toHaveValue('500'); await expect(pre(3), 'no measured height is copied').toHaveValue(''); await none(p, /Same height for all/);
+    const plan = p.getByRole('img', { name: 'Cut plan: the seed of 500 µm comes off the block' }); await expect(plan).toHaveCount(1); await expect(plan).toContainText('Seed 500 µm');
+  });
+  test('laser: the cut plan of a slicing job follows the slice count and the main block', async ({ page: p, baseURL }) => {
+    await open(p, 'laser', '/laser?job=lj6', baseURL!); const plan = p.getByRole('region', { name: 'Cut plan' });
+    await expect(plan.getByRole('img', { name: 'Cut plan: each block into 4 slices of 700 µm' })).toBeVisible(); await expect(plan).toContainText('avg 4500 µm'); await expect(plan).not.toContainText('Main');
+    await p.getByRole('checkbox', { name: 'Main block remains' }).first().check(); await expect(plan).toContainText('Main');
+    expect((await plan.locator('svg').evaluate((e) => e.outerHTML)).length, 'a small picture').toBeLessThan(2500);
   });
   test('approval: the side, a held piece with its ct', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/receive', baseURL!); const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack'); await p.getByLabel('Held piece ct').fill('4.5');
@@ -452,7 +458,7 @@ test.describe('keyboard', () => {
       await expect(a).toHaveAttribute('inputmode', 'decimal'); await expect(a).not.toHaveAttribute('type', 'number');   // the 3 × 4 pad, on an iPhone too
       await a.tap(); await up(p); await p.keyboard.type('4700'); await seen(p, a, '4700');
       await p.getByLabel('Piece 2 post-facing height (µm)').tap(); await a.tap({ position: { x: 8, y: 20 } }); await p.keyboard.type('3100'); await expect(a, 'typing replaces the old number').toHaveValue('3100');
-      await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Same height for all' }).tap(); await p.waitForTimeout(500);
+      await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Piece 2', exact: true }).tap(); await p.waitForTimeout(500);
       await expect(a).toBeFocused(); await expect(p.locator('html')).toHaveAttribute('data-kb'); expect(Math.abs((await p.evaluate(() => scrollY)) - y), 'the page stays').toBeLessThan(2);
     });
     test('block cards: the header leaves on the way down, comes back on the way up, and stays off while a box is filled', async ({ page: p, baseURL }) => {
