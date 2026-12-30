@@ -25,7 +25,7 @@ import { lossOf, shareOf } from '@/lib/passes';
 import type { PhotoRef } from '@/lib/photos';
 import { type PolishJob, type PolishPiece, sideLabel } from '@/lib/polish';
 import { byDie, ctWarning, hRange, initialH, type PolishWork, preOff, sendProblem, sendRows } from '@/lib/polishSend';
-import { pieceKey, staleWeigh } from '@/lib/polishWaves';
+import { pieceKey, staleWeigh, stillComing, waveOf } from '@/lib/polishWaves';
 import { useServerDraft } from '@/lib/serverDraft';
 import { useSession } from '@/lib/session';
 
@@ -53,7 +53,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid, setSid] = useState(() => uuid());
   const [blank] = useState<Draft>(() => ({ ver, pre: {}, after: {}, dia: {}, held: {}, total: '', photos: [], some: null, for: '' }));
   const d = useServerDraft<Draft>('polish', whole.id, blank); const typed: Draft = d.v.ver === ver ? { ...blank, ...d.v } : blank;   // pieces were moved since: the old numbers say nothing
-  const [err, setErr] = useState<string | null>(null); const [order, setOrder] = useState<number[] | null>(null); const [open, setOpen] = useState<number | null>(null); const [allPre, setAllPre] = useState('');
+  const [err, setErr] = useState<string | null>(null); const [order, setOrder] = useState<number[] | null>(null); const [open, setOpen] = useState<number | null>(null); const [allPre, setAllPre] = useState(''); const [onlyNew, setOnlyNew] = useState(false);
   // a total typed by an older app says nothing about its pieces: they are the ones on the card now (the server voids it when others join, 0188 / 0203)
   const put = (v: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => { setErr(null); d.set((x) => { const b = x.ver === ver ? { ...blank, ...x } : blank; if (!b.for && (b.total || b.photos.length)) b.for = key; return { ...b, ...(typeof v === 'function' ? v(b) : v) }; }); };
   // some of the pieces can go back now (0173): the rest stays on this job
@@ -71,7 +71,12 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
   const polished = job.pieces.filter((x) => !w.held[x.cell_no]); const ready = polished.length > 0 && polished.every((x) => um(w.after[x.cell_no]) && um(pre(x)));
   const loss = warn || !t ? null : lossOf({ dept: 'polish', wi: job.weight_in, wo: t, pcs: n, ...(ready ? { hb: hRange(polished.map((x) => um(pre(x))! / 1000))?.avg, ha: hRange(polished.map((x) => um(w.after[x.cell_no])! / 1000))?.avg } : {}) });
   const at = (k: number) => { const i = order!.indexOf(k); return i < 0 ? order!.length + k : i; };   // a piece that joined since the sort: after the others
-  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...job.pieces].sort((a, b) => at(a.cell_no) - at(b.cell_no)) : [...job.pieces].sort((a, b) => a.cell_no - b.cell_no);
+  const off = polished.filter((x) => preOff(w, x)); const sorted = order ? [...job.pieces].sort((a, b) => at(a.cell_no) - at(b.cell_no)) : [...job.pieces].sort((a, b) => a.cell_no - b.cell_no);
+  // which wave each piece came in (0203); the newest one can be shown on its own. It only hides rows: what is sent stays the same
+  const wave = waveOf(whole.waves); const waveNo = (x: PolishPiece) => wave.get(x.piece_id ?? '');
+  const newest = Math.max(0, ...job.pieces.map((x) => waveNo(x) ?? 0)); const fresh = job.pieces.filter((x) => waveNo(x) === newest).length;
+  const narrow = onlyNew && newest > 1 && fresh < job.pieces.length; const shown = narrow ? sorted.filter((x) => waveNo(x) === newest) : sorted;
+  const coming = stillComing(whole.source, part);
   const send = () => {
     const bad = sendProblem(job.pieces, w, w.total, w.photos.length); setErr(bad); if (bad) return;
     gate(`Send ${part ? `${n} of ${all.length}` : n} pcs · ${t.toFixed(2)} ct to Lab Office Vault`, async () => {
@@ -98,12 +103,15 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Heights in µm</h2>
           {op && <button type="button" onClick={() => setOrder(order ? null : byDie(all, w.dia).map((x) => x.cell_no))} aria-pressed={!!order} className={chip(!!order)}>{order ? 'In piece order' : 'Sort by Die #'}</button>}</div>
         <p className="text-sm text-slate-600">Before is filled in from the laser. Tap the Sr # to hold a piece.</p>
+        {newest > 1 && fresh < job.pieces.length && <div data-keep-kb className="flex gap-2" role="group" aria-label="Which wave to show">
+          <button type="button" aria-pressed={!narrow} onClick={() => setOnlyNew(false)} className={chip(!narrow)}>All {job.pieces.length}</button>
+          <button type="button" aria-pressed={narrow} onClick={() => setOnlyNew(true)} className={chip(narrow)}>W{newest} new · {fresh}</button></div>}
         <div data-keep-kb className="space-y-1.5" role="group" aria-label="Height table" data-cols>
           <div className={`${grid} text-xs font-semibold text-slate-600`} aria-hidden><span>Sr #</span><span className="text-right">Before Polish Ht (µm)</span>{op && <span className="text-center">Die No.</span>}<span className="text-right">After Polish Ht (µm)</span><span className="text-right">Loss (µm)</span></div>
           {shown.map((x) => { const k = String(x.cell_no); const b = um(pre(x)), a = um(w.after[k]); const held = w.held[x.cell_no]; return (
             <div key={k} className="space-y-1">
               <div className={grid}>
-                <button type="button" aria-expanded={open === x.cell_no} aria-label={`Piece ${k}: hold or more`} onClick={() => setOpen(open === x.cell_no ? null : x.cell_no)} className={`press h-12 w-11 rounded-lg text-sm font-bold tabular-nums ${held ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-slate-900'}`}>{k}</button>
+                <button type="button" aria-expanded={open === x.cell_no} aria-label={`Piece ${k}: hold or more`} onClick={() => setOpen(open === x.cell_no ? null : x.cell_no)} className={`press h-12 w-11 rounded-lg text-sm font-bold leading-tight tabular-nums ${held ? 'bg-red-600 text-white' : 'bg-slate-500/10 text-slate-900'}`}>{k}{waveNo(x) != null && <span className="block text-[10px] font-semibold">W{waveNo(x)}</span>}</button>
                 <UmBox col="b" tidy={(v) => v.trim()} label={`Piece ${k} height before polish (µm)`} value={pre(x)} known={w.pre[k] === undefined && !!pre(x)} bad={unitMistake(b, Number(x.before) * 1000)} onChange={(v) => put((s) => ({ pre: { ...s.pre, [k]: v } }))} />
                 {op && <input data-col="die" aria-label={`Piece ${k} Die number`} enterKeyHint="next" value={w.dia[k] ?? ''} maxLength={12} onChange={(e) => put((s) => ({ dia: { ...s.dia, [k]: e.target.value } }))} className="h-12 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center" />}
                 {held ? <span className="text-right text-sm font-bold text-red-700">ON HOLD</span> : <UmBox col="a" tidy={(v) => v.trim()} label={`Piece ${k} height after polish (µm)`} value={w.after[k] ?? ''} bad={unitMistake(a, b) || (a != null && b != null && a > b)} onChange={(v) => put((s) => ({ after: { ...s.after, [k]: v } }))} />}
@@ -131,6 +139,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
       </section>
       <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put((s) => ({ photos: v, for: key, total: s.for === key ? s.total : '' }))} required /></section>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
+      {coming && <p role="note" data-still-coming className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{coming}</p>}
       <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
       </>}
       {pinEl}

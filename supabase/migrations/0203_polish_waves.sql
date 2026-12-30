@@ -6,7 +6,8 @@
 --  · the card was already sent back: the wave is a card of its own, linked to it (follows_job_id)
 --  · a join no longer makes a phone of this PR choose between two drafts (its total says which pieces it was weighed with); piece numbers of
 --    loose stock are never given out twice on one card
---  · Admin / Shift Incharge may take one later wave off a card again (polish.cancel with "wave")
+--  · Admin / Shift Incharge may take one later wave off a card again (polish.cancel with "wave"); the card's ct is added up again from the waves that stay
+--  · an open card says how much of the lot has arrived and where the rest is (received of total · at Laser · held · waiting), and which wave each piece came in
 -- A new table and new functions; polish_join (0188) is replaced, polish_job_json and polish_cancel get one added line each. No existing row is changed
 -- (the backfill only adds rows to the new table).
 -- Safe to run again. Run it before the app of this PR (the app of before keeps working on it).
@@ -115,8 +116,9 @@ end $$;
 
 -- one later wave taken off the card again (sent by mistake): it becomes its own job once more, then that job is cancelled the normal way
 create or replace function public.polish_wave_cancel(p jsonb, p_at timestamptz) returns jsonb language plpgsql security definer set search_path = public as $$
-declare t polish_jobs; w polish_waves; ids uuid[]; why text := nullif(trim(coalesce(p->>'reason', '')), ''); r jsonb;
+declare t polish_jobs; w polish_waves; ids uuid[]; why text := nullif(trim(coalesce(p->>'reason', '')), ''); r jsonb; came numeric; gone numeric;
 begin
+  if not can('polish.supervise') then raise exception 'NOT_ALLOWED: Cancel a polish job'; end if;   -- also checked by the save (sync_apply); Admin / Shift Incharge
   select * into t from polish_jobs where id = (p->>'job_id')::uuid for update;
   if t.id is null or t.site_id <> all(array(select visible_site_ids())) then raise exception 'UNKNOWN_POLISH_JOB'; end if;
   select * into w from polish_waves where job_id = t.id and wave_no = (p->>'wave')::int for update;
@@ -130,12 +132,68 @@ begin
     raise exception 'WAVE_PARTLY_SENT (some pieces of this wave already went back)'; end if;
   update polish_job_pieces set job_id = w.receipt_job_id where job_id = t.id and piece_id = any(ids);
   update polish_jobs set deleted_at = null, merged_into = null, weight_in = w.ct where id = w.receipt_job_id;
-  update polish_jobs set weight_in = greatest(weight_in - w.ct, 0), notes = concat_ws(' · ', nullif(notes, ''), 'Wave ' || w.wave_no || ' taken off (' || w.pcs || ' pcs)') where id = t.id;
   update polish_waves set cancelled_at = p_at, cancelled_by = current_person_id(), cancel_reason = why where receipt_job_id = w.receipt_job_id;
+  -- the card's ct again: what the waves that stay brought, less what parts took back already. One of them not weighed: not known (null, never 0)
+  select case when count(*) = count(ct) then sum(ct) end into came from polish_waves where job_id = t.id and cancelled_at is null;
+  select case when count(*) = count(weight_in) then coalesce(sum(weight_in), 0) end into gone from polish_jobs where part_of = t.id and deleted_at is null and status <> 'cancelled';
+  update polish_jobs set weight_in = case when came - gone > 0 then came - gone end, notes = concat_ws(' · ', nullif(notes, ''), 'Wave ' || w.wave_no || ' taken off (' || w.pcs || ' pcs)') where id = t.id;
   update work_drafts set data = data - 'total' - 'photos', version = version + 1, updated_at = now()
    where kind = 'polish' and ref_id = t.id and data is not null and not (data ? 'for') and (data ? 'total' or data ? 'photos');
   r := polish_cancel(jsonb_build_object('job_id', w.receipt_job_id, 'reason', why), p_at);
   return jsonb_build_object('job_id', t.id, 'job_no', t.job_no, 'wave', w.wave_no, 'pcs', w.pcs, 'stock_back', r->'stock_back');
+end $$;
+
+-- the lot an open card is being filled from: how many pieces it has, how many reached polish (this card and earlier ones) and where the others are.
+-- A batch is counted by its cells, loose stock by the pieces of its laser jobs. null: not from the laser, or not a clean count (Slice / Seed Remove
+-- change the pieces).
+create or replace function public.polish_wave_source(p_job uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare t polish_jobs; cards uuid[]; jobs uuid[]; res jsonb;
+begin
+  select * into t from polish_jobs where id = p_job and status = 'issued' and deleted_at is null and part_of is null and merged_into is null;
+  if t.id is null or not exists (select 1 from polish_waves where job_id = t.id and cancelled_at is null)
+     or exists (select 1 from handovers where id = t.id and status <> 'accepted') then return null; end if;
+  if t.batch_id is not null then   -- every card of this batch in this round
+    cards := array(select id from polish_jobs where batch_id = t.batch_id and after_cycle is not distinct from t.after_cycle);
+  else   -- this card and the ones it follows
+    with recursive up(id) as (select t.id union select w.follows_job_id from up join polish_waves w on w.job_id = up.id where w.follows_job_id is not null) select array_agg(id) into cards from up;
+  end if;
+  jobs := array(select distinct polish_laser_of(receipt_job_id) from polish_waves where job_id = any(cards) and cancelled_at is null);
+  if t.batch_id is not null then   -- and a laser job that holds pieces of the batch and sent none yet
+    jobs := jobs || array(select distinct i.job_id from laser_job_inputs i join laser_jobs l on l.id = i.job_id join batch_cells c on c.batch_id = t.batch_id and i.piece_id in (c.block_id, c.seed_id)
+      where i.status = 'pending' and l.deleted_at is null and l.status <> 'cancelled' and i.job_id <> all(jobs));
+  end if;
+  if exists (select 1 from laser_jobs where id = any(jobs) and processes && array['Slice', 'Seed Remove']) then return null; end if;
+
+  with made as (   -- pieces the laser jobs worked on or still hold: id as the laser knows it
+    select i.piece_id id, i.status = 'pending' pending from laser_job_inputs i where i.job_id = any(jobs) and i.status <> 'cancelled' and i.piece_type in ('block', 'seed')
+    union all select o.piece_id, false from laser_job_outputs o where o.job_id = any(jobs) and o.deleted_at is null and o.piece_type in ('block', 'seed') and o.role in ('cell_piece', 'same_piece')
+    union all select coalesce(c.block_id, c.seed_id), true from laser_job_inputs i join chocolates ch on ch.id = i.piece_id join batch_cells c on c.batch_id = ch.batch_id and c.held_at_cycle is null
+       where i.job_id = any(jobs) and i.status = 'pending' and i.piece_type = 'chocolate' and ch.batch_id = t.batch_id
+  ), lot as (   -- one row per piece: its ids, and whether it is still at the laser
+    select coalesce(c.seed_id, c.block_id) key, array_remove(array[c.seed_id, c.block_id], null) ids, bool_or(m.pending) pending,
+           coalesce(c.held_at_cycle = t.after_cycle + 1 and c.released_at is null, false) held
+      from made m join batch_cells c on c.batch_id = t.batch_id and m.id in (c.block_id, c.seed_id) and c.deleted_at is null group by c.id
+    union all select m.id, array[m.id], bool_or(m.pending),
+           exists (select 1 from handovers h join laser_sends s on s.id = h.send_id where s.job_id = any(jobs) and h.reason = 'Held at the approval' and h.pieces @> jsonb_build_array(jsonb_build_object('id', m.id)))
+      from made m where t.batch_id is null group by m.id
+  ), got as (select (e->>'id')::uuid id, w.job_id from polish_waves w, jsonb_array_elements(w.pieces) e where w.job_id = any(cards) and w.cancelled_at is null
+  ), coming as (   -- accepted by nobody yet, and it will join this card
+    select pp.piece_id id from polish_jobs n join handovers h on h.id = n.id and h.kind = 'polish' and h.status = 'pending_receipt' join polish_job_pieces pp on pp.job_id = n.id
+     where n.site_id = t.site_id and n.status = 'issued' and n.deleted_at is null and polish_join_target(n.id) = t.id
+  ), gate as (   -- sent by the laser, not yet released to polish
+    select (e->>'id')::uuid id from handovers h join laser_sends s on s.id = h.send_id, jsonb_array_elements(h.pieces) e where s.job_id = any(jobs) and h.gate = 'polish' and h.status = 'pending_receipt'
+  ), sorted as (
+    select case when exists (select 1 from got g where g.id = any(l.ids) and g.job_id = t.id) then 'here'
+                when exists (select 1 from got g where g.id = any(l.ids)) then 'earlier'
+                when exists (select 1 from coming x where x.id = any(l.ids)) then 'waiting'
+                when exists (select 1 from gate x where x.id = any(l.ids)) then 'approval'
+                when l.held then 'held' when l.pending then 'at_laser' else 'other' end spot
+      from lot l)
+  select jsonb_build_object('total', count(*), 'received', count(*) filter (where spot in ('here', 'earlier'))) || jsonb_strip_nulls(jsonb_build_object(
+      'earlier', nullif(count(*) filter (where spot = 'earlier'), 0), 'at_laser', nullif(count(*) filter (where spot = 'at_laser'), 0), 'held', nullif(count(*) filter (where spot = 'held'), 0),
+      'waiting', nullif(count(*) filter (where spot = 'waiting'), 0), 'approval', nullif(count(*) filter (where spot = 'approval'), 0), 'other', nullif(count(*) filter (where spot = 'other'), 0)))
+    into res from sorted;
+  return case when (res->>'received')::int > 0 then res end;
 end $$;
 
 -- what a phone reads about a card's waves
@@ -144,7 +202,11 @@ create or replace function public.polish_wave_json(p_job uuid) returns jsonb lan
     'waves', (select jsonb_agg(jsonb_build_object('no', w.wave_no, 'pcs', w.pcs, 'ct', w.ct, 'at', w.accepted_at,
                  'by', (select name from people where id = w.sent_by), 'ok_by', (select name from people where id = w.approved_by),
                  'here', (select count(*) from polish_job_pieces x where x.job_id = w.job_id and x.piece_id in (select (e->>'id')::uuid from jsonb_array_elements(w.pieces) e)),
-                 'off', case when w.cancelled_at is not null then true end) order by w.wave_no) from polish_waves w where w.job_id = p_job),
+                 'off', case when w.cancelled_at is not null then true end,
+                 -- which pieces, so each row can say its wave: only when there is more than one
+                 'ids', case when w.cancelled_at is null and (select count(*) from polish_waves y where y.job_id = p_job and y.cancelled_at is null) > 1
+                             then (select jsonb_agg(e->'id') from jsonb_array_elements(w.pieces) e) end) order by w.wave_no) from polish_waves w where w.job_id = p_job),
+    'source', polish_wave_source(p_job),
     'follows', (select j.job_no from polish_waves w join polish_jobs j on j.id = w.follows_job_id where w.job_id = p_job and w.follows_job_id is not null order by w.wave_no limit 1),
     'followed_by', (select string_agg(j.job_no, ', ' order by j.issued_at) from polish_waves w join polish_jobs j on j.id = w.job_id
                      where w.follows_job_id = p_job and j.deleted_at is null and j.status <> 'cancelled'),
@@ -189,7 +251,7 @@ on conflict do nothing;
 -- ── rights: only inside a save or a read above
 do $$ declare f record; begin
   for f in select p.oid::regprocedure fn from pg_proc p where p.pronamespace = 'public'::regnamespace
-      and p.proname in ('polish_join', 'polish_same_source', 'polish_laser_of', 'polish_join_target', 'polish_wave_note', 'polish_wave_cancel', 'polish_wave_json') loop
+      and p.proname in ('polish_join', 'polish_same_source', 'polish_laser_of', 'polish_join_target', 'polish_wave_note', 'polish_wave_cancel', 'polish_wave_source', 'polish_wave_json') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.fn);
     if exists (select 1 from pg_roles where rolname = 'anonymous') then execute format('revoke all on function %s from anonymous', f.fn); end if;
   end loop;

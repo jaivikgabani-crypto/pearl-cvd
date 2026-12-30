@@ -12,13 +12,14 @@ import { usePinGate } from '@/components/SignOff';
 import { JobPackets } from '@/components/PacketCard';
 import type { Sent } from '@/components/SentLot';
 import PolishSend from '@/components/polish/Send';
+import IncomingWave from '@/components/polish/Incoming';
 import Waves from '@/components/polish/Waves';
 import { isOwner, mayAct } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type PolishJob, sideLabel, usePolish } from '@/lib/polish';
 import { type HRange, jobHeights } from '@/lib/polishSend';
-import { mayTakeOff } from '@/lib/polishWaves';
+import { mayTakeOff, progressText, waveOf } from '@/lib/polishWaves';
 import { useSession } from '@/lib/session';
 
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -26,7 +27,7 @@ const mm = (v: number | null | undefined) => (v == null ? '—' : Number(v).toFi
 const avg = (r: HRange | null) => (r ? `avg ${r.avg.toFixed(3)} mm${r.max - r.min > 0.0005 ? ` (${r.min.toFixed(2)}–${r.max.toFixed(2)})` : ''}` : '—');
 
 function JobView({ job, status }: { job: PolishJob; status: string }) {
-  const h = jobHeights(job); const back = job.status === 'received'; const each = job.pieces.some((x) => x.weight != null);
+  const wave = waveOf(job.waves); const h = jobHeights(job); const back = job.status === 'received'; const each = job.pieces.some((x) => x.weight != null);
   const cols = back ? 'grid-cols-[1.8rem_1fr_3.6rem_3.6rem]' : each ? 'grid-cols-[1.8rem_1fr_3.6rem_5rem]' : 'grid-cols-[1.8rem_1fr_3.6rem]';
   const row = (k: string, v: React.ReactNode) => <div className="flex justify-between gap-3"><dt className="shrink-0 text-slate-600">{k}</dt><dd className="text-right font-semibold tabular-nums">{v}</dd></div>;
   return (
@@ -39,7 +40,7 @@ function JobView({ job, status }: { job: PolishJob; status: string }) {
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces">
         <div className={`grid ${cols} gap-2 pb-1 text-xs font-medium text-slate-600`}><span>Pc</span><span>Piece</span><span className="text-right">{back ? 'Initial' : 'H mm'}</span>{back ? <span className="text-right">After</span> : each && <span className="text-right">Ct</span>}</div>
         <ul className="divide-y divide-slate-100">{job.pieces.map((x) => (
-          <li key={x.cell_no} className={`grid ${cols} items-center gap-2 py-2 text-sm`}><span className="font-semibold">{x.cell_no}</span>
+          <li key={x.cell_no} className={`grid ${cols} items-center gap-2 py-2 text-sm`}><span className="font-semibold">{x.cell_no}{wave.has(x.piece_id ?? '') && <span className="block text-[10px] text-slate-500">W{wave.get(x.piece_id!)}</span>}</span>
             <span className="min-w-0"><span className="block font-semibold"><PeCode no={x.no} /></span>{(x.side !== job.side || x.held) && <span className="block text-slate-600">{x.held ? `on hold · ${x.reason ?? ''}` : sideLabel(x.side)}</span>}</span>
             <span className="text-right tabular-nums">{mm(x.pre ?? x.before)}</span>{back ? <span className="text-right font-semibold tabular-nums">{mm(x.after)}</span> : each && <span className="text-right tabular-nums">{x.weight == null ? '—' : Number(x.weight).toFixed(3)}</span>}</li>))}</ul>
       </section>
@@ -53,6 +54,7 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
   const [wave, setWave] = useState<number | null>(null);   // the wave being taken off; null = the whole job (0203)
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
   const { waiting, handovers } = useHandovers(); const w = waiting(job.id);
+  const progress = progressText(job.source, job.waves);
   if (!person) return null;
   const owner = isOwner(person, boot); const may = (k: string) => mayAct(person.role, owner, k) && can(k);
   const open = job.status === 'issued'; const ready = open && !w && !job.pending && may('polish.work');
@@ -64,7 +66,9 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
     <div className="space-y-4">
       {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{op ? <><b>Accept this lot first</b> (on top of Polish). You can enter the work after that.</> : <><b>Waiting for {w.to ?? 'the polish person'} to accept</b> on their phone. The work can be entered after that.</>}</p>}
       {!job.pending && !job.id.includes(':') && <JobPackets job={job.id} />}
-      {((job.waves?.length ?? 0) > 1 || job.follows || job.followed_by || job.joins) && <section className="space-y-1 rounded-2xl bg-white p-3 text-sm shadow-sm" aria-label="Waves from the laser">
+      {open && !job.pending && <IncomingWave job={job} />}
+      {(progress || (job.waves?.length ?? 0) > 1 || job.follows || job.followed_by || job.joins) && <section className="space-y-1 rounded-2xl bg-white p-3 text-sm shadow-sm" aria-label="Waves from the laser">
+        {progress && <p className="font-semibold tabular-nums" data-progress>{progress}</p>}
         {(job.waves?.length ?? 0) > 1 && <Waves waves={job.waves!} detail />}
         {job.joins && <p>Joins <b>{job.joins}</b> when accepted.</p>}
         {job.follows && <p>Follow-up of <b>{job.follows}</b>: that one had gone back already.</p>}

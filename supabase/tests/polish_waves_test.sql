@@ -219,7 +219,8 @@ begin
   pj := pg_temp.wave(s_sup, s_las, p_sup, jsonb_build_object('job', j), 3, 30); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj));
   r := pg_temp.out(s_pol, pj, 9, array[3], null);
   pj2 := pg_temp.wave(s_sup, s_las, p_sup, jsonb_build_object('job', sid), 3, 30); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2));
-  if r->>'status' = 'applied' and pg_temp.cells(pj) = array[1,2,4,5,6] and (select string_agg(wave_no || ':' || pcs, ' ' order by wave_no) from polish_waves where job_id = pj) = '1:3 2:3' then passed := passed + 1; else failed := failed || ('S1 ' || r::text || pg_temp.cells(pj)::text); end if;
+  if r->>'status' = 'applied' and pg_temp.cells(pj) = array[1,2,4,5,6] and (select string_agg(wave_no || ':' || pcs, ' ' order by wave_no) from polish_waves where job_id = pj) = '1:3 2:3'
+     and polish_wave_json(pj)->'source' = '{"total":6,"received":6}'::jsonb /* loose stock: the pieces of its laser jobs, the one sent back too */ then passed := passed + 1; else failed := failed || ('S1 ' || r::text || pg_temp.cells(pj)::text); end if;
   -- S2 another laser job with nothing in common is another card
   j := gen_random_uuid(); perform pg_temp.issue(s_sup, s_las, j, 'block', b[7:8], '["Same Ht Facing"]', p_las);
   pj2 := pg_temp.wave(s_sup, s_las, p_sup, jsonb_build_object('job', j), 2, 20); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2));
@@ -233,8 +234,59 @@ begin
      and not exists (select 1 from polish_job_pieces p join polish_jobs y on y.id = p.job_id where p.piece_id = any(ids) and y.status = 'issued' and y.deleted_at is null)
      then passed := passed + 1; else failed := failed || ('S3 ' || r::text || pg_temp.cells(pj)::text || (select string_agg(status || ':' || coalesce(box_id::text, '-'), ',') from blocks where id = any(ids))); end if;
 
+  -- Q1 what has arrived and where the rest is, wave by wave: at the laser, held there, waiting for the approval, waiting to join
+  c4 := pg_temp.start(s_sup, s_las, p_las, 'PE12', 5, 30); bid := (c4->>'batch')::uuid;
+  pj := pg_temp.wave(s_sup, s_las, p_sup, c4, 9, 27); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj)); perform pg_temp.as_(s_pol); x := polish_job_json(pj);
+  if x->'source' = '{"total":30,"received":9,"at_laser":21}'::jsonb and x#>'{waves,0,ids}' is null then passed := passed + 1; else failed := failed || ('Q1 ' || coalesce((x->'source')::text, '-')); end if;
+  -- Q2 the next 11: sent and not released yet, then released and not accepted yet, then on the card
+  kk := array(select i.id from laser_job_inputs i where i.job_id = (c4->>'job')::uuid and i.status = 'pending' order by piece_no limit 11);
+  a1 := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', gen_random_uuid(), 'job_id', c4->>'job', 'dest', 'polish', 'approver', p_sup, 'photos', pg_temp.photo(),
+    'work', jsonb_build_array(jsonb_build_object('kind', 'lot', 'blocks_total', 33, 'rows', (select jsonb_agg(jsonb_build_object('input_id', y, 'before', 3.0, 'height', 2.5)) from unnest(kk) y)))));
+  perform pg_temp.as_(s_pol); x := polish_job_json(pj)->'source';
+  a2 := pg_temp.send(s_sup, 'handover.confirm', jsonb_build_object('id', a1#>>'{result,gate_id}', 'side', 'growth')); pj2 := (a2#>>'{result,polish_job_id}')::uuid;
+  perform pg_temp.as_(s_pol); w := polish_job_json(pj)->'source';
+  perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2)); perform pg_temp.as_(s_pol); r := polish_job_json(pj);
+  if x = '{"total":30,"received":9,"approval":11,"at_laser":10}'::jsonb and w = '{"total":30,"received":9,"waiting":11,"at_laser":10}'::jsonb and r->'source' = '{"total":30,"received":20,"at_laser":10}'::jsonb
+     and jsonb_array_length(r#>'{waves,0,ids}') = 9 and jsonb_array_length(r#>'{waves,1,ids}') = 11
+     and (select count(*) from polish_job_pieces where job_id = pj and r#>'{waves,1,ids}' ? piece_id::text) = 11
+     then passed := passed + 1; else failed := failed || ('Q2 ' || x::text || w::text || coalesce((r->'source')::text, '-')); end if;
+  -- Q3 the last 10: 8 come, 2 are held at the laser: nothing more is coming
+  kk := array(select i.id from laser_job_inputs i where i.job_id = (c4->>'job')::uuid and i.status = 'pending' order by piece_no);
+  a1 := pg_temp.send(s_las, 'laser.send', jsonb_build_object('send_id', gen_random_uuid(), 'job_id', c4->>'job', 'dest', 'polish', 'approver', p_sup, 'photos', pg_temp.photo(),
+    'work', jsonb_build_array(jsonb_build_object('kind', 'lot', 'blocks_total', 24, 'rows', (select jsonb_agg(case when u.o <= 2 then jsonb_build_object('input_id', u.y, 'hold', true, 'reason', 'chip', 'weight', 3)
+      else jsonb_build_object('input_id', u.y, 'before', 3.0, 'height', 2.5) end) from unnest(kk) with ordinality u(y, o))))));
+  a2 := pg_temp.send(s_sup, 'handover.confirm', jsonb_build_object('id', a1#>>'{result,gate_id}', 'side', 'growth')); pj2 := (a2#>>'{result,polish_job_id}')::uuid;
+  perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2)); perform pg_temp.as_(s_pol); x := polish_job_json(pj)->'source';
+  if x = '{"total":30,"received":28,"held":2}'::jsonb then passed := passed + 1; else failed := failed || ('Q3 ' || a1::text || coalesce(x::text, '-')); end if;
+  -- Q4 a follow-up card counts what came on the closed one; a closed card carries no count
+  c4 := pg_temp.start(s_sup, s_las, p_las, 'PE13', 6, 5); bid := (c4->>'batch')::uuid;
+  pj := pg_temp.wave(s_sup, s_las, p_sup, c4, 2, 6); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj)); perform pg_temp.out(s_pol, pj, 5, array[1,2], bid);
+  pj2 := pg_temp.wave(s_sup, s_las, p_sup, c4, 2, 6); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2)); perform pg_temp.as_(s_pol); x := polish_job_json(pj2)->'source'; w := polish_job_json(pj);
+  if x = '{"total":5,"received":4,"earlier":2,"at_laser":1}'::jsonb and not w ? 'source' then passed := passed + 1; else failed := failed || ('Q4 ' || coalesce(x::text, '-') || coalesce((w->'source')::text, '')); end if;
+
+  -- U1 an unweighed wave is taken off: the ct is that of the waves that stay, never 0
+  c4 := pg_temp.start(s_sup, s_las, p_las, 'PE14', 7, 6); bid := (c4->>'batch')::uuid;
+  pj := pg_temp.wave(s_sup, s_las, p_sup, c4, 3, 9); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj));
+  pj2 := pg_temp.wave(s_sup, s_las, p_sup, c4, 2, 6); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2));
+  update polish_waves set ct = null where receipt_job_id = pj2; update polish_jobs set weight_in = null where id = pj;
+  r := pg_temp.send(s_pa, 'polish.cancel', jsonb_build_object('job_id', pj, 'wave', 2, 'reason', 'sent by mistake'));
+  if r->>'status' = 'applied' and (select weight_in = (select ct from polish_waves where job_id = pj and wave_no = 1) and weight_in > 0 from polish_jobs where id = pj)
+     then passed := passed + 1; else failed := failed || ('U1 ' || r::text || coalesce((select weight_in::text from polish_jobs where id = pj), 'null')); end if;
+  -- U2 a wave that stays is not weighed: the card's ct is not known, not 0; after a part went back, the part's ct stays off
+  pj2 := pg_temp.wave(s_sup, s_las, p_sup, c4, 1, 3); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2));
+  update polish_waves set ct = null where job_id = pj and wave_no = 1; update polish_jobs set weight_in = null where id = pj;
+  r := pg_temp.send(s_pa, 'polish.cancel', jsonb_build_object('job_id', pj, 'wave', 3, 'reason', 'sent by mistake'));
+  txt := coalesce((select weight_in::text from polish_jobs where id = pj), 'null');
+  c4 := pg_temp.start(s_sup, s_las, p_las, 'PE15', 8, 6); bid := (c4->>'batch')::uuid;
+  pj := pg_temp.wave(s_sup, s_las, p_sup, c4, 4, 12); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj)); w1ct := polish_weight_in(pj);
+  perform pg_temp.out(s_pol, pj, 2, array[1], bid); n := w1ct - polish_weight_in(pj);
+  pj2 := pg_temp.wave(s_sup, s_las, p_sup, c4, 2, 6); perform pg_temp.send(s_pol, 'handover.confirm', jsonb_build_object('id', pj2));
+  r2 := pg_temp.send(s_pa, 'polish.cancel', jsonb_build_object('job_id', pj, 'wave', 2, 'reason', 'sent by mistake'));
+  if r->>'status' = 'applied' and txt = 'null' and r2->>'status' = 'applied' and n > 0 and (select weight_in from polish_jobs where id = pj) = w1ct - n
+     then passed := passed + 1; else failed := failed || ('U2 ' || r::text || txt || r2::text || n::text); end if;
+
   -- R1 nothing of it can be called or read from outside
-  if (select bool_and(not has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')) from pg_proc where proname in ('polish_join', 'polish_same_source', 'polish_laser_of', 'polish_join_target', 'polish_wave_note', 'polish_wave_cancel', 'polish_wave_json'))
+  if (select bool_and(not has_function_privilege('authenticated', oid, 'execute') and not has_function_privilege('anon', oid, 'execute')) from pg_proc where proname in ('polish_join', 'polish_same_source', 'polish_laser_of', 'polish_join_target', 'polish_wave_note', 'polish_wave_cancel', 'polish_wave_source', 'polish_wave_json'))
      and not has_table_privilege('authenticated', 'polish_waves', 'select') and not has_table_privilege('anon', 'polish_waves', 'select') then passed := passed + 1; else failed := failed || 'R1'::text; end if;
 
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');
