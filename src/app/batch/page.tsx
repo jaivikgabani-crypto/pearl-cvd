@@ -209,6 +209,7 @@ function BatchInner() {
         {m && !run && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href={`/machine?code=${m.code}`}>Open machine {m.code}</a>}
         {/* only when this batch has pieces in the hold box (owner 16-12-2026); /hold itself stays under More */}
         {held > 0 && can('admin.manage') && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold">Hold box ({held} held)</a>}
+        {held > 0 && (can('admin.manage') || can('floor.start_cycle')) && <a className="flex min-h-11 items-center font-medium text-slate-600 underline" href="/hold/custody">Hand over held pieces</a>}
         {wait && wait.cycles_done > 0 && !wait.last_cycle?.is_final && !wait.last_cycle?.final_pending && (wait.route?.at ?? 'lab') === 'lab' && can('final.record') && <FinishBatch b={wait} />}
       </div>
       <LeakHistory batchId={id} title="Leak tests · this batch" />

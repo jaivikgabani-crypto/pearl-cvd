@@ -6,6 +6,8 @@
 // 'packet': only blocks go in it, its label lists nothing but scanning it shows every block with weight and height.
 // Drawn by /boxes (?box=<id> or ?no=BOX-3, only who may open the boxes) and /packet (?id=<id> or ?no=PKT-2, everyone: owner 27-12-2026).
 // &print=label | list prints the label (62 × 28.9 mm) or the contents sheet (A4). A lot goes into a vault box (0180, lib/boxRole.ts) with an Admin's PIN.
+import { type HeldFact, lotRun, reasonLine } from '@/lib/holdCustody';
+import { useReload } from '@/lib/answer';
 import { type PeHint, peShown, usePeNames } from '@/lib/peNames';
 import type { HoldTag } from '@/lib/hold';
 import { PeCode } from '@/components/PeCode';
@@ -114,12 +116,15 @@ function BoxLabel({ b, code, chocolate }: { b: Box; code: string; /** the chocol
   if (!isPkt(b)) return <StoreBoxLabel no={b.box_no} title={boxTitle(b)} place={b.location} />;
   return <PacketLabel b={b} qr={b.box_no} code={code} chocolate={chocolate} />;
 }
-function PacketLabel({ b, qr, code: known, chocolate }: { b: Box; qr: string; code: string; chocolate: string | null }) {
+export function PacketLabel({ b, qr, code: known, chocolate, held }: { b: Box; qr: string; code: string; chocolate: string | null; /** already on the screen (0204) */ held?: HeldFact[] }) {
+  // held pieces in it (0204): the label says what they were held after and why, wherever it is printed
+  const asked = useReload<HeldFact[]>(held || !b.id ? null : `hold_tags:${b.id}`, () => supabase().rpc('hold_packet_tags', { p_box: b.id }));
+  const facts = held ?? asked.data ?? []; const ran = lotRun(facts); const reason = reasonLine(facts.map((f) => f.why));
   // a packet of seeds only: the server names a packet by its blocks, so its run comes from the seeds themselves
   const seeds = b.items.length ? [] : b.seeds ?? []; const name = usePeNames(seeds.map((i) => i.no)); const grown = seeds.map((i) => ({ i: name(i.no, i).info, s: i })).map(({ i, s }) => ({ machine: i?.now_machine ?? i?.machine ?? s.machine, run: i?.run ?? s.run, cycle: i?.cycle }));
   const code = known === b.box_no && grown[0]?.run && grown.every((g) => g.run === grown[0].run && g.machine === grown[0].machine) ? packetCode(grown[0].machine, grown[0].run, { cycle: grown[0].cycle }) : known;
-  const l = packetLot(b, chocolate); const run = l.lots > 1 ? `${l.lots} batches` : runWords(code);
-  return <LotLabel kind={l.kind} qr={qr} caption={l.lots > 1 ? b.box_no : runTight(code)} run={run} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} />;
+  const l = packetLot(b, chocolate); const run = ran ?? (l.lots > 1 ? `${l.lots} batches` : runWords(code));
+  return <LotLabel kind={l.kind} qr={qr} caption={ran || l.lots > 1 ? b.box_no : runTight(code)} run={run} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} reason={reason} />;
 }
 
 /** A4 sheet of what is in the box, to keep with it */

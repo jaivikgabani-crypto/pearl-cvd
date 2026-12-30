@@ -21,10 +21,10 @@ const Hatch = () => <svg viewBox="0 0 58 1.5" className="block h-[1.5mm] w-[58mm
 const PAPER = 'label mx-auto box-border h-[28.9mm] w-[62mm] overflow-hidden bg-[#fff] px-[2mm] py-[3.4mm] font-sans leading-none text-[#000] [&_span]:whitespace-nowrap';
 
 export interface LotLabelProps { kind: LotKind; qr: string; /** under the QR, one line */ caption: string; /** PE12 · TR01 · C1, or "3 batches" */ run: string; /** its own number: CH_1101, PKT-21, or the batch number until the packet exists */ own?: string | null;
-  stats: Stat[]; /** the second line; `lead` first and heavier (OK · OK Box) */ spec: string; lead?: string | null; /** the planned laser work, on a label printed at the end of a cycle */ plan?: { word: string; on: boolean }[]; /** the last line, before the remark */ foot?: ReactNode; remark?: string | null }
+  /** a held lot (0204): "Reason: crack, thin" on the bottom line, in place of the remark */ reason?: string | null; stats: Stat[]; /** the second line; `lead` first and heavier (OK · OK Box) */ spec: string; lead?: string | null; /** the planned laser work, on a label printed at the end of a cycle */ plan?: { word: string; on: boolean }[]; /** the last line, before the remark */ foot?: ReactNode; remark?: string | null }
 
 /** calm on purpose (owner 26-12-2026): one rule under the head, then rows with air between them; no boxes, no dividers, no small words over the numbers */
-export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan, foot, remark }: LotLabelProps) {
+export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan, foot, remark, reason }: LotLabelProps) {
   const choc = kind === 'chocolate', seeds = kind === 'seeds'; const pair = pairLines(run);   // moved (27-12-2026): the machines on line 1, its run and cycle on line 2
   return (
     <div className={`${PAPER} flex flex-col`} data-lot={kind}>
@@ -38,12 +38,13 @@ export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan,
       </div>
       <div className="mt-[0.7mm] flex min-h-0 flex-1 gap-[2mm]">
         <div className="flex w-[14.6mm] shrink-0 flex-col items-center gap-[0.3mm]"><Qr value={qr} mm={14.2} margin={2} /><Fit text={pair ? pair.run.replace(/ · /g, ' ') : caption} max={4.6} min={3.4} className="text-center font-bold" /></div>
-        <div className={`flex min-w-0 flex-1 flex-col ${plan || remark ? 'justify-between' : `justify-center ${pair ? 'gap-[1.3mm]' : 'gap-[2.2mm]'}`} ${plan ? 'pt-[0.2mm]' : 'py-[0.5mm]'}`}>
+        <div className={`flex min-w-0 flex-1 flex-col ${plan || remark || reason ? 'justify-between' : `justify-center ${pair ? 'gap-[1.3mm]' : 'gap-[2.2mm]'}`} ${plan ? 'pt-[0.2mm]' : 'py-[0.5mm]'}`}>
           {pair && <Fit text={pair.run} max={plan ? 8.6 : 10} min={6} className="font-black" />}
           <Fit text={stats.map((x) => `${x.value} ${x.unit}`).join('   ')} max={plan ? (pair ? 9.6 : 12) : pair ? 11.5 : 13} min={7} className="font-black">{stats.map((x, i) => <span key={i} className={i ? 'ml-[0.85em]' : ''}>{x.value}<span style={{ fontSize: '0.55em' }} className="font-bold"> {x.unit}</span></span>)}</Fit>
           <Fit text={`${lead ?? ''}${spec}`} max={plan ? 6.4 : 7} min={4.6} className="font-semibold">{lead && <b className="font-black">{lead}</b>}{lead && spec ? ' · ' : ''}{spec}</Fit>
           {plan && <div className={`flex items-center justify-between ${plan.map((p) => p.word).join('').length > 16 ? 'text-[6pt]' : 'text-[6.8pt]'}`} aria-label="Laser plan">{plan.map((p) => <Tick key={p.word} {...p} />)}</div>}
-          {(foot || remark) && <div className="flex shrink-0 items-start gap-[1.6mm] text-[5.6pt]">{foot && <span className="shrink-0 leading-[1.05]">{foot}</span>}{remark && <div className="min-w-0 flex-1"><Fit text={`Rmk: ${remark}`} max={5.6} min={4.8} lines={2} floor={4.6}><b>Rmk:</b> {remark}</Fit></div>}</div>}
+          {reason && <Fit text={reason} max={5.8} min={4.6} className="font-bold">{reason}</Fit>}
+          {!reason && (foot || remark) && <div className="flex shrink-0 items-start gap-[1.6mm] text-[5.6pt]">{foot && <span className="shrink-0 leading-[1.05]">{foot}</span>}{remark && <div className="min-w-0 flex-1"><Fit text={`Rmk: ${remark}`} max={5.6} min={4.8} lines={2} floor={4.6}><b>Rmk:</b> {remark}</Fit></div>}</div>}
         </div>
       </div>
     </div>);

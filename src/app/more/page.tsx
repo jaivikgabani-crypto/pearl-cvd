@@ -46,6 +46,7 @@ export default function More() {
   const groups: [string, { href: string; title: string; sub: string; ic: string; show: boolean }[]][] = [
     ['Inventory & Vault', [
       { href: '/hold', title: 'Hold', sub: 'Pieces taken out of a batch', ic: 'hold', show: can('admin.manage') },
+      { href: '/hold/custody', title: 'Hold handover', sub: 'Hand held pieces to Deenanath · verify', ic: 'hold', show: can('admin.manage') || can('floor.start_cycle') },
       { href: '/stock?tab=purchases', title: 'Purchases', sub: 'Seeds, blocks and moly bought', ic: 'purchase', show: can('stock.view') },
       { href: '/final', title: 'Final pieces · issue to owner', sub: 'Final details, issue slips', ic: 'final', show: can('stock.view') || can('machines.view') },
       // owner 23-12-2026: the owner only (is_owner); no admin, operator, laser or polish person sees it, here or by its address

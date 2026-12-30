@@ -183,3 +183,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-30 PR 183: admin observation chips (migration 0202, NOT applied live) + drag to pick on defect and watch holder maps.
 2026-12-30 PR #184: polish waves (0203, not applied): per-wave record, join by batch/source packet, follow-up link, take a wave off; typed total voided when pieces change.
 2026-12-30 PR #184 r2: received-of-total strip, in-card accept, partial-send note, W tags, take-off ct recomputed (0203, not applied).
+2026-12-30 PR #185: two-stage hold handover + audit, /hold/custody, Vault packets + labels (0204, not applied).

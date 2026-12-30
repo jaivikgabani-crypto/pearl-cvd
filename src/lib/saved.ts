@@ -135,6 +135,10 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'owner.cancel': return { level: 'big', title: 'Issue cancelled', sub: `${String(p.issue_no ?? '')} · pieces ready to issue again` };
     case 'batch.finish': if (p.final_pending) return { level: 'big', title: 'Sent to the Admin', sub: 'Final waits for their PIN; nothing is locked yet' };
     return { level: 'big', title: 'Batch finished', sub: 'Final details, then to the owner (or the laser)' };
+    case 'hold.handover': { const t = (Array.isArray(p.pieces) ? p.pieces : []) as { tag?: string }[]; const ok = t.filter((x) => x.tag === 'OK').length;
+      return { level: 'big', title: 'Handed to Deenanath', sub: `${pcs(t.length)} · proposed ${ok} OK · ${t.length - ok} REJECT · ${Number(p.ct ?? 0).toFixed(2)} ct` }; }
+    case 'hold.audit': return { level: 'big', title: 'Verified · packets in the Vault', sub: pcs(n(p.pieces)) };
+    case 'hold.handover_cancel': return { level: 'big', title: 'Handover taken back', sub: String(p.reason ?? '') };
     case 'hold.release': return { level: 'big', title: p.to === 'scrap' ? 'Piece scrapped' : p.to === 'batch' ? 'Back into its batch' : 'Back to stock', sub: p.to === 'stock' ? 'It can be used in another batch' : p.to === 'scrap' ? String(p.reason ?? '') : undefined };
     case 'hold.decide': { const n = Array.isArray(p.cell_ids) ? p.cell_ids.length : 1; return { level: 'big', title: `${n} held piece${n === 1 ? '' : 's'}: ${String(p.decision ?? '')}` }; }
     case 'utility.add': return { level: 'big', title: 'Utility reading saved' };
