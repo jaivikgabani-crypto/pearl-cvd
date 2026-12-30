@@ -12,6 +12,7 @@ import type { PlaceLot } from '@/lib/placeBox';
 import { NOT_IN_BOX } from '@/lib/boxWaiting';
 import { mayHold } from '@/lib/boxRole';
 import { ctText, weigh } from '@/lib/facts';
+import { holdStatus } from '@/lib/lotStanding';
 import { useKept } from '@/lib/keep';
 import { lotInBatch, useBatchSearch } from '@/lib/useBatchSearch';
 import { usePeNames } from '@/lib/peNames';
@@ -42,7 +43,7 @@ export default function BoxContents({ boxId, lots, pills, onTake, notIn, onMove,
     <SearchIn what="box" value={q} onChange={setQ} byId={byId} shown={batch.wait ?? `${batch.lead}${list.length} of ${lots.length} · ${ctText(weigh(list.flatMap((l) => l.parts)))}`} />
     {list.length === 0 ? <Empty>{batch.wait ?? (q.trim() ? `Nothing in this box matches “${q.trim()}”.` : 'None in this box.')}</Empty> : <LotList cols>{list.map((l) => (
       <LotCard key={l.id} kind={CARD[l.kind]} title={<PeCode no={l.no} hint={{ machine: l.item?.machine ?? l.machine, run: l.run, cell: l.item?.cell, size: l.item?.length }} />} stats={l.stats} statsAs="packet"
-        chips={[l.packet && tagOf(l.packet), ...l.chips]} refNo={l.packet?.name ?? null} href={l.packet ? `/packet?id=${l.id}` : `/piece?q=${encodeURIComponent(l.no)}`}
+        chips={[l.packet && (tagOf(l.packet) ?? holdStatus(l.parts.map((i) => i.hold))?.label), ...l.chips]} refNo={l.packet?.name ?? null} href={l.packet ? `/packet?id=${l.id}` : `/piece?q=${encodeURIComponent(l.no)}`}
         pills={(notIn?.has(l.id) || l.item?.misfit || l.item?.hold) && <>{notIn?.has(l.id) && <CardPill tone="wait">{NOT_IN_BOX}</CardPill>}{l.item?.misfit && <CardPill tone="no">Does not fit: {l.item.misfit}</CardPill>}{l.item?.hold && <CardPill tone={l.item.hold === 'REJECT' ? 'no' : 'calm'}>On hold: {l.item.hold}</CardPill>}</>}
         foot={onMove || (onTake && l.item) ? <div className="flex items-center justify-between border-t border-slate-200 pl-4 pr-2">
           {onMove ? <label className="flex min-h-11 items-center gap-2 pr-3 text-sm font-semibold text-slate-700"><input type="checkbox" className="h-5 w-5" checked={sel.has(l.id)} onChange={() => { const n = new Set(sel); if (!n.delete(l.id)) n.add(l.id); setSel(n); setTo(''); }} aria-label={`Move ${say(l.no, l.item).code}`} />Move</label> : <span />}

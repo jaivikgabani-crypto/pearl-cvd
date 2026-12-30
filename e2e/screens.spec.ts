@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, POLISH } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, POLISH, PACKED, WAITING } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -45,6 +45,14 @@ const recipeCheck = async (within: Locator) => { const g = within.getByRole('gro
 /** the board tile: the recipe and alerts only */
 const tileCheck = async (within: Locator, ...shown: string[]) => { const g = within.getByRole('group', { name: 'Recipe check' });
   for (const x of shown) await expect(g.getByText(x, { exact: true })).toBeVisible(); await expect(g.locator(':scope > span')).toHaveCount(shown.length); };
+/** the Admin's Today with PE12 · JUN 02 · C5 (P1014) added: held pieces marked REJECT that are still recorded in Hold for Laser */
+async function labStock(page: Page) {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
+  const lot = { key: 'held:p1014', kind: 'held', id: 'b1014', no: 'P1014', batch_id: 'b1014', batch_no: 'P1014', cycle_id: null, machine: 'PE12', run: 'JUN02', pcs: 2, ct: 3.1, hold: 'REJECT', at: new Date().toISOString(), box_id: 'BOX-1', packet_id: null, packet_no: null, to_box: 'BOX-1', cells: ['p14a', 'p14b'], blocks: ['p14x', 'p14y'], seeds: null };
+  await page.route('**/rpc/box_waiting', (r) => r.fulfill(json({ ...WAITING, lots: [lot, ...WAITING.lots] })));
+  await page.route('**/rpc/piece_codes', (r) => r.fulfill(json({ ...PACKED, P1014: { kind: 'batch', no: 'P1014', serial: 'P1014', machine: 'PE12', run: 'JUN02', cycle: 5 } })));
+  await page.reload(); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
+}
 const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; act?: (page: Page) => Promise<void> }[] = [
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
@@ -65,7 +73,27 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await w.getByRole('button', { name: 'Select all' }).click(); await text(p, /No one box may hold all of these/); await w.getByRole('button', { name: 'Clear' }).click();   // 0190
     for (const n of [0, 1]) await w.getByRole('checkbox').nth(n).check(); await expect(w.getByRole('radio')).toHaveCount(2); await w.getByRole('radio', { name: /Laser Box/ }).click(); await text(p, /Laser Box · Admin PIN/); } },
   { name: 'box-waiting-owner', role: 'owner', path: '/', act: async (p) => { await p.getByRole('button', { name: 'Lab', exact: true }).or(p.getByRole('tab', { name: 'Lab', exact: true })).click(); await boxCount(p, 6); await expect(p.locator('[data-box-waiting] input')).toHaveCount(0); await none(p, /Admin PIN/); } },
-  { name: 'box-waiting-today', role: 'admin', path: '/', act: async (p) => { await boxCount(p, 6); const w = p.locator('[data-box-waiting]'); await expect(w.locator('li[data-lot]')).toHaveCount(3); await w.getByRole('button', { name: 'Show all 6' }).click(); await expect(w.locator('li[data-lot]')).toHaveCount(6); } },
+  // Lab Stock Today (30-12-2026): the Admin's cockpit. Every row leads with its run name and cycle; lots are placed many at a time, each in its box
+  { name: 'lab-stock', role: 'admin', path: '/', act: async (p) => { await labStock(p); const lab = p.getByRole('region', { name: 'Lab stock today' });
+    for (const g of ['Laser and polish approvals', 'In no box', 'Ready to load']) await lab.getByRole('button', { name: new RegExp(`^.?${g}`) }).click();
+    await expect(lab.locator('[data-lot]')).toHaveCount(7); await expect(p.locator('[data-box-waiting]')).toHaveCount(0);
+    for (const g of ['Hold handovers to verify', 'Laser and polish approvals', 'In no box', 'Ready to load']) await expect(lab.getByRole('list', { name: g }).locator('li').first()).toBeVisible();
+    await expect(lab.getByRole('list', { name: 'Hold handovers to verify' })).toContainText('PE27 · DEC 04 · C3');
+    // never only an internal number as a row's name
+    for (const n of await lab.locator('[data-run]').allInnerTexts()) expect(n).not.toMatch(/^(P\d+|PKT-|CH_|[BS]\d|PJ\/|LJ\/)/); } },
+  // PE12 · JUN 02 · C5 (P1014): rejected pieces still recorded in Hold for Laser showed "REJECT" and the blue "Hold for Laser" badge together
+  { name: 'lab-stock-reject', role: 'admin', path: '/', act: async (p) => { await labStock(p); const row = p.locator('[data-lot="held"]').filter({ hasText: 'P1014' });
+    await expect(row.locator('[data-run]')).toHaveText('PE12 · JUN 02 · C5'); await expect(row.getByText('REJECT', { exact: true })).toBeVisible();
+    await expect(row.locator('[data-to-box]')).toHaveCount(1); await expect(row.locator('[data-to-box]')).toHaveAttribute('data-to-box', 'reject'); await expect(row.locator('[data-now-in]')).toHaveText('now in Hold for Laser'); } },
+  { name: 'lab-stock-bulk', role: 'admin', path: '/', here: true, act: async (p) => { await labStock(p); const lab = p.getByRole('region', { name: 'Lab stock today' });
+    await lab.getByRole('checkbox', { name: /P1014$/ }).check(); await lab.getByRole('checkbox', { name: /CH_1101$/ }).check(); await lab.getByRole('checkbox', { name: /PKT-22$/ }).check();
+    const bar = p.getByRole('region', { name: 'Put the ticked lots in their boxes' }); await expect(bar).toContainText('3 ticked'); await expect(bar).toBeInViewport(); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/lab-stock-bar-${p.viewportSize()!.width}-${await p.evaluate(() => localStorage.getItem('pearl-theme'))}.png` });
+    await bar.getByRole('button', { name: 'Put 3 in their boxes · Admin PIN' }).click(); await typePin(p);
+    await expect.poll(() => (lastSaved('box.confirm')?.lots as { key: string; box_id: string }[] | undefined)?.map((l) => `${l.key}>${l.box_id}`).sort()).toEqual(['chocolate:ch101>BOX-1', 'held:p1014>BOX-3', 'packet:PKT-22>BOX-3']); } },
+  // nobody else: not the floor, not the stations, not the Owner (who only looks)
+  ...(['operator', 'supervisor', 'laser', 'polish', 'owner'] as const).map((role) => ({ name: `lab-stock-hidden-${role}`, role, path: '/', act: async (p: Page) => { await expect(p.getByRole('heading', { name: /^Good / })).toBeVisible(); await p.waitForTimeout(600);
+    await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0);
+    if (role === 'owner') { await p.getByRole('tab', { name: 'Admin', exact: true }).click(); await p.waitForTimeout(400); await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0); } } })),
   { name: 'box-waiting-more', role: 'admin', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting]').getByRole('button', { name: /^More for / }).first().click(); await expect(p.getByRole('dialog').getByRole('link', { name: 'Heat treatment' })).toBeVisible(); await expect(p.locator('[data-box-waiting] ul a', { hasText: 'Heat treatment' })).toHaveCount(0); } },
   // live telemetry (0187): the card on the machine that sends, nothing on the others; the reading form filled from it, Power in W
   { name: 'telemetry-card', role: 'admin', path: '/machine?code=PE01', act: async (p) => { const c = p.getByRole('region', { name: 'Live telemetry' }); await expect(c.getByText(/^Live · /)).toBeVisible(); await expect(c.getByText('5850')).toBeVisible(); await expect(c.getByText('RP 108 W')).toBeVisible();
