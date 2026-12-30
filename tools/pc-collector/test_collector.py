@@ -243,13 +243,59 @@ class Recipe(Folder):
         self.assertNotIn("ch4_sp", got)  # they disagree: no made-up set point
         self.assertEqual(got["h2_sp"], 500)
 
-    def test_manual_and_nothing_to_say(self):
+    def test_heavy_drift_anchors_to_the_nearest_step(self):
         books = self.recipes().load()
         for odd in (dict(ch4=60), dict(ch4=20, h2=420), dict(ar=30, ch4=20), dict(ar=30, co2=10), dict(pressure=150), dict(power=6000)):
-            self.assertEqual(c.detect(live(**odd), books), {"detected_recipe_name": "Manual / Custom"}, odd)
-        self.assertIsNone(c.detect(live(h2=0, ch4=0, n2=0, pressure=0.01, power=0), books))  # idle
+            got = c.detect(live(**odd), books)
+            self.assertIn("ch4_sp", got, odd)
+            self.assertNotIn("Manual", got["detected_recipe_name"])
+        for ch4 in (60, 5, 0):  # one gas far off: the recipe and its set point go out, so the app shows the %
+            got = c.detect(live(ch4=ch4), {"k1": books["k1"]})
+            self.assertEqual((got["detected_recipe_name"], got["ch4_sp"], got["h2_sp"]), ("k1", 25, 500), ch4)
         self.assertIsNone(c.detect(live(ch4=None), books))
         self.assertIsNone(c.detect(live(), {}))
+
+    def test_plasma_off_says_nothing(self):
+        books = self.recipes().load()
+        memory = {"names": ["k1"]}
+        self.assertIsNone(c.detect(live(power=0), books, memory))  # gases still flowing
+        self.assertEqual(memory, {})
+        self.assertIsNone(c.detect(live(h2=0, ch4=0, n2=0, pressure=0.01, power=49), books))
+
+    def test_the_last_match_of_the_run_holds_while_pressure_and_power_fit(self):
+        books = self.recipes({"k1": GROW["k1"], "m1": GROW["m1"]}).load()
+        memory = {}
+        self.assertEqual(c.detect(live(), books, memory)["detected_recipe_name"], "k1")
+        got = c.detect(live(ch4=60), books, memory)
+        self.assertEqual((got["detected_recipe_name"], got["ch4_sp"]), ("k1", 25))
+        self.assertEqual(c.detect(live(ch4=60), books)["detected_recipe_name"], "m1")  # nothing remembered: the nearest
+        self.assertEqual(memory, {"names": ["k1"]})  # a guess is never remembered as a match
+
+    def test_mid_ramp(self):
+        down = [(500, 25, 0.5, 0, 0, 103, 7900), (500, 0, 0, 0, 0, 20, 1000)]
+        self.write("Pre-Shutdown.rcp", rcp(*down))
+        books = c.Recipes(self.data).load()
+        got = c.detect(live(ch4=12.5, n2=0.25, pressure=61.5, power=4450), books)  # half way down
+        self.assertEqual((got["detected_recipe_name"], got["ch4_sp"], got["n2_sp"], got["h2_sp"]), ("Pre-Shutdown", 12.5, 0.25, 500))
+        got = c.detect(live(h2=350, ch4=12.5, n2=0.25, pressure=61.5, power=4450), books)
+        self.assertEqual((got["detected_recipe_name"], got["h2_sp"], got["ch4_sp"]), ("Pre-Shutdown", 500, 12.5))
+
+    def test_a_drifting_gas_is_never_read_as_a_ramp(self):
+        self.write("start.rcp", rcp((500, 0, 0, 0, 0, 103, 7900), (500, 25, 0, 0, 0, 103, 7900)))
+        books = c.Recipes(self.data).load()
+        got = c.detect(live(ch4=15, n2=0), books)
+        self.assertEqual(got["ch4_sp"], 25)
+
+    def test_bytes_left_over_from_a_longer_recipe(self):
+        good = rcp(GROW["k1"])
+        self.write("k1.rcp", good + b"\x00" * 832)
+        self.write("cut.rcp", good[:-1])
+        with self.assertLogs("collector", "WARNING") as seen:
+            books = c.Recipes(self.data).load()
+        self.assertEqual((list(books), books["k1"][0]["ch4"]), (["k1"], 25))
+        self.assertIn("cut.rcp: size does not match", "\n".join(seen.output))
+        with self.assertRaises(c.Unreadable):  # a run log stays strict
+            c.read_run(self.write("PE01_run", good + b"\x00" * 16))
 
     def test_heading_kw_and_bad_files(self):
         self.write("kw.rcp", rcp((500, 25, 0.5, 0, 0, 103, 7.9)))
@@ -282,6 +328,9 @@ class Recipe(Folder):
         cfg = {"machine": "PE01", "data_dir": self.data, "recipe_dir": folder, "api_url": "http://localhost", "token": "t"}
         sample = c.Collector(cfg, self.home).run_part(T0 + 5)["sample"]
         self.assertEqual((sample["detected_recipe_name"], sample["ch4_sp"], sample["h2_sp"]), ("k1", 25, 500))
+        col = c.Collector(cfg, self.home)
+        col.run_part(T0 + 5)
+        self.assertEqual(col.state["recipe"], {"names": ["k1"]})  # saved with the position, so it survives a restart
         other = tempfile.mkdtemp(dir=self.tmp.name)
         plain = c.Collector({**cfg, "recipe_dir": os.path.join(self.tmp.name, "none")}, other).run_part(T0 + 5)["sample"]
         self.assertNotIn("detected_recipe_name", plain)

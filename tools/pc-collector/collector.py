@@ -6,7 +6,8 @@ spectrum is conjugate-symmetric and the first N//2+1 pairs are enough: irfft, di
 Alam_logs: "28-Dec-26<TAB>11:16:22 AM<TAB>msg,msg," newest at the top, India time.
 Recipes (owner 29-12-2026): "C:\\MPCVD\\Part A Recipe\\*.rcp", the same FFT format, one step a line:
 Step Duration H2 CH4 N2 CO2 Ar Ramp/Rate Pressure Power (tabs). LabVIEW keeps the running recipe's name in memory only, so it
-is found by matching the live gases, pressure and power against every step.
+is found by matching the live gases, pressure and power against every step and the ramps between steps. A shorter recipe saved
+over a longer one keeps the old bytes at its end: only the first 4 + 16*N bytes of a .rcp count.
 
 Usage: python collector.py [--config config.json] [--once] [--check]
 Needs only numpy. No secret is kept in this file: machine, address and token come from config.json (outside git)."""
@@ -78,15 +79,16 @@ def decode_spectrum(data, n):
     return r.astype(np.uint8).tobytes().decode("latin-1")
 
 
-def read_run(path):
-    """-> (text, size); reads only the half that is needed"""
+def read_run(path, trailing=False):
+    """-> (text, size); reads only the half that is needed. trailing: bytes past the header's N are left over, not an error"""
     with open_shared(path) as f:
         before = os.fstat(f.fileno())
         head = f.read(4)
         if len(head) < 4:
             raise Unreadable("empty")
         n = struct.unpack(">I", head)[0]
-        if n < 2 or before.st_size != 4 + 16 * n:
+        need = 4 + 16 * n
+        if n < 2 or before.st_size < need or (before.st_size > need and not trailing):
             raise Unreadable("size does not match its header (N=%d, size=%d)" % (n, before.st_size))
         data = f.read((n // 2 + 1) * 16)
         after = os.fstat(f.fileno())
@@ -111,11 +113,12 @@ def find_run_file(data_dir):
 
 # ── which recipe is running ─────────────────────────────────────────────────────────────────────────────
 GASES = ("h2", "ch4", "n2", "co2", "ar")
-MANUAL = "Manual / Custom"
 OFF_SCCM = {"h2": 5.0, "ch4": 0.5, "n2": 0.5, "co2": 0.5, "ar": 0.5}  # below this a gas is off (an idle MFC reads a little)
 OFF_RECIPE = 5.0 / 100     # a gas further than this from its set point is the "bad" one (the app's Alert)
 PROCESS_TOL = 10.0 / 100   # pressure and power must be this close: they say which step it is
-OVER_MAX = 1.5             # a bad gas reading more than this times its set point was turned by hand, not drifting
+OVER_MAX = 1.5             # a bad gas reading more than this times its set point is not a match, only the nearest step
+PLASMA_W = 50.0            # forward power from this on = plasma on (the same as 0200's run signals)
+RAMP_COST = 0.02           # a step that fits about as well as a point on a ramp is the likelier of the two
 TIE = 0.005                # closer together than this = equally good
 
 
@@ -152,12 +155,10 @@ def rel_error(actual, sp, zero):
     return 0.0 if abs(actual) < zero else 1.0
 
 
-def score(live, step, off):
-    """-> (tier, bad gases, distance) or None when this step cannot be what is running"""
+def compare(live, step, off):
+    """-> (pressure and power fit, a gas is far over, tier, bad gases, distance) of the reading against one set of set points"""
     pressure, power = rel_error(live["pressure"], step["pressure"], 2), rel_error(live["power"], step["power"], 100)
-    if pressure > PROCESS_TOL or power > PROCESS_TOL:
-        return None
-    tier, bad, distance = 0, 0, pressure + power
+    tier, bad, over, distance = 0, 0, False, pressure + power
     for g in GASES:
         a, sp = live[g], step[g]
         on, wanted = a >= off[g], sp > 0
@@ -169,33 +170,60 @@ def score(live, step, off):
             bad += 1
         elif wanted:
             e = rel_error(a, sp, off[g])
-            if a > sp * OVER_MAX:
-                return None
+            over = over or a > sp * OVER_MAX
             bad += e > OFF_RECIPE
         distance += rel_error(a, sp, off[g])
-    return (tier, bad, distance) if bad <= 1 else None
+    return pressure <= PROCESS_TOL and power <= PROCESS_TOL, over, tier, bad, distance
 
 
-def detect(live, recipes):
-    """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}
-    -> None (nothing to say: no recipes, a value missing, all gas off) or {"detected_recipe_name", "<gas>_sp"…}.
-    The gas pattern counts first (a step with the same gases on beats one with a gas missing, and that one beats one with a gas
-    it does not ask for, which is taken only when nothing else is wrong), then the fewest bad gases, then
-    the closest. Recipes that fit equally well are all named; a set point they disagree on is not sent."""
+def points(live, steps):
+    """-> [(set points, extra distance)]: every step, and on a pressure or power ramp between two steps the point where the
+    reading is now. Only pressure and power place it there, so a drifting gas can never pass as "half way up a ramp"."""
+    out = [(s, 0.0) for s in steps]
+    for a, b in zip(steps, steps[1:]):
+        for k in ("pressure", "power"):
+            if abs(b[k] - a[k]) <= PROCESS_TOL * max(a[k], b[k]):
+                continue  # not a ramp
+            t = (live[k] - a[k]) / (b[k] - a[k])
+            if 0 < t < 1:
+                out.append(({x: round(a[x] + t * (b[x] - a[x]), 2) for x in a}, RAMP_COST))
+    return out
+
+
+def detect(live, recipes, memory=None):
+    """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}; memory: kept by the caller for one run
+    -> None (no recipes, a value missing, plasma off) or {"detected_recipe_name", "<gas>_sp"…}.
+    A match needs pressure and power within 10 % and at most one bad gas, none far over. The gas pattern counts first (a step
+    with the same gases on beats one with a gas missing, and that one beats one with a gas it does not ask for), then the fewest
+    bad gases, then the closest. With plasma on there is always an answer, so a bad gas is never hidden: nothing matches = the
+    run's last matched recipe while pressure and power still fit it, else the nearest step of any recipe. Recipes that fit
+    equally well are all named; a set point they disagree on is not sent."""
+    memory = {} if memory is None else memory
     if not recipes or any(live.get(k) is None for k in GASES + ("pressure", "power")):
         return None
-    off = off_limits(recipes)
-    if not any(live[g] >= off[g] for g in GASES):
+    if live["power"] < PLASMA_W:
+        memory.clear()
         return None
-    best = {}
+    off = off_limits(recipes)
+    matched, held, near = {}, {}, {}  # name -> (rank, set points)
     for name, steps in recipes.items():
-        fits = [(sc, s) for s in steps for sc in [score(live, s, off)] if sc]
-        if fits:
-            best[name] = min(fits, key=lambda x: x[0])
-    if not best:
-        return {"detected_recipe_name": MANUAL}
-    top = min(sc for sc, _ in best.values())
-    tied = sorted(n for n, (sc, _) in best.items() if sc[:2] == top[:2] and sc[2] - top[2] <= TIE)
+        for step, cost in points(live, steps):
+            fits, over, tier, bad, distance = compare(live, step, off)
+            distance += cost
+            found = [(near, (0, tier, bad, distance) if fits else (1, 0, 0, distance))]
+            if fits:
+                if not over and bad <= 1:
+                    found.append((matched, (0, tier, bad, distance)))
+                if name in memory.get("names", []):
+                    found.append((held, (0, tier, bad, distance)))
+            for best, rank in found:
+                if name not in best or rank < best[name][0]:
+                    best[name] = (rank, step)
+    best = matched or held or near
+    top = min(rank for rank, _ in best.values())
+    tied = sorted(n for n, (rank, _) in best.items() if rank[:3] == top[:3] and rank[3] - top[3] <= TIE)
+    if matched:
+        memory["names"] = tied
     out = {"detected_recipe_name": (" / ".join(tied[:3]) + (" / …" if len(tied) > 3 else ""))[:80]}
     for g in GASES:
         sps = {best[n][1][g] for n in tied}
@@ -226,18 +254,18 @@ class Recipes:
                 sig = (st.st_size, st.st_mtime_ns)
                 if name in self.files and self.files[name][0] == sig:
                     continue
-                self.files[name] = (sig, parse_recipe(read_run(e.path)[0]))
+                self.files[name] = (sig, parse_recipe(read_run(e.path, trailing=True)[0]))
                 log.info("recipe %s: %d steps", name, len(self.files[name][1]))
             except (Unreadable, OSError) as err:
                 log.warning("recipe %s: %s", name, err)
         return {os.path.splitext(n)[0]: steps for n, (_, steps) in self.files.items() if steps}
 
 
-def detect_sample(sample, recipes):
+def detect_sample(sample, recipes, memory=None):
     """the latest reading against the recipes"""
     live = {g: sample.get(g) for g in GASES}
     live["pressure"], live["power"] = sample.get("pres_chamber_torr"), sample.get("fp_w")
-    return detect(live, recipes)
+    return detect(live, recipes, memory)
 
 
 # ── the log text ────────────────────────────────────────────────────────────────────────────────────────
@@ -505,10 +533,12 @@ class Collector:
         self.state["seen"] = [name, st.st_size, st.st_mtime_ns]
         if not fresh:
             return None
+        if self.state.get("source_file") != name:
+            self.state.pop("recipe", None)  # another run: what was matched before says nothing
         self.state["source_file"], self.state["last_serial"] = name, fresh[-1]["serial"]
         sample = sample_of(fresh[-1])
         try:
-            sample.update(detect_sample(sample, self.recipes.load()) or {})
+            sample.update(detect_sample(sample, self.recipes.load(), self.state.setdefault("recipe", {})) or {})
         except Exception:  # the readings go out whatever the recipe folder holds
             log.exception("recipe detection failed")
         return {"source_file": name, "interval_s": step, "sample": sample, "points": points_of(fresh, step)}
