@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, POLISH } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -198,6 +198,9 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     const go = p.getByRole('button', { name: /^Approve 14 pcs/ }); await go.click(); await text(p, /Choose the side/); await p.getByRole('button', { name: /^Growth/ }).last().click(); await go.click(); await text(p, /Piece 4: weigh it/); await p.getByLabel('Held piece ct').fill('4.5'); } },
   { name: 'polish-table', role: 'polish', path: '/polish?job=pj1', act: async (p) => { await text(p, 'Before Polish Ht (µm)'); await text(p, 'PKT-51'); await expect(p.getByLabel('Piece 1 height before polish (µm)')).toHaveValue('3100'); await p.getByLabel('Piece 1 Die number').fill('7'); await p.getByLabel('Piece 3 Die number').fill('2');
     const a = p.getByLabel('Piece 1 height after polish (µm)'); await a.fill('3090'); await a.press('Enter'); await expect(p.getByLabel('Piece 2 height after polish (µm)')).toBeFocused(); await p.getByLabel('Piece 2 height before polish (µm)').fill('3500'); await text(p, 'Laser said 3120 µm'); await p.getByRole('button', { name: 'Sort by Die #' }).click(); await expect(p.getByLabel(/height after polish/).first()).toHaveAttribute('aria-label', /^Piece 3 /); await text(p, 'Saved'); } },
+  // 0203: the card says what each wave brought; the job page too, with time and people
+  { name: 'polish-waves', role: 'polish', path: '/polish', act: async (p) => { const c = p.locator('[data-waves]').first(); await expect(c).toContainText('18 pcs in 2 waves · 88.400 ct'); await expect(c).toContainText('Wave 1 · 11 pcs · 54.000 ct'); await expect(c).toContainText('Wave 2 · 7 pcs · 34.400 ct'); await text(p, '18 of 30 received (11 + 7) · 12 at Laser'); } },
+  { name: 'polish-waves-job', role: 'supervisor', path: '/polish?job=pj1', act: async (p) => { const w = p.getByRole('region', { name: 'Waves from the laser' }); await expect(w).toContainText('Test Laser · OK Test Incharge'); await expect(p.getByRole('button', { name: /^Take off wave 2 · 7 pcs/ })).toBeVisible(); await none(p, /^Take off wave 1/); } },
   { name: 'polish-admin', role: 'admin', path: '/polish?job=pj1', act: async (p) => { await p.getByRole('button', { name: /Admin entry/ }).click(); await p.locator('main input').last().fill('phone broken'); await p.getByRole('button', { name: /Enter for/ }).click(); await text(p, 'After Polish Ht (µm)'); await none(p, 'Die No.'); } },
   { name: 'polish-two-phones', role: 'polish', path: '/polish?job=pj2', act: async (p) => { await p.getByLabel('Total ct').fill('81'); await text(p, /Test Admin/); await expect(p.getByRole('button', { name: /Send to Lab/ })).toBeDisabled(); } },
   { name: 'shutdown-edit', role: 'admin', path: '/machine?code=PE07', act: async (p) => { await p.getByRole('button', { name: 'Edit shut-down time (Admin)' }).first().click(); const d = p.getByRole('dialog', { name: 'Edit shut-down time' }); const box = d.getByLabel('New shut-down time (IST)');
@@ -393,6 +396,33 @@ test.describe('sends', () => {
   test('approval: the side, a held piece with its ct', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/receive', baseURL!); const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack'); await p.getByLabel('Held piece ct').fill('4.5');
     await p.getByRole('button', { name: /^Growth/ }).last().click(); await p.getByRole('button', { name: /^Approve 14 pcs/ }).click(); await pin(p); await expect.poll(() => lastSaved('handover.confirm')).toMatchObject({ id: 'gate1', side: 'growth', to_person: 'p-polish', holds: [{ id: 'gp3', weight: 4.5 }] });
+  });
+  test('polish: a wave that arrives voids the typed total and photo, never the heights or Die Nos.', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); DRAFTS.set('pj1', { version: 4, data: { ver: 0, pre: { '1': '3100' }, after: { '1': '3090' }, dia: { '1': 'D7' }, held: {}, total: '54', photos: [{ id: 'x', path: 'mock/a.jpg' }], some: null, for: '1,2,3,4,5,6,7,8,9,10,11' } }); await openAs(p, 'polish', 'light', '/polish?job=pj1');
+    await text(p, /The pieces on this card changed/); await expect(p.getByLabel('Total ct')).toHaveValue(''); await expect(p.getByRole('button', { name: 'Remove photo' })).toHaveCount(0); await expect(p.getByLabel('Piece 1 height after polish (µm)')).toHaveValue('3090'); await expect(p.getByLabel('Piece 1 Die number')).toHaveValue('D7');
+    await p.getByLabel('Total ct').fill('86'); await none(p, /The pieces on this card changed/); await expect.poll(() => DRAFTS.get('pj1')?.data).toMatchObject({ total: '86', photos: [], for: Array.from({ length: 18 }, (_, i) => i + 1).join(), dia: { '1': 'D7' } });
+  });
+  test('polish: wave tags, the new wave on its own, and what is still to come', async ({ page: p, baseURL }) => {
+    await open(p, 'polish', '/polish?job=pj1', baseURL!); await text(p, '18 of 30 received (11 + 7) · 12 at Laser');
+    await expect(p.getByRole('button', { name: 'Piece 1: hold or more' })).toContainText('W1'); await expect(p.getByRole('button', { name: 'Piece 12: hold or more' })).toContainText('W2');
+    await expect(p.locator('[data-still-coming]')).toContainText('12 pcs still at Laser: this sends a partial packet. Sent now, the rest comes on a new card');
+    await p.getByRole('button', { name: 'W2 new · 7' }).click(); await expect(p.getByLabel('Piece 1 height after polish (µm)')).toHaveCount(0); await p.getByLabel('Piece 12 height after polish (µm)').fill('3090');
+    await p.getByRole('button', { name: 'All 18', exact: true }).click(); await expect(p.getByLabel('Piece 12 height after polish (µm)')).toHaveValue('3090');
+    await p.getByRole('button', { name: 'Only some now' }).click(); await p.getByRole('button', { name: 'Piece 1', exact: true }).click(); await expect(p.locator('[data-still-coming]')).toContainText('this card stays open');
+  });
+  for (const theme of ['light', 'dark'] as const) test(`polish: the next wave is accepted from inside the open card (${theme}) @dark-mode`, async ({ page: p, baseURL }) => {
+    const lot = { ...POLISH.open[1], id: 'pj8', job_no: 'PJ/26-8', joins: 'PJ/26-1', pieces: POLISH.open[1].pieces.slice(0, 11) };
+    POLISH.open.push(lot); HANDS.pending.push({ ...HANDS.pending.at(-1)!, id: 'pj8', ref_no: 'PJ/26-8', count: 11 });
+    try {
+      await mockServer(p, baseURL!); await openAs(p, 'polish', theme, '/polish?job=pj1');
+      const b = p.locator('[data-incoming-wave]'); await expect(b).toContainText('+11 pcs from Laser waiting to join');
+      await b.getByRole('button', { name: 'Accept +11 · PIN' }).click(); await pin(p);
+      await expect.poll(() => lastSaved('handover.confirm')).toMatchObject({ id: 'pj8' });
+    } finally { POLISH.open.pop(); HANDS.pending.pop(); }
+  });
+  test('polish: a Shift Incharge takes wave 2 off', async ({ page: p, baseURL }) => {
+    await open(p, 'supervisor', '/polish?job=pj1', baseURL!); await p.getByRole('button', { name: /^Take off wave 2/ }).click(); await p.getByLabel('Cancel reason').fill('wrong pieces'); await p.getByRole('button', { name: /^Take off wave 2 · PIN/ }).click(); await pin(p);
+    await expect.poll(() => lastSaved('polish.cancel')).toMatchObject({ job_id: 'pj1', wave: 2, reason: 'wrong pieces' });
   });
   test('polish: 2 of 18 back, the rest stays', async ({ page: p, baseURL }) => {
     await open(p, 'polish', '/polish?job=pj1', baseURL!); await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await p.getByLabel('Piece 1 height after polish (µm)').fill('3090'); await p.getByLabel('Piece 2 height after polish (µm)').fill('31100'); await p.getByLabel('Total ct').fill('9.7'); await photo(p);
