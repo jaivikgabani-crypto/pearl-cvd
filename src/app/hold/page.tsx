@@ -85,6 +85,7 @@ export default function HoldPage() {
   return (
     <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
       <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. Every held piece is either OK or REJECT: OK goes in the OK Box, REJECT in the Rejection Box.</p>
+      <Link href="/hold/custody" className="flex min-h-11 items-center text-sm font-semibold underline">Handovers from the floor: verify ›</Link>
       {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
       {list && !list.length && <Empty>No piece on hold.</Empty>}
       {may && groups.length > 0 && <section className="space-y-3" aria-label="Not decided yet">

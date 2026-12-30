@@ -114,7 +114,7 @@ function BoxLabel({ b, code, chocolate }: { b: Box; code: string; /** the chocol
   if (!isPkt(b)) return <StoreBoxLabel no={b.box_no} title={boxTitle(b)} place={b.location} />;
   return <PacketLabel b={b} qr={b.box_no} code={code} chocolate={chocolate} />;
 }
-function PacketLabel({ b, qr, code: known, chocolate }: { b: Box; qr: string; code: string; chocolate: string | null }) {
+export function PacketLabel({ b, qr, code: known, chocolate }: { b: Box; qr: string; code: string; chocolate: string | null }) {
   // a packet of seeds only: the server names a packet by its blocks, so its run comes from the seeds themselves
   const seeds = b.items.length ? [] : b.seeds ?? []; const name = usePeNames(seeds.map((i) => i.no)); const grown = seeds.map((i) => ({ i: name(i.no, i).info, s: i })).map(({ i, s }) => ({ machine: i?.now_machine ?? i?.machine ?? s.machine, run: i?.run ?? s.run, cycle: i?.cycle }));
   const code = known === b.box_no && grown[0]?.run && grown.every((g) => g.run === grown[0].run && g.machine === grown[0].machine) ? packetCode(grown[0].machine, grown[0].run, { cycle: grown[0].cycle }) : known;
