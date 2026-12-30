@@ -60,6 +60,7 @@ create table if not exists public.hold_handover_pieces (
   final text check (final in ('OK', 'REJECT')),
   final_why text,
   packet_id uuid references public.storage_boxes(id),
+  round_over boolean not null default false,   -- the piece has left this hold since (back in its batch, or released)
   primary key (handover_id, cell_id));
 create index if not exists hold_handover_pieces_cell on public.hold_handover_pieces(cell_id);
 create index if not exists hold_handover_pieces_piece on public.hold_handover_pieces(piece_id);
@@ -194,11 +195,20 @@ begin
   return jsonb_build_object('handover_id', hid, 'pieces', n, 'ok', nok, 'reject', n - nok, 'ct', ct);
 end $$;
 
--- verified already, for the hold it is in now (held again later = a new round)
+-- verified already, for the hold it is in now: leaving the hold ends the round, so a piece held again is handed over again.
+-- Read from the cell itself (not every way of holding writes a 'held' event)
 create or replace function public.hold_audited(p_cell uuid) returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from hold_handover_pieces x join hold_handovers h on h.id = x.handover_id join batch_cells bc on bc.id = x.cell_id
-    where x.cell_id = p_cell and h.status = 'verified' and h.verified_at >= coalesce((select max(e.at) from piece_events e
-      where e.piece_id = coalesce(bc.seed_id, bc.block_id) and e.batch_id = bc.batch_id and e.event_type = 'held'), '-infinity')) $$;
+  select exists (select 1 from hold_handover_pieces x join hold_handovers h on h.id = x.handover_id where x.cell_id = p_cell and h.status = 'verified' and not x.round_over) $$;
+
+create or replace function public.hold_round_over() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  update hold_handover_pieces set round_over = true where cell_id = new.id and not round_over;
+  return null;
+end $$;
+drop trigger if exists hold_round_over on public.batch_cells;
+create trigger hold_round_over after update of held_at_cycle, released_at on public.batch_cells for each row
+  when ((old.held_at_cycle is not null and new.held_at_cycle is null) or (old.released_at is null and new.released_at is not null))
+  execute function public.hold_round_over();
 
 -- ── 4. stage 2: {handover_id, pieces: [{cell_id, tag, why?}], ok_ct?, reject_ct?, ok_box: ok|loading, ok_packet_id, reject_packet_id, note?}
 create or replace function public.hold_audit(p jsonb, p_at timestamptz) returns jsonb language plpgsql security definer set search_path = public as $$
@@ -350,7 +360,7 @@ select pg_temp.patch('public.box_waiting_rows()', '/* 0204 packet */', $q$p.lot_
 -- ── rights: the screen reads hold_custody(); everything else only inside a save
 do $$ declare f record; begin
   for f in select p.oid::regprocedure fn from pg_proc p where p.pronamespace = 'public'::regnamespace
-              and p.proname in ('hold_record_keep', 'hold_pending', 'hold_lock', 'hold_audited', 'hold_ran', 'hold_packet_tags', 'hold_handover', 'hold_audit', 'hold_handover_cancel', 'hold_custody') loop
+              and p.proname in ('hold_record_keep', 'hold_pending', 'hold_lock', 'hold_audited', 'hold_round_over', 'hold_ran', 'hold_packet_tags', 'hold_handover', 'hold_audit', 'hold_handover_cancel', 'hold_custody') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.fn);
     if exists (select 1 from pg_roles where rolname = 'anonymous') then execute format('revoke all on function %s from anonymous', f.fn); end if;
   end loop;

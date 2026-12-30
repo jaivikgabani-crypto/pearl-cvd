@@ -7,7 +7,7 @@ declare
   p_las uuid; p_sup uuid; p_adm uuid; p_own uuid; p_pol uuid; p_op uuid; p_op2 uuid; party uuid;
   s_las uuid := gen_random_uuid(); s_sup uuid := gen_random_uuid(); s_adm uuid := gen_random_uuid(); s_own uuid := gen_random_uuid(); s_pol uuid := gen_random_uuid(); s_op uuid := gen_random_uuid(); s_op2 uuid := gen_random_uuid();
   bx3 uuid; bx4 uuid; bx5 uuid; l jsonb; j uuid; cells uuid[] := '{}'; pcs uuid[] := '{}'; c uuid[]; pz uuid[];
-  h1 uuid := gen_random_uuid(); h2 uuid := gen_random_uuid(); h3 uuid := gen_random_uuid(); okp uuid := gen_random_uuid(); rjp uuid := gen_random_uuid(); r jsonb; r2 jsonb; s1 jsonb; a jsonb; i int; txt text; n int; n2 int; no text;
+  h1 uuid := gen_random_uuid(); h2 uuid := gen_random_uuid(); h3 uuid := gen_random_uuid(); h4 uuid; okp uuid := gen_random_uuid(); rjp uuid := gen_random_uuid(); r jsonb; r2 jsonb; s1 jsonb; a jsonb; i int; txt text; n int; n2 int; no text;
   passed int := 0; failed text[] := '{}';
 begin
   -- 0165: a cycle needs a real moly: every batch made in this test gets one (undone with the test)
@@ -136,6 +136,15 @@ begin
   txt := coalesce(r->>'error', '') || ' / ' || coalesce(r2->>'error', '');
   r := pg_temp.send(s_adm, 'hold.decide', jsonb_build_object('cell_ids', jsonb_build_array(cells[1]), 'decision', 'OK'));
   if txt like 'ALREADY_VERIFIED%/ ALREADY_VERIFIED%' and r->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('V7 ' || txt || r::text); end if;
+
+  -- V8 back into its batch and held again: it is a new round, handed over again
+  r := pg_temp.send(s_adm, 'hold.release', jsonb_build_object('cell_id', cells[2], 'to', 'batch'));
+  r2 := pg_temp.send(s_sup, 'batch.pieces', jsonb_build_object('op', 'hold', 'batch_id', (select batch_id from batch_cells where id = cells[2]), 'cell_id', cells[2], 'reason', 'OK · again'));
+  txt := coalesce(r->>'error', '') || coalesce(r2->>'error', '');
+  h4 := gen_random_uuid();
+  r := pg_temp.send(s_op, 'hold.handover', jsonb_build_object('handover_id', h4, 'ct', 2, 'pieces', pg_temp.split(cells[2:2], 1)));
+  r2 := pg_temp.send(s_op, 'hold.handover_cancel', jsonb_build_object('handover_id', h4, 'reason', 'test'));
+  if txt = '' and r->>'status' = 'applied' and r2->>'status' = 'applied' then passed := passed + 1; else failed := failed || ('V8 ' || txt || r::text || r2::text); end if;
 
   -- C1 taken back before stage 2: only the operator who handed over (or a Shift Incharge / Admin), with a reason; nothing about the pieces changed
   r := pg_temp.send(s_op, 'hold.handover', jsonb_build_object('handover_id', h2, 'ct', 4, 'pieces', pg_temp.split(cells[8:9], 1)));
