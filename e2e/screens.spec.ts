@@ -458,7 +458,7 @@ test.describe('keyboard', () => {
       await expect(a).toHaveAttribute('inputmode', 'decimal'); await expect(a).not.toHaveAttribute('type', 'number');   // the 3 × 4 pad, on an iPhone too
       await a.tap(); await up(p); await p.keyboard.type('4700'); await seen(p, a, '4700');
       await p.getByLabel('Piece 2 post-facing height (µm)').tap(); await a.tap({ position: { x: 8, y: 20 } }); await p.keyboard.type('3100'); await expect(a, 'typing replaces the old number').toHaveValue('3100');
-      await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Piece 2', exact: true }).tap(); await p.waitForTimeout(500);
+      await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Piece 2: hold or more' }).tap(); await p.waitForTimeout(500);
       await expect(a).toBeFocused(); await expect(p.locator('html')).toHaveAttribute('data-kb'); expect(Math.abs((await p.evaluate(() => scrollY)) - y), 'the page stays').toBeLessThan(2);
     });
     test('block cards: the header leaves on the way down, comes back on the way up, and stays off while a box is filled', async ({ page: p, baseURL }) => {
