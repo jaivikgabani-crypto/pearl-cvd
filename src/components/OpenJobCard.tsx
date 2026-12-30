@@ -1,6 +1,7 @@
 'use client';
 // A lot that is at the laser or at polish now (owner 25-12-2026): machine, processes, target seed height, remark, who issued it and how long ago, and
 // one button to its job. Shown wherever its label is scanned: Issue, Scan, the piece and batch page.
+import type { ReactNode } from 'react';
 import StickyBar from '@/components/ui/StickyBar';
 import { useEffect, useState } from 'react';
 import { useSeedStarts } from '@/components/SeedStart';
@@ -21,12 +22,12 @@ export function useOpenJob(type: 'packet' | 'piece' | 'batch', id: string | null
 /** the target height, large: the first thing the laser must read */
 export const SrBig = ({ um }: { um: number }) => <p className="rounded-xl bg-slate-500/10 px-3 py-2 text-slate-900 ring-1 ring-inset ring-slate-500/25"><span className="block text-xs font-semibold uppercase tracking-wide">Seed Remove · target seed height</span><b className="text-xl tabular-nums">{targetText(um)}</b></p>;
 /** the same in one or two lines, on top of the screen while a long table is filled (owner 27-12-2026) */
-export function WorkBar({ job }: { job: AimedJob }) {
+export function WorkBar({ job, children }: { job: AimedJob; /** a second row that stays with it */ children?: ReactNode }) {
   const { face, seed, slices } = aimsOf(job); const aims = ([['To', face && `${face} µm`], ['Seed', seed && `${seed} µm`], ['Slices', slices]] as const).filter(([, v]) => v);
   return (
     <StickyBar label="Required work"><p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <b>{inOrder(job.processes ?? []).join(' + ')}</b>{aims.length > 0 && <span className="flex flex-wrap gap-x-3 tabular-nums">{aims.map(([t, v]) => <span key={t}>{t} <b>{v}</b></span>)}</span>}
-    </p></StickyBar>);
+    </p>{children}</StickyBar>);
 }
 /** what was issued, in the biggest letters of the page (owner 27-12-2026): every process, the height after the laser, how many slices per block */
 export function IssuedWork({ job }: { job: AimedJob }) {
