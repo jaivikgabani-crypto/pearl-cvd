@@ -16,7 +16,8 @@ import PhotoInput from '@/components/PhotoInput';
 import PlanPicker from './PlanPicker';
 import HandoverCard from './HandoverCard';
 import ObsPicker from './ObsPicker';
-import { NO_PLAN, OBS, obsText, OK_TAGS, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
+import { allChips } from '@/lib/obsChips';
+import { NO_PLAN, obsText, okTags, type Plan, planGap, planPayload } from '@/lib/shiftHandover';
 import { type Defect, defectDraft, DefectFields, defectEmpty, defectGap, defectNames, defectPayload, NO_DEFECT, useSameHolder } from './DefectReport';
 import { useDraftState } from '@/lib/drafts';
 import { agoText, ageMin, autofill, useTelemetry } from '@/lib/telemetry';
@@ -30,7 +31,8 @@ const MAIN: F[] = [{ key: 'temp', label: 'Temp', unit: '°C' }, { key: 'power', 
   { key: 'chamber_set', label: 'Chamber Set', set: true }, { key: 'chamber', label: 'Chamber Act.' },
   { key: 'plenum_set', label: 'Plenum Set', set: true }, { key: 'plenum', label: 'Plenum Act.' }];
 // Owner 02-12-2026: the gas recipe is set in the machine and not shown to operators except H2; nothing else (pieces, size) changes while running.
-const QUICK = OBS.flatMap((g) => g.items).filter((t) => t.defect).map((t) => ({ tag: t.key, defect: t.defect! as string }));   // a tick that is also a defect goes into the defect report (owner 19-12-2026)
+/** a tick that is also a defect goes into the defect report (owner 19-12-2026) */
+const quick = () => allChips().flatMap((c) => (c.defect ? [{ tag: c.key, defect: c.defect as string }] : []));
 const H2: F = { key: 'h2', label: 'H2', unit: 'sccm' };
 const PRE: F[] = [{ key: 'm_torr', label: 'Pressure', unit: 'mTorr' }, { key: 'moly_temp', label: 'Moly temp', unit: '°C' },
   { key: 'moly_h', label: 'Moly H', unit: 'mm' }, { key: 'total_pcs', label: 'Total pcs' }, { key: 'size', label: 'Size', unit: 'mm' }];
@@ -129,9 +131,9 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
   const fixNote = (k: Note) => { setCheck(null); setTimeout(() => {
     if (k === 'same' || k === 'odd') { setManual(true); setTimeout(() => refs.current[MAIN[0].key]?.focus(), 0); }
     else if (k === 'photos') obsRef.current?.closest('section')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    else setTags(OK_TAGS); }, 0); };
+    else setTags(okTags()); }, 0); };
   // a tick that names a defect also marks it in the defect report below, as the quick defect chips did
-  const setSeen = (next: string[]) => { setDefect((d) => { const x = { ...d.defects }, pc = { ...d.pieces }; for (const q of QUICK) { const was = tags.includes(q.tag), is = next.includes(q.tag); if (is && !was && !x[q.defect] && !(q.defect in pc)) x[q.defect] = 1; if (was && !is) { delete x[q.defect]; delete pc[q.defect]; } } return { ...d, defects: x, pieces: pc }; }); setTags(next); };
+  const setSeen = (next: string[]) => { setDefect((d) => { const x = { ...d.defects }, pc = { ...d.pieces }; for (const q of quick()) { const was = tags.includes(q.tag), is = next.includes(q.tag); if (is && !was && !x[q.defect] && !(q.defect in pc)) x[q.defect] = 1; if (was && !is) { delete x[q.defect]; delete pc[q.defect]; } } return { ...d, defects: x, pieces: pc }; }); setTags(next); };
   const order = open.map((f) => f.key);
   const withNext = !!next && type === 'hourly';
 
@@ -215,7 +217,7 @@ export default function ReadingForm({ m, floor, type, done, goEnd, goNext }:
               : k === 'soon' ? [`${m.code} already has a reading from ${check.soonMin ? `${check.soonMin} min` : 'less than a minute'} ago.`, null]
               : k === 'photos' ? [`${photos.length} of 3 photos. A good reading has 3 photos inside the machine.`, 'Add photos']
               : k === 'odd' ? [`Check: ${check.odd?.join(', ')}. Very different from the last reading.`, 'Change values']
-              : ['Nothing ticked under “What do you see?”.', 'All okay'];
+              : ['Nothing ticked under “What do you see?”.', okTags().length ? 'All okay' : null];
             return <li key={k} className="flex items-center gap-2 rounded-xl bg-white p-2.5">
               <span className="min-w-0 flex-1 text-sm text-slate-800">{text}</span>
               {label && <button type="button" onClick={() => fixNote(k)} className="h-10 shrink-0 rounded-lg px-3 text-sm font-semibold text-amber-900 ring-1 ring-inset ring-amber-500">{label}</button>}</li>; })}</ul>

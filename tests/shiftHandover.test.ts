@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { countdown, dueText, type Handover, handoverOf, handoverSummary, nextAt, OK_TAGS, obsText, planGap, planLabel, planPayload, plansText, seenLine, tagChips, toggleTag, unreadFor } from '../src/lib/shiftHandover';
+import { countdown, dueText, type Handover, handoverOf, handoverSummary, nextAt, okTags, obsText, planGap, planLabel, planPayload, plansText, seenLine, tagChips, toggleTag, unreadFor } from '../src/lib/shiftHandover';
 import { isOkay } from '../src/lib/runFeed';
 
 const T = Date.parse('2026-12-24T16:00:00Z');   // 21:30 IST, Night shift since 20:00
@@ -10,12 +10,12 @@ const note = (h: number, by_id = 'ravi', text = 'Grit · Uneven growth') => ({ i
 
 describe('observations', () => {
   it('Okay is one tap and hands nothing over', () => {
-    expect(obsText(OK_TAGS)).toBe('Okay'); expect(isOkay(obsText(OK_TAGS))).toBe(true); expect(isOkay(obsText(['plasma_ok', 'pieces_ok']))).toBe(true); expect(obsText([])).toBeNull();
-    expect(isOkay(obsText(OK_TAGS, 'check the gate valve'))).toBe(false);
+    expect(obsText(okTags())).toBe('Okay'); expect(isOkay(obsText(okTags()))).toBe(true); expect(isOkay(obsText(['plasma_ok', 'pieces_ok']))).toBe(true); expect(obsText([])).toBeNull();
+    expect(isOkay(obsText(okTags(), 'check the gate valve'))).toBe(false);
   });
   it('Grit and Inclusion are ticks of their own; a clean tick and a defect tick exclude each other', () => {
     expect(obsText(['grit', 'inclusion', 'plasma_dim'])).toBe('Inclusion · Grit · Plasma dim'); expect(isOkay('Grit')).toBe(false);
-    expect(toggleTag(OK_TAGS, 'crack').sort()).toEqual(['crack', 'gas_ok', 'plasma_ok']); expect(toggleTag(['crack', 'dots'], 'pieces_ok')).toEqual(['pieces_ok']); expect(toggleTag(['crack'], 'dots')).toEqual(['crack', 'dots']);
+    expect(toggleTag(okTags(), 'crack').sort()).toEqual(['crack', 'gas_ok', 'plasma_ok']); expect(toggleTag(['crack', 'dots'], 'pieces_ok')).toEqual(['pieces_ok']); expect(toggleTag(['crack'], 'dots')).toEqual(['crack', 'dots']);
     expect(tagChips(['pieces_ok', 'crack'])).toEqual([{ label: 'Crack seen', n: null, serious: true }]); expect(tagChips(null)).toBeNull();
   });
   it('the database uses the same words for "all okay"', () => {

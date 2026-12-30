@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKept } from '@/lib/keep';
 import UtilityForms from '@/components/admin/UtilityForms';
 import ShutdownReasons from '@/components/admin/ShutdownReasons';
+import Observations from '@/components/admin/Observations';
 import { Loading, Page, Tabs, Swap } from '@/components/ui';
 import { roleLabel } from '@/components/PersonPicker';
 import { useSession, type Role } from '@/lib/session';
@@ -23,7 +24,7 @@ interface Machine { id: string; code: string; site_id: string; capacity_kw: numb
 const ROLES: Role[] = ['operator', 'supervisor', 'laser', 'polish', 'viewer', 'admin'];
 const input = 'h-12 w-full rounded-xl border border-slate-300 px-3';
 const btn = 'h-12 rounded-xl btn-liquid px-5 font-semibold disabled:opacity-50';
-const TABS = ['people', 'machines', 'devices', 'parties', 'utilities', 'reasons', 'import'] as const;
+const TABS = ['people', 'machines', 'devices', 'parties', 'utilities', 'reasons', 'observations', 'import'] as const;
 type Tab = (typeof TABS)[number];
 const tabName = (t: Tab) => (t === 'reasons' ? 'Shutdown reasons' : t[0].toUpperCase() + t.slice(1));
 
@@ -65,6 +66,7 @@ export default function Admin() {
       {tab === 'parties' && <Parties done={done} setMsg={setMsg} />}
       {tab === 'utilities' && <UtilityForms setMsg={setMsg} />}
       {tab === 'reasons' && <ShutdownReasons done={done} setMsg={setMsg} />}
+      {tab === 'observations' && <Observations done={done} />}
       {tab === 'import' && <><HistoryBench />
         <details className="mt-4"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">Kodllin import report</summary><ImportReport /></details></>}
     </Page>
