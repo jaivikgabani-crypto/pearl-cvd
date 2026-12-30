@@ -14,7 +14,7 @@ export const STAGE_WORD: Record<Stage, string> = { treatment: 'Treatment', growt
 export type SignalEvent = { kind: 'plasma' | 'growth' | 'treatment' | 'chamber' | 'step' | 'fault'; key: string; at: string; end: string; from: number | null; to: number | null; peak: number | null; /** the gas itself at a drift's worst: only for who may see it */ raw: number | null };
 export type SignalAlarm = { at: string; end: string | null; labels: string[] };
 export type SignalShift = { from: string; hours: number; temp_lo: number | null; temp_hi: number | null; fp: number | null; pres: number | null };
-export type RunSignal = { connected: boolean; hours: PlcHours | null; stage: Stage | null; events: SignalEvent[]; alarms: SignalAlarm[]; shifts: SignalShift[] };
+export type RunSignal = { connected: boolean; hours: PlcHours | null; stage: Stage | null; events: SignalEvent[]; alarms: SignalAlarm[]; shifts: SignalShift[]; /** which recipe LabVIEW named, as stretches of the run (0201) */ recipes?: { name: string; from: string; to: string }[] };
 
 const GAS: Record<string, string> = { h2: 'H2', ch4: 'CH4', n2: 'N2', co2: 'CO2', ar: 'Ar' };
 const FLOW: Record<string, string> = { chamber_flow: 'Chamber water flow', stage_flow: 'Stage water flow', mw_flow: 'MW water flow' };
@@ -47,6 +47,13 @@ const SHORT: Record<string, string> = { temp: 'Temp', fp: 'Power', pres: 'Pressu
 const moved = (s: SignalEvent) => `${SHORT[s.key] ?? s.key} ${signed(Math.round((s.to! - s.from!) * 10) / 10)} ${STEP[s.key]?.unit ?? ''}`.trim();
 /** the log's ramp-down start of a plasma-off event (its peak = minutes the ramp took) */
 export const rampStart = (s: SignalEvent) => new Date(Date.parse(s.at) - (s.key === 'off_ramp' ? (s.peak ?? 0) : 0) * MIN).toISOString();
+
+/** the recipe the machine named at that moment, else within 5 minutes of it (the newest one) */
+export function recipeAt(named: NonNullable<RunSignal['recipes']>, iso: string): string[] {
+  const at = Date.parse(iso); const near = named.filter((r) => Date.parse(r.from) - 5 * MIN <= at && at <= Date.parse(r.to) + 5 * MIN);
+  const hit = near.find((r) => Date.parse(r.from) <= at && at <= Date.parse(r.to)) ?? near.at(-1);
+  return hit ? [hit.name] : [];
+}
 
 /** steps that moved within 2 minutes of the first one are one change */
 export function stepGroups(events: SignalEvent[]): SignalEvent[][] {
@@ -109,12 +116,12 @@ export function buildFeed<P>({ human, signal, now, running, endAt, hoursIn }: Fe
   }
   // temperature, power and pressure that moved together: one card, or part of the shut-down / recipe card of the same moment
   for (const g of stepGroups(events)) {
-    const at = Date.parse(g[0].at); const lines = g.map((s) => ({ t: `${SHORT[s.key] ?? s.key} ${eventText(s).line}` }));
+    const at = Date.parse(g[0].at); const moves = g.map((s) => ({ k: s.key, from: s.from!, to: s.to! })); const lines = g.map((s) => ({ t: `${SHORT[s.key] ?? s.key} ${eventText(s).line}` }));
     const i = cards.findIndex((c) => (c.type === 'recipe' && Math.abs(Date.parse(c.at) - at) <= 10 * MIN)
       || ((c.type === 'shutdown' || c.tag === 'Shutdown') && !!c.span && at >= Date.parse(c.span.from) - 2 * MIN && at <= Date.parse(c.span.to) + 2 * MIN));
-    if (i >= 0) { cards[i] = { ...cards[i], lines: [...cards[i].lines, ...lines] }; continue; }
+    if (i >= 0) { cards[i] = { ...cards[i], lines: [...cards[i].lines, ...lines], moves: [...(cards[i].moves ?? []), ...moves] }; continue; }
     const to = g.map((s) => s.end).sort().at(-1)!;
-    cards.push({ ...base, id: `sg-step-${g.map((s) => s.key).join('-')}-${g[0].at}`, at: g[0].at, type: 'episode', alert: false, span: { from: g[0].at, to },
+    cards.push({ ...base, id: `sg-step-${g.map((s) => s.key).join('-')}-${g[0].at}`, at: g[0].at, type: 'episode', alert: false, span: { from: g[0].at, to }, moves,
       tag: g.length > 1 ? g.map(moved).join(' · ') : eventText(g[0]).tag, lines: g.length > 1 ? lines : [{ t: eventText(g[0]).line! }] });
   }
   for (const a of signal?.alarms ?? []) cards.push({ ...base, id: `al-${a.at}`, span: { from: a.at, to: a.end ?? a.at }, at: a.at, type: 'episode', tag: 'LabVIEW alarm', alert: true,
@@ -140,6 +147,11 @@ export function buildFeed<P>({ human, signal, now, running, endAt, hoursIn }: Fe
       photos: mine.flatMap((e) => e.photos),
       lines: [{ t: [`${fmtN(Math.round(hours * 10) / 10)} h`, temp ? `${temp} °C` : null, fp !== null && fp !== undefined ? `${fmtN(fp)} W` : null, pres !== null && pres !== undefined ? `${fmtN(pres)} Torr` : null,
         alerts ? `${alerts} alert${alerts > 1 ? 's' : ''}` : 'no alerts'].filter(Boolean).join(' · ') }] });
+  }
+  const named = signal?.recipes ?? [];
+  for (const [i, c] of cards.entries()) {
+    const names = c.type === 'digest' && c.span ? [...new Set(named.filter((r) => Date.parse(r.from) <= Date.parse(c.span!.to) && Date.parse(r.to) >= Date.parse(c.span!.from)).map((r) => r.name))] : recipeAt(named, c.at);
+    if (names.length) cards[i] = { ...c, recipes: names };
   }
   return cards.sort((a, b) => a.at.localeCompare(b.at));
 }

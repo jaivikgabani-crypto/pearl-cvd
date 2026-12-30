@@ -13,7 +13,7 @@ export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?
   badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string;
   /** a fault, a trip or an alarm */ alert?: boolean; /** a shift digest: the steady readings folded into it */ folded?: FeedEntry<P>[];
   /** what the machine's own log says about this moment: "Plasma off" at … */ plc?: { t: string; at: string }[];
-  /** the log's own start and end of what the card tells (a digest: its shift) */ span?: { from: string; to: string };
+  /** the log's own start and end of what the card tells (a digest: its shift) */ span?: { from: string; to: string }; /** the log's own before → after of what moved (temp, fp, pres) */ moves?: { k: string; from: number; to: number }[]; /** the recipe LabVIEW named then */ recipes?: string[];
   /** a shift digest: the observations, plans and defect reports people wrote in that shift */ notes?: FeedEntry<P>[];
   defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
   /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;

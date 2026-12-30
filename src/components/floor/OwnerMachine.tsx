@@ -126,7 +126,9 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const { cyc: cyc0, runs, reasons, rd: rd0, reps, hist: hist0, who, ph, urls, full, batch, recipe: recipe0, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
   // 0193: a locked Owner gets no gas value and no recipe from this run, also not from the copy the phone already has
   const hidden = useRecipesHidden(); const recipe = hidden ? null : recipe0;
-  const rd = useMemo(() => (hidden ? withoutGases(rd0) : rd0), [rd0, hidden]); const hist = useMemo(() => (hidden ? withoutGases(hist0) : hist0), [hist0, hidden]);
+  // gases: only for an unlocked Owner, also from the copy a shared phone still holds of the last person's read
+  const sealed = !isOpen(person?.personId ?? null);
+  const rd = useMemo(() => (sealed ? withoutGases(rd0) : rd0), [rd0, sealed]); const hist = useMemo(() => (sealed ? withoutGases(hist0) : hist0), [hist0, sealed]);
   // PE10 (21-12-2026): an Admin edit of the start time reaches the live floor copy (m.cycle) first; the run loaded on open kept the old
   // start, so the header, the progress bar and the Run Feed disagreed with Deposition. The running cycle reads start / shut down /
   // segments from the live copy, and every hour on this page comes from one depositionHours() call.
@@ -155,8 +157,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const series = useLive<Series>(tab === 'params' && person && cyc.start_at ? `series:${person.personId}:${cyc.id}${isOpen(person.personId) ? ':open' : ''}` : null,
     () => supabase().rpc('telemetry_series', { p_machine: m.id, p_from: new Date(Date.parse(cyc.start_at) - 3_600_000).toISOString(),
       p_to: cyc.end_at ?? (shutAt ? new Date(Date.parse(shutAt) + 6 * 3_600_000).toISOString() : null) }), running ? 60_000 : 0);
-  const logged = plcParams(series, hidden);
-  const logOf = (key?: string) => (key && !(hidden && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
+  const logged = plcParams(series, sealed);
+  const logOf = (key?: string) => (key && !(sealed && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
 
   const a = useMemo(() => {
     const endMs = running ? (shutAt ? new Date(shutAt).getTime() : now) : cyc.end_at ? new Date(cyc.end_at).getTime() : now;

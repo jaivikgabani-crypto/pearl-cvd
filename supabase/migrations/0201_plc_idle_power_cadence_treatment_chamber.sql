@@ -6,12 +6,15 @@
 --    up to the next one, at most 5. A 1-minute PC stays exact. A longer silence is still a gap, so the 98 % gate stays strict.
 --  * Treatment = the recipe the machine names matches "Treatment Run". A minute without a recipe falls back to plasma with CH4 off.
 --  * Chamber open / closed = chamber pressure (atmosphere / vacuum), never the rotary pump.
+--  * The recipe name is kept with the hour and returned with the chart series and the run's signals (the Run Feed badge).
+--  * O2 joins CH4 / N2 / CO2 / Ar: no value leaves the database for anybody but an unlocked Owner. H2 stays for everyone.
 --  * Existing rows: only rolled-up hours are corrected, and only where it is certain (see the end of the file).
 
 alter table public.machine_telemetry_hot add column if not exists recipe text;   -- what the collector named for this reading
 alter table public.machine_telemetry_rollup
   add column if not exists treat_min numeric,       -- null = rolled up before 0201: h2_min stands for it
-  add column if not exists step_min smallint;       -- minutes one reading stood for (1 or 5); null = before 0201
+  add column if not exists step_min smallint,      -- minutes one reading stood for (1 or 5); null = before 0201
+  add column if not exists recipe text;            -- the recipe named most in the hour
 
 create or replace function public.telemetry_plasma_w(p_machine uuid) returns numeric
 language sql stable security definer set search_path = public as $$
@@ -242,12 +245,13 @@ begin
       select hour_at, sum(samples)::int as samples, count(*)::int as rows, least(60, sum(cover)) as cover,
              least(60, coalesce(sum(cover) filter (where plasma and not growth), 0)) as h2,
              least(60, coalesce(sum(cover) filter (where growth), 0)) as growth,
-             least(60, coalesce(sum(cover) filter (where is_treat), 0)) as is_treat, max(step) as step
+             least(60, coalesce(sum(cover) filter (where is_treat), 0)) as is_treat, max(step) as step,
+             mode() within group (order by recipe) as recipe
         from gone group by 1
     ), up as (
-      insert into machine_telemetry_rollup as r (machine_id, hour_at, samples, stats, cover_min, h2_min, growth_min, treat_min, step_min)
+      insert into machine_telemetry_rollup as r (machine_id, hour_at, samples, stats, cover_min, h2_min, growth_min, treat_min, step_min, recipe)
       select mid, c.hour_at, c.samples, coalesce((select jsonb_object_agg(p.k, p.v) from per_key p where p.hour_at = c.hour_at), '{}'::jsonb),
-             c.cover, c.h2, c.growth, c.is_treat, c.step
+             c.cover, c.h2, c.growth, c.is_treat, c.step, c.recipe
         from counts c
       on conflict (machine_id, hour_at) do update
         set samples = r.samples + excluded.samples,
@@ -256,7 +260,8 @@ begin
             h2_min = r.h2_min + excluded.h2_min,
             growth_min = r.growth_min + excluded.growth_min,
             treat_min = coalesce(r.treat_min, r.h2_min) + excluded.treat_min,
-            step_min = greatest(r.step_min, excluded.step_min)
+            step_min = greatest(r.step_min, excluded.step_min),
+            recipe = coalesce(excluded.recipe, r.recipe)
     )
     select coalesce(sum(rows), 0) into k from counts;
     delete from machine_telemetry_hot where machine_id = mid and bucket_at < cut;
@@ -355,15 +360,41 @@ language sql stable security definer set search_path = public as $$
   where current_person_id() is not null and m.site_id = any(array(select visible_site_ids()))
 $$;
 
+-- ── the chart series (0200), now with the recipe LabVIEW names beside each point ─────────────────────
+create or replace function public.telemetry_series(p_machine uuid, p_from timestamptz, p_to timestamptz default null) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare a timestamptz; b timestamptz := least(coalesce(p_to, now()), now()); hide text[] := telemetry_hidden(); step_ int;
+begin
+  if not telemetry_may_read(p_machine) then raise exception 'NOT_ALLOWED'; end if;
+  a := greatest(coalesce(p_from, b - interval '48 hours'), b - interval '90 days');
+  select greatest(1, ceil(extract(epoch from max(bucket_at) - min(bucket_at)) / 60 / 360))::int into step_
+    from machine_telemetry_hot where machine_id = p_machine and bucket_at >= a and bucket_at <= b;
+  return jsonb_build_object('step', coalesce(step_, 1),
+    'hours', coalesce((select jsonb_agg(jsonb_build_object('at', hour_at, 'stats', stats - hide, 'recipe', recipe) order by hour_at)
+        from machine_telemetry_rollup where machine_id = p_machine and hour_at >= date_trunc('hour', a) and hour_at <= b), '[]'::jsonb),
+    'points', coalesce((
+      with per_key as (
+        select to_timestamp(floor(extract(epoch from h.bucket_at) / (step_ * 60)) * step_ * 60) as at_, e.key as k,
+               jsonb_build_array(round(sum((e.value->>0)::numeric * (e.value->>3)::numeric) / sum((e.value->>3)::numeric), 4),
+                 min((e.value->>1)::numeric), max((e.value->>2)::numeric), sum((e.value->>3)::numeric)) as v
+          from machine_telemetry_hot h, jsonb_each(h.stats - hide) e
+         where h.machine_id = p_machine and h.bucket_at >= a and h.bucket_at <= b group by 1, 2)
+      , named as (
+        select to_timestamp(floor(extract(epoch from h.bucket_at) / (step_ * 60)) * step_ * 60) as at_, mode() within group (order by h.recipe) as recipe
+          from machine_telemetry_hot h where h.machine_id = p_machine and h.bucket_at >= a and h.bucket_at <= b and h.recipe is not null group by 1)
+      select jsonb_agg(jsonb_build_object('at', y.at_, 'stats', y.s, 'recipe', n.recipe) order by y.at_)
+        from (select at_, jsonb_object_agg(k, v) as s from per_key group by at_) y left join named n using (at_)), '[]'::jsonb));
+end $$;
+
 -- ── the Run Feed's signals (0200): shift hours on what each reading stands for ─────────────────────────
 create or replace function public.run_signal(p_cycle uuid) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare c cycles; a timestamptz; b timestamptz; hide text[] := telemetry_hidden(); ev jsonb; al jsonb; sh jsonb; oldest timestamptz;
+declare c cycles; a timestamptz; b timestamptz; hide text[] := telemetry_hidden(); ev jsonb; al jsonb; sh jsonb; oldest timestamptz; rc jsonb;
 begin
   select * into c from cycles where id = p_cycle and deleted_at is null;
   if c.id is null or not telemetry_may_read(c.machine_id) then raise exception 'NOT_ALLOWED'; end if;
   if c.start_at is null or not exists (select 1 from machine_live_state where machine_id = c.machine_id) then
-    return jsonb_build_object('connected', false, 'hours', null, 'stage', null, 'events', '[]'::jsonb, 'alarms', '[]'::jsonb, 'shifts', '[]'::jsonb);
+    return jsonb_build_object('connected', false, 'hours', null, 'stage', null, 'events', '[]'::jsonb, 'alarms', '[]'::jsonb, 'shifts', '[]'::jsonb, 'recipes', '[]'::jsonb);
   end if;
   a := greatest(c.start_at - interval '12 hours', coalesce((select max(coalesce(o.shutdown_at, o.end_at)) from cycles o
          where o.machine_id = c.machine_id and o.id <> c.id and o.deleted_at is null and o.start_at < c.start_at), '-infinity'));
@@ -412,7 +443,17 @@ begin
   select coalesce(jsonb_agg(jsonb_build_object('from', to_timestamp(n * 43200 + 28800 - 19800), 'hours', round(least(lit, 720) / 60, 1),
            'temp_lo', round(lo), 'temp_hi', round(hi), 'fp', round(fp), 'pres', round(pres, 1)) order by n), '[]'::jsonb) into sh from per_shift;
 
-  return jsonb_build_object('connected', true, 'hours', cycle_plc_hours(c.id), 'stage', telemetry_stage(c.id), 'events', ev, 'alarms', al, 'shifts', sh);
+  -- which recipe LabVIEW named, as stretches of the run (a silence over 75 minutes ends one)
+  with named as (
+    select hour_at as f, hour_at + interval '1 hour' as t, recipe from machine_telemetry_rollup
+     where machine_id = c.machine_id and recipe is not null and hour_at >= date_trunc('hour', a) and hour_at <= b and (oldest is null or hour_at < date_trunc('hour', oldest))
+    union all
+    select bucket_at, bucket_at, recipe from machine_telemetry_hot where machine_id = c.machine_id and recipe is not null and bucket_at >= a and bucket_at <= b),
+  marked as (select *, case when recipe is distinct from lag(recipe) over w or f - lag(t) over w > interval '75 minutes' then 1 else 0 end as brk from named window w as (order by f))
+  select coalesce(jsonb_agg(jsonb_build_object('name', name, 'from', f, 'to', t) order by f), '[]'::jsonb) into rc
+    from (select min(recipe) as name, min(f) as f, max(t) as t from (select *, sum(brk) over (order by f) as g from marked) m group by g) z;
+
+  return jsonb_build_object('connected', true, 'hours', cycle_plc_hours(c.id), 'stage', telemetry_stage(c.id), 'events', ev, 'alarms', al, 'shifts', sh, 'recipes', rc);
 end $$;
 
 -- ── hours rolled up before 0201 ─────────────────────────────────────────────────────────────────────────
@@ -428,6 +469,26 @@ update public.machine_telemetry_rollup r
    and r.machine_id in (select s.machine_id from (select distinct machine_id from public.machine_telemetry_hot) s
                           cross join lateral (select bool_and(m.step = 5) as slow from public.telemetry_minutes(s.machine_id) m) x where x.slow);
 
+-- ── O2 is a gas too ─────────────────────────────────────────────────────────────────────────────────────
+-- Operators see H2 and no other gas (owner 02-12-2026), but a hand-written O2 still left the database with 0194. It goes the
+-- way of CH4 / N2 / Ar now: readings_seen and floor_snapshot drop whatever telemetry_hidden() names, and the column is closed.
+create or replace function public.telemetry_hidden() returns text[]
+language sql stable security definer set search_path = public as $$
+  select case when owner_recipe_unlocked() then '{}'::text[] else array['ch4', 'n2', 'o2', 'co2', 'ar'] end
+$$;
+do $$
+declare r text; cols text := (select string_agg(quote_ident(column_name), ', ' order by ordinal_position) from information_schema.columns
+  where table_schema = 'public' and table_name = 'readings' and column_name not in ('ch4', 'n2', 'o2', 'ar'));
+begin
+  foreach r in array array['anon', 'authenticated', 'anonymous'] loop
+    continue when not exists (select 1 from pg_roles where rolname = r);
+    if has_table_privilege(r, 'public.readings', 'select') or has_any_column_privilege(r, 'public.readings', 'select') then
+      execute format('revoke select on public.readings from %I', r);
+      execute format('grant select (%s) on public.readings to %I', cols, r);
+    end if;
+  end loop;
+end $$;
+
 do $$ declare f text; begin
   foreach f in array array['telemetry_plasma_w(uuid)', 'telemetry_is_treatment(text)', 'telemetry_minutes(uuid)', 'telemetry_runs(uuid, boolean)',
       'telemetry_signals(uuid)', 'telemetry_rollup_and_prune()', 'cycle_plc_hours(uuid)', 'telemetry_stage(uuid)', 'run_signal(uuid)'] loop
@@ -436,4 +497,5 @@ do $$ declare f text; begin
   end loop;
 end $$;
 grant execute on function public.run_signal(uuid) to authenticated;
+grant execute on function public.telemetry_series(uuid, timestamptz, timestamptz) to authenticated;
 notify pgrst, 'reload schema';

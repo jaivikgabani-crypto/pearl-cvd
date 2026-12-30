@@ -5,7 +5,7 @@
 import FilterBar from '@/components/ui/FilterBar';
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
-import FeedDetail from './FeedDetail';
+import FeedDetail, { RecipeBadge } from './FeedDetail';
 import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
@@ -140,6 +140,7 @@ function EntryCard({ e, now, hit, label, unit, open, ...pics }: { e: Entry; now:
       className={`surface space-y-2 p-3 transition-shadow ${can ? 'cursor-pointer' : ''} ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${look.tag}`}>{entryTitle(e)}</b>
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
+        {e.recipes?.map((r) => <RecipeBadge key={r} name={r} />)}
         {e.type !== 'digest' && <><span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></>}
         {!!e.folded?.length && <span className="ml-auto tabular-nums">{e.folded.length} reading{e.folded.length > 1 ? 's' : ''}{e.photos.length ? ` · ${e.photos.length} photo${e.photos.length > 1 ? 's' : ''}` : ''}</span>}</p>
       {!!warn && <p className="flex flex-wrap gap-1.5">{e.defects?.map((d) => <DefectPill key={d.label} d={d} />)}{e.events?.map((x) => <span key={x} className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-sm font-semibold text-amber-900">{x}</span>)}</p>}

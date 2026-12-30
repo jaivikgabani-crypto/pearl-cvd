@@ -107,10 +107,17 @@ begin
   r := (select x from jsonb_array_elements(telemetry_live()) x where x->>'code' = 'ZP00');
   if r->>'detected_recipe' = 'Growth' and r->'gas_check' ? 'h2' then passed := passed + 1; else failed := failed || ('lit live ' || r::text); end if;
 
+  -- ── the recipe comes back with the chart series and as stretches of the run ──
+  r := telemetry_series(rec, now() - interval '24 hours');
+  if exists (select 1 from jsonb_array_elements(r->'points') x where x->>'recipe' ~* 'treatment') then passed := passed + 1; else failed := failed || ('series recipe ' || left(r::text, 200)); end if;
+  r := run_signal(cr);
+  if exists (select 1 from jsonb_array_elements(r->'recipes') x where x->>'name' ~* 'treatment' and (x->>'from')::timestamptz <= (x->>'to')::timestamptz)
+    then passed := passed + 1; else failed := failed || ('run recipes ' || coalesce((r->'recipes')::text, 'none')); end if;
+
   -- ── rollup on a 5-minute PC, and the hours before 0201 ──
-  perform pg_temp.fill(old_, far, far + interval '2 hours', 5, pg_temp.st(7000, 35));
+  perform pg_temp.fill(old_, far, far + interval '2 hours', 5, pg_temp.st(7000, 35), 'Main Run');
   perform telemetry_rollup_and_prune();
-  if (select count(*) = 2 and bool_and(cover_min = 60 and growth_min = 60 and h2_min = 0 and treat_min = 0 and step_min = 5 and samples = 192)
+  if (select count(*) = 2 and bool_and(cover_min = 60 and growth_min = 60 and h2_min = 0 and treat_min = 0 and step_min = 5 and samples = 192 and recipe = 'Main Run')
         from machine_telemetry_rollup where machine_id = old_) then passed := passed + 1; else failed := failed || ('rollup 5 min ' || coalesce((select jsonb_agg(to_jsonb(x) - 'stats')::text from machine_telemetry_rollup x where machine_id = old_), 'none')); end if;
   if not has_function_privilege('authenticated', 'public.telemetry_minutes(uuid)', 'execute') and not has_function_privilege('anonymous', 'public.telemetry_minutes(uuid)', 'execute')
      and not has_function_privilege('authenticated', 'public.telemetry_runs(uuid,boolean)', 'execute') and has_function_privilege('authenticated', 'public.run_signal(uuid)', 'execute')

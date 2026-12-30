@@ -21,7 +21,7 @@ const BLUE: Allow = {
   // charts, meters and the holder map drawing
   'src/app/dashboard/page.tsx': /STATE_DOT|fill-sky|h-(1\.5|2) rounded-full bg-sky-600/, 'src/app/economics/page.tsx': /k: 'CVD grown'/,
   'src/components/floor/OwnerMachine.tsx': /rounded-full (\$\{shutAt|bg-sky-600)|shutdown: \{ t:|stage: \{ t:|result: \{ t:/, 'src/components/floor/RunningData.tsx': /rounded-full bg-sky-600/,
-  'src/components/floor/LoadBatch.tsx': /h-full rounded-full/, 'src/components/floor/ParamChart.tsx': /stroke="currentColor"|<circle/,
+  'src/components/floor/LoadBatch.tsx': /h-full rounded-full/, 'src/components/floor/ParamChart.tsx': /stroke="currentColor"|<circle|cls: 'text-sky-600'/,
   'src/components/HolderGrid.tsx': /(fill|stroke)-sky/, 'src/components/floor/GrowingBatches.tsx': /fill-sky/, 'src/components/desk/Insights.tsx': /k: 'cleaning'/,
 };
 /** full-screen black (camera, photo viewer, croppers) */

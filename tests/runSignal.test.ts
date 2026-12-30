@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { type FeedEntry, filtered } from '../src/lib/runFeed';
 import { plcParams, pointsOf, type Series, stretches } from '../src/lib/plcSeries';
-import { chartsFor, deltaRows } from '../src/components/floor/FeedDetail';
+import { chartsFor, edgeRows } from '../src/components/floor/FeedDetail';
+import { nearest } from '../src/components/floor/ScrubChart';
 import { buildFeed, eventText, health, type RunSignal, type SignalEvent, stepGroups } from '../src/lib/runSignal';
 
 const ist = (s: string) => new Date(`${s}+05:30`).toISOString();
@@ -111,10 +112,22 @@ describe('Run Feed v2 (0201)', () => {
     expect(chartsFor(false).flatMap((c) => c.keys)).toContain('ch4_drift');
     expect(chartsFor(true).flatMap((c) => c.keys)).toContain('ch4');
   });
-  it('before → after: the hour before the moment and the hour after it', () => {
+  it('start → end: the readings at those two moments, never an average around them; a counted move as the log counted it', () => {
     const at = (s: string, fp: number) => ({ at: ist(s), stats: { fp_w: [fp, fp, fp, 1] as [number, number, number, number], ch4: [25, 25, 25, 1] as [number, number, number, number] } });
-    const rows = deltaRows({ step: 1, hours: [], points: [at('2026-12-24T08:30:00', 7900), at('2026-12-24T11:30:00', 1200), at('2026-12-24T14:00:00', 9)] },
-      { from: ist('2026-12-24T09:00:00'), to: ist('2026-12-24T11:00:00') }, false);
-    expect(rows).toEqual([{ key: 'fp_w', label: 'Power (FP)', unit: 'W', before: 7900, after: 1200 }]);
+    const s = { step: 1, hours: [], points: [at('2026-12-24T08:30:00', 9999), at('2026-12-24T09:01:00', 7900), at('2026-12-24T10:59:00', 1200), at('2026-12-24T11:30:00', 9)] };
+    const span = { from: ist('2026-12-24T09:00:00'), to: ist('2026-12-24T11:00:00') };
+    expect(edgeRows(s, span, false)).toEqual([{ key: 'fp_w', label: 'Power (FP)', unit: 'W', before: 7900, after: 1200 }]);
+    expect(edgeRows(s, span, false, [{ k: 'fp', from: 3450, to: 2401 }])[0]).toMatchObject({ before: 3450, after: 2401 });
+  });
+  it('the hairline reads the nearest reading, and nothing where the log was silent', () => {
+    const pts = [{ t: 0, v: 1 }, { t: 60_000, v: 2 }];
+    expect(nearest(pts, 50_000)?.v).toBe(2);
+    expect(nearest(pts, 30 * 60_000)).toBeNull();
+    expect(nearest([{ t: 0, v: 5, hour: true }], 30 * 60_000)?.v).toBe(5);
+  });
+  it('a card says the recipe the machine named then; without one it says nothing', () => {
+    const named = signal({ recipes: [{ name: 'Main Run', from: ist('2026-12-24T08:00:00'), to: ist('2026-12-24T12:00:00') }] });
+    expect(feed([e('a', ist('2026-12-24T10:00:00'), { quiet: false, type: 'start' })], named).find((x) => x.id === 'a')?.recipes).toEqual(['Main Run']);
+    expect(feed([e('a', ist('2026-12-23T10:00:00'), { quiet: false, type: 'start' })], named).find((x) => x.id === 'a')?.recipes).toBeUndefined();
   });
 });
