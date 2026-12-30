@@ -203,14 +203,15 @@ const heldRow = (cell: number, p: any, decision: string | null, o: any = {}) => 
 const HOLD = [heldRow(4, inBox('PKT-30'), 'OK'), heldRow(5, block(901, 8), 'OK'), heldRow(6, inBox('PKT-31'), 'REJECT'), heldRow(7, inBox('PKT-21'), 'REJECT', { batch_waiting: false }), heldRow(8, block(902, 8), null)];
 // 0204: seven held pieces to hand over, seven with Deenanath, one lot verified (proposed 4 OK + 3 REJECT, verified 5 + 2) and its two packets
 const heldPiece = (i: number) => block(920 + i, 8);
-const handed = (i: number, proposed: string, final: string | null = null, o: any = {}) => ({ cell_id: `hh${i}`, piece_no: heldPiece(i).no, piece_type: 'block', batch_no: 'P1008', cell_no: i, height: 2.25, proposed, proposed_why: null, final, final_why: null, packet_no: null, ...o });
+const handed = (i: number, proposed: string, final: string | null = null, o: any = {}) => ({ cell_id: `hh${i}`, piece_no: heldPiece(i).no, piece_type: 'block', batch_no: 'P1008', cell_no: i, height: 2.25, proposed, proposed_why: proposed === 'OK' ? 'thin' : 'crack', final, final_why: null, packet_no: null, ran: RAN, ...o });
 const SEVEN = [1, 2, 3, 4, 5, 6, 7];
+const RAN = { machine: 'PE27', first_machine: 'PE27', run: 'DEC04', cycle: 3, trial: false };
 const pktOf = (no: string) => BOXES.find((b: any) => b.box_no === no);
 const made = (tag: string, no: string, pcs: number, ct: number, vault: string, role: string, name: string) => ({ tag, box_id: pktOf(no).id, box_no: no, name: `${tag} · P1008 (${pcs} pcs)`, pcs, ct, vault_no: vault, vault_role: role, vault_name: name });
 const handover = (id: string, status: string, o: any = {}) => ({ id, status, proposed_at: ago(3), proposed_by_id: 'p-operator', proposed_by: 'Test Operator', proposed_ct: 14.2, note: null, verified_at: null, verified_by: null, ok_ct: null, reject_ct: null, verify_note: null, packets: null,
   cancelled_at: null, cancelled_by: null, cancel_reason: null, ...o });
 export const CUSTODY = {
-  free: SEVEN.map((i) => ({ cell_id: `hf${i}`, piece_id: `bl${940 + i}`, piece_type: 'block', piece_no: block(940 + i, 8).no, batch_id: 'b8', batch_no: 'P1008', cell_no: 10 + i, height: 2.25, weight: null, decision: i <= 4 ? 'OK' : 'REJECT', reason: i <= 4 ? 'OK · thin' : 'REJECT · crack', packet_no: null })),
+  free: SEVEN.map((i) => ({ cell_id: `hf${i}`, piece_id: `bl${940 + i}`, piece_type: 'block', piece_no: block(940 + i, 8).no, batch_id: 'b8', batch_no: 'P1008', cell_no: 10 + i, height: 2.25, weight: null, decision: i <= 4 ? 'OK' : 'REJECT', reason: i <= 4 ? 'OK · thin' : 'REJECT · crack', packet_no: null, ran: RAN })),
   handovers: [handover('ho1', 'pending', { pieces: SEVEN.map((i) => handed(i, i <= 4 ? 'OK' : 'REJECT')) }),
     handover('ho2', 'verified', { proposed_at: ago(30), verified_at: ago(20), verified_by: 'Test Admin', ok_ct: 10.1, reject_ct: 4, packets: [made('OK', 'PKT-30', 5, 10.1, 'BOX-4', 'ok', 'OK Box'), made('REJECT', 'PKT-21', 2, 4, 'BOX-3', 'reject', 'Rejection Box')],
       pieces: SEVEN.map((i) => handed(i, i <= 4 ? 'OK' : 'REJECT', i <= 5 ? 'OK' : 'REJECT')) }),

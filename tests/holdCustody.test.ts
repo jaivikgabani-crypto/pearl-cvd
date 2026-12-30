@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedOf, ctDiff, splitOf, splitText } from '@/lib/holdCustody';
+import { changedOf, ctDiff, heldAfter, lotRun, type Ran, ranName, reasonLine, splitOf, splitText } from '@/lib/holdCustody';
 import { ackFor } from '@/lib/saved';
 
 const pieces = ['OK', 'OK', 'OK', 'OK', 'REJECT', 'REJECT', 'REJECT'].map((proposed, i) => ({ cell_id: String(i), proposed: proposed as 'OK' | 'REJECT' }));
@@ -16,6 +16,19 @@ describe('two-stage hold handover (0204)', () => {
     expect(ctDiff(14.2, 10.1, 4, { ok: 5, reject: 2 })).toBe('−0.10');
     expect(ctDiff(14.2, 14.3, null, { ok: 7, reject: 0 })).toBe('+0.10');
     expect(ctDiff(14.2, 14.2, null, { ok: 7, reject: 0 })).toBeNull();
+  });
+  const ran = (machine: string, cycle: number | null): Ran => ({ machine, first_machine: machine, run: 'DEC04', cycle });
+  it('names the run and the cycle held after; a mixed lot says the highest', () => {
+    expect(ranName(ran('PE27', 3))).toBe('PE27 · DEC 04 · C3');
+    expect(heldAfter([{ ran: ran('PE27', 3), height: 2.25 }, { ran: ran('PE27', 3), height: 2.25 }])).toBe('PE27 · DEC 04 · Held after C3 at 2.25 mm');
+    expect(heldAfter([{ ran: ran('PE27', null), height: null }])).toBe('PE27 · DEC 04 · Held before C1');
+    expect(lotRun([{ ran: ran('PE27', 3) }, { ran: ran('PE22', 2) }])).toBe('Mixed · max C3');
+    expect(lotRun([{ ran: null }])).toBeNull();
+  });
+  it('writes each reason once, cut at a word, nothing when blank', () => {
+    expect(reasonLine(['crack', 'Crack', 'thin', null, ''])).toBe('Reason: crack, thin');
+    expect(reasonLine(['polycrystalline growth on the edge', 'inclusion near the corner'])).toBe('Reason: polycrystalline growth on the edge…');
+    expect(reasonLine([null, '  '])).toBeNull();
   });
   it('says what was handed over on the green tick', () => {
     expect(ackFor('hold.handover', { ct: 14.2, pieces: pieces.map((p) => ({ tag: p.proposed })) })?.sub).toBe('7 pieces · proposed 4 OK · 3 REJECT · 14.20 ct');

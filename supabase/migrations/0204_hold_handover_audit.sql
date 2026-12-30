@@ -3,6 +3,8 @@
 -- Stage 2 (hold.audit, the signed-in person is an Admin or the Owner): every piece checked again, final OK / REJECT, final ct per group →
 --   one packet per group, OK into the OK Box or the Loading Box, REJECT into the Rejection Box.
 -- Both stages stay on record: what stage 1 said is never written over (guard triggers). Pieces waiting for stage 2 are locked.
+-- The run and cycle a piece was held AFTER (the last finished cycle it grew in, never the next one) are kept with stage 1 and said on the
+-- handover, the packets and their labels.
 -- Additive and re-runnable: two new tables, new functions and triggers; live functions are patched, never rewritten.
 set local lock_timeout = '10s';
 
@@ -52,6 +54,8 @@ create table if not exists public.hold_handover_pieces (
   proposed text not null check (proposed in ('OK', 'REJECT')),
   proposed_why text,
   box_before uuid references public.storage_boxes(id),
+  ran jsonb,   -- {machine, first_machine, run, cycle, trial}: what it was held after (cycle null = held before its first cycle)
+  height numeric,
   -- stage 2
   final text check (final in ('OK', 'REJECT')),
   final_why text,
@@ -78,7 +82,7 @@ begin
     if o->>'status' <> 'pending' then raise exception 'HOLD_RECORD_IS_KEPT (this handover is closed)'; end if;
     if exists (select 1 from unnest(array['id', 'site_id', 'proposed_by', 'proposed_at', 'proposed_ct', 'note', 'device_id']) k where o->k is distinct from n->k) then raise exception 'STAGE_1_IS_KEPT'; end if;
   else
-    if exists (select 1 from unnest(array['handover_id', 'cell_id', 'batch_id', 'piece_type', 'piece_id', 'piece_no', 'cell_no', 'proposed', 'proposed_why', 'box_before']) k where o->k is distinct from n->k) then raise exception 'STAGE_1_IS_KEPT'; end if;
+    if exists (select 1 from unnest(array['handover_id', 'cell_id', 'batch_id', 'piece_type', 'piece_id', 'piece_no', 'cell_no', 'proposed', 'proposed_why', 'box_before', 'ran', 'height']) k where o->k is distinct from n->k) then raise exception 'STAGE_1_IS_KEPT'; end if;
     if o->>'final' is not null and (o->'final' is distinct from n->'final' or o->'final_why' is distinct from n->'final_why') then raise exception 'HOLD_RECORD_IS_KEPT (this piece is verified)'; end if;
   end if;
   return new;
@@ -120,6 +124,34 @@ do $$ begin
   end if;
 end $$;
 
+-- what a held piece was held after: the last finished cycle it grew in (0196 rule: from the cycle it was added at to the one before it
+-- was held), in this batch or an earlier one; a block never loaded itself takes the chocolate it was cut from. No finished cycle: its batch, cycle null
+create or replace function public.hold_ran(p_cell uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare bc batch_cells; piece uuid; c cycles; b batches;
+begin
+  select * into bc from batch_cells where id = p_cell;
+  if bc.id is null then return null; end if;
+  piece := coalesce(bc.seed_id, bc.block_id);
+  select y.* into c from batch_cells x join cycles y on y.batch_id = x.batch_id and y.status = 'completed' and y.deleted_at is null
+      and y.cycle_no >= coalesce(x.added_at_cycle, 1) and (x.held_at_cycle is null or y.cycle_no < x.held_at_cycle)
+   where coalesce(x.seed_id, x.block_id) = piece and x.deleted_at is null order by y.end_at desc nulls last, y.cycle_no desc limit 1;
+  if c.id is null then select y.* into c from blocks k join chocolates ch on ch.id = k.chocolate_id join cycles y on y.id = ch.origin_cycle_id where k.id = piece; end if;
+  select * into b from batches where id = coalesce(c.batch_id, bc.batch_id);
+  return jsonb_build_object('machine', (select code from machines where id = coalesce(c.machine_id, b.ident_machine_id)), 'first_machine', (select code from machines where id = b.ident_machine_id),
+    'run', coalesce(b.ident_run, c.run_no, c.kodllin_job_no), 'cycle', c.cycle_no, 'trial', coalesce(b.is_trial, false));
+end $$;
+
+-- the label of a packet with held pieces in it, wherever it is printed: what each was held after and why, as the pieces are now
+create or replace function public.hold_packet_tags(p_box uuid) returns jsonb language plpgsql stable security definer set search_path = public as $$
+begin
+  if current_person_id() is null then raise exception 'NOT_ALLOWED: sign in first'; end if;
+  return (select jsonb_agg(jsonb_build_object('ran', hold_ran(bc.id), 'height', cell_latest_height(bc.id),
+      'why', nullif(trim(regexp_replace(coalesce(bc.hold_reason, ''), '^\s*(reject|ok)(?![a-z0-9])[\s·:,-]*', '', 'i')), '')) order by bc.cell_no)
+    from batch_cells bc join batches b on b.id = bc.batch_id
+   where bc.held_at_cycle is not null and bc.released_at is null and bc.deleted_at is null and b.site_id = any(array(select visible_site_ids()))
+     and coalesce(bc.seed_id, bc.block_id) in (select id from blocks where box_id = p_box and deleted_at is null union all select id from seeds where box_id = p_box and deleted_at is null));
+end $$;
+
 -- ── 3. stage 1: {handover_id, ct, note?, pieces: [{cell_id, tag: OK|REJECT, why?}]}
 create or replace function public.hold_handover(p jsonb, p_at timestamptz) returns jsonb language plpgsql security definer set search_path = public as $$
 declare hid uuid := nullif(p->>'handover_id', '')::uuid; it jsonb; bc batch_cells; b batches; site uuid; tag text; st text; bx uuid; no text; n int := 0; nok int := 0; ct numeric := round(jnum(p, 'ct'), 3);
@@ -151,8 +183,10 @@ begin
       insert into hold_handovers(id, site_id, proposed_by, proposed_at, proposed_ct, note, device_id)
       values (hid, site, current_person_id(), least(p_at, now()), ct, nullif(trim(p->>'note'), ''), (current_device()).id);
     end if;
-    insert into hold_handover_pieces(handover_id, cell_id, batch_id, piece_type, piece_id, piece_no, cell_no, proposed, proposed_why, box_before)
-    values (hid, bc.id, b.id, bc.piece_type, coalesce(bc.seed_id, bc.block_id), no, bc.cell_no, tag, nullif(trim(it->>'why'), ''), bx);
+    insert into hold_handover_pieces(handover_id, cell_id, batch_id, piece_type, piece_id, piece_no, cell_no, proposed, proposed_why, box_before, ran, height)
+    values (hid, bc.id, b.id, bc.piece_type, coalesce(bc.seed_id, bc.block_id), no, bc.cell_no, tag,
+      coalesce(nullif(trim(it->>'why'), ''), nullif(trim(regexp_replace(coalesce(bc.hold_reason, ''), '^\s*(reject|ok)(?![a-z0-9])[\s·:,-]*', '', 'i')), '')), bx,
+      hold_ran(bc.id), cell_latest_height(bc.id));
     insert into piece_events(piece_type, piece_id, piece_no, event_type, at, batch_id, site_id, note, person_id, ref_table, ref_id)
     values (bc.piece_type, coalesce(bc.seed_id, bc.block_id), no, 'hold_handed', p_at, b.id, b.site_id, 'Handed to Deenanath, proposed ' || tag, current_person_id(), 'hold_handovers', hid);
     n := n + 1; if tag = 'OK' then nok := nok + 1; end if;
@@ -279,7 +313,7 @@ begin
   return jsonb_build_object(
     'free', coalesce((select jsonb_agg(jsonb_build_object('cell_id', bc.id, 'piece_id', coalesce(bc.seed_id, bc.block_id), 'piece_type', bc.piece_type, 'piece_no', coalesce(s.seed_no, k.block_no),
         'batch_id', b.id, 'batch_no', b.batch_no, 'cell_no', bc.cell_no, 'height', cell_latest_height(bc.id), 'weight', coalesce(bc.held_ct, k.weight, s.weight),
-        'decision', bc.hold_decision, 'reason', bc.hold_reason, 'packet_no', (select box_no from storage_boxes where id = coalesce(k.box_id, s.box_id) and purpose = 'packet'))
+        'decision', bc.hold_decision, 'reason', bc.hold_reason, 'ran', hold_ran(bc.id), 'packet_no', (select box_no from storage_boxes where id = coalesce(k.box_id, s.box_id) and purpose = 'packet'))
         order by b.batch_no, bc.cell_no)
       from batch_cells bc join batches b on b.id = bc.batch_id and b.deleted_at is null left join blocks k on k.id = bc.block_id left join seeds s on s.id = bc.seed_id
      where bc.held_at_cycle is not null and bc.released_at is null and bc.deleted_at is null and b.site_id = any(array(select visible_site_ids()))
@@ -290,7 +324,7 @@ begin
         'verified_at', h.verified_at, 'verified_by', (select name from people where id = h.verified_by), 'ok_ct', h.ok_ct, 'reject_ct', h.reject_ct, 'verify_note', h.verify_note, 'packets', h.packets,
         'cancelled_at', h.cancelled_at, 'cancelled_by', (select name from people where id = h.cancelled_by), 'cancel_reason', h.cancel_reason,
         'pieces', (select jsonb_agg(jsonb_build_object('cell_id', x.cell_id, 'piece_no', x.piece_no, 'piece_type', x.piece_type, 'batch_no', b.batch_no, 'cell_no', x.cell_no,
-            'proposed', x.proposed, 'proposed_why', x.proposed_why, 'final', x.final, 'final_why', x.final_why, 'height', cell_latest_height(x.cell_id),
+            'proposed', x.proposed, 'proposed_why', x.proposed_why, 'final', x.final, 'final_why', x.final_why, 'height', x.height, 'ran', x.ran,
             'packet_no', (select box_no from storage_boxes where id = x.packet_id)) order by b.batch_no, x.cell_no)
           from hold_handover_pieces x join batches b on b.id = x.batch_id where x.handover_id = h.id))
         order by (h.status = 'pending') desc, h.proposed_at desc)
@@ -316,10 +350,10 @@ select pg_temp.patch('public.box_waiting_rows()', '/* 0204 packet */', $q$p.lot_
 -- ── rights: the screen reads hold_custody(); everything else only inside a save
 do $$ declare f record; begin
   for f in select p.oid::regprocedure fn from pg_proc p where p.pronamespace = 'public'::regnamespace
-              and p.proname in ('hold_record_keep', 'hold_pending', 'hold_lock', 'hold_audited', 'hold_handover', 'hold_audit', 'hold_handover_cancel', 'hold_custody') loop
+              and p.proname in ('hold_record_keep', 'hold_pending', 'hold_lock', 'hold_audited', 'hold_ran', 'hold_packet_tags', 'hold_handover', 'hold_audit', 'hold_handover_cancel', 'hold_custody') loop
     execute format('revoke all on function %s from public, anon, authenticated', f.fn);
     if exists (select 1 from pg_roles where rolname = 'anonymous') then execute format('revoke all on function %s from anonymous', f.fn); end if;
   end loop;
-  if exists (select 1 from pg_roles where rolname = 'authenticated') then grant execute on function public.hold_custody() to authenticated; end if;
-  if exists (select 1 from pg_roles where rolname = 'anonymous') and has_function_privilege('anonymous', 'public.box_board()', 'execute') then grant execute on function public.hold_custody() to anonymous; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then grant execute on function public.hold_custody(), public.hold_packet_tags(uuid) to authenticated; end if;
+  if exists (select 1 from pg_roles where rolname = 'anonymous') and has_function_privilege('anonymous', 'public.box_board()', 'execute') then grant execute on function public.hold_custody(), public.hold_packet_tags(uuid) to anonymous; end if;
 end $$;

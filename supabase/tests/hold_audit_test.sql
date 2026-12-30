@@ -160,10 +160,17 @@ begin
   r2 := pg_temp.send(s_op, 'hold.handover', jsonb_build_object('handover_id', h2, 'ct', 4, 'pieces', pg_temp.split(cells[10:11], 2)));
   r2 := pg_temp.send(s_adm, 'hold.audit', jsonb_build_object('handover_id', h2, 'pieces', pg_temp.split(cells[10:11], 0), 'reject_ct', 4.1));
   if r->>'status' = 'applied' and r2->>'status' = 'applied' and pg_temp.at(pz[1]) = rjp and (select box_no = no and in_box_id = bx3 and name like 'REJECT · %' from storage_boxes where id = rjp) then passed := passed + 1; else failed := failed || ('B2 ' || r::text || r2::text); end if;
+  -- H1 kept with stage 1: the cycle a piece was held AFTER (these grew one cycle, so C1, never the next one), its run, machine, height and reason
+  if (select count(*) from hold_handover_pieces where handover_id = h1 and (ran->>'cycle')::int = 1 and ran->>'machine' in ('PE07', 'PE08', 'PE09') and height > 0 and proposed_why in ('thin', 'crack')) = 7
+    then passed := passed + 1; else failed := failed || ('H1 ' || (select jsonb_agg(to_jsonb(x))::text from hold_handover_pieces x where handover_id = h1)); end if;
+  -- H2 a packet's label reads the same from the pieces in it
+  perform set_config('request.headers', json_build_object('x-person-session', s_adm)::text, true);
+  a := hold_packet_tags((select (packets->0->>'box_id')::uuid from hold_handovers where id = h1));
+  if jsonb_array_length(a) = 5 and (a->0->'ran'->>'cycle')::int = 1 and a->0->>'why' in ('thin', 'crack') then passed := passed + 1; else failed := failed || ('H2 ' || coalesce(a::text, 'null')); end if;
   -- R1 the tables are closed to the app; only hold_custody() reads them
   perform set_config('request.headers', json_build_object('x-person-session', s_adm)::text, true);
   if not has_table_privilege('authenticated', 'hold_handovers', 'select') and not has_table_privilege('authenticated', 'hold_handover_pieces', 'insert')
-     and has_function_privilege('authenticated', 'hold_custody()', 'execute') and not has_function_privilege('authenticated', 'hold_audit(jsonb, timestamptz)', 'execute')
+     and has_function_privilege('authenticated', 'hold_custody()', 'execute') and has_function_privilege('authenticated', 'hold_packet_tags(uuid)', 'execute') and not has_function_privilege('authenticated', 'hold_audit(jsonb, timestamptz)', 'execute')
      and jsonb_array_length(hold_custody()->'handovers') >= 4 and jsonb_array_length(hold_custody()->'free') >= 1 then passed := passed + 1; else failed := failed || ('R1 ' || hold_custody()::text); end if;
 
   raise exception 'TESTS % passed, % failed: %', passed, cardinality(failed), array_to_string(failed, ' | ');

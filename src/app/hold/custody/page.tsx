@@ -5,7 +5,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { PacketLabel } from '@/components/boxes/Vault';
-import HoldPick from '@/components/HoldPick';
 import { LabelPaper, LOTS_PRINT_CSS } from '@/components/labels/LotLabel';
 import Num from '@/components/Num';
 import { PeCode } from '@/components/PeCode';
@@ -16,8 +15,8 @@ import { boxTitle } from '@/lib/boxRole';
 import type { Box } from '@/lib/boxView';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
-import { type HoldTag, holdParts } from '@/lib/hold';
-import { changedOf, ctDiff, type Custody, type Handover, splitOf, splitText } from '@/lib/holdCustody';
+import type { HoldTag } from '@/lib/hold';
+import { changedOf, ctDiff, type Custody, freeWhy, type Handover, heldAfter, type Ran, ranName, splitOf, splitText, whyOf } from '@/lib/holdCustody';
 import { uuid } from '@/lib/outbox';
 import { peShown } from '@/lib/peNames';
 import { printDoc } from '@/lib/print';
@@ -29,6 +28,16 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN'
 const Tag = ({ t }: { t: HoldTag }) => <Pill tone={t === 'OK' ? 'green' : 'red'}>{t}</Pill>;
 const chip = (on: boolean) => `ui-chip press min-h-11 rounded-xl px-3 font-medium ${on ? 'ui-on' : ''}`;
 const textBox = 'h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-base';
+/** one muted line under the piece: what it was held after · its height · why */
+const meta = (ran: Ran | null, height: number | null, why: string | null) => [ranName(ran), height == null ? null : `${f2(height)} mm`, why].filter(Boolean).join(' · ');
+
+/** OK | Rej on the row itself (green / red), 40 px tall */
+function OkRej({ value, onChange, label }: { value: HoldTag | null; onChange: (t: HoldTag) => void; label: string }) {
+  return (
+    <div role="group" aria-label={label} className="flex shrink-0 gap-1">
+      {(['OK', 'REJECT'] as const).map((t) => <Button key={t} kind={value !== t ? 'secondary' : t === 'OK' ? 'ok' : 'danger'} pressed={value === t} ariaLabel={t === 'OK' ? 'OK' : 'Reject'} onClick={() => onChange(t)} className="h-10! w-10 px-0! text-sm">{t === 'OK' ? 'OK' : 'Rej'}</Button>)}
+    </div>);
+}
 
 /** stage 1: which held pieces, the proposed split, one scale reading of all of them */
 function HandOver({ d, who, done }: { d: Custody; who: string; done: () => Promise<void> }) {
@@ -44,16 +53,14 @@ function HandOver({ d, who, done }: { d: Custody; who: string; done: () => Promi
   if (!d.free.length) return <Empty>No held piece waits to be handed over.</Empty>;
   return (
     <div className="space-y-3" data-keep-kb>
-      {d.free.map((p) => { const on = !off.includes(p.cell_id); const code = peShown(p.piece_no).code; return (
-        <Card key={p.cell_id} className="space-y-2">
-          <label className="flex min-h-11 items-center gap-3">
-            <input type="checkbox" className="h-6 w-6 shrink-0" checked={on} aria-label={`Hand over ${code}`} onChange={() => setOff((x) => (on ? [...x, p.cell_id] : x.filter((y) => y !== p.cell_id)))} />
-            <span className="min-w-0 text-lg"><PeCode no={p.piece_no} /></span>
+      <ul className="surface divide-y overflow-hidden" aria-label="Held pieces">{d.free.map((p) => { const on = !off.includes(p.cell_id); const code = peShown(p.piece_no).code; const line = meta(p.ran, p.height, freeWhy(p)); return (
+        <li key={p.cell_id} className="flex items-center gap-1.5 px-2 py-1.5">
+          <label className="flex min-h-11 min-w-0 flex-1 items-center gap-1.5">
+            <input type="checkbox" className="h-5 w-5 shrink-0" checked={on} aria-label={`Hand over ${code}`} onChange={() => setOff((x) => (on ? [...x, p.cell_id] : x.filter((y) => y !== p.cell_id)))} />
+            <span className="min-w-0 flex-1"><span className="block truncate font-semibold"><PeCode no={p.piece_no} /></span><span className="block truncate text-xs text-slate-500" title={line} data-meta>{line}</span></span>
           </label>
-          <p className="text-sm text-slate-600"><b className="tabular-nums">{f2(p.height)}</b> mm · from <Link href={`/batch?id=${p.batch_id}`} className="underline"><PeCode no={p.batch_no} hint={{ kind: 'batch' }} /></Link> · cell {p.cell_no}
-            {p.packet_no && <> · now in <PeCode no={p.packet_no} /></>}{holdParts(p.reason).why && <span className="block break-words">Why held: {holdParts(p.reason).why}</span>}</p>
-          {on && <HoldPick value={tagOf(p)} label={`${code} is`} onChange={(t) => setTags((x) => ({ ...x, [p.cell_id]: t }))} />}
-        </Card>); })}
+          {on && <OkRej value={tagOf(p)} label={`${code} is`} onChange={(t) => setTags((x) => ({ ...x, [p.cell_id]: t }))} />}
+        </li>); })}</ul>
       <Card className="space-y-3">
         <p className="font-semibold" aria-live="polite">{picked.length} pieces · proposed {splitText(picked.map(tagOf))}</p>
         <Num label={`Total ct of the ${picked.length} pieces, weighed together`} ariaLabel="Total ct of the held pieces" unit="ct" value={ct} onChange={setCt} />
@@ -82,11 +89,10 @@ function Verify({ h, boxes, who, done }: { h: Handover; boxes: Box[] | null; who
   });
   return (
     <div className="space-y-3" data-keep-kb>
-      <ul className="space-y-3">{h.pieces.map((p) => { const code = peShown(p.piece_no).code; const v = verdict(p); return (
-        <li key={p.cell_id} className={`space-y-1 rounded-xl p-2 ring-1 ring-inset ${v !== p.proposed ? 'ring-2 ring-amber-500' : 'ring-slate-200'}`}>
-          <div className="flex items-start justify-between gap-2"><span className="min-w-0"><PeCode no={p.piece_no} /></span>
-            <span className="shrink-0 text-xs text-slate-500">{f2(p.height)} mm · proposed <b>{p.proposed}</b></span></div>
-          <HoldPick value={v} label={`${code} verified`} onChange={(t) => setTags((x) => ({ ...x, [p.cell_id]: t }))} />
+      <ul className="divide-y rounded-xl ring-1 ring-inset ring-slate-200" aria-label="Pieces to verify">{h.pieces.map((p) => { const code = peShown(p.piece_no).code; const v = verdict(p); const over = v !== p.proposed; const line = meta(p.ran, p.height, whyOf(p)); return (
+        <li key={p.cell_id} data-changed={over || undefined} className={`flex items-center gap-2 px-2 py-1.5 ${over ? 'rounded-xl ring-2 ring-inset ring-amber-500' : ''}`}>
+          <span className="min-w-0 flex-1"><span className="block truncate font-semibold"><PeCode no={p.piece_no} /></span><span className="block truncate text-xs text-slate-500" title={line} data-meta>{line}</span></span>
+          <OkRej value={v} label={`${code} verified`} onChange={(t) => setTags((x) => ({ ...x, [p.cell_id]: t }))} />
         </li>); })}</ul>
       <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-500/5 p-3 text-sm" aria-label="Proposed and verified" role="group">
         <div><p className="text-xs text-slate-500">Proposed · {h.proposed_by}</p><p className="font-semibold">{splitText(h.pieces.map((p) => p.proposed))}</p><p className="tabular-nums">{f2(h.proposed_ct)} ct</p></div>
@@ -115,6 +121,7 @@ function Pending({ h, boxes, who, verifies, takesBack, done }: { h: Handover; bo
     <Card className="space-y-3">
       <div className="flex items-start justify-between gap-2">
         <p className="min-w-0"><b>{h.pieces.length} pieces · {splitText(h.pieces.map((p) => p.proposed))}</b>
+          {heldAfter(h.pieces) && <span className="block text-sm font-medium" data-held-after>{heldAfter(h.pieces)}</span>}
           <span className="block text-sm text-slate-600">proposed by {h.proposed_by} · {when(h.proposed_at)} · {f2(h.proposed_ct)} ct{h.note ? ` · ${h.note}` : ''}</span></p>
         <span className="shrink-0 whitespace-nowrap"><Pill tone="amber">With Deenanath</Pill></span>
       </div>
@@ -138,6 +145,7 @@ function Closed({ h, boxes, shown, show }: { h: Handover; boxes: Box[] | null; s
   return (
     <Card className={shown ? 'space-y-2 print:m-0! print:space-y-0! print:border-0! print:bg-transparent! print:p-0! print:shadow-none!' : 'no-print space-y-2'}>
       <div className="no-print space-y-2">
+        {heldAfter(h.pieces) && <p className="font-medium" data-held-after>{heldAfter(h.pieces)}</p>}
         <div className="grid grid-cols-2 gap-2 text-sm">
           <div><p className="text-xs text-slate-500">Proposed · {h.proposed_by} · {when(h.proposed_at)}</p><p className="font-semibold">{splitText(h.pieces.map((p) => p.proposed))}</p><p className="tabular-nums">{f2(h.proposed_ct)} ct</p></div>
           <div><p className="text-xs text-slate-500">Verified · {h.verified_by} · {when(h.verified_at)}</p><p className="font-semibold">{n.ok} OK · {n.reject} REJECT</p>
@@ -145,13 +153,14 @@ function Closed({ h, boxes, shown, show }: { h: Handover; boxes: Box[] | null; s
         </div>
         {changed.length > 0 && <ul className="space-y-0.5 text-sm text-amber-800" aria-label="Changed pieces">{changed.map((p) => <li key={p.cell_id}><PeCode no={p.piece_no} />: {p.proposed} → {p.final}</li>)}</ul>}
         <ul className="space-y-1 text-sm" aria-label="Packets made">{packets.map((k) => <li key={k.box_id} className="flex flex-wrap items-center gap-x-2">
-          <Link href={`/packet?id=${k.box_id}`} className="underline"><PeCode no={k.box_no} /></Link><Tag t={k.tag} /><span>{k.pcs} pcs · {f2(k.ct)} ct · {k.vault_name ?? k.vault_no}</span></li>)}</ul>
+          <Link href={`/packet?id=${k.box_id}`} className="underline"><PeCode no={k.box_no} /></Link><Tag t={k.tag} /><span>{k.pcs} pcs · {f2(k.ct)} ct · {k.vault_name ?? k.vault_no}</span>
+          <span className="w-full text-slate-500" data-held-after>{heldAfter(h.pieces.filter((p) => p.final === k.tag))}</span></li>)}</ul>
         {!shown && boxes && labels.length > 0 && <Button kind="secondary" full onClick={show}>Show the packet label{labels.length === 1 ? '' : 's'}</Button>}
       </div>
       {shown && labels.length > 0 && <>
         <div className="no-print"><Button full onClick={() => void printDoc({ name: `Packet ${packets.map((k) => k.box_no).join(' ')}`, w: 62, h: 28.9, pages: '.label' })}>Print packet label{labels.length === 1 ? '' : 's'} · {labels.length}</Button>
           <p className="mt-1 text-xs text-slate-500">Brother 62 × 28.9 mm · margins None · scale 100%</p></div>
-        <div className="space-y-3 print:space-y-0" data-labels>{labels.map((b) => <LabelPaper key={b.id}><PacketLabel b={b} qr={b.box_no} code={peShown(b.box_no).code} chocolate={null} /></LabelPaper>)}</div>
+        <div className="space-y-3 print:space-y-0" data-labels>{labels.map((b) => <LabelPaper key={b.id}><PacketLabel b={b} qr={b.box_no} code={peShown(b.box_no).code} chocolate={null} held={h.pieces.filter((p) => p.final === packets.find((k) => k.box_id === b.id)?.tag).map((p) => ({ ran: p.ran, height: p.height, why: whyOf(p) }))} /></LabelPaper>)}</div>
       </>}
     </Card>);
 }
