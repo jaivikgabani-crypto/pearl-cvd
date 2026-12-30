@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -434,12 +434,49 @@ test.describe('keyboard', () => {
       const box = d.locator('input[data-kb-center]'), map = d.getByLabel('Holder map'); await box.focus(); await up(p); await box.fill('3.5'); await p.waitForTimeout(700); await seen(p, box, '3.5'); const m = (await map.boundingBox())!; expect(m.y).toBeGreaterThanOrEqual(0); expect(m.y + m.height).toBeLessThanOrEqual((await d.locator('.kb-box').boundingBox())!.y + 0.5); await shot(p, 'sheet-map');
       const last = d.getByLabel(/^Reason/); await last.focus(); await last.fill('typed wrong'); await p.waitForTimeout(900); await seen(p, last, 'typed wrong'); const r = (await last.boundingBox())!, s = (await save.boundingBox())!; expect(r.y + r.height, 'under Save').toBeLessThanOrEqual(s.y); expect(s.y + s.height).toBeLessThanOrEqual(f.height - f.kb); await shot(p, 'sheet-last');
     });
+    test('the number pad, the old value selected, and form buttons that keep the keyboard', async ({ page: p, baseURL }) => {
+      await open(p, 'laser', '/laser?job=lj1', baseURL!); const a = p.getByLabel('Piece 1 post-facing height (µm)');
+      await expect(a).toHaveAttribute('inputmode', 'decimal'); await expect(a).not.toHaveAttribute('type', 'number');   // the 3 × 4 pad, on an iPhone too
+      await a.tap(); await up(p); await p.keyboard.type('4700'); await seen(p, a, '4700');
+      await p.getByLabel('Piece 2 post-facing height (µm)').tap(); await a.tap({ position: { x: 8, y: 20 } }); await p.keyboard.type('3100'); await expect(a, 'typing replaces the old number').toHaveValue('3100');
+      await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Same height for all' }).tap(); await p.waitForTimeout(500);
+      await expect(a).toBeFocused(); await expect(p.locator('html')).toHaveAttribute('data-kb'); expect(Math.abs((await p.evaluate(() => scrollY)) - y), 'the page stays').toBeLessThan(2);
+    });
+    test('the page moves only as far as the next box needs', async ({ page: p, baseURL }) => {
+      await open(p, 'laser', '/laser?job=lj1', baseURL!); const box = (n: number) => p.getByLabel(`Piece ${n} post-facing height (µm)`); await box(1).focus(); await up(p);
+      for (let n = 2; n <= 12; n++) { const before = await p.evaluate(() => scrollY); await box(n).focus(); await p.waitForTimeout(500); const moved = (await p.evaluate(() => scrollY)) - before; expect(Math.abs(moved), `to piece ${n}`).toBeLessThanOrEqual(70); await seen(p, box(n), await box(n).inputValue()); }
+    });
     test('cycle result: the holder map stays above the keyboard from cell to cell', async ({ page: p, baseURL }) => {
       await open(p, 'supervisor', '/machine?code=PE23', baseURL!); const go = p.getByRole('button', { name: /make (the )?result|enter result/i }).first(); await go.click(); if (!(await p.getByLabel('Holder map').isVisible().catch(() => false))) await go.click({ timeout: 3000 }).catch(() => {}); const map = p.getByLabel('Holder map'); await expect(map).toBeVisible(); const n = await map.getByRole('button').count(); const box = p.locator('input[data-kb-center]'); await box.focus(); await up(p);
       for (const k of [1, 2, n]) { if (k === n) await map.getByRole('button').last().click(); await expect(box).toBeFocused(); await p.keyboard.type(`3.${k}`); await p.waitForTimeout(700); await seen(p, box, `3.${k}`); await expect(map.locator('[aria-current]')).toHaveAccessibleName(new RegExp(` ${k}(,|$)`));
         const m = (await map.boundingBox())!, b = (await box.boundingBox())!; expect(m.y, 'map cut off at the top').toBeGreaterThanOrEqual(0); expect(m.y + m.height, 'map above its box').toBeLessThanOrEqual(b.y); await shot(p, `result-${k}`); expect(m.y, 'map at the top').toBeLessThanOrEqual(16); if (k !== n) await box.press('Enter'); }
-      await box.press('Enter'); await expect(box).not.toBeFocused(); await up(p, false); await expect(p.locator('html')).not.toHaveAttribute('data-kb');
+      await map.getByRole('button').first().click(); await box.fill('3.6'); await p.locator('.kb-on').getByRole('button', { name: 'Next →' }).tap(); await expect(map.locator('[aria-current]')).toHaveAccessibleName(/ 3(,|$)/); await expect(box, 'the keyboard stays').toBeFocused();   // the iPhone pad has no Enter
+      await map.getByRole('button').last().click(); await box.press('Enter'); await expect(box).not.toBeFocused(); await up(p, false); await expect(p.locator('html')).not.toHaveAttribute('data-kb');
     });
+  });
+});
+
+// the iPhone's number pad has no minus key (owner 29-12-2026): a reading that can be below zero keeps a ± beside its box
+test('a chiller reading below zero can still be typed', async ({ page: p, baseURL }) => {
+  await mockServer(p, baseURL!); await openAs(p, 'admin', 'light', '/utilities'); await p.getByRole('button', { name: 'Chiller', exact: true }).click();
+  const ea = p.getByLabel('EA', { exact: true }); await expect(ea).toHaveValue('-10.4'); await ea.tap(); await p.keyboard.type('4.8'); await expect(ea).toHaveValue('4.8');
+  await p.getByRole('button', { name: 'EA: minus' }).tap(); await expect(ea).toHaveValue('-4.8');
+  await expect(p.getByRole('button', { name: 'Amps: minus' })).toHaveCount(0);
+});
+
+// live data that arrives while a reading is typed (owner 29-12-2026): nothing folds away, nothing typed is replaced
+test.describe('reading while the machine starts to send', () => {
+  for (const typed of [true, false]) test(typed ? 'a typed value stays in its box' : 'a box with the cursor in it does not fold', async ({ page: p, baseURL }) => {
+    await p.clock.install(); await mockServer(p, baseURL!); let send = false;
+    await p.route('**/rest/v1/rpc/telemetry_live', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' },
+      body: JSON.stringify(send ? [{ ...TELEMETRY[0], sample_at: new Date(Date.now() + 61_000).toISOString(), received_at: new Date(Date.now() + 61_000).toISOString() }] : []) }));
+    await openAs(p, 'operator', 'light', '/machine?code=PE01&do=reading'); const temp = p.getByLabel(/^Temp/).first(); await temp.focus(); if (typed) await temp.fill('941');
+    const card = p.getByRole('region', { name: 'Live parameters' }); await expect(card).toHaveCount(0);
+    send = true; const asked = p.waitForResponse('**/rpc/telemetry_live'); await p.clock.fastForward(61_000); await asked; await p.waitForTimeout(500);
+    await expect(temp).toBeFocused(); await expect(card).toHaveCount(0); if (typed) await expect(temp).toHaveValue('941');
+    await temp.blur(); await p.clock.fastForward(2000);
+    if (typed) { await expect(card).toHaveCount(0); await expect(temp).toHaveValue('941'); await p.getByRole('button', { name: 'Use live values again' }).click(); }
+    await expect(card).toBeVisible();
   });
 });
 

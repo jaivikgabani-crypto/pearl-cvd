@@ -94,7 +94,7 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold">Heights in µm</h2>
           {op && <button type="button" onClick={() => setOrder(order ? null : byDie(all, w.dia).map((x) => x.cell_no))} aria-pressed={!!order} className={chip(!!order)}>{order ? 'In piece order' : 'Sort by Die #'}</button>}</div>
         <p className="text-sm text-slate-600">Before is filled in from the laser. Tap the Sr # to hold a piece.</p>
-        <div className="space-y-1.5" role="group" aria-label="Height table" data-cols>
+        <div data-keep-kb className="space-y-1.5" role="group" aria-label="Height table" data-cols>
           <div className={`${grid} text-xs font-semibold text-slate-600`} aria-hidden><span>Sr #</span><span className="text-right">Before Polish Ht (µm)</span>{op && <span className="text-center">Die No.</span>}<span className="text-right">After Polish Ht (µm)</span><span className="text-right">Loss (µm)</span></div>
           {shown.map((x) => { const k = String(x.cell_no); const b = um(pre(x)), a = um(w.after[k]); const held = w.held[x.cell_no]; return (
             <div key={k} className="space-y-1">

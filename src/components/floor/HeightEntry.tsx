@@ -88,6 +88,7 @@ export default function HeightEntry({ cells, plot, start, values, onChange, labe
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); next(); } }}
             className="h-16 w-full min-w-0 rounded-xl px-4 text-3xl font-bold tabular-nums outline-none" placeholder="0.00" />
           <span className="pr-4 text-lg text-slate-500">mm</span>
+          <span data-keep-kb className="kb-on shrink-0 pr-1"><button type="button" onClick={next} className="h-11 rounded-lg btn-liquid px-4 font-semibold">{allDone && i === order.length - 1 ? 'Done' : 'Next →'}</button></span>
         </div>
         <div className="mt-2 flex h-7 items-center">
           {growth != null && (noGrow

@@ -46,17 +46,17 @@ const KB_MIN = 80;
 /** how much of the page the on-screen keyboard covers (px): the page keeps its height, only the visual viewport shrinks */
 export const keyboardInset = (inner: number, vvHeight: number, vvTop: number) => { const px = Math.round(inner - vvHeight - vvTop); return px > KB_MIN ? px : 0; };
 type View = { top: number; height: number };
-/** how far to scroll so a block sits in the middle of the clear strip; one taller than the strip starts at its top */
-export const centreDelta = (b: Span, view: View) => {
-  const lo = view.top + GAP, hi = view.top + view.height - clearOf(view.height);
-  return Math.round(Math.min((b.top + b.bottom) / 2 - (lo + hi) / 2, b.top - lo));
-};
 /** how far to scroll so a block starts at the top of the strip (the holder map with its box) */
 export const topDelta = (b: Span, view: View) => Math.round(b.top - view.top - GAP);
 /** the block, or a part of it, is under the notch, in the room kept under it or behind the keyboard */
 export const isHidden = (b: Span, view: View) => b.top < view.top || b.bottom > view.top + view.height - clearOf(view.height);
-/** 0 when the block already sits well inside the strip (the page does not move at every tap), else centred */
-export const placeDelta = (b: Span, view: View) => (b.top >= view.top + GAP && !isHidden(b, view) ? 0 : centreDelta(b, view));
+/** 0 when the block already sits inside the strip, else only as far as needed to bring it in (owner 29-12-2026: centring it made the page jump);
+ *  one taller than the strip starts at its top */
+export const placeDelta = (b: Span, view: View) => {
+  const lo = view.top + GAP, hi = view.top + view.height - clearOf(view.height);
+  if (b.top < lo) return Math.floor(b.top - lo);
+  return b.bottom > hi ? Math.ceil(Math.min(b.bottom - hi, b.top - lo)) : 0;
+};
 const motion = (): ScrollBehavior => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 const px = (name: string) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
@@ -104,10 +104,16 @@ const words = (el: Element) => `${el.getAttribute('aria-label') ?? ''} ${el.getA
 export const plainBox = (el: Element) => /^(search|password|email)$/.test(el.getAttribute('type') ?? '') || el.id === 'pin-input' || el.hasAttribute('data-own-enter')
   || /^(search|scan|find|filter)\b/i.test(words(el));
 
+/** a box for a number: the phone's 3 × 4 pad (not the PIN) */
+const numberBox = (el: EventTarget | null): el is HTMLInputElement => el instanceof HTMLInputElement && !el.readOnly && el.id !== 'pin-input'
+  && (el.type === 'number' || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') ?? ''));
+const selectAll = (el: HTMLInputElement) => { try { el.setSelectionRange(0, el.value.length); } catch { el.select(); } };
+
 /** whole app: follow the phone keyboard. html[data-kb] = it is up; --kb-inset = what it covers now; --kb-h = its height (room at the page end);
  *  --vv-top / --vv-h = the visible part (sheets, the holder map). */
 export function watchKeyboard() {
-  const vv = window.visualViewport; const root = document.documentElement; const timers = new Set<number>(); let since = 0, raf = 0, away = false;   // away: the person scrolled since this box was opened
+  const vv = window.visualViewport; const root = document.documentElement; let timer = 0, since = 0, raf = 0, away = false;   // away: the person scrolled since this box was opened
+  let tapped: HTMLInputElement | null = null, was = '';
   const touch = matchMedia('(pointer: coarse)');
   // the tallest window at this width: a browser that shrinks the whole page for the keyboard is noticed too
   let full = { w: innerWidth, h: innerHeight };
@@ -122,17 +128,30 @@ export function watchKeyboard() {
     return up && !was;
   };
   const place = () => { sync(); const a = document.activeElement; if (typing(a)) showAboveKeyboard(a); };
-  const stop = () => { timers.forEach(clearTimeout); timers.clear(); }; const onTouch = () => { away = true; stop(); };
-  const soon = (...ms: number[]) => { stop(); ms.forEach((t) => timers.add(window.setTimeout(place, t))); };
-  const onIn = (e: FocusEvent) => { if (!typing(e.target as Element)) return; since = Date.now(); away = false; sync(); soon(30, 180, 350, 600); };   // the keyboard slides in for ¼ to ⅓ s, then Safari moves its pill
+  const stop = () => clearTimeout(timer); const onTouch = () => { away = true; stop(); };
+  // ONE scroll per box, after the last thing that changes the visible part (owner 29-12-2026: several in a row fought Safari's own and bounced)
+  const soon = (ms: number) => { stop(); timer = window.setTimeout(place, ms); };
+  const onIn = (e: FocusEvent) => {
+    const t = e.target; if (!typing(t as Element)) return; since = Date.now(); away = false; sync();
+    soon(isOpen() ? 60 : 350);   // the keyboard slides in for ¼ to ⅓ s; already up (the next box) = at once
+    // the old number is selected, so typing replaces it (a second tap places the caret as usual); never once a key has changed it
+    tapped = touch.matches && numberBox(t) && t.value && t.value !== '-' ? t : null;
+    if (tapped) { const el = tapped, v = (was = el.value); window.setTimeout(() => { if (document.activeElement === el && el.value === v) selectAll(el); }, 0); }
+  };
+  const onClick = (e: Event) => { if (tapped && e.target === tapped && tapped.value === was) { e.preventDefault(); selectAll(tapped); } tapped = null; };   // the tap itself puts the caret down after focus
+  // a button that works on the form (inside data-keep-kb) does not take the keyboard away, so nothing moves under the finger
+  const onPress = (e: Event) => { const t = e.target as Element;
+    if (isOpen() && typing(document.activeElement) && t.closest('[data-keep-kb]') && t.closest('button, summary, label:has(input[type="checkbox"])')) e.preventDefault(); };
   const onOut = () => window.setTimeout(sync, 120);   // the next box may take over; the keyboard then stays
   // the keyboard came up, grew (word suggestions, another layout) or turned with the phone; it never pulls back someone who scrolled away
-  const onResize = () => { if (sync() || Date.now() - since < 900 || !away) soon(20, 180, 350); };
+  const onResize = () => { if (sync() || Date.now() - since < 900 || !away) soon(180); };
   // whoever types looks at the box again: back in sight when it is not
   const onType = (e: Event) => { const el = e.target as Element; if (!isOpen() || !typesText(el)) return; const v = strip(el); if (isHidden(el.getBoundingClientRect(), v)) { away = false; soon(0); } };
   const onPan = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); };   // an iPhone slides the visible part over the page
   document.addEventListener('focusin', onIn); document.addEventListener('focusout', onOut); document.addEventListener('touchmove', onTouch, { passive: true }); document.addEventListener('input', onType);
+  document.addEventListener('mousedown', onPress); document.addEventListener('mouseup', onClick);
   vv?.addEventListener('resize', onResize); vv?.addEventListener('scroll', onPan); window.addEventListener('resize', onResize);
   return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); document.removeEventListener('touchmove', onTouch); document.removeEventListener('input', onType);
+    document.removeEventListener('mousedown', onPress); document.removeEventListener('mouseup', onClick);
     vv?.removeEventListener('resize', onResize); vv?.removeEventListener('scroll', onPan); window.removeEventListener('resize', onResize); cancelAnimationFrame(raf); stop(); };
 }
