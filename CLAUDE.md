@@ -61,7 +61,7 @@ Every laser screen, check, height table, packet and the polish gate asks this fi
 - Slice: issued with expected slices per block + required post-facing height; the laser enters the slices achieved, pre and post of each → seeds. A chocolate to slice gets Side DLC + Separate with it by itself. A block that remains is lower but not faced unless Facing was issued.
 - Only faced pieces go to polish: both heights are there, and Facing was issued or height came off by facing. An Admin may override with a reason (logged).
 - Groups at issue: Side DLC + Separate + Facing · the same + Seed Remove · Slicing + Facing; the single processes stay for custom jobs. Seeds can only be faced.
-- What was asked (processes, target, slices) stays on top while the table scrolls (`WorkBar`).
+- What was asked (processes, target, slices) stays on top while the table scrolls (`WorkBar`). Seed Remove and Slice (owner 30-12-2026): one card per block and no copying between blocks; the lot header (`LotHeader`) leaves on scroll down, returns on scroll up and stays off while a box is filled.
 - Issues (laser, polish, dept transfer, owner, old Kodllin) and Receives (back from laser / polish, vault) are two tabs, never one list; `issue_history(p_dir)` filters on the server (0183).
 
 ## Pearl UI v1 (owner 27-12-2026, permanent): `docs/design-system.md`, tokens `src/styles/tokens.css`

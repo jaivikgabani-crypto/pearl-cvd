@@ -61,13 +61,11 @@ export default function LotHeader({ job, pieces, f, list, ct, last }: Props) {
   return (
     <div ref={ref} role="region" aria-label="Required work" className="lot-head lg-bar ui-hair sticky z-30 rounded-2xl border px-3 py-2 text-sm print:static">
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-base">{choc ? <PeCode no={choc.piece_no} hint={choc} /> : <LotTitle lot={laserLot(job, pieces)} />}</p>
-          <p className="text-slate-600 tabular-nums">{list.length} pcs{ct != null ? ` · ${Number(ct).toFixed(2)} ct` : ''}{ht ? ` · avg ${Math.round(ht * 1000)} µm` : ''}</p>
-        </div>
+        <p className="min-w-0 text-base">{choc ? <PeCode no={choc.piece_no} hint={choc} /> : <LotTitle lot={laserLot(job, pieces)} />}</p>
         <button type="button" onClick={next} disabled={all} aria-label={`${done} of ${list.length} done${all ? '' : ': go to the next block'}`} className="press h-11 shrink-0 whitespace-nowrap rounded-xl px-3 font-bold tabular-nums ring-1 ring-inset ring-slate-300">
           {done}/{list.length} {all ? '✓' : '· Next'}</button>
       </div>
+      <p className="text-slate-600 tabular-nums">{list.length} pcs{ct != null ? ` · ${Number(ct).toFixed(2)} ct` : ''}{ht ? ` · avg ${Math.round(ht * 1000)} µm` : ''}</p>
       <p className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-slate-200 pt-1"><b>{inOrder(job.processes ?? []).join(' + ')}</b>
         <span className="flex flex-wrap gap-x-3 font-semibold tabular-nums">{aims.map((a) => <span key={a} className="whitespace-nowrap">{a}</span>)}</span></p>
     </div>);

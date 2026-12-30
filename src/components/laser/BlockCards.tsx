@@ -32,7 +32,7 @@ export default function BlockCards({ job, f, list, set, onBox }: Props & { set: 
         const bt = beforeText(job, p, r), b = parseUm(bt), a = parseUm(r.a); const gone = converted(job, p, r), cut = slicing(job, p, r), off = seedOff(job, p, r);
         const sl = cut ? slicesOf(job, r) : []; const at = (k: number, v: object) => up({ slices: sl.map((s, x) => (x === k ? { ...s, ...v } : s)) }); const k = cut ? kerf(job, p, r) : null;
         const slot = (s: At) => `${p.key}:${s}`; const done = cardDone(job, p, r);
-        return <section key={p.key} aria-label={n} className={`space-y-1.5 rounded-2xl bg-white p-2.5 shadow-sm ${done && !r.hold ? 'ring-2 ring-emerald-600' : ''}`}>
+        return <section key={p.key} aria-label={n} className="space-y-1.5 rounded-2xl bg-white p-2.5 shadow-sm">
           <div className="flex min-h-11 items-center gap-2">
             <Sr p={p} open={open === p.key} held={!!r.hold} onClick={() => setOpen(open === p.key ? null : p.key)} />
             <span className="min-w-0 flex-1">{!p.inBatch && p.no && <PeCode no={p.no} />}</span>

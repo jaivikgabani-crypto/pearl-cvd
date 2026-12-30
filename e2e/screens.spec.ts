@@ -458,7 +458,7 @@ test.describe('keyboard', () => {
     test('block cards: the header leaves on the way down, comes back on the way up, and stays off while a box is filled', async ({ page: p, baseURL }) => {
       await open(p, 'laser', '/laser?job=lj2', baseURL!); const head = p.locator('.lot-head'); await expect(head).toContainText(/26 pcs · [\d.]+ ct · avg \d{4} µm/); await expect(head).toContainText('Seed 500 µm');
       const y = () => head.evaluate((e) => e.getBoundingClientRect().bottom); const by = async (d: number) => { await p.evaluate((x) => window.scrollBy(0, x), d); await p.waitForTimeout(500); };
-      const place = () => head.evaluate((e) => (e as HTMLElement).offsetTop);   // its place in the page never changes
+      const place = () => head.evaluate((e) => Math.round(e.nextElementSibling!.getBoundingClientRect().top + scrollY));   // what stands under it never moves in the page
       const at = await place(); await expect(head).not.toHaveAttribute('data-gone');
       await by(1500); await expect(head).toHaveAttribute('data-gone'); expect(await y(), 'off the screen').toBeLessThanOrEqual(0); await shot(p, 'head-away');
       await by(-10); await expect(head, 'a twitch does not bring it').toHaveAttribute('data-gone');
