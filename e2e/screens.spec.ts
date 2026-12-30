@@ -371,7 +371,7 @@ test.describe('sends', () => {
     await open(p, 'laser', '/laser?job=lj6', baseURL!); const plan = p.getByRole('region', { name: 'Cut plan' });
     await expect(plan.getByRole('img', { name: 'Cut plan: each block into 4 slices of 700 µm' })).toBeVisible(); await expect(plan).toContainText('avg 4500 µm'); await expect(plan).not.toContainText('Main');
     await p.getByRole('checkbox', { name: 'Main block remains' }).first().check(); await expect(plan).toContainText('Main');
-    expect((await plan.locator('svg').evaluate((e) => e.outerHTML)).length, 'a small picture').toBeLessThan(2500);
+    expect((await plan.locator('svg').evaluate((e) => e.outerHTML)).length, 'under 1 KiB, main block and all').toBeLessThan(1024);
   });
   test('approval: the side, a held piece with its ct', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/receive', baseURL!); const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack'); await p.getByLabel('Held piece ct').fill('4.5');
