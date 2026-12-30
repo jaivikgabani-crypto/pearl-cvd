@@ -12,11 +12,13 @@ import { usePinGate } from '@/components/SignOff';
 import { JobPackets } from '@/components/PacketCard';
 import type { Sent } from '@/components/SentLot';
 import PolishSend from '@/components/polish/Send';
+import Waves from '@/components/polish/Waves';
 import { isOwner, mayAct } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
 import { type PolishJob, sideLabel, usePolish } from '@/lib/polish';
 import { type HRange, jobHeights } from '@/lib/polishSend';
+import { mayTakeOff } from '@/lib/polishWaves';
 import { useSession } from '@/lib/session';
 
 const when = (s: string) => new Date(s).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -48,6 +50,7 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
   const [name] = useLotTexts([polishLot(job)]); const { board } = usePolish(); const ghantis = board?.ghantis ?? []; const on = board?.extra?.[job.id]?.ghanti ?? null; const [pickOn, setPickOn] = useState(false);
   const { person, boot, can } = useSession(); const { gate, pinEl } = usePinGate();
   const [asking, setAsking] = useState(false); const [why, setWhy] = useState(''); const [reason, setReason] = useState('');
+  const [wave, setWave] = useState<number | null>(null);   // the wave being taken off; null = the whole job (0203)
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
   const { waiting, handovers } = useHandovers(); const w = waiting(job.id);
   if (!person) return null;
@@ -61,6 +64,12 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
     <div className="space-y-4">
       {w && <p role="status" className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900">{op ? <><b>Accept this lot first</b> (on top of Polish). You can enter the work after that.</> : <><b>Waiting for {w.to ?? 'the polish person'} to accept</b> on their phone. The work can be entered after that.</>}</p>}
       {!job.pending && !job.id.includes(':') && <JobPackets job={job.id} />}
+      {((job.waves?.length ?? 0) > 1 || job.follows || job.followed_by || job.joins) && <section className="space-y-1 rounded-2xl bg-white p-3 text-sm shadow-sm" aria-label="Waves from the laser">
+        {(job.waves?.length ?? 0) > 1 && <Waves waves={job.waves!} detail />}
+        {job.joins && <p>Joins <b>{job.joins}</b> when accepted.</p>}
+        {job.follows && <p>Follow-up of <b>{job.follows}</b>: that one had gone back already.</p>}
+        {job.followed_by && <p>The rest of the batch came later: <b>{job.followed_by}</b>.</p>}
+      </section>}
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
       {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
         <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-slate-900">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
@@ -75,13 +84,15 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
       {open && !job.pending && <JobEdit job={{ dept: 'polish', id: job.id, side: job.side, notes: job.notes }} title={name} />}
       {open && may('polish.supervise') && !op && !job.pending && (
         <section className="rounded-2xl bg-white p-4 shadow-sm">
-          {!asking ? <button onClick={() => setAsking(true)} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button> : (
+          {!asking ? <div className="space-y-2">
+            {job.waves?.filter(mayTakeOff).map((w) => <button key={w.no} onClick={() => { setWave(w.no); setAsking(true); }} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Take off wave {w.no} · {w.pcs} pcs (sent by mistake)…</button>)}
+            <button onClick={() => { setWave(null); setAsking(true); }} className="h-12 w-full rounded-xl border border-red-300 font-semibold text-red-700">Cancel this job (sent by mistake)…</button></div> : (
             <div className="space-y-2">
-              <p className="text-sm text-slate-600">The pieces were not polished. Stock pieces go back to stock; batch pieces are back in the lab.</p>
+              <p className="text-sm text-slate-600">{wave ? `Only the pieces of wave ${wave} leave this card; the others stay with everything typed for them. ` : ''}The pieces were not polished. Stock pieces go back to stock; batch pieces are back in the lab.</p>
               <input autoFocus aria-label="Cancel reason" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why? e.g. wrong piece" className="h-12 w-full rounded-xl border border-slate-300 px-3" />
               <div className="flex gap-2">
-                <button disabled={!why.trim()} onClick={() => gate(`Cancel ${name}`, async () => { await act('polish.cancel', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, reason: why.trim() }, person.id); done(); })}
-                  className="h-12 flex-1 rounded-xl bg-red-600 font-semibold text-white disabled:opacity-40">Cancel job · PIN</button>
+                <button disabled={!why.trim()} onClick={() => gate(wave ? `Take wave ${wave} off ${name}` : `Cancel ${name}`, async () => { await act('polish.cancel', { job_id: job.id, job_no: job.job_no, batch_id: job.batch_id, reason: why.trim(), ...(wave ? { wave } : {}) }, person.id); done(); })}
+                  className="h-12 flex-1 rounded-xl bg-red-600 font-semibold text-white disabled:opacity-40">{wave ? `Take off wave ${wave}` : 'Cancel job'} · PIN</button>
                 <button onClick={() => { setAsking(false); setWhy(''); }} className="h-12 flex-1 rounded-xl border border-slate-300 font-semibold">Keep it</button>
               </div>
             </div>)}

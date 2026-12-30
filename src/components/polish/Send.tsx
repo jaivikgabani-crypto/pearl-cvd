@@ -25,13 +25,14 @@ import { lossOf, shareOf } from '@/lib/passes';
 import type { PhotoRef } from '@/lib/photos';
 import { type PolishJob, type PolishPiece, sideLabel } from '@/lib/polish';
 import { byDie, ctWarning, hRange, initialH, type PolishWork, preOff, sendProblem, sendRows } from '@/lib/polishSend';
+import { pieceKey, staleWeigh } from '@/lib/polishWaves';
 import { useServerDraft } from '@/lib/serverDraft';
 import { useSession } from '@/lib/session';
 
 const card = 'rounded-2xl bg-white p-4 shadow-sm';
 const chip = (on: boolean) => `min-h-11 rounded-xl border px-3 text-sm font-semibold ${on ? 'ui-picked' : 'border-slate-200 bg-white text-slate-700'}`;
 /** `ver`: the piece numbers it was typed with (0153) */
-interface Draft extends PolishWork { ver: number; total: string; photos: PhotoRef[]; /** the pieces that go now; null = all */ some: number[] | null }
+interface Draft extends PolishWork { ver: number; total: string; photos: PhotoRef[]; /** the pieces that go now; null = all */ some: number[] | null; /** the pieces the total and photo are of (0203): a wave that arrives makes them void */ for: string }
 const without = <T,>(o: Record<string | number, T>, gone: number[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !gone.includes(Number(k))));
 
 function Hold({ x, held, ct, setCt, set, close }: { x: PolishPiece; held?: string; /** its own ct: it leaves the group (0184) */ ct: string; setCt: (v: string) => void; set: (r: string | null) => void; close: () => void }) {
@@ -50,12 +51,14 @@ function Hold({ x, held, ct, setCt, set, close }: { x: PolishPiece; held?: strin
 export default function PolishSend({ job: whole, reason, onSent }: { job: PolishJob; reason?: string; onSent: (s: Sent) => void }) {
   const all = whole.pieces; const [ver] = useState(() => layoutVer(whole));
   const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [sid, setSid] = useState(() => uuid());
-  const [blank] = useState<Draft>(() => ({ ver, pre: {}, after: {}, dia: {}, held: {}, total: '', photos: [], some: null }));
-  const d = useServerDraft<Draft>('polish', whole.id, blank); const w: Draft = d.v.ver === ver ? { ...blank, ...d.v } : blank;   // pieces were moved since: the old numbers say nothing
+  const [blank] = useState<Draft>(() => ({ ver, pre: {}, after: {}, dia: {}, held: {}, total: '', photos: [], some: null, for: '' }));
+  const d = useServerDraft<Draft>('polish', whole.id, blank); const typed: Draft = d.v.ver === ver ? { ...blank, ...d.v } : blank;   // pieces were moved since: the old numbers say nothing
   const [err, setErr] = useState<string | null>(null); const [order, setOrder] = useState<number[] | null>(null); const [open, setOpen] = useState<number | null>(null); const [allPre, setAllPre] = useState('');
-  const put = (v: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => { setErr(null); d.set((x) => { const b = x.ver === ver ? { ...blank, ...x } : blank; return { ...b, ...(typeof v === 'function' ? v(b) : v) }; }); };
+  // a total typed by an older app says nothing about its pieces: they are the ones on the card now (the server voids it when others join, 0188 / 0203)
+  const put = (v: Partial<Draft> | ((x: Draft) => Partial<Draft>)) => { setErr(null); d.set((x) => { const b = x.ver === ver ? { ...blank, ...x } : blank; if (!b.for && (b.total || b.photos.length)) b.for = key; return { ...b, ...(typeof v === 'function' ? v(b) : v) }; }); };
   // some of the pieces can go back now (0173): the rest stays on this job
-  const some = w.some && w.some.filter((k) => all.some((x) => x.cell_no === k)); const part = !!some && some.length < all.length; const job: PolishJob = part ? { ...whole, pieces: all.filter((x) => some!.includes(x.cell_no)), weight_in: shareOf(whole.weight_in, all, all.filter((x) => some!.includes(x.cell_no))) } : whole;
+  const some = typed.some && typed.some.filter((k) => all.some((x) => x.cell_no === k)); const part = !!some && some.length < all.length; const job: PolishJob = part ? { ...whole, pieces: all.filter((x) => some!.includes(x.cell_no)), weight_in: shareOf(whole.weight_in, all, all.filter((x) => some!.includes(x.cell_no))) } : whole;
+  const key = pieceKey(job.pieces); const stale = staleWeigh(typed, key); const w: Draft = stale ? { ...typed, total: '', photos: [] } : typed;
   // a total ct counts only for the pieces it was weighed with: another pick, another weighing
   const [reweigh, setReweigh] = useState(false);
   const pickSome = (next: number[] | null) => { const set = (s: number[] | null) => all.map((x) => x.cell_no).filter((k) => !s || s.includes(k)).join(); const changed = set(next) !== set(some);
@@ -67,7 +70,8 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
   // ct off beside height off, once every piece has its height (0173)
   const polished = job.pieces.filter((x) => !w.held[x.cell_no]); const ready = polished.length > 0 && polished.every((x) => um(w.after[x.cell_no]) && um(pre(x)));
   const loss = warn || !t ? null : lossOf({ dept: 'polish', wi: job.weight_in, wo: t, pcs: n, ...(ready ? { hb: hRange(polished.map((x) => um(pre(x))! / 1000))?.avg, ha: hRange(polished.map((x) => um(w.after[x.cell_no])! / 1000))?.avg } : {}) });
-  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...job.pieces].sort((a, b) => order.indexOf(a.cell_no) - order.indexOf(b.cell_no)) : [...job.pieces].sort((a, b) => a.cell_no - b.cell_no);
+  const at = (k: number) => { const i = order!.indexOf(k); return i < 0 ? order!.length + k : i; };   // a piece that joined since the sort: after the others
+  const off = polished.filter((x) => preOff(w, x)); const shown = order ? [...job.pieces].sort((a, b) => at(a.cell_no) - at(b.cell_no)) : [...job.pieces].sort((a, b) => a.cell_no - b.cell_no);
   const send = () => {
     const bad = sendProblem(job.pieces, w, w.total, w.photos.length); setErr(bad); if (bad) return;
     gate(`Send ${part ? `${n} of ${all.length}` : n} pcs · ${t.toFixed(2)} ct to Lab Office Vault`, async () => {
@@ -118,13 +122,14 @@ export default function PolishSend({ job: whole, reason, onSent }: { job: Polish
         {op && <p className="text-xs text-slate-600">Die No. is optional. Only polish sees it.</p>}
       </section>
       <section className={`${card} space-y-2`} aria-label="Weight">
-        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => { setReweigh(false); put({ total: v }); }} />
+        <Num label={part ? `Total ct of these ${n} pieces only${nh ? ', held ones too' : ''}` : `Total ct of all ${n} pieces together${nh ? ', held ones too' : ''}`} ariaLabel="Total ct" unit="ct" value={w.total} onChange={(v) => { setReweigh(false); put((s) => ({ total: v, for: key, photos: s.for === key ? s.photos : [] })); }} />
+        {stale && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>The pieces on this card changed.</b> Weigh all {n} again and take a new group photo. The heights and Die Nos. typed are all kept.</p>}
         {job.weight_in != null && <p className="text-sm text-slate-600">{part ? 'About ' : ''}{Number(job.weight_in).toFixed(3)} ct went to polish{part ? ` for these ${n} (their share of ${Number(whole.weight_in).toFixed(3)} ct)` : ''}. The new total takes its place.</p>}
         {nh > 0 && <p className="text-sm text-slate-600">Weigh the held piece{nh === 1 ? '' : 's'} with the others. {nh === 1 ? 'Its' : 'Their'} own ct is then taken off by itself.</p>}
         {warn && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><b>Check the scale.</b> {warn} You can still send it.</p>}
         <LossNote l={loss} />
       </section>
-      <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put({ photos: v })} required /></section>
+      <section className={card} aria-label="Group photo"><PhotoInput label="Group photo: every piece clearly in it" kind="polish" value={w.photos} onChange={(v) => put((s) => ({ photos: v, for: key, total: s.for === key ? s.total : '' }))} required /></section>
       {err && <p className="text-sm font-medium text-red-700" role="alert">{err}</p>}
       <button type="button" onClick={send} disabled={d.state === 'conflict' || d.state === 'loading'} className="min-h-14 w-full rounded-2xl btn-liquid px-3 py-2 text-lg font-semibold disabled:opacity-50">{part ? `Send ${n} of ${all.length} to Lab Office Vault` : 'Send to Lab Office Vault'}{t > 0 ? ` · ${t.toFixed(2)} ct` : ''} · PIN</button>
       </>}

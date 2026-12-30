@@ -181,3 +181,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-30 PR 182: migration 0201 (PLC idle power, 5-min cadence, Treatment recipe, chamber) NOT applied live; Run Feed v2 (grouped moves, PLC+operator card, detail sheets, pinned header); scrub charts, recipe badge, O2 gated; worker +5.6 KiB gzip (2,725 KiB).
 - 2026-12-30 One-off on Neon: PKT-58 (B23823-B23832, 232.240 ct) in_batch -> available after polish PJ/0037; its batch PE08/P00157 was finished. scripts/oneoff/2026-12-30_unstick_pkt58_blocks.sql
 - 2026-12-30 PR 183: admin observation chips (migration 0202, NOT applied live) + drag to pick on defect and watch holder maps.
+2026-12-30 PR #184: polish waves (0203, not applied): per-wave record, join by batch/source packet, follow-up link, take a wave off; typed total voided when pieces change.

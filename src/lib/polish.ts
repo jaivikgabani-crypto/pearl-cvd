@@ -6,6 +6,7 @@ import { kvGet, kvSaveSoon, type OutboxItem } from './db';
 import type { Batch } from './floor';
 import { itemsSince, subscribe } from './outbox';
 import { shareOf } from './passes';
+import type { Wave } from './polishWaves';
 import { poll, sharedRefresh } from './shared';
 import { supabase } from './supabase';
 import type { Roster } from './peCode';
@@ -32,7 +33,8 @@ export interface PolishJob { id: string; job_no: string | null; batch_id: string
   status: string; issued_at: string; received_at: string | null; to: string | null; by: string | null; notes: string | null; pieces: PolishPiece[]; pending?: boolean;
   /** ct that went to polish, when it is known; ct polish sent back (0159) */ weight_in?: number | null; weight_out?: number | null;
   /** a part of this job no. (some pieces came back earlier), and why it went again (0173) */ part_of?: string | null; rework?: { no?: string | null; why: string } | null;
-  /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[] }
+  /** machine + run of the batch, or of each stock piece (0123) */ names?: { machine: string | null; run: string | null }[];
+  /** what the laser sent, wave by wave; the card of this batch that had gone back before it, and the one that came after; the card a lot not yet accepted will join (0203) */ waves?: Wave[]; follows?: string; followed_by?: string; joins?: string }
 export interface AcidJob { id: string; job_no: string | null; batch_id: string | null; received_at: string; notes: string | null; pieces: number }
 export interface PolishBoard { server_time: string; open: PolishJob[]; recent: PolishJob[];
   /** 0131: ghanti roster, polished jobs waiting for acid boiling, ghanti / acid per job */
@@ -49,7 +51,7 @@ export function projectPolish(base: PolishBoard | null, items: OutboxItem[]): Po
     } else if (it.kind === 'polish.ghanti') {
       b.extra = { ...b.extra, [p.job_id]: { acid: null, laser_output: false, ...b.extra?.[p.job_id], ghanti: p.code ?? null } };
     } else if (it.kind === 'polish.cancel') {
-      b.open = b.open.filter((j) => j.id !== p.job_id);
+      if (!p.wave) b.open = b.open.filter((j) => j.id !== p.job_id);   // one wave taken off (0203): the card stays
     } else if (it.kind === 'polish.receive' || it.kind === 'polish.send') {
       const k = b.open.findIndex((j) => j.id === p.job_id);
       if (k >= 0) { const cells = Array.isArray(p.cells) && p.cells.length ? p.cells as number[] : null; const whole = b.open[k]; const some = !!cells && whole.pieces.some((x) => !cells.includes(x.cell_no));
