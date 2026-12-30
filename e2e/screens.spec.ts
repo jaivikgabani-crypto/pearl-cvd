@@ -179,8 +179,8 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // 0179: the laser table, slices, the approval, the polish table in µm, the history
   { name: 'laser-lot', role: 'laser', path: '/laser?job=lj1', act: async (p) => { await text(p, 'Heights of the blocks'); await none(p, 'Whole chocolate'); await text(p, 'Pre-facing µm'); await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2, 3]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await text(p, '3 of 26 now');
     await p.getByRole('button', { name: /^Done \(3 of 26\)/ }).click(); await text(p, /Sending 3 of 26 pcs/); await col(p, /^Piece \d+ post-facing height/, (i) => String(3000 + i)); await text(p, /^-?2\d\d$/); await p.getByLabel('Total ct of the blocks').fill('21.5'); await p.getByRole('button', { name: /Polish/ }).first().click(); await text(p, /Test Incharge/); await text(p, 'Saved'); } },
-  { name: 'laser-slice', role: 'laser', path: '/laser?job=lj6', act: async (p) => { await text(p, /Expected slices per block/); await text(p, /700 µm/); await text(p, 'Slices achieved'); await expect(p.getByRole('region', { name: 'Required work' })).toContainText(/Slice.*To 700 µm.*Slices 4/); await expect(p.getByLabel(/slice \d.*post-facing/i)).toHaveCount(12); await expect(p.getByRole('checkbox', { name: /Main block remains/ }).first()).not.toBeChecked(); await col(p, /slice \d.*pre-facing/i, () => '1200'); await text(p, /4800 of 4500 µm used · 300 too much/); await expect(p.getByRole('button', { name: /^3 of 3 done|^0 of 3 done/ })).toBeVisible(); } },
-  { name: 'laser-seeds', role: 'laser', path: '/laser?job=lj2', act: async (p) => { await text(p, 'Heights, block by block'); await text(p, 'Weigh the seeds'); await expect(p.getByRole('region', { name: 'Piece 26', exact: true })).toHaveCount(1); await p.getByLabel('Piece 1 post-facing height (µm)', { exact: true }).fill('3100'); await p.getByLabel('Seed of piece 1 post-facing height (µm)').fill('500'); await p.getByLabel('Total ct of the blocks').focus(); await text(p, '0 of 26'); } },
+  { name: 'laser-slice', role: 'laser', path: '/laser?job=lj6', act: async (p) => { await text(p, /Expected slices per block/); await text(p, /700 µm/); await text(p, 'Slices achieved'); await expect(p.getByRole('region', { name: 'Required work' })).toContainText(/Slice \+ Same Ht Facing.*To 700 µm.*4 slices/); await expect(p.getByLabel(/slice \d.*post-facing/i)).toHaveCount(12); await expect(p.getByRole('checkbox', { name: /Main block remains/ }).first()).not.toBeChecked(); await col(p, /slice \d.*pre-facing/i, () => '1200'); await text(p, /4800 of 4500 µm used · 300 too much/); await expect(p.getByRole('button', { name: /^0 of 3 done/ })).toBeVisible(); } },
+  { name: 'laser-seeds', role: 'laser', path: '/laser?job=lj2', act: async (p) => { await text(p, 'Weigh the seeds'); await expect(p.getByRole('region', { name: 'Piece 26', exact: true })).toHaveCount(1); await p.getByLabel('Piece 1 post-facing height (µm)', { exact: true }).fill('3100'); await p.getByLabel('Seed of piece 1 post-facing height (µm)').fill('500'); await p.getByLabel('Total ct of the blocks').focus(); await text(p, '0/26 · Next'); } },
   { name: 'laser-separate', role: 'laser', path: '/laser?job=lj5', act: async (p) => { await text(p, 'Height (µm)'); await none(p, /Pre-facing/); await expect(p.getByLabel('Piece 1 height (µm)')).toHaveCount(1); await expect(p.getByRole('button', { name: /^Polish/ })).toBeDisabled(); await text(p, /Not faced: an unfaced piece cannot be polished/); } },
   { name: 'laser-issue', role: 'supervisor', path: '/laser?issue=ch62', act: async (p) => { await p.getByRole('button', { name: 'Side DLC + Separate + Facing', exact: true }).click(); await expect(p.getByLabel('Required post-facing height')).toHaveValue(/^\d{4}$/); await text(p, /Average of the picked pieces/); await p.getByRole('button', { name: 'Side DLC + Separate + Slicing + Facing' }).click();
     await expect(p.getByRole('button', { name: 'Separate', exact: true })).toBeDisabled(); await expect(p.getByLabel('Required post-facing height')).toHaveValue(''); await p.getByLabel('Expected slices per block').fill('4'); await p.getByLabel('Required post-facing height').fill('0.7'); await text(p, /700 µm \(0.70 mm\)/); } },
@@ -354,30 +354,18 @@ test.describe('sends', () => {
     await p.getByRole('button', { name: 'Clear', exact: true }).click(); await p.getByLabel('Piece numbers to send').fill('1-5, 12'); await p.getByRole('button', { name: 'Pick', exact: true }).click(); expect(await picked(p)).toEqual([...span(1, 5), 12]);
     await p.getByRole('button', { name: 'Piece 12', exact: true }).press('Space'); expect(await picked(p)).toEqual(span(1, 5));   // keyboard
   });
-  // PR #180 (owner 29-12-2026): one card per block; fills write only empty boxes, and the payload is the one typing gives
-  test('laser: seed remove cards, quick fills into empty boxes only', async ({ page: p, baseURL }) => {
+  // PR #180: one card per block, an empty box holds no number, and one line on top takes the cursor to the next block
+  test('laser: seed remove cards, the order of the boxes, the tick, Next, and a fill of empty boxes only', async ({ page: p, baseURL }) => {
     await open(p, 'laser', '/laser?job=lj2', baseURL!); const pre = (n: number) => p.getByLabel(`Piece ${n} pre-facing height (µm)`, { exact: true }), post = (n: number) => p.getByLabel(`Piece ${n} post-facing height (µm)`, { exact: true }), sb = (n: number) => p.getByLabel(`Seed of piece ${n} pre-facing height (µm)`), sa = (n: number) => p.getByLabel(`Seed of piece ${n} post-facing height (µm)`);
-    await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2, 3, 4]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await p.getByRole('button', { name: /^Done \(4 of 26\)/ }).click();
-    // the order of the boxes is the order of measuring: block, then its seed, then the next block
+    await p.getByRole('button', { name: 'Only some now' }).click(); for (const n of [1, 2, 3]) await p.getByRole('button', { name: `Piece ${n}`, exact: true }).click(); await p.getByRole('button', { name: /^Done \(3 of 26\)/ }).click();
+    for (const b of [pre(1), post(1), sb(1), sa(1)]) await expect(b, 'no number that nobody typed').not.toHaveAttribute('placeholder');
+    await none(p, /Same as above|Fill below/); await expect(p.getByRole('img', { name: 'Piece 1 done' })).toHaveCount(0);
     await pre(1).fill('3200'); for (const b of [post(1), sb(1), sa(1), pre(2)]) { await p.locator(':focus').press('Enter'); await expect(b).toBeFocused(); }
-    await post(1).fill('3100'); await sb(1).fill('700'); await sa(1).fill('500');
-    await post(2).fill('3050');
-    await p.getByRole('button', { name: 'Piece 2: same as above' }).click(); await expect(pre(2)).toHaveValue('3200'); await expect(post(2), 'what was typed stays').toHaveValue('3050'); await expect(sa(2)).toHaveValue('500');
-    await expect(pre(3), 'nothing is filled by itself').toHaveValue(''); await expect(p.getByRole('button', { name: /^2 of 4 done/ })).toBeVisible();
-    await p.getByRole('button', { name: /^2 of 4 done/ }).click(); await expect(pre(3)).toBeFocused();
-    // a height typed last goes into the box with the cursor, then into the next empty one
-    await p.getByRole('button', { name: 'Put 3100 µm in the next empty box' }).click(); await expect(pre(3)).toHaveValue('3100'); await p.getByRole('button', { name: 'Put 500 µm in the next empty box' }).click(); await expect(post(3)).toHaveValue('500'); await expect(post(3)).toBeFocused();
-    await post(3).fill('3090');
-    await p.getByRole('button', { name: 'Piece 2: fill empty below' }).click(); await expect(post(3), 'what was typed stays').toHaveValue('3090'); await expect(pre(3)).toHaveValue('3100'); await expect(sa(4)).toHaveValue('500'); await expect(post(4)).toHaveValue('3050'); await text(p, /4 of 4/);
-    // Same height for all: empty boxes only, pre as well as post
-    await p.getByRole('button', { name: 'Piece 4: hold or more' }).click(); await p.getByRole('button', { name: 'Close' }).click(); await pre(4).fill(''); await p.getByRole('button', { name: 'Same height for all blocks' }).click(); await p.getByLabel('The blocks: pre-facing height for all (µm)').fill('3300'); await p.getByLabel('The blocks: post-facing height for all (µm)').fill('2900'); await p.getByRole('button', { name: 'Fill', exact: true }).click();
-    await expect(pre(4)).toHaveValue('3300'); await expect(pre(1)).toHaveValue('3200'); await expect(post(1)).toHaveValue('3100');
-    await p.getByLabel('Total ct of the blocks').fill('20'); await p.getByLabel('Total ct of the seeds').fill('2');
-  });
-  test('laser: slice cards, a slice filled from the block above', async ({ page: p, baseURL }) => {
-    await open(p, 'laser', '/laser?job=lj6', baseURL!); const slice = (n: number, k: number, w: 'pre' | 'post') => p.getByLabel(`Piece ${n}, slice ${k} ${w}-facing height (µm)`);
-    await slice(1, 1, 'pre').fill('800'); await slice(1, 1, 'post').fill('700'); await slice(2, 1, 'pre').fill('790'); await p.getByRole('button', { name: 'Piece 2: same as above' }).click();
-    await expect(slice(2, 1, 'pre'), 'what was typed stays').toHaveValue('790'); await expect(slice(2, 1, 'post')).toHaveValue('700'); await expect(slice(2, 2, 'pre')).toHaveValue(''); await expect(p.getByLabel('Piece 2 height before slicing (µm)'), 'a floor height stays').toHaveValue('4500');
+    await post(1).fill('3100'); await sb(1).fill('700'); await sa(1).fill('500'); await expect(p.getByRole('img', { name: 'Piece 1 done' })).toBeVisible();
+    await post(1).focus(); await p.getByRole('button', { name: /^1 of 3 done/ }).evaluate((b: HTMLButtonElement) => b.click()); await expect(pre(2)).toBeFocused();
+    await post(2).fill('3050'); await p.getByText('Fill many at once').click(); await p.getByRole('button', { name: 'After = 500 µm for all seeds' }).click(); await expect(sa(2)).toHaveValue('500'); await expect(post(2), 'what was typed stays').toHaveValue('3050');
+    await p.getByRole('button', { name: 'Same height for all blocks' }).click(); await p.getByLabel('The blocks: pre-facing height for all (µm)').fill('3300'); await p.getByLabel('The blocks: post-facing height for all (µm)').fill('2900'); await p.getByRole('button', { name: 'Fill', exact: true }).click();
+    await expect(pre(3)).toHaveValue('3300'); await expect(pre(1)).toHaveValue('3200'); await expect(post(1)).toHaveValue('3100'); await expect(post(2)).toHaveValue('3050');
   });
   test('approval: the side, a held piece with its ct', async ({ page: p, baseURL }) => {
     await open(p, 'supervisor', '/receive', baseURL!); const c = p.getByRole('region', { name: 'Pieces to approve' }); if (!(await c.isVisible())) await p.getByText('PKT-61-A').first().click(); await p.getByRole('button', { name: 'Hold piece 4' }).click(); await p.getByRole('button', { name: 'REJECT', exact: true }).click(); await p.getByLabel('Why is it held').fill('crack'); await p.getByLabel('Held piece ct').fill('4.5');
@@ -467,13 +455,20 @@ test.describe('keyboard', () => {
       await p.waitForTimeout(900); const y = await p.evaluate(() => scrollY); await p.getByRole('button', { name: 'Same height for all' }).tap(); await p.waitForTimeout(500);
       await expect(a).toBeFocused(); await expect(p.locator('html')).toHaveAttribute('data-kb'); expect(Math.abs((await p.evaluate(() => scrollY)) - y), 'the page stays').toBeLessThan(2);
     });
-    test('block cards: the box stands clear, a chip and a quick fill keep the keyboard', async ({ page: p, baseURL }) => {
-      await open(p, 'laser', '/laser?job=lj2', baseURL!); const a = p.getByLabel('Piece 1 post-facing height (µm)', { exact: true }), z = p.getByLabel('Piece 2 post-facing height (µm)', { exact: true });
-      await a.tap(); await up(p); await p.keyboard.type('3100'); await seen(p, a, '3100'); await p.locator(':focus').press('Enter'); await p.waitForTimeout(500);
-      await p.getByRole('button', { name: 'Put 3100 µm in the next empty box' }).tap(); await p.waitForTimeout(700); const s = p.getByLabel('Seed of piece 1 pre-facing height (µm)'); await expect(s).toBeFocused(); await seen(p, s, '3100'); await expect(p.locator('html')).toHaveAttribute('data-kb');
-      await p.getByRole('button', { name: /done: go to the next empty block/ }).tap(); await p.waitForTimeout(900); await expect(p.locator('html')).toHaveAttribute('data-kb'); await z.tap(); await p.keyboard.type('3000'); await p.waitForTimeout(900); await seen(p, z, '3000'); await shot(p, 'cards');
-      await p.getByRole('button', { name: 'Piece 2: fill empty below' }).tap(); await expect(z).toBeFocused(); await expect(p.locator('html')).toHaveAttribute('data-kb'); await expect(p.getByLabel('Piece 3 post-facing height (µm)', { exact: true })).toHaveValue('3000');
-      expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
+    test('block cards: the header leaves on the way down, comes back on the way up, and stays off while a box is filled', async ({ page: p, baseURL }) => {
+      await open(p, 'laser', '/laser?job=lj2', baseURL!); const head = p.locator('.lot-head'); await expect(head).toContainText(/26 pcs · [\d.]+ ct · avg \d{4} µm/); await expect(head).toContainText('Seed 500 µm');
+      const y = () => head.evaluate((e) => e.getBoundingClientRect().bottom); const by = async (d: number) => { await p.evaluate((x) => window.scrollBy(0, x), d); await p.waitForTimeout(500); };
+      const place = () => head.evaluate((e) => (e as HTMLElement).offsetTop);   // its place in the page never changes
+      const at = await place(); await expect(head).not.toHaveAttribute('data-gone');
+      await by(1500); await expect(head).toHaveAttribute('data-gone'); expect(await y(), 'off the screen').toBeLessThanOrEqual(0); await shot(p, 'head-away');
+      await by(-10); await expect(head, 'a twitch does not bring it').toHaveAttribute('data-gone');
+      await by(-60); await expect(head).not.toHaveAttribute('data-gone'); expect(await y()).toBeGreaterThan(60); await shot(p, 'head-back');
+      const a = p.getByLabel('Piece 12 post-facing height (µm)', { exact: true }); await a.focus(); await expect(head).toHaveAttribute('data-gone'); await up(p); await p.keyboard.type('3100'); await seen(p, a, '3100'); await shot(p, 'cards');
+      await by(-200); await expect(head, 'not while the keyboard is up').toHaveAttribute('data-gone'); expect(await y()).toBeLessThanOrEqual(0);
+      await a.blur(); await up(p, false); await expect(head, 'closing the keyboard does not pop it in').toHaveAttribute('data-gone');
+      await by(-60); await expect(head).not.toHaveAttribute('data-gone');
+      await p.getByRole('button', { name: /done: go to the next block/ }).tap(); const z = p.getByLabel('Piece 13 pre-facing height (µm)', { exact: true }); await expect(z, 'the block after the one last typed in').toBeFocused(); await expect(head).toHaveAttribute('data-gone');
+      expect(await place()).toBe(at); expect(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
     });
     test('the page moves only as far as the next box needs', async ({ page: p, baseURL }) => {
       await open(p, 'laser', '/laser?job=lj1', baseURL!); const box = (n: number) => p.getByLabel(`Piece ${n} post-facing height (µm)`); await box(1).focus(); await up(p);

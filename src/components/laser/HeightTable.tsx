@@ -13,16 +13,16 @@ import type { LaserJob } from '@/lib/laser';
 import { aimsOf, POST, PRE, SEED_REMOVE, SLICE } from '@/lib/laserRules';
 
 type J = Pick<LaserJob, 'processes' | 'slices_per' | 'target_um' | 'sr_target_um'>;
-const PAIR = ['Sr #', `${PRE} µm`, `${POST} µm`, 'Loss']; export const hint = (um: number | null | undefined) => (um ? String(um) : undefined);
+const PAIR = ['Sr #', `${PRE} µm`, `${POST} µm`, 'Loss']; const hint = (um: number | null | undefined) => (um ? String(um) : undefined);
 export const clean = (t: string) => t.replace(',', '.').replace(/[^0-9.]/g, '');
 /** one height in µm. `known`: it was filled in, so Next passes it by */
-export function UmBox({ value, onChange, label, known, bad, placeholder, col, tidy = tidyUm, slot, onDone }: { value: string; onChange: (v: string) => void; label: string; known?: boolean; bad?: boolean; placeholder?: string; /** Next stays in this column */ col?: string; tidy?: (t: string) => string;
-  /** which box of which card (BlockCards) */ slot?: string; /** left after typing in it */ onDone?: (v: string) => void }) {
+export function UmBox({ value, onChange, label, known, bad, placeholder, col, tidy = tidyUm, slot }: { value: string; onChange: (v: string) => void; label: string; known?: boolean; bad?: boolean; placeholder?: string; /** Next stays in this column */ col?: string; tidy?: (t: string) => string;
+  /** which box of which card (BlockCards): dashed while empty, so nobody takes it for a number */ slot?: string }) {
   const nk = useNumKeys(); const [typed, setTyped] = useState(false);
   return <input {...nk} value={value} aria-label={label} aria-invalid={bad || undefined} placeholder={placeholder} data-col={col} data-slot={slot} enterKeyHint="next" tabIndex={known && !typed ? -1 : undefined}
-    onChange={(e) => { setTyped(true); onChange(clean(e.target.value)); }} onBlur={() => { setTyped(false); const t = tidy(value); if (t !== value) onChange(t); if (typed) onDone?.(t); }}
+    onChange={(e) => { setTyped(true); onChange(clean(e.target.value)); }} onBlur={() => { setTyped(false); const t = tidy(value); if (t !== value) onChange(t); }}
     onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); focusNextField(e.currentTarget); } }}
-    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${bad ? 'border-red-500' : 'border-slate-300'}`} />;
+    className={`h-12 w-full min-w-0 rounded-lg border bg-white px-2 text-right text-lg tabular-nums text-slate-900 outline-none focus:ring-2 focus:ring-slate-900 ${slot ? (value ? `font-bold ${bad ? 'border-2 border-red-500' : 'border-slate-500'}` : 'border-2 border-dashed border-slate-400 !bg-slate-500/5') : bad ? 'border-red-500' : 'border-slate-300'}`} />;
 }
 export const GRID = 'grid grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1fr)_3.25rem] items-center gap-1.5';
 const ONE = 'grid grid-cols-[2.75rem_minmax(0,1fr)_3.25rem] items-center gap-1.5';
