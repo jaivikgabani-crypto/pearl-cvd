@@ -90,8 +90,6 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
     const x = { ...defects }; if (x[k]) delete x[k]; else x[k] = 1; set({ defects: x });
   };
   const step = (k: string, n: number) => set({ defects: { ...defects, [k]: Math.max(1, (defects[k] ?? 1) + n) } });
-  const tapCell = (no: number) => { if (!pick) return; const c = pieces[pick] ?? [];
-    setPieces({ ...pieces, [pick]: c.includes(no) ? c.filter((x) => x !== no) : [...c, no] }); };
   const active = ISSUES.find((i) => i.key === pick); const states = pieceStates(m.cycle); const [hint, setHint] = useState(false);
   // on the holder: solid with ✓ = tapped now, light with a short code = already reported in this cycle
   const holder = map ? placeCells(layout, m.batch!) : null; const old = (c: { id?: string }): PieceState | undefined => (c.id ? states.get(c.id) : undefined);
@@ -130,7 +128,9 @@ export function DefectFields({ m, value, onChange }: { m: Machine; value: Defect
           <button key={i.key} type="button" aria-pressed={pick === i.key} onClick={() => setPick(i.key)}
             className={`min-h-11 rounded-full px-3 text-xs font-semibold ring-1 ring-inset ${pick === i.key ? (i.serious ? 'bg-red-600 text-white ring-red-600' : 'bg-amber-500 text-slate-950 ring-amber-500') : 'text-slate-700 ring-slate-300'}`}>
             {i.label} · {pieces[i.key].length}</button>)}</div>}
-        <HolderGrid D={holder.D} known={holder.known} size={holder.size} cells={tiles} label="Holder" className="mx-auto w-full max-w-[420px]" onTap={(c) => { setHint(!pick); if (c.no) tapCell(c.no); }} />
+        <HolderGrid D={holder.D} known={holder.known} size={holder.size} cells={tiles} label="Holder" className="mx-auto w-full max-w-[420px]" onTap={() => setHint(!pick)}
+          pickDrag={pick ? { picked: pieces[pick] ?? [], set: (nos) => setPieces({ ...pieces, [pick]: nos }) } : undefined} />
+        {pick && <p className="text-center text-xs text-slate-600">Tap a piece, or drag across several.</p>}
         {hint && !pick && <p role="status" className="text-sm font-medium text-amber-800">Tap the defect above first, then its pieces.</p>}
         {again.length > 0 && <p className="text-sm text-slate-700"><b>{active!.label}</b> is already reported on {again.join(', ')}. Tap a piece again only if you see it again.</p>}
         {[...states.values()].some((x) => x.now.length) && <p className="text-xs text-slate-600">Solid with ✓ = tapped now. Light with a code = already reported in this cycle: {[...new Set([...states.values()].flatMap((x) => x.now))].map((k) => `${TAG[k] ?? k} ${defectLabel(k).toLowerCase()}`).join(', ')}.</p>}

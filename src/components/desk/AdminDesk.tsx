@@ -71,6 +71,7 @@ export default function AdminDesk({ now }: { now: number }) {
           { href: '/admin?tab=devices', ic: 'devices', title: 'Devices', sub: 'Phones and PCs' },
           { href: '/admin?tab=parties', ic: 'parties', title: 'Parties', sub: 'Suppliers, laser and polish parties' },
           { href: '/admin?tab=utilities', ic: 'forms', title: 'Utility forms', sub: 'Chiller, H2, gas, water' },
+          { href: '/admin?tab=observations', ic: 'forms', title: 'Observations', sub: 'Chips on the hourly reading' },
           { href: '/admin?tab=import', ic: 'import', title: 'Import report', sub: 'Kodllin data' },
         ]} />
       </Section>

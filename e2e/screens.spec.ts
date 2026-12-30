@@ -244,6 +244,13 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'box-take-out', role: 'admin', path: '/boxes', act: async (p) => { await boxCount(p, 6); await p.getByRole('link', { name: /^Rejection Box/ }).click(); await p.getByText('PKT-21').first().click(); const out = p.getByRole('button', { name: 'Take out' }).first(); await out.press('Enter'); const s = p.getByRole('dialog', { name: 'Why does it leave the box?' }); /* Enter, not a tap: the page still loading slid the tap onto the tab bar */
     await expect(s.getByRole('button', { name: 'Choose the reason' })).toBeDisabled(); await s.getByRole('radio', { name: 'Lab inspection' }).click(); await s.getByRole('button', { name: /Take out · Admin PIN/ }).click(); await typePin(p); await expect.poll(() => lastSaved('box.take')).toMatchObject({ reason: 'Lab inspection' }); } },
   { name: 'box-sign-off', role: 'admin', path: '/boxes?box=BOX-1&check=1', act: async (p) => { const i = p.getByLabel('Scan each chocolate and packet'); await i.fill('CH_1062'); await i.press('Enter'); await p.getByRole('button', { name: /Save check sign-off/ }).click(); await typePin(p); await expect.poll(() => lastSaved('box.check')).toMatchObject({ box_id: 'BOX-1', matched: 1 }); await expect(p.getByRole('button', { name: 'Signed off' })).toBeDisabled(); } },
+  // Admin → Observations (0202): add a chip; switch one off; the words of the groups
+  { name: 'admin-observations', role: 'admin', path: '/admin?tab=observations', act: async (p) => { await expect(p.getByRole('tab', { name: 'Observations' })).toHaveAttribute('aria-selected', 'true'); await expect(p.locator('[data-chip="active"]')).toHaveCount(19); await expect(p.locator('[data-chip="inactive"]')).toHaveCount(1);
+    await p.getByRole('button', { name: 'Switch off Grit' }).click(); await expect.poll(() => lastSaved('obs_chip_save')).toMatchObject({ p_key: 'grit', p_active: false });
+    await p.getByRole('button', { name: '+ Add chip' }).click(); await p.getByLabel('Words on the chip').fill('Flicker seen'); await p.getByLabel('Group').selectOption('plasma'); await p.getByLabel('Kind').selectOption('red'); await p.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect.poll(() => lastSaved('obs_chip_save')).toEqual({ p_key: null, p_grp: 'plasma', p_label: 'Flicker seen', p_tone: 'red' }); } },
+  { name: 'reading-chips', role: 'operator', path: '/machine?code=PE02&do=reading', act: async (p) => { const okay = p.getByRole('button', { name: /Okay · pieces clean, plasma stable$/ }); await okay.click(); await expect(okay).toHaveAttribute('aria-pressed', 'true');
+    for (const n of ['Clean', 'Stable', 'Gas stable']) await expect(p.getByRole('button', { name: `✓ ${n}`, exact: true })).toBeVisible(); await expect(p.getByRole('button', { name: /Old chip/ })).toHaveCount(0); } },
   { name: 'admin-reasons', role: 'admin', path: '/admin?tab=reasons', act: async (p) => { await expect(p.getByRole('tab', { name: 'Shutdown reasons' })).toHaveAttribute('aria-selected', 'true'); await expect(p.locator('[data-reason="inactive"]')).toHaveCount(1);
     await p.getByRole('button', { name: '+ Add reason' }).click(); await p.getByLabel('Reason', { exact: true }).fill('Fan stopped'); await p.getByRole('button', { name: 'Add', exact: true }).click(); await expect.poll(() => lastSaved('closure_reason_save')).toMatchObject({ p_id: null, p_name: 'Fan stopped' });
     await p.getByRole('button', { name: 'Edit Height reached' }).click(); await p.getByLabel('Short code (optional)').fill('HT'); await p.getByRole('button', { name: 'Save', exact: true }).click(); await expect.poll(() => lastSaved('closure_reason_save')).toMatchObject({ p_id: 'rs1', p_code: 'HT' });
@@ -396,6 +403,36 @@ test.describe('sends', () => {
 });
 
 // a failed leak test (owner 28-12-2026): said at once, signed, the floor carries on showing it, and Admin / Owner see it
+// several pieces on the holder are ticked by dragging across them (the gesture of PR 175), and the page does not scroll under the finger
+test.describe('holder drag', () => {
+  test.use(SIZES.phone);
+  test('defect report and pieces to watch: tap, drag on, drag off', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'operator', 'light', '/machine?code=PE02&do=reading');
+    const swipe = async (holder: Locator, from: number, to: number) => {
+      await holder.evaluate((e) => e.scrollIntoView({ block: 'center' })); const cdp = await p.context().newCDPSession(p);
+      const at = async (n: number) => { const b = (await holder.locator(`[data-pick="${n}"] > rect`).first().boundingBox())!; return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+      const a = await at(from), b = await at(to); const y = await p.evaluate(() => window.scrollY);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [a] });
+      for (let i = 1; i <= 3; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: a.x + ((b.x - a.x) * i) / 3, y: a.y + ((b.y - a.y) * i) / 3 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await cdp.detach();
+      expect(await p.evaluate(() => window.scrollY)).toBe(y);
+    };
+    const picked = (holder: Locator) => holder.locator('[data-pick][aria-pressed=true]').evaluateAll((els) => els.map((e) => Number(e.getAttribute('data-pick'))).sort((a, b) => a - b));
+    await p.getByRole('button', { name: /Found a defect/ }).click(); await p.getByRole('button', { name: 'Dots', exact: true }).click();
+    const holder = p.getByRole('group', { name: 'Holder', exact: true });
+    await swipe(holder, 7, 10); expect(await picked(holder)).toEqual([7, 8, 9, 10]);
+    await swipe(holder, 8, 9); expect(await picked(holder)).toEqual([7, 10]);   // started on a ticked piece: takes off
+    await holder.locator('[data-pick="8"]').click(); expect(await picked(holder)).toEqual([7, 8, 10]);
+    await holder.locator('[data-pick="8"]').press('Space'); expect(await picked(holder)).toEqual([7, 10]);   // keyboard
+    await expect(p.getByText('Dots (2): 7, 10')).toBeVisible();
+    await p.getByRole('button', { name: 'Watch pieces' }).click(); await p.getByRole('button', { name: /Which pieces/ }).click();
+    const watch = p.getByRole('group', { name: 'Pieces to watch' }).last();
+    await swipe(watch, 13, 15); expect(await picked(watch)).toEqual([13, 14, 15]);
+    await expect(p.getByRole('button', { name: /^Pieces 13, 14, 15/ })).toBeVisible();
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/holder-drag.png`, fullPage: true });
+  });
+});
+
 test.describe('failed leak test', () => {
   test.use(SIZES.phone);
   /** PE12 after its condition check: the leak tests on the floor are the ones this phone has saved */

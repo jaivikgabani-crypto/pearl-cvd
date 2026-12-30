@@ -44,6 +44,7 @@ import { PLC_PARAMS, plcParams, pointsOf, type Series } from '@/lib/plcSeries';
 import PlcMark from './PlcMark';
 import HandoverCard from './HandoverCard';
 import { plansText, tagChips } from '@/lib/shiftHandover';
+import { useObsChips } from '@/lib/useObsChips';
 import RunFeed, { type Entry, entryTitle, Shot, shotInfo } from './RunFeed';
 import { peText, usePeNames } from '@/lib/peNames';
 import { bandOf, filtered, isOkay, mayRunFeed, mergeDefects, observed, splitRemark } from '@/lib/runFeed';
@@ -176,6 +177,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   }, [rd, reps, hist, cyc, cells, done, running, shutAt, now, live, plcGrowth]);
 
   // one timeline of everything that happened in the run, oldest first: start, readings (with what changed), defect reports, recipe changes, shut down
+  const chips = useObsChips();   // the words of the ticks: read again when the list changes
   const entries = useMemo(() => {
     const out: Entry[] = [];
     if (cyc.start_at) out.push({ id: 'start', at: cyc.start_at, type: 'start', by: cyc.started_by_name ?? null, changes: [], photos: runPh.filter((p) => p.kind === 'plotting'), quiet: false,
@@ -261,7 +263,7 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
           { t: [wi !== null ? `in ${wi.toFixed(2)} ct` : null, gw !== null ? `out ${gw.toFixed(2)} ct` : null, (cells?.n ?? batch?.total_pieces) ? `${cells?.n || batch?.total_pieces} pcs` : null,
             num(cyc.run_hours) !== null ? `${hhmm(Number(cyc.run_hours))} run` : null].filter(Boolean).join(' · ') || '—' }] }); }
     return out.sort((x, y) => x.at.localeCompare(y.at));
-  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, mb?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rd, reps, ph, who, cyc, recipe, shutAt, reasons, mb?.recipe_changes, leaks, heat, feed, clean, now, running, cells, batch, chips]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the shared verdict calls a first, non-serious defect "normal"; on this page anything the floor reported is a reason to look
   const v = a.v.level === 'good' && a.health.length ? { level: 'watch' as const, reasons: a.health.map((h) => `${h.label}: ${h.last ?? '?'} pcs (last written ${ago(h.at, now)})`) } : a.v;

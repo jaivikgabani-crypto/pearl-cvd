@@ -2,6 +2,7 @@
 //  - signal only (owner 29-12-2026): a steady reading ("Okay", plan "continue", no change or a small trim, nothing newly outside the usual) is folded into
 //    its shift's digest (lib/runSignal.ts); every other entry is a card. Filters: Key events · Alerts only · Notes & photos
 //  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
+import { isFineWords } from './obsChips';
 import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
 export type Tone = 'red' | 'amber' | 'sky' | 'quote';
@@ -43,7 +44,7 @@ export function byShiftGroup<E extends { at: string }>(list: E[]): (FeedShift & 
 
 const OKAY = /^(ok(ay)?|fine|normal|good|all (ok(ay)?|good|fine)|stable|clean|pcs ok|no (issue|problem|change)s?|(plasma|gas) stable|pieces clean)[.! ]*$/i;   // the same words as obs_is_okay() (0167)
 /** a word that says nothing is wrong ("Okay", "pcs ok") */
-export const isOkay = (t?: unknown) => typeof t !== 'string' || !t.trim() || t.split(' · ').every((p) => OKAY.test(p.trim()));
+export const isOkay = (t?: unknown) => typeof t !== 'string' || !t.trim() || t.split(' · ').every((p) => OKAY.test(p.trim()) || isFineWords(p));
 
 /** a written remark as chips (defects, machine events) and the words that are left over */
 export function splitRemark(remark?: string | null): { defects: DefectChip[]; events: string[]; rest: string | null } {
