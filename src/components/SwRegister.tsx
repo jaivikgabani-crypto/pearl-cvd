@@ -46,7 +46,7 @@ const storageAnswers = (ms: number) => within(import('@/lib/db').then(({ kvGet }
 // A tap is dead when nothing changed and no screen opened. A tap that opened the print dialog is not: the dialog holds the
 // page (2–41 s) and nothing changes behind it (Sentry PEARL-CVD-3/4: every Print on labels, boxes, challan was reported).
 // Nor is a tap that took the page away (📷 opens the camera / file picker: page hidden or blurred; PEARL-CVD-4, 15-12-2026).
-export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; t0: number }) => !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
+export const tapWasDead = (t: { changed: boolean; moved: boolean; printedAt: number; leftAt?: number; busy?: boolean; t0: number }) => !t.busy && !t.changed && !t.moved && t.printedAt < t.t0 && (t.leftAt ?? 0) < t.t0;
 /** What a tap changed on the screen, watched from <html> (not <body>): the ☀/☾ toggle changes only <html data-theme> (PEARL-CVD-4,
  *  21-12-2026: every theme tap was reported dead). Changes inside the header (the tapped button's own icon) don't count. */
 export function watchTap(doc: Document) {
@@ -106,7 +106,7 @@ export default function SwRegister() {
       const from = window.location.href; const t0 = performance.now(); const w = watchTap(document);
       tapT = setTimeout(() => {
         w.stop(); tapT = undefined;
-        if (!tapWasDead({ changed: w.changed(), moved: window.location.href !== from, printedAt, leftAt, t0 })) return;
+        if (!tapWasDead({ changed: w.changed(), moved: window.location.href !== from, printedAt, leftAt, busy: !!b.querySelector('[aria-busy="true"]'), t0 })) return;
         const late = Math.round(performance.now() - t0 - 4000);   // > 0: the phone's main thread was blocked that long
         void probe(null, { why: 'dead tap', tap: (b.innerText || b.getAttribute('aria-label') || '').slice(0, 40), blocked: `${late} ms` }).then((r) => {
           if (typing()) return;

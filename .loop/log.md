@@ -184,3 +184,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-30 PR #184: polish waves (0203, not applied): per-wave record, join by batch/source packet, follow-up link, take a wave off; typed total voided when pieces change.
 2026-12-30 PR #184 r2: received-of-total strip, in-card accept, partial-send note, W tags, take-off ct recomputed (0203, not applied).
 2026-12-30 PR #185: two-stage hold handover + audit, /hold/custody, Vault packets + labels (0204, not applied).
+2026-12-31 nightly-fix: 2 Sentry issues, 2 fixed (PEARL-CVD-T translated-page crash in Swap, PEARL-CVD-4 busy refresh button reported dead); e2e not run (missing NEXT_PUBLIC_SUPABASE_ANON_KEY, E2E_DEVICE_PASSWORD, E2E_PIN); PR loop/bugfix-2026-12-31
