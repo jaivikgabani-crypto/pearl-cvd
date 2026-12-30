@@ -74,9 +74,9 @@ begin
 
   -- another device of the same Owner is still locked; an Admin never sees it
   perform pg_temp.act(u3, s_boss2);
-  select * into passed, failed from pg_temp.ok(not owner_recipe_unlocked() and cardinality(telemetry_hidden()) = 4, 'other device locked', passed, failed);
+  select * into passed, failed from pg_temp.ok(not owner_recipe_unlocked() and cardinality(telemetry_hidden()) = 5, 'other device locked', passed, failed);
   perform pg_temp.act(u1, s_adm);
-  select * into passed, failed from pg_temp.ok(cardinality(telemetry_hidden()) = 4, 'admin locked', passed, failed);
+  select * into passed, failed from pg_temp.ok(cardinality(telemetry_hidden()) = 5, 'admin locked', passed, failed);
 
   -- replay: a used step (or an older one) never works again, on any device, and does not count as a guess
   perform pg_temp.act(u3, s_boss2);
@@ -96,7 +96,7 @@ begin
   update owner_recipe_unlocks set unlocked_until = now() + interval '1 second' where device_id = mine;
   select * into passed, failed from pg_temp.ok(owner_recipe_unlocked(), 'just inside', passed, failed);
   update owner_recipe_unlocks set unlocked_until = now() where device_id = mine;
-  select * into passed, failed from pg_temp.ok(not owner_recipe_unlocked() and cardinality(telemetry_hidden()) = 4 and not (owner_totp_status()->>'unlocked')::boolean, 'expired', passed, failed);
+  select * into passed, failed from pg_temp.ok(not owner_recipe_unlocked() and cardinality(telemetry_hidden()) = 5 and not (owner_totp_status()->>'unlocked')::boolean, 'expired', passed, failed);
 
   -- rate limit: one wrong above; four more make five -> 15 minutes, and then a right code is refused too
   update owner_totp set fail_count = 0, locked_until = null, last_step = 0 where person_id = boss;

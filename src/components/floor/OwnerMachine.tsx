@@ -126,7 +126,9 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const { cyc: cyc0, runs, reasons, rd: rd0, reps, hist: hist0, who, ph, urls, full, batch, recipe: recipe0, cells, now, leaks = [], heat = [], feed = null, clean = null } = d;
   // 0193: a locked Owner gets no gas value and no recipe from this run, also not from the copy the phone already has
   const hidden = useRecipesHidden(); const recipe = hidden ? null : recipe0;
-  const rd = useMemo(() => (hidden ? withoutGases(rd0) : rd0), [rd0, hidden]); const hist = useMemo(() => (hidden ? withoutGases(hist0) : hist0), [hist0, hidden]);
+  // gases: only for an unlocked Owner, also from the copy a shared phone still holds of the last person's read
+  const sealed = !isOpen(person?.personId ?? null);
+  const rd = useMemo(() => (sealed ? withoutGases(rd0) : rd0), [rd0, sealed]); const hist = useMemo(() => (sealed ? withoutGases(hist0) : hist0), [hist0, sealed]);
   // PE10 (21-12-2026): an Admin edit of the start time reaches the live floor copy (m.cycle) first; the run loaded on open kept the old
   // start, so the header, the progress bar and the Run Feed disagreed with Deposition. The running cycle reads start / shut down /
   // segments from the live copy, and every hour on this page comes from one depositionHours() call.
@@ -155,8 +157,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const series = useLive<Series>(tab === 'params' && person && cyc.start_at ? `series:${person.personId}:${cyc.id}${isOpen(person.personId) ? ':open' : ''}` : null,
     () => supabase().rpc('telemetry_series', { p_machine: m.id, p_from: new Date(Date.parse(cyc.start_at) - 3_600_000).toISOString(),
       p_to: cyc.end_at ?? (shutAt ? new Date(Date.parse(shutAt) + 6 * 3_600_000).toISOString() : null) }), running ? 60_000 : 0);
-  const logged = plcParams(series, hidden);
-  const logOf = (key?: string) => (key && !(hidden && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
+  const logged = plcParams(series, sealed);
+  const logOf = (key?: string) => (key && !(sealed && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
 
   const a = useMemo(() => {
     const endMs = running ? (shutAt ? new Date(shutAt).getTime() : now) : cyc.end_at ? new Date(cyc.end_at).getTime() : now;
@@ -318,16 +320,17 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
       {!look && <Work m={m} actions={actions} go={go} onFloor={onFloor} />}
       {holder}
 
-      <div role="tablist" aria-label="Run page" className="sticky top-0 z-10 grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
+      <div data-kb-top className="under-bar sticky z-10 -mx-1 space-y-1 bg-[var(--app-bg)] px-1 py-1 print:static">
+      <div role="tablist" aria-label="Run page" className="grid grid-cols-3 gap-1 rounded-2xl bg-slate-100 p-1 shadow-sm ring-1 ring-slate-900/5 print:hidden">
         {([['story', 'Run Feed', filtered(feedEntries, 'key').length], ['params', 'Parameters', a.vals.length], ['photos', 'Photos', photoCount]] as [Tab, string, number | null][]).map(([k, label, n]) =>
           <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)}
             className={`min-h-12 rounded-xl px-0.5 text-[12.5px] font-semibold leading-tight ${tab === k ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-900/10' : 'text-slate-600'}`}>
             {label}{n !== null && <span className="block text-[11px] font-normal tabular-nums">{n}</span>}</button>)}
       </div>
+        {tab === 'story' && <Health stage={stage} plc={plc} manual={a.hours} {...health(feedEntries, sig)} />}
+      </div>
 
       {tab === 'story' && <div role="tabpanel" aria-label="Run Feed" className="space-y-5">
-
-        <Health stage={stage} plc={plc} manual={a.hours} {...health(feedEntries, sig)} />
         <Section title="Concerns">
           {a.health.length || a.events.length ? <ul className="surface divide-y divide-slate-500/10">
             {a.health.map((h) => <li key={h.key} className="flex items-center justify-between gap-2 p-3">
@@ -341,7 +344,8 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
         </Section>
 
         <Section title="Run Feed" action={<span className="text-xs text-slate-600">newest first</span>}>
-          <RunFeed entries={feedEntries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} infoOf={infoOf} /></Section>
+          <RunFeed entries={feedEntries} running={running && !shutAt} now={now} urls={urls} full={full} code={m.code} label={keyLabel} unit={keyUnit} infoOf={infoOf}
+            source={{ machineId: m.id, who: person?.personId ?? null, connected: !!sig?.connected }} /></Section>
 
         <Section title="About this run">
           <dl className="surface divide-y divide-slate-500/10 text-sm">
@@ -564,7 +568,7 @@ function ResultCard({ m, cyc, base, batchNo, batch, photos, urls, full, look, pl
 /** the pinned line above the feed (0200): what the machine is doing, the hours, and whether anything went wrong */
 function Health({ stage, plc, manual, ok, text }: { stage: Stage; plc: PlcHours | null; /** methane hours without a log */ manual: number | null; ok: boolean; text: string }) {
   const stat = (k: string, h: number | null) => <span className="min-w-0"><span className="block text-[10px] leading-none text-slate-600">{k}</span><b className="text-[13px] tabular-nums text-slate-900">{h !== null ? hhmm(h) : '—'}</b></span>;
-  return <div aria-label="Run health" className="surface sticky top-14 z-10 flex items-center justify-between gap-1.5 px-2.5 py-1.5 whitespace-nowrap print:hidden">
+  return <div aria-label="Run health" className="surface flex items-center justify-between gap-1.5 px-2.5 py-1.5 whitespace-nowrap print:hidden">
     <span className="text-[13px] font-semibold text-slate-900">{STAGE_WORD[stage]}</span>
     {stat('Total', plc ? plc.total_h : manual)}{stat('Treatment', plc ? plc.treatment_h : null)}{stat(plc ? 'Growth · PLC' : 'Growth', plc ? plc.growth_h : manual)}
     <span className={`min-w-0 truncate rounded-full px-2 py-1 text-[11px] font-semibold ${ok ? 'bg-emerald-500/10 text-emerald-800' : 'bg-red-500/10 text-red-800'}`}>{text}</span>

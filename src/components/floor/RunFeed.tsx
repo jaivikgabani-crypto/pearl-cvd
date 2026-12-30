@@ -5,6 +5,7 @@
 import FilterBar from '@/components/ui/FilterBar';
 import { useMemo, useRef, useState } from 'react';
 import { Glyph } from '@/components/Icon';
+import FeedDetail, { RecipeBadge } from './FeedDetail';
 import PhotoView from '@/components/PhotoView';
 import { SHIFT_HOURS } from '@/lib/shift';
 import { isResult, photoCaption } from '@/lib/thumbs';
@@ -37,10 +38,15 @@ const dayName = (ms: number, now: number) => { const k = (t: number) => new Date
 const ago = (iso: string, now: number) => { const h = (now - Date.parse(iso)) / 3_600_000; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
 
 type Pics = { urls: Record<string, string>; full: Record<string, string>; code: string; infoOf: (e: Entry, p: Photo) => PhotoInfo };
+/** where a card's details come from: the machine, who is looking, and whether the machine sends its log */
+export type Source = { machineId: string; who: string | null; connected: boolean };
+/** cards that open to their details */
+export const opens = (e: Entry) => !!e.span || e.type === 'start' || e.type === 'shutdown' || e.type === 'recipe' || e.type === 'stop' || e.type === 'resume' || e.changes.length > 0;
 type LabelOf = (k: string) => string;
 
-export default function RunFeed({ entries, running, now, label, unit, ...pics }: { /** oldest first */ entries: Entry[]; running: boolean; now: number; label: LabelOf; unit: LabelOf } & Pics) {
+export default function RunFeed({ entries, running, now, label, unit, source, ...pics }: { /** oldest first */ entries: Entry[]; running: boolean; now: number; label: LabelOf; unit: LabelOf; source: Source } & Pics) {
   const [f, setF] = useState<FeedFilter>('key'); const [more, setMore] = useState(false); const [hit, setHit] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null); const shownCard = open ? entries.find((e) => e.id === open) : null;
   const box = useRef<HTMLDivElement>(null);
   const list = useMemo(() => [...entries].reverse(), [entries]); const arc = useMemo(() => storyArc(entries), [entries]);
   const groups = useMemo(() => byShiftGroup(filtered(list, f)), [list, f]);
@@ -57,10 +63,12 @@ export default function RunFeed({ entries, running, now, label, unit, ...pics }:
       <ShiftHead g={g} now={now} live={running && g.key === cur} />
       <ol className="relative mt-2 space-y-2.5 pl-9">
         <span aria-hidden className="absolute bottom-3 left-[13px] top-3 w-0.5 rounded bg-slate-500/20" />
-        {g.e.map((e) => <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} {...pics} />)}
+        {g.e.map((e) => <EntryCard key={e.id} e={e} now={now} hit={hit === e.id} label={label} unit={unit} open={() => setOpen(e.id)} {...pics} />)}
       </ol>
     </section>)}
     {groups.length > shown.length && <button type="button" onClick={() => setMore(true)} className="h-11 w-full rounded-xl text-sm font-semibold text-slate-900 ring-1 ring-inset ring-slate-300">Show {groups.length - shown.length} earlier shift{groups.length - shown.length > 1 ? 's' : ''}</button>}
+    {shownCard && <FeedDetail e={shownCard} title={entryTitle(shownCard)} {...source} label={label} unit={unit} close={() => setOpen(null)}
+      photos={photosOf(shownCard).length ? <Photos e={shownCard} list={photosOf(shownCard)} cap={99} {...pics} /> : null} />}
   </div>;
 }
 
@@ -110,16 +118,29 @@ function DeltaRow({ d, label, unit, crossed }: { d: Delta; label: LabelOf; unit:
 const DefectPill = ({ d }: { d: DefectChip }) => <span className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-semibold ${d.serious ? 'bg-red-500/10 text-red-800 ring-1 ring-inset ring-red-600/30' : 'bg-amber-400/15 text-amber-900'}`}>
   {d.label}{d.n !== null && <span className="tabular-nums">{d.n} pc{d.n === 1 ? '' : 's'}</span>}{!!d.pieces?.length && <span className="text-xs font-medium tabular-nums">no. {d.pieces.join(', ')}</span>}</span>;
 
-function EntryCard({ e, now, hit, label, unit, urls, full, code, infoOf }: { e: Entry; now: number; hit: boolean; label: LabelOf; unit: LabelOf } & Pics) {
+/** everything photographed at this moment; a digest: everything of its shift, each once */
+const photosOf = (e: Entry) => [...new Map([...e.photos, ...((e.notes ?? []) as Entry[]).flatMap((x) => x.photos)].map((p) => [p.id, p])).values()];
+
+function Photos({ e, list, cap, urls, full, code, infoOf, more }: { e: Entry; list: Photo[]; cap: number; more?: () => void } & Pics) {
+  const own = (p: Photo) => [...((e.folded ?? []) as Entry[]), ...((e.notes ?? []) as Entry[])].find((x) => x.photos.includes(p)) ?? e;   // a digest's photo is its reading's
+  const altOf = (p: Photo) => `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(own(p))} ${clock(p.taken_at)}`;
+  const have = list.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p), info: infoOf(own(p), p) }));   // all of the entry, also behind "Show all"
+  return <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {list.length}</p>}
+    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{list.slice(0, cap).map((p) => (
+      <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} info={infoOf(own(p), p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
+    {list.length > cap && more && <button type="button" onClick={more} className="mt-1 h-9 text-xs font-semibold text-slate-900 underline">Show all {list.length} photos</button>}</div>;
+}
+
+function EntryCard({ e, now, hit, label, unit, open, ...pics }: { e: Entry; now: number; hit: boolean; label: LabelOf; unit: LabelOf; open: () => void } & Pics) {
   const k = LOOK[e.type]; const [all, setAll] = useState(false); const cap = e.type === 'result' || all ? 99 : e.type === 'digest' ? 3 : 6; const warn = e.defects?.length || e.events?.length;
-  const look = e.alert && (e.type === 'episode' || e.type === 'milestone') ? { ...k, dot: RD, tag: 'text-red-800' } : e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
-  const own = (p: Entry['photos'][number]) => (e.folded as Entry[] | undefined)?.find((x) => x.photos.includes(p)) ?? e;   // a digest's photo is its reading's
-  const altOf = (p: Entry['photos'][number]) => `${code} ${isResult(p.kind) ? photoCaption(p) : entryTitle(own(p))} ${clock(p.taken_at)}`;
-  const have = e.photos.filter((p) => urls[p.storage_path]); const gallery = have.map((p) => ({ src: urls[p.storage_path], full: full[p.storage_path], path: p.storage_path, alt: altOf(p), info: infoOf(own(p), p) }));   // all of the entry, also behind "Show all"
+  const can = opens(e); const look = e.alert && (e.type === 'episode' || e.type === 'milestone') ? { ...k, dot: RD, tag: 'text-red-800' } : e.type === 'reading' && warn ? { ...k, dot: e.defects?.some((d) => d.serious) ? RD : AM } : e.type === 'reading' && e.changes.length ? { ...k, dot: SK } : k;
   return <li data-entry={e.id} className="relative"><Dot look={look} />
-    <div className={`surface space-y-2 p-3 transition-shadow ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
+    {/* a tap anywhere on the card opens it; the buttons and photos on it (and what they open) keep their own tap */}
+    <div onClick={can ? (ev) => { const t = ev.target as Element; if (ev.currentTarget.contains(t) && !t.closest('button, a, [data-photo-group]')) open(); } : undefined}
+      className={`surface space-y-2 p-3 transition-shadow ${can ? 'cursor-pointer' : ''} ${e.type === 'reading' ? '[contain-intrinsic-size:auto_11rem] [content-visibility:auto]' : ''} ${hit ? 'outline outline-2 outline-sky-600' : ''}`}>
       <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-slate-600"><b className={`text-sm font-semibold ${look.tag}`}>{entryTitle(e)}</b>
         {e.badges?.map((b) => <span key={b.t} className={`rounded px-1.5 py-0.5 font-semibold ${BADGE[b.tone]}`}>{b.t}</span>)}
+        {e.recipes?.map((r) => <RecipeBadge key={r} name={r} />)}
         {e.type !== 'digest' && <><span className="tabular-nums">{clock(e.at)}{e.by ? ` · ${e.by}` : ''}</span><span className="ml-auto">{ago(e.at, now)}</span></>}
         {!!e.folded?.length && <span className="ml-auto tabular-nums">{e.folded.length} reading{e.folded.length > 1 ? 's' : ''}{e.photos.length ? ` · ${e.photos.length} photo${e.photos.length > 1 ? 's' : ''}` : ''}</span>}</p>
       {!!warn && <p className="flex flex-wrap gap-1.5">{e.defects?.map((d) => <DefectPill key={d.label} d={d} />)}{e.events?.map((x) => <span key={x} className="rounded-lg bg-amber-400/15 px-2.5 py-1 text-sm font-semibold text-amber-900">{x}</span>)}</p>}
@@ -129,10 +150,9 @@ function EntryCard({ e, now, hit, label, unit, urls, full, code, infoOf }: { e: 
       <Values e={e} label={label} unit={unit} />
       {e.plan && (e.plan.go ? <p className="text-xs text-slate-600">Plan: {e.plan.t}</p>
         : <p className="flex items-start gap-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900"><Glyph k="checklist" className="mt-0.5 h-4 w-4 shrink-0" /><span><b className="block text-[11px] font-semibold uppercase tracking-wide">Plan</b>{e.plan.t}</span></p>)}
-      {e.photos.length > 0 && <div>{e.photoLabel && <p className="mb-1 text-xs font-semibold text-slate-700">{e.photoLabel} · {e.photos.length}</p>}
-        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4" data-photo-group>{e.photos.slice(0, cap).map((p) => (
-          <Shot key={p.id} p={p}><PhotoView src={urls[p.storage_path]} full={full[p.storage_path]} path={p.storage_path} lazy alt={altOf(p)} info={infoOf(own(p), p)} gallery={gallery} startIndex={have.indexOf(p)} className="block aspect-square w-full" /></Shot>))}</div>
-        {e.photos.length > cap && <button type="button" onClick={() => setAll(true)} className="mt-1 h-9 text-xs font-semibold text-slate-900 underline">Show all {e.photos.length} photos</button>}</div>}
+      {!!e.plc?.length && <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-slate-600" aria-label="Machine times">{e.plc.map((p) => <span key={p.t + p.at} className="whitespace-nowrap">{p.t} <b className="font-semibold tabular-nums text-slate-800">{clock(p.at)}</b></span>)}</p>}
+      {e.photos.length > 0 && <Photos e={e} list={e.photos} cap={cap} more={() => setAll(true)} {...pics} />}
+      {can && <button type="button" onClick={open} aria-label={`${entryTitle(e)}: details`} className="press -my-1 flex h-11 w-full items-center justify-end text-xs font-semibold text-slate-700">Details ›</button>}
     </div></li>;
 }
 

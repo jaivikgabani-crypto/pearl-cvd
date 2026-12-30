@@ -1,8 +1,8 @@
 // One series for the parameter charts (0200): the machine's minutes (last 48 h) and hours (older), as telemetry_series sends them.
 // Gas values are in it only for an unlocked Owner (SQL); `plcParams` also leaves them out once the phone is locked again.
 export type Stats = Record<string, [number, number, number, number]>;
-export type Series = { step: number; hours: { at: string; stats: Stats }[]; points: { at: string; stats: Stats }[] };
-export type PlcPoint = { at: string; avg: number; min: number; max: number; /** an hourly point: drawn with its min-max band */ hour: boolean };
+export type Series = { step: number; hours: { at: string; stats: Stats; recipe?: string | null }[]; points: { at: string; stats: Stats; recipe?: string | null }[] };
+export type PlcPoint = { at: string; avg: number; min: number; max: number; /** an hourly point: drawn with its min-max band */ hour: boolean; /** what LabVIEW named then */ recipe?: string };
 export type PlcParam = { key: string; label: string; unit: string; /** the reading form's key, for the hand-entered dots */ manual?: string; gas?: boolean };
 
 const flow = (key: string, label: string): PlcParam => ({ key, label, unit: '' });
@@ -23,7 +23,7 @@ export function pointsOf(s: Series | null | undefined, key: string): PlcPoint[] 
   if (!s) return [];
   const take = (rows: Series['hours'], hour: boolean) => rows.flatMap((r) => { const v = r.stats?.[key];
     // an hour stands at its middle
-    return v ? [{ at: hour ? new Date(Date.parse(r.at) + 1_800_000).toISOString() : r.at, avg: Number(v[0]), min: Number(v[1]), max: Number(v[2]), hour }] : []; });
+    return v ? [{ at: hour ? new Date(Date.parse(r.at) + 1_800_000).toISOString() : r.at, avg: Number(v[0]), min: Number(v[1]), max: Number(v[2]), hour, ...(r.recipe ? { recipe: r.recipe } : {}) }] : []; });
   return [...take(s.hours ?? [], true), ...take(s.points ?? [], false)].sort((a, b) => a.at.localeCompare(b.at));
 }
 /** the parameters the series holds anything for */

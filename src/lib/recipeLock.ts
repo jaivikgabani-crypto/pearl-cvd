@@ -88,7 +88,7 @@ export function codeError(a: CodeAnswer): string {
   return 'No internet: the server could not be reached. Try again.';
 }
 /** the gases of a hand-written reading: the recipe, so not for a locked Owner */
-export const GAS_KEYS = ['ch4', 'n2', 'ar'] as const;
+export const GAS_KEYS = ['ch4', 'n2', 'o2', 'ar'] as const;
 export function withoutGases<T extends object>(rows: T[]): T[] {
   return rows.map((r) => { const c = { ...r } as Record<string, unknown>; for (const k of GAS_KEYS) delete c[k]; return c as T; });
 }
