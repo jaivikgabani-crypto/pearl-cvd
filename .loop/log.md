@@ -184,3 +184,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-30 PR #184: polish waves (0203, not applied): per-wave record, join by batch/source packet, follow-up link, take a wave off; typed total voided when pieces change.
 2026-12-30 PR #184 r2: received-of-total strip, in-card accept, partial-send note, W tags, take-off ct recomputed (0203, not applied).
 2026-12-30 PR #185: two-stage hold handover + audit, /hold/custody, Vault packets + labels (0204, not applied).
+- 2026-12-31 weekly-security: Neon prod a/c/d clean, b=46 deny-all tables; Dependabot off, CodeQL 403; npm audit 3 high (ws via wrangler, fixed by #112); 0205 replaces #138's unapplied 0160 (needs Neon migration, owner applies); no staging env, advisors skipped
