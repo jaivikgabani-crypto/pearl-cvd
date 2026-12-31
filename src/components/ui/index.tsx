@@ -103,9 +103,9 @@ export function Busy({ children }: { children: ReactNode }) {
  *  saving: a disabled button with a ring keeps its colour (tokens.css), one without is hollow. */
 export function Swap({ on, busy, children }: { on: boolean; busy: ReactNode; children: ReactNode }) {
   return (
-    <span className="ui-swap">
+    <span className="ui-swap" aria-busy={on}>
       <span data-off={on}>{children}</span>
-      <span data-off={!on}>{on ? <Spinner size={18} current /> : <span aria-hidden className="w-[18px]" />}{busy}</span>
+      <span data-off={!on}>{on ? <Spinner size={18} current /> : <span aria-hidden className="w-[18px]" />}<span>{busy}</span></span>
     </span>);
 }
 export function Loading({ text = 'Loading…', hint, inline = false }: { text?: string; hint?: string; inline?: boolean }) {
