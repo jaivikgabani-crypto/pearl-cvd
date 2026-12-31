@@ -7,16 +7,18 @@ import { BatchCard } from '@/components/StockCards';
 import { Button, Empty, Loading, Section, Stat } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
 import { useHandovers } from '@/lib/handover';
-import { usePolish, waitingForPolish } from '@/lib/polish';
+import { useLaser } from '@/lib/laser';
+import { labPart, piecesAtLaser, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 
 const LATE_HOURS = 24;
 
 export default function PolishDesk({ now }: { now: number }) {
-  const { floor } = useFloor(); const { board, loaded } = usePolish(); const { can, person } = useSession();
+  const { floor } = useFloor(); const { board, loaded } = usePolish(); const { laser } = useLaser(); const { can, person } = useSession();
   const { waiting: handWait } = useHandovers(); const op = person?.role === 'polish';   // the polish operator: no waiting list (owner 09-12-2026)
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
-  const waiting = waitingForPolish(floor.batches ?? [], [...(board?.open ?? []), ...(board?.recent ?? [])]).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
+  const away = piecesAtLaser(laser);
+  const waiting = waitingForPolish((floor.batches ?? []).map((b) => labPart(b, away)), [...(board?.open ?? []), ...(board?.recent ?? [])]).sort((a, b) => String(a.last_cycle?.end_at).localeCompare(String(b.last_cycle?.end_at)));
   const open = [...(board?.open ?? [])].sort((a, b) => a.issued_at.localeCompare(b.issued_at));   // everyone at polish sees the same list (22-12-2026)
   const late = open.filter((j) => (hoursSince(j.issued_at, now) ?? 0) > LATE_HOURS);
   const pcs = open.reduce((n, j) => n + j.pieces.filter((p) => !p.held).length, 0);

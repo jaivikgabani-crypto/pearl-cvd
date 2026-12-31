@@ -20,7 +20,8 @@ import OwnerEfficiency from '@/components/OwnerEfficiency';
 import { DEPT_KINDS, ofKinds, useHandovers } from '@/lib/handover';
 import { Button, Empty, Loading, Page } from '@/components/ui';
 import { hoursSince, useFloor } from '@/lib/floor';
-import { needsSeparating, usePolish, waitingForPolish } from '@/lib/polish';
+import { useLaser } from '@/lib/laser';
+import { labPart, needsSeparating, piecesAtLaser, usePolish, waitingForPolish } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { isOwner, mayAct, stationOf } from '@/lib/desk';
 import { supabase } from '@/lib/supabase';
@@ -29,7 +30,7 @@ const LATE_HOURS = 24;
 
 
 function PolishInner() {
-  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { can: canP, online, person, boot } = useSession();
+  const { floor, pieces, fresh } = useFloor(); const { board, loaded, error } = usePolish(); const { laser, fresh: laserFresh } = useLaser(); const { can: canP, online, person, boot } = useSession();
   const can = (k: string) => mayAct(person?.role, isOwner(person, boot), k) && canP(k); const { waiting: handWait } = useHandovers();
   const op = person?.role === 'polish';   // polish operator: no waiting list (owner 09-12-2026), and no Issue (0159)
   const mayIssue = !op && can('polish.work');
@@ -54,20 +55,23 @@ function PolishInner() {
   }, [jobBatches, online]);
   if (!floor || !loaded) return <Loading text="Loading polish…" hint="First time needs internet" />;
   const open = board?.open ?? []; const recent = board?.recent ?? [];
-  const waiting = waitingForPolish(floor.batches ?? [], [...open, ...recent]).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
+  // a batch of which some pieces are at the laser: only those are left out. Until the laser board is read, nothing is added by itself
+  const away = piecesAtLaser(laser); const batches = (floor.batches ?? []).map((b) => labPart(b, away));
+  const ready = fresh && (laserFresh || !(floor.batches ?? []).some((b) => b.route?.at === 'laser' && b.last_cycle?.output === 'pieces'));
+  const waiting = waitingForPolish(batches, [...open, ...recent]).sort((a, b) => String(b.last_cycle?.end_at).localeCompare(String(a.last_cycle?.end_at)));
   const sep = (floor.batches ?? []).filter(needsSeparating);
   const jobMR = (id: string | null): MR => { if (!id) return { machine: null, run: null }; if (mr[id]) return mr[id];
     const lc = (floor.batches ?? []).find((b) => b.id === id)?.last_cycle; return { machine: lc?.machine ?? null, run: lc?.run_no ?? null }; };
   const leave = () => { setIssue(false); setJobId(null); setScan(undefined); if (sp.toString()) router.replace('/polish'); };
 
   // "Send to polish" on a batch page also works for a batch polished before (a second polish)
-  const pre = issue ? (floor.batches ?? []).find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+  const pre = issue ? batches.find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
     && b.last_cycle?.output === 'pieces') : null;
-  const again = (floor.batches ?? []).filter((b) => b.cells.length > 0 && !waiting.some((w) => w.id === b.id) && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
+  const again = batches.filter((b) => b.cells.length > 0 && !waiting.some((w) => w.id === b.id) && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
-  if (issue && mayIssue && !pre && !fresh) return <Loading text="Loading the batch…" />;
+  if (issue && mayIssue && !pre && !ready) return <Loading text="Loading the batch…" />;
   if (issue !== false && mayIssue) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>
-    <PolishIssue key={issue ?? packet ?? 'new'} scan={scan} waiting={choices} polished={again} pieces={pieces} preselect={issue} packet={packet} ready={fresh} out={open} done={leave} /></Page>;
+    <PolishIssue key={issue ?? packet ?? 'new'} scan={scan} waiting={choices} polished={again} pieces={pieces} preselect={issue} packet={packet} ready={ready} out={open} done={leave} /></Page>;
   if (sent) return <SentLot s={sent} where="polish" next={open.some((j) => j.id === jobId) ? () => setSent(null) : undefined} done={() => { setSent(null); leave(); }} />;
   const job = [...open, ...recent].find((j) => j.id === jobId); const enter = op && job?.status === 'issued' && !handWait(job.id);
   if (job) return <Page title={<LotTitle lot={polishLot(job, jobMR(job.batch_id))} />} sub={`${enter ? 'Enter work & send to Lab' : 'Polish job'}${job.job_no ? ` · ${job.job_no}` : ''}`} action={<span className="flex gap-2"><Button kind="secondary" href={`/challan?type=polish&ids=${job.id}&back=/polish`}>Challan</Button><Button kind="ghost" onClick={leave}>Close</Button></span>}>

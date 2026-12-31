@@ -831,3 +831,36 @@ for (const [size, use] of Object.entries(SIZES)) test.describe(size, () => {
     expect(((await page.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
   });
 });
+
+test.describe('issue to polish: a batch the laser gave back in part', () => {
+  test.use(SIZES.phone);
+  /** P1038: 21 of 30 back in PKT-53-A, 9 still at the laser in PKT-53 (31-12-2026) */
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) });
+  const lot = (id: string, ct: number, pcs: number) => ({ id, ct, pcs, part: ct / pcs }); const nos = Array.from({ length: 30 }, (_, k) => k + 1);
+  const pkt = (id: string, no: string, ns: number[], status: string, l: object) => ({ id, box_no: no, name: null, location: null, note: null, purpose: 'packet', in_box_no: null, seeds: [],
+    items: ns.map((n) => ({ id: `x${n}`, type: 'block', cell: n, no: `B${20856 + n}`, code: null, weight: null, pcs: 1, height: 2.2, color: null, status, run: 'OCT01-26', machine: 'PE17', ended: null, hold: null, lot: l })) });
+  const open = async (p: Page, base: string, theme: 'light' | 'dark', path: string) => { await mockServer(p, base);
+    const b = { ...FLOOR.batches[1], id: 'b1038', batch_no: 'P1038', ident_machine: 'PE17', ident_run: 'OCT01-26', total_pieces: 30, weight_now: 97.3, now_heights: Object.fromEntries(nos.map((n) => [n, n > 21 ? 3.2 : 2.2])), cells: nos.map((n) => ({ id: `c${n}`, cell_no: n, row: 1, col: n, piece_type: 'block', piece_id: `x${n}`, piece_no: `B${20856 + n}` })),
+      last_cycle: { ...FLOOR.batches[1].last_cycle, output: 'pieces', chocolate: null, final_heights: null }, route: { after_cycle: 2, at: 'laser', polish_job: null, steps: [{ dept: 'laser', what: 'Same Ht Facing · 30 pcs', job_no: 'LJ/0068', out_at: new Date().toISOString(), back_at: null, mode: 'pieces' }] } };
+    await p.route('**/rpc/floor_snapshot', (r) => r.fulfill(json({ ...FLOOR, batches: [...FLOOR.batches, b] })));
+    await p.route('**/rpc/laser_snapshot', (r) => r.fulfill(json({ server_time: new Date().toISOString(), operators: [], parties: [], chocolates: [], locations: [], alert_hours: 24, bands: [], colors: [], stress: [],
+      pending: [{ id: 'lj68', job_no: 'LJ/0068', operation: 'facing', status: 'partly_received', issued_at: new Date().toISOString(), to: 'Test Laser', outside: false, challan_no: null, input_weight: null, inputs: nos.map((n) => ({ id: `i${n}`, piece_type: 'block', piece_id: `x${n}`, piece_no: `B${20856 + n}`, code: null, status: n > 21 ? 'pending' : 'received', weight: null, length: null, width: null, height: 3.2, has_seed: false, seed: null, batch_no: 'P1038', cells: null })) }] })));
+    await p.route('**/rpc/box_board', (r) => r.fulfill(json([pkt('k53', 'PKT-53', nos.slice(21), 'at_laser', lot('a', 106.015, 30)), pkt('k53a', 'PKT-53-A', nos.slice(0, 21), 'in_batch', lot('b', 65.495, 21))])));
+    await openAs(p, 'supervisor', theme, path); };
+  const readable = async (p: Page) => expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png`, fullPage: true }); };
+
+  for (const theme of ['light', 'dark'] as const) test(`by the packet and by the batch ${theme === 'dark' ? '@dark-mode' : ''}`, async ({ page: p, baseURL }) => {
+    await open(p, baseURL!, theme, '/polish?issue'); const search = p.getByLabel('Search pieces'); const found = p.getByRole('list', { name: 'Packets found' });
+    await search.fill('PKT-53'); await expect(found.getByText('Nothing to issue: 9 pieces are at laser.')).toBeVisible(); await expect(found.getByRole('button', { name: 'Pick all 21 pcs' })).toBeVisible(); await none(p, /in a batch on a machine/); await readable(p); await shot(p, `polish-part-packet-${theme}`);
+    await found.getByRole('button', { name: 'Pick all 21 pcs' }).click(); await text(p, /^21 pcs · 65\.50 ct/); await expect(p.getByRole('list', { name: 'Pieces to polish' }).getByRole('listitem')).toHaveCount(21);
+    await p.getByLabel('Given to').selectOption({ index: 1 }); await p.getByRole('button', { name: /^Send 21 pcs to polish/ }).click(); await typePin(p); await p.waitForTimeout(300); if (await p.locator('#pin-input').isVisible()) await typePin(p);
+    await expect.poll(() => lastSaved('polish.issue')).toMatchObject({ batch_id: 'b1038', cells: nos.slice(0, 21), count: 21 });
+  });
+  test('the batch row and the packet page', async ({ page: p, baseURL }) => {
+    await open(p, baseURL!, 'light', '/polish?issue'); const row = p.getByRole('button', { name: /21 pcs ready · 9 still at laser/ });
+    const fold = p.getByRole('button', { name: /^Waiting for polish · add a whole batch/ }); if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click();
+    await expect(row).toContainText('65.50 ct'); await shot(p, 'polish-part-row'); await row.click(); await text(p, /^21 pcs · 65\.50 ct/);
+    await p.goto('/polish?packet=k53a'); await text(p, /21 pcs added/);
+  });
+});
