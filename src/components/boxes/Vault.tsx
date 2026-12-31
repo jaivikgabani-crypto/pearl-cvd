@@ -25,6 +25,7 @@ import { act } from '@/lib/floor';
 import { useLaser } from '@/lib/laser';
 import { uuid } from '@/lib/outbox';
 import { useSession } from '@/lib/session';
+import { halfOf } from '@/lib/scanResolve';
 import { fromShortCode, normalizeScan, parseLabel } from '@/lib/shortcode';
 import { supabase } from '@/lib/supabase';
 import { printDoc } from '@/lib/print';
@@ -39,6 +40,7 @@ import { useBoxWaiting, waitingIds } from '@/lib/boxWaiting';
 import { type PacketInfo, packetTitle, usePacketCodes } from '@/lib/packets';
 import { LABEL_MM, LabelPaper, LOT_PRINT_CSS, LotLabel, StoreBoxLabel } from '@/components/labels/LotLabel';
 import { packetLot, runTight, runWords } from '@/lib/lotLabel';
+import { looseStock, runOfRans, useRans } from '@/lib/runNames';
 import BoxContents from '@/components/boxes/BoxContents';
 import FindInBoxes from '@/components/boxes/FindInBoxes';
 import BoxWaiting, { ConfirmBox } from '@/components/boxes/BoxWaiting';
@@ -46,7 +48,7 @@ import PacketPieces from '@/components/boxes/PacketPieces';
 import ScanChoice, { type ScanReply } from '@/components/ScanChoice';
 import { batchFacts, type BatchLot, batchLots, findBatch, isBatchNo } from '@/lib/batchLots';
 import { type Box, boxLots, boxTotals, inPkt, isPkt, type Item, loosePackets, packetsOf, peQuery, pieceWord, type Purpose, splitCodes, tagOf, totalsText, words } from '@/lib/boxView';
-import { packetCode, type PeInfo } from '@/lib/peCode';
+import { type PeInfo } from '@/lib/peCode';
 import { loadPeNames } from '@/lib/peNames';
 import { type ManifestRow, useManifest } from '@/lib/manifest';
 
@@ -120,11 +122,10 @@ export function PacketLabel({ b, qr, code: known, chocolate, held }: { b: Box; q
   // held pieces in it (0204): the label says what they were held after and why, wherever it is printed
   const asked = useReload<HeldFact[]>(held || !b.id ? null : `hold_tags:${b.id}`, () => supabase().rpc('hold_packet_tags', { p_box: b.id }));
   const facts = held ?? asked.data ?? []; const ran = lotRun(facts); const reason = reasonLine(facts.map((f) => f.why));
-  // a packet of seeds only: the server names a packet by its blocks, so its run comes from the seeds themselves
-  const seeds = b.items.length ? [] : b.seeds ?? []; const name = usePeNames(seeds.map((i) => i.no)); const grown = seeds.map((i) => ({ i: name(i.no, i).info, s: i })).map(({ i, s }) => ({ machine: i?.now_machine ?? i?.machine ?? s.machine, run: i?.run ?? s.run, cycle: i?.cycle }));
-  const code = known === b.box_no && grown[0]?.run && grown.every((g) => g.run === grown[0].run && g.machine === grown[0].machine) ? packetCode(grown[0].machine, grown[0].run, { cycle: grown[0].cycle }) : known;
-  const l = packetLot(b, chocolate); const run = ran ?? (l.lots > 1 ? `${l.lots} batches` : runWords(code));
-  return <LotLabel kind={l.kind} qr={qr} caption={ran || l.lots > 1 ? b.box_no : runTight(code)} run={run} own={run === b.box_no ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} reason={reason} />;
+  // run and cycle from the pieces themselves (31-12-2026): the server names a packet by its chocolates, so one of batch pieces had none
+  const all = inPkt(b); const ranFor = useRans(all.map((i) => i.no)); const of = ran ? null : runOfRans(all.map(ranFor));
+  const l = packetLot(b, chocolate); const run = ran ?? of ?? (known !== b.box_no ? runWords(known) : looseStock(b.box_no)); const mixed = run.startsWith('Mixed');
+  return <LotLabel kind={l.kind} qr={qr} caption={ran || mixed || known === b.box_no ? b.box_no : runTight(known)} run={run} own={run.includes(b.box_no) ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} reason={reason} />;
 }
 
 /** A4 sheet of what is in the box, to keep with it */
@@ -198,7 +199,9 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   // a batch or packet label scanned into a box: what was said, what to choose from, the packets waiting for the PIN
   const [said, setSaid] = useState(''); const [choose, setChoose] = useState<ScanReply | null>(null); const [pkIn, setPkIn] = useState<string[]>([]);
   const boxParam = sp.get('box') ?? sp.get('id'); const noParam = (sp.get('no') ?? '').toUpperCase().replace(/^BOX[^0-9]?/, 'BOX-').replace(/^PKT[^0-9]?/, 'PKT-'); const print = sp.get('print'); const checking = sp.get('check') === '1';
-  const box = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
+  const named = boxes?.find((b) => b.id === boxParam || (noParam && b.box_no === noParam)) ?? null;
+  // the short QR of an issued half (PKT-59-A) that is no packet of its own opens the packet it was split from, and says so
+  const box = named ?? boxes?.find((b) => !!halfOf(noParam) && b.box_no === halfOf(noParam)) ?? null;
   // the box's physical stock list (0135, owner 20-12-2026): print all its labels in Sr No. order
   const manifest = useManifest(box && box.purpose !== 'packet' ? box.id : null);
   // owner 20-12-2026: the owner only looks here (no new box / packet, no edits)
@@ -389,6 +392,7 @@ export default function Vault({ packet: page }: { /** the page of one packet, op
   const keptBox = store.find((x) => x.id === box?.in_box_id);
   if (box && isPkt(box)) return (
     <Page back wide title={pktTitle(box)} sub={[box.location ?? 'Packet of pieces', box.name, pktTitle(box) !== box.box_no ? box.box_no : null].filter(Boolean).join(' · ')}>
+      {!named && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-900">{noParam} is the part that was issued. This is {pktTitle(box)}, what stayed.</p>}
       <div className="grid grid-cols-3 gap-2 text-center" aria-label="Packet totals">
         {([['Pieces', String(inPkt(box).length)], ['Total ct', ctNum(inPkt(box))], pw.missing && pw.ct != null ? ['Not weighed', String(pw.missing)] : ['Avg ct', pw.ct == null ? '—' : (pw.ct / inPkt(box).length).toFixed(2)]] as const).map(([k, v]) => (
           <div key={k} className="surface rounded-2xl p-2"><div className="text-xl font-bold tabular-nums">{v}</div><div className="text-xs text-slate-500">{k}</div></div>))}

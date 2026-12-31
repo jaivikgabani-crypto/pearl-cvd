@@ -15,7 +15,7 @@ import type { Side } from './polish';
 
 export type HandoverKind = 'laser' | 'polish' | 'transfer' | 'owner' | 'laser_return' | 'polish_return' | 'vault';
 /** one piece as the receiver checks it (owner 11-12-2026): number, code, carats, size, machine + run it grew in */
-export interface HandoverPiece { no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
+export interface HandoverPiece { /** 0207: on a lot sent back, to mark it OK / REJECT */ id?: string; no: string; type: 'seed' | 'block' | 'chocolate'; code?: string | null; weight?: number | null; length?: number | null; width?: number | null; height?: number | null;
   machine?: string | null; run?: string | null; batch_no?: string | null; inside?: number | null; cell_no?: number | null; /** height before the laser (0157) */ before?: number | null }
 /** one piece (or `rest`: the pieces weighed together) of a lot the laser sent; id = the output row a correction names */
 export interface SendItem { id: string; no: string; type: 'seed' | 'block' | 'chocolate'; role: string; cell_no?: number | null; weight?: number | null; before?: number | null; after?: number | null; rest?: boolean; /** 0179: the piece itself, and which total it is weighed in */ piece_id?: string | null; lot?: 'blocks' | 'seeds' | null }

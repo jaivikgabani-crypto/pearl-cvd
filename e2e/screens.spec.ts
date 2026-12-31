@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import { type Browser, expect, type Page, test, type Locator } from '@playwright/test';
 import { CONTRAST, typePin as typeAnyPin } from './helpers';
-import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, POLISH, PACKED, WAITING } from './mock/data';
+import { CODE, FLOOR, LOCK, type MockRole, mockServer, openAs, PIN, picksWith, RESULT, SAVED, TELEMETRY, DRAFTS, HANDS, LASER, POLISH, PACKED, WAITING } from './mock/data';
 
 test.skip(!process.env.E2E_MOCK, 'needs an app built for made-up data (E2E_MOCK=1)');
 test.describe.configure({ mode: 'parallel' });
@@ -26,8 +26,23 @@ async function label(page: Page, name: string, lot: string, n = 1) {
       for (const q of g.getClientRects()) { const b = { left: q.left, right: q.right, top: q.top + q.height * 0.17, bottom: q.bottom - q.height * 0.17 }; /* the letters, not their line */ if (b.left < r.left + 1.8 * mm || b.right > r.right - 1.8 * mm || b.top < r.top + 3 * mm || b.bottom > r.bottom - 3 * mm) bad.push(t.textContent); else if (rects.some((o) => o.t !== t && Math.min(o.right, b.right) - Math.max(o.left, b.left) > 0.2 * mm && Math.min(o.bottom, b.bottom) - Math.max(o.top, b.top) > 0.25 * mm)) bad.push(`over another word: ${t.textContent}`); rects.push({ t, ...b }); } }
     return bad; });
   expect(await out(), 'words outside the safe area').toEqual([]);
+  expect(await quiet(el), 'QR: 2 mm of white on every side, no word in it').toEqual([]);
   if (process.env.E2E_SHOTS) await el.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-screen.png` });
   expect(await printed(page, name), 'printed pages').toBe(n); await page.emulateMedia({ media: 'print' }); expect(await out(), 'words outside the safe area on paper').toEqual([]); await page.emulateMedia({ media: null });
+}
+/** every QR of a label (31-12-2026): 2 mm of white round its black squares, inside the label, and no letter in that white */
+const quiet = (el: Locator) => el.evaluate((x) => { const r = x.getBoundingClientRect(), mm = r.width / 62, bad: string[] = [];
+  for (const svg of x.querySelectorAll('svg[aria-label^="QR code"]')) { const q = svg.querySelector('path')!.getBoundingClientRect(); const need = 2 * mm - 0.5;
+    if (q.left - r.left < need || q.top - r.top < need || r.bottom - q.bottom < need || r.right - q.right < need) bad.push(`edge ${((q.left - r.left) / mm).toFixed(2)} ${((q.top - r.top) / mm).toFixed(2)} ${((r.bottom - q.bottom) / mm).toFixed(2)}`);
+    const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode; if (!t.textContent?.trim() || svg.contains(t)) continue; const g = document.createRange(); g.selectNodeContents(t);
+      for (const b of g.getClientRects()) if (b.left < q.right + need && b.right > q.left - need && b.top + b.height * 0.17 < q.bottom + need && b.bottom - b.height * 0.17 > q.top - need) bad.push(`near ${t.textContent}`); } }
+  return bad; });
+/** a new packet of rough blocks back from the laser, first in "To put in box" */
+async function returnedLot(page: Page) {
+  const lot = { ...WAITING.lots[0], key: 'packet:PKT-2', kind: 'packet', id: 'PKT-2', no: 'PKT-2', batch_id: null, batch_no: null, packet_id: 'PKT-2', packet_no: 'PKT-2', hold: null, pcs: 4, to_box: 'BOX-1', blocks: null, cells: null, seeds: null };
+  await page.route('**/rpc/box_waiting', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ ...WAITING, lots: [lot, ...WAITING.lots] }) }));
+  await page.reload(); await boxCount(page, 7);
 }
 /** the card of a packet */
 const card = (p: Page, no: string) => p.locator('[data-lot="packet"]').filter({ has: p.locator('[data-packet]', { hasText: new RegExp(`^${no}$`) }) }).first();
@@ -137,7 +152,24 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await text(p, 'The pieces STAY WITH THE BATCH'); await text(p, 'Already moved on: not changed (1)'); await text(p, 'This cannot be undone.'); } },
   { name: 'backlog-saved', role: 'admin', path: '/backlog', here: true, act: async (p) => { await p.getByRole('list', { name: 'Backlog chocolates' }).getByRole('button').click(); await p.getByRole('radio', { name: /Separated into blocks/ }).check(); await p.getByRole('button', { name: 'Check before saving' }).click();
     await p.getByRole('button', { name: 'Save · Admin PIN' }).click(); await pin(p); await text(p, 'Recorded as done at laser'); await text(p, 'New block'); expect(lastSaved('backlog.laser')).toMatchObject({ chocolate_id: 'old-choc', outcome: 'separated', destination: 'batch' }); } },
-  { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.locator('[data-box-waiting]').getByRole('radio', { name: /Laser Box/ }).click(); await p.getByRole('button', { name: /Admin PIN$/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
+  { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.locator('[data-box-waiting]').getByRole('radio', { name: /Laser Box/ }).click(); await p.getByRole('button', { name: /Laser Box · Admin PIN$/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
+  // Laser → Lab (31-12-2026): no box is forced; the lot may stay in the Lab, or its pieces be marked OK / REJECT first
+  { name: 'receipt-no-box', role: 'admin', path: '/boxes', act: async (p) => { await returnedLot(p); const w = p.locator('[data-box-waiting]'); await w.getByRole('checkbox').first().check();
+    await w.getByRole('button', { name: 'Keep in Lab · no box · Admin PIN' }).click(); await typePin(p); await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: null, lots: [{ type: 'packet', id: 'PKT-2' }] }); } },
+  { name: 'receipt-grade', role: 'admin', path: '/boxes', here: true, act: async (p) => { await returnedLot(p); await p.locator('[data-box-waiting]').getByRole('button', { name: /^More for / }).first().click();
+    await p.getByRole('button', { name: 'Mark OK / REJECT pieces' }).click(); const d = p.getByRole('dialog', { name: 'Mark OK / REJECT' }); await d.locator('[data-grade]').first().getByRole('button', { name: /^REJECT / }).click();
+    await d.getByRole('button', { name: 'Mark 1 · PIN' }).click(); await typePin(p); await expect.poll(() => lastSaved('batch.pieces')).toMatchObject({ op: 'hold', reason: 'REJECT' }); } },
+  // the Final Blocks label says the run and cycle of its blocks, and still fits
+  { name: 'final-label-run', role: 'owner', path: '/final-blocks?id=fp1&label=1', act: async (p) => { const items = [1, 2].map((n) => ({ block_id: `fb${n}`, block_no: `B2400${n}`, code: null, status: 'available', weight: '7.0000', now_weight: '7.0000', length: 10, width: 10, height: 4, color: null, batch_id: 'bf', batch_no: null, machine: 'PE17', run: 'OCT01-26', cell_no: n, flag: null }));
+    await p.route('**/rpc/owner_packet_get', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ id: 'fp1', packet_no: 'FB-1', title: 'Final blocks', status: 'open', buyer: null, pcs: 2, carats: '14.000', batches: 1, created_at: new Date().toISOString(), closed_at: null, sold_at: null, note: null, items, history: [] }) }));
+    await p.reload(); const l = p.locator('.label'); await expect(l.locator('[data-run]')).toContainText('PE17 · OCT 01');
+    expect(await l.evaluate((x) => { const r = x.getBoundingClientRect(), mm = r.width / 62; return [...x.querySelectorAll('div')].filter((d) => d.textContent && !d.children.length).filter((d) => { const b = d.getBoundingClientRect(); return b.bottom > r.bottom - 1.8 * mm || b.top < r.top + 1.8 * mm; }).map((d) => d.textContent); })).toEqual([]);
+    expect(await printed(p, 'final-label-run'), 'one label').toBe(1); } },
+  // LJ/0073: a job of 17 loose seeds says how many, and the ct it went out with
+  { name: 'laser-seed-job-card', role: 'laser', path: '/laser', act: async (p) => { const seeds = Array.from({ length: 17 }, (_, i) => ({ id: `ls${i}`, piece_type: 'seed', piece_id: `s73-${i}`, piece_no: `S${20545 + i}`, code: null, status: 'pending', weight: null, length: 10, width: 10, height: null, has_seed: false, seed: null, batch_no: null, cells: null, machine: 'PE04', run: 'MAY01-26' }));
+    const job = { ...LASER.pending[0], id: 'lj73', job_no: 'LJ/0073', processes: ['Seed Remove'], input_weight: 81.13, inputs: seeds };
+    await p.route('**/rpc/laser_snapshot', (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ ...LASER, pending: [job], accepted: {} }) }));
+    await p.reload(); const c = p.locator('[data-lot]').filter({ hasText: 'LJ/0073' }).first(); await expect(c).toContainText('17'); await expect(c).toContainText(/81\.13/); } },
   { name: 'packet-label-box', role: 'supervisor', path: '/packet?no=PKT-22&print=label', act: async (p) => { await text(p, 'Put in box'); await text(p, 'Choose the box'); } },
   { name: 'cycle-label-box', role: 'supervisor', path: '/labels/packet?cycle=cy62', act: async (p) => text(p, 'Choose the box') },
   { name: 'box-1-not-in', role: 'supervisor', path: '/boxes?box=BOX-1', act: async (p) => text(p, 'Not in the box yet') },
@@ -193,7 +225,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     ['blocks', '/packet?no=PKT-30&print=label', 'blocks'], ['seeds', '/packet?no=PKT-43&print=label', 'seeds'], ['mixed', '/packet?no=PKT-21&print=label', 'mixed'], ['box', '/boxes?box=BOX-3&print=label', 'box']] as const).map(([k, path, lot]) => ({ name: `label-${k}`, role: 'supervisor' as const, path, act: (p: Page) => label(p, `label-${k}`, lot) })),
   ...([['chocolate', '/labels/packet?cycle=long&pdf=1'], ['seeds', '/packet?no=PKT-43&print=label&pdf=1']] as const).map(([k, path]) => ({ name: `iphone-label-${k}`, role: 'supervisor' as const, path, act: async (p: Page) => { await expect(p.locator('.label svg[aria-label^="QR code"]')).toBeVisible(); await p.waitForTimeout(300);
     const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Print', exact: true }).click()]); expect(fs.readFileSync(await file.path(), 'latin1')).toContain('/Count 1 '); if (process.env.E2E_SHOTS) await file.saveAs(`${process.env.E2E_SHOTS}/iphone-label-${k}.pdf`); } })),
-  { name: 'label-issued', role: 'supervisor', path: '/pktlabel', act: async (p) => { await p.evaluate(() => sessionStorage.setItem('pearl-pktlabels', JSON.stringify(['A', 'B'].map((x) => ({ code: `PK · PE12-TR01 · C1-${x}`, qr: `PEARLBOX|x|PKT-7-${x}`, machine: 'PE12', run: 'TR01-26', pcs: 12, ct: 48.6, avgH: 3.6, tag: x === 'A' ? 'Issued · -A' : 'Stays in packet · -B', no: x === 'A' ? 'from PKT-7' : 'PKT-7' }))))); await p.reload(); await label(p, 'label-issued', 'blocks', 2); } },
+  { name: 'label-issued', role: 'supervisor', path: '/pktlabel', act: async (p) => { await p.evaluate(() => sessionStorage.setItem('pearl-pktlabels', JSON.stringify(['A', 'B'].map((x) => ({ code: `PK · PE12-TR01 · C1-${x}`, qr: `PKT-7-${x}`, machine: 'PE12', run: 'TR01-26', pcs: 12, ct: 48.6, avgH: 3.6, tag: x === 'A' ? 'Issued · -A' : 'Stays in packet · -B', no: x === 'A' ? 'from PKT-7' : 'PKT-7' }))))); await p.reload(); await label(p, 'label-issued', 'blocks', 2); } },
   { name: 'result', role: 'supervisor', path: '/result?q=P1062', act: async (p) => { await expect(p.getByLabel('Avg height')).toContainText('3.60'); await text(p, 'Avg 3.60 mm'); await text(p, /Result by Test Incharge/); } },
   { name: 'stock', role: 'supervisor', path: '/stock', act: async (p) => { await expect(p.getByRole('tab', { name: /^Packets \d/ })).toHaveAttribute('aria-selected', 'true'); for (const n of ['PKT-21', 'PKT-30', 'PKT-43']) await expect(card(p, n)).toBeVisible(); await expect(card(p, 'PKT-21')).toContainText('Rejection Box'); await expect(p.locator('[data-piece]')).toHaveCount(0); } },
   { name: 'stock-packet-open', role: 'supervisor', path: '/stock', act: async (p) => { const c = card(p, 'PKT-21'); await c.getByRole('button').first().click(); await expect(c.locator('[data-piece]')).toHaveCount(9); await expect(c.getByLabel('Length, width, height').first()).toBeVisible(); await expect(c.getByRole('link', { name: /Label, move/ })).toBeVisible(); await expect(c).toContainText(/avg height/i);

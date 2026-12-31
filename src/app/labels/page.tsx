@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
-import Qr from '@/components/Qr';
+import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
 import { dimsText, type LabelItem, qrPayload, readLabels } from '@/lib/labels';
 import { supabase } from '@/lib/supabase';
 import { packetTag } from '@/lib/packets';
 import { printDoc } from '@/lib/print';
 import { batchCode, originMachine, pairLines } from '@/lib/peCode';
 import { loadPeNames, usePeNames } from '@/lib/peNames';
+import { useRans } from '@/lib/runNames';
 
 type Size = 'brother' | 'thermal' | 'a4';
 
@@ -14,6 +15,7 @@ export default function Labels() {
   const [items, setItems] = useState<LabelItem[]>([]); const [size, setSize] = useState<Size>('brother');   // owner 19-12-2026: the Brother 62 × 28.9 mm roll is the default
   const [msg, setMsg] = useState(''); const name = usePeNames(items.map((i) => i.no));   // the Pearl Exim codes (owner 23-12-2026)
   const [named, setNamed] = useState(false);   // Print waits for them (4 s at most, at once offline)
+  const ran = useRans(items.map((i) => i.no));
   useEffect(() => {
     // machine number on every label, block / seed / chocolate, as a badge by the number (owner 09-12-2026)
     const put = (list: LabelItem[]) => {
@@ -90,9 +92,9 @@ export default function Labels() {
       {msg && <p className="no-print mb-3 text-sm text-amber-800" role="status">{msg}</p>}
       {!items.length && !msg && <p className="text-slate-600">Nothing selected. Choose pieces in Stock or after a purchase.</p>}
       <div className="sheet grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · '); return (
+        {items.map((it, i) => { const t = !!(it.run || it.machine || it.pcs != null || it.packet || it.tag); const bro = size === 'brother'; const pe = name(it.no, { machine: it.machine, run: it.run, size: it.length }); const long = pe.code.length > 14; const two = pairLines(pe.code); const r = ran({ no: it.no, machine: it.machine, run: it.run }); const loose = !r && !(it.run || it.machine); const cycle = r?.cycle && !/\bC\d/.test(pe.code) ? r.cycle : null; const words = two ? [`${/^[A-Z]+ · /.exec(pe.code)?.[0] ?? ''}${two.machines}`, two.run] : pe.code.split(' · '); return (
           <div key={i} className={`label flex ${bro ? 'h-[28.9mm] w-[62mm] gap-[2mm] px-[2mm]' : 'h-[30mm] w-[50mm] gap-[1.5mm] px-[1.5mm]'} items-center overflow-hidden rounded border border-slate-300 bg-white`}>
-            <Qr value={qrPayload(it)} mm={bro ? 24 : 26} />
+            <Qr value={qrPayload(it)} mm={bro ? 24 : 26} quiet={LABEL_QUIET_MM} />
             <div className="min-w-0 flex-1 leading-tight">
               <div className={`${t ? 'mb-[0.5mm]' : 'mb-[1.2mm]'} flex items-center gap-[0.8mm]`}>
                 <img src="/logo-mark-print.svg" alt="" width={673} height={867} className={`${t ? 'h-[3.4mm]' : 'h-[4.5mm]'} w-auto`} />
@@ -100,7 +102,8 @@ export default function Labels() {
               </div>
               {/* the code leads; the DB number it is saved under (and that the QR holds) stays small under it */}
               <div className={`${pe.code.length > 24 ? 'text-[7pt]' : long ? (bro ? 'text-[10pt]' : 'text-[8pt]') : !bro ? 'text-[10pt]' : t ? 'text-[11pt]' : 'text-[12pt]'} font-black leading-[1.05] [overflow-wrap:anywhere] [text-wrap:balance]`} aria-label="Code">{pe.serial ? words.map((x, k) => <span key={k} className={two ? 'block' : ''}>{k > 0 && ' '}<span className={bro ? 'whitespace-nowrap' : ''}>{x}{!two && k < words.length - 1 && ' ·'}</span></span>) : it.code ?? pe.code}</div>
-              {pe.serial && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial}</div>}
+              {/* the cycle beside the number; bought stock that never ran says "Loose stock" */}
+              {(pe.serial || loose) && <div className="mt-[0.3mm] text-[7pt] font-bold leading-none" aria-label="Number">{loose && 'Loose stock · '}{it.code && /^[SB]\d/.test(it.code) ? it.code : pe.serial ?? it.no}{cycle != null && ` · C${cycle}`}</div>}
               <div className={`${t ? 'mt-[0.4mm] text-[9.5pt] leading-none' : 'mt-[1mm] text-[10pt]'} font-bold`}>{it.weight != null && it.weight !== '' ? `${Number(it.weight).toFixed(2)} ct` : it.line2}</div>
               {(() => { // chocolate: pieces and colour (not white) on the label (owner 09-12-2026), then the height
                 const extra = [[it.packet, it.tag].filter(Boolean).join(' · ') || null, it.pcs != null ? `${it.pcs} pcs` : null, it.color && it.color.toUpperCase() !== 'WHITE' ? it.color.toUpperCase() : null].filter(Boolean) as string[];

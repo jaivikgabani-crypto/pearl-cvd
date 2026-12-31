@@ -5,7 +5,7 @@
 // #fff / #000 on purpose (palette white / black turn over in dark mode, a label is paper); no greys, they print as dots.
 import type { ReactNode } from 'react';
 import { Fit, LABEL_PRINT_CSS } from '@/components/finalblocks/PacketLabel';
-import Qr from '@/components/Qr';
+import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
 import type { LotKind, Stat } from '@/lib/lotLabel';
 import { pairLines } from '@/lib/peCode';
 
@@ -37,7 +37,8 @@ export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan,
         {own && (choc ? <span className="shrink-0 rounded-full bg-[#fff] px-[1.4mm] py-[0.5mm] text-[7.4pt] font-black text-[#000]">{own}</span> : <span className="shrink-0 text-[8.6pt] font-black">{own}</span>)}
       </div>
       <div className="mt-[0.7mm] flex min-h-0 flex-1 gap-[2mm]">
-        <div className="flex w-[14.6mm] shrink-0 flex-col items-center gap-[0.3mm]"><Qr value={qr} mm={14.2} margin={2} /><Fit text={pair ? pair.run.replace(/ · /g, ' ') : caption} max={4.6} min={3.4} className="text-center font-bold" /></div>
+        {/* the code's own white rim reaches into the paper's margin and the gap under the head, so the words keep every size they had */}
+        <div className="flex w-[14.6mm] shrink-0 flex-col items-center"><Qr value={qr} mm={seeds ? 14.8 : 15.4} quiet={LABEL_QUIET_MM} className="-mt-[0.7mm]" /><Fit text={pair ? pair.run.replace(/ · /g, ' ') : caption} max={4.6} min={3.4} className="text-center font-bold" /></div>
         <div className={`flex min-w-0 flex-1 flex-col ${plan || remark || reason ? 'justify-between' : `justify-center ${pair ? 'gap-[1.3mm]' : 'gap-[2.2mm]'}`} ${plan ? 'pt-[0.2mm]' : 'py-[0.5mm]'}`}>
           {pair && <Fit text={pair.run} max={plan ? 8.6 : 10} min={6} className="font-black" />}
           <Fit text={stats.map((x) => `${x.value} ${x.unit}`).join('   ')} max={plan ? (pair ? 9.6 : 12) : pair ? 11.5 : 13} min={7} className="font-black">{stats.map((x, i) => <span key={i} className={i ? 'ml-[0.85em]' : ''}>{x.value}<span style={{ fontSize: '0.55em' }} className="font-bold"> {x.unit}</span></span>)}</Fit>
@@ -58,7 +59,7 @@ const Logo = () => <span className="flex shrink-0 items-center gap-[0.7mm]">
 export function StoreBoxLabel({ no, title, place }: { no: string; title: string; place: string | null }) {
   return (
     <div className={`${PAPER} flex items-center gap-[1.6mm]`} data-lot="box">
-      <Qr value={no} mm={21} margin={2} />
+      <Qr value={no} mm={22} quiet={LABEL_QUIET_MM} />
       <div className="flex h-full min-w-0 flex-1 flex-col justify-between">
         <Fit text={title} max={24} min={10} lines={2} floor={8} maxMm={13} className="font-black" />
         {title !== no && <Fit text={no} max={8} min={6} className="font-bold" />}

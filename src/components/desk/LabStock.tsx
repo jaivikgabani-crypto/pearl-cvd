@@ -5,7 +5,8 @@
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState } from 'react';
 import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
-import { lotActions, ToBox, useConfirm, useMakePacket } from '@/components/boxes/BoxWaiting';
+import { gradeable, KeepOut, lotActions, ToBox, useConfirm, useMakePacket } from '@/components/boxes/BoxWaiting';
+import GradeLot, { type GradePiece } from '@/components/GradeLot';
 import { Button, Pill } from '@/components/ui';
 import Sheet from '@/components/ui/Sheet';
 import { useReload } from '@/lib/answer';
@@ -14,12 +15,13 @@ import { type Box, inPkt, isPkt, packetsOf, words } from '@/lib/boxView';
 import { boxesFor, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot, waitTime } from '@/lib/boxWaiting';
 import { ctText, weigh } from '@/lib/facts';
 import { useHandovers, KIND_LABEL, waitsFor } from '@/lib/handover';
-import { type Custody, lotRun, type Ran, splitText } from '@/lib/holdCustody';
+import { type Custody, lotRun, splitText } from '@/lib/holdCustody';
 import { useKept } from '@/lib/keep';
 import { lotStanding, ranOf, type Status } from '@/lib/lotStanding';
 import { usePacketCodes } from '@/lib/packets';
 import { batchCode, originMachine, runFrom } from '@/lib/peCode';
 import { type PeHint, usePeNames } from '@/lib/peNames';
+import { looseStock, runOfRans, useRans } from '@/lib/runNames';
 import { useSession } from '@/lib/session';
 import { isPlainAdmin } from '@/lib/sop';
 import { supabase } from '@/lib/supabase';
@@ -76,13 +78,10 @@ function Cockpit() {
   const codes = usePacketCodes([...ready.map((p) => p.id), ...lots.flatMap((l) => (l.packet_id ? [l.packet_id] : []))]);
   const nos = [...lots.flatMap((l) => [l.no, l.batch_no, ...inPkt(pkt(l.packet_id) ?? { items: [] } as unknown as Box).map((i) => i.no)]), ...ready.flatMap((p) => inPkt(p).map((i) => i.no)), ...loose.map((i) => i.no),
     ...approvals.flatMap((h) => (h.pieces ?? []).flatMap((p) => [p.no, p.batch_no])), ...(outside?.rows ?? []).map((r) => r.no)];
-  const name = usePeNames(nos);
-  // a block or seed carries no cycle of its own: its batch's
-  const batches = usePeNames(nos.map((n) => (n ? name(n).info?.batch_no : null)));
-  const ran = (x: Piece): Ran | null => { const i = name(x.no, { machine: x.machine, run: x.run }).info; const b = i?.batch_no ?? x.batch_no; return ranOf(i ?? x, b ? batches(b).info?.cycle : null); };
-  const runOf = (items: Piece[]) => lotRun(items.map((x) => ({ ran: ran(x) })));
+  const name = usePeNames(nos); const ran = useRans(nos);
+  const runOf = (items: Piece[]) => runOfRans(items.map(ran));
   // no run on record: its Pearl Exim code if it has one, never the DB number as the name (that stays in the muted tag)
-  const codeOr = (no: string | null | undefined, hint?: PeHint) => { const s = name(no, hint); return s.serial ? s.code : 'Run not known'; };
+  const codeOr = (no: string | null | undefined, hint?: PeHint) => { const s = name(no, hint); return s.serial ? s.code : looseStock(no ?? '—'); };
   const packetRun = (id: string, items: Piece[]) => { const runs = new Set(items.map((x) => { const r = ran(x); return r ? batchCode(r.machine, runFrom(r.first_machine, r.run)) : ''; }));
     const c = codes[id]; return (runs.size <= 1 ? lotRun([{ ran: ranOf(c) }]) : null) ?? runOf(items); };
   // held pieces say the cycle they were held after (0204), not the batch's latest
@@ -95,6 +94,7 @@ function Cockpit() {
   };
 
   // ── put in box: one status per lot, its box, many in one save ──
+  const [grade, setGrade] = useState<GradePiece[] | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set()); const [other, setOther] = useState(false); const [to, setTo] = useState(''); const [more, setMore] = useState<string | null>(null);
   const clear = () => { setSel(new Set()); setOther(false); setTo(''); };
   const c = useConfirm(() => { clear(); void waiting.reload(); }, boxes); const mk = useMakePacket();
@@ -135,7 +135,7 @@ function Cockpit() {
               {r.tick && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${r.title} ${l.no}`} />}
               <Lines name={r.title} status={r.status} tag={l.no} sub={line([KIND[l.kind], ...amount(l.pcs, l.ct, l.about), waitTime(l)])}
                 extra={<>{!r.step && r.box && <span className="inline-flex items-center gap-1"><span aria-hidden>→</span><ToBox b={r.box} /></span>}{r.step !== 'decide' && r.wrong && <span data-now-in>now in {boxTitle(r.wrong)}</span>}</>} /></label>
-            {menu(l).length > 0 && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${r.title} ${l.no}`} onClick={() => setMore(l.key)}>⋯</button>}
+            {(menu(l).length > 0 || gradeable(l)) && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${r.title} ${l.no}`} onClick={() => setMore(l.key)}>⋯</button>}
           </div>
           {r.step === 'decide' ? <p className="mt-1"><Link href="/hold" className={chip}>Mark OK / REJECT</Link></p>
             : r.step === 'packet' ? <p className="mt-1">{mk.make ? <button type="button" className={chip} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>}</p>
@@ -160,10 +160,13 @@ function Cockpit() {
         <Button full disabled={!box} onClick={() => box && c.ask(picked.map((r) => r.l), box)}>{box ? `Put ${picked.length} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button></>
         : <Button full onClick={place}>Put {picked.length} in {places.length === 1 ? places[0] : 'their boxes'} · Admin PIN</Button>}
       {!places.includes(null) && <button type="button" className="min-h-11 w-full text-sm font-semibold text-slate-600" onClick={() => { setOther(!other); setTo(''); }}>{other ? 'Use their own boxes' : 'Choose another box'}</button>}
+      <KeepOut lots={picked.map((r) => r.l)} keep={c.keep} />
     </div>}
 
     {open && <Sheet label={`More for ${open.title}`} title={<span>{open.title} <span className="text-xs font-normal text-slate-500">{open.l.no}</span></span>} close={() => setMore(null)}>
-      {menu(open.l).map((a) => <Button key={a.href} kind="secondary" full href={a.href} onClick={() => setMore(null)}>{a.label}</Button>)}</Sheet>}
+      {menu(open.l).map((a) => <Button key={a.href} kind="secondary" full href={a.href} onClick={() => setMore(null)}>{a.label}</Button>)}
+      {gradeable(open.l) && can('floor.start_cycle') && <Button kind="secondary" full onClick={() => { setGrade(inPkt(pkt(open.l.packet_id) ?? { items: [] } as unknown as Box).map((i) => ({ id: i.id, no: i.no }))); setMore(null); }}>Mark OK / REJECT pieces</Button>}</Sheet>}
+    {grade && <GradeLot pieces={grade} close={() => setGrade(null)} saved={() => void waiting.reload()} />}
     <div className="mt-2 empty:hidden">{c.note}</div>{c.el}{mk.pinEl}
   </section>;
 }

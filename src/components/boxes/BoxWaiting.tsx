@@ -7,15 +7,19 @@ import { PeCode } from '@/components/PeCode';
 import { useAdminPin } from '@/components/AdminPin';
 import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
 import { usePinGate } from '@/components/SignOff';
+import GradeLot, { type GradePiece } from '@/components/GradeLot';
 import { Button, Pill, Section } from '@/components/ui';
 import Sheet from '@/components/ui/Sheet';
 import { boxTitle, ROLE_COLOR } from '@/lib/boxRole';
 import { boxesFor, type Confirmed, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot, waitTime } from '@/lib/boxWaiting';
+import { type Box, inPkt } from '@/lib/boxView';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import { madeGroups } from '@/lib/newNumbers';
 import { lotStanding } from '@/lib/lotStanding';
 import { uuid } from '@/lib/outbox';
+import { useBoxBoard } from '@/lib/packets';
+import { placeLots } from '@/lib/placeBox';
 import { peShown } from '@/lib/peNames';
 import { announce } from '@/lib/saved';
 import { useSession } from '@/lib/session';
@@ -37,8 +41,17 @@ export function useConfirm(done: () => void, boxes: WaitBox[]) {
   const note = res && (made.length > 0 || res.skipped.length > 0) ? <div role="status" className="space-y-1 rounded-2xl bg-slate-500/10 p-3 text-sm text-slate-800">
     {made.map((x) => <p key={x.key}>Packet <PeCode no={x.packet_no} /> made in {nameOf(x.box_no)}. <Link className={chip} href={`/packet?id=${x.packet_id}&print=label`}>Print its label</Link></p>)}
     {res.skipped.map((x) => <p key={x.no} className="text-amber-900">Left out: <PeCode no={x.no} /> ({x.why})</p>)}</div> : null;
-  return { may, ask, el: adminEl, note };
+  /** no box at all (owner 31-12-2026): a packet or chocolate stays in the Lab, ready to issue (box.place, box null) */
+  const keep = (lots: WaitLot[]) => { setRes(null); if (person) askAdmin(`${lotsWord(lots.length)}: keep in the Lab, no box`, async (admin) => {
+    await placeLots(lots.map((l) => ({ type: l.kind as 'packet' | 'chocolate', id: l.id })), null, admin, person.id, 'Kept in the Lab without a box'); done(); }); };
+  return { may, ask, keep, el: adminEl, note };
 }
+
+/** only a lot with its own number can be kept out: loose pieces get their packet first */
+export const keepable = (lots: WaitLot[]) => lots.length > 0 && lots.every((l) => l.kind === 'packet' || l.kind === 'chocolate');
+export const KeepOut = ({ lots, keep }: { lots: WaitLot[]; keep: (l: WaitLot[]) => void }) => (keepable(lots) ? <Button kind="secondary" full onClick={() => keep(lots)}>Keep in Lab · no box · Admin PIN</Button> : null);
+/** the pieces of a lot that may still be marked OK / REJECT */
+export const gradeable = (l: WaitLot) => l.kind === 'packet' && !l.hold;
 
 /** held pieces lie loose: their packet first (REJECT · PE12-AUG01 (6 pcs)), then its label */
 export function useMakePacket() {
@@ -67,6 +80,8 @@ export const lotActions = (l: WaitLot, can: (p: string) => boolean) => [
  *  Nothing waits = nothing shown. `compact` (Today): the first three, the rest behind "Show all" */
 export default function BoxWaiting({ compact }: { compact?: boolean }) {
   const { can } = useSession(); const { data, reload } = useBoxWaiting(); const [sel, setSel] = useState<Set<string>>(new Set()); const [to, setTo] = useState(''); const [all, setAll] = useState(false); const [more, setMore] = useState<string | null>(null);
+  const board = useBoxBoard(); const [grade, setGrade] = useState<GradePiece[] | null>(null);
+  const piecesOf = (l: WaitLot) => { const p = board?.find((b) => b.id === l.packet_id); return p ? inPkt(p as unknown as Box).map((i) => ({ id: i.id, no: i.no })) : []; };
   const lots = data?.lots ?? [], boxes = data?.boxes ?? []; const c = useConfirm(() => { setSel(new Set()); setTo(''); void reload(); }, boxes); const mk = useMakePacket(); if (!lots.length) return c.note;
   const ready = lots.filter((l) => !firstStep(l)); const picked = ready.filter((l) => sel.has(l.key)); const full = ready.length > 0 && picked.length === ready.length;
   const stand = (l: WaitLot) => lotStanding(l, boxes);
@@ -85,7 +100,7 @@ export default function BoxWaiting({ compact }: { compact?: boolean }) {
             {c.may && !step && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${name}`} />}
             <span className="flex min-w-0 flex-wrap items-center gap-x-2"><b><PeCode no={l.no} hint={lotHint(l)} /></b><Tag l={l} /></span></label>
           {href && <Link href={href} className={chip} aria-label={`Print label: ${name}`}>Label</Link>}
-          {actions(l).length > 0 && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${name}`} onClick={() => setMore(l.key)}>⋯</button>}
+          {(actions(l).length > 0 || gradeable(l)) && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${name}`} onClick={() => setMore(l.key)}>⋯</button>}
         </div>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600"><span className="tabular-nums">{sub(l)}{when && <> · <span className="whitespace-nowrap">{when}</span></>}</span>{!step && b && <ToBox b={b} />}{step !== 'decide' && wrong && <span data-now-in>now in {boxTitle(wrong)}</span>}</p>
         {!!l.plan?.length && <p className="mt-1 truncate rounded-lg bg-slate-500/10 px-2 py-1 text-xs font-medium text-slate-800" aria-label="Laser plan">{l.plan.join(' · ')}</p>}
@@ -96,10 +111,13 @@ export default function BoxWaiting({ compact }: { compact?: boolean }) {
     {picked.length > 0 && <div className="space-y-3 border-t border-slate-200 p-3"><h3 className="text-sm font-semibold text-slate-700">Which box for {lotsWord(picked.length)}?</h3>
       {!fits.length && <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">No one box may hold all of these. Tick lots that go in the same box.</p>}
       <BoxPick boxes={fits} value={to} usual={usual.size === 1 ? [...usual][0] : null} onChange={setTo} />
-      <Button big full disabled={!box} onClick={() => box && c.ask(picked, box)}>{box ? `${lotsWord(picked.length)} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button></div>}
+      <Button big full disabled={!box} onClick={() => box && c.ask(picked, box)}>{box ? `${lotsWord(picked.length)} in ${boxTitle(box)} · Admin PIN` : 'Choose the box'}</Button>
+      {c.may && <KeepOut lots={picked} keep={c.keep} />}</div>}
   </div>
     {open && <Sheet label={`More for ${peShown(open.no, lotHint(open)).code}`} title={<PeCode no={open.no} hint={lotHint(open)} />} close={() => setMore(null)}>
-      {actions(open).map((a) => <Button key={a.href} kind="secondary" full href={a.href} onClick={() => setMore(null)}>{a.label}</Button>)}</Sheet>}
+      {actions(open).map((a) => <Button key={a.href} kind="secondary" full href={a.href} onClick={() => setMore(null)}>{a.label}</Button>)}
+      {gradeable(open) && can('floor.start_cycle') && <Button kind="secondary" full onClick={() => { setGrade(piecesOf(open)); setMore(null); }}>Mark OK / REJECT pieces</Button>}</Sheet>}
+    {grade && <GradeLot pieces={grade} close={() => setGrade(null)} saved={() => void reload()} />}
     {c.note}{c.el}{mk.pinEl}</Section>;
 }
 
@@ -114,7 +132,8 @@ export function ConfirmBox({ match }: { match: (l: WaitLot) => boolean }) {
     {firstStep(l) === 'decide' ? <Link href="/hold" className={chip}>Mark OK / REJECT first</Link> : c.may ? <>
       <p className="text-sm text-slate-600">Print, paste the label, then choose the box it goes in.</p>
       <BoxPick boxes={fits} value={to} usual={usual?.box_no} onChange={setTo} />
-      <Button full disabled={!b} onClick={() => b && c.ask(lots, b)}>{b ? `In ${boxTitle(b)} · Admin PIN` : 'Choose the box'}</Button></>
+      <Button full disabled={!b} onClick={() => b && c.ask(lots, b)}>{b ? `In ${boxTitle(b)} · Admin PIN` : 'Choose the box'}</Button>
+      <KeepOut lots={lots.slice(0, 1)} keep={c.keep} /></>
       : <p className="flex flex-wrap items-center gap-2 text-sm text-slate-700">An Admin puts it in its box{usual && <>: usually <BoxMark b={usual} /></>}</p>}
     {c.note}{c.el}
   </section>;

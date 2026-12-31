@@ -62,7 +62,8 @@ begin
     and g->'S990299'->>'harvested' = 'true' and g->'S990299'->>'machine' = 'PE27' and g->'S990299'->>'cell' = '7' and not g->'S990123' ? 'harvested' then passed := passed + 1; else failed := failed || ('T3 ' || g::text); end if;
 
   -- T4 packet: the batch its blocks were grown in
-  g := piece_codes(array['PKT-9912']); if g->'PKT-9912'->>'machine' = 'PE27' and g->'PKT-9912'->>'cycle' is null and g->'PKT-9912'->>'kind' = 'packet' then passed := passed + 1; else failed := failed || ('T4 ' || g::text); end if;
+  g := piece_codes(array['PKT-9912']); if g->'PKT-9912'->>'machine' = 'PE27' and (g->'PKT-9912'->>'cycle')::int > 0 and g->'PKT-9912'->>'kind' = 'packet'
+     and packet_codes(array[pk])->(pk::text)->>'run' is not null and (packet_codes(array[pk])->(pk::text)->>'cycle')::int = (g->'PKT-9912'->>'cycle')::int /* 0207: a packet of batch pieces says its run and cycle */ then passed := passed + 1; else failed := failed || ('T4 ' || g::text); end if;
 
   -- T5 every old number still scans to the same piece, first
   e := ''; if scan_lookup('B99095')->>'id' <> k1::text or scan_lookup('3000099095')->>'id' <> k1::text or scan_lookup('CH_99001')->>'id' <> c1::text or scan_lookup('S990140')->>'id' <> sx::text

@@ -3,6 +3,7 @@
 // label: QR, run, pieces, average height, weight, SD date, run hours, growth rate, the planned laser processes (✓ when chosen, an empty box when not)
 // and Remarks. Brother 62 × 28.9 mm by default (components/labels/LotLabel.tsx, owner 26-12-2026); a larger slip and an A4 grid print every field in full. The laser plan can be changed here until the laser issue (operator / shift incharge / admin, PIN).
 import { usePeNames } from '@/lib/peNames';
+import { looseStock } from '@/lib/runNames';
 import { packetCode, parseRunCode, runFrom } from '@/lib/peCode';
 import Qr from '@/components/Qr';
 import { useSearchParams } from 'next/navigation';
@@ -56,7 +57,7 @@ function useSlip(cycleId: string) {
 function Label({ s, size, packet = null, batch = null }: { s: Slip; size: Size; packet?: string | null; /** printed beside the thing's own number */ batch?: string | null }) {
   // PE20/PE22 = it came off PE20, its batch started on PE22 (27-12-2026)
   const pe = usePeNames([s.no])(s.no, { machine: s.machine, run: s.run, cycle: s.cycle, trial: s.trial });
-  const words = s.kind === 'chocolate' ? pe.code : packetCode(s.machine ?? s.first_machine, runFrom(s.first_machine, s.run), { cycle: s.cycle, trial: s.trial });
+  const words = !(s.machine || s.first_machine || s.run) ? looseStock(packet ?? s.no ?? 'packet') : s.kind === 'chocolate' ? pe.code : packetCode(s.machine ?? s.first_machine, runFrom(s.first_machine, s.run), { cycle: s.cycle, trial: s.trial });
   const qr = slipQr(s.machine ?? s.first_machine, s.run, packet ?? s.no); const alsoBatch = batch && batch !== (packet ?? s.no) ? batch : null;
   const hours = s.hours ?? (s.sd && s.start ? (Date.parse(s.sd) - Date.parse(s.start)) / 3_600_000 : null); const sr = s.plan.includes(SEED_REMOVE) ? srText(s.sr_target_um) : null;
   const cells: [string, string][] = [['M/C No', s.machine || '—'], ['SD Date', slipDate(s.sd)], ['Run No', runShort(s.run)], ['Run Hrs', hhmm(hours)],

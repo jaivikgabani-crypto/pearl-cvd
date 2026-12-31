@@ -35,7 +35,7 @@ export default function LaserDesk({ now }: { now: number }) {
   const jobRow = (j: LaserJob) => {
     const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const href = can('laser.receive') || can('laser.supervise') ? `/laser?job=${j.id}` : undefined;
-    return <LotCard key={j.id} href={href} lot={laserLot(j)} stats={laserStats(left, pcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside}
+    return <LotCard key={j.id} href={href} lot={laserLot(j)} stats={laserStats(left, pcs, left.length === j.inputs.length ? j.input_weight : null)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside}
       task={jobTask(j, j.operation === 'pkt' ? 'Cutting / PKT' : 'Facing')} who={jobFor(j, laser.accepted?.[j.id])} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job'}
       foot={hand ? undefined : <JobFoot job={j} laser={laser} load={mayLoad(laser, j, false) ? () => setSheet(j.id) : undefined} enter={href && (op || j.outside) ? { href } : undefined} />} />;
   };

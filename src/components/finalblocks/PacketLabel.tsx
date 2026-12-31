@@ -28,18 +28,20 @@ export function Fit({ children, text, max, min, lines = 1, floor = 4, maxMm, cla
   return <div ref={ref} className={`w-full [overflow-wrap:anywhere] ${className}`} style={{ lineHeight: 1.05 }}>{children ?? text}</div>;
 }
 
-export function PacketLabel({ title, pcs, carats }: { title: string; pcs: number | string; carats: string }) {
+/** `run`: the run and cycle of its blocks (owner 31-12-2026); a quick label has none */
+export function PacketLabel({ title, pcs, carats, run }: { title: string; pcs: number | string; carats: string; run?: string | null }) {
   const t = (title.trim() || DEFAULT_TITLE).toUpperCase(); const [a, b] = labelLine(pcs, carats);
   return (
-    <div className="label mx-auto box-border flex h-[28.9mm] w-[62mm] items-center gap-[1.6mm] overflow-hidden bg-[#fff] px-[2mm] py-[3.4mm] font-sans text-[#000]" aria-label={`Label: ${t}, ${a}, ${b}`} role="img">
+    <div className="label mx-auto box-border flex h-[28.9mm] w-[62mm] items-center gap-[1.6mm] overflow-hidden bg-[#fff] px-[2mm] py-[3.4mm] font-sans text-[#000]" aria-label={`Label: ${[t, run, a, b].filter(Boolean).join(', ')}`} role="img">
       <div className="flex h-full w-[19mm] shrink-0 flex-col items-center justify-between text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- printed as is */}
         <img src="/logo-mark-print.svg" alt="" width={673} height={867} className="h-[15.4mm] w-auto" style={{ filter: 'none' }} data-label-logo />
         <div className="w-full"><Fit text="PEARL EXIM" max={8.2} min={5} className="font-extrabold" /><Fit text="LAB-GROWN DIAMONDS" max={5} min={3} className="mt-[0.4mm] font-bold" /></div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col justify-center text-center">
-        <Fit text={t} max={20} min={11} lines={3} maxMm={12} className="font-black" />
-        <div className="my-[1.8mm] h-0 w-full border-t-[0.3mm] border-[#000]" data-divider />
+        <Fit text={t} max={20} min={11} lines={3} maxMm={run ? 10 : 12} className="font-black" />
+        {run && <div data-run><Fit text={run} max={9} min={5} className="mt-[0.5mm] font-bold" /></div>}
+        <div className={`${run ? 'my-[1mm]' : 'my-[1.8mm]'} h-0 w-full border-t-[0.3mm] border-[#000]`} data-divider />
         <Fit text={`${a} | ${b}`} max={12} min={5} className="font-extrabold tabular-nums">{a} <span className="font-normal">|</span> {b}</Fit>
       </div>
     </div>);
