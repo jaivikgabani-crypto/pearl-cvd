@@ -38,6 +38,54 @@ const quiet = (el: Locator) => el.evaluate((x) => { const r = x.getBoundingClien
     while (w.nextNode()) { const t = w.currentNode; if (!t.textContent?.trim() || svg.contains(t)) continue; const g = document.createRange(); g.selectNodeContents(t);
       for (const b of g.getClientRects()) if (b.left < q.right + need && b.right > q.left - need && b.top + b.height * 0.17 < q.bottom + need && b.bottom - b.height * 0.17 > q.top - need) bad.push(`near ${t.textContent}`); } }
   return bad; });
+/** JSON for one server function, in place of the made-up default */
+const rpc = (p: Page, name: string, body: unknown) => p.route(`**/rpc/${name}`, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(body) }));
+/** 62 × 28.9 mm labels without a data-lot: a plain-letter QR with 2 mm of white and no word in it, no word cut off by the label or by its own box, one printed page each */
+async function roll(page: Page, name: string, n: number) {
+  const all = page.locator('.label'); await expect(all).toHaveCount(n);
+  for (const el of await all.all()) { const qr = el.locator('svg[aria-label^="QR code"]'); await expect(qr).toHaveAttribute('data-qr', /^[\x20-\x7e]+$/); expect(await quiet(el), 'QR: 2 mm of white on every side, no word in it').toEqual([]); }
+  const cut = () => all.evaluateAll((els) => els.flatMap((x) => { const r = x.getBoundingClientRect(), bad: string[] = []; const w = document.createTreeWalker(x, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) { const t = w.currentNode; if (!t.textContent?.trim()) continue; const g = document.createRange(); g.selectNodeContents(t);
+      for (const b of g.getClientRects()) if (b.left < r.left || b.right > r.right + 0.5 || b.top + b.height * 0.17 < r.top || b.bottom - b.height * 0.17 > r.bottom) bad.push(t.textContent); }
+    return bad; }));
+  await expect.poll(cut, { message: 'words cut off' }).toEqual([]);
+  if (process.env.E2E_SHOTS) await all.first().screenshot({ path: `${process.env.E2E_SHOTS}/${name}-screen.png` });
+  await expect.poll(() => page.getByRole('button', { name: /^Print/ }).isEnabled()).toBe(true);
+  expect(await printed(page, name), 'printed pages').toBe(n);
+}
+/** /labels as Stock opens it: a block and a harvested seed of PE17 · OCT 01, their batch at cycle 2 */
+async function pieceLabels(p: Page) {
+  const ran = { machine: 'PE17', run: 'OCT01-26' };
+  await rpc(p, 'piece_codes', { B22401: { kind: 'block', no: 'B22401', serial: 'B22401', ...ran, cell: 3, batch_no: 'P1017' }, S20140: { kind: 'seed', no: 'S20140', serial: 'S20140', harvested: true, size: 10, ...ran, cell: 4, batch_no: 'P1017' }, P1017: { kind: 'batch', no: 'P1017', serial: 'P1017', ...ran, cycle: 2 } });
+  await p.evaluate((items) => sessionStorage.setItem('pearl-labels', JSON.stringify(items)), [
+    { no: 'B22401', barcode: null, code: 'B3462', weight: 1.35, length: 10.1, width: 9.8, height: 1.4, ...ran }, { no: 'S20140', barcode: null, code: 'S3684', weight: 0.21, length: 10, width: 10, height: 0.5, ...ran }]);
+  await p.reload(); await roll(p, 'piece-labels', 2);
+  const [block, seed] = await p.locator('.label').all();
+  for (const l of [block, seed]) { await expect(l.getByLabel('Code', { exact: true })).toContainText(/PE17.*OCT ?01/); await expect(l.getByLabel('Number', { exact: true })).toContainText('C2'); }
+  await expect(block.locator('[data-qr]')).toHaveAttribute('data-qr', 'B3462'); await expect(seed.locator('[data-qr]')).toHaveAttribute('data-qr', 'S3684');
+}
+/** all labels of a box: a chocolate, and a packet of blocks */
+async function boxRoll(p: Page) {
+  const row = (sr: number, o: object) => ({ id: `mr${sr}`, sr, machine: 'PE24', lot: 'DEC01', pcs: 30, ct: 242.25, avg_h: 3.2, sd_date: null, size_group: '10x10', tag: null, source: 'app', chocolate_id: null, chocolate_no: null, barcode: null, packet_id: null, packet_no: null, in_box: true, status: 'available', blocks: [], ...o });
+  const ran = { machine: 'PE24', run: 'DEC01-26' };
+  await rpc(p, 'piece_codes', { CH_1062: { kind: 'chocolate', no: 'CH_1062', serial: 'CH_1062', ...ran, cycle: 2 }, B22401: { kind: 'block', no: 'B22401', serial: 'B22401', ...ran, cell: 1, batch_no: 'P1062' }, P1062: { kind: 'batch', no: 'P1062', serial: 'P1062', ...ran, cycle: 2 } });
+  await rpc(p, 'box_manifest_list', [row(1, { kind: 'chocolate', code: 'CH · PE24-DEC01', chocolate_id: 'ch62', chocolate_no: 'CH_1062' }), row(2, { kind: 'packet', code: 'PK · PE24-DEC01 · C2', tag: 'SEED REMOVE', packet_id: 'PKT-2', packet_no: 'PKT-2', pcs: 6, ct: 8.4, blocks: [{ seq: 1, code: 'B3462', block_no: 'B22401' }] })]);
+  await p.reload(); await roll(p, 'box-labels', 2);
+  for (const l of await p.locator('.label').all()) await expect(l.locator('[data-run]')).toHaveText('PE24 · DEC 01 · C2');
+  expect(await p.locator('.label [data-qr]').evaluateAll((q) => q.map((x) => x.getAttribute('data-qr')))).toEqual(['CH_1062', 'PKT-2']);
+}
+/** the Lab accepts two rough blocks back from the laser: the "What next?" card opens */
+async function labReceipt(p: Page) {
+  const piece = (n: number) => ({ id: `bl${n}`, no: `B${22400 + n}`, type: 'block', machine: 'PE04', run: 'DEC01-26', batch_no: 'P1002', weight: 1.5, before: 1.4, height: 1.3 });
+  const h = { id: 'back1', kind: 'laser_return', ref_no: 'LJ/26-7', sent_at: new Date().toISOString(), from: 'Test Laser', to: 'Test Admin', to_id: 'p-admin', mine: true, to_me: true, what: 'Separate', pieces: [piece(3), piece(4)], count: 2, total_ct: 3, status: 'pending_receipt' };
+  await rpc(p, 'my_handovers', { me: 'p-admin', people: [], pending: [h] });
+  await p.reload(); await p.getByRole('button', { name: /^Accept with PIN/ }).click(); await rpc(p, 'my_handovers', { me: 'p-admin', people: [], pending: [] }); await typePin(p);
+  await expect.poll(() => lastSaved('handover.confirm')).toMatchObject({ id: 'back1' });
+  const card = p.getByRole('status', { name: 'What next?' }); await expect(card.getByRole('radiogroup', { name: 'Which box?' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Choose the box' })).toBeDisabled();   // no box is forced, none is ticked beforehand
+  await expect(card.getByRole('button', { name: 'Mark OK / REJECT pieces' })).toBeVisible();
+  return card;
+}
 /** a new packet of rough blocks back from the laser, first in "To put in box" */
 async function returnedLot(page: Page) {
   const lot = { ...WAITING.lots[0], key: 'packet:PKT-2', kind: 'packet', id: 'PKT-2', no: 'PKT-2', batch_id: null, batch_no: null, packet_id: 'PKT-2', packet_no: 'PKT-2', hold: null, pcs: 4, to_box: 'BOX-1', blocks: null, cells: null, seeds: null };
@@ -68,7 +116,7 @@ async function labStock(page: Page) {
   await page.route('**/rpc/piece_codes', (r) => r.fulfill(json({ ...PACKED, P1014: { kind: 'batch', no: 'P1014', serial: 'P1014', machine: 'PE12', run: 'JUN02', cycle: 5 } })));
   await page.reload(); await expect(page.getByRole('region', { name: 'Lab stock today' }).locator('[data-lot]')).toHaveCount(7);
 }
-const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; act?: (page: Page) => Promise<void> }[] = [
+const SCREENS: { name: string; role: MockRole; path: string; /** a picture of the screen where it stands, not of the whole page */ here?: boolean; /** the Owner's Authenticator when the screen opens (default: unlocked) */ lock?: Partial<typeof LOCK>; /** tagged @dark-mode */ dm?: boolean; act?: (page: Page) => Promise<void> }[] = [
   // gas refill (0182): a row added by mistake is removed; C/Amount starts at the usual one and can be changed; the totals follow
   { name: 'cylinder-send', role: 'admin', path: '/cylinders?send', act: async (p) => { await p.getByLabel('Cylinder 1').selectOption('ct-ch4'); await expect(p.getByLabel('C/Amount 1')).toHaveValue('15000'); await p.getByLabel('Quantity 1').fill('2');
     await p.getByRole('button', { name: '+ Another cylinder type' }).click(); await p.getByLabel('Cylinder 2').selectOption('ct-o2'); await expect(p.getByLabel('C/Amount 2')).toHaveValue('');
@@ -153,6 +201,17 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'backlog-saved', role: 'admin', path: '/backlog', here: true, act: async (p) => { await p.getByRole('list', { name: 'Backlog chocolates' }).getByRole('button').click(); await p.getByRole('radio', { name: /Separated into blocks/ }).check(); await p.getByRole('button', { name: 'Check before saving' }).click();
     await p.getByRole('button', { name: 'Save · Admin PIN' }).click(); await pin(p); await text(p, 'Recorded as done at laser'); await text(p, 'New block'); expect(lastSaved('backlog.laser')).toMatchObject({ chocolate_id: 'old-choc', outcome: 'separated', destination: 'batch' }); } },
   { name: 'box-waiting-pin', role: 'supervisor', path: '/boxes', act: async (p) => { await p.locator('[data-box-waiting] input').first().check(); await p.locator('[data-box-waiting]').getByRole('radio', { name: /Laser Box/ }).click(); await p.getByRole('button', { name: /Laser Box · Admin PIN$/ }).click(); await text(p, 'Test Admin'); await none(p, 'Test Owner'); } },
+  // PR 191's screens (31-12-2026): block and seed labels, start labels, box labels and the Lab's "What next?" after the laser
+  { name: 'piece-labels', role: 'supervisor', path: '/labels', dm: true, act: pieceLabels },
+  { name: 'start-label', role: 'supervisor', path: '/labels/start?code=PE23', dm: true, act: async (p) => { await roll(p, 'start-label', 1); const l = p.locator('.label'); await expect(l).toContainText(/Run\s*[A-Z]{3}-\d{2}/); await expect(l).toContainText('Cycle 3'); await expect(l.locator('[data-qr]')).toHaveAttribute('data-qr', /^PE23 P\d+$/); } },
+  { name: 'start-labels-all', role: 'supervisor', path: '/labels/start?code=all', dm: true, act: async (p) => { await expect(p.getByRole('heading', { name: /^Start labels · \d+ running machines$/ })).toBeVisible(); const n = await p.locator('.label').count(); expect(n).toBeGreaterThan(1); await roll(p, 'start-labels-all', n); } },
+  { name: 'box-labels', role: 'supervisor', path: '/boxlabels?box=BOX-1&no=BOX-1', dm: true, act: boxRoll },
+  { name: 'what-next-no-box', role: 'admin', path: '/receive', here: true, dm: true, act: async (p) => { const c = await labReceipt(p); await c.getByRole('radio', { name: /^Keep in Lab · no box/ }).click(); await c.getByRole('button', { name: 'Keep out · Admin PIN' }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: null, lots: [{ type: 'handover', id: 'back1' }] }); await expect(c.getByText('Kept out to issue or batch now')).toBeVisible(); } },
+  { name: 'what-next-box', role: 'admin', path: '/receive', here: true, dm: true, act: async (p) => { const c = await labReceipt(p); await c.getByRole('radio', { name: /Laser Box/ }).click(); await c.getByRole('button', { name: /^In Laser Box.* · Admin PIN$/ }).click(); await typePin(p);
+    await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: 'BOX-2', lots: [{ type: 'handover', id: 'back1' }] }); } },
+  { name: 'what-next-grade', role: 'admin', path: '/receive', here: true, dm: true, act: async (p) => { const c = await labReceipt(p); await c.getByRole('button', { name: 'Mark OK / REJECT pieces' }).click(); const d = p.getByRole('dialog', { name: 'Mark OK / REJECT' }); await expect(d.locator('[data-grade]')).toHaveCount(2);
+    await d.getByRole('button', { name: /^REJECT / }).first().click(); await d.getByRole('button', { name: 'Mark 1 · PIN' }).click(); await typePin(p); await expect.poll(() => lastSaved('batch.pieces')).toMatchObject({ op: 'hold', reason: 'REJECT' }); } },
   // Laser → Lab (31-12-2026): no box is forced; the lot may stay in the Lab, or its pieces be marked OK / REJECT first
   { name: 'receipt-no-box', role: 'admin', path: '/boxes', act: async (p) => { await returnedLot(p); const w = p.locator('[data-box-waiting]'); await w.getByRole('checkbox').first().check();
     await w.getByRole('button', { name: 'Keep in Lab · no box · Admin PIN' }).click(); await typePin(p); await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: null, lots: [{ type: 'packet', id: 'PKT-2' }] }); } },
@@ -546,6 +605,19 @@ test.describe('sends', () => {
 
 // a failed leak test (owner 28-12-2026): said at once, signed, the floor carries on showing it, and Admin / Owner see it
 // several pieces on the holder are ticked by dragging across them (the gesture of PR 175), and the page does not scroll under the finger
+// PEARL-CVD-T (30-12-2026): a phone that translates the page wraps every text in <font>; "Sign in device" then threw on insertBefore
+test('sign in on a translated page', async ({ page: p, baseURL }) => {
+  const broken: string[] = []; p.on('pageerror', (e) => broken.push(e.message)); await mockServer(p, baseURL!);
+  await p.goto('/setup'); await p.getByLabel('Device user name or mobile number').fill('floor'); await p.getByLabel('Password', { exact: true }).fill('secret-password');
+  let answer = () => {}; const held = new Promise<void>((ok) => { answer = ok; });
+  await p.route('**/auth/v1/**', async (r) => { await held; await r.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"error":"invalid_grant","error_description":"Invalid login credentials"}' }); });
+  await p.locator('main').evaluate((main) => { const w = document.createTreeWalker(main, NodeFilter.SHOW_TEXT), all: Node[] = []; while (w.nextNode()) all.push(w.currentNode);
+    for (const t of all) { const f = document.createElement('font'); t.parentNode!.insertBefore(f, t); f.appendChild(t); } });
+  const go = p.locator('form button:not([type="button"])'); await go.click();
+  await expect(go.locator('.animate-spin')).toBeVisible(); answer(); await expect(go).toBeEnabled();
+  expect(broken).toEqual([]); await expect(go).toBeVisible();
+});
+
 test.describe('holder drag', () => {
   test.use(SIZES.phone);
   test('defect report and pieces to watch: tap, drag on, drag off', async ({ page: p, baseURL }) => {
@@ -887,7 +959,7 @@ test.describe('barcode gun', () => {
 
 for (const [size, use] of Object.entries(SIZES)) test.describe(size, () => {
   test.use({ ...use, deviceScaleFactor: Number(process.env.E2E_SCALE ?? 1) });
-  for (const theme of ['light', 'dark'] as const) for (const s of SCREENS) test(`${s.name} ${theme}`, async ({ page, baseURL }) => {
+  for (const theme of ['light', 'dark'] as const) for (const s of SCREENS) test(`${s.name} ${theme}${s.dm ? ' @dark-mode' : ''}`, async ({ page, baseURL }) => {
     const broken: string[] = []; page.on('pageerror', (e) => broken.push(e.message));
     await mockServer(page, baseURL!); Object.assign(LOCK, s.lock); await openAs(page, s.role, theme, s.path); await s.act?.(page); await page.waitForTimeout(400);
     if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/${s.name}-${size}-${theme}.png`, fullPage: !s.here });
