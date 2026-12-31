@@ -14,6 +14,7 @@ describe('the 62 × 28.9 mm lot label', () => {
   it('the run line', () => { expect(runLine('2026-12-26T06:00:00Z', 197, 9.8)).toBe('26/12 · 197h · 9.8 µm/h'); expect(runLine(null, null, null)).toBe('—'); });
   it('a mixed packet says both counts and the height of its blocks only', () => {
     const l = packetLot(box([it0({}), it0({ id: 'y', height: 1.4 })], [it0({ id: 's', type: 'seed', height: 0.5 })], { name: 'REJECT · PE12' }), 'CH_1062');
-    expect(l.kind).toBe('mixed'); expect(l.stats.map((x) => `${x.value} ${x.unit}`)).toEqual(['2 pcs', '1 sd', '1.30 mm', '4.50 ct']); expect(l.lots).toBe(1); expect(packetLot(box([it0({ hold: 'OK' })], [], { in_box_no: 'BOX-4' }), null).lead).toBe('OK · BOX-4'); expect(l.spec).toBe('24/12/26 · 10×10 mm · From CH_1062'); });
+    expect(l.kind).toBe('mixed'); expect(l.stats.map((x) => `${x.value} ${x.unit}`)).toEqual(['2 pcs', '1 sd', '1.30 mm', '4.50 ct']); expect(l.lots).toBe(1); expect(packetLot(box([it0({ hold: 'OK' })], [], { in_box_no: 'BOX-4' }), null).lead).toBe('OK'); expect(l.spec).toBe('24/12/26');   // held: "REJECT · date" (31-12-2026)
+    const free = packetLot(box([it0({})], [], { in_box_no: 'BOX-4' }), 'CH_1062'); expect([free.lead, free.spec]).toEqual(['BOX-4', '24/12/26 · 10×10 mm · From CH_1062']); });
   it('counts the batches in a packet', () => { expect(packetLot(box([it0({}), it0({ machine: 'PE13' })], []), null).lots).toBe(2); });
 });

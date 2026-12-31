@@ -25,7 +25,10 @@ export interface LotLabelProps { kind: LotKind; qr: string; /** under the QR, on
 
 /** calm on purpose (owner 26-12-2026): one rule under the head, then rows with air between them; no boxes, no dividers, no small words over the numbers */
 export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan, foot, remark, reason }: LotLabelProps) {
-  const choc = kind === 'chocolate', seeds = kind === 'seeds'; const pair = pairLines(run);   // moved (27-12-2026): the machines on line 1, its run and cycle on line 2
+  const choc = kind === 'chocolate', seeds = kind === 'seeds'; const pair = pairLines(run);
+  // a held packet ends on "REJECT · 31/12/26" (owner 31-12-2026), its reason above that
+  const held = lead === 'OK' || lead === 'REJECT';
+  const spec_ = <Fit text={`${lead ?? ''}${spec}`} max={plan ? 6.4 : 7} min={4.6} className="font-semibold">{lead && <b className="font-black">{lead}</b>}{lead && spec ? ' · ' : ''}{spec}</Fit>;   // moved (27-12-2026): the machines on line 1, its run and cycle on line 2
   return (
     <div className={`${PAPER} flex flex-col`} data-lot={kind}>
       {seeds && <Hatch />}
@@ -42,9 +45,10 @@ export function LotLabel({ kind, qr, caption, run, own, stats, spec, lead, plan,
         <div className={`flex min-w-0 flex-1 flex-col ${plan || remark || reason ? 'justify-between' : `justify-center ${pair ? 'gap-[1.3mm]' : 'gap-[2.2mm]'}`} ${plan ? 'pt-[0.2mm]' : 'py-[0.5mm]'}`}>
           {pair && <Fit text={pair.run} max={plan ? 8.6 : 10} min={6} className="font-black" />}
           <Fit text={stats.map((x) => `${x.value} ${x.unit}`).join('   ')} max={plan ? (pair ? 9.6 : 12) : pair ? 11.5 : 13} min={7} className="font-black">{stats.map((x, i) => <span key={i} className={i ? 'ml-[0.85em]' : ''}>{x.value}<span style={{ fontSize: '0.55em' }} className="font-bold"> {x.unit}</span></span>)}</Fit>
-          <Fit text={`${lead ?? ''}${spec}`} max={plan ? 6.4 : 7} min={4.6} className="font-semibold">{lead && <b className="font-black">{lead}</b>}{lead && spec ? ' · ' : ''}{spec}</Fit>
+          {!held && spec_}
           {plan && <div className={`flex items-center justify-between ${plan.map((p) => p.word).join('').length > 16 ? 'text-[6pt]' : 'text-[6.8pt]'}`} aria-label="Laser plan">{plan.map((p) => <Tick key={p.word} {...p} />)}</div>}
           {reason && <Fit text={reason} max={5.8} min={4.6} className="font-bold">{reason}</Fit>}
+          {held && spec_}
           {!reason && (foot || remark) && <div className="flex shrink-0 items-start gap-[1.6mm] text-[5.6pt]">{foot && <span className="shrink-0 leading-[1.05]">{foot}</span>}{remark && <div className="min-w-0 flex-1"><Fit text={`Rmk: ${remark}`} max={5.6} min={4.8} lines={2} floor={4.6}><b>Rmk:</b> {remark}</Fit></div>}</div>}
         </div>
       </div>

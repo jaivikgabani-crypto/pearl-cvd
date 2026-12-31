@@ -18,7 +18,7 @@ export default function GlobalError({ error }: { error: Error & { digest?: strin
       if (stale) { await openFreshNext(); if (reloadOnce()) return; }
       // code of two versions mixed gives any kind of error ("a is not iterable", PEARL-CVD-S) and only a full load clears it, never reset():
       // report it (at most 2 s), then load the app fresh once. A crash that comes back stays on this screen.
-      await Promise.race([import('@sentry/nextjs').then((Sentry) => { Sentry.captureException(error); return Sentry.flush(2000); }).catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))]);
+      await Promise.race([import('@/lib/sentryClient').then((Sentry) => { Sentry.captureException(error); return Sentry.flush(2000); }).catch(() => {}), new Promise((ok) => setTimeout(ok, 2000))]);
       // own key: SwRegister has often just reloaded for the new version, and this crash comes right after that
       if (!stale && navigator.onLine) { await openFreshNext(); reloadOnce('pearl_crash_at'); }
     })();

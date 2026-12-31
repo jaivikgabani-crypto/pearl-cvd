@@ -17,6 +17,11 @@ export function spread(hs: (number | null | undefined)[]): Spread | null {
   const min = Math.min(...v), max = Math.max(...v), gap = Math.round((max - min) * 100) / 100; return { min, max, gap, wide: gap > SPREAD_MM };
 }
 export const spreadText = (s: Spread | null) => (!s ? 'H —' : s.gap === 0 ? `H ${s.min.toFixed(2)} mm` : `H ${s.min.toFixed(2)}–${s.max.toFixed(2)} mm`);
+/** the average of the measured heights, the range beside it when they differ: 'Avg 4.21 mm (4.04–4.34)'; '' with no height */
+export function avgText(hs: (number | null | undefined)[]): string {
+  const v = hs.map(Number).filter((x) => x > 0), s = spread(v); if (!s) return '';
+  return `Avg ${(v.reduce((a, x) => a + x, 0) / v.length).toFixed(2)} mm${s.gap === 0 ? '' : ` (${s.min.toFixed(2)}–${s.max.toFixed(2)})`}`;
+}
 /** the pieces furthest from the middle height: the ones to take out when the heights do not match */
 export const oddOnes = <T extends { start_height: number | null }>(cells: T[]): T[] => {
   const v = cells.map((c) => Number(c.start_height)).filter((x) => x > 0).sort((a, b) => a - b); if (v.length < 3) return [];

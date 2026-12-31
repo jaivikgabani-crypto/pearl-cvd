@@ -125,7 +125,7 @@ export function PacketLabel({ b, qr, code: known, chocolate, held }: { b: Box; q
   // run and cycle from the pieces themselves (31-12-2026): the server names a packet by its chocolates, so one of batch pieces had none
   const all = inPkt(b); const ranFor = useRans(all.map((i) => i.no)); const of = ran ? null : runOfRans(all.map(ranFor));
   const l = packetLot(b, chocolate); const run = ran ?? of ?? (known !== b.box_no ? runWords(known) : looseStock(b.box_no)); const mixed = run.startsWith('Mixed');
-  return <LotLabel kind={l.kind} qr={qr} caption={ran || mixed || known === b.box_no ? b.box_no : runTight(known)} run={run} own={run.includes(b.box_no) ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} reason={reason} />;
+  return <LotLabel kind={l.kind} qr={qr} caption={l.held && (ran || of) && !mixed ? runTight(run) : ran || mixed || known === b.box_no ? b.box_no : runTight(known)} run={run} own={run.includes(b.box_no) ? null : b.box_no} stats={l.stats} spec={l.spec} lead={l.lead} remark={b.note} reason={reason} />;
 }
 
 /** A4 sheet of what is in the box, to keep with it */

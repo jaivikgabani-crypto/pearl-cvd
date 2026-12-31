@@ -4,6 +4,8 @@
 import { LotBanner, LotList } from '@/components/LotCard';
 import PolishCard from '@/components/polish/PolishCard';
 import { BatchCard } from '@/components/StockCards';
+import Find from '@/components/Find';
+import { batchFind, findIn, polishFind } from '@/lib/search';
 import LotTitle, { polishLot } from '@/components/LotTitle';
 import OneChallan from '@/components/OneChallan';
 import Incoming from '@/components/Incoming';
@@ -37,6 +39,7 @@ function PolishInner() {
   const sp = useSearchParams(); const router = useRouter();
   const [issue, setIssue] = useState<string | null | false>(sp.get('batch') ?? (sp.get('issue') !== null || sp.get('packet') ? null : false)); const packet = sp.get('packet');
   const [jobId, setJobId] = useState<string | null>(sp.get('job')); const [hand, setHand] = useState<string | null>(null); const [scan, setScan] = useState<string | undefined>(); const [sent, setSent] = useState<Sent | null>(null);
+  const [find, setFind] = useState('');
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
   // machine and run of each polish job's batch (owner 10-12-2026): its cycle before polish, read from cycles (old batches are not on the floor)
@@ -88,24 +91,25 @@ function PolishInner() {
       {!online && !board?.open.length && <p className="text-sm text-amber-700">Offline: showing the last saved list.</p>}
       {online && error && <p className="text-sm font-medium text-red-600" role="alert">
         Could not read the polish list from the server{error === 'NOT_ALLOWED' ? ': sign in with your PIN while online, then open Polish again' : ` (${error})`}. The list below may be out of date.</p>}
+      <Find value={find} onChange={setFind} />
       {isOwner(person, boot) && <OwnerEfficiency station="polish" />}
       {/* active jobs first (owner 20-12-2026): acid boil and At polish on top, the lists still to issue come after */}
       <AcidBoil jobs={board?.acid_pending ?? []} known={recent} now={now} />
       <section aria-label="At polish">
         <LotBanner on="work" title="At polish" count={open.length} note={open.some((j) => handWait(j.id)) ? 'Issued. A dashed card is not accepted with a PIN yet.' : 'Issued, being worked on.'} />
         {open.length === 0 ? <Empty>Nothing at polish.</Empty> : (
-          <LotList cols>{[...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)).map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} limit={LATE_HOURS} hand={handWait(j.id)} on={board?.extra?.[j.id]?.ghanti} onClick={() => setJobId(j.id)}
+          <LotList cols>{findIn(find, [...open].sort((a, b) => a.issued_at.localeCompare(b.issued_at)), (j) => polishFind(j, jobMR(j.batch_id))).map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} limit={LATE_HOURS} hand={handWait(j.id)} on={board?.extra?.[j.id]?.ghanti} onClick={() => setJobId(j.id)}
             foot={op && !handWait(j.id) && !j.pending && <div className="px-4 pb-3"><Button full onClick={() => setJobId(j.id)}>Enter work & send to Lab</Button></div>} />)}</LotList>)}
       </section>
       {!op && waiting.length > 0 && (
         <section aria-label="Waiting for polish">
           <LotBanner on="wait" title="Waiting for polish" count={waiting.length} note="In the lab, not issued to polish yet." />
-          <LotList cols>{waiting.map((b) => <BatchCard key={b.id} b={b} now={now} onClick={mayIssue ? () => setIssue(b.id) : undefined} action={mayIssue ? 'Issue →' : undefined} />)}</LotList>
+          <LotList cols>{findIn(find, waiting, (b) => batchFind(b)).map((b) => <BatchCard key={b.id} b={b} now={now} onClick={mayIssue ? () => setIssue(b.id) : undefined} action={mayIssue ? 'Issue →' : undefined} />)}</LotList>
         </section>)}
       {sep.length > 0 && (
         <section aria-label="Separate first">
           <LotBanner on="wait" title="Separate at the laser first" count={sep.length} />
-          <LotList cols>{sep.map((b) => <BatchCard key={b.id} b={b} now={now} whole action={can('laser.issue') ? 'To laser →' : undefined}
+          <LotList cols>{findIn(find, sep, (b) => batchFind(b)).map((b) => <BatchCard key={b.id} b={b} now={now} whole action={can('laser.issue') ? 'To laser →' : undefined}
             href={can('laser.issue') && b.last_cycle?.chocolate?.id ? `/laser?issue=${b.last_cycle.chocolate.id}` : stationOf(person, boot) ? undefined : `/batch?id=${b.id}`}
             note={`${b.batch_no ?? 'Batch'} · back from the laser as one chocolate, not separated: polish needs separate pieces`} />)}</LotList>
         </section>)}
@@ -114,7 +118,7 @@ function PolishInner() {
       {recent.length > 0 && (
         <section aria-label="Back from polish">
           <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Back from polish · last 7 days</h2>
-          <LotList cols>{recent.map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} onClick={() => setJobId(j.id)} />)}</LotList>
+          <LotList cols>{findIn(find, recent, (j) => polishFind(j, jobMR(j.batch_id))).map((j) => <PolishCard key={j.id} j={j} at={jobMR(j.batch_id)} now={now} onClick={() => setJobId(j.id)} />)}</LotList>
         </section>)}
       <IssueHistory only="polish" title="Issue and receive history" />
     </Page>);

@@ -12,7 +12,13 @@ import { Button, Card, Empty, Page, Pill, Sheet } from '@/components/ui';
 import { useAdminPin } from '@/components/AdminPin';
 import { useReload } from '@/lib/answer';
 import { boxTitle } from '@/lib/boxRole';
-import type { Box } from '@/lib/boxView';
+import { type Box, inPkt, isPkt } from '@/lib/boxView';
+import { type Custody, ranName } from '@/lib/holdCustody';
+import { useRans } from '@/lib/runNames';
+import FilterBar from '@/components/ui/FilterBar';
+import Find from '@/components/Find';
+import { findIn } from '@/lib/search';
+import { batchText } from '@/lib/batchName';
 import { boxFor, boxSays, boxTone, HOLD_ROLE, toMove, vaultBoxOf } from '@/lib/holdBox';
 import { placeLots } from '@/lib/placeBox';
 import { kvSaveSoon, memGet, memLoad, memSet } from '@/lib/db';
@@ -29,6 +35,7 @@ import { supabase } from '@/lib/supabase';
 
 type Held = { cell_id: string; batch_id: string; batch_no: string | null; cell_no: number; piece_type: 'seed' | 'block'; piece_id: string; piece_no: string; code: string | null;
   reason: string | null; /** OK / REJECT, null = not decided yet (0164) */ decision?: HoldTag | null; held_at_cycle: number; held_at: string | null; height: number | null; weight: number | null; length: number | null; width: number | null; batch_waiting: boolean };
+const FILTERS = [['all', 'All'], ['verify', 'To verify'], ['packet', 'Needs packet'], ['box', 'In box'], ['reject', 'Reject']] as const;
 const f2 = (v: number | null) => (v == null ? '—' : Number(v).toFixed(2));
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : '');
 
@@ -38,6 +45,9 @@ export default function HoldPage() {
   const [more, setMore] = useState<Held | null>(null); const [scrap, setScrap] = useState(false); const [val, setVal] = useState('');
   const { askAdmin, adminEl } = useAdminPin();
   const board = useReload<Box[]>(online && can('admin.manage') ? 'box_board' : null, () => supabase().rpc('box_board')); const boxes = board.data;
+  const custody = useReload<Custody>(online && can('admin.manage') && person ? `hold_custody:${person.personId}` : null, () => supabase().rpc('hold_custody'));
+  const [filter, setFilter] = useState<'all' | 'verify' | 'packet' | 'box' | 'reject'>('all'); const [openId, setOpenId] = useState<string | null>(null); const [oldOpen, setOldOpen] = useState<boolean | null>(null); const [find, setFind] = useState('');
+  const ranFor = useRans((list ?? []).map((h) => h.piece_no));
   const closeMore = () => { setMore(null); setScrap(false); setVal(''); };
   const load = useCallback(async () => {
     const { data, error } = await supabase().rpc('hold_box');
@@ -80,36 +90,27 @@ export default function HoldPage() {
     if (moving.length && target) askAdmin(`${what}, move to ${boxTitle(target)}`, async (admin) => { await save(); await place(moving, target, admin); });
     else gate(what, save); };
   const undecided = (list ?? []).filter((h) => !h.decision); const groups = [...new Set(undecided.map((h) => h.batch_id))].map((id) => undecided.filter((h) => h.batch_id === id)).filter((g) => g.length > 1);
-  if (!can('admin.manage')) return <Page back title="Hold pieces"><Empty>Only the admin and the owner see the hold box.</Empty></Page>;
-  if (!online && !list) return <Page back title="Hold pieces"><Empty>The hold box needs internet.</Empty></Page>;
-  return (
-    <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
-      <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. Every held piece is either OK or REJECT: OK goes in the OK Box, REJECT in the Rejection Box.</p>
-      <Link href="/hold/custody" className="flex min-h-11 items-center text-sm font-semibold underline">Handovers from the floor: verify ›</Link>
-      {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
-      {list && !list.length && <Empty>No piece on hold.</Empty>}
-      {may && groups.length > 0 && <section className="space-y-3" aria-label="Not decided yet">
-        <h2 className="font-semibold">Not decided yet: OK or REJECT?</h2>
-        {groups.map((g) => <Card key={g[0].batch_id} className="space-y-2">
-          <p className="text-sm"><b><PeCode no={g[0].batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></b> · all {g.length} pieces are</p>
-          <HoldPick value={null} label={`All ${g.length} pieces are`} onChange={(d) => decide(g, d)} /></Card>)}
-      </section>}
-      <div className="space-y-3">{(list ?? []).map((h) => { const at = boxes ? vaultBoxOf(boxes, h.piece_id) : null; const target = boxes && h.decision ? boxFor(boxes, h.decision) : null; return (
-        <Card key={h.cell_id} className="space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="text-lg underline decoration-sky-800"><PeCode no={h.piece_no} /></Link>
-            </div>
-            <span className="flex shrink-0 flex-col items-end gap-1" data-box-pill>
-              {boxes && <Pill tone={boxTone(at)}>{boxSays(at)}</Pill>}
-              {!may && <Pill tone={h.decision === 'REJECT' ? 'red' : h.decision === 'OK' ? 'green' : 'amber'}>{h.decision ?? 'Not decided'}</Pill>}
-            </span>
-          </div>
-          <p className="text-sm">
-            <b className="tabular-nums">{f2(h.height)}</b> mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}
-            <span className="block text-slate-500">from <Link href={`/batch?id=${h.batch_id}`} className="underline"><PeCode no={h.batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></Link> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}</span>
-          </p>
-          {holdParts(h.reason).why && <p className="break-words text-sm text-slate-600">Why: {holdParts(h.reason).why}</p>}
+  const packetOf = (h: Held) => boxes?.find((b) => isPkt(b) && inPkt(b).some((i) => i.id === h.piece_id)) ?? null;
+  const pending = new Set((custody.data?.handovers ?? []).filter((x) => x.status === 'pending').flatMap((x) => x.pieces.map((p) => p.cell_id)));
+  const pass = (k: typeof filter, h: Held) => k === 'all' ? true : k === 'verify' ? pending.has(h.cell_id) : k === 'reject' ? h.decision === 'REJECT'
+    : !boxes ? false : k === 'packet' ? !packetOf(h) : !!vaultBoxOf(boxes, h.piece_id);
+  const shown = findIn(find, (list ?? []).filter((h) => pass(filter, h)), (h) => { const r = ranFor({ no: h.piece_no, batch_no: h.batch_no }); const pkt = packetOf(h);
+    return { texts: [h.piece_no, peShown(h.piece_no).code, h.batch_no, ranName(r), r && batchText(r.machine, r.run), pkt?.box_no], ct: h.weight, h: [h.height] }; }); const isOld = (h: Held) => !!h.reason?.includes('CUTOVER_BACKLOG');
+  const live = shown.filter((h) => !isOld(h)), old = shown.filter(isOld); const showOld = oldOpen ?? (!!find.trim() || !(list ?? []).some((h) => !isOld(h)));
+  const row = (h: Held) => {
+    const at = boxes ? vaultBoxOf(boxes, h.piece_id) : null; const target = boxes && h.decision ? boxFor(boxes, h.decision) : null; const pkt = packetOf(h); const open = openId === h.cell_id; const why = holdParts(h.reason).why;
+    return (
+      <li key={h.cell_id} data-held={h.cell_no}>
+        <button type="button" aria-expanded={open} onClick={() => setOpenId(open ? null : h.cell_id)} className="press flex min-h-14 w-full flex-col justify-center px-3 py-1.5 text-left">
+          <span className="flex w-full items-center justify-between gap-2"><span className="min-w-0 truncate font-semibold text-slate-900"><PeCode no={h.piece_no} /></span>
+            <span className="flex shrink-0 gap-1" data-box-pill>{boxes && <Pill tone={boxTone(at)}>{boxSays(at)}</Pill>}<Pill tone={h.decision === 'REJECT' ? 'red' : h.decision === 'OK' ? 'green' : 'amber'}>{h.decision ?? 'Not decided'}</Pill></span></span>
+          <span className="block w-full truncate text-xs text-slate-600"><span className="tabular-nums">{f2(h.height)} mm{h.weight != null ? ` · ${f2(h.weight)} ct` : ''}</span> · cell {h.cell_no} · held {h.held_at_cycle > 1 ? `before cycle ${h.held_at_cycle}` : ''} {when(h.held_at)}{why ? ` · ${why}` : ''}</span>
+        </button>
+        {open && <div className="space-y-2 border-t border-slate-200 bg-slate-500/5 px-3 py-2">
+          <p className="text-sm">From <Link href={`/batch?id=${h.batch_id}`} className="underline"><PeCode no={h.batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></Link>{h.length && h.width ? ` · ${f2(h.length)} × ${f2(h.width)}` : ''}</p>
+          {why && <p className="break-words text-sm text-slate-600">Why: {why}</p>}
+          <p className="flex flex-wrap gap-x-4 text-sm font-medium"><Link href={`/piece?q=${encodeURIComponent(h.piece_no)}`} className="flex min-h-11 items-center underline">Piece history</Link>
+            {pkt && <Link href={`/packet?id=${pkt.id}&print=label`} className="flex min-h-11 items-center underline">Print packet label · <PeCode no={pkt.box_no} /></Link>}</p>
           {may && <>
             <HoldPick value={h.decision ?? null} label="This piece is" onChange={(d) => decide([h], d)} />
             {!h.decision ? <p className="text-sm text-slate-600">Choose OK or REJECT first, then put it in its box.</p>
@@ -129,7 +130,38 @@ export default function HoldPage() {
                 start={[...was.slice(0, -1), (was[was.length - 1] ?? 0) + 1]} why={`The place of piece ${h.cell_no} is not free any more. Set the rows with it back in: it goes in under its own number.`} />
               <div className="flex gap-2"><Button kind="ghost" onClick={() => setPack(null)}>Cancel</Button>
                 <Button full disabled={!packed} onClick={() => { if (packed) send(h, 'batch', { ...rowsPayload(packed, rows!, size), ...(b.holder_size ? {} : { holder_size: D }) }); }}>Put back with these rows</Button></div></div>; })()}
-        </Card>); })}</div>
+        </div>}
+      </li>); };
+  const groups2 = (of: Held[]) => {
+    const m = new Map<string, Held[]>(); for (const h of of) { const k = ranName(ranFor({ no: h.piece_no, batch_no: h.batch_no })) ?? h.batch_no ?? 'batch'; m.set(k, [...(m.get(k) ?? []), h]); }
+    return [...m].sort((a, b) => b[0].localeCompare(a[0], undefined, { numeric: true })).map(([k, g]) => <section key={k} className="surface overflow-hidden" data-run-group>
+      <h2 className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-500/5 px-3 py-2 text-sm font-semibold"><span className="min-w-0 truncate">{k === g[0].batch_no ? <PeCode no={k} hint={{ kind: 'batch' }} /> : k}</span><span className="shrink-0 text-xs font-normal text-slate-500">{g.length} pcs</span></h2>
+      <ul className="divide-y divide-slate-200">{g.map(row)}</ul></section>);
+  };
+  if (!can('admin.manage')) return <Page back title="Hold pieces"><Empty>Only the admin and the owner see the hold box.</Empty></Page>;
+  if (!online && !list) return <Page back title="Hold pieces"><Empty>The hold box needs internet.</Empty></Page>;
+  return (
+    <Page back title="Hold pieces" sub={list ? `${list.length} piece${list.length === 1 ? '' : 's'} on hold` : 'Loading…'}>
+      <p className="text-sm text-slate-600">Pieces taken out of a batch: defect, or height not suited. Every held piece is either OK or REJECT: OK goes in the OK Box, REJECT in the Rejection Box.</p>
+      <Link href="/hold/custody" className="flex min-h-11 items-center text-sm font-semibold underline">Handovers from the floor: verify ›</Link>
+      {err && <p className="rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">{err}</p>}
+      {list && !list.length && <Empty>No piece on hold.</Empty>}
+      {may && groups.length > 0 && <section className="space-y-3" aria-label="Not decided yet">
+        <h2 className="font-semibold">Not decided yet: OK or REJECT?</h2>
+        {groups.map((g) => <Card key={g[0].batch_id} className="space-y-2">
+          <p className="text-sm"><b><PeCode no={g[0].batch_no ?? 'batch'} hint={{ kind: 'batch' }} /></b> · all {g.length} pieces are</p>
+          <HoldPick value={null} label={`All ${g.length} pieces are`} onChange={(d) => decide(g, d)} /></Card>)}
+      </section>}
+      {list && list.length > 0 && <>
+        <Find value={find} onChange={setFind} />
+        <FilterBar label="Show held pieces" value={filter} onChange={setFilter} items={FILTERS.map(([k, t]) => [k, `${t} ${list.filter((h) => pass(k, h)).length}`])} />
+        {!shown.length && <Empty>No held piece here.</Empty>}
+        {groups2(live)}
+        {old.length > 0 && <>
+          <button type="button" className="press flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left font-semibold ring-1 ring-inset ring-slate-300" aria-expanded={showOld} onClick={() => setOldOpen(!showOld)}>Cutover backlog ({old.length})<span aria-hidden>{showOld ? '▴' : '▾'}</span></button>
+          {showOld && groups2(old)}
+        </>}
+      </>}
       {more && <Sheet label={`More for ${peShown(more.piece_no).code}`} title={<PeCode no={more.piece_no} />} width="max-w-sm" onScrim={closeMore} action={<button type="button" onClick={closeMore} className="press btn-ghost min-h-11 shrink-0 rounded-xl px-3">Close</button>}>
         <div className="space-y-3">
           {/* released with its latest recorded height (owner 16-12-2026: no typed height); never for a rejected piece */}

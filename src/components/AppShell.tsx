@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useScrollKeep } from '@/lib/keep';
 import { usePageTitle } from '@/lib/usePageTitle';
+import dynamic from 'next/dynamic';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { slideLens } from '@/lib/motion';
 import { applyTheme, setTheme, watchSystemTheme } from '@/lib/theme';
@@ -26,6 +27,8 @@ import CropHost from './CropHost';
 import SyncBadge from './SyncBadge';
 import { PROC_KEY } from './ProcessSwitch';
 import { Loading } from '@/components/ui';
+// loaded at the first tap only: the search and what it reads stay out of the start of every page
+const SearchSheet = dynamic(() => import('./SearchSheet'), { ssr: false });
 
 const I = {
   today: 'M3 12l9-8 9 8M5 10v10h5v-6h4v6h5V10',
@@ -39,6 +42,7 @@ const I = {
   sun: 'M12 4V2M12 22v-2M4.9 4.9 3.5 3.5M20.5 20.5l-1.4-1.4M4 12H2M22 12h-2M4.9 19.1l-1.4 1.4M20.5 3.5l-1.4 1.4M12 17a5 5 0 100-10 5 5 0 000 10z',
   moon: 'M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z',
   scan: 'M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2M7 12h10',
+  search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',
 };
 const MAP = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100" preserveAspectRatio="none">'
   + '<defs><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#f00"/><stop offset="1" stop-color="#000"/></linearGradient>'
@@ -60,6 +64,7 @@ const Icon = ({ d, className = 'h-6 w-6' }: { d: string; className?: string }) =
 
 export default function AppShell({ children }: { children: ReactNode }) {
   const { ready, signedIn, boot, person, bootError, can, signOutPerson, signOutDevice, passkey } = useSession();
+  const [searching, setSearching] = useState(false);
   const [askOut, setAskOut] = useState(false);
   const path = usePathname(); const router = useRouter();
   useScrollKeep(path);   // Back returns to the same place in a list (owner 14-12-2026)
@@ -206,13 +211,15 @@ export default function AppShell({ children }: { children: ReactNode }) {
           <span className="block truncate text-xs text-slate-500">{boot?.site.name ?? '…'}</span></span>
         </Link>
         <SyncBadge />
-        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 items-center gap-1.5 rounded-full pl-3 pr-4 font-medium text-slate-900"><Icon d={I.scan} className="h-5 w-5" /><span className="text-sm">Scan</span></Link>}
+        {person && can('stock.view') && <Link href="/scan" onClick={() => window.dispatchEvent(new Event(SCAN_AGAIN))} aria-label="Scan" className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-full font-medium text-slate-900 sm:w-auto sm:pl-3 sm:pr-4"><Icon d={I.scan} className="h-5 w-5" /><span className="hidden text-sm sm:inline">Scan</span></Link>}
+        {person && can('stock.view') && <button type="button" onClick={() => setSearching(true)} aria-label="Search" title="Search" className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={I.search} className="h-5 w-5" /></button>}
         {/* light ↔ dark in one tap (owner 10-12-2026); More → Appearance also has System */}
         <button onClick={() => setTheme(dark ? 'light' : 'dark')} aria-label={dark ? 'Light mode' : 'Dark mode'} title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-700"><Icon d={dark ? I.sun : I.moon} className="h-5 w-5" /></button>
         {person && <button onClick={() => setAskOut(true)} aria-label={`${person.name} · Sign out`} title={`${person.name} · tap to sign out`} className="btn-glass press flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-slate-800">
           {person.name.replace(/[()]/g, '').split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</button>}
       </header>
+      {person && searching && <SearchSheet close={() => setSearching(false)} />}
       {/* owner 14-12-2026: on a shared phone one person signs out, then "Who are you?" lets the next pick their name and enter their PIN */}
       {person && askOut && <SignOutSheet name={person.name} where={[boot?.device.label, boot?.site.name].filter(Boolean).join(' · ')} shared={boot?.device.mode === 'shared'}
         onOut={() => { setAskOut(false); void signOutPerson(); }} onClose={() => setAskOut(false)}
