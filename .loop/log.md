@@ -188,3 +188,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 2026-12-30 PR: Lab Stock Today (Admin only) + one status per lot (REJECT vs Hold for Laser badge); no migration.
 2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
 2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).
+- 2027-01-01 nightly-fix: 2 Sentry issues (PEARL-CVD-4, -T); both from builds before 42596f5, which fixes them and is live; nothing to change, no PR; 17 related vitest pass.
