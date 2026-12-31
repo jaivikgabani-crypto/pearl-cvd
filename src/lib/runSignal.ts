@@ -1,11 +1,12 @@
 'use client';
-// The signal-only Run Feed (0200, owner 29-12-2026): what the machine's log says (run_signal), made into the same entries as what
-// people wrote. Four kinds only: milestones, collapsed changes and faults, one digest per shift, and everything a person entered.
-// The rules that find the signals are in SQL (telemetry_signals); here they are worded and folded (tests/runSignal.test.ts).
+// What the machine's log says (run_signal), made into the same entries as what people wrote (0200; 0208, owner 31-12-2026):
+// every entry a person made, the run's milestones, and the high-signal events only. A plasma trip or a pressure loss shows at once;
+// a fault, an alarm or a temperature / power / pressure excursion only when it did not clear within 5 minutes. No digests.
+// The rules that find the signals are in SQL (telemetry_signals); here they are worded and picked (tests/runSignal.test.ts).
 import { useEffect, useMemo, useState } from 'react';
 import { isOpen, SEALED_GASES, useLockState, useRecipesHidden } from './recipeLock';
 import type { Series } from './plcSeries';
-import { type FeedEntry, isAlert, minorTrim, shiftOf, shiftSummary, span } from './runFeed';
+import { type FeedEntry, feedCounts, shiftOf } from './runFeed';
 import { fmtN } from './runInsight';
 import { supabase } from './supabase';
 
@@ -82,86 +83,106 @@ const PLC_WORD: Record<string, string> = { 'plasma:on': 'Plasma ignited', 'plasm
 /** a run of routine SOP signatures in one shift is one card */
 function oneStageCard<P>(list: FeedEntry<P>[]): FeedEntry<P>[] {
   const out: FeedEntry<P>[] = [];
-  const plain = (e: FeedEntry<P>) => e.type === 'stage' && !e.badges?.some((b) => b.tone !== 'green') && !e.lines.some((l) => l.tone === 'red' || l.tone === 'amber');
+  // a card with photos stands alone: photos of two moments are never in one strip
+  const plain = (e: FeedEntry<P>) => e.type === 'stage' && !e.photos.length && !e.badges?.some((b) => b.tone !== 'green') && !e.lines.some((l) => l.tone === 'red' || l.tone === 'amber');
   for (const e of list) { const p = out.at(-1);
-    if (p && plain(e) && plain(p) && shiftOf(p.at).key === shiftOf(e.at).key) out[out.length - 1] = { ...p, at: e.at, by: p.by === e.by ? p.by : null, tag: 'Chamber prep', photoLabel: undefined, badges: p.badges ?? e.badges, lines: [...p.lines, ...e.lines], photos: [...p.photos, ...e.photos] };
+    if (p && plain(e) && plain(p) && shiftOf(p.at).key === shiftOf(e.at).key) out[out.length - 1] = { ...p, at: e.at, by: p.by === e.by ? p.by : null, tag: 'Chamber prep', photoLabel: undefined, badges: p.badges ?? e.badges, lines: [...p.lines, ...e.lines] };
     else out.push(e); }
   return out;
 }
 
-const median = (xs: (number | null | undefined)[]) => { const v = xs.filter((x): x is number => typeof x === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
+/** shorter than this and gone again: a blip, kept in the raw log only */
+export const PERSIST_MIN = 5;
+/** a move that goes back within this is one excursion, not two changes */
+const RETURN_MS = 2 * 60 * MIN;
+const BACK_WITHIN: Record<string, number> = { temp: 15, fp: 200, pres: 3 };
+/** alarms that cannot wait the 5 minutes: the vacuum is gone or the power tripped */
+const AT_ONCE = /vacuum|trip/i;
+const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / MIN;
+
+export type Excursion = { key: string; at: string; end: string; from: number; peak: number };
+/** the log's steps as excursions (went and came back) and plain changes */
+export function sortSteps(events: SignalEvent[]): { excursions: Excursion[]; changes: SignalEvent[] } {
+  const steps = events.filter((x) => x.kind === 'step' && x.from !== null && x.to !== null).sort((a, b) => a.at.localeCompare(b.at));
+  const excursions: Excursion[] = []; const changes: SignalEvent[] = []; const used = new Set<SignalEvent>();
+  for (const s of steps) {
+    if (used.has(s)) continue;
+    // 0208: the database saw it come back by itself; its peak is where it went
+    if (s.peak !== null) { excursions.push({ key: s.key, at: s.at, end: s.end, from: s.from!, peak: s.peak }); continue; }
+    const next = steps.find((x) => x.key === s.key && !used.has(x) && x !== s && x.at > s.at);
+    if (next && next.peak === null && Date.parse(next.at) - Date.parse(s.at) <= RETURN_MS && Math.abs(next.to! - s.from!) < (BACK_WITHIN[s.key] ?? 0)) {
+      used.add(next); excursions.push({ key: s.key, at: s.at, end: next.at, from: s.from!, peak: s.to! }); continue; }
+    changes.push(s);
+  }
+  return { excursions, changes };
+}
 
 export type FeedInput<P> = {
   /** what people entered, oldest first */ human: FeedEntry<P>[];
   signal: RunSignal | null | undefined; now: number; running: boolean;
   /** end of a finished or shut-down run */ endAt: string | null;
-  /** methane hours inside [from, to], for a machine without a log */ hoursIn: (from: number, to: number) => number;
 };
 
+const state = (ongoing: boolean, running: boolean) => (ongoing ? { t: 'Ongoing', tone: 'red' as const } : running ? { t: 'Recovered', tone: 'green' as const } : { t: 'Cleared', tone: 'green' as const });
+
 /** the whole feed, oldest first */
-export function buildFeed<P>({ human, signal, now, running, endAt, hoursIn }: FeedInput<P>): FeedEntry<P>[] {
-  const cards: FeedEntry<P>[] = []; const folded: FeedEntry<P>[] = [];
-  for (const e of oneStageCard(human)) (e.type === 'reading' && !isAlert(e) && (e.quiet || minorTrim(e)) ? folded : cards).push(e);
+export function buildFeed<P>({ human, signal, now, running, endAt }: FeedInput<P>): FeedEntry<P>[] {
+  const cards: FeedEntry<P>[] = oneStageCard(human);
   const base = { by: null, changes: [], photos: [], quiet: false };
   const events = signal?.events ?? [];
+  const treated = events.some((s) => s.kind === 'treatment');
   for (const s of events) {
     if (s.kind === 'step') continue;
+    const fault = s.kind === 'fault';
+    if (fault && minutes(s.at, s.end) < PERSIST_MIN) continue;
     const w = eventText(s); const i = partner(cards, s); const ramp = s.kind === 'plasma' && s.key !== 'on' ? rampStart(s) : null;
     const plc = [...(ramp && ramp !== s.at && Date.parse(s.at) - Date.parse(ramp) >= 5 * MIN ? [{ t: 'Ramp-down started', at: ramp }] : []), { t: PLC_WORD[`${s.kind}:${s.key}`] ?? w.tag, at: s.at }];
     if (i >= 0) { const c = cards[i];
       cards[i] = { ...c, alert: c.alert || w.alert, badges: w.badge ? [...(c.badges ?? []), w.badge] : c.badges, plc: [...(c.plc ?? []), ...plc].sort((x, y) => x.at.localeCompare(y.at)),
         span: ramp ? { from: ramp, to: s.at } : c.span };
       continue; }
-    cards.push({ ...base, id: `sg-${s.kind}-${s.key}-${s.at}`, at: s.at, type: s.kind === 'fault' ? 'episode' : 'milestone', tag: w.tag, alert: w.alert,
-      badges: w.badge ? [w.badge] : undefined, lines: w.line ? [{ t: w.line }] : [], plc: ramp ? plc : undefined, span: { from: ramp ?? s.at, to: s.end } });
+    const unloaded = s.kind === 'chamber' && s.key === 'open' && !!endAt && Date.parse(s.at) >= Date.parse(endAt);
+    const tag = unloaded ? 'Unloaded · chamber opened' : s.kind === 'growth' && s.key === 'on' && treated ? 'Treatment → Growth' : w.tag;
+    cards.push({ ...base, id: `sg-${s.kind}-${s.key}-${s.at}`, at: s.at, type: fault ? 'episode' : 'milestone', tag, alert: w.alert,
+      badges: fault ? [state(running && now - Date.parse(s.end) < 10 * MIN, running)] : w.badge ? [w.badge] : undefined,
+      lines: w.line ? [{ t: w.line }] : [], plc: ramp ? plc : undefined, span: { from: ramp ?? s.at, to: s.end } });
+  }
+  const { excursions, changes } = sortSteps(events);
+  for (const x of excursions) {
+    if (minutes(x.at, x.end) < PERSIST_MIN) continue;
+    const s = STEP[x.key]; const lost = x.key === 'pres' && x.peak <= x.from * 0.8;
+    cards.push({ ...base, id: `ex-${x.key}-${x.at}`, at: x.at, type: 'episode', alert: true, span: { from: x.at, to: x.end }, badges: [state(false, running)],
+      tag: lost ? 'Pressure loss' : `${s?.label ?? x.key} excursion`, lines: [{ t: `Peak ${fmtN(x.peak)} ${s?.unit ?? ''} (from ${fmtN(x.from)}) · ${lasted(x.at, x.end)}` }] });
   }
   // temperature, power and pressure that moved together: one card, or part of the shut-down / recipe card of the same moment
-  for (const g of stepGroups(events)) {
+  for (const g of stepGroups(changes)) {
     const at = Date.parse(g[0].at); const moves = g.map((s) => ({ k: s.key, from: s.from!, to: s.to! })); const lines = g.map((s) => ({ t: `${SHORT[s.key] ?? s.key} ${eventText(s).line}` }));
     const i = cards.findIndex((c) => (c.type === 'recipe' && Math.abs(Date.parse(c.at) - at) <= 10 * MIN)
       || ((c.type === 'shutdown' || c.tag === 'Shutdown') && !!c.span && at >= Date.parse(c.span.from) - 2 * MIN && at <= Date.parse(c.span.to) + 2 * MIN));
     if (i >= 0) { cards[i] = { ...cards[i], lines: [...cards[i].lines, ...lines], moves: [...(cards[i].moves ?? []), ...moves] }; continue; }
     const to = g.map((s) => s.end).sort().at(-1)!;
-    cards.push({ ...base, id: `sg-step-${g.map((s) => s.key).join('-')}-${g[0].at}`, at: g[0].at, type: 'episode', alert: false, span: { from: g[0].at, to }, moves,
-      tag: g.length > 1 ? g.map(moved).join(' · ') : eventText(g[0]).tag, lines: g.length > 1 ? lines : [{ t: eventText(g[0]).line! }] });
+    // a fifth of the pressure gone and not back is a loss, not a setting
+    const lost = g.some((s) => s.key === 'pres' && s.to! <= s.from! * 0.8);
+    cards.push({ ...base, id: `sg-step-${g.map((s) => s.key).join('-')}-${g[0].at}`, at: g[0].at, type: 'episode', alert: lost, span: { from: g[0].at, to }, moves,
+      tag: lost ? 'Pressure loss' : g.length > 1 ? g.map(moved).join(' · ') : eventText(g[0]).tag, lines: g.length > 1 || lost ? lines : [{ t: eventText(g[0]).line! }] });
   }
-  for (const a of signal?.alarms ?? []) cards.push({ ...base, id: `al-${a.at}`, span: { from: a.at, to: a.end ?? a.at }, at: a.at, type: 'episode', tag: 'LabVIEW alarm', alert: true,
-    lines: [{ t: a.labels.join(' · '), tone: 'red' }, { t: a.end ? `Lasted ${lasted(a.at, a.end)}` : 'Not cleared' }] });
-
-  // one line per 12 h shift (ends 08:00 and 20:00 IST); the shift still open shows only the readings folded so far
-  const cur = shiftOf(now).key; const plc = new Map((signal?.shifts ?? []).map((s) => [shiftOf(s.from).key, s]));
-  const shifts = new Map<string, number>();
-  for (const s of signal?.shifts ?? []) shifts.set(shiftOf(s.from).key, shiftOf(s.from).from);
-  for (const e of folded) shifts.set(shiftOf(e.at).key, shiftOf(e.at).from);
-  for (const [key, from] of shifts) {
-    const mine = folded.filter((e) => shiftOf(e.at).key === key); const open = running && key === cur;
-    if (open && !mine.length) continue;
-    const to = Math.min(from + 12 * 3_600_000, open ? now : endAt ? Date.parse(endAt) : now);
-    const sum = shiftSummary(mine); const p = plc.get(key);
-    const hours = p ? p.hours : hoursIn(from, to);
-    const temp = p && p.temp_lo !== null ? span([p.temp_lo, p.temp_hi]) : sum.temp;
-    const fp = p ? p.fp : median(mine.map((e) => e.vals?.power)); const pres = p ? p.pres : median(mine.map((e) => e.params?.find((x) => x.k === 'chamber')?.v));
-    const alerts = cards.filter((c) => isAlert(c) && shiftOf(c.at).key === key).length;
-    const at = open ? mine.at(-1)!.at : new Date(Math.max(mine.length ? Date.parse(mine.at(-1)!.at) : from, Math.min(to, from + 12 * 3_600_000 - 1))).toISOString();
-    const notes = human.filter((e) => shiftOf(e.at).key === key && (e.type === 'defect' || !!e.plan || !!e.defects?.length || !!e.events?.length || e.lines.some((l) => l.tone === 'quote')));
-    cards.push({ ...base, id: `dg-${key}`, at, type: 'digest', notes, span: { from: new Date(from).toISOString(), to: new Date(Math.max(from, to)).toISOString() }, quiet: true, tag: open ? 'This shift so far' : 'Shift digest', folded: mine,
-      photos: mine.flatMap((e) => e.photos),
-      lines: [{ t: [`${fmtN(Math.round(hours * 10) / 10)} h`, temp ? `${temp} °C` : null, fp !== null && fp !== undefined ? `${fmtN(fp)} W` : null, pres !== null && pres !== undefined ? `${fmtN(pres)} Torr` : null,
-        alerts ? `${alerts} alert${alerts > 1 ? 's' : ''}` : 'no alerts'].filter(Boolean).join(' · ') }] });
+  for (const a of signal?.alarms ?? []) {
+    const lastedMin = minutes(a.at, a.end ?? (running ? new Date(now).toISOString() : a.at));
+    if (lastedMin < PERSIST_MIN && !(!a.end && !running) && !a.labels.some((l) => AT_ONCE.test(l))) continue;
+    cards.push({ ...base, id: `al-${a.at}`, span: { from: a.at, to: a.end ?? a.at }, at: a.at, type: 'episode', tag: 'LabVIEW alarm', alert: true,
+      badges: [a.end ? state(false, running) : running ? state(true, running) : { t: 'Not cleared', tone: 'amber' }],
+      lines: [{ t: a.labels.join(' · '), tone: 'red' }, ...(a.end || running ? [{ t: `${a.end ? 'Lasted' : 'On for'} ${lasted(a.at, a.end ?? new Date(now).toISOString())}` }] : [])] });
   }
   const named = signal?.recipes ?? [];
-  for (const [i, c] of cards.entries()) {
-    const names = c.type === 'digest' && c.span ? [...new Set(named.filter((r) => Date.parse(r.from) <= Date.parse(c.span!.to) && Date.parse(r.to) >= Date.parse(c.span!.from)).map((r) => r.name))] : recipeAt(named, c.at);
-    if (names.length) cards[i] = { ...c, recipes: names };
-  }
+  for (const [i, c] of cards.entries()) { const names = recipeAt(named, c.at); if (names.length) cards[i] = { ...c, recipes: names }; }
   return cards.sort((a, b) => a.at.localeCompare(b.at));
 }
 
-/** the pinned line above the feed */
-export function health(feed: FeedEntry[], signal: RunSignal | null | undefined): { ok: boolean; text: string } {
-  const alerts = feed.filter(isAlert).length; const trips = (signal?.events ?? []).filter((e) => e.key === 'off_trip').length;
-  const t = signal?.connected ? `${trips} trip${trips === 1 ? '' : 's'}` : null;
-  return alerts ? { ok: false, text: [`${alerts} alert${alerts > 1 ? 's' : ''}`, t].filter(Boolean).join(' · ') } : { ok: true, text: ['Clean run', t].filter(Boolean).join(' · ') };
+/** the alerts badge of the vital strip */
+export function health(feed: FeedEntry[]): { ok: boolean; text: string } {
+  const { alerts, defects } = feedCounts(feed);
+  const t = [alerts ? `${alerts} alert${alerts > 1 ? 's' : ''}` : null, defects ? `${defects} defect${defects > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ');
+  return { ok: !t, text: t || 'Clean run' };
 }
 
 /** An answer kept in memory only, never on the phone's storage (an unlocked Owner's holds gas values). Another key never shows the old

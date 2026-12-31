@@ -1,30 +1,36 @@
-// Run Feed (owner 24-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
-//  - signal only (owner 29-12-2026): a steady reading ("Okay", plan "continue", no change or a small trim, nothing newly outside the usual) is folded into
-//    its shift's digest (lib/runSignal.ts); every other entry is a card. Filters: Key events · Alerts only · Notes & photos
-//  - arc: the run's milestones in order, neighbours of the same kind in the same shift counted on one dot
+// Run Feed (owner 24-12-2026, redone 31-12-2026): the run told shift by shift. Pure helpers, drawn by components/floor/RunFeed.tsx.
+//  - every human reading is its own card with only its own photos; nothing is folded into a digest or mixed with another moment
+//  - the log adds milestones and high-signal events only (lib/runSignal.ts: a fault must last 5 minutes)
+//  - filters: All · Readings · Alerts & defects · Changes
 import { isFineWords } from './obsChips';
-import { EVENTS, fmtN, ISSUES, num, type Reading, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
+import { EVENTS, fmtN, ISSUES, num, type Reading, reEscape, remarkEvents, remarkIssues, usualBand, values } from './runInsight';
 
 export type Tone = 'red' | 'amber' | 'sky' | 'quote';
-export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit' | 'milestone' | 'episode' | 'digest';
+export type EType = 'reading' | 'defect' | 'start' | 'shutdown' | 'recipe' | 'leak' | 'heat' | 'stage' | 'stop' | 'resume' | 'result' | 'clean' | 'edit' | 'milestone' | 'episode' | 'load';
 export type Delta = { k: string; from: number; to: number; /** the new value against this machine's usual range */ out?: 'high' | 'low' | null; band?: string };
 export type DefectChip = { label: string; n: number | null; pieces?: number[]; serious: boolean };
 export type FeedEntry<P = unknown> = { id: string; at: string; type: EType; tag?: string; by: string | null; lines: { t: string; tone?: Tone }[];
   changes: Delta[]; photos: P[]; /** nothing to look at: not in Highlights */ quiet: boolean;
   badges?: { t: string; tone: 'green' | 'red' | 'violet' | 'amber' }[]; photoLabel?: string;
-  /** a fault, a trip or an alarm */ alert?: boolean; /** a shift digest: the steady readings folded into it */ folded?: FeedEntry<P>[];
+  /** a fault, a trip or an alarm */ alert?: boolean;
   /** what the machine's own log says about this moment: "Plasma off" at … */ plc?: { t: string; at: string }[];
-  /** the log's own start and end of what the card tells (a digest: its shift) */ span?: { from: string; to: string }; /** the log's own before → after of what moved (temp, fp, pres) */ moves?: { k: string; from: number; to: number }[]; /** the recipe LabVIEW named then */ recipes?: string[];
-  /** a shift digest: the observations, plans and defect reports people wrote in that shift */ notes?: FeedEntry<P>[];
+  /** the log's own start and end of what the card tells */ span?: { from: string; to: string }; /** the log's own before → after of what moved (temp, fp, pres) */ moves?: { k: string; from: number; to: number }[]; /** the recipe LabVIEW named then */ recipes?: string[];
   defects?: DefectChip[]; /** machine events written (plasma, arcing …) */ events?: string[];
   /** go: "continue running", the usual answer; else something somebody must do */ plan?: { t: string; go: boolean } | null;
-  /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null }; /** everything typed in the reading, in the order of the form */ params?: { k: string; v: number }[] };
-
-/** a change that counts on the story bar and in Highlights (owner 25-12-2026): more than 10 % of the old value, or turned on / off (from or to 0) */
-export const BIG_CHANGE = 0.1;
-export const bigChange = (d: Pick<Delta, 'from' | 'to'>) => (d.from === 0) !== (d.to === 0) || Math.abs(d.to - d.from) > Math.abs(d.from) * BIG_CHANGE + 1e-9;
-/** a reading with small trims and nothing else to look at: in All, not in Highlights */
-export const minorTrim = (e: FeedEntry) => e.type === 'reading' && e.changes.length > 0 && !e.changes.some(bigChange) && !e.lines.length && !e.crossed?.length && !e.defects?.length && !e.events?.length && (!e.plan || e.plan.go);
+  /** values that just left the usual range */ crossed?: Delta[]; vals?: { temp: number | null; power: number | null }; /** everything typed in the reading, in the order of the form */ params?: { k: string; v: number }[];
+  /** the one line of a reading: temperature, power, pressure, each with its change since the reading before */ metrics?: Metric[] };
+export type Metric = { k: 'temp' | 'power' | 'chamber'; v: number; d: number | null };
+const METRIC: { k: Metric['k']; unit: string }[] = [{ k: 'temp', unit: '°C' }, { k: 'power', unit: 'W' }, { k: 'chamber', unit: 'Torr' }];
+type Values = { k: string; v: number }[] | undefined;
+export function readingMetrics(now: Values, before: Values): Metric[] {
+  const at = (l: Values, k: string) => l?.find((x) => x.k === k)?.v ?? null;
+  return METRIC.flatMap(({ k }) => { const v = at(now, k), was = at(before, k); return v === null ? [] : [{ k, v, d: was === null || was === v ? null : Math.round((v - was) * 100) / 100 }]; });
+}
+/** "893 °C (+3)" */
+export const metricText = (m: Metric) => `${fmtN(m.v)} ${METRIC.find((x) => x.k === m.k)!.unit}${m.d === null ? '' : ` (${m.d > 0 ? '+' : ''}${fmtN(m.d)})`}`;
+/** a reading photo has no slot of its own: named by the order taken, as the form asks for them (1 Plasma · 2 Seeds · 3 Screen) */
+export const READING_SHOTS = ['Plasma', 'Seeds', 'Screen'];
+export const shotName = (i: number) => READING_SHOTS[i] ?? `Photo ${i + 1}`;
 
 const IST_MS = 5.5 * 3_600_000;
 export type FeedShift = { key: string; kind: 'day' | 'night'; /** start of the shift, ms */ from: number };
@@ -51,7 +57,7 @@ export function splitRemark(remark?: string | null): { defects: DefectChip[]; ev
   if (!remark) return { defects: [], events: [], rest: null };
   const defects = remarkIssues(remark).map((x) => ({ label: x.label, n: x.pcs, serious: !!ISSUES.find((i) => i.key === x.key)?.serious }));
   const events = remarkEvents(remark).map((e) => e.label);
-  const made = (p: string) => OKAY.test(p) || ISSUES.some((i) => new RegExp(`^\\d+ pcs? ${i.word}$`, 'i').test(p)) || EVENTS.some((e) => e.label.toLowerCase() === p.toLowerCase());
+  const made = (p: string) => OKAY.test(p) || ISSUES.some((i) => new RegExp(`^\\d+ pcs? ${reEscape(i.word)}$`, 'i').test(p)) || EVENTS.some((e) => e.label.toLowerCase() === p.toLowerCase());
   const rest = remark.split(' · ').map((p) => p.trim()).filter((p) => p && !made(p)).join(' · ');
   return { defects, events, rest: rest || null };
 }
@@ -75,54 +81,20 @@ export function bandOf(hist: Reading[]) {
   };
 }
 
-export type FeedFilter = 'key' | 'alerts' | 'notes';
-export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'key', label: 'Key events' }, { k: 'alerts', label: 'Alerts only' }, { k: 'notes', label: 'Notes & photos' }];
-export const isAlert = (e: FeedEntry) => !!e.alert || e.type === 'stop' || e.type === 'defect' || !!e.defects?.length || !!e.events?.length || (e.type === 'leak' && !!e.badges?.some((b) => b.tone === 'red'));
-const written = (e: FeedEntry) => e.photos.length > 0 || e.lines.some((l) => l.tone === 'quote');
-/** the cards a filter shows, keeping their order; in Notes & photos a digest gives back the readings that carry one */
-export function filtered<P>(list: FeedEntry<P>[], f: FeedFilter): FeedEntry<P>[] {
-  if (f === 'key') return list;
-  if (f === 'alerts') return list.filter(isAlert);
-  return list.flatMap((e) => (e.type === 'digest' ? [...(e.folded ?? [])].sort((a, b) => b.at.localeCompare(a.at)).filter(written) : written(e) ? [e] : []));
-}
+export type FeedFilter = 'all' | 'readings' | 'alerts' | 'changes';
+export const FILTERS: { k: FeedFilter; label: string }[] = [{ k: 'all', label: 'All' }, { k: 'readings', label: 'Readings' }, { k: 'alerts', label: 'Alerts & defects' }, { k: 'changes', label: 'Changes' }];
+export const hasDefect = (e: FeedEntry) => e.type === 'defect' || !!e.defects?.length;
+/** something went wrong, defects aside */
+export const isFault = (e: FeedEntry) => !!e.alert || e.type === 'stop' || !!e.events?.length || (e.type === 'leak' && !!e.badges?.some((b) => b.tone === 'red'));
+export const isAlert = (e: FeedEntry) => isFault(e) || hasDefect(e);
+/** somebody (or the log) moved a setting, the recipe or a value, or corrected a record */
+export const isChange = (e: FeedEntry) => e.changes.length > 0 || e.type === 'recipe' || e.type === 'edit' || !!e.moves?.length;
+const TEST: Record<FeedFilter, (e: FeedEntry) => boolean> = { all: () => true, readings: (e) => e.type === 'reading', alerts: isAlert, changes: isChange };
+/** the cards a filter shows, keeping their order */
+export const filtered = <P>(list: FeedEntry<P>[], f: FeedFilter): FeedEntry<P>[] => (f === 'all' ? list : list.filter(TEST[f]));
+/** the launcher's three counts: cards with a change, cards with a fault, cards with a defect */
+export const feedCounts = (list: FeedEntry[]) => ({ edits: list.filter(isChange).length, alerts: list.filter(isFault).length, defects: list.filter(hasDefect).length });
 
-/** low–high of the values given, or the one value ("905–912", "3200") */
-export function span(xs: (number | null | undefined)[]): string | null {
-  const v = xs.filter((x): x is number => typeof x === 'number'); if (!v.length) return null;
-  const lo = Math.min(...v), hi = Math.max(...v); return fmtN(lo) === fmtN(hi) ? fmtN(lo) : `${fmtN(lo)}–${fmtN(hi)}`;
-}
-
-/** what happened in one shift, for the pills in its header */
-export function shiftSummary(e: FeedEntry[]) {
-  const rd = e.filter((x) => x.type === 'reading'); const df = e.flatMap((x) => x.defects ?? []);
-  const seen = mergeDefects(df);
-  return { readings: rd.length, temp: span(rd.map((x) => x.vals?.temp)), changes: e.reduce((n, x) => n + x.changes.length + (x.type === 'recipe' ? 1 : 0), 0),
-    defects: seen.sort((a, b) => Number(b.serious) - Number(a.serious)), photos: e.reduce((n, x) => n + x.photos.length, 0), stops: e.filter((x) => x.type === 'stop').length,
-    people: [...new Set(e.map((x) => x.by).filter((x): x is string => !!x))] };
-}
-
-export type ArcKind = 'start' | 'defect' | 'change' | 'recipe' | 'plan' | 'stop' | 'resume' | 'leak' | 'escalation' | 'heat' | 'shutdown' | 'result';
-export type Milestone = { id: string; at: string; kind: ArcKind; n: number; bad: boolean; /** share of the run's length since the milestone before, 0–1 */ gap: number };
-const kindOf = (e: FeedEntry): ArcKind | null =>
-  e.type === 'start' || e.type === 'recipe' || e.type === 'stop' || e.type === 'resume' || e.type === 'heat' || e.type === 'shutdown' || e.type === 'result' ? e.type
-    : e.type === 'leak' ? (e.badges?.some((b) => b.tone === 'red') ? 'leak' : null) : e.type === 'stage' ? (e.tag === 'Escalation' ? 'escalation' : null)
-      : e.defects?.length || e.events?.length ? 'defect' : e.changes.some(bigChange) ? 'change' : e.plan && !e.plan.go ? 'plan' : null;
-/** the milestones of the run, oldest first */
-export function storyArc(entries: FeedEntry[]): Milestone[] {
-  const out: (Milestone & { s: string })[] = [];
-  for (const e of [...entries].sort((a, b) => a.at.localeCompare(b.at))) {
-    const kind = kindOf(e); if (!kind) continue; const s = shiftOf(e.at).key; const g = out.at(-1);
-    const bad = kind === 'stop' || kind === 'leak' || !!e.defects?.some((d) => d.serious);
-    if (g && g.kind === kind && g.s === s && (kind === 'defect' || kind === 'change' || kind === 'plan')) { g.n++; g.bad ||= bad; g.id = e.id; g.at = e.at; } else out.push({ id: e.id, at: e.at, kind, n: 1, bad, gap: 0, s });
-  }
-  const t = out.map((m) => Date.parse(m.at)); const all = Math.max(1, (t.at(-1) ?? 0) - (t[0] ?? 0));
-  return out.map((m, i) => ({ id: m.id, at: m.at, kind: m.kind, n: m.n, bad: m.bad, gap: i ? (t[i] - t[i - 1]) / all : 0 }));
-}
-/** under which dots the date is written (owner 26-12-2026): the first of each factory day, and the last one, so the bar scrolled to its end always shows a date */
-export function dateShown(arc: { at: string }[]): boolean[] {
-  const day = (iso: string) => Math.floor((Date.parse(iso) + IST_MS) / 86_400_000);
-  return arc.map((m, i) => !i || i === arc.length - 1 || day(m.at) !== day(arc[i - 1].at));
-}
 /** a number typed or read, or null */
 export const val = (r: Reading, k: string) => num(r[k]);
 

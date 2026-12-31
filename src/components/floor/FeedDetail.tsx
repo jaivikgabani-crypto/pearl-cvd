@@ -1,6 +1,6 @@
 'use client';
 // What a Run Feed card opens to (0201, owner 30-12-2026): the machine's own times, charts a finger can scrub (30 minutes each side of the
-// event, or a shift digest's 12 hours), the event's own start → end values, what people wrote, and the photos. Gas % from the set point is for everyone; a gas's own flow only for an
+// event), the event's own start → end values, what people wrote, and the photos. Gas % from the set point is for everyone; a gas's own flow only for an
 // Owner who has unlocked (the server sends no CH4 / N2 / CO2 / Ar to anyone else).
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -16,7 +16,7 @@ import { supabase } from '@/lib/supabase';
 const TZ = 'Asia/Kolkata';
 const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const clockAt = (t: number) => new Date(t).toLocaleTimeString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
-const HOUR = 3_600_000; const MIN = 60_000;
+const MIN = 60_000;
 const RAW = ['h2', 'ch4', 'n2', 'co2', 'ar'];
 const DRIFT = RAW.map((g) => `${g}_drift`);
 const WATER = ['chamber_flow', 'stage_flow', 'mw_flow'];
@@ -86,33 +86,31 @@ const Head = ({ children }: { children: React.ReactNode }) => <h3 className="tex
 export default function FeedDetail<P>({ e, title, machineId, who, connected, label, unit, photos, close }: {
   e: FeedEntry<P>; title: string; machineId: string; who: string | null; connected: boolean;
   label: (k: string) => string; unit: (k: string) => string; /** the card's photos, drawn by the feed */ photos: React.ReactNode; close: () => void }) {
-  const raw = isOpen(who); const digest = e.type === 'digest';
+  const raw = isOpen(who);
   const span = e.span ?? { from: e.at, to: e.at };
   // exact machine times: what the log was paired with, else when this card's own signal began and ended
-  const times = e.plc?.length ? e.plc : !digest && e.span ? [{ t: 'Started', at: e.span.from }, ...(e.span.to !== e.span.from ? [{ t: 'Ended', at: e.span.to }] : [])] : [];
-  const from = digest ? Date.parse(span.from) : Date.parse(span.from) - 30 * MIN, to = digest ? Date.parse(span.from) + 12 * HOUR : Date.parse(span.to) + 30 * MIN;
+  const times = e.plc?.length ? e.plc : e.span ? [{ t: 'Started', at: e.span.from }, ...(e.span.to !== e.span.from ? [{ t: 'Ended', at: e.span.to }] : [])] : [];
+  const from = Date.parse(span.from) - 30 * MIN, to = Date.parse(span.to) + 30 * MIN;
   const series = useShownSeries(useLive<Series>(connected && who ? `detail:${who}:${e.id}:${from}:${to}${raw ? ':open' : ''}` : null,
     () => supabase().rpc('telemetry_series', { p_machine: machineId, p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })));
-  const rows = digest ? [] : edgeRows(series ?? null, span, raw, e.moves);
-  const wrote = digest ? e.notes ?? [] : [e];
-  const said = wrote.filter((x) => x.lines.length || x.plan || x.defects?.length || x.events?.length);
+  const rows = edgeRows(series ?? null, span, raw, e.moves);
+  const said = [e].filter((x) => x.lines.length || x.plan || x.defects?.length || x.events?.length);
   if (typeof document === 'undefined') return null;
   return createPortal(
     <Sheet label={`${title} details`} width="max-w-xl" close={close} title={title}
-      sub={digest ? `${when(span.from)} – ${when(new Date(to).toISOString())}` : `${when(e.at)}${e.by ? ` · ${e.by}` : ''}`}>
+      sub={`${when(e.at)}${e.by ? ` · ${e.by}` : ''}`}>
       {!!e.recipes?.length && <p className="flex flex-wrap gap-1.5" aria-label="Recipe">{e.recipes.map((r) => <RecipeBadge key={r} name={r} />)}</p>}
       {!!times.length && <section className="space-y-1"><Head>Machine times</Head>
         <dl className="surface divide-y divide-slate-500/10 text-sm">{times.map((p) => <div key={p.t + p.at} className="flex justify-between gap-2 px-3 py-2"><dt className="text-slate-700">{p.t}</dt><dd className="font-semibold tabular-nums">{when(p.at)}</dd></div>)}</dl></section>}
 
       {!!e.changes.length && <section className="space-y-1"><Head>Changed by hand</Head>
         <Table rows={e.changes.map((c) => ({ key: c.k, label: label(c.k), unit: unit(c.k), before: c.from, after: c.to }))} /></section>}
-      {connected && <section className="space-y-2"><Head>{digest ? '12-hour parameters' : 'Machine log · 30 minutes each side'}</Head>
-        {series ? <Stack series={series} from={from} to={to} raw={raw} shade={digest ? undefined : { from: Date.parse(span.from), to: Date.parse(span.to) }} /> : <p className="text-sm text-slate-600">Loading the machine log…</p>}</section>}
+      {connected && <section className="space-y-2"><Head>Machine log · 30 minutes each side</Head>
+        {series ? <Stack series={series} from={from} to={to} raw={raw} shade={{ from: Date.parse(span.from), to: Date.parse(span.to) }} /> : <p className="text-sm text-slate-600">Loading the machine log…</p>}</section>}
       {rows.length > 0 && <section className="space-y-1"><Head>Event start → end</Head><Table rows={rows} ends={['Start', 'End']} /></section>}
 
-      {said.length > 0 && <section className="space-y-1"><Head>{digest ? 'Observations, plan and defects' : 'What was written'}</Head>
+      {said.length > 0 && <section className="space-y-1"><Head>What was written</Head>
         <ul className="surface divide-y divide-slate-500/10 text-sm">{said.map((x) => <li key={x.id} className="space-y-0.5 px-3 py-2">
-          {digest && <p className="text-xs text-slate-600">{when(x.at)}{x.by ? ` · ${x.by}` : ''}{x.type === 'defect' ? ' · Defect report' : ''}</p>}
           {!!(x.defects?.length || x.events?.length) && <p className="font-semibold text-amber-800">{[...(x.defects ?? []).map((d) => `${d.label}${d.n !== null ? ` ${d.n} pc${d.n === 1 ? '' : 's'}` : ''}`), ...(x.events ?? [])].join(' · ')}</p>}
           {x.lines.map((l, i) => <p key={i} className="text-slate-900">{l.tone === 'quote' ? `“${l.t}”` : l.t}</p>)}
           {x.plan && <p className="text-slate-700">Plan: {x.plan.t}</p>}</li>)}</ul></section>}

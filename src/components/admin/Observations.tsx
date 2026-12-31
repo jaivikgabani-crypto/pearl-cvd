@@ -8,7 +8,7 @@ import { List, Pill } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
 import { refusedText } from '@/lib/floor';
 import { type ChipGroup, type ChipTone, GROUPS, type ObsChip, TONES } from '@/lib/obsChips';
-import { ISSUES } from '@/lib/runInsight';
+import { headKey, ISSUES } from '@/lib/runInsight';
 import { useSession } from '@/lib/session';
 import { supabase } from '@/lib/supabase';
 import { refreshObsChips, useObsChips } from '@/lib/useObsChips';
@@ -49,7 +49,7 @@ export default function Observations({ done }: { done: (m: string, level?: 'big'
       {draft?.key === c.key ? form(draft) : <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="mr-auto min-w-0 basis-full sm:basis-auto"><p className="break-words font-semibold">{c.label}</p>
           <p className="flex flex-wrap items-center gap-2 text-xs text-slate-600"><Pill tone={c.active ? PILL[c.tone] : 'neutral'}>{TONES.find((t) => t.tone === c.tone)!.name}</Pill>
-            Order {c.sort_order}{c.defect ? ` · also marks the defect ${ISSUES.find((i) => i.key === c.defect)?.label ?? c.defect}` : ''}{c.active ? '' : ' · switched off'}</p></div>
+            Order {c.sort_order}{c.defect ? ` · also marks the defect ${ISSUES.find((i) => i.key === headKey(c.defect!))?.label ?? c.defect}` : ''}{c.active ? '' : ' · switched off'}</p></div>
         {may && <><Button kind="secondary" ariaLabel={`Edit ${c.label}`} onClick={() => open({ key: c.key, grp: c.grp, label: c.label, tone: c.tone, order: String(c.sort_order) })}>Edit</Button>
           <Button kind="secondary" disabled={busy} ariaLabel={`${c.active ? 'Switch off' : 'Switch on'} ${c.label}`} onClick={() => void save({ p_key: c.key, p_active: !c.active }, `${c.label} is ${c.active ? 'switched off' : 'switched on'}.`)}>{c.active ? 'Switch off' : 'Switch on'}</Button></>}
       </div>}

@@ -67,16 +67,43 @@ export const rpPct = (r?: Reading | null) => { const rp = num(r?.ref_power), p =
 // piece health from the operator's remark ("5 pcs dots & 2 pcs crack", "pcs move", "uneven heat" …). `word` is what the reading
 // form's Pieces check writes ("5 pcs dots · 1 pcs crack"), so old free-text remarks and new checks read the same way.
 // serious = the owner should look now (a crack spreads, moved or overheating pieces burn); the rest are watched for growth.
-export const ISSUES = [
-  { key: 'dots', label: 'Dots', word: 'dots', serious: false, re: /\bdots?\b|grit/ },
-  { key: 'inclusion', label: 'Inclusion', word: 'inclusion', serious: false, re: /inclusion/ },
-  { key: 'cloud', label: 'Cloud', word: 'cloud', serious: false, re: /cloud/ },
-  { key: 'crack', label: 'Crack', word: 'crack', serious: true, re: /crack|break|broken/ },
-  { key: 'poly', label: 'Poly / rim', word: 'poly', serious: false, re: /\bpoly|\brim\b/ },
-  { key: 'move', label: 'Pieces moved', word: 'moved', serious: true, re: /\bmov(e|ed|ing)\b/ },
-  { key: 'heat', label: 'Over heat', word: 'over heat', serious: true, re: /over ?heat|uneven heat|\bhot\b/ },
-  { key: 'colour', label: 'Dull / brown', word: 'dull', serious: false, re: /dull|red+ish|brown|black/ },
-] as const;
+// The list is the Admin's (0208, Admin → Defect types; lib/useDefectTypes.ts puts it here). These eight are built in, for a phone
+// that has read nothing yet. A renamed or re-marked type is a new row of the same `family`: old reports keep their words.
+export type Issue = { key: string; family: string; label: string; word: string; serious: boolean; re: RegExp; sort_order: number; active: boolean; replaced_by: string | null };
+const BUILT: [key: string, label: string, word: string, serious: boolean, re: RegExp][] = [
+  ['dots', 'Dots', 'dots', false, /\bdots?\b|grit/],
+  ['inclusion', 'Inclusion', 'inclusion', false, /inclusion/],
+  ['cloud', 'Cloud', 'cloud', false, /cloud/],
+  ['crack', 'Crack', 'crack', true, /crack|break|broken/],
+  ['poly', 'Poly / rim', 'poly', false, /\bpoly|\brim\b/],
+  ['move', 'Pieces moved', 'moved', true, /\bmov(e|ed|ing)\b/],
+  ['heat', 'Over heat', 'over heat', true, /over ?heat|uneven heat|\bhot\b/],
+  ['colour', 'Dull / brown', 'dull', false, /dull|red+ish|brown|black/],
+];
+export const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export type DefectRow = { key: string; family: string; label: string; serious: boolean; sort_order: number; active: boolean; replaced_by: string | null };
+const issueOf = (r: DefectRow): Issue => {
+  const b = BUILT.find((x) => x[0] === r.family);
+  // a built-in under its own name keeps its short word ("2 pcs moved"); any other name is written as it is
+  const word = b && r.label === b[1] ? b[2] : r.label.toLowerCase();
+  return { ...r, word, re: b ? b[4] : new RegExp(`(^|[^a-z])${reEscape(word)}($|[^a-z])`) };
+};
+export const DEFAULT_DEFECTS: DefectRow[] = BUILT.map(([key, label, , serious], i) => ({ key, family: key, label, serious, sort_order: (i + 1) * 10, active: true, replaced_by: null }));
+/** every type, hidden and replaced ones too, in the set order. Changed in place by setDefectTypes(). */
+export const ISSUES: Issue[] = DEFAULT_DEFECTS.map(issueOf);
+/** an empty answer never wipes the list: types are not deleted */
+export function setDefectTypes(rows: DefectRow[]): boolean {
+  if (!rows.length) return false;
+  const next = [...rows].sort((a, b) => a.sort_order - b.sort_order || a.label.localeCompare(b.label)).map(issueOf);
+  const say = (l: Issue[]) => JSON.stringify(l.map((x) => [x.key, x.label, x.serious, x.sort_order, x.active, x.replaced_by]));
+  if (say(next) === say(ISSUES)) return false;
+  ISSUES.splice(0, ISSUES.length, ...next); return true;
+}
+/** the newest version of a type (a chip or an old remark may still name the old one) */
+export const headKey = (key: string) => ISSUES.find((i) => i.key === key)?.replaced_by ?? key;
+/** what the picker offers: switched on, newest version */
+export const offeredIssues = () => ISSUES.filter((i) => i.active && !i.replaced_by);
+
 // machine and plasma events the floor sees (from the closure reasons the factory already uses: ASD, anode overvoltage, chiller, CDA …)
 export const EVENTS = [
   { key: 'plasma', label: 'Plasma unstable', re: /plasma (unstable|flicker|shift)|flicker/ },
@@ -94,17 +121,23 @@ export function checkRemark(o: { ok: boolean; issues: Partial<Record<string, num
   if (o.note?.trim()) parts.push(o.note.trim());
   return parts.join(' · ') || null;
 }
-export type IssueKey = (typeof ISSUES)[number]['key'];
+export type IssueKey = string;
 
 /** issues named in one remark, with the piece count written before each (null = count not written) */
 export function remarkIssues(remark?: string | null): { key: IssueKey; label: string; pcs: number | null }[] {
   if (!remark) return [];
   const out: { key: IssueKey; label: string; pcs: number | null }[] = [];
-  for (const part of remark.toLowerCase().split(/[&/,;+·]| and /)) {
-    for (const it of ISSUES) {
-      if (!it.re.test(part) || out.some((o) => o.key === it.key)) continue;
-      if (it.key === 'dots' && /original|orignal|\borg\b/.test(part) && !/new/.test(part)) { out.push({ key: it.key, label: 'Dots (from seed)', pcs: pcsIn(part) }); continue; }
-      out.push({ key: it.key, label: it.label, pcs: pcsIn(part) });
+  const heads = ISSUES.filter((i) => !i.replaced_by);
+  const add = (it: Issue, pcs: number | null, label = it.label) => { if (!out.some((o) => o.key === it.key)) out.push({ key: it.key, label, pcs }); };
+  // a name may hold "/" ("Poly / rim"): taken out whole before the remark is split at the signs
+  for (const whole of remark.toLowerCase().split(/[&,;+·]| and /)) {
+    // what a Pieces check writes: "2 pcs <word>", of this or an older name of the type
+    const said = whole.trim().match(/^(\d+) pcs? (.+)$/); const exact = said && ISSUES.find((i) => i.word === said[2]);
+    if (exact) { add(heads.find((h) => h.key === headKey(exact.key)) ?? exact, Number(said![1])); continue; }
+    for (const part of whole.split('/')) for (const it of heads) {
+      if (!it.re.test(part)) continue;
+      if (it.family === 'dots' && /original|orignal|\borg\b/.test(part) && !/new/.test(part)) { add(it, pcsIn(part), `${it.label} (from seed)`); continue; }
+      add(it, pcsIn(part));
     }
   }
   return out;
