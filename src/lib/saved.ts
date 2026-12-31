@@ -63,6 +63,7 @@ export function ackFor(kind: string, p: Record<string, unknown>): Ack | null {
     case 'checklist.start': return null;
     case 'checklist.step': return { level: 'small', title: `Step ${p.step_no} signed` };
     case 'batch.load': return { level: 'big', title: 'Batch saved', sub: `${pcs(n(p.cells))} in the layout` };
+    case 'batch.next': return { level: 'big', title: 'Next cycle saved', sub: [`${pcs(n(p.heights))} go in`, n(p.hold) ? `${n(p.hold)} held` : null, n(p.add) ? `${n(p.add)} added` : null].filter(Boolean).join(' · ') };
     case 'history.sheet': return { level: 'big', title: 'Cycles from the sheet saved', sub: `${n(p.cycles)} typed in${n(p.remove) ? `, ${n(p.remove)} removed` : ''}` };
     case 'history.archive': return { level: 'small', title: p.on === false ? `${n(p.batch_ids)} taken back` : `${n(p.batch_ids)} archived` };
     case 'history.link': return { level: 'small', title: (p.add as unknown[] | undefined)?.length ? 'Earlier cycles linked' : 'Link taken off' };

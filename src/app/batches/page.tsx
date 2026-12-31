@@ -9,7 +9,6 @@ import { type CSSProperties, Suspense, useEffect, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import LoadBatch from '@/components/floor/LoadBatch';
-import ContinueBatch from '@/components/floor/ContinueBatch';
 import { isOwner } from '@/lib/desk';
 import BatchCard from '@/components/BatchCard';
 import { PhotoCard, PhotoGrid, useListView, ViewToggle } from '@/components/Thumb';
@@ -33,17 +32,17 @@ function BatchesInner() {
   // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
   const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
-  // links straight into Same-batch continuation (owner 21-12-2026): ?make=1&continue=P1084 or ?mode=same&batch=P1084 (batch no or id)
+  // one Make a batch (0206); ?make=1&continue=P1084 (or the old ?mode=same&batch=P1084) puts that batch's pieces on the holder
   const contKey = params.get('continue') ?? (params.get('mode') === 'same' ? params.get('batch') : null);
   const wantMake = params.get('make') === '1' || params.get('mode') === 'same' || params.get('continue') != null;
-  const [making, setMaking] = useState(wantMake); const [mode, setMode] = useState<'new' | 'same'>(contKey != null || params.get('mode') === 'same' ? 'same' : 'new');
+  const [making, setMaking] = useState(wantMake);
   const trialSet = useTrialIds(); const [q, setQ] = useKept('batches.q', ''); const [open, setOpen] = useState<Set<string>>(new Set()); const [sel, setSel] = useKept<Stage | null>('batches.stage', null);   // kept for Back (owner 14-12-2026)
   // the state tapped while searching (owner 25-12-2026): it narrows the hits, a second tap shows all states again. Its own memory: the state open without a search stays
   const [hit, setHit] = useKept<Stage | null>('batches.hit', null);
   const [now, setNow] = useState(() => Date.now());
   const [view, setView] = useListView('batches');   // [ List | Photos ] (owner 16-12-2026), remembered on this phone
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
-  useEffect(() => { setMaking(wantMake); if (wantMake && (contKey != null || params.get('mode') === 'same')) setMode('same'); }, [params, wantMake, contKey]);
+  useEffect(() => { setMaking(wantMake); }, [params, wantMake]);
   // photo links of every batch behind the board, so a batch opens with its photos in place (owner 23-12-2026)
   const any = !!floor; useEffect(() => { if (!any) return; const t = setTimeout(() => void warmGalleries('batch', flowCards(floorNow()!).map((c) => c.batch.id), false).catch(() => {}), 1000); return () => clearTimeout(t); }, [any]);
   if (!floor) return <Loading text="Loading batches…" hint="First time needs internet" />;
@@ -55,13 +54,7 @@ function BatchesInner() {
         <button onClick={stop} aria-label="Back" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full text-xl text-slate-600 hover:bg-slate-100">←</button>
         <p className="text-sm text-slate-500">Ready before the machine is free: pick the holder and the pieces, then save.</p>
       </div>
-      {/* two modes (owner 19-12-2026, PR #3): a new / mixed batch, or the same batch back in after a cycle (weight + heights + photo only) */}
-      <div className="mb-3 grid grid-cols-2 gap-2" role="tablist" aria-label="Make a batch">
-        {(['new', 'same'] as const).map((k) => <button key={k} type="button" role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
-          className={`h-11 rounded-xl text-sm font-semibold ring-1 ${mode === k ? 'ui-picked' : 'bg-white text-slate-700 ring-slate-300'}`}>
-          {k === 'new' ? 'New / mixed batch' : 'Same-batch continuation'}</button>)}
-      </div>
-      {mode === 'new' ? <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} /> : <ContinueBatch key={contKey ?? ''} floor={floor} done={stop} initial={contKey} />}
+      <LoadBatch floor={floor} pieces={pieces} done={stop} pick={params.get('pick') ?? undefined} cont={contKey} />
     </main>);
 
   const all = flowCards(floor); const t = q.trim().toLowerCase(); const trialIds = trialSet;

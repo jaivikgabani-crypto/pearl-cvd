@@ -780,6 +780,41 @@ test.describe('make a batch from a part of a packet', () => {
   });
 });
 
+// 0206: one Make a batch; more than half from one batch and cycle = its next cycle
+for (const theme of ['light', 'dark'] as const) test.describe(`make a batch, next cycle ${theme}`, () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const open = async (p: Page, base: string) => { await mockServer(p, base); await openAs(p, 'supervisor', theme, '/batches?make=1'); return p.getByRole('region', { name: 'Pieces', exact: true }); };
+  const shot = async (p: Page, name: string) => { if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/${name}-${theme}.png`, fullPage: true });
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
+    expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); };
+  test('the polished batch is offered first; one tap continues it, one save', async ({ page: p, baseURL }) => {
+    const r = await open(p, baseURL!); await expect(p.getByRole('tab')).toHaveCount(0); await expect(r.getByRole('article').first()).toContainText(/DEC|NOV|OCT/); await expect(r.getByRole('article').first()).toContainText('C2');
+    await expect(r.getByRole('article')).toHaveCount(3); await r.getByRole('button', { name: /^Show more/ }).click(); await expect(r.getByRole('button', { name: 'Show less' })).toBeVisible(); await r.getByRole('button', { name: 'Show less' }).click(); await shot(p, 'make-next-list'); await r.getByRole('article').first().getByRole('button', { name: /^Add all 26/ }).click(); const banner = p.getByRole('region', { name: 'Continuation' });
+    await expect(banner).toContainText(/Continues .*C2 → C3/); await expect(banner).toContainText('26 of 26 pcs from C2'); await expect(p.getByLabel('Total Starting Weight (ct)')).toHaveValue('224.4'); await photo(p); await shot(p, 'make-next-full');
+    await p.getByRole('button', { name: /^Save cycle 3 \(26 pcs\)/ }).click(); await pin(p); await expect.poll(() => lastSaved('batch.next')).toMatchObject({ batch_id: 'b14', total_weight: 224.4, hold: [], add: [] }); expect(lastSaved('batch.next').cells).toBeUndefined();
+  });
+  test('a piece left back is asked OK or REJECT and its own ct', async ({ page: p, baseURL }) => {
+    const r = await open(p, baseURL!); await r.getByRole('article').first().getByRole('button', { name: /^Add all 26/ }).click(); await photo(p);
+    await p.getByRole('group', { name: 'Batch grid' }).getByRole('button', { name: /^Place 1:/ }).click(); await p.getByRole('button', { name: 'Take out', exact: true }).click();
+    const left = p.getByRole('region', { name: 'Left back' }); await expect(left).toContainText('Left back from C2 · 1 pc'); await expect(p.getByRole('region', { name: 'Continuation' })).toContainText('25 of 25 pcs');
+    const save = p.getByRole('button', { name: /^Save cycle 3 \(25 pcs\)/ }), alert = p.getByRole('alert'); await p.getByLabel('Total Starting Weight (ct)').fill('216');
+    await save.click(); await expect(alert.filter({ hasText: 'tap OK or REJECT' })).toBeVisible(); await left.getByRole('button', { name: 'REJECT' }).click(); await left.getByLabel(/^Hold reason piece/).fill('crack');
+    await save.click(); await expect(alert.filter({ hasText: 'weigh it on its own' })).toBeVisible(); await left.getByLabel(/^Held piece \d+ own weight/).fill('8.4'); await shot(p, 'make-next-left');
+    await save.click(); await pin(p); await expect.poll(() => lastSaved('batch.next')).toMatchObject({ batch_id: 'b14', hold: [{ reason: 'REJECT · crack', weight: 8.4 }] });
+  });
+  test('a top-up from a packet: still the next cycle, the added piece is sent with every place', async ({ page: p, baseURL }) => {
+    const r = await open(p, baseURL!); await r.getByRole('article').first().getByRole('button', { name: /^Add all 26/ }).click(); await photo(p);
+    await expect(r.getByRole('article')).toHaveCount(0); await r.getByRole('button', { name: '+ Add / top up pieces' }).click(); await r.getByRole('searchbox').fill('PKT-36'); await expect(r.getByRole('article').first()).toContainText('PE02 · OCT 03 · C2'); await expect(r.getByRole('article').first()).toContainText('PKT-36'); await r.getByRole('button', { name: 'Pieces', exact: true }).first().click(); await r.getByRole('button', { name: /^Add B/ }).first().click();
+    const banner = p.getByRole('region', { name: 'Continuation' }); await expect(banner).toContainText('26 of 27 pcs from C2 · +1 added'); await p.getByLabel('Total Starting Weight (ct)').fill('226'); await p.getByLabel(/^Piece \d+ height \(mm\)$/).first().fill('2.21');
+    await p.getByRole('button', { name: /^Save cycle 3 \(27 pcs\)/ }).click(); await pin(p); await expect.poll(() => lastSaved('batch.next')).toBeTruthy(); const x = lastSaved('batch.next'); expect(x.add).toHaveLength(1); expect(x.cells).toHaveLength(27); expect(x.hold).toEqual([]);
+  });
+  test('“Start as new batch” and “Direct from cycle”', async ({ page: p, baseURL }) => {
+    const r = await open(p, baseURL!); await r.getByRole('button', { name: /^Direct from cycle/ }).click(); await expect(r.getByRole('article').first()).toContainText('direct from cycle'); await shot(p, 'make-next-direct');
+    await r.getByRole('article').first().getByRole('button', { name: /^Add all/ }).click(); const banner = p.getByRole('region', { name: 'Continuation' }); await expect(banner).toContainText('→ C3');
+    await banner.getByRole('button', { name: 'Start as new batch' }).click(); await expect(banner).toContainText('New batch (C1)'); await expect(p.getByRole('button', { name: /^Save batch/ })).toBeVisible();
+  });
+});
+
 // a set point of 0 (0198): flowing gas is an alert on the board and on the machine; nothing flowing shows nowhere
 for (const [size, use] of Object.entries(SIZES)) test.describe(`${size} recipe`, () => {
   test.use(use);

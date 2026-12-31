@@ -146,6 +146,20 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       for (const n of heldNow) delete now[String(n)];
       b.now_heights = now; b.route = route; continue;
     }
+    // 0206: pieces of a waiting batch taken into another one leave it
+    if (it.kind === 'batch.load' && Array.isArray(p.take)) for (const b of f.batches) { b.cells = b.cells.filter((c) => !p.take.includes(c.piece_id)); b.total_pieces = b.cells.length; }
+    // the next cycle of a waiting batch (0206): held pieces leave it, added ones join it, heights and weight are in
+    if (it.kind === 'batch.next') {
+      const b = f.batches.find((x) => x.id === p.batch_id); if (!b) continue;
+      const out = new Set((p.hold ?? []).map((h: { piece_id: string }) => h.piece_id)); const h: Record<string, number> = p.heights ?? {};
+      const at = new Map(((p.cells ?? []) as { piece_id: string; row: number; col: number; x: number; y: number }[]).map((c) => [c.piece_id, c])); let no = Math.max(0, ...b.cells.map((c) => c.cell_no));
+      b.cells = [...b.cells.filter((c) => !out.has(c.piece_id)), ...((p.add ?? []) as { piece_type: 'seed' | 'block'; piece_id: string; piece_no: string }[]).filter((a) => !b.cells.some((c) => c.piece_id === a.piece_id))
+        .map((a) => ({ cell_no: ++no, row: 0, col: 0, piece_type: a.piece_type, piece_id: a.piece_id, piece_no: a.piece_no, start_weight: null, start_width: null, start_height: h[a.piece_id] ?? null }))]
+        .map((c) => { const to = c.piece_id ? at.get(c.piece_id) : null; return to ? { ...c, row: to.row, col: to.col, x: to.x, y: to.y } : c; });
+      if (p.layout) b.layout = p.layout as Layout; b.total_pieces = b.cells.length;
+      b.now_heights = Object.fromEntries(b.cells.flatMap((c) => (c.piece_id && h[c.piece_id] != null ? [[String(c.cell_no), h[c.piece_id]]] : [])));
+      b.continued = { at: it.device_time, weight: p.total_weight, held: out.size }; b.weight_now = p.total_weight; continue;
+    }
     if (it.kind === 'batch.load' && !p.machine_id) {   // made in the Batches area: waits for a machine
       { const im = byId.get(p.ident_machine_id); const sq = im ? runSeq(im.code, p.ident_run) : null; if (im && sq) im.runs_this_month = Math.max(im.runs_this_month, sq); }
       f.batches.unshift(newBatch(p, it.device_time)); (p.moly_ids ?? []).forEach((id: string) => usedMolies.add(id)); continue;
@@ -286,6 +300,7 @@ export function availablePieces(pieces: Pieces | null, items: OutboxItem[]): Pie
   if (!pieces) return null;
   const used = new Set<string>();
   for (const it of items) if (it.kind === 'batch.load') for (const c of (it.payload as { cells: { piece_id: string }[] }).cells) used.add(c.piece_id);
+  for (const it of items) if (it.kind === 'batch.next') for (const c of (it.payload as { add?: { piece_id: string }[] }).add ?? []) used.add(c.piece_id);
   for (const it of items) if (it.kind === 'laser.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at the laser (seeds for repair)
   for (const it of items) if (it.kind === 'polish.issue') for (const c of (it.payload as { pieces?: { piece_id: string }[] }).pieces ?? []) used.add(c.piece_id);   // at polish
   return { seeds: pieces.seeds.filter((r) => !used.has(r[0])), blocks: pieces.blocks.filter((r) => !used.has(r[0])), finished: (pieces.finished ?? []).filter((r) => !used.has(r[0])) };

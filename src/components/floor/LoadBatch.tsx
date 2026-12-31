@@ -26,15 +26,27 @@ import { type Candidate, cyclesText } from '@/lib/runHistory';
 import { oddOnes, type Pick, spread, spreadText } from '@/lib/batchSources';
 import { closest, leftText, middle, oddHeight, sizeOf } from '@/lib/pickPieces';
 import PieceSources from './PieceSources';
+import LeftBack from './LeftBack';
+import NextBanner from './NextBanner';
+import BulkImages from '@/components/BulkImages';
+import HeightsPaste from './HeightsPaste';
+import { cellRows, joined, majority, NO_PARENTS, type Parents, planOf, waiting, withWaiting } from '@/lib/nextCycle';
+import { contFind } from '@/lib/continuePick';
+import { flowCards } from '@/lib/flow';
+import { memGet } from '@/lib/db';
+import { memItem } from '@/lib/answer';
+import { holdParts, holdText } from '@/lib/hold';
+import { ensurePhotosUploaded, savePhoto } from '@/lib/photos';
+import { standardName } from '@/lib/bulkImages';
 import Num from '@/components/Num';
 import { KindPill } from '@/components/KindPill';
 import PhotoInput from '@/components/PhotoInput';
 import { rememberBatchMade } from '@/lib/batchMade';
 import type { PhotoRef } from '@/lib/photos';
 import { offerCrop } from '@/lib/cropJob';
-import { act, autoArrange, type Cell, depositionArea, depositionHours, fillHolder, type Floor, gridCells, hhmm, type Machine, type PieceRow, type Pieces, runTaken, STATE_LABEL, suggestRunNo, batchHint } from '@/lib/floor';
+import { act, autoArrange, type Batch, batchTitle, type Cell, depositionArea, lastCycleNo, whyNotContinue, depositionHours, fillHolder, type Floor, gridCells, hhmm, type Machine, type PieceRow, type Pieces, runTaken, STATE_LABEL, suggestRunNo, batchHint } from '@/lib/floor';
 import { kept } from '@/lib/keep';
-import { type Layout, numberCells, rowSlots, rowsOf, slotKey } from '@/lib/layout';
+import { layoutVer, type Layout, numberCells, placeCells, rowSlots, rowsOf, slotKey } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
 import HolderEditor from './HolderEditor';
 import { ReadRows } from './RowsPanel';
@@ -56,15 +68,21 @@ type FullCell = Cell & { piece_id: string; start_length?: number | null; x: numb
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 /** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces are put on the holder, any size */
-type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string };
+type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string; /** ?continue= a batch no / id (0206): its pieces are put on the holder */ cont?: string | null };
 export default function LoadBatch(p: LoadProps) { return useIsOwner() ? <OwnerLooks what="Making a batch" back={p.done} /> : <LoadForm {...p} />; }
-function LoadForm({ m, floor, pieces: all, done, pick }: LoadProps) {
+function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   // 0190: the laser boxes are not offered; a Rejection Box piece only after "Trial run (from Rejection Box)"
-  const bx = useBatchBoxes(all); const pieces = bx.pieces; const [askTrial, setAskTrial] = useState<{ n: number; go: () => void } | null>(null);
+  const bx = useBatchBoxes(all); const stockOnly = bx.pieces; const [askTrial, setAskTrial] = useState<{ n: number; go: () => void } | null>(null);
   const trialFirst = (ids: string[], go: () => void) => { const n = ids.filter(bx.fromReject).length; if (!n) return false; setAskTrial({ n, go }); return true; };
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
-  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const nk = useNumKeys();
+  // 0206: one flow. Waiting batches' pieces can go on again; more than half from one batch and cycle = its next cycle
+  const live = useMemo(() => (m ? [] : waiting(floor)), [floor, m]);
+  const pieces = useMemo(() => {
+    if (!stockOnly || !live.length) return stockOnly; const have = new Set([...stockOnly.seeds, ...stockOnly.blocks].map((r) => r[0])); const own = live.flatMap(cellRows).filter((x) => !have.has(x.row[0]));
+    return { ...stockOnly, seeds: [...stockOnly.seeds, ...own.filter((x) => x.type === 'seed').map((x) => x.row)], blocks: [...stockOnly.blocks, ...own.filter((x) => x.type === 'block').map((x) => x.row)] };
+  }, [stockOnly, live]);
+  const { online, person, boot, can } = useSession(); const { gate, pinEl } = usePinGate(); const nk = useNumKeys();
   const [recipe, setRecipe] = useDraftState(DK, 'recipe', floor.recipes.find((r) => r.name === 'Main Run')?.id ?? floor.recipes[0]?.id ?? '');
   const [seedSize, setSeedSize] = useDraftState(DK, 'seedSize', '10'); const [holderSize, setHolderSize] = useDraftState(DK, 'holderSize', '80');
   const [diag, setDiag] = useDraftState(DK, 'diag', '');
@@ -123,7 +141,27 @@ function LoadForm({ m, floor, pieces: all, done, pick }: LoadProps) {
   // one total ct of all pieces is compulsory (0184); the calculated one beside it knows lots weighed together and what stays in an opened packet
   const board = useBoxBoard(), lotOf = useLotOf(); const [leftRead, setLeftRead] = useDraftState<LeftRead>(DK, 'left_ct', {}); const parts = useMemo(() => partPicks(board, usedIds), [board, usedIds]);
   const calc = holderCt(placed.map((c) => ({ id: c.piece_id, weight: c.start_weight, lot: lotOf(c.piece_id) })), parts, leftRead); const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
-  const typed = readWeight(typedW); const ctNow = typed ? `${typed.toFixed(2)} ct` : ctText(calc);
+  // where each free piece comes from (piece_parents, 0206); the waiting batches say it themselves
+  const [server, setServer] = useState<Parents>(() => memGet<Parents>('piece_parents') ?? NO_PARENTS);
+  useEffect(() => { if (!online) return; let on = true; void supabase().rpc('piece_parents').then(({ data, error }) => { if (on && !error && data) { setServer(data as Parents); memItem('piece_parents', data); } }); return () => { on = false; }; }, [online]);
+  const parents = useMemo(() => withWaiting(server, live), [server, live]);
+  const [asNew, setAsNew] = useDraftState(DK, 'as_new', false); const [hold, setHold] = useDraftState<Record<string, string>>(DK, 'hold', {}); const [own, setOwn] = useDraftState<Record<string, string>>(DK, 'own_ct', {}); const [vers, setVers] = useDraftState<Record<string, number>>(DK, 'vers', {});
+  const top = majority([...overflow, ...placed].map((c) => c.piece_id), parents); const plan = planOf(top, live, asNew);
+  const next = plan.kind === 'next' ? plan.batch : null; const after = plan.kind === 'after' ? plan.m : null;
+  const inNext = useMemo(() => new Set(next?.cells.map((c) => c.piece_id!) ?? []), [next]);
+  const added = next ? placed.filter((c) => !inNext.has(c.piece_id)) : []; const left = next ? next.cells.filter((c) => !usedIds.has(c.piece_id!)) : [];
+  const liveOf = useMemo(() => new Map(live.flatMap((b) => b.cells.map((c) => [c.piece_id!, b] as const))), [live]);
+  // tapping one empty place offers stock, polished batches and the batches already on the holder: never a joined chocolate's piece alone
+  const pickable = useMemo(() => {
+    if (!pieces || !live.length) return pieces; const polished = new Set(flowCards(floor).filter((c) => c.stage === 'polished').map((c) => c.batch.id)); const on = new Set(cells.map((c) => liveOf.get(c.piece_id)?.id));
+    const ok = (r: PieceRow) => { const b = liveOf.get(r[0]); return !b || (!joined(b) && (polished.has(b.id) || on.has(b.id))); };
+    return { ...pieces, seeds: pieces.seeds.filter(ok), blocks: pieces.blocks.filter(ok) };
+  }, [pieces, live, floor, cells, liveOf]);
+  // the piece numbers each batch had when its pieces were put on (0153)
+  useEffect(() => { const need = [...new Set(placed.flatMap((c) => liveOf.get(c.piece_id) ?? []))].filter((b) => vers[b.id] == null); if (need.length) setVers((v) => ({ ...v, ...Object.fromEntries(need.map((b) => [b.id, layoutVer(b)])) })); }, [placed, liveOf]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const calcIds = next && !added.length && !left.length && !next.changed && next.weight_now != null ? String(next.weight_now) : '';   // nothing changed: its weight as it stands
+  const weightText = typedW || calcIds;
+  const typed = readWeight(weightText); const ctNow = typed ? `${typed.toFixed(2)} ct` : ctText(calc);
   // the height every piece starts with: filled in from its last laser / polish height, put right here by who measures it (0184)
   const [hText, setHText] = useDraftState<Record<string, string>>(DK, 'heights', {});
   const setHeight = (id: string, t: string) => { setErr(null); setHText((x) => ({ ...x, [id]: t })); const v = Number(t); setCells((cs) => cs.map((c) => (c.piece_id === id ? { ...c, start_height: t.trim() && v > 0 ? v : null } : c))); };
@@ -133,7 +171,7 @@ function LoadForm({ m, floor, pieces: all, done, pick }: LoadProps) {
   const dep = depositionArea(placed.map((c) => ({ length: c.start_length ?? lenOf.get(c.piece_id), width: c.start_width })), D, ss > 0 ? ss : undefined);
   const at = (r: number, c: number) => placed.find((x) => x.row === r && x.col === c);
   // after a piece is added the picker moves on to the next empty cell (row by row), so a whole layout is scanned in one go (plan 16-12-2026)
-  const [added, setAdded] = useState<string | null>(null);
+  const [said, setAdded] = useState<string | null>(null);
   const add = (type: 'seed' | 'block', p: PieceRow) => { if (!trialFirst([p[0]], () => addOne(type, p))) addOne(type, p); };
   const addOne = (type: 'seed' | 'block', p: PieceRow) => {
     if (!picking) return;
@@ -149,19 +187,40 @@ function LoadForm({ m, floor, pieces: all, done, pick }: LoadProps) {
   /** lowest in the centre, highest at the edge; pieces placed by hand stay where they are and only the free places are filled */
   const arrange = (extra: Pick[], again = false): boolean => {
     // the first pieces say which seed size this batch has, unless somebody typed one
-    const s0 = !cells.length && !sizeTyped ? sizeOf(extra) : null; const size = s0 && s0 < D ? s0 : ss; const to = size === ss ? slots : fillHolder([], { rows: rowsOf(gridCells(size, D).cells), size, off: [] }).slots;
-    const keep = byHand && !again; const old = placed.map((c) => ({ ...c, height: c.start_height }));
+    const s0 = !cells.length && !sizeTyped ? sizeOf(extra) : null; const size = s0 && s0 < D ? s0 : ss; let to = size === ss ? slots : fillHolder([], { rows: rowsOf(gridCells(size, D).cells), size, off: [] }).slots;
+    // a waiting batch's holder is full as it was plotted: a top-up opens its switched-off places, else everything is laid out afresh
+    let repack = false;
+    if (placed.some((c) => liveOf.has(c.piece_id)) && to.filter((x) => !at(x.row, x.col)).length < extra.length) {
+      to = fillHolder(placed, { ...layout, off: [] }).slots; repack = to.filter((x) => !at(x.row, x.col)).length < extra.length;
+      if (repack) { to = fillHolder([], { rows: best, size: ss, off: [] }).slots; setRowsSet(null); }
+      setOff([]);
+    }
+    const keep = byHand && !again && !repack; const old = placed.map((c) => ({ ...c, height: c.start_height }));
     const fresh = extra.map(({ type, row }) => ({ piece_type: type, piece_id: row[0], piece_no: row[1], start_weight: row[3], start_length: row[4], start_width: row[5], start_height: row[6], height: row[6] }));
     const out = keep ? autoArrange(fresh, size, D, to.filter((x) => !at(x.row, x.col))) : autoArrange([...old, ...fresh] as typeof fresh, size, D, to);
     if (!out) { setErr(`Too many pieces for this layout (${placed.length + extra.length} pieces, ${to.length} places).`); return false; }
     setErr(null); setNote(null); setUndo({ layout, cells }); if (again) setByHand(false); if (size !== ss) { setSeedSize(String(size)); setRowsSet(null); setOff([]); }
     const all = [...(keep ? placed : []), ...out.map((c) => cellOf(c as unknown as FullCell))]; setCells([...numberCells(all), ...overflow]); return true;
   };
+  const room = Math.max(0, empty, placed.some((c) => liveOf.has(c.piece_id)) ? grid.cells.length - placed.length : 0);
   /** free places for these pieces: on an empty holder they bring their own seed size */
 const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D ? gridCells(s, D).cells.length : 0)), [D]);
-  const roomFor = (list: Pick[]) => { const s = !cells.length && !sizeTyped ? sizeOf(list) : null; return (s && fits[s]) || Math.max(0, empty); };
+  const roomFor = (list: Pick[]) => { const s = !cells.length && !sizeTyped ? sizeOf(list) : null; return (s && fits[s]) || room; };
   const putPieces = (list: Pick[], left: Pick[], from: string) => { if (!arrange(list)) return false; if (from) setNote(`Added ${list.length} from ${from}${left.length ? `. ${leftText(left)}` : ''}`); return true; };
   const addPieces = (list: Pick[], left: Pick[], from: string) => !trialFirst(list.map((x) => x.row[0]), () => { putPieces(list, left, from); }) && putPieces(list, left, from);
+  /** a whole waiting batch onto an empty holder, on the places it had */
+  const takeBatch = (b: Batch): boolean => {
+    const rows = cellRows(b); const size = Number(b.layout?.size) || Number(b.seed_size) || ss; const d = Number(b.holder_size) || D;
+    setErr(null); setNote(null); if (d > 0) setHolderSize(String(d));
+    // the places it has: saved ones, else the old square grid's (never packed anew just because it was picked)
+    const at0 = b.layout?.rows && b.cells.every((c) => c.x != null && c.y != null) ? b.cells : placeCells(b.cells, b).cells;
+    setUndo({ layout, cells }); setByHand(true); setSizeTyped(true); setSeedSize(String(size)); setRowsSet(b.layout?.rows ?? rowsOf(at0)); setOff(b.layout?.off ?? []);
+    setCells(at0.map((c, i) => ({ ...cellOf(c as FullCell), piece_id: c.piece_id!, x: c.x ?? 0, y: c.y ?? 0, start_length: rows[i].row[4], start_width: rows[i].row[5], start_height: rows[i].row[6] })));
+    return true;
+  };
+  // ?continue=P1084 (a batch's own page, a start label): that batch's pieces go on, once
+  const [came, setCame] = useDraftState(DK, 'cont', ''); const linked = cont ? contFind(live, cont) : null; const barred = cont && !linked ? contFind(floor.batches ?? [], cont) : null;
+  useEffect(() => { if (!linked || came === linked.id) return; setCame(linked.id); setCells([]); setHold({}); setOwn({}); setTypedW(''); setAsNew(false); takeBatch(linked); }, [linked?.id]);   // eslint-disable-line react-hooks/exhaustive-deps
   const rejects = placed.filter((c) => bx.fromReject(c.piece_id));
   const placedH = placed.map((c) => Number(c.start_height ?? 0)); const minH = Math.min(...placedH), maxH = Math.max(...placedH);
   const shade = (h: number | null) => { if (h == null || maxH <= minH) return 'hsl(199, 89%, 40%)'; const t = (Number(h) - minH) / (maxH - minH); return `hsl(199, 89%, ${44 - t * 20}%)`; };   // 44 → 24 % light: white numbers stay ≥ 3:1
@@ -169,8 +228,8 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
   const save = async () => {
     setErr(null);
     if (!person) return;
-    if (identMid && !identRun.trim()) return setErr(`Pick the run name for ${identCode}, or leave the machine open.`);
-    if (dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
+    if (!next && !after && identMid && !identRun.trim()) return setErr(`Pick the run name for ${identCode}, or leave the machine open.`);
+    if (!next && !after && dupRun) return setErr(`${identCode} ${identRun.trim().toUpperCase()} is already batch ${dupRun.batch_no ?? ''}: pick the next run no. or continue that batch.`);
     if (!sizeOk) return setErr('Seed size must be smaller than the holder Ø (1–200 mm).');
     if (overflow.length) return setErr(`${overflow.length} piece${overflow.length === 1 ? ' does' : 's do'} not fit this holder: remove them or check the holder Ø.`);
     if (!placed.length) return setErr('Put at least one piece in the grid.');
@@ -181,16 +240,38 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     const badH = placed.find((c) => oddHeight(c.start_height) || Number(c.start_height) < 0.05); if (badH) return setErr(`Piece ${badH.cell_no}: ${badH.start_height} mm cannot be right. Type mm, like 3.24.`);
     if (!typed) return setErr('Weigh all the pieces together and enter the Total Starting Weight.');
     const badLeft = parts.map((x) => ({ x, r: readLeft(x, leftRead) })).find(({ r }) => r.problem); if (badLeft) return setErr(`Remaining weight in ${peShown(badLeft.x.no).code}: ${badLeft.r.problem}. Correct it, or leave it empty.`);
+    // 0206: pieces of a waiting batch. Joined in one chocolate they stay together; from separate pieces any can go to a new batch
+    const stuck = placed.find((c) => { const b = liveOf.get(c.piece_id); return b && b.id !== next?.id && joined(b); });
+    if (stuck) return setErr(`${batchTitle(liveOf.get(stuck.piece_id)!)} is joined in one chocolate: it goes in whole, on its own. Separate it at the laser first.`);
+    if (next) {
+      if (joined(next) && (left.length || added.length)) return setErr('The pieces are joined in one chocolate: all of them go in, and none is added. Separate it at the laser first.');
+      const open = left.filter((c) => !holdParts(hold[c.piece_id!] ?? '').tag); if (open.length) return setErr(`Left back: piece ${open.map((c) => c.cell_no).join(', ')}: tap OK or REJECT, or put it back.`);
+      const light = left.filter((c) => !(Number(own[c.piece_id!]) > 0)); if (light.length) return setErr(`Left back: piece ${light.map((c) => c.cell_no).join(', ')}: weigh it on its own and enter its ct.`);   // it leaves the group (0184)
+      const moved = added.length > 0 || (!!next.layout?.rows && (next.layout.rows.join() !== layout.rows.join() || placed.some((c) => { const was = next.cells.find((x) => x.piece_id === c.piece_id); return was && (was.row !== c.row || was.col !== c.col); })));
+      const offNext = [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))];
+      return gate(`Continue ${batchTitle(next)}`, async () => {
+        await act('batch.next', { id: bid, batch_id: next.id, layout_version: vers[next.id] ?? layoutVer(next), total_weight: typed, ...packetsPayload(parts, leftRead),
+          heights: Object.fromEntries(placed.map((c) => [c.piece_id, Number(c.start_height)])),
+          hold: left.map((c) => { const h = holdParts(hold[c.piece_id!] ?? ''); return { cell_id: c.id, cell_no: c.cell_no, piece_id: c.piece_id, reason: holdText(h.tag!, h.why), weight: Number(own[c.piece_id!]) }; }),
+          add: added.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no })),
+          ...(moved ? { cells: placed.map((c) => ({ piece_id: c.piece_id, row: c.row, col: c.col, x: c.x, y: c.y })), layout: { rows: layout.rows, size: ss, off: offNext }, holder_size: D } : {}), photos }, person.id, undefined, undefined, { draft: DK });
+        const hint = batchHint(next); offerCrop({ batchId: next.id, batchNo: next.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(next) + 1, after: true });   // block photos (owner 24-12-2026)
+        done(); });
+    }
+    const take = placed.filter((c) => liveOf.has(c.piece_id)).map((c) => c.piece_id);
+    // a batch that goes on from a closed one keeps its machine and run name, and its cycle numbers run on
+    const ident = after ? { mid: after.parent.machine_id ?? '', run: after.parent.run ?? '' } : { mid: identMid, run: identRun };
+    const links = after ? { history: [after.id], history_last: after.parent.cycle } : history.length ? { history: history.map((x) => x.batch_id), history_last: Math.max(...history.map((x) => x.hi)) } : {};
     // the saved numbers have no gaps: empty places are switched off with the save, and the PIN screen shows the numbers as they will be (one Save, owner 25-12-2026)
     const offNow = empty ? [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))] : off; const last = fillHolder(placed, { ...layout, off: offNow }); const final = last.placed;
     gate(`${m ? `Load batch on ${m.code}` : 'Make batch'}${rejects.length ? ` · ${TRIAL_FROM_REJECT}` : ''}`, async (who) => { await act('batch.load', { batch_id: bid, total_weight: typed, heights_checked: true, ...packetsPayload(parts, leftRead), ...(m ? { machine_id: m.id } : {}), recipe_id: recipe || null, seed_size: ss, holder_size: D,
       deposition_area_pct: dep.total && placed.length ? Math.round(dep.pct * 100) / 100 : null, layout_diagonal_mm: diag ? Number(diag) : null,
       notes: notes.trim() || null, seed_make: seedMake.trim() || null, treatment_time: treat.trim() || null,
       layout: { rows: layout.rows, size: ss, off: offNow }, cells: final, photos,   // x / y: mm from the holder's centre (0153)
-      ...(identMid ? { ident_machine_id: identMid, ident_run: identRun.trim().toUpperCase() } : {}), trial: trial || rejects.length > 0, ...(rejects.length ? { trial_from_reject: true } : {}),
-      ...(history.length ? { history: history.map((x) => x.batch_id), history_last: Math.max(...history.map((x) => x.hi)) } : {}) }, person!.id, undefined, undefined, { draft: DK });
+      ...(ident.mid && ident.run.trim() ? { ident_machine_id: ident.mid, ident_run: ident.run.trim().toUpperCase() } : {}), trial: trial || rejects.length > 0, ...(rejects.length ? { trial_from_reject: true } : {}), ...(take.length ? { take } : {}),
+      ...links }, person!.id, undefined, undefined, { draft: DK });
     await rememberBatchMade(bid, who?.name ?? person!.name, photos).catch(() => {});
-    { const run = identMid ? identRun.trim().toUpperCase() : null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: identCode || null, run }, machine: identCode || null, run, photos, cycle: 1, after: true }); }   // block photos (owner 24-12-2026)
+    { const run = ident.mid ? ident.run.trim().toUpperCase() || null : null; const code = floor.machines.find((x) => x.id === ident.mid)?.code ?? null; offerCrop({ batchId: bid, batchNo: null, hint: { kind: 'batch', machine: code, run }, machine: code, run, photos, cycle: after ? after.parent.cycle + 1 : 1, after: true }); }   // block photos (owner 24-12-2026)
     done(); }, undefined, empty ? <div className="flex items-center gap-3 rounded-xl bg-slate-500/5 p-3 text-left text-sm" aria-label="Final numbers"><HolderGrid mini D={D} size={ss} label="Numbers as they are saved" className="w-28 shrink-0" cells={final.map((c) => ({ ...c, no: c.cell_no, look: c.piece_type, aria: `Place ${c.cell_no}` }))} />
       <p><b>{final.length} pieces, numbered 1–{final.length}.</b> The {empty} empty place{empty === 1 ? ' gets' : 's get'} no number.</p></div> : undefined);
   };
@@ -231,8 +312,9 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       <DraftBar draft={DK} />
       {pinEl}
       <h2 className="text-lg font-bold">{m ? `Load batch on ${m.code}` : 'Make a batch'}</h2>
+      {barred && whyNotContinue(barred) && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900"><PeCode no={barred.batch_no} hint={batchHint(barred)} />: {whyNotContinue(barred)}</p>}
       <StickyBar label="Batch so far">
-        <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
+        <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[next ? batchTitle(next) : after ? batchCode(after.parent.machine, after.parent.run) || 'Goes on' : identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
           <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-slate-900 underline">{edit ? 'Close' : 'Edit'}</button></div>
         <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctNow : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
           <button type="button" disabled={!undo} onClick={takeBack} className="press min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 disabled:opacity-40">Undo</button></div>
@@ -240,8 +322,9 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         {note && <p role="status" className="mt-1.5 text-sm font-medium text-emerald-900">{note}</p>}
         {!note && sp?.wide && <p role="status" className="mt-1.5 text-sm font-medium text-amber-800">Heights are {sp.gap.toFixed(2)} mm apart: check they grow together.</p>}
       </StickyBar>
+      <NextBanner plan={plan} top={top} asNew={asNew} onNew={(v) => { setErr(null); setAsNew(v); }} />
       {edit && <section className="ui-reveal space-y-3 rounded-2xl bg-white p-4 shadow-sm" aria-label="Machine and holder">
-        <label className="block text-sm font-medium">Target machine <span className="font-normal text-slate-500">(optional)</span>
+        {!next && !after && <><label className="block text-sm font-medium">Target machine <span className="font-normal text-slate-500">(optional)</span>
           <select className={`${input} mt-1`} value={identMid} disabled={!!m} aria-label="Target machine" onChange={(e) => setMachine(e.target.value)}>
             <option value="">Not decided yet</option>{floor.machines.map((x) => <option key={x.id} value={x.id}>{x.code} · {x.state === 'operational' && x.cycle ? `growing ${hhmm(depositionHours(x.cycle))} h` : STATE_LABEL[x.state].toLowerCase()}</option>)}</select></label>
         {identMid ? <div className="rounded-xl bg-slate-50 p-3 text-sm">
@@ -251,7 +334,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
             <p className="mt-1 text-xs text-slate-600">Month · run no. on that machine that month · year. Everyone finds the batch by this name.</p></details>
         </div> : <p className="text-xs text-slate-600">Without a machine the batch waits under Batches → Layout and takes its name from the machine it starts on.</p>}
         {dupRun && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already batch {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : <b>saved</b>}.{' '}
-          <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}
+          <Link href={`/batch?id=${dupRun.id}`} className="font-semibold underline">Open / continue it</Link> or pick the next run no.</p>}</>}
         <div className="grid grid-cols-2 gap-3">
           <Num label="Holder Ø" unit="mm" value={holderSize} onChange={setHolderSize} />
           <Num label="Seed size" unit="mm" value={seedSize} onChange={(v) => { setSizeTyped(true); setSeedSize(v); }} /></div>
@@ -260,12 +343,12 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         {sizeOk && grid.cells.length > 0 ? <p className="text-sm text-slate-700" aria-label="Moly fit">Ø {D} mm takes <b className="tabular-nums text-slate-900">{grid.cells.length} pcs</b> of {ss}×{ss} mm · rows <span className="tabular-nums">{best.join('-')}</span>{mach?.batch && Number(mach.batch.holder_size) > 0 ? ` · ${identCode} has Ø ${Number(mach.batch.holder_size)} now` : ''}</p>
           : <p className="text-sm text-red-700">{sizeOk ? 'No seed of this size fits the holder.' : 'Enter a seed size smaller than the holder Ø.'}</p>}
       </section>}
-      {!edit && dupRun && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : 'saved'}. Tap Edit and pick the next run no.</p>}
+      {!edit && !next && !after && dupRun && <p className="rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-800" role="alert">{identCode} {identRun.trim().toUpperCase()} is already {dupRun.batch_no ? <PeCode no={dupRun.batch_no} hint={batchHint(dupRun)} /> : 'saved'}. Tap Edit and pick the next run no.</p>}
 
       <section className="rounded-2xl bg-white p-4 shadow-sm" aria-label="Pieces">
         <h3 className="mb-2 font-semibold">1 · Pieces</h3>
         {bx.held > 0 && <p role="note" className="mb-2 rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900">{bx.held} piece{bx.held === 1 ? ' is' : 's are'} in a laser box and not offered: laser {bx.held === 1 ? 'it' : 'them'} first.</p>}
-        <PieceSources floor={floor} pieces={pieces} seedSize={ss} sizeFixed={cells.length > 0 || sizeTyped} used={usedAt} room={Math.max(0, empty)} roomFor={roomFor} target={mid} add={addPieces} />
+        <PieceSources floor={floor} startFolded={!!cont} live={live} parents={parents} takeBatch={takeBatch} holderEmpty={!cells.length} pieces={stockOnly} seedSize={ss} sizeFixed={cells.length > 0 || sizeTyped} used={usedAt} room={room} roomFor={roomFor} target={mid} add={addPieces} />
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
@@ -304,6 +387,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
         ) : null}
         {placed.length > 0 && <div className="mt-3"><h4 className="text-sm font-semibold">Height of each piece (mm)</h4>
           <p className="text-xs text-slate-600">Filled in from the last laser or polish height. Check them, and correct what you measure differently.</p>
+          <HeightsPaste className="mt-2" cellNos={placed.map((c) => c.cell_no)} onFill={(h) => Object.entries(h).forEach(([no, t]) => { const c = placed.find((x) => x.cell_no === Number(no)); if (c) setHeight(c.piece_id, t); })} />
           <ol className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3" aria-label="Height of each piece">{placed.map((c) => { const row = stock.get(c.piece_id), was = row?.[6]; const moved = was != null && Number(was) > 0 && Number(c.start_height) > 0 && Math.abs(Number(was) - Number(c.start_height)) > 0.004; const bad = !(Number(c.start_height) > 0) || oddHeight(c.start_height); return (
             <li key={c.piece_id} className="min-w-0"><span className="flex min-w-0 items-baseline gap-1 text-xs"><b className="text-sm">{c.cell_no}.</b><PeCode no={c.piece_no} hint={{ machine: row?.[8], run: row?.[9], size: row?.[4] }} serial={false} /></span>
               <input {...nk} value={hText[c.piece_id] ?? (Number(c.start_height) > 0 ? Number(c.start_height).toFixed(2) : '')} onChange={(e) => setHeight(c.piece_id, e.target.value.replace(',', '.').replace(/[^0-9.]/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); focusNextField(e.currentTarget); } }}
@@ -311,18 +395,35 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
               {moved && <span className="block text-right text-xs text-slate-900">was {Number(was).toFixed(2)}</span>}</li>); })}</ol></div>}
       </section>
 
-      {placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
+      {next && <LeftBack batch={next} left={left} hold={hold} own={own} onHold={(id, t) => { setErr(null); setHold({ ...hold, [id]: t }); }} onOwn={(id, t) => { setErr(null); setOwn({ ...own, [id]: t }); }}
+        onBack={(c) => { const row = cellRows(next).find((x) => x.row[0] === c.piece_id); if (row) addPieces([row], [], ''); }} />}
+
+      {!next && placed.length > 0 && origin.mixed && <section className="rounded-2xl bg-white p-4 text-sm shadow-sm" aria-label="Origin breakdown">
         <h3 className="font-semibold">New mixed batch</h3><p className="mt-1 text-slate-700">{origin.text}</p>
         {origin.reuse && <p className="mt-1 text-slate-600">Seed reuse: {origin.reuse}</p>}</section>}
 
       <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <h3 className="font-semibold">3 · Weight</h3>
-        <StartWeight required value={typedW} onChange={(v) => { setErr(null); setTypedW(v); }} calc={calc.ct} about={calc.about} unweighed={calc.missing}
+        <StartWeight required value={weightText} onChange={(v) => { setErr(null); setTypedW(v); }} calc={calc.ct} about={calc.about} unweighed={calc.missing}
           from={calc.missing ? `${placed.length - calc.missing} of ${placed.length} pieces, ${calc.missing} not weighed` : `${placed.length} piece${placed.length === 1 ? '' : 's'}`} note="Weigh all the pieces together, once, and type the total." />
         <PartPackets parts={parts} read={leftRead} onRead={(f) => { setErr(null); setLeftRead(f); }} />
         <p className="text-sm text-slate-600" aria-label="Made by">Made by <b>{person?.name ?? '—'}</b> · signs with PIN when saving</p>
       </section>
-      <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+      {/* Bulk Import Images (owner 21-12-2026): 1.jpg … go on piece #1 …, saved on each piece now (piece_add_photos), like the batch page */}
+      {next && online && can('stock.purchase') && <BulkImages hint="Each photo is saved on its piece now (piece page), before the continuation."
+        targets={placed.map((c) => ({ key: c.piece_id, no: c.cell_no, code: c.piece_no, label: c.piece_no, name: next.ident_machine && next.ident_run ? standardName('B', next.ident_machine, next.ident_run, String(c.cell_no).padStart(2, '0')) : standardName(next.batch_no ?? 'B', String(c.cell_no).padStart(2, '0')) }))}
+        onImport={async (items) => {
+          const site = boot?.site.code ?? 'SITE'; let n = 0;
+          for (const it of items) {
+            const c = placed.find((x) => x.piece_id === it.target.key)!; const ref = await savePhoto(it.file, site, 'piece', it.name);
+            if (!(await ensurePhotosUploaded([ref.id]))) throw new Error(`${n} saved. ${it.name} couldn't upload — check Wi-Fi and import the rest again.`);
+            const { error } = await supabase().rpc('piece_add_photos', { p_type: c.piece_type, p_id: c.piece_id, p_photos: [ref] });
+            if (error) throw new Error(`${n} saved. #${c.cell_no}: ${error.message.replace(/_/g, ' ')}`);
+            n++;
+          }
+          return `${n} photo(s) saved on their pieces.`;
+        }} />}
+      {!next && <section className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
         <h3 className="font-semibold">4 · Recipe and notes</h3>
         <label className="block text-sm font-medium">Recipe
           <select className={`${input} mt-1`} value={recipe} onChange={(e) => setRecipe(e.target.value)}>{floor.recipes.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
@@ -330,9 +431,9 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           <span>Trial run <span className="font-normal text-slate-500">(adds TR · kept out of production stats)</span></span></label>
         {rejects.length > 0 && <p role="note" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">{TRIAL_FROM_REJECT} · piece{rejects.length === 1 ? '' : 's'} {rejects.map((c) => c.cell_no).join(', ')}</p>}
         {identCode && identRun.trim() && <p className="text-sm font-semibold tabular-nums" aria-label="Batch code">{batchCode(identCode, identRun, { mixed: origin.mixed, trial: trial || rejects.length > 0 })}</p>}
-        <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-500/5 p-3" aria-label="Earlier cycles"><p className="min-w-0 text-sm">{history.length ? <><b>Goes on from</b> {history.map((h) => <span key={h.batch_id} className="mr-1 inline-block"><PeCode no={h.batch_no} hint={{ kind: 'batch', machine: h.machine, run: h.run }} serial={false} /> {cyclesText(Array.from({ length: h.hi - h.lo + 1 }, (_, i) => h.lo + i))}</span>)}<span className="block text-slate-600">The first cycle here is cycle {Math.max(...history.map((h) => h.hi)) + 1}.</span></>
+        {!after && <div className="flex items-center justify-between gap-3 rounded-xl bg-slate-500/5 p-3" aria-label="Earlier cycles"><p className="min-w-0 text-sm">{history.length ? <><b>Goes on from</b> {history.map((h) => <span key={h.batch_id} className="mr-1 inline-block"><PeCode no={h.batch_no} hint={{ kind: 'batch', machine: h.machine, run: h.run }} serial={false} /> {cyclesText(Array.from({ length: h.hi - h.lo + 1 }, (_, i) => h.lo + i))}</span>)}<span className="block text-slate-600">The first cycle here is cycle {Math.max(...history.map((h) => h.hi)) + 1}.</span></>
           : <><b className="font-medium">Goes on from an older batch?</b><span className="block text-slate-600">Link its Kodllin cycles, so the cycle numbers run on.</span></>}</p>
-          <button type="button" onClick={() => setLinking(true)} className="press min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300">{history.length ? 'Change' : 'Link'}</button></div>
+          <button type="button" onClick={() => setLinking(true)} className="press min-h-11 shrink-0 rounded-xl bg-white px-4 text-sm font-semibold text-slate-800 ring-1 ring-slate-300">{history.length ? 'Change' : 'Link'}</button></div>}
         {linking && <HistoryPicker batchId={null} start={history.length ? '' : origin.from} pieces={placed.length || null} ticked={history} onTick={tickHistory} close={() => setLinking(false)}
           footer={<button type="button" onClick={() => setLinking(false)} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">{history.length ? `Use ${history.length} batch${history.length === 1 ? '' : 'es'}` : 'Close'}</button>} />}
         <label className="block text-sm font-medium">Notes<textarea className="mt-1 w-full rounded-xl border border-slate-300 bg-white p-3" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
@@ -345,14 +446,14 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
           </div>
         </details>
         <p className="text-xs text-slate-600">The molies are picked at Start cycle.</p>
-      </section>
+      </section>}
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
-      <button onClick={() => void save()} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">Save batch ({placed.length} pcs)</button>
+      <button onClick={() => void save()} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold">{next ? `Save cycle ${plan.kind === 'next' ? plan.m.parent.cycle + 1 : ''} (${placed.length} pcs)` : `Save batch (${placed.length} pcs)`}</button>
 
       {askTrial && <TrialAsk n={askTrial.n} close={() => setAskTrial(null)} onOk={() => { const go = askTrial.go; setAskTrial(null); go(); }} />}
-      {picking && <PiecePicker pieces={pieces} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
+      {picking && <PiecePicker pieces={pickable} used={usedIds} onPick={add} onClose={() => { setPicking(null); setAdded(null); }}
         cellNo={slots.find((x) => x.row === picking.row && x.col === picking.col)?.cell_no ?? 0}
-        seedSize={ss > 0 ? ss : undefined} note={added}
+        seedSize={ss > 0 ? ss : undefined} note={said}
         cover={<DepositionLine n={placed.length} dep={dep} diameter={D} />}
         map={<HolderGrid mini D={D} size={ss} label="Grid: tap an empty cell to fill it" className="mx-auto w-32 shrink-0" onTap={(g) => { if (!at(g.row, g.col)) setPicking({ row: g.row, col: g.col }); }}
           cells={slots.map((g) => { const c = at(g.row, g.col); return { ...g, no: g.cell_no, look: c ? c.piece_type : picking.row === g.row && picking.col === g.col ? 'target' : 'empty', aria: `${c ? 'Filled' : 'Empty'} place ${g.cell_no}` }; })} />} />}

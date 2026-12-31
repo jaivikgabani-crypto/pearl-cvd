@@ -1,7 +1,8 @@
 // Make a batch, one picker for every free piece (owner 25-12-2026): back from polish first, then packets, runs and purchase lots, each as one group that goes on the holder with one tap.
 import type { Group, Pick, PolishReturn } from './batchSources';
 import { fitsSeed, returnGroups, spread, type Spread } from './batchSources';
-import type { PieceRow, Pieces } from './floor';
+import type { Batch, PieceRow, Pieces } from './floor';
+import { cellRows } from './nextCycle';
 import { parseRunCode } from './peCode';
 import { exactQuery, pieceFilter } from './pieceSearch';
 import { unwrapScanUrl } from './shortcode';
@@ -15,8 +16,10 @@ export function middle(hs: (number | null | undefined)[]): number | null {
   const v = hs.map(Number).filter((h) => h > 0 && !oddHeight(h)).sort((a, b) => a - b); if (!v.length) return null;
   const k = v.length >> 1; return v.length % 2 ? v[k] : Math.round((v[k - 1] + v[k]) * 500) / 1000;
 }
-export type Kind = 'polish' | 'box' | 'run' | 'lot' | 'other';
-export interface StockGroup { key: string; kind: Kind; list: Pick[]; ct: number; unweighed: number; heights: Spread | null; mid: number | null; odd: number; machine: string | null; run: string | null; /** packet no., or the lot code PS1002 */ no: string | null; name: string | null; ret?: Group }
+export type Kind = 'polish' | 'box' | 'run' | 'lot' | 'other' | 'live';
+export interface StockGroup { key: string; kind: Kind; list: Pick[]; ct: number; unweighed: number; heights: Spread | null; mid: number | null; odd: number; machine: string | null; run: string | null; /** packet no., or the lot code PS1002 */ no: string | null; name: string | null; ret?: Group; /** 'live': a waiting batch's own pieces (0206); polished = polish was the last thing done to it */ batch?: Batch; polished?: boolean }
+/** the groups that are back from polish: a polish return, or a waiting batch whose last step was polish */
+export const isPolished = (g: StockGroup) => g.kind === 'polish' || !!g.polished;
 /** which packet a free piece lies in: piece id → packet */
 export type Boxes = Record<string, { no: string; name: string | null }>;
 
@@ -39,6 +42,12 @@ export function stockGroups(pieces: Pieces | null, returns: PolishReturn[], boxe
   return [...out, ...[...by].map(([k, g]) => sum(k, g.kind, g.list, g.o))];
 }
 
+/** every waiting batch as one group: its pieces go on the holder together, or one by one (0206) */
+export function batchGroups(live: Batch[], polished: ReadonlySet<string>, used: ReadonlySet<string>): StockGroup[] {
+  return live.flatMap((b) => { const list = cellRows(b).filter((x) => !used.has(x.row[0])); return list.length
+    ? [sum(`w${b.id}`, 'live', list, { batch: b, polished: polished.has(b.id), no: b.batch_no, machine: list[0].row[8], run: list[0].row[9] })] : []; });
+}
+
 /** the free pieces of one packet, wherever they came from: what a scanned PKT-43 offers (owner 27-12-2026) */
 export function packetGroup(pieces: Pieces | null, boxes: Boxes, used: ReadonlySet<string>, no: string): StockGroup | null {
   const of = (type: Pick['type'], rows: PieceRow[]) => rows.filter((r) => boxes[r[0]]?.no === no && !used.has(r[0])).map((row) => ({ type, row }));
@@ -55,13 +64,13 @@ export const isYellow = (c: string | null | undefined) => /yel/i.test(c ?? '');
 /** the groups with only the pieces that are wanted; back from polish first (newest first), then the ones closest to the height on the holder, else the biggest */
 export function wanted(groups: StockGroup[], w: Want): StockGroup[] {
   const q = w.q?.trim() ?? ''; const t = w.target ?? null; const ok = pieceFilter({ hMin: '', hMax: '', size: null, q }); const word = q.toLowerCase();
-  const out = groups.flatMap((g) => { if (w.polish && g.kind !== 'polish') return [];
+  const out = groups.flatMap((g) => { if (w.polish && !isPolished(g)) return [];
     // the name of the group finds all of it: a packet, a job, a lot
-    const whole = q.length > 1 && [g.name, g.no, g.ret?.job_no].some((x) => x && x.toLowerCase().includes(word));
+    const whole = q.length > 1 && [g.name, g.no, g.ret?.job_no, g.batch?.ident_run && `${g.batch.ident_machine} ${g.batch.ident_run}`].some((x) => x && x.toLowerCase().includes(word));
     const list = g.list.filter((x) => (!w.type || x.type === w.type) && (!w.yellow || isYellow(x.row[10])) && (!w.size || exactQuery(q) || fitsSeed(x.row, w.size)) && (!w.near || t == null || (height(x) != null && Math.abs(height(x)! - t) <= w.near + 1e-6)) && (!q || whole || ok(x.row)));
-    return !list.length ? [] : list.length === g.list.length ? [g] : [sum(g.key, g.kind, list, { machine: g.machine, run: g.run, no: g.no, name: g.name, ret: g.ret })]; });
+    return !list.length ? [] : list.length === g.list.length ? [g] : [sum(g.key, g.kind, list, { machine: g.machine, run: g.run, no: g.no, name: g.name, ret: g.ret, batch: g.batch, polished: g.polished })]; });
   const far = (g: StockGroup) => (t == null || g.mid == null ? 99 : Math.abs(g.mid - t));
-  return out.sort((a, b) => Number(b.kind === 'polish') - Number(a.kind === 'polish') || (a.kind === 'polish' ? 0 : t == null ? b.list.length - a.list.length : far(a) - far(b) || b.list.length - a.list.length));
+  return out.sort((a, b) => Number(isPolished(b)) - Number(isPolished(a)) || (isPolished(a) ? 0 : t == null ? b.list.length - a.list.length : far(a) - far(b) || b.list.length - a.list.length));
 }
 /** the pieces of a group that go on: all of them, or as many as there are places, closest to the middle height first (of the holder, or of the group when the holder is empty). Odd heights never go in with a group */
 export function closest(list: Pick[], room: number, target: number | null): { take: Pick[]; left: Pick[] } {

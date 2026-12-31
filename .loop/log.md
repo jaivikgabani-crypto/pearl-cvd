@@ -187,3 +187,4 @@ Format: `- YYYY-MM-DD HH:MM | <job> | <result> | <PR or none>`
 - 2026-12-31 weekly-security: Neon prod a/c/d clean, b=46 deny-all tables; Dependabot off, CodeQL 403; npm audit 3 high (ws via wrangler, fixed by #112); 0205 replaces #138's unapplied 0160 (needs Neon migration, owner applies); no staging env, advisors skipped
 2026-12-30 PR: Lab Stock Today (Admin only) + one status per lot (REJECT vs Hold for Laser badge); no migration.
 2026-12-31 PR #186: held pieces in no packet (OK and REJECT) need packet + label before a Vault box, also when recorded in one; no migration.
+2026-12-31 PR: Make a batch is one polished-first flow (majority wins = next cycle); closed batches no longer keep polished pieces in_batch; migration 0205 (not applied).
