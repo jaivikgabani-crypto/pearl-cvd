@@ -65,7 +65,9 @@ export default function BatchPieces({ b, held, pieces, saved }: { b: Batch; held
       {hs?.wide && <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">Heights are {hs.gap.toFixed(2)} mm apart: check they grow together.</p>}
       {back.length > 0 && <div><h3 className="text-sm font-semibold">Held before cycle {next}</h3>
         <ul className="divide-y divide-slate-100">{back.map((h) => <li key={h.cell_id} className="flex items-center gap-3 py-2"><span className="min-w-0 flex-1">{h.no ? <PeCode no={h.no} /> : 'Piece'}<span className="block text-xs text-slate-600">{h.hold_reason}{h.height != null ? ` · ${Number(h.height).toFixed(2)} mm` : ''}</span></span>
-          <button type="button" onClick={() => save(`Put back · ${batchTitle(b, 'batch')}`, 'unhold', { cell_id: h.cell_id })} className="press min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Put back</button></li>)}</ul></div>}
+          <button type="button" onClick={() => save(`Put back · ${batchTitle(b, 'batch')}`, 'unhold', { cell_id: h.cell_id })} className="press min-h-11 shrink-0 rounded-xl px-3 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300">Put back</button></li>)}</ul>
+        {/* an Admin (Deenanath) receives held pieces himself: never a handover to himself */}
+        {person.role === 'admin' && <Button kind="secondary" full href={`/hold/custody?pick=${back.map((h) => h.cell_id).join(',')}`}>Receive directly to Vault</Button>}</div>}
       {grown && (b.changed?.held || b.changed?.added) ? <p role="note" className="rounded-xl bg-slate-500/10 px-3 py-2 text-sm text-slate-900 ring-1 ring-inset ring-slate-300">The pieces changed since cycle {next - 1}, so the batch gets a new number when cycle {next} starts. Weigh what goes in at the start.</p> : null}
     </Card>
       {sel && !picking && <Sheet label={`Piece ${sel.cell_no}`} title={`Piece ${sel.cell_no}`} width="max-w-sm" close={close}

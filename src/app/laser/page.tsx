@@ -30,7 +30,9 @@ import { ChocCard } from '@/components/StockCards';
 import LotTitle, { laserLot } from '@/components/LotTitle';
 import { Button, Empty, Loading, Page, Tabs } from '@/components/ui';
 import Find from '@/components/Find';
-import { chocFind, findIn, jobFind } from '@/lib/search';
+import { batchText } from '@/lib/batchName';
+import { weigh } from '@/lib/facts';
+import { chocFind, findIn, jobFind, meanOf } from '@/lib/search';
 import { useSession } from '@/lib/session';
 import ProcessSwitch from '@/components/ProcessSwitch';
 import StationScan from '@/components/StationScan';
@@ -138,7 +140,7 @@ function LaserInner() {
       {tab === 'pending' && (first.length > 0 || firstPkts.length > 0) && (
         <section aria-label={ROLE_NAME.laser}>
           <LotBanner on="wait" title={ROLE_NAME.laser} count={first.length + firstPkts.length} note={`Issue these first${hold ? `, before the ${hold} lot${hold === 1 ? '' : 's'} in ${ROLE_NAME.hold_laser}` : ''}.`} />
-          <LotList cols>{findIn(find, first, chocFind).map(chocRow)}{findIn(find, firstPkts, (b) => ({ texts: [b.box_no, b.name], pcs: b.items.length })).map((b) => (
+          <LotList cols>{findIn(find, first, chocFind).map(chocRow)}{findIn(find, firstPkts, (b) => ({ texts: [b.box_no, b.name, ...b.items.flatMap((i) => [i.no, batchText(i.machine, i.run)])], pcs: b.items.length, ct: weigh(b.items).ct, h: [meanOf(b.items.map((i) => i.height))] })).map((b) => (
             <LotCard waiting key={b.id} kind="packet" title={<PeCode no={b.box_no} />} stats={listStats(b.items)} chips={[`${b.items.length} block${b.items.length === 1 ? '' : 's'}`, boxTitle({ box_no: '', role: 'laser' })]}
               refNo={`${b.name ? `${b.name} · ` : ''}scan the packet label to issue`}
               onClick={can('laser.issue') ? () => { setPre(null); setTab('issue'); } : undefined} action={can('laser.issue') ? 'Issue →' : undefined} />))}</LotList>

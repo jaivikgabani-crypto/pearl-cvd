@@ -3,7 +3,8 @@
 // together and hands them to Deenanath. Stage 2: the Admin / Owner checks every piece again, weighs each group and saves: one packet per group,
 // OK into the OK Box or the Loading Box, REJECT into the Rejection Box, then the labels in one tap. Both stages stay on record.
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import Find from '@/components/Find';
 import { PacketLabel } from '@/components/boxes/Vault';
 import { LabelPaper, LOTS_PRINT_CSS } from '@/components/labels/LotLabel';
 import Num from '@/components/Num';
@@ -16,7 +17,9 @@ import type { Box } from '@/lib/boxView';
 import { isOwner } from '@/lib/desk';
 import { act } from '@/lib/floor';
 import type { HoldTag } from '@/lib/hold';
-import { changedOf, ctDiff, type Custody, freeWhy, type Handover, heldAfter, type Ran, ranName, splitOf, splitText, whyOf } from '@/lib/holdCustody';
+import { batchText } from '@/lib/batchName';
+import { findIn } from '@/lib/search';
+import { byRun, changedOf, ctDiff, type Custody, freeWhy, type Handover, heldAfter, type Ran, ranName, splitOf, splitText, whyOf } from '@/lib/holdCustody';
 import { uuid } from '@/lib/outbox';
 import { peShown } from '@/lib/peNames';
 import { printDoc } from '@/lib/print';
@@ -41,19 +44,11 @@ function OkRej({ value, onChange, label }: { value: HoldTag | null; onChange: (t
 
 type Free = Custody['free'][number];
 const isBacklog = (p: Free) => !!p.reason?.includes('CUTOVER_BACKLOG');
-/** pieces by their run and cycle (by batch when no run is known), the newest batch first */
-function byRun(list: Free[]): { key: string; run: string | null; batch: string; pieces: Free[] }[] {
-  const m = new Map<string, Free[]>(); for (const p of list) { const k = ranName(p.ran) ?? p.batch_no; m.set(k, [...(m.get(k) ?? []), p]); }
-  const last = (ps: Free[]) => ps.map((p) => p.batch_no).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
-  return [...m].map(([key, pieces]) => ({ key, run: ranName(pieces[0].ran), batch: pieces[0].batch_no, pieces }))
-    .sort((a, b) => last(b.pieces).localeCompare(last(a.pieces), undefined, { numeric: true }) || b.key.localeCompare(a.key, undefined, { numeric: true }));
-}
-
 /** held pieces to pick from: nothing ticked at first (owner 31-12-2026), a run ticked in one tap, the cutover backlog folded away at the bottom */
-function Pick({ list, on, setOn, tagOf, setTag }: { list: Free[]; on: Set<string>; setOn: (ids: string[], v: boolean) => void; tagOf: (p: Free) => HoldTag | null; setTag: (id: string, t: HoldTag) => void }) {
-  const live = list.filter((p) => !isBacklog(p)), old = list.filter(isBacklog); const main = live.length ? live : old; const all = main.every((p) => on.has(p.cell_id));
+function Pick({ list, total, heldAt, on, setOn, tagOf, setTag }: { list: Free[]; /** every free piece, also what Find hides */ total: Free[]; heldAt: Record<string, string>; on: Set<string>; setOn: (ids: string[], v: boolean) => void; tagOf: (p: Free) => HoldTag | null; setTag: (id: string, t: HoldTag) => void }) {
+  const live = list.filter((p) => !isBacklog(p)), old = list.filter(isBacklog); const main = live.length ? live : old; const all = main.length > 0 && main.every((p) => on.has(p.cell_id));
   const [open, setOpen] = useState<boolean | null>(null); const showOld = open ?? !live.length;
-  const groups = (of: Free[]) => byRun(of).map((g) => { const ids = g.pieces.map((p) => p.cell_id); const n = ids.filter((i) => on.has(i)).length; return (
+  const groups = (of: Free[]) => byRun(of, heldAt).map((g) => { const ids = g.pieces.map((p) => p.cell_id); const n = ids.filter((i) => on.has(i)).length; return (
     <section key={g.key} className="surface overflow-hidden" data-run-group>
       <label className="flex min-h-11 items-center gap-2 border-b border-slate-200 bg-slate-500/5 px-2 font-semibold">
         <input type="checkbox" className="h-5 w-5 shrink-0" checked={n === ids.length} ref={(el) => { if (el) el.indeterminate = n > 0 && n < ids.length; }} aria-label={`All of ${g.run ?? peShown(g.batch, { kind: 'batch' }).code}`} onChange={() => setOn(ids, n !== ids.length)} />
@@ -70,8 +65,8 @@ function Pick({ list, on, setOn, tagOf, setTag }: { list: Free[]; on: Set<string
     </section>); });
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2"><p className="text-sm text-slate-600">{on.size} of {list.length} selected</p>
-        <Button kind="secondary" onClick={() => (all ? setOn(list.map((p) => p.cell_id), false) : setOn(main.map((p) => p.cell_id), true))}>{all ? 'Clear' : 'Select all'}</Button></div>
+      <div className="flex items-center justify-between gap-2"><p className="text-sm text-slate-600">{on.size} of {total.length} selected</p>
+        <Button kind="secondary" onClick={() => (all ? setOn(total.map((p) => p.cell_id), false) : setOn(main.map((p) => p.cell_id), true))}>{all ? 'Clear' : 'Select all'}</Button></div>
       {groups(live)}
       {old.length > 0 && <>
         <button type="button" className="press flex min-h-11 w-full items-center justify-between rounded-xl px-3 text-left font-semibold ring-1 ring-inset ring-slate-300" aria-expanded={showOld} onClick={() => setOpen(!showOld)}>Cutover backlog ({old.length})<span aria-hidden>{showOld ? '▴' : '▾'}</span></button>
@@ -82,14 +77,22 @@ function Pick({ list, on, setOn, tagOf, setTag }: { list: Free[]; on: Set<string
 
 /** stage 1: which held pieces, the proposed split, one scale reading of all of them. `direct` (Deenanath, who receives them himself): both stages at
  *  once, the OK and REJECT groups weighed apart, under one PIN */
-function HandOver({ d, who, done, boxes, direct }: { d: Custody; who: string; done: (id: string) => Promise<void>; boxes?: Box[] | null; direct?: boolean }) {
+function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival (the shortcut from the batch page) */ pick?: string | null; d: Custody; who: string; done: (id: string) => Promise<void>; boxes?: Box[] | null; direct?: boolean }) {
   const { gate, pinEl } = usePinGate();
-  const [sel, setSel] = useState<string[]>([]); const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [ct, setCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState('');
+  const [chosen, setSel] = useState<string[] | null>(null); const sel = chosen ?? pick?.split(',') ?? []; const [tags, setTags] = useState<Record<string, HoldTag>>({}); const [ct, setCt] = useState(''); const [rjCt, setRjCt] = useState(''); const [loading, setLoading] = useState(false); const [note, setNote] = useState('');
   const newIds = () => ({ handover: uuid(), ok: uuid(), reject: uuid() }); const [ids, setIds] = useState(newIds);
+  const [find, setFind] = useState('');
+  const shown = findIn(find, d.free, (p) => ({ texts: [p.piece_no, peShown(p.piece_no).code, p.batch_no, p.packet_no, ranName(p.ran), p.ran && batchText(p.ran.machine, p.ran.run)], ct: p.weight, h: [p.height] }));
+  // when each was held, for "newest held first"; the backlog keeps the batch order
+  const [heldAt, setHeldAt] = useState<Record<string, string>>({}); const liveIds = d.free.filter((p) => !isBacklog(p)).map((p) => p.piece_id).join(',');
+  useEffect(() => { if (!liveIds) return; let live = true;
+    void Promise.resolve(supabase().from('piece_events').select('piece_id, at').eq('event_type', 'held').in('piece_id', liveIds.split(','))).then(({ data }) => {
+      if (!live || !Array.isArray(data)) return; const m: Record<string, string> = {}; for (const e of data as { piece_id: string; at: string }[]) if (e.at > (m[e.piece_id] ?? '')) m[e.piece_id] = e.at; setHeldAt(m); }, () => {});
+    return () => { live = false; }; }, [liveIds]);
   const picked = d.free.filter((p) => sel.includes(p.cell_id)); const tagOf = (p: Free) => tags[p.cell_id] ?? p.decision; const n = splitOf(picked.map(tagOf));
   const missing = picked.filter((p) => !tagOf(p)).length;
   const ready = picked.length > 0 && !missing && (direct ? (!n.ok || Number(ct) > 0) && (!n.reject || Number(rjCt) > 0) : Number(ct) > 0);
-  const setOn = (of: string[], v: boolean) => setSel((x) => (v ? [...new Set([...x, ...of])] : x.filter((i) => !of.includes(i))));
+  const setOn = (of: string[], v: boolean) => setSel(v ? [...new Set([...sel, ...of])] : sel.filter((i) => !of.includes(i)));
   const send = () => gate(direct ? `Receive ${picked.length} held pieces to the Vault` : `Hand ${picked.length} held pieces to Deenanath`, async () => {
     const pieces = picked.map((p) => ({ cell_id: p.cell_id, tag: tagOf(p) })); const words = note.trim() || null;
     const total = direct ? Math.round(((n.ok ? Number(ct) : 0) + (n.reject ? Number(rjCt) : 0)) * 1000) / 1000 : Number(ct);
@@ -102,9 +105,11 @@ function HandOver({ d, who, done, boxes, direct }: { d: Custody; who: string; do
   const box = (role: string, fallback: string) => { const b = boxes?.find((x) => x.role === role); return b ? boxTitle(b) : fallback; };
   return (
     <div className="space-y-3" data-keep-kb>
-      <Pick list={d.free} on={new Set(picked.map((p) => p.cell_id))} setOn={setOn} tagOf={tagOf} setTag={(id, t) => setTags((x) => ({ ...x, [id]: t }))} />
+      <Find value={find} onChange={setFind} />
+      {!shown.length && <Empty>No held piece here.</Empty>}
+      <Pick list={shown} total={d.free} heldAt={heldAt} on={new Set(picked.map((p) => p.cell_id))} setOn={setOn} tagOf={tagOf} setTag={(id, t) => setTags((x) => ({ ...x, [id]: t }))} />
       <Card className="space-y-3">
-        <p className="font-semibold" aria-live="polite">{picked.length} pieces · proposed {splitText(picked.map(tagOf))}</p>
+        <p className="font-semibold" aria-live="polite">{picked.length} piece{picked.length === 1 ? '' : 's'} · proposed {splitText(picked.map(tagOf))}</p>
         {!direct ? <Num label={`Total ct of the ${picked.length} pieces, weighed together`} ariaLabel="Total ct of the held pieces" unit="ct" value={ct} onChange={setCt} />
           : <div className="grid grid-cols-2 gap-2">
             {n.ok > 0 && <Num label={`OK ct · ${n.ok} pcs`} ariaLabel="Verified ct of the OK pieces" unit="ct" value={ct} onChange={setCt} />}
@@ -116,7 +121,7 @@ function HandOver({ d, who, done, boxes, direct }: { d: Custody; who: string; do
         </div>}
         <label className="block text-sm font-medium">Note (optional)<input className={`${textBox} mt-1`} value={note} onChange={(e) => setNote(e.target.value)} /></label>
         {missing > 0 && <p className="text-sm text-amber-800">{missing} piece{missing === 1 ? ' has' : 's have'} no OK / REJECT yet.</p>}
-        <Button full disabled={!ready} onClick={send}>{direct ? 'Receive directly to Vault' : 'Hand over to Deenanath'}</Button>
+        <Button full disabled={!ready} onClick={send}>{direct ? (picked.length ? `Receive ${picked.length} piece${picked.length === 1 ? '' : 's'} directly to Vault` : 'Receive directly to Vault') : picked.length ? `Hand over ${picked.length} piece${picked.length === 1 ? '' : 's'}` : 'Hand over to Deenanath'}</Button>
       </Card>
       {pinEl}
     </div>);
@@ -203,8 +208,8 @@ function Closed({ h, boxes, shown, show }: { h: Handover; boxes: Box[] | null; s
         </div>
         {changed.length > 0 && <ul className="space-y-0.5 text-sm text-amber-800" aria-label="Changed pieces">{changed.map((p) => <li key={p.cell_id}><PeCode no={p.piece_no} />: {p.proposed} → {p.final}</li>)}</ul>}
         <ul className="space-y-1 text-sm" aria-label="Packets made">{packets.map((k) => <li key={k.box_id} className="flex flex-wrap items-center gap-x-2">
-          <Link href={`/packet?id=${k.box_id}`} className="underline"><PeCode no={k.box_no} /></Link><Tag t={k.tag} /><span>{k.pcs} pcs · {f2(k.ct)} ct · {k.vault_name ?? k.vault_no}</span>
-          <span className="w-full text-slate-500" data-held-after>{heldAfter(h.pieces.filter((p) => p.final === k.tag))}</span></li>)}</ul>
+          <span className="w-full font-semibold" data-held-after>{heldAfter(h.pieces.filter((p) => p.final === k.tag))}</span>
+          <Link href={`/packet?id=${k.box_id}`} className="underline"><PeCode no={k.box_no} /></Link><Tag t={k.tag} /><span>{k.pcs} pcs · {f2(k.ct)} ct · {k.vault_name ?? k.vault_no}</span></li>)}</ul>
         {!shown && boxes && labels.length > 0 && <Button kind="secondary" full onClick={show}>Show the packet label{labels.length === 1 ? '' : 's'}</Button>}
       </div>
       {shown && labels.length > 0 && <>
@@ -222,6 +227,8 @@ export default function HoldCustodyPage() {
   const list = useReload<Custody>(online && sees && person ? `hold_custody:${person.personId}` : null, () => supabase().rpc('hold_custody'));
   const board = useReload<Box[]>(online && verifies ? 'box_board' : null, () => supabase().rpc('box_board'));
   const [shown, setShown] = useState<string | null>(null);
+  // Deenanath's shortcut from the batch page (?pick=cells): those come ticked, their section first. Read once the address is there
+  const pick = useSyncExternalStore(() => () => {}, () => new URLSearchParams(location.search).get('pick'), () => null);
   const done = async (id: string) => { setShown(id); await board.reload(); await list.reload(); };
   if (!sees) return <Page back title="Hold handover"><Empty>Operators hand held pieces over here; an Admin or the Owner verifies them.</Empty></Page>;
   const d = list.data; const who = person!.id;
@@ -231,12 +238,13 @@ export default function HoldCustodyPage() {
     <Page back title="Hold handover" sub={d ? (verifies ? `${pending.length} to verify · ${d.free.length} not handed over` : `${d.free.length} to hand over · ${pending.length} with Deenanath`) : online ? 'Loading…' : 'Needs internet'}>
       <style>{LOTS_PRINT_CSS}</style>
       {list.err && <p className="no-print rounded-xl bg-red-50 p-3 text-sm text-red-800" role="alert">Could not read the list. Check the internet and open it again.</p>}
-      {d && <div className="space-y-6 print:space-y-0">
-        {pending.length > 0 && <section className="no-print space-y-3" aria-label="With Deenanath"><h2 className="font-semibold">With Deenanath: verify</h2>
+      {d && <div className="flex flex-col gap-6 print:block">
+        {verifies && !pending.length && <p className="no-print text-sm text-slate-600">Nothing handed over waits to be verified.</p>}
+        {pending.length > 0 && <section className="no-print space-y-3" aria-label={verifies ? 'Incoming to verify' : 'With Deenanath'}><h2 className="font-semibold">{verifies ? 'Incoming to verify' : 'With Deenanath'}</h2>
           {pending.map((h) => <Pending key={h.id} h={h} boxes={board.data} who={who} verifies={verifies} takesBack={h.proposed_by_id === person!.personId || verifies || person!.role === 'supervisor'} done={done} />)}</section>}
         {hands && <section className="no-print space-y-3" aria-label="Hand over"><h2 className="font-semibold">Hand over held pieces</h2><HandOver d={d} who={who} done={list.reload} /></section>}
         {verifies && <Link href="/hold" className="no-print flex min-h-11 items-center text-sm font-semibold underline">Vault hold stock ›</Link>}
-        {direct && d.free.length > 0 && <section className="no-print space-y-3" aria-label="Not handed over"><h2 className="font-semibold">Not handed over: receive directly</h2><HandOver d={d} who={who} done={done} boxes={board.data} direct /></section>}
+        {direct && d.free.length > 0 && <section className={`no-print space-y-3 ${pick ? '-order-1' : ''}`} aria-label="Not handed over"><h2 className="font-semibold">Not handed over: receive directly</h2><HandOver d={d} who={who} done={done} boxes={board.data} direct pick={pick} /></section>}
         {closed.length > 0 && <section className="space-y-3 print:m-0! print:space-y-0" aria-label="Closed handovers"><h2 className="no-print font-semibold">Verified and taken back</h2>
           {closed.map((h) => <Closed key={h.id} h={h} boxes={verifies ? board.data : null} shown={open === h.id} show={() => setShown(h.id)} />)}</section>}
         {!pending.length && !closed.length && !hands && !(direct && d.free.length) && <Empty>Nothing has been handed over yet.</Empty>}

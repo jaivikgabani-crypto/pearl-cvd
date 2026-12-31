@@ -53,3 +53,12 @@ export function ctDiff(proposed: number, ok: number | null, reject: number | nul
   const d = Math.round(((need.ok ? Number(ok) : 0) + (need.reject ? Number(reject) : 0) - proposed) * 100) / 100;
   return d ? `${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(2)}` : null;
 }
+
+/** the free pieces by run and cycle (by batch when no run is known), the newest held first; `heldAt` = piece id → when it was held (without it: the newest batch first) */
+export function byRun(list: FreePiece[], heldAt: Record<string, string> = {}): { key: string; run: string | null; batch: string; pieces: FreePiece[] }[] {
+  const m = new Map<string, FreePiece[]>(); for (const p of list) { const k = ranName(p.ran) ?? p.batch_no; m.set(k, [...(m.get(k) ?? []), p]); }
+  const at = (ps: FreePiece[]) => ps.map((p) => heldAt[p.piece_id] ?? '').sort().pop()!;
+  const batch = (ps: FreePiece[]) => ps.map((p) => p.batch_no).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))[0];
+  return [...m].map(([key, pieces]) => ({ key, run: ranName(pieces[0].ran), batch: pieces[0].batch_no, pieces }))
+    .sort((a, b) => at(b.pieces).localeCompare(at(a.pieces)) || batch(b.pieces).localeCompare(batch(a.pieces), undefined, { numeric: true }) || b.key.localeCompare(a.key, undefined, { numeric: true }));
+}

@@ -108,7 +108,7 @@ function Cockpit() {
     return { l, ...s, step, split, target: s.box && boxesFor(l, [s.box]).length ? s.box : null, tick: c.may && !step && !split, title: lotName(l) };
   });
   // the Find box narrows every group; what is ticked stays ticked
-  const lotsShown = findIn(find, rows, (r) => ({ texts: [r.title, r.l.no, r.l.batch_no, r.l.packet_no, batchText(r.l.machine, r.l.run)], pcs: r.l.pcs, ct: r.l.ct }));
+  const lotsShown = findIn(find, rows, (r) => ({ texts: [r.title, r.l.no, r.l.batch_no, r.l.packet_no, batchText(r.l.machine, r.l.run)], pcs: r.l.pcs, ct: r.l.ct, h: inPkt(pkt(r.l.packet_id) ?? { items: [] } as unknown as Box).map((i) => i.height) }));
   const holdsShown = findIn(find, holds, (h) => ({ texts: [lotRun(h.pieces), h.proposed_by, ...h.pieces.flatMap((p) => [p.piece_no, p.batch_no])], pcs: h.pieces.length, ct: h.proposed_ct, h: h.pieces.map((p) => p.height) }));
   const readyShown = findIn(find, ready, (p) => ({ texts: [p.box_no, packetRun(p.id, inPkt(p)), ...inPkt(p).map((i) => i.no)], pcs: inPkt(p).length, ct: weigh(inPkt(p)).ct, h: inPkt(p).map((i) => i.height) }));
   const approvalsShown = findIn(find, approvals, (h) => ({ texts: [h.ref_no, runOf(h.pieces ?? []), ...(h.pieces ?? []).flatMap((p) => [p.no, p.batch_no])], pcs: h.count, ct: h.total_ct }));
