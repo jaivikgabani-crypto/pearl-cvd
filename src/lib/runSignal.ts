@@ -2,8 +2,9 @@
 // The signal-only Run Feed (0200, owner 29-12-2026): what the machine's log says (run_signal), made into the same entries as what
 // people wrote. Four kinds only: milestones, collapsed changes and faults, one digest per shift, and everything a person entered.
 // The rules that find the signals are in SQL (telemetry_signals); here they are worded and folded (tests/runSignal.test.ts).
-import { useEffect, useState } from 'react';
-import { isOpen, useLockState } from './recipeLock';
+import { useEffect, useMemo, useState } from 'react';
+import { isOpen, SEALED_GASES, useLockState, useRecipesHidden } from './recipeLock';
+import type { Series } from './plcSeries';
 import { type FeedEntry, isAlert, minorTrim, shiftOf, shiftSummary, span } from './runFeed';
 import { fmtN } from './runInsight';
 import { supabase } from './supabase';
@@ -177,9 +178,23 @@ export function useLive<T>(key: string | null, ask: () => PromiseLike<{ data: un
   return got && got.key === key ? got.data : null;
 }
 
+/** what a locked Owner gets of a run's signals and chart series: no recipe name, no CH4 / N2 / CO2 / Ar drift */
+const sealed = (key: string) => (SEALED_GASES as readonly string[]).some((g) => key === `drift_${g}` || key === `${g}_drift`);
+export const lockedSignal = (s: RunSignal): RunSignal => ({ ...s, recipes: [], events: s.events.filter((e) => !sealed(e.key)) });
+export function lockedSeries(s: Series): Series {
+  const cut = (rows: Series['points']) => rows?.map((r) => ({ ...r, recipe: null, stats: Object.fromEntries(Object.entries(r.stats ?? {}).filter(([k]) => !sealed(k))) }));
+  return { ...s, hours: cut(s.hours), points: cut(s.points) };
+}
+/** the chart series as this phone may show it now */
+export function useShownSeries(s: Series | null): Series | null {
+  const hidden = useRecipesHidden();
+  return useMemo(() => (s && hidden ? lockedSeries(s) : s), [s, hidden]);
+}
+
 /** the signals of one run, asked again every minute while it runs. `who` as for useTelemetry: what comes depends on the person. */
 export function useRunSignal(cycleId: string | null | undefined, who: string | null | undefined, running: boolean): RunSignal | null {
   useLockState(who);
+  const hidden = useRecipesHidden();
   const data = useLive<RunSignal>(cycleId && who ? `${who}:${cycleId}${isOpen(who) ? ':open' : ''}` : null, () => supabase().rpc('run_signal', { p_cycle: cycleId }), running ? 60_000 : 0);
-  return data && Array.isArray(data.events) ? data : null;
+  return useMemo(() => (data && Array.isArray(data.events) ? (hidden ? lockedSignal(data) : data) : null), [data, hidden]);
 }

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import type { Category } from './alarmRules';
 import type { PlcHours } from './runSignal';
 import { useReload } from './answer';
-import { isOpen, useLockState } from './recipeLock';
+import { isOpen, SEALED_GASES, useLockState, useRecipesHidden } from './recipeLock';
 import { supabase } from './supabase';
 
 export interface AlarmNow { label: string; category: Category; since: string }
@@ -39,6 +39,11 @@ export function gasText(name: string, c: GasCheck): string {
 export const gasChecks = (l: Pick<Live, 'gas_check'>) => GASES.flatMap(([k, name]) => { const c = l.gas_check?.[k]; return c && c.status !== 'off' ? [{ key: k, status: c.status, text: gasText(name, c), tone: GAS_TONE[c.status] }] : []; });
 /** the board tile (owner 29-12-2026): alerts only, so a healthy machine stays clean */
 export const gasAlerts = (l: Pick<Live, 'gas_check'>) => gasChecks(l).filter((g) => g.status === 'alert');
+
+/** a live row for a locked Owner (owner 31-12-2026): no recipe name and no CH4 / N2 / CO2 / Ar check; H2 stays. The server sends
+ *  both to every role (0198), so the lock takes them off here. */
+export const lockedLive = (l: Live): Live => ({ ...l, detected_recipe: null,
+  gas_check: l.gas_check && Object.fromEntries(Object.entries(l.gas_check).filter(([g]) => !(SEALED_GASES as readonly string[]).includes(g))) });
 
 /** the PLC hours of this cycle, when the machine's log covers it */
 export const plcOf = (list: Pick<Live, 'run_hours'>[], cycleId: string | null | undefined): PlcHours | null => (cycleId && list.find((x) => x.run_hours?.cycle_id === cycleId)?.run_hours) || null;
@@ -91,6 +96,7 @@ export function useAlarmDesk(who: string | null | undefined): { rows: DeskAlarm[
 export function useTelemetry(who: string | null | undefined): { list: Live[]; now: number } {
   const on = !!who;
   useLockState(who);   // an unlock or a lock asks again: the server sends more, or less
+  const hidden = useRecipesHidden();
   const { data, reload } = useReload<Live[]>(on ? `telemetry_live:${who}${isOpen(who) ? ':open' : ''}` : null, () => supabase().rpc('telemetry_live'));
   const [tick, setTick] = useState(() => Date.now()); const [skew, setSkew] = useState(0);
   useEffect(() => {
@@ -101,5 +107,5 @@ export function useTelemetry(who: string | null | undefined): { list: Live[]; no
   // a kept copy says an old time: only a fresh answer (under 10 min apart from this phone) is a clock correction
   const server = data?.[0]?.server_now;
   useEffect(() => { if (!server) return; const d = Date.parse(server) - Date.now(); setSkew(Math.abs(d) < 600_000 ? d : 0); }, [server]);
-  return { list: on && Array.isArray(data) ? data : [], now: tick + skew };
+  return { list: on && Array.isArray(data) ? (hidden ? data.map(lockedLive) : data) : [], now: tick + skew };
 }

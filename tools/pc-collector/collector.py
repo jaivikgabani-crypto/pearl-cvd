@@ -7,7 +7,10 @@ Alam_logs: "28-Dec-26<TAB>11:16:22 AM<TAB>msg,msg," newest at the top, India tim
 Recipes (owner 29-12-2026): "C:\\MPCVD\\Part A Recipe\\*.rcp", the same FFT format, one step a line:
 Step Duration H2 CH4 N2 CO2 Ar Ramp/Rate Pressure Power (tabs). LabVIEW keeps the running recipe's name in memory only, so it
 is found by matching the live gases, pressure and power against every step and the ramps between steps. A shorter recipe saved
-over a longer one keeps the old bytes at its end: only the first 4 + 16*N bytes of a .rcp count.
+over a longer one keeps the old bytes at its end: only the first 4 + 16*N bytes of a .rcp count. In a .rcp 0.00 means "leave
+as it is" and a negative number (-0.01) means OFF (checked against every recipe on PE02, 31-12-2026).
+Online (31-12-2026): "Data\\Online", the same FFT format, no header, written every ~3 s whether or not the operator made a run
+file: used only while the run log is standing still.
 
 Usage: python collector.py [--config config.json] [--once] [--check]
 Needs only numpy. No secret is kept in this file: machine, address and token come from config.json (outside git)."""
@@ -31,6 +34,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 SLOW_BYTES = 50 * 1024 * 1024  # a run file this big is read every 5 min instead of every minute
 BACKFILL_S = 6 * 3600          # after a pause, at most this much of the log is sent
 FIRST_S = 600                  # a file seen for the first time: its last 10 minutes
+STALE_S = 180                  # a run log not written for this long is standing still: look at Online
 SPOOL_MAX = 3000               # payloads kept while the internet is down (about 2 days)
 BEAT_S = 300                   # nothing new for this long: an empty post says the PC is still there (an alarm's clock runs on it)
 MAX_ALARMS = 200
@@ -43,6 +47,8 @@ CORE = {"temperature_c": "temperature", "fp_w": "fp", "rp_w": "rp", "pres_chambe
 WATER = {"chamber_flow": "chamber water flow", "stage_flow": "stage water flow", "mw_flow": "mw water flow",
          "stage_out_c": "stage out water temp.", "mw_head_c": "mw head temp.", "mw_head_in_c": "mw head in water temp.",
          "mw_head_out_c": "mw head out water temp.", "cpu_in_c": "mw cpu in water temp.", "cpu_out_c": "mw cpu out water temp."}
+# Data\Online has no header: its columns by place. 0 = row number, 1 = LabVIEW time; 7 is a second pressure (not the plenum)
+ONLINE_COLS = {2: "tpr270", 3: "temperature", 4: "fp", 5: "rp", 6: "pres. chamber", 8: "h2", 9: "ch4", 10: "n2", 11: "co2", 12: "ar"}
 log = logging.getLogger("collector")
 
 
@@ -113,37 +119,48 @@ def find_run_file(data_dir):
 
 # ── which recipe is running ─────────────────────────────────────────────────────────────────────────────
 GASES = ("h2", "ch4", "n2", "co2", "ar")
+DOPANTS = GASES[1:]
+FIELDS = GASES + ("pressure", "power")
 OFF_SCCM = {"h2": 5.0, "ch4": 0.5, "n2": 0.5, "co2": 0.5, "ar": 0.5}  # below this a gas is off (an idle MFC reads a little)
 OFF_RECIPE = 5.0 / 100     # a gas further than this from its set point is the "bad" one (the app's Alert)
 PROCESS_TOL = 10.0 / 100   # pressure and power must be this close: they say which step it is
-OVER_MAX = 1.5             # a bad gas reading more than this times its set point is not a match, only the nearest step
+ANCHOR_TOL = 25.0 / 100    # an overlay has no pressure or power: at least one of its gases must be about where it asks
+OVER_MAX = 1.5             # a bad gas reading more than this times its set point is not a match
 PLASMA_W = 50.0            # forward power from this on = plasma on (the same as 0200's run signals)
 RAMP_COST = 0.02           # a step that fits about as well as a point on a ramp is the likelier of the two
 TIE = 0.005                # closer together than this = equally good
 
 
 def parse_recipe(text):
-    """-> [{h2, ch4, n2, co2, ar, pressure, power}] per step; a heading or a cut line is left out"""
-    steps = []
+    """-> [{h2, ch4, n2, co2, ar, pressure, power}] per step; a heading or a cut line is left out.
+    A negative cell is OFF (0.0). A cell of 0.00 leaves the value as the step before left it; None = this .rcp never sets it."""
+    steps, now = [], dict.fromkeys(FIELDS)
     for line in text.splitlines():
         cells = [x.strip() for x in line.split("\t")]
         if len(cells) < 10:
             continue
         v = [num(x) for x in cells[2:7] + cells[8:10]]
-        if any(x is None or x < 0 for x in v):
+        if any(x is None for x in v):
             continue
-        step = dict(zip(GASES + ("pressure", "power"), v))
-        if 0 < step["power"] < 100:  # written in kW: the log's power is W
-            step["power"] *= 1000
-        steps.append(step)
+        for k, x in zip(FIELDS, v):
+            if x < 0:
+                now[k] = 0.0
+            elif x > 0:
+                now[k] = x * 1000 if k == "power" and x < 100 else x  # written in kW: the log's power is W
+        steps.append(dict(now))
     return steps
+
+
+def is_full(steps):
+    """a whole process (it sets pressure or power), not an overlay that only changes gases on top of what is running"""
+    return any(s["pressure"] is not None or s["power"] is not None for s in steps)
 
 
 def off_limits(recipes):
     """per gas: below this the gas is off; never above half the smallest set point any recipe asks"""
     out = {}
     for g in GASES:
-        small = [s[g] for steps in recipes.values() for s in steps if s[g] > 0]
+        small = [s[g] for steps in recipes.values() for s in steps if s[g]]
         out[g] = min([OFF_SCCM[g]] + [x / 2 for x in small])
     return out
 
@@ -156,78 +173,101 @@ def rel_error(actual, sp, zero):
 
 
 def compare(live, step, off):
-    """-> (pressure and power fit, a gas is far over, tier, bad gases, distance) of the reading against one set of set points"""
-    pressure, power = rel_error(live["pressure"], step["pressure"], 2), rel_error(live["power"], step["power"], 100)
-    tier, bad, over, distance = 0, 0, False, pressure + power
+    """one reading against one set of set points; only what the step sets is judged
+    -> {fits (pressure and power), over, unset (dopants flowing that it says nothing about), tier, bad, anchored, distance}"""
+    r = {"fits": True, "over": False, "unset": 0, "tier": 0, "bad": 0, "anchored": False, "distance": 0.0}
+    for k, zero in (("pressure", 2), ("power", 100)):
+        if step[k] is None:
+            continue
+        e = rel_error(live[k], step[k], zero)
+        r["fits"] = r["fits"] and e <= PROCESS_TOL
+        r["distance"] += e
     for g in GASES:
         a, sp = live[g], step[g]
-        on, wanted = a >= off[g], sp > 0
-        if on and not wanted:
-            tier = 2  # not asked but flowing: a stuck or leaking MFC
-            bad += 1
-        elif wanted and not on:
-            tier = max(tier, 1)  # asked but not flowing: a shut or clogged MFC
-            bad += 1
-        elif wanted:
-            e = rel_error(a, sp, off[g])
-            over = over or a > sp * OVER_MAX
-            bad += e > OFF_RECIPE
-        distance += rel_error(a, sp, off[g])
-    return pressure <= PROCESS_TOL and power <= PROCESS_TOL, over, tier, bad, distance
+        on = a >= off[g]
+        if sp is None:
+            r["unset"] += on and g in DOPANTS
+            continue
+        e = rel_error(a, sp, off[g])
+        if on and sp <= 0:
+            r["tier"] = 2  # asked off but flowing: a stuck or leaking MFC
+            r["bad"] += 1
+        elif sp > 0 and not on:
+            r["tier"] = max(r["tier"], 1)  # asked but not flowing: a shut or clogged MFC
+            r["bad"] += 1
+        elif sp > 0:
+            r["over"] = r["over"] or a > sp * OVER_MAX
+            r["bad"] += e > OFF_RECIPE
+            r["anchored"] = r["anchored"] or (g in DOPANTS and e <= ANCHOR_TOL)
+        r["distance"] += e
+    return r
 
 
 def points(live, steps):
     """-> [(set points, extra distance)]: every step, and on a pressure or power ramp between two steps the point where the
-    reading is now. Only pressure and power place it there, so a drifting gas can never pass as "half way up a ramp"."""
+    reading is now. Only pressure and power place it there, so a drifting gas can never pass as "half way up a ramp", and
+    only a value both steps set can ramp."""
     out = [(s, 0.0) for s in steps]
     for a, b in zip(steps, steps[1:]):
         for k in ("pressure", "power"):
-            if abs(b[k] - a[k]) <= PROCESS_TOL * max(a[k], b[k]):
+            if a[k] is None or b[k] is None or abs(b[k] - a[k]) <= PROCESS_TOL * max(a[k], b[k]):
                 continue  # not a ramp
             t = (live[k] - a[k]) / (b[k] - a[k])
             if 0 < t < 1:
-                out.append(({x: round(a[x] + t * (b[x] - a[x]), 2) for x in a}, RAMP_COST))
+                out.append(({x: b[x] if a[x] is None else round(a[x] + t * (b[x] - a[x]), 2) for x in b}, RAMP_COST))
     return out
 
 
 def detect(live, recipes, memory=None):
     """live: {h2, ch4, n2, co2, ar, pressure, power}; recipes: {name: steps}; memory: kept by the caller for one run
-    -> None (no recipes, a value missing, plasma off) or {"detected_recipe_name", "<gas>_sp"…}.
-    A match needs pressure and power within 10 % and at most one bad gas, none far over. The gas pattern counts first (a step
-    with the same gases on beats one with a gas missing, and that one beats one with a gas it does not ask for), then the fewest
-    bad gases, then the closest. With plasma on there is always an answer, so a bad gas is never hidden: nothing matches = the
-    run's last matched recipe while pressure and power still fit it, else the nearest step of any recipe. Recipes that fit
-    equally well are all named; a set point they disagree on is not sent."""
+    -> None (no recipes, a value missing, plasma off, nothing matches) or {"detected_recipe_name", "<gas>_sp"…}.
+    A full recipe matches a step when pressure and power are within 10 %. An overlay matches on its gases alone, one of which
+    must be about right; a step that only switches gases off never matches by itself. Either way: at most one thing wrong (a
+    bad gas, or a dopant flowing that the step says nothing about) and no gas far over. Best = fewest unexplained dopants,
+    then the gas pattern, then fewest bad gases, a full recipe before an overlay, then the recipe that asks for no gas which
+    is not flowing, then the closest. Nothing matches = the run's last matched recipe if it can still be the one (full:
+    pressure and power fit; overlay: one of its gases still flows), else no answer. Recipes that fit equally well are all
+    named; a set point they disagree on, or none of them sets, is not sent."""
     memory = {} if memory is None else memory
-    if not recipes or any(live.get(k) is None for k in GASES + ("pressure", "power")):
+    if not recipes or any(live.get(k) is None for k in FIELDS):
         return None
     if live["power"] < PLASMA_W:
         memory.clear()
         return None
     off = off_limits(recipes)
-    matched, held, near = {}, {}, {}  # name -> (rank, set points)
+    flowing = {g for g in DOPANTS if live[g] >= off[g]}
+    matched, held = {}, {}  # name -> (rank, set points)
     for name, steps in recipes.items():
+        full = is_full(steps)
+        used = {g for s in steps for g in DOPANTS if s[g]}
         for step, cost in points(live, steps):
-            fits, over, tier, bad, distance = compare(live, step, off)
-            distance += cost
-            found = [(near, (0, tier, bad, distance) if fits else (1, 0, 0, distance))]
-            if fits:
-                if not over and bad <= 1:
-                    found.append((matched, (0, tier, bad, distance)))
-                if name in memory.get("names", []):
-                    found.append((held, (0, tier, bad, distance)))
-            for best, rank in found:
+            asked = {g for g in DOPANTS if step[g]}
+            if full and (step["pressure"] is None or step["power"] is None):
+                continue  # before the recipe has set its process: nothing to place it by
+            r = compare(live, step, off)
+            if not r["fits"]:
+                continue
+            extra = len(used - flowing - asked)
+            rank = (r["unset"], r["tier"], r["bad"], 0 if full else 1, extra, r["distance"] + cost)
+            found = []
+            if (full or r["anchored"]) and not r["over"] and r["bad"] + r["unset"] <= 1:
+                found.append(matched)
+            if name in memory.get("names", []) and (full or (asked & flowing if asked else not flowing)):
+                found.append(held)
+            for best in found:
                 if name not in best or rank < best[name][0]:
                     best[name] = (rank, step)
-    best = matched or held or near
+    best = matched or held
+    if not best:
+        return None
     top = min(rank for rank, _ in best.values())
-    tied = sorted(n for n, (rank, _) in best.items() if rank[:3] == top[:3] and rank[3] - top[3] <= TIE)
+    tied = sorted(n for n, (rank, _) in best.items() if rank[:-1] == top[:-1] and rank[-1] - top[-1] <= TIE)
     if matched:
         memory["names"] = tied
     out = {"detected_recipe_name": (" / ".join(tied[:3]) + (" / …" if len(tied) > 3 else ""))[:80]}
     for g in GASES:
         sps = {best[n][1][g] for n in tied}
-        if len(sps) == 1:
+        if len(sps) == 1 and None not in sps:
             out[g + "_sp"] = sps.pop()
     return out
 
@@ -310,6 +350,20 @@ def parse_log(text):
             continue
         rows.append({"serial": int(serial), "t": stamp - LABVIEW_EPOCH, "col": col})
     return rows
+
+
+def parse_online(text):
+    """Data\\Online: no header, the columns by place -> rows like parse_log's, oldest first; a cut line is left out"""
+    rows = []
+    for line in text.splitlines():
+        cells = line.split("\t")
+        if len(cells) < 13:
+            continue
+        serial, stamp = num(cells[0]), num(cells[1])
+        if serial is None or stamp is None or stamp <= LABVIEW_EPOCH:
+            continue
+        rows.append({"serial": int(serial), "t": stamp - LABVIEW_EPOCH, "col": {c: cells[i].strip() for i, c in ONLINE_COLS.items()}})
+    return sorted(rows, key=lambda r: r["t"])
 
 
 def values(row):
@@ -507,35 +561,76 @@ class Collector:
         self.recipes = Recipes(cfg.get("recipe_dir") or r"C:\MPCVD\Part A Recipe")
 
     def run_part(self, now):
-        """the run file's news: {source_file, interval_s, sample, points} or None"""
+        """the machine's news: {source_file, interval_s, sample, points} or None. The run log; while that stands still
+        (the operator did not start a new one), Data\\Online."""
         path = find_run_file(self.cfg["data_dir"])
-        if not path:
-            return None
-        st = os.stat(path)
+        st = os.stat(path) if path else None
+        if path:
+            run = self.log_part(now, path, st)
+            if run or now - st.st_mtime <= STALE_S:
+                return run
+        return self.online_part(now)
+
+    def read_rows(self, path, parse, **how):
+        """the rows of a file that may be written at this very moment: tried three times, None = look again next minute"""
+        for attempt in range(3):
+            try:
+                return parse(read_run(path, **how)[0])
+            except (Unreadable, OSError) as e:
+                if attempt == 2:
+                    log.warning("%s: %s", os.path.basename(path), e)
+                    self.run_due = 0
+                    return None
+                time.sleep(0.7)
+
+    def log_part(self, now, path, st):
         name = os.path.basename(path)
         step = 300 if st.st_size >= SLOW_BYTES else 60
         self.run_due = now + step - 5
         if [name, st.st_size, st.st_mtime_ns] == self.state.get("seen"):
             return None  # nothing written since the last look
-        for attempt in range(3):
-            try:
-                text, size = read_run(path)
-                rows = parse_log(text)
-                break
-            except (Unreadable, OSError) as e:
-                if attempt == 2:
-                    log.warning("%s: %s", name, e)
-                    self.run_due = 0  # look again next minute
-                    return None
-                time.sleep(0.7)
+        rows = self.read_rows(path, parse_log)
+        if rows is None:
+            return None
         last = self.state.get("last_serial") if self.state.get("source_file") == name else None
         fresh = new_rows(rows, last)
+        if last is None and self.state.get("online"):  # these minutes already went out from Online
+            fresh = [r for r in fresh if r["t"] > self.state.get("last_t", 0)]
         self.state["seen"] = [name, st.st_size, st.st_mtime_ns]
         if not fresh:
             return None
         if self.state.get("source_file") != name:
             self.state.pop("recipe", None)  # another run: what was matched before says nothing
         self.state["source_file"], self.state["last_serial"] = name, fresh[-1]["serial"]
+        self.state.pop("online", None)
+        return self.news(name, step, fresh)
+
+    def online_part(self, now):
+        path = os.path.join(self.cfg["data_dir"], "Online")
+        if not os.path.isfile(path):
+            return None
+        st = os.stat(path)
+        step = 300 if st.st_size >= SLOW_BYTES else 60
+        self.run_due = now + step - 5
+        if [st.st_size, st.st_mtime_ns] == self.state.get("online_seen") or now - st.st_mtime > STALE_S:
+            return None
+        rows = self.read_rows(path, parse_online, trailing=True)
+        if rows is None:
+            return None
+        self.state["online_seen"] = [st.st_size, st.st_mtime_ns]
+        if not rows:
+            return None
+        newest, last = rows[-1]["t"], self.state.get("last_t")
+        since = newest - FIRST_S if last is None else max(last, newest - BACKFILL_S)
+        fresh = [r for r in rows if r["t"] > since]
+        if not fresh:
+            return None
+        self.state["online"] = True
+        return self.news("Online", step, fresh)
+
+    def news(self, name, step, fresh):
+        """one point a minute (avg / min / max of every row in it) and the latest reading with its recipe"""
+        self.state["last_t"] = fresh[-1]["t"]
         sample = sample_of(fresh[-1])
         try:
             sample.update(detect_sample(sample, self.recipes.load(), self.state.setdefault("recipe", {})) or {})
@@ -621,6 +716,10 @@ def main(argv=None):
             print("rows:", len(rows), "\nlast reading:", json.dumps(sample_of(rows[-1]), indent=2) if rows else None)
             if rows:
                 print("recipe match:", json.dumps(detect_sample(sample_of(rows[-1]), recipes)))
+        online = os.path.join(cfg["data_dir"], "Online")
+        if os.path.isfile(online):
+            rows = parse_online(read_run(online, trailing=True)[0])
+            print("Online rows:", len(rows), "last:", json.dumps(sample_of(rows[-1])) if rows else None)
         print("alarm lines (48 h):", json.dumps(new_alarms(cfg["data_dir"], {}, time.time())[-5:], indent=2))
         return
     c = Collector(cfg, home)
