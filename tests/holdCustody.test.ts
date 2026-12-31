@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changedOf, ctDiff, heldAfter, lotRun, type Ran, ranName, reasonLine, splitOf, splitText } from '@/lib/holdCustody';
+import { byRun, changedOf, ctDiff, type FreePiece, heldAfter, lotRun, type Ran, ranName, reasonLine, splitOf, splitText } from '@/lib/holdCustody';
 import { ackFor } from '@/lib/saved';
 
 const pieces = ['OK', 'OK', 'OK', 'OK', 'REJECT', 'REJECT', 'REJECT'].map((proposed, i) => ({ cell_id: String(i), proposed: proposed as 'OK' | 'REJECT' }));
@@ -32,5 +32,14 @@ describe('two-stage hold handover (0204)', () => {
   });
   it('says what was handed over on the green tick', () => {
     expect(ackFor('hold.handover', { ct: 14.2, pieces: pieces.map((p) => ({ tag: p.proposed })) })?.sub).toBe('7 pieces · proposed 4 OK · 3 REJECT · 14.20 ct');
+  });
+});
+
+describe('stage 1 groups', () => {
+  const p = (id: string, batch_no: string) => ({ cell_id: id, piece_id: id, batch_no, ran: null }) as unknown as FreePiece;
+  const list = [p('a', 'P1002'), p('b', 'P1010'), p('c', 'P1002')];
+  it('the newest held run first; without hold times the newest batch', () => {
+    expect(byRun(list).map((g) => g.key)).toEqual(['P1010', 'P1002']);
+    expect(byRun(list, { a: '2026-12-01', b: '2026-12-02', c: '2026-12-30' }).map((g) => [g.key, g.pieces.length])).toEqual([['P1002', 2], ['P1010', 1]]);
   });
 });

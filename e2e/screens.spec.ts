@@ -361,7 +361,7 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
     await expect.poll(() => lastSaved('final.details')).toMatchObject({ sizes: true, rows: [{ cell_no: 1, weight: 5.1 }, { cell_no: 2, length: 10.2, width: 9.8, height: 6.22, weight: 5.2 }] }); } },
   { name: 'polish-hold', role: 'polish', path: '/polish?job=pj1', act: async (p) => { await p.getByRole('button', { name: 'Piece 1: hold or more' }).click(); const h = p.getByRole('group', { name: 'Piece 1: hold', exact: true }); await h.getByRole('button', { name: 'REJECT' }).click(); await h.getByLabel('Why is piece 1 held').fill('chip'); await expect(h.getByRole('button', { name: 'Hold', exact: true })).toBeDisabled();
     await h.getByLabel('Held piece 1 own weight (ct)').fill('4.9'); await h.getByRole('button', { name: 'Hold', exact: true }).click(); await text(p, /chip · 4.90 ct/); await text(p, /Weigh the held piece with the others/); } },
-  { name: 'batch-moved', role: 'admin', path: '/batch?id=b20', act: async (p) => { await text(p, 'PE20/PE22 · MAY 03'); await none(p, /from PE22/); await text(p, 'From packets'); await text(p, /4 pcs stayed: 7.70 ct \(weighed\)/); await text(p, /about, not weighed/); } },
+  { name: 'batch-moved', role: 'admin', path: '/batch?id=b20', act: async (p) => { await text(p, 'PE20/PE22 · MAY 03'); await none(p, /from PE22/); await text(p, 'From packets'); await expect(p.getByRole('region', { name: 'From packets' }).locator('b').first(), 'the run leads, the PKT beside').not.toHaveText(/PKT/); await text(p, /4 pcs stayed: 7.70 ct \(weighed\)/); await text(p, /about, not weighed/); } },
   { name: 'scan', role: 'supervisor', path: '/scan', act: async (p) => { await text(p, /barcode gun|camera/i); } },
   // 28-12-2026: find across the boxes, the physical check, the empty places of the moly
   { name: 'box-find', role: 'supervisor', path: '/boxes', act: async (p) => { await p.getByRole('searchbox', { name: 'Find in all boxes' }).fill('https://pearllgd.com/scan?c=CH_1062'); await p.getByRole('searchbox', { name: 'Find in all boxes' }).press('Enter'); await text(p, /1 found · Hold for Laser/); await expect(p.getByRole('button', { name: 'Export all boxes' })).toBeVisible(); } },
@@ -438,7 +438,8 @@ test.describe('search', () => {
   for (const theme of ['light', 'dark'] as const) test(`header search finds a packet by its number and opens it, ${theme}`, async ({ page: p, baseURL }) => {
     await p.setViewportSize(SIZES.phone.viewport); await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/');
     await p.getByRole('button', { name: 'Search', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Search' }); await d.getByRole('searchbox', { name: 'Search everything' }).fill('30');
-    await expect(d.getByRole('region', { name: 'Packets' }).getByRole('link').first()).toContainText('PKT-30');
+    const hit = d.getByRole('region', { name: 'Packets' }).getByRole('link').first(); await expect(hit).toContainText('PKT-30');
+    await expect(hit.locator('span.font-semibold'), 'the run leads, never the bare PKT').not.toHaveText(/^PKT-\d+$/);
     await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
     expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/search-${theme}.png` });
@@ -466,23 +467,30 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
   test('stage 1: the operator hands over 7 as 4 OK + 3 REJECT', async ({ page: p, baseURL }) => {
-    await mockServer(p, baseURL!); await openAs(p, 'operator', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Hand over', exact: true });
+    await mockServer(p, baseURL!); const asked = p.waitForRequest(/\/piece_events\?/); await openAs(p, 'operator', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Hand over', exact: true });
+    expect(decodeURIComponent((await asked).url()), 'a hold made at polish or the laser is dated too').toMatch(/event_type=in\.\(held,polished,separated\)/);
     // nothing is ticked at first; the pieces stand under their run (31-12-2026)
     await expect(s.getByRole('checkbox')).toHaveCount(8); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await expect(s.getByRole('checkbox', { name: 'All of PE27 · DEC 04 · C3' })).toBeVisible();
     await expect(s.locator('[data-meta]').first()).toHaveText('2.25 mm · thin'); await text(p, '0 pieces · proposed 0 OK · 0 REJECT'); await s.getByRole('button', { name: 'Select all' }).click();
     const row = s.getByRole('listitem').first(); expect((await row.boundingBox())!.height, 'one compact row').toBeLessThanOrEqual(64); expect((await row.getByRole('button', { name: 'OK' }).boundingBox())!.height).toBeGreaterThanOrEqual(36);
     expect(await s.locator('[data-meta]').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'lines under a piece that are cut').toEqual([]); await expect(p.getByRole('button', { name: 'Receive and verify' })).toHaveCount(0); await text(p, '7 pieces · proposed 4 OK · 3 REJECT');
-    await s.getByRole('button', { name: 'Clear' }).click(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await s.getByRole('checkbox', { name: /^All of/ }).check(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(8);
-    const ct = s.getByLabel('Total ct of the held pieces'); await expect(ct).toHaveAttribute('inputmode', 'decimal'); const go = s.getByRole('button', { name: 'Hand over to Deenanath' }); await expect(go).toBeDisabled();
+    await s.getByRole('button', { name: 'Clear' }).click(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await expect(s.getByRole('button', { name: 'Hand over to Deenanath' })).toBeDisabled(); await s.getByRole('checkbox', { name: /^Hand over / }).first().check(); await expect(s.getByRole('button', { name: 'Hand over 1 piece', exact: true })).toBeVisible();
+    await s.getByRole('checkbox', { name: /^All of/ }).check(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(8);
+    const ct = s.getByLabel('Total ct of the held pieces'); await expect(ct).toHaveAttribute('inputmode', 'decimal'); const go = s.getByRole('button', { name: 'Hand over 7 pieces' }); await expect(go).toBeDisabled();
     await ct.fill('14.2'); await readable(p); await shot(p, 'hold-stage1'); await go.click(); await pin(p);
     await expect.poll(() => lastSaved('hold.handover')).toMatchObject({ ct: 14.2, pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hf${i}`, tag: i <= 4 ? 'OK' : 'REJECT' })) });
   });
   test('the Admin never hands over to himself: received directly into the Vault', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); await expect(p.getByRole('region', { name: 'Hand over', exact: true })).toHaveCount(0);
-    const s = p.getByRole('region', { name: 'Not handed over' }); const go = s.getByRole('button', { name: 'Receive directly to Vault' }); await expect(go).toBeDisabled(); await s.getByRole('button', { name: 'Select all' }).click();
+    const s = p.getByRole('region', { name: 'Not handed over' }); await expect(s.getByRole('button', { name: 'Receive directly to Vault' })).toBeDisabled(); await expect(p.getByRole('button', { name: /^Hand over/ })).toHaveCount(0);
+    await s.getByRole('button', { name: 'Select all' }).click(); const go = s.getByRole('button', { name: 'Receive 7 pieces directly to Vault' });
     await s.getByLabel('Verified ct of the OK pieces').fill('8'); await s.getByLabel('Verified ct of the rejected pieces').fill('6.2'); await readable(p); await shot(p, 'hold-direct'); await go.click(); await pin(p);
     await expect.poll(() => lastSaved('hold.audit')).toMatchObject({ ok_ct: 8, reject_ct: 6.2, ok_box: 'ok', pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hf${i}`, tag: i <= 4 ? 'OK' : 'REJECT' })) });
     expect(lastSaved('hold.handover')).toMatchObject({ ct: 14.2, handover_id: lastSaved('hold.audit').handover_id });
+  });
+  test('the shortcut from a batch arrives with its pieces ticked', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody?pick=hf2,hf3'); const s = p.getByRole('region', { name: 'Not handed over' });
+    await expect(s.getByRole('checkbox', { name: /^Hand over /, checked: true })).toHaveCount(2); await expect(s.getByRole('button', { name: 'Receive 2 pieces directly to Vault' })).toBeVisible(); await readable(p);
   });
   test('the hold list: two lines a piece under its run, filtered in one tap', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold'); const f = p.getByRole('group', { name: 'Show held pieces' }); await expect(f.getByRole('button', { name: 'All 5' })).toBeVisible(); await expect(p.locator('li[data-held]')).toHaveCount(5);
@@ -490,7 +498,7 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await f.getByRole('button', { name: /^Reject/ }).click(); await expect(p.locator('li[data-held]')).toHaveCount(2); await f.getByRole('button', { name: /^Needs packet/ }).click(); await expect(p.locator('li[data-held="4"]')).toHaveCount(0);
   });
   test('stage 2: one REJECT becomes OK, both groups weighed, OK to the Loading Box', async ({ page: p, baseURL }) => {
-    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'With Deenanath', exact: true });
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Incoming to verify', exact: true });
     await expect(s.locator('[data-held-after]')).toHaveText('PE27 · DEC 04 · Held after C3 at 2.25 mm'); await s.getByRole('button', { name: 'Receive and verify' }).click(); const go = s.getByRole('button', { name: 'Verify and make the packets' }); await expect(go).toBeDisabled();
     await s.getByRole('group', { name: /verified$/ }).nth(4).getByRole('button', { name: 'OK', exact: true }).click(); await expect(s.getByRole('list', { name: 'Changed pieces' }).getByRole('listitem')).toHaveCount(1); await expect(s.locator('li[data-changed]')).toHaveCount(1);
     await s.getByLabel('Verified ct of the OK pieces').fill('10.1'); await s.getByLabel('Verified ct of the rejected pieces').fill('4'); const d = s.getByRole('group', { name: 'Proposed and verified' });

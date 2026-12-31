@@ -238,6 +238,7 @@ function batchTable(name: string, q: URLSearchParams): any[] | null {
   if (name === 'cycles' && q.get('select') === 'batch_id') { const hit = all.find(([, b]) => b.cycle === eq('id')); return hit ? [{ batch_id: hit[1].id }] : []; }
   if (name === 'batches') { const hit = of(eq('id')) ?? all.find(([no]) => no === eq('batch_no')); return hit ? [{ id: hit[1].id, batch_no: hit[0] }] : null; }
   if (name === 'chocolates' && eq('batch_id')) { const c = of(eq('batch_id'))?.[1].choc; return c ? [{ id: c, chocolate_no: 'CH_1062', status: 'available', total_pieces: 30, current_weight: 242.25, weight: 242.25 }] : []; }
+  if (name === 'batch_cells' && q.get('select')?.includes('from_box_id')) return [1, 2, 3, 4].map((n) => ({ cell_no: n, from_box_id: n < 3 ? 'pkA' : 'pkB', block: { block_no: block(900 + n, 8).no }, seed: null }));
   if (name === 'batch_cells' && eq('batch_id')) return (of(eq('batch_id'))?.[1].pieces ?? []).map((id) => ({ block_id: id, seed_id: null }));
   if (name === 'batch_cells' && q.get('or')) return all.flatMap(([, b]) => b.pieces.filter((id) => q.get('or')!.includes(id)).map((id) => ({ batch_id: b.id, block_id: id, seed_id: null, created_at: ago(b.id === 'bx2x' ? 100 : 200) })));
   return null;
@@ -252,9 +253,9 @@ function table(name: string, q: URLSearchParams): any[] {
   if (name === 'parties') return [{ id: 'pt-gas', kind: 'supplier', service: 'gas', mobile: null, active: true, ...GAS }, { id: 'pt-sup', name: 'Test Supplier', kind: 'supplier', service: null, line2: null, mobile: null, address: null, gstin: null, active: true }];
   if (name === 'photos' && q.get('entity_id')?.includes('rd12')) return [1, 2].map((i) => ({ id: `rp${i}`, entity_id: 'rd12', entity_type: 'reading', storage_path: `mock/rp${i}.png`, kind: 'reading', taken_at: ago(8), created_by: null }));
   if ((name === 'seeds' || name === 'blocks') && q.get('select')?.includes('storage_boxes')) return BOXES.filter((b: any) => b.purpose === 'packet').flatMap((b: any) => (name === 'seeds' ? b.seeds ?? [] : b.items).map((i: any) => ({ id: i.id, box: { box_no: b.box_no, name: b.name } })));
+  if (name === 'piece_events') return [];
   if (name === 'readings') return eq('cycle_id') === 'cy9' ? READINGS : [];
   if (name === 'batches' && q.get('select') === 'sources') return [{ sources: [{ box_id: 'pkA', box_no: 'PKT-30', took: 2, took_ct: 4.3, before_ct: 12, left: 4, left_ct: 7.7, weighed: true }, { box_id: 'pkB', box_no: 'PKT-36', took: 2, took_ct: 4, took_about: true, before_ct: 8, left: 2, left_ct: 4, left_about: true }] }];   // 0184
-  if (name === 'batch_cells' && q.get('select')?.includes('from_box_id')) return [1, 2, 3, 4].map((n) => ({ cell_no: n, from_box_id: n < 3 ? 'pkA' : 'pkB' }));
   if (name === 'batches') { const id = eq('id'); return [...FLOOR.batches, ...FLOOR.machines.map((m) => m.batch).filter(Boolean)].filter((b: any) => !id || b.id === id); }
   return [];
 }
