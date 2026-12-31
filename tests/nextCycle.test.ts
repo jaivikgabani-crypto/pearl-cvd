@@ -1,4 +1,4 @@
-// Make a batch is one flow (0205): more than half from one batch and cycle = its next cycle.
+// Make a batch is one flow (0206): more than half from one batch and cycle = its next cycle.
 import { describe, expect, it } from 'vitest';
 import type { Batch } from '../src/lib/floor';
 import { cellRows, majority, majorityText, NO_PARENTS, type Parents, planOf, waiting, withWaiting } from '../src/lib/nextCycle';

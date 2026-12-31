@@ -1,4 +1,4 @@
--- 0205: the next cycle with pieces left out and added (batch.next), a mix that takes pieces out of waiting batches, and closed batches that let go of
+-- 0206: the next cycle with pieces left out and added (batch.next), a mix that takes pieces out of waiting batches, and closed batches that let go of
 -- their pieces after separation and polish. Aborts at the end (nothing kept).
 create or replace function pg_temp.push(k text, sess uuid, p jsonb, at timestamptz default now()) returns jsonb language plpgsql as $$
 declare r jsonb; begin set local role authenticated;

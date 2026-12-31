@@ -68,7 +68,7 @@ type FullCell = Cell & { piece_id: string; start_length?: number | null; x: numb
 
 /** Make a batch. Without a machine (Batches area, owner 03-12-2026) it waits for a machine and gets the machine code at its first start. */
 /** pick: a purchase's lot code (PS1002) from "Make a batch from these N pieces" (owner 20-12-2026): its available pieces are put on the holder, any size */
-type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string; /** ?continue= a batch no / id (0205): its pieces are put on the holder */ cont?: string | null };
+type LoadProps = { m?: Machine; floor: Floor; pieces: Pieces | null; done: () => void; pick?: string; /** ?continue= a batch no / id (0206): its pieces are put on the holder */ cont?: string | null };
 export default function LoadBatch(p: LoadProps) { return useIsOwner() ? <OwnerLooks what="Making a batch" back={p.done} /> : <LoadForm {...p} />; }
 function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   // 0190: the laser boxes are not offered; a Rejection Box piece only after "Trial run (from Rejection Box)"
@@ -76,7 +76,7 @@ function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   const trialFirst = (ids: string[], go: () => void) => { const n = ids.filter(bx.fromReject).length; if (!n) return false; setAskTrial({ n, go }); return true; };
   const DK = `batch:${m?.id ?? 'new'}`;   // form draft on this phone (owner 16-12-2026)
   const [bid] = useState(() => uuid());   // one id for this batch: Save tapped again after a dropped connection is the same batch, not a second one
-  // 0205: one flow. Waiting batches' pieces can go on again; more than half from one batch and cycle = its next cycle
+  // 0206: one flow. Waiting batches' pieces can go on again; more than half from one batch and cycle = its next cycle
   const live = useMemo(() => (m ? [] : waiting(floor)), [floor, m]);
   const pieces = useMemo(() => {
     if (!stockOnly || !live.length) return stockOnly; const have = new Set([...stockOnly.seeds, ...stockOnly.blocks].map((r) => r[0])); const own = live.flatMap(cellRows).filter((x) => !have.has(x.row[0]));
@@ -141,7 +141,7 @@ function LoadForm({ m, floor, pieces: all, done, pick, cont }: LoadProps) {
   // one total ct of all pieces is compulsory (0184); the calculated one beside it knows lots weighed together and what stays in an opened packet
   const board = useBoxBoard(), lotOf = useLotOf(); const [leftRead, setLeftRead] = useDraftState<LeftRead>(DK, 'left_ct', {}); const parts = useMemo(() => partPicks(board, usedIds), [board, usedIds]);
   const calc = holderCt(placed.map((c) => ({ id: c.piece_id, weight: c.start_weight, lot: lotOf(c.piece_id) })), parts, leftRead); const [typedW, setTypedW] = useDraftState(DK, 'total_weight', '');
-  // where each free piece comes from (piece_parents, 0205); the waiting batches say it themselves
+  // where each free piece comes from (piece_parents, 0206); the waiting batches say it themselves
   const [server, setServer] = useState<Parents>(() => memGet<Parents>('piece_parents') ?? NO_PARENTS);
   useEffect(() => { if (!online) return; let on = true; void supabase().rpc('piece_parents').then(({ data, error }) => { if (on && !error && data) { setServer(data as Parents); memItem('piece_parents', data); } }); return () => { on = false; }; }, [online]);
   const parents = useMemo(() => withWaiting(server, live), [server, live]);
@@ -240,7 +240,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
     const badH = placed.find((c) => oddHeight(c.start_height) || Number(c.start_height) < 0.05); if (badH) return setErr(`Piece ${badH.cell_no}: ${badH.start_height} mm cannot be right. Type mm, like 3.24.`);
     if (!typed) return setErr('Weigh all the pieces together and enter the Total Starting Weight.');
     const badLeft = parts.map((x) => ({ x, r: readLeft(x, leftRead) })).find(({ r }) => r.problem); if (badLeft) return setErr(`Remaining weight in ${peShown(badLeft.x.no).code}: ${badLeft.r.problem}. Correct it, or leave it empty.`);
-    // 0205: pieces of a waiting batch. Joined in one chocolate they stay together; from separate pieces any can go to a new batch
+    // 0206: pieces of a waiting batch. Joined in one chocolate they stay together; from separate pieces any can go to a new batch
     const stuck = placed.find((c) => { const b = liveOf.get(c.piece_id); return b && b.id !== next?.id && joined(b); });
     if (stuck) return setErr(`${batchTitle(liveOf.get(stuck.piece_id)!)} is joined in one chocolate: it goes in whole, on its own. Separate it at the laser first.`);
     if (next) {

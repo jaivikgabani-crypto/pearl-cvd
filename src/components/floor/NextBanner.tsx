@@ -3,7 +3,7 @@ import { PeCode } from '@/components/PeCode';
 import { batchHint } from '@/lib/floor';
 import { type Majority, majorityText, type Plan } from '@/lib/nextCycle';
 
-/** what the save will be, said live as pieces go on (0205): the batch's next cycle, or a new batch */
+/** what the save will be, said live as pieces go on (0206): the batch's next cycle, or a new batch */
 export default function NextBanner({ plan, top, asNew, onNew }: { plan: Plan; top: Majority | null; asNew: boolean; onNew: (v: boolean) => void }) {
   const m = plan.m ?? top; if (!m || m.parent.state === 'final' || m.parent.state === 'continued' || m.parent.state === 'bare') return null;
   const on = plan.kind !== 'new'; const name = plan.kind === 'next'

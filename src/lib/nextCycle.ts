@@ -1,4 +1,4 @@
-// Make a batch is one flow (0205, owner 31-12-2026): when more than half of the pieces on the holder come from one batch and cycle, it is that
+// Make a batch is one flow (0206, owner 31-12-2026): when more than half of the pieces on the holder come from one batch and cycle, it is that
 // batch's next cycle (C9 → C10); else it is a new batch. Nothing to choose, but "Start as new batch" is always there.
 import { canContinue, type Batch, type Floor, lastCycleNo, type PieceRow } from './floor';
 

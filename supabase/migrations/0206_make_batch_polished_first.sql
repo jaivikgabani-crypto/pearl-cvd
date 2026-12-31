@@ -1,10 +1,11 @@
--- 0205 (PR #189): Make a batch is one polished-first flow; more than half of one batch's pieces = its next cycle.
+-- 0206 (PR #189): Make a batch is one polished-first flow; more than half of one batch's pieces = its next cycle.
 -- 1. A closed batch (completed / cancelled, never had a Final cycle) does not keep pieces "in_batch": PKT-58 (10 blocks, polished 30-12) stayed
 --    there, because the laser separation and polish only asked "has it a batch cell?", never "is that batch still open?".
 -- 2. batch.next: the next cycle of a waiting batch with pieces left out (held) and others added, in one save.
 -- 3. batch.load `take`: pieces of a waiting batch can go into a new batch (the mix with no majority).
 -- 4. piece_parents(): which batch and cycle every free piece comes from.
 -- Additive and safe to run twice. No existing row is changed by this file.
+set local lock_timeout = '10s';
 
 -- ── 1. closed batches let go of their pieces ────────────────────────────────
 create or replace function public.batch_closed(p_batch uuid) returns boolean language sql stable security definer set search_path = public as $$
@@ -209,36 +210,36 @@ create or replace function pg_temp.patch(p_fn text, p_mark text, p_old text, p_n
 declare src text := pg_get_functiondef(p_fn::regprocedure);
 begin
   if src like '%' || p_mark || '%' then return; end if;
-  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0205: text not found exactly once in % (%)', p_fn, p_mark; end if;
+  if (length(src) - length(replace(src, p_old, ''))) / length(p_old) <> 1 then raise exception '0206: text not found exactly once in % (%)', p_fn, p_mark; end if;
   execute replace(src, p_old, p_new);
 end $f$;
 
 select pg_temp.patch('public.sync_required_permission(text)', 'batch.next', $q$when 'batch.load' then 'floor.load_batch'$q$, $q$when 'batch.load' then 'floor.load_batch' when 'batch.next' then 'floor.load_batch'$q$);
 select pg_temp.patch('public.sync_apply(text, jsonb, timestamptz)', 'batch_next', $q$  if p_kind = 'batch.continue' then return batch_continue(p, p_at); end if;$q$,
   $q$  if p_kind = 'batch.continue' then return batch_continue(p, p_at); end if;
-  if p_kind = 'batch.next' then return batch_next(p, p_at); end if;   -- 0205$q$);
+  if p_kind = 'batch.next' then return batch_next(p, p_at); end if;   -- 0206$q$);
 select pg_temp.patch('public.sync_apply_core(text, jsonb, timestamptz)', 'batch_take', $q$  r := sync_apply_floor(p_kind, p, p_at);$q$,
   $q$  if p_kind = 'batch.load' and jsonb_typeof(p->'take') = 'array' and not exists (select 1 from batches where id = nullif(p->>'batch_id', '')::uuid) then
-    perform batch_take(array(select v::uuid from jsonb_array_elements_text(p->'take') v), p_at); end if;   -- 0205
+    perform batch_take(array(select v::uuid from jsonb_array_elements_text(p->'take') v), p_at); end if;   -- 0206
   r := sync_apply_floor(p_kind, p, p_at);$q$);
 -- a batch that goes on from a closed one keeps its run name (the old one is part of its history)
-select pg_temp.patch('public.floor_batch_load(jsonb, timestamptz)', '/* 0205 */', $q$    if dup.id is not null then$q$,
-  $q$    if dup.id is not null and not /* 0205 */ (batch_closed(dup.id) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(p->'history') = 'array' then p->'history' else '[]'::jsonb end) v, batch_chain(v::uuid) c where c.id = dup.id)) then$q$);
+select pg_temp.patch('public.floor_batch_load(jsonb, timestamptz)', '/* 0206 */', $q$    if dup.id is not null then$q$,
+  $q$    if dup.id is not null and not /* 0206 */ (batch_closed(dup.id) and exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(p->'history') = 'array' then p->'history' else '[]'::jsonb end) v, batch_chain(v::uuid) c where c.id = dup.id)) then$q$);
 -- out of the box, and the box rules, as for every other way into a batch
 do $$ declare src text := pg_get_functiondef('public.box_after(text, jsonb)'::regprocedure); old text := $q$('batch.load', 'batch.pieces', 'batch.continue')$q$; begin
   if src not like '%batch.next%' then
-    if src not like '%' || old || '%' then raise exception '0205: box_after not patched'; end if;
+    if src not like '%' || old || '%' then raise exception '0206: box_after not patched'; end if;
     execute replace(src, old, $q$('batch.load', 'batch.pieces', 'batch.continue', 'batch.next')$q$); end if;
 end $$;
 do $$ declare f oid := (select oid from pg_proc where proname = 'box_ledger_add' and pronamespace = 'public'::regnamespace); src text := pg_get_functiondef(f); old text := $q$'batch.continue', 'cycle.start') then 'LOAD_BATCH'$q$; begin
   if src not like '%batch.next%' then
-    if src not like '%' || old || '%' then raise exception '0205: box_ledger_add not patched'; end if;
+    if src not like '%' || old || '%' then raise exception '0206: box_ledger_add not patched'; end if;
     execute replace(src, old, $q$'batch.continue', 'batch.next', 'cycle.start') then 'LOAD_BATCH'$q$); end if;
 end $$;
 -- packets of the pieces added by batch.next: only those, on top of what the batch already says about its packets
 select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', 'next_add', $q$b.created_at <> now() then return b.sources;$q$, $q$(b.created_at <> now() and not p ? 'next_add') then return b.sources;$q$);
-select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0205 new */', $q$where q.batch_id = b.id and q.deleted_at is null group by$q$,
-  $q$where q.batch_id = b.id and q.deleted_at is null and /* 0205 new */ (not p ? 'next_add' or (q.added_at_cycle = (p->>'next_add')::int and q.held_at_cycle is null)) group by$q$);
-select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0205 lot */', $q$md5(b.id || x.id::text)::uuid$q$, $q$md5(b.id || x.id::text || /* 0205 lot */ coalesce(p->>'next_add', ''))::uuid$q$);
-select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0205 both */', $q$update batches set sources = res where id = b.id;$q$,
-  $q$update batches set sources = /* 0205 both */ case when p ? 'next_add' then coalesce(sources, '[]'::jsonb) || res else res end where id = b.id;$q$);
+select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0206 new */', $q$where q.batch_id = b.id and q.deleted_at is null group by$q$,
+  $q$where q.batch_id = b.id and q.deleted_at is null and /* 0206 new */ (not p ? 'next_add' or (q.added_at_cycle = (p->>'next_add')::int and q.held_at_cycle is null)) group by$q$);
+select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0206 lot */', $q$md5(b.id || x.id::text)::uuid$q$, $q$md5(b.id || x.id::text || /* 0206 lot */ coalesce(p->>'next_add', ''))::uuid$q$);
+select pg_temp.patch('public.batch_load_measured(uuid, jsonb, timestamptz)', '/* 0206 both */', $q$update batches set sources = res where id = b.id;$q$,
+  $q$update batches set sources = /* 0206 both */ case when p ? 'next_add' then coalesce(sources, '[]'::jsonb) || res else res end where id = b.id;$q$);

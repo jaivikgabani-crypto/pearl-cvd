@@ -780,7 +780,7 @@ test.describe('make a batch from a part of a packet', () => {
   });
 });
 
-// 0205: one Make a batch; more than half from one batch and cycle = its next cycle
+// 0206: one Make a batch; more than half from one batch and cycle = its next cycle
 for (const theme of ['light', 'dark'] as const) test.describe(`make a batch, next cycle ${theme}`, () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const open = async (p: Page, base: string) => { await mockServer(p, base); await openAs(p, 'supervisor', theme, '/batches?make=1'); return p.getByRole('region', { name: 'Pieces', exact: true }); };

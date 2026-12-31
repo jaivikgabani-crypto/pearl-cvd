@@ -17,7 +17,7 @@ export function middle(hs: (number | null | undefined)[]): number | null {
   const k = v.length >> 1; return v.length % 2 ? v[k] : Math.round((v[k - 1] + v[k]) * 500) / 1000;
 }
 export type Kind = 'polish' | 'box' | 'run' | 'lot' | 'other' | 'live';
-export interface StockGroup { key: string; kind: Kind; list: Pick[]; ct: number; unweighed: number; heights: Spread | null; mid: number | null; odd: number; machine: string | null; run: string | null; /** packet no., or the lot code PS1002 */ no: string | null; name: string | null; ret?: Group; /** 'live': a waiting batch's own pieces (0205); polished = polish was the last thing done to it */ batch?: Batch; polished?: boolean }
+export interface StockGroup { key: string; kind: Kind; list: Pick[]; ct: number; unweighed: number; heights: Spread | null; mid: number | null; odd: number; machine: string | null; run: string | null; /** packet no., or the lot code PS1002 */ no: string | null; name: string | null; ret?: Group; /** 'live': a waiting batch's own pieces (0206); polished = polish was the last thing done to it */ batch?: Batch; polished?: boolean }
 /** the groups that are back from polish: a polish return, or a waiting batch whose last step was polish */
 export const isPolished = (g: StockGroup) => g.kind === 'polish' || !!g.polished;
 /** which packet a free piece lies in: piece id → packet */
@@ -42,7 +42,7 @@ export function stockGroups(pieces: Pieces | null, returns: PolishReturn[], boxe
   return [...out, ...[...by].map(([k, g]) => sum(k, g.kind, g.list, g.o))];
 }
 
-/** every waiting batch as one group: its pieces go on the holder together, or one by one (0205) */
+/** every waiting batch as one group: its pieces go on the holder together, or one by one (0206) */
 export function batchGroups(live: Batch[], polished: ReadonlySet<string>, used: ReadonlySet<string>): StockGroup[] {
   return live.flatMap((b) => { const list = cellRows(b).filter((x) => !used.has(x.row[0])); return list.length
     ? [sum(`w${b.id}`, 'live', list, { batch: b, polished: polished.has(b.id), no: b.batch_no, machine: list[0].row[8], run: list[0].row[9] })] : []; });

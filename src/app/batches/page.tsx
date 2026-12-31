@@ -32,7 +32,7 @@ function BatchesInner() {
   // owner 19-12-2026: the owner only looks — no Make a batch, no step buttons (Checklist, Load, Start, To laser …); an admin keeps all
   const owner = isOwner(person, boot); const can = (k: string) => !owner && canP(k);
   const params = useSearchParams(); const router = useRouter();
-  // one Make a batch (0205); ?make=1&continue=P1084 (or the old ?mode=same&batch=P1084) puts that batch's pieces on the holder
+  // one Make a batch (0206); ?make=1&continue=P1084 (or the old ?mode=same&batch=P1084) puts that batch's pieces on the holder
   const contKey = params.get('continue') ?? (params.get('mode') === 'same' ? params.get('batch') : null);
   const wantMake = params.get('make') === '1' || params.get('mode') === 'same' || params.get('continue') != null;
   const [making, setMaking] = useState(wantMake);

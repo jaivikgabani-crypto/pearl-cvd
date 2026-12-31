@@ -146,9 +146,9 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       for (const n of heldNow) delete now[String(n)];
       b.now_heights = now; b.route = route; continue;
     }
-    // 0205: pieces of a waiting batch taken into another one leave it
+    // 0206: pieces of a waiting batch taken into another one leave it
     if (it.kind === 'batch.load' && Array.isArray(p.take)) for (const b of f.batches) { b.cells = b.cells.filter((c) => !p.take.includes(c.piece_id)); b.total_pieces = b.cells.length; }
-    // the next cycle of a waiting batch (0205): held pieces leave it, added ones join it, heights and weight are in
+    // the next cycle of a waiting batch (0206): held pieces leave it, added ones join it, heights and weight are in
     if (it.kind === 'batch.next') {
       const b = f.batches.find((x) => x.id === p.batch_id); if (!b) continue;
       const out = new Set((p.hold ?? []).map((h: { piece_id: string }) => h.piece_id)); const h: Record<string, number> = p.heights ?? {};
