@@ -134,7 +134,7 @@ function Cockpit() {
             <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
               {r.tick && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${r.title} ${l.no}`} />}
               <Lines name={r.title} status={r.status} tag={l.no} sub={line([KIND[l.kind], ...amount(l.pcs, l.ct, l.about), waitTime(l)])}
-                extra={<>{!r.step && r.box && <span className="inline-flex items-center gap-1"><span aria-hidden>→</span><ToBox b={r.box} /></span>}{!r.step && r.wrong && <span data-now-in>now in {boxTitle(r.wrong)}</span>}</>} /></label>
+                extra={<>{!r.step && r.box && <span className="inline-flex items-center gap-1"><span aria-hidden>→</span><ToBox b={r.box} /></span>}{r.step !== 'decide' && r.wrong && <span data-now-in>now in {boxTitle(r.wrong)}</span>}</>} /></label>
             {menu(l).length > 0 && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${r.title} ${l.no}`} onClick={() => setMore(l.key)}>⋯</button>}
           </div>
           {r.step === 'decide' ? <p className="mt-1"><Link href="/hold" className={chip}>Mark OK / REJECT</Link></p>

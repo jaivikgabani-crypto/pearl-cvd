@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { lotRun } from '../src/lib/holdCustody';
 import { holdStatus, lotStanding, ranOf } from '../src/lib/lotStanding';
+import { firstStep, type WaitLot } from '../src/lib/boxWaiting';
 import type { BoxRole } from '../src/lib/boxRole';
 
 const box = (n: number, role: BoxRole) => ({ id: `id${n}`, box_no: `BOX-${n}`, role });
@@ -39,4 +40,16 @@ describe('run name and cycle of a row', () => {
   it('several', () => expect(lotRun([n('PE12', 3), n('PE07', 2)])).toBe('Mixed · max C3'));
   it('a moved batch leads with where it is, and the cycle can come from the batch', () =>
     expect(lotRun([{ ran: ranOf({ machine: 'PE22', now_machine: 'PE20', run: 'MAY03' }, 4) }])).toBe('PE20/PE22 · MAY 03 · C4'));
+});
+
+// owner 31-12-2026: P1014 (2 held pieces, recorded in BOX-1, no packet) was ticked straight into a Vault box, with no packet and no label
+describe('firstStep', () => {
+  const lot = (kind: WaitLot['kind'], o: Partial<WaitLot> = {}) => ({ kind, hold: null, box_id: null, packet_id: null, ...o }) as WaitLot;
+  it('held pieces in no packet need one first, OK and REJECT, recorded in a box or not', () => {
+    for (const hold of ['OK', 'REJECT'] as const) for (const box_id of [null, 'BOX-1']) expect(firstStep(lot('held', { hold, box_id }))).toBe('packet');
+    expect(firstStep(lot('held', { hold: '?' }))).toBe('decide');
+  });
+  it('packets, chocolates and whole batch lots are ticked straight in', () => {
+    expect([lot('held', { hold: 'OK', packet_id: 'k' }), lot('packet', { hold: 'REJECT', packet_id: 'k' }), lot('chocolate'), lot('pieces')].map(firstStep)).toEqual([null, null, null, null]);
+  });
 });

@@ -87,7 +87,7 @@ export default function BoxWaiting({ compact }: { compact?: boolean }) {
           {href && <Link href={href} className={chip} aria-label={`Print label: ${name}`}>Label</Link>}
           {actions(l).length > 0 && <button type="button" className={`${chip} w-11 !px-0`} aria-haspopup="dialog" aria-label={`More for ${name}`} onClick={() => setMore(l.key)}>⋯</button>}
         </div>
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600"><span className="tabular-nums">{sub(l)}{when && <> · <span className="whitespace-nowrap">{when}</span></>}</span>{!step && b && <ToBox b={b} />}{!step && wrong && <span data-now-in>now in {boxTitle(wrong)}</span>}</p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600"><span className="tabular-nums">{sub(l)}{when && <> · <span className="whitespace-nowrap">{when}</span></>}</span>{!step && b && <ToBox b={b} />}{step !== 'decide' && wrong && <span data-now-in>now in {boxTitle(wrong)}</span>}</p>
         {!!l.plan?.length && <p className="mt-1 truncate rounded-lg bg-slate-500/10 px-2 py-1 text-xs font-medium text-slate-800" aria-label="Laser plan">{l.plan.join(' · ')}</p>}
         {step === 'decide' ? <p className="mt-1"><Link href="/hold" className={chip}>Mark OK / REJECT</Link></p>
           : step === 'packet' ? <p className="mt-1">{mk.make ? <button type="button" className={chip} onClick={() => mk.make!(l)}>Make packet + label</button> : <span className="text-sm text-slate-600">Packet first</span>}</p> : null}

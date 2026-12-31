@@ -84,12 +84,17 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   // PE12 · JUN 02 · C5 (P1014): rejected pieces still recorded in Hold for Laser showed "REJECT" and the blue "Hold for Laser" badge together
   { name: 'lab-stock-reject', role: 'admin', path: '/', act: async (p) => { await labStock(p); const row = p.locator('[data-lot="held"]').filter({ hasText: 'P1014' });
     await expect(row.locator('[data-run]')).toHaveText('PE12 · JUN 02 · C5'); await expect(row.getByText('REJECT', { exact: true })).toBeVisible();
-    await expect(row.locator('[data-to-box]')).toHaveCount(1); await expect(row.locator('[data-to-box]')).toHaveAttribute('data-to-box', 'reject'); await expect(row.locator('[data-now-in]')).toHaveText('now in Hold for Laser'); } },
+    await expect(row.locator('[data-to-box]')).toHaveCount(0); await expect(row.locator('[data-now-in]')).toHaveText('now in Hold for Laser');
+    // two loose pieces, recorded in BOX-1 but in no packet: no tick, packet and label first
+    await expect(row.getByRole('checkbox')).toHaveCount(0); await expect(row.getByRole('button', { name: 'Make packet + label' })).toBeVisible(); } },
+  { name: 'lab-stock-packet', role: 'admin', path: '/', here: true, act: async (p) => { await labStock(p); await p.locator('[data-lot="held"]').filter({ hasText: 'P1014' }).getByRole('button', { name: 'Make packet + label' }).click(); await typePin(p);
+    await expect(p).toHaveURL(/\/packet\?id=.+&print=label/); await expect.poll(() => lastSaved('box.create')?.block_ids).toEqual(['p14x', 'p14y']); expect(lastSaved('box.confirm')).toBeFalsy(); } },
   { name: 'lab-stock-bulk', role: 'admin', path: '/', here: true, act: async (p) => { await labStock(p); const lab = p.getByRole('region', { name: 'Lab stock today' });
-    await lab.getByRole('checkbox', { name: /P1014$/ }).check(); await lab.getByRole('checkbox', { name: /CH_1101$/ }).check(); await lab.getByRole('checkbox', { name: /PKT-22$/ }).check();
+    await expect(lab.getByRole('checkbox', { name: /P10(08|14)$/ })).toHaveCount(1);   // the separate pieces of P1008: no held lot has a tick
+    await lab.getByRole('checkbox', { name: /CH_1062$/ }).check(); await lab.getByRole('checkbox', { name: /CH_1101$/ }).check(); await lab.getByRole('checkbox', { name: /PKT-22$/ }).check();
     const bar = p.getByRole('region', { name: 'Put the ticked lots in their boxes' }); await expect(bar).toContainText('3 ticked'); await expect(bar).toBeInViewport(); if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/lab-stock-bar-${p.viewportSize()!.width}-${await p.evaluate(() => localStorage.getItem('pearl-theme'))}.png` });
     await bar.getByRole('button', { name: 'Put 3 in their boxes · Admin PIN' }).click(); await typePin(p);
-    await expect.poll(() => (lastSaved('box.confirm')?.lots as { key: string; box_id: string }[] | undefined)?.map((l) => `${l.key}>${l.box_id}`).sort()).toEqual(['chocolate:ch101>BOX-1', 'held:p1014>BOX-3', 'packet:PKT-22>BOX-3']); } },
+    await expect.poll(() => (lastSaved('box.confirm')?.lots as { key: string; box_id: string }[] | undefined)?.map((l) => `${l.key}>${l.box_id}`).sort()).toEqual(['chocolate:ch101>BOX-1', 'chocolate:ch62>BOX-1', 'packet:PKT-22>BOX-3']); } },
   // nobody else: not the floor, not the stations, not the Owner (who only looks)
   ...(['operator', 'supervisor', 'laser', 'polish', 'owner'] as const).map((role) => ({ name: `lab-stock-hidden-${role}`, role, path: '/', act: async (p: Page) => { await expect(p.getByRole('heading', { name: /^Good / })).toBeVisible(); await p.waitForTimeout(600);
     await expect(p.getByRole('region', { name: 'Lab stock today' })).toHaveCount(0);
