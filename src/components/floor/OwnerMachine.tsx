@@ -38,7 +38,7 @@ import PauseEdit from './PauseEdit';
 import ShutdownEdit from './ShutdownEdit';
 import { isOwner } from '@/lib/desk';
 import { isOpen, useRecipesHidden, withoutGases } from '@/lib/recipeLock';
-import { buildFeed, health, type PlcHours, STAGE_WORD, type Stage, useLive, useRunSignal } from '@/lib/runSignal';
+import { buildFeed, health, type PlcHours, STAGE_WORD, type Stage, useLive, useRunSignal, useShownSeries } from '@/lib/runSignal';
 import { plcOf, useTelemetry } from '@/lib/telemetry';
 import { PLC_PARAMS, plcParams, pointsOf, type Series } from '@/lib/plcSeries';
 import PlcMark from './PlcMark';
@@ -155,9 +155,9 @@ export function OwnerRun({ m, d, actions, go, onFloor, holder, startTime, pick, 
   const tel = useTelemetry(person?.personId);
   const plc: PlcHours | null = (running && plcOf(tel.list, cyc.id)) || sig?.hours || null;
   const plcGrowth = plc?.growth_h || null;
-  const series = useLive<Series>(tab === 'params' && person && cyc.start_at ? `series:${person.personId}:${cyc.id}${isOpen(person.personId) ? ':open' : ''}` : null,
+  const series = useShownSeries(useLive<Series>(tab === 'params' && person && cyc.start_at ? `series:${person.personId}:${cyc.id}${isOpen(person.personId) ? ':open' : ''}` : null,
     () => supabase().rpc('telemetry_series', { p_machine: m.id, p_from: new Date(Date.parse(cyc.start_at) - 3_600_000).toISOString(),
-      p_to: cyc.end_at ?? (shutAt ? new Date(Date.parse(shutAt) + 6 * 3_600_000).toISOString() : null) }), running ? 60_000 : 0);
+      p_to: cyc.end_at ?? (shutAt ? new Date(Date.parse(shutAt) + 6 * 3_600_000).toISOString() : null) }), running ? 60_000 : 0));
   const logged = plcParams(series, sealed);
   const logOf = (key?: string) => (key && !(sealed && PLC_PARAMS.find((x) => x.key === key)?.gas) ? pointsOf(series, key) : []);
 

@@ -10,7 +10,7 @@ import { isOpen } from '@/lib/recipeLock';
 import { fmtN } from '@/lib/runInsight';
 import { PLC_PARAMS, pointsOf, type Series } from '@/lib/plcSeries';
 import type { FeedEntry } from '@/lib/runFeed';
-import { useLive } from '@/lib/runSignal';
+import { useLive, useShownSeries } from '@/lib/runSignal';
 import { supabase } from '@/lib/supabase';
 
 const TZ = 'Asia/Kolkata';
@@ -91,8 +91,8 @@ export default function FeedDetail<P>({ e, title, machineId, who, connected, lab
   // exact machine times: what the log was paired with, else when this card's own signal began and ended
   const times = e.plc?.length ? e.plc : !digest && e.span ? [{ t: 'Started', at: e.span.from }, ...(e.span.to !== e.span.from ? [{ t: 'Ended', at: e.span.to }] : [])] : [];
   const from = digest ? Date.parse(span.from) : Date.parse(span.from) - 30 * MIN, to = digest ? Date.parse(span.from) + 12 * HOUR : Date.parse(span.to) + 30 * MIN;
-  const series = useLive<Series>(connected && who ? `detail:${who}:${e.id}:${from}:${to}${raw ? ':open' : ''}` : null,
-    () => supabase().rpc('telemetry_series', { p_machine: machineId, p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() }));
+  const series = useShownSeries(useLive<Series>(connected && who ? `detail:${who}:${e.id}:${from}:${to}${raw ? ':open' : ''}` : null,
+    () => supabase().rpc('telemetry_series', { p_machine: machineId, p_from: new Date(from).toISOString(), p_to: new Date(to).toISOString() })));
   const rows = digest ? [] : edgeRows(series ?? null, span, raw, e.moves);
   const wrote = digest ? e.notes ?? [] : [e];
   const said = wrote.filter((x) => x.lines.length || x.plan || x.defects?.length || x.events?.length);

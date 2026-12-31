@@ -6,14 +6,18 @@ The per-minute values include the water flows and temperatures from every log ro
 dips and spikes. A PC installed before 29-12-2026 sends only the latest water reading: run `install_pe01.ps1` again on it to update.
 The log as known has no set point columns (`--check` prints the column names: look there on each new reactor).
 With nothing new, an empty post every 5 minutes says the PC is there (an alarm's "active for" time runs on it).
-Recipes (needs migration `0198`): every `.rcp` in `C:\MPCVD\Part A Recipe` is read (read only, again when a file changes) and
-the live gases, pressure and power are matched against every step and the pressure / power ramps between steps. The app gets the
-recipe's name and the gas set points there; everyone sees the name and each gas's % from its set point, the CH4 / N2 / CO2 / Ar
-numbers only an unlocked Owner. `k1 / m1` = two recipes fit equally. Plasma off (forward power under 50 W) = no recipe. Plasma
-on always names one, so a far-off gas shows as an Alert: when nothing matches, the run's last matched recipe while pressure and
-power still fit it, else the nearest step. LabVIEW may leave old bytes after a shorter `.rcp`; they are ignored.
+Recipes (needs migration `0198`): every `.rcp` in `C:\MPCVD\Part A Recipe` is read (read only, again when a file changes).
+In a `.rcp` `0.00` means "leave as it is" and `-0.01` means off. A **full** recipe (it sets pressure or power) is matched by
+pressure and power within 10 %, the gases it sets and the ramps between its steps. An **overlay** (gases only: `m1`, `k1`,
+`Treatment Run`…) is matched by its gases, and of two that fit the one that accounts for every flowing gas wins. Set points are
+sent only for the gases the recipe sets; everyone sees the name and each gas's % from its set point, the CH4 / N2 / CO2 / Ar
+numbers only an unlocked Owner. `k1 / m1` = two recipes fit equally. One wrong gas still names the recipe (so the app shows
+the Alert); when nothing matches, the run's last matched recipe is kept while the plasma is on (full: pressure and power still
+fit; overlay: one of its gases still flows), else no recipe is shown. LabVIEW may leave old bytes after a shorter `.rcp`.
+When the operator did not start a new run file, `C:\MPCVD\Data\Online` (no header, written every ~3 s) is used after the run
+log has stood still for 3 minutes: one point a minute, without plenum pressure, water, CDA, valves and rotary pump.
 Another folder: add `"recipe_dir"` to `config.json`. To update a PC, run `install_pe01.ps1` again.
-A run file of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
+A run file (or `Online`) of 50 MB or more is read every 5 minutes. No internet: kept in `spool.jsonl` and sent later.
 
 ## Once for the whole app (owner)
 1. Apply migration `0187_telemetry.sql` (GitHub → Actions → "Apply migrations to Neon").

@@ -87,6 +87,8 @@ export function codeError(a: CodeAnswer): string {
   if (a.error === 'NOT_ENROLLED') return 'The Authenticator was reset. Close this and set it up again.';
   return 'No internet: the server could not be reached. Try again.';
 }
+/** the gases that are the recipe (H2 is not): their alert pills, drift cards and drift charts go with the lock */
+export const SEALED_GASES = ['ch4', 'n2', 'co2', 'ar', 'o2'] as const;
 /** the gases of a hand-written reading: the recipe, so not for a locked Owner */
 export const GAS_KEYS = ['ch4', 'n2', 'o2', 'ar'] as const;
 export function withoutGases<T extends object>(rows: T[]): T[] {

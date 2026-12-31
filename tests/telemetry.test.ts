@@ -2,7 +2,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reactorAlerts } from '../src/lib/command';
 import { isCleared, normalizeAlarm } from '../src/lib/alarmRules';
-import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasAlerts, gasChecks } from '../src/lib/telemetry';
+import { deskText, agoText, autofill, healthAlarm, isFresh, isOn, type Live, gasAlerts, gasChecks, lockedLive } from '../src/lib/telemetry';
+import { lockedSeries, lockedSignal, type RunSignal } from '../src/lib/runSignal';
 import { forgetLogin, ingest, shapePayload, type Deps } from '../src/lib/telemetryIngest';
 
 const now = Date.parse('2026-12-28T06:00:00Z');
@@ -158,5 +159,25 @@ describe('ingest route', () => {
     expect((await ingest(req(good()), deps({ message: 'BAD_TOKEN' }))).status).toBe(401);
     expect((await ingest(req(good()), deps({ message: 'MACHINE_MISMATCH (this token belongs to PE02)' }))).status).toBe(403);
     expect(await ingest(req(good()), deps({ message: 'connection reset' }))).toEqual({ status: 502, body: { error: 'TELEMETRY_FAILED' } });
+  });
+});
+
+describe('a locked Owner (31-12-2026): no recipe name and no sensitive gas, H2 stays', () => {
+  it('on a live card and board tile', () => {
+    const got = lockedLive(live({ detected_recipe: 'm1', gas_check: { h2: { diff: 6, status: 'alert' }, ch4: { status: 'alert' }, n2: { diff: 3, status: 'drift' }, co2: { diff: -75, status: 'alert' }, ar: { status: 'off' } } }));
+    expect(got.detected_recipe).toBeNull();
+    expect(gasChecks(got).map((g) => g.key)).toEqual(['h2']);
+    expect(gasAlerts(got).map((g) => g.text)).toEqual(['H2 Alert +6%']);
+    expect([got.temperature_c, got.fp_w, got.pres_chamber_torr, got.h2]).toEqual([973.6, 5850.2, 90.004, 500]);
+    expect(lockedLive(live()).gas_check).toBeUndefined();
+  });
+  it('in the Run Feed and its charts', () => {
+    const e = (key: string) => ({ kind: 'fault', key }) as RunSignal['events'][number];
+    const s = lockedSignal({ connected: true, hours: null, stage: null, alarms: [], shifts: [], recipes: [{ name: 'm1', from: ago(9), to: ago(0) }], events: ['rp', 'drift_h2', 'drift_ch4', 'drift_n2', 'drift_co2', 'drift_ar'].map(e) });
+    expect(s.recipes).toEqual([]);
+    expect(s.events.map((x) => x.key)).toEqual(['rp', 'drift_h2']);
+    const row = { at: ago(1), recipe: 'm1', stats: { temperature_c: [1, 1, 1, 1], h2_drift: [1, 1, 1, 1], ch4_drift: [1, 1, 1, 1], co2_drift: [1, 1, 1, 1] } } as never;
+    const out = lockedSeries({ step: 5, hours: [row], points: [row] });
+    for (const r of [...out.hours, ...out.points]) expect([r.recipe, Object.keys(r.stats)]).toEqual([null, ['temperature_c', 'h2_drift']]);
   });
 });
