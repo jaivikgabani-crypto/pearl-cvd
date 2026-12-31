@@ -12,8 +12,8 @@ describe('to put in box (0177)', () => {
     expect(boxesFor(lot({ kind: 'packet', hold: 'REJECT' }), boxes).map((b) => b.box_no)).toEqual(['BOX-3']);
     expect(boxesFor(lot(), [{ ...boxes[1], role: null }])).toHaveLength(1);
   });
-  it('held pieces: choose first, then their packet; in a box or packet already they are only confirmed', () => {
-    expect(firstStep(lot({ kind: 'held', hold: '?' }))).toBe('decide'); expect(firstStep(lot({ kind: 'held', hold: 'OK' }))).toBe('packet'); expect(firstStep(lot({ kind: 'held', hold: 'OK', box_id: 'b' }))).toBeNull();
+  it('held pieces: choose first, then their packet; only pieces in a packet already are confirmed as they are (owner 31-12-2026)', () => {
+    expect(firstStep(lot({ kind: 'held', hold: '?' }))).toBe('decide'); expect(firstStep(lot({ kind: 'held', hold: 'OK' }))).toBe('packet'); expect(firstStep(lot({ kind: 'held', hold: 'OK', box_id: 'b' }))).toBe('packet');
     expect(firstStep(lot({ kind: 'held', hold: 'OK', packet_id: 'p' }))).toBeNull(); expect(firstStep(lot())).toBeNull(); expect(firstStep(lot({ kind: 'pieces' }))).toBeNull();
   });
   it('label links and the tag', () => {
