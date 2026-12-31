@@ -1,4 +1,4 @@
--- 0205 (PR #187): Make a batch is one polished-first flow; more than half of one batch's pieces = its next cycle.
+-- 0205 (PR #189): Make a batch is one polished-first flow; more than half of one batch's pieces = its next cycle.
 -- 1. A closed batch (completed / cancelled, never had a Final cycle) does not keep pieces "in_batch": PKT-58 (10 blocks, polished 30-12) stayed
 --    there, because the laser separation and polish only asked "has it a batch cell?", never "is that batch still open?".
 -- 2. batch.next: the next cycle of a waiting batch with pieces left out (held) and others added, in one save.
