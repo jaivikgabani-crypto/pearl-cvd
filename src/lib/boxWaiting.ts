@@ -22,8 +22,9 @@ export function useBoxWaiting(): { data: Waiting | null; reload: () => Promise<v
   useMemo(() => rememberBoxes(data?.boxes), [data]);
   return { data, reload };
 }
-/** what a person has to do first: choose OK / REJECT, or make the packet of the held pieces */
-export const firstStep = (l: WaitLot): 'decide' | 'packet' | null => (l.hold === '?' ? 'decide' : l.kind === 'held' && !l.box_id && !l.packet_id ? 'packet' : null);
+/** what a person has to do first: choose OK / REJECT, or make the packet of the held pieces. Held pieces in no packet go in no Vault box, even when
+ *  they are already recorded in one (owner 31-12-2026): packet and label first */
+export const firstStep = (l: WaitLot): 'decide' | 'packet' | null => (l.hold === '?' ? 'decide' : l.kind === 'held' && !l.packet_id ? 'packet' : null);
 /** only the boxes the rules allow (0190): a chocolate waits for the laser; separate pieces are not lasered; a held lot goes by its OK / REJECT */
 export const boxesFor = (l: WaitLot, boxes: WaitBox[]) => boxes.filter((b) => mayHold(b, l.kind === 'chocolate' ? { chocolate: true }
   : { states: [l.hold === 'REJECT' ? 'reject' : l.hold === 'OK' ? 'ok' : l.kind === 'pieces' ? 'needs_laser' : null] }) && !(b.role === 'reject' && l.kind !== 'chocolate' && l.hold !== 'REJECT'));

@@ -42,7 +42,7 @@ export function ShiftDesk({ now }: { now: number }) {
   </>;
 }
 
-export default function AdminDesk({ now }: { now: number }) {
+export default function AdminDesk({ now, cockpit }: { now: number; /** Lab Stock Today is above: its box list is not said twice */ cockpit?: boolean }) {
   const { person, boot, can } = useSession(); const { floor } = useFloor();
   const [c, setC] = useState({ pending: 0, conflict: 0 });
   useEffect(() => { const load = () => { void counts().then(setC); }; load(); return subscribe(load); }, []);
@@ -52,7 +52,7 @@ export default function AdminDesk({ now }: { now: number }) {
   return (
     <>
       <FinalApprovals />
-      <BoxWaiting compact />
+      {!cockpit && <BoxWaiting compact />}
       <Section title="Needs attention">
         <List>
           {c.conflict > 0 && <Row href="/sync" lead={<Icon k="sync" tone="red" />} title={`${c.conflict} entr${c.conflict === 1 ? 'y needs' : 'ies need'} review`} sub="The server refused them: fix or discard" />}
