@@ -15,7 +15,7 @@ import ScanField from '@/components/ScanField';
 import RouteLine from '@/components/RouteLine';
 import { replyOf, type ScanReply } from '@/components/ScanChoice';
 import { avgOf, ctStats, ctText, factsText, weigh } from '@/lib/facts';
-import { batchFacts } from '@/lib/lotFacts';
+import { batchFacts, batchStats } from '@/lib/lotFacts';
 import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/route';
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import { TwoSignOff } from '@/components/SignOff';
@@ -24,7 +24,7 @@ import { repeats } from '@/lib/passes';
 import { act, type Batch, batchHint, batchTitle, type Pieces } from '@/lib/floor';
 import { layoutVer } from '@/lib/layout';
 import { uuid } from '@/lib/outbox';
-import { type PolishBatch, type PolishJob, SIDES, type Side, sidesText } from '@/lib/polish';
+import { partText, type PolishBatch, type PolishJob, SIDES, type Side, sidesText } from '@/lib/polish';
 import { useSession } from '@/lib/session';
 import { pickedOr, staffFor, staffName } from '@/lib/staff';
 import { fromShortCode, shortCode } from '@/lib/shortcode';
@@ -133,7 +133,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
   // entering weight of each job (0194): compulsory; filled in only when exactly known
   const jobCt = groups.map((g) => {
     const list = picked.filter((p) => (p.batch_id ?? '') === g); const b = waiting.find((x) => x.id === g);
-    const known = knownCt(list.map(ctOf), b && !b.rest && b.cells.length === list.length ? b.weight_now : null);
+    const known = knownCt(list.map(ctOf), b && !b.rest && !b.laser && b.cells.length === list.length ? b.weight_now : null);
     const key = lotKey(list.map((p) => p.key)); const value = ctFor(typedCt[g], key, known);
     return { g, key, known, value, ct: ctValue(value), label: groups.length > 1 ? `Entering weight (ct) · ${g ? peText(peShown(list[0].batch_no ?? 'Batch', b ? batchHint(b) : undefined)) : 'stock pieces'}` : 'Entering weight (ct)' };
   });
@@ -157,7 +157,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       const base = { job_id: uuid(), total_ct: jobCt.find((x) => x.g === g)!.ct, side: jobSide, issued_to: taker, notes: notes.trim() || null, count: list.length, summary: sidesText(list.map(eff)), view,
         override_reason: override.trim() || null, ...(before(g) ? { rework: { no: before(g)!.no, why: why.trim() } } : {}) };
       if (g) {
-        const b = waiting.find((x) => x.id === g)!; const all = !b.rest && b.cells.length === list.length;
+        const b = waiting.find((x) => x.id === g)!; const all = !b.rest && !b.laser && b.cells.length === list.length;
         await act('polish.issue', { ...base, batch_id: g, layout_version: list[0].ver ?? 0, batch_no: list[0].batch_no, cells: all ? [] : list.map((p) => p.cell_no),
           piece_sides: Object.fromEntries(list.filter((p) => eff(p) !== jobSide).map((p) => [String(p.cell_no), eff(p)])) }, person.id, undefined, undefined, { draft: DK });
       } else {
@@ -196,7 +196,8 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
             <PeCode no={r.no} /><span className="block text-xs text-slate-500">{r.batch_no ? `${r.name ? `${r.name} · ` : ''}${r.batch_no} · piece ${r.cell_no}` : 'stock'} </span><span className="block break-words text-sm text-slate-600">{facts(r)}</span></button></li>)}
         </ul>}
         {q.trim().length >= 2 && !results.length && <p className="mt-2 text-sm text-slate-500">No seed / block in stock or in a waiting batch matches.</p>}
-        <WaitingBatches list={due.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))} />
+        <WaitingBatches list={due.filter((b) => !picked.some((p) => p.batch_id === b.id))} onAdd={(b) => add(batchPicks(b))}
+          facts={(b) => (b.laser ? factsText({ ...batchStats(b), ...ctStats(batchPicks(b).map(ctOf)) }) : batchFacts(b))} />
 
         {picked.length > 0 && <ul className="mt-3 divide-y divide-slate-100" aria-label="Pieces to polish">{picked.map((p) => (
           <li key={p.key} className="flex flex-wrap items-center gap-2 py-2">
@@ -234,7 +235,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
 
 /** "Waiting for polish" (floor 21-12-2026: 16+ batches were a wall of pills above the search): search + scan stay at the top of the card;
  *  this is a folded list under it, open by itself only for a few batches, one slim row per batch in a scrolling box */
-function WaitingBatches({ list, onAdd }: { list: PolishBatch[]; onAdd: (b: PolishBatch) => void }) {
+function WaitingBatches({ list, onAdd, facts }: { list: PolishBatch[]; onAdd: (b: PolishBatch) => void; facts: (b: PolishBatch) => string }) {
   const [open, setOpen] = useState<boolean | null>(null);
   if (!list.length) return null;
   const shown = open ?? list.length <= 4;
@@ -244,6 +245,6 @@ function WaitingBatches({ list, onAdd }: { list: PolishBatch[]; onAdd: (b: Polis
         <span>Waiting for polish · add a whole batch <span className="text-slate-500">({list.length})</span></span><span aria-hidden className="text-slate-500">{shown ? '▴' : '▾'}</span></button>
       {shown && <ul className="max-h-60 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200" aria-label="Batches waiting for polish">{list.map((b) => (
         <li key={b.id}><button type="button" onClick={() => onAdd(b)} className="flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm active:bg-slate-100">
-          <span className="font-semibold text-slate-900" aria-hidden>+</span><span className="min-w-0 flex-1 py-1.5"><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /><span className="block break-words text-xs text-slate-600">{b.rest ? `${b.cells.length} of ${b.rest.of} left · ` : ''}{batchFacts(b)}</span></span></button></li>))}</ul>}
+          <span className="font-semibold text-slate-900" aria-hidden>+</span><span className="min-w-0 flex-1 py-1.5"><PeCode no={b.batch_no ?? 'Batch'} hint={batchHint(b)} now /><span className="block break-words text-xs text-slate-600">{partText(b) ? `${partText(b)} · ` : ''}{facts(b)}</span></span></button></li>))}</ul>}
     </div>);
 }

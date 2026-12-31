@@ -132,7 +132,7 @@ export function useLaser() {
     const stop = poll(() => { void refreshLaser(); }, 60_000);
     return () => { listeners.delete(show); stop(); };
   }, []);
-  return { laser, issuedIds };
+  return { laser, issuedIds, /** read from the server, not only from this phone */ fresh: fetched };
 }
 
 /** Size band from height, preferring the 10/10 family (same rule as the server's band_for_height). */
