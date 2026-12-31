@@ -23,7 +23,7 @@ import { useNumKeys } from '@/lib/numkeys';
 import { exactQuery, lotCode, lotMatch, nextEmptyCell, pieceFilter, sizeFits, sizeQuery } from '@/lib/pieceSearch';
 import HistoryPicker from '@/components/HistoryPicker';
 import { type Candidate, cyclesText } from '@/lib/runHistory';
-import { oddOnes, type Pick, spread, spreadText } from '@/lib/batchSources';
+import { avgText, oddOnes, type Pick, spread } from '@/lib/batchSources';
 import { closest, leftText, middle, oddHeight, sizeOf } from '@/lib/pickPieces';
 import PieceSources from './PieceSources';
 import LeftBack from './LeftBack';
@@ -247,14 +247,14 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       if (joined(next) && (left.length || added.length)) return setErr('The pieces are joined in one chocolate: all of them go in, and none is added. Separate it at the laser first.');
       const open = left.filter((c) => !holdParts(hold[c.piece_id!] ?? '').tag); if (open.length) return setErr(`Left back: piece ${open.map((c) => c.cell_no).join(', ')}: tap OK or REJECT, or put it back.`);
       const light = left.filter((c) => !(Number(own[c.piece_id!]) > 0)); if (light.length) return setErr(`Left back: piece ${light.map((c) => c.cell_no).join(', ')}: weigh it on its own and enter its ct.`);   // it leaves the group (0184)
-      const moved = added.length > 0 || (!!next.layout?.rows && (next.layout.rows.join() !== layout.rows.join() || placed.some((c) => { const was = next.cells.find((x) => x.piece_id === c.piece_id); return was && (was.row !== c.row || was.col !== c.col); })));
       const offNext = [...off, ...slots.filter((s) => !at(s.row, s.col)).map((s) => slotKey(s, layout.rows))];
       return gate(`Continue ${batchTitle(next)}`, async () => {
         await act('batch.next', { id: bid, batch_id: next.id, layout_version: vers[next.id] ?? layoutVer(next), total_weight: typed, ...packetsPayload(parts, leftRead),
           heights: Object.fromEntries(placed.map((c) => [c.piece_id, Number(c.start_height)])),
           hold: left.map((c) => { const h = holdParts(hold[c.piece_id!] ?? ''); return { cell_id: c.id, cell_no: c.cell_no, piece_id: c.piece_id, reason: holdText(h.tag!, h.why), weight: Number(own[c.piece_id!]) }; }),
           add: added.map((c) => ({ piece_type: c.piece_type, piece_id: c.piece_id, piece_no: c.piece_no })),
-          ...(moved ? { cells: placed.map((c) => ({ piece_id: c.piece_id, row: c.row, col: c.col, x: c.x, y: c.y })), layout: { rows: layout.rows, size: ss, off: offNext }, holder_size: D } : {}), photos }, person.id, undefined, undefined, { draft: DK });
+          // always sent, as for a new batch: a batch with no rows saved yet (old stock) gets them and its Ø here (31-12-2026); the server rewrites them only when they differ
+          cells: placed.map((c) => ({ piece_id: c.piece_id, row: c.row, col: c.col, x: c.x, y: c.y })), layout: { rows: layout.rows, size: ss, off: offNext }, holder_size: D, photos }, person.id, undefined, undefined, { draft: DK });
         const hint = batchHint(next); offerCrop({ batchId: next.id, batchNo: next.batch_no, hint, machine: hint.machine ?? null, run: hint.run ?? null, photos, cycle: lastCycleNo(next) + 1, after: true });   // block photos (owner 24-12-2026)
         done(); });
     }
@@ -316,7 +316,7 @@ const fits = useMemo(() => Array.from({ length: 41 }, (_, s) => (s > 1 && s < D 
       <StickyBar label="Batch so far">
         <div className="flex items-center justify-between gap-2"><p className="min-w-0 truncate text-sm font-semibold" aria-label="Batch setup">{[next ? batchTitle(next) : after ? batchCode(after.parent.machine, after.parent.run) || 'Goes on' : identCode ? (identRun.trim() ? batchCode(identCode, identRun) : identCode) : 'Machine open', `Ø ${D || '?'}`, `${ss || '?'}×${ss || '?'} mm`].join(' · ')}</p>
           <button type="button" aria-expanded={edit} onClick={() => setEdit(!edit)} className="press -my-1 min-h-11 shrink-0 px-2 text-sm font-semibold text-slate-900 underline">{edit ? 'Close' : 'Edit'}</button></div>
-        <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctNow : '0 ct'}</span> · <span className={sp?.wide ? 'font-semibold text-amber-800' : ''}>{spreadText(sp).replace(' mm', '')}</span></p>
+        <div className="flex items-center justify-between gap-2 text-sm tabular-nums" aria-live="polite"><p className="min-w-0"><b className={`text-xl ${overflow.length ? 'text-red-700' : 'text-slate-900'}`}>{placed.length + overflow.length}</b> <span className="text-slate-600">of {slots.length}</span> · <span className="font-semibold">{placed.length ? ctNow : '0 ct'}</span>{sp && <> · <span className={`inline-block whitespace-nowrap ${sp.wide ? 'font-semibold text-amber-800' : ''}`}>{avgText(hsOn)}</span></>}</p>
           <button type="button" disabled={!undo} onClick={takeBack} className="press min-h-11 shrink-0 rounded-xl px-4 text-sm font-semibold text-slate-800 ring-1 ring-inset ring-slate-300 disabled:opacity-40">Undo</button></div>
         <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${overflow.length ? 'bg-red-600' : full === 100 ? 'bg-emerald-600' : 'bg-sky-600'}`} style={{ width: `${full}%` }} /></div>
         {note && <p role="status" className="mt-1.5 text-sm font-medium text-emerald-900">{note}</p>}

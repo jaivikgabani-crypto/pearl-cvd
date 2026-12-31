@@ -156,7 +156,7 @@ export function project(base: Floor, items: OutboxItem[]): Floor {
       b.cells = [...b.cells.filter((c) => !out.has(c.piece_id)), ...((p.add ?? []) as { piece_type: 'seed' | 'block'; piece_id: string; piece_no: string }[]).filter((a) => !b.cells.some((c) => c.piece_id === a.piece_id))
         .map((a) => ({ cell_no: ++no, row: 0, col: 0, piece_type: a.piece_type, piece_id: a.piece_id, piece_no: a.piece_no, start_weight: null, start_width: null, start_height: h[a.piece_id] ?? null }))]
         .map((c) => { const to = c.piece_id ? at.get(c.piece_id) : null; return to ? { ...c, row: to.row, col: to.col, x: to.x, y: to.y } : c; });
-      if (p.layout) b.layout = p.layout as Layout; b.total_pieces = b.cells.length;
+      if (p.layout) b.layout = p.layout as Layout; if (!(Number(b.holder_size) > 0) && Number(p.holder_size) > 0) b.holder_size = Number(p.holder_size); b.total_pieces = b.cells.length;
       b.now_heights = Object.fromEntries(b.cells.flatMap((c) => (c.piece_id && h[c.piece_id] != null ? [[String(c.cell_no), h[c.piece_id]]] : [])));
       b.continued = { at: it.device_time, weight: p.total_weight, held: out.size }; b.weight_now = p.total_weight; continue;
     }

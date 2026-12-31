@@ -298,14 +298,14 @@ const SCREENS: { name: string; role: MockRole; path: string; /** a picture of th
   { name: 'stock-vault-open', role: 'supervisor', path: '/stock', act: async (p) => { await p.getByRole('button', { name: /^Lab Office Vault/ }).click(); const g = p.getByRole('group', { name: 'Vault boxes' }); await expect(g.getByRole('link')).toHaveCount(5); await expect(p.getByRole('list', { name: 'Lab Office Vault pieces' })).toBeVisible(); } },
   { name: 'stock-on-hold', role: 'supervisor', path: '/stock', act: async (p) => { const h = p.getByRole('button', { name: /^On hold:/ }); await h.click(); await expect(h).toHaveAttribute('aria-pressed', 'true'); await expect(p.getByRole('button', { name: /^Hold box ·/ })).toHaveAttribute('aria-pressed', 'true'); } },
   { name: 'hold', role: 'admin', path: '/hold', act: async (p) => {
-    const card = (cell: number) => p.locator('.surface').filter({ hasText: `cell ${cell} · held` });
-    await expect(card(4)).toContainText('In OK Box'); await expect(card(4).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
-    await expect(card(5)).toContainText('Not in box yet'); await expect(card(5).getByRole('button', { name: 'Put in OK Box' })).toBeVisible();
-    await expect(card(6)).toContainText('In OK Box'); await expect(card(6).getByRole('button', { name: 'Put in Rejection Box' })).toBeVisible();
-    await expect(card(7)).toContainText('In Rejection Box'); await expect(card(7).getByRole('button', { name: /^(Put in|Return to)/ })).toHaveCount(0);
-    await expect(card(8)).toContainText('Choose OK or REJECT first'); await expect(card(8).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
+    const card = (cell: number) => p.locator(`li[data-held="${cell}"]`); const open = (cell: number) => card(cell).locator('button[aria-expanded]').click();
+    await open(4); await expect(card(4)).toContainText('In OK Box'); await expect(card(4).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
+    await open(5); await expect(card(5)).toContainText('Not in box yet'); await expect(card(5).getByRole('button', { name: 'Put in OK Box' })).toBeVisible();
+    await open(6); await expect(card(6)).toContainText('In OK Box'); await expect(card(6).getByRole('button', { name: 'Put in Rejection Box' })).toBeVisible();
+    await open(7); await expect(card(7)).toContainText('In Rejection Box'); await expect(card(7).getByRole('button', { name: /^(Put in|Return to)/ })).toHaveCount(0);
+    await open(8); await expect(card(8)).toContainText('Choose OK or REJECT first'); await expect(card(8).getByRole('button', { name: /^Put in/ })).toHaveCount(0);
     await none(p, /Back to stock/); await none(p, /^Scrap/); } },
-  { name: 'hold-more', role: 'admin', path: '/hold', here: true, act: async (p) => { await p.getByRole('button', { name: /^More for/ }).first().click(); const d = p.getByRole('dialog'); await expect(d.getByRole('button', { name: /^Release to stock · 2\.25 mm/ })).toBeVisible(); await d.getByRole('button', { name: 'Scrap…' }).click(); await expect(d.getByRole('button', { name: 'Scrap this piece' })).toBeDisabled(); } },
+  { name: 'hold-more', role: 'admin', path: '/hold', here: true, act: async (p) => { await p.locator('li[data-held="4"] button[aria-expanded]').click(); await p.getByRole('button', { name: /^More for/ }).first().click(); const d = p.getByRole('dialog'); await expect(d.getByRole('button', { name: /^Release to stock · 2\.25 mm/ })).toBeVisible(); await d.getByRole('button', { name: 'Scrap…' }).click(); await expect(d.getByRole('button', { name: 'Scrap this piece' })).toBeDisabled(); } },
   { name: 'stock-quick', role: 'supervisor', path: '/stock', act: async (p) => { const b = p.getByRole('button', { name: /^Back from polish/ }); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'true'); await expect(p.locator('[data-packet]').filter({ visible: true }).first()).toBeVisible(); await b.click(); await expect(b).toHaveAttribute('aria-pressed', 'false'); await b.click(); } },
   { name: 'more', role: 'admin', path: '/more', act: async (p) => { for (const h of ['Inventory & Vault', 'Reports & Load', 'Plant & Facilities', 'Admin & System']) await text(p, h); await none(p, 'Scan a piece'); await none(p, 'Final Blocks'); await text(p, '6 to put in box');
     const t = p.getByRole('list', { name: 'Quick places' }).getByRole('link'); await expect(t).toHaveCount(4); const b = await Promise.all([0, 1, 2, 3].map((i) => t.nth(i).boundingBox())); expect(b[0]!.y).toBe(b[1]!.y); expect(b[2]!.y).toBeGreaterThan(b[0]!.y); expect(new Set(b.map((x) => Math.round(x!.height))).size).toBeLessThanOrEqual(2); } },
@@ -431,14 +431,25 @@ test.describe('result form without a known C1 seed height', () => {
 });
 
 // what the new forms send (0179): heights in mm, only the pieces that go, the approver and the side
+test.describe('search', () => {
+  for (const theme of ['light', 'dark'] as const) test(`header search finds a packet by its number and opens it, ${theme}`, async ({ page: p, baseURL }) => {
+    await p.setViewportSize(SIZES.phone.viewport); await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/');
+    await p.getByRole('button', { name: 'Search', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Search' }); await d.getByRole('searchbox', { name: 'Search everything' }).fill('30');
+    await expect(d.getByRole('region', { name: 'Packets' }).getByRole('link').first()).toContainText('PKT-30');
+    expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
+    if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/search-${theme}.png` });
+    await d.getByRole('region', { name: 'Packets' }).getByRole('link').first().click(); await expect(p).toHaveURL(/\/packet\?id=/); await expect(d).toHaveCount(0);
+  });
+});
 test.describe('hold routing', () => {
   test.use(SIZES.phone);
-  const card = (p: Page, cell: number) => p.locator('.surface').filter({ hasText: `cell ${cell} · held` });
+  const card = (p: Page, cell: number) => p.locator(`li[data-held="${cell}"]`);
+  const open = (p: Page, cell: number) => card(p, cell).locator('button[aria-expanded]').click();
   test('put in the box of the decision; a flip moves a boxed piece', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'admin', 'light', '/hold');
-    await card(p, 5).getByRole('button', { name: 'Put in OK Box' }).click(); await pin(p);
+    await open(p, 5); await card(p, 5).getByRole('button', { name: 'Put in OK Box' }).click(); await pin(p);
     await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: 'BOX-4', signed_by: 'p-admin', lots: [{ type: 'block', id: 'bl901' }] });
-    await card(p, 4).getByRole('button', { name: 'REJECT' }).click(); await pin(p);
+    await open(p, 4); await card(p, 4).getByRole('button', { name: 'REJECT', exact: true }).click(); await pin(p);
     await expect.poll(() => lastSaved('hold.decide')).toMatchObject({ cell_ids: ['hc4'], decision: 'REJECT' });
     await expect.poll(() => lastSaved('box.place')).toMatchObject({ box_id: 'BOX-3', signed_by: 'p-admin' });
   });
@@ -452,12 +463,27 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
   test('stage 1: the operator hands over 7 as 4 OK + 3 REJECT', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'operator', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Hand over', exact: true });
-    await expect(s.getByRole('checkbox')).toHaveCount(7); await expect(s.locator('[data-meta]').first()).toHaveText('PE27 · DEC 04 · C3 · 2.25 mm · thin');
+    // nothing is ticked at first; the pieces stand under their run (31-12-2026)
+    await expect(s.getByRole('checkbox')).toHaveCount(8); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await expect(s.getByRole('checkbox', { name: 'All of PE27 · DEC 04 · C3' })).toBeVisible();
+    await expect(s.locator('[data-meta]').first()).toHaveText('2.25 mm · thin'); await text(p, '0 pieces · proposed 0 OK · 0 REJECT'); await s.getByRole('button', { name: 'Select all' }).click();
     const row = s.getByRole('listitem').first(); expect((await row.boundingBox())!.height, 'one compact row').toBeLessThanOrEqual(64); expect((await row.getByRole('button', { name: 'OK' }).boundingBox())!.height).toBeGreaterThanOrEqual(36);
     expect(await s.locator('[data-meta]').evaluateAll((l) => l.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), 'lines under a piece that are cut').toEqual([]); await expect(p.getByRole('button', { name: 'Receive and verify' })).toHaveCount(0); await text(p, '7 pieces · proposed 4 OK · 3 REJECT');
+    await s.getByRole('button', { name: 'Clear' }).click(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await s.getByRole('checkbox', { name: /^All of/ }).check(); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(8);
     const ct = s.getByLabel('Total ct of the held pieces'); await expect(ct).toHaveAttribute('inputmode', 'decimal'); const go = s.getByRole('button', { name: 'Hand over to Deenanath' }); await expect(go).toBeDisabled();
     await ct.fill('14.2'); await readable(p); await shot(p, 'hold-stage1'); await go.click(); await pin(p);
     await expect.poll(() => lastSaved('hold.handover')).toMatchObject({ ct: 14.2, pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hf${i}`, tag: i <= 4 ? 'OK' : 'REJECT' })) });
+  });
+  test('the Admin never hands over to himself: received directly into the Vault', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); await expect(p.getByRole('region', { name: 'Hand over', exact: true })).toHaveCount(0);
+    const s = p.getByRole('region', { name: 'Not handed over' }); const go = s.getByRole('button', { name: 'Receive directly to Vault' }); await expect(go).toBeDisabled(); await s.getByRole('button', { name: 'Select all' }).click();
+    await s.getByLabel('Verified ct of the OK pieces').fill('8'); await s.getByLabel('Verified ct of the rejected pieces').fill('6.2'); await readable(p); await shot(p, 'hold-direct'); await go.click(); await pin(p);
+    await expect.poll(() => lastSaved('hold.audit')).toMatchObject({ ok_ct: 8, reject_ct: 6.2, ok_box: 'ok', pieces: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ cell_id: `hf${i}`, tag: i <= 4 ? 'OK' : 'REJECT' })) });
+    expect(lastSaved('hold.handover')).toMatchObject({ ct: 14.2, handover_id: lastSaved('hold.audit').handover_id });
+  });
+  test('the hold list: two lines a piece under its run, filtered in one tap', async ({ page: p, baseURL }) => {
+    await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold'); const f = p.getByRole('group', { name: 'Show held pieces' }); await expect(f.getByRole('button', { name: 'All 5' })).toBeVisible(); await expect(p.locator('li[data-held]')).toHaveCount(5);
+    expect((await p.locator('li[data-held]').first().boundingBox())!.height, 'two lines').toBeLessThanOrEqual(72); await readable(p); await shot(p, 'hold-list');
+    await f.getByRole('button', { name: /^Reject/ }).click(); await expect(p.locator('li[data-held]')).toHaveCount(2); await f.getByRole('button', { name: /^Needs packet/ }).click(); await expect(p.locator('li[data-held="4"]')).toHaveCount(0);
   });
   test('stage 2: one REJECT becomes OK, both groups weighed, OK to the Loading Box', async ({ page: p, baseURL }) => {
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'With Deenanath', exact: true });
@@ -472,7 +498,7 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await p.addInitScript(() => { window.print = () => { (window as unknown as { printed: number }).printed = ((window as unknown as { printed?: number }).printed ?? 0) + 1; }; });
     await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Closed handovers' });
     await expect(s.getByRole('list', { name: 'Changed pieces' }).getByRole('listitem')).toHaveCount(1); await expect(s.locator('.label')).toHaveCount(2); await expect(s.locator('[data-held-after]')).toHaveCount(3);
-    await expect(s.locator('.label').first()).toContainText('PE27 · DEC 04 · C3'); await expect(s.locator('.label').first()).toContainText('Reason: thin'); await expect(s.locator('.label').nth(1)).toContainText('Reason: crack');
+    await expect(s.locator('.label').first()).toContainText('PE27 · DEC 04 · C3'); await expect(s.locator('.label').first()).toContainText(/OK · \d\d\/\d\d\/\d\d/); await expect(s.locator('.label').first()).toContainText('Reason: thin'); await expect(s.locator('.label').nth(1)).toContainText('Reason: crack');
     for (const q of await s.locator('.label svg[aria-label^="QR code"]').all()) expect(Math.round((await q.boundingBox())!.width), 'the QR keeps its size').toBeGreaterThanOrEqual(Math.floor(14.2 * 96 / 25.4 * 1.35) - 2);
     await readable(p); await shot(p, 'hold-verified');
     await s.getByRole('button', { name: 'Print packet labels · 2' }).click(); await expect.poll(() => p.evaluate(() => (window as unknown as { printed?: number }).printed)).toBe(1);
@@ -895,7 +921,7 @@ for (const theme of ['light', 'dark'] as const) test.describe(`make a batch, nex
     const r = await open(p, baseURL!); await expect(p.getByRole('tab')).toHaveCount(0); await expect(r.getByRole('article').first()).toContainText(/DEC|NOV|OCT/); await expect(r.getByRole('article').first()).toContainText('C2');
     await expect(r.getByRole('article')).toHaveCount(3); await r.getByRole('button', { name: /^Show more/ }).click(); await expect(r.getByRole('button', { name: 'Show less' })).toBeVisible(); await r.getByRole('button', { name: 'Show less' }).click(); await shot(p, 'make-next-list'); await r.getByRole('article').first().getByRole('button', { name: /^Add all 26/ }).click(); const banner = p.getByRole('region', { name: 'Continuation' });
     await expect(banner).toContainText(/Continues .*C2 → C3/); await expect(banner).toContainText('26 of 26 pcs from C2'); await expect(p.getByLabel('Total Starting Weight (ct)')).toHaveValue('224.4'); await photo(p); await shot(p, 'make-next-full');
-    await p.getByRole('button', { name: /^Save cycle 3 \(26 pcs\)/ }).click(); await pin(p); await expect.poll(() => lastSaved('batch.next')).toMatchObject({ batch_id: 'b14', total_weight: 224.4, hold: [], add: [] }); expect(lastSaved('batch.next').cells).toBeUndefined();
+    await p.getByRole('button', { name: /^Save cycle 3 \(26 pcs\)/ }).click(); await pin(p); await expect.poll(() => lastSaved('batch.next')).toMatchObject({ batch_id: 'b14', total_weight: 224.4, hold: [], add: [], holder_size: 80, layout: { size: 10 } }); expect(lastSaved('batch.next').cells).toHaveLength(26); expect(lastSaved('batch.next').layout.rows.length).toBeGreaterThan(0);   // sent even unchanged: old stock has no rows saved
   });
   test('a piece left back is asked OK or REJECT and its own ct', async ({ page: p, baseURL }) => {
     const r = await open(p, baseURL!); await r.getByRole('article').first().getByRole('button', { name: /^Add all 26/ }).click(); await photo(p);

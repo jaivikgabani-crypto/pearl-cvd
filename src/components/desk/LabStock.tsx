@@ -3,6 +3,9 @@
 // approvals, lots to put in a Vault box (ticked and placed in one save, each into its own box), what lies in no box, and what is ready to load.
 // Admin only (lib/sop isPlainAdmin: never the Owner). Every row leads with its run name and cycle; the DB number is the small muted tag.
 import Link from 'next/link';
+import { batchText } from '@/lib/batchName';
+import Find from '@/components/Find';
+import { findIn } from '@/lib/search';
 import { type ReactNode, useEffect, useState } from 'react';
 import BoxMark, { BoxPick } from '@/components/boxes/BoxMark';
 import { gradeable, KeepOut, lotActions, ToBox, useConfirm, useMakePacket } from '@/components/boxes/BoxWaiting';
@@ -67,6 +70,7 @@ function Cockpit() {
   const { handovers } = useHandovers();
   useEffect(() => { rememberBoxes(board); }, [board]);
   const lots = waiting.data?.lots ?? [], boxes = waiting.data?.boxes ?? [];
+  const [find, setFind] = useState('');
   const holds = custody?.handovers.filter((h) => h.status === 'pending') ?? [];
   const approvals = handovers?.pending.filter((h) => h.status !== 'rejected' && (APPROVALS.includes(h.kind) || h.gate === 'polish')) ?? [];
   const loading = board?.find((b) => !isPkt(b) && b.role === 'loading') ?? null;
@@ -103,6 +107,12 @@ function Cockpit() {
     const step = firstStep(l), split = !step && s.status?.kind === 'mixed';
     return { l, ...s, step, split, target: s.box && boxesFor(l, [s.box]).length ? s.box : null, tick: c.may && !step && !split, title: lotName(l) };
   });
+  // the Find box narrows every group; what is ticked stays ticked
+  const lotsShown = findIn(find, rows, (r) => ({ texts: [r.title, r.l.no, r.l.batch_no, r.l.packet_no, batchText(r.l.machine, r.l.run)], pcs: r.l.pcs, ct: r.l.ct }));
+  const holdsShown = findIn(find, holds, (h) => ({ texts: [lotRun(h.pieces), h.proposed_by, ...h.pieces.flatMap((p) => [p.piece_no, p.batch_no])], pcs: h.pieces.length, ct: h.proposed_ct, h: h.pieces.map((p) => p.height) }));
+  const readyShown = findIn(find, ready, (p) => ({ texts: [p.box_no, packetRun(p.id, inPkt(p)), ...inPkt(p).map((i) => i.no)], pcs: inPkt(p).length, ct: weigh(inPkt(p)).ct, h: inPkt(p).map((i) => i.height) }));
+  const approvalsShown = findIn(find, approvals, (h) => ({ texts: [h.ref_no, runOf(h.pieces ?? []), ...(h.pieces ?? []).flatMap((p) => [p.no, p.batch_no])], pcs: h.count, ct: h.total_ct }));
+  const outShown = findIn(find, outside?.rows ?? [], (r) => ({ texts: [r.no, runOf([{ no: r.no }])] }));
   const tickable = rows.filter((r) => r.tick), picked = tickable.filter((r) => sel.has(r.l.key));
   const fits = boxes.filter((b) => picked.every((r) => boxesFor(r.l, [b]).length)), box = fits.find((b) => b.id === to);
   const full = tickable.length > 0 && picked.length === tickable.length; const places = [...new Set(picked.map((r) => (r.target ? boxTitle(r.target) : null)))];
@@ -112,24 +122,25 @@ function Cockpit() {
   const menu = (l: WaitLot) => [...(labelHref(l) ? [{ label: 'Print label', href: labelHref(l)! }] : []), ...lotActions(l, can)];
 
   const [shown, setShown] = useKept<string[]>('labstock.open', ['hold', 'box']);
-  const group = (id: string, title: string, count: number | null) => ({ id, title, count, open: shown.includes(id), toggle: () => setShown((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])) });
+  const group = (id: string, title: string, count: number | null) => ({ id, title, count, open: !!find.trim() || shown.includes(id), toggle: () => setShown((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id])) });
   const outN = outside ? outside.chocolates + outside.pieces + (outside.packets ?? 0) : null;
 
   return <section aria-label="Lab stock today">
     <h2 className="mb-2 text-[15px] font-semibold text-slate-700">Lab stock today</h2>
+    <div className="mb-2"><Find value={find} onChange={setFind} /></div>
     <div className="surface rounded-2xl">
       <Group {...group('hold', 'Hold handovers to verify', custody ? holds.length : null)}>
-        <List label="Hold handovers to verify">{holds.map((h) => <Go key={h.id} href="/hold/custody">
+        <List label="Hold handovers to verify">{holdsShown.map((h) => <Go key={h.id} href="/hold/custody">
           <Lines name={lotRun(h.pieces) ?? 'Held pieces'} sub={line([`proposed ${splitText(h.pieces.map((p) => p.proposed))}`, `${Number(h.proposed_ct).toFixed(2)} ct`, h.proposed_by])} /></Go>)}</List></Group>
 
       <Group {...group('approve', 'Laser and polish approvals', handovers ? approvals.length : null)}>
-        <List label="Laser and polish approvals">{approvals.map((h) => <Go key={h.id} href={`/receive?h=${h.id}`}>
+        <List label="Laser and polish approvals">{approvalsShown.map((h) => <Go key={h.id} href={`/receive?h=${h.id}`}>
           <Lines name={runOf(h.pieces ?? []) ?? codeOr(h.pieces?.[0]?.no)} tag={line([h.ref_no, h.pieces?.[0]?.no])}
             sub={line([h.gate ? 'To polish' : KIND_LABEL[h.kind], ...amount(h.count, h.total_ct), h.mine ? 'your approval' : `waits for ${waitsFor(h)}`])} /></Go>)}</List></Group>
 
       <Group {...group('box', 'To put in a Vault box', waiting.data ? lots.length : null)}
         action={c.may && tickable.length > 1 ? <button type="button" className={chip} onClick={() => { setSel(full ? new Set() : new Set(tickable.map((r) => r.l.key))); setTo(''); }}>{full ? 'Clear' : 'Select all'}</button> : null}>
-        <ul aria-label="To put in a Vault box" className="divide-y divide-slate-200 border-t border-slate-200">{rows.map((r) => { const l = r.l; return <li key={l.key} data-lot={l.kind} className="px-3 py-1.5">
+        <ul aria-label="To put in a Vault box" className="divide-y divide-slate-200 border-t border-slate-200">{lotsShown.map((r) => { const l = r.l; return <li key={l.key} data-lot={l.kind} className="px-3 py-1.5">
           <div className="flex items-center gap-2">
             <label className="flex min-h-11 min-w-0 flex-1 items-center gap-3">
               {r.tick && <input type="checkbox" className="h-6 w-6 shrink-0" checked={sel.has(l.key)} onChange={() => flip(l.key)} aria-label={`Put in a box: ${r.title} ${l.no}`} />}
@@ -143,11 +154,11 @@ function Cockpit() {
         </li>; })}</ul></Group>
 
       <Group {...group('nobox', 'In no box', outN)}>
-        <List label="In no box">{(outside?.rows ?? []).map((r) => <Go key={r.id} href={r.type === 'packet' ? `/packet?id=${r.id}` : `/piece?q=${encodeURIComponent(r.no)}`}>
+        <List label="In no box">{outShown.map((r) => <Go key={r.id} href={r.type === 'packet' ? `/packet?id=${r.id}` : `/piece?q=${encodeURIComponent(r.no)}`}>
           <Lines name={runOf([{ no: r.no }]) ?? codeOr(r.no)} tag={r.no} sub={r.type[0].toUpperCase() + r.type.slice(1)} /></Go>)}</List></Group>
 
       <Group {...group('ready', 'Ready to load', board ? ready.length + (loose.length ? 1 : 0) : null)}>
-        <List label="Ready to load">{ready.map((p) => <Go key={p.id} href={`/packet?id=${p.id}`}>
+        <List label="Ready to load">{readyShown.map((p) => <Go key={p.id} href={`/packet?id=${p.id}`}>
           <Lines name={packetRun(p.id, inPkt(p)) ?? codeOr(p.box_no)} tag={p.box_no} sub={line(['Packet', words(p.items.length, p.seeds?.length ?? 0), ctText(weigh(inPkt(p)))])} extra={loading && <BoxMark b={loading} className="text-xs" />} /></Go>)}
           {loose.length > 0 && <Go href={`/boxes?box=${loading!.id}`}><Lines name={runOf(loose) ?? 'Loose pieces'} sub={line(['In no packet', `${loose.length} pcs`, ctText(weigh(loose))])} extra={loading && <BoxMark b={loading} className="text-xs" />} /></Go>}</List></Group>
     </div>

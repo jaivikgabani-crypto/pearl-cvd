@@ -22,7 +22,7 @@ import { useSeedState } from '@/lib/seedState';
 import OpenJobCard, { useOpenJob } from '@/components/OpenJobCard';
 import { SeedStartLine, useSeedStarts } from '@/components/SeedStart';
 import { usePinGate } from '@/components/SignOff';
-import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo } from '@/lib/floor';
+import { act, type Batch, batchWhere, depositionHours, type FormerNo, formerList, hhmm, hoursSince, type Machine, STATE_LABEL, useFloor, batchHint, batchTitle, lastCycleNo, nextCycleNo } from '@/lib/floor';
 import { batchTag } from '@/lib/batchName';
 import { type Card as FlowCard, flowCards, STAGES, waitText } from '@/lib/flow';
 import { ensurePhotosUploaded, photoLinks, photoUrl, savePhoto } from '@/lib/photos';
@@ -117,13 +117,15 @@ function BatchInner() {
   const mc = m?.code ?? bat?.last_cycle?.machine ?? d?.machine ?? named?.ident_machine ?? null;
   const runNo = batchTag(named, mc)?.run ?? ((run ? m!.cycle!.run_no : bat?.last_cycle?.run_no) || null);
 
+  // the next cycle once saved in Make a batch is the one staged: the title says C2, not the C1 that ended (31-12-2026)
+  const title = bat ? { ...batchHint(bat, m), ...(bat.continued && !run ? { cycle: nextCycleNo(bat) } : {}) } : null;
   const card = floor ? flowCards(floor).find((c) => c.batch.id === id) ?? null : null;
   const stage = card ? STAGES.find((x) => x.k === card.stage) : null;
   const waitH = hoursSince(card?.since ?? null);
   const cropable = (d?.photos ?? []).filter((p) => p.kind === 'plotting' || p.kind === 'result_growth').sort((a, b) => b.taken_at.localeCompare(a.taken_at));
 
   return (
-    <Page back title={bat ? <PeCode no={bat.batch_no} hint={batchHint(bat, m)} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
+    <Page back title={bat ? <PeCode no={bat.batch_no} hint={title!} now serial={false} /> : <PeCode no={batchNo} hint={{ kind: 'batch', machine: named?.ident_machine ?? mc, run: named?.ident_run ?? runNo, on: mc }} now serial={false} />} sub={[batchNo, wasText].filter(Boolean).join(' · ')}
       meta={<div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">{(stage?.label ?? d?.status) && <Pill tone="blue">{stage?.label ?? d?.status}</Pill>}
         <span className="text-xs tabular-nums text-slate-600">{[`${inMachine.length || bat?.total_pieces || 0} pcs`, h != null && `h ${h.toFixed(2)} mm`, ct > 0 && `${ct.toFixed(2)} ct`].filter(Boolean).join(' · ')}</span></div>}>
       {/* 0. the photos first (owner 16-12-2026, photo-first): whole, never cropped again; none → no strip */}

@@ -25,6 +25,8 @@ export const runLine = (sd: string | null, hours: number | null, rate: number | 
 export function packetLot(b: Box, from: string | null) {
   const blocks = b.items.length, seeds = b.seeds?.length ?? 0; const kind = lotKind(blocks, seeds); const all = inPkt(b); const main = kind === 'mixed' ? b.items : all; const w = ctStats(all);
   const sizes = [...new Set(all.map((i) => sizeText(i.length, i.width)).filter(Boolean))]; const lots = new Set(all.filter((i) => i.run || i.machine).map((i) => `${i.machine}|${i.run}`)).size;
-  return { kind, lots, lead: [tagOf(b), b.in_box_no && boxTitle(knownBox(b.in_box_no))].filter(Boolean).join(' · ') || null, stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
-    spec: [b.created_at ? slipDate(b.created_at) : null, sizes.length ? `${sizes.length > 2 ? `${sizes.length} sizes` : sizes.join(', ')}${sizes.length > 2 ? '' : ' mm'}` : null, from ? `From ${from}` : null].filter(Boolean).join(' · ') };
+  // a held packet ends on "REJECT · 31/12/26" (owner 31-12-2026): no box name, no sizes
+  const tag = tagOf(b), date = b.created_at ? slipDate(b.created_at) : null;
+  return { kind, lots, held: !!tag, lead: tag ?? (b.in_box_no ? boxTitle(knownBox(b.in_box_no)) : null), stats: lotStats(kind, { pcs: all.length, blocks, seeds }, mean(main.map((i) => i.height)), w.ct == null ? null : Number(w.ct), w.about),
+    spec: tag ? date ?? '' : [date, sizes.length ? `${sizes.length > 2 ? `${sizes.length} sizes` : sizes.join(', ')}${sizes.length > 2 ? '' : ' mm'}` : null, from ? `From ${from}` : null].filter(Boolean).join(' · ') };
 }
