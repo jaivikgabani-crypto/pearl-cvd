@@ -1,5 +1,4 @@
 -- 0207 (owner 31-12-2026): three floor fixes. Additive and safe to run twice. No existing row is changed by this file.
--- 3. The pieces of a lot received back carry their id, so the receipt can mark them OK / REJECT.
 -- 1. A lot back from the laser is faced ('ready') and could only go to the OK Box or the Loading Box, so Deenanath had to put PKT-53-A in the Loading
 --    Box and take it out again. Hold for Laser now takes faced pieces too. The Laser Box stays as it was; the Rejection Box takes REJECT only.
 -- 2. A packet of batch pieces (no chocolate) had no run name or cycle: packet_codes read the run from the chocolate alone (PKT-59-A printed bare).
