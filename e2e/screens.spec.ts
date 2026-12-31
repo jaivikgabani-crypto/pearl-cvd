@@ -436,6 +436,7 @@ test.describe('search', () => {
     await p.setViewportSize(SIZES.phone.viewport); await mockServer(p, baseURL!); await openAs(p, 'admin', theme, '/');
     await p.getByRole('button', { name: 'Search', exact: true }).click(); const d = p.getByRole('dialog', { name: 'Search' }); await d.getByRole('searchbox', { name: 'Search everything' }).fill('30');
     await expect(d.getByRole('region', { name: 'Packets' }).getByRole('link').first()).toContainText('PKT-30');
+    await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
     expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0); expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]);
     if (process.env.E2E_SHOTS) await p.screenshot({ path: `${process.env.E2E_SHOTS}/search-${theme}.png` });
     await d.getByRole('region', { name: 'Packets' }).getByRole('link').first().click(); await expect(p).toHaveURL(/\/packet\?id=/); await expect(d).toHaveCount(0);
