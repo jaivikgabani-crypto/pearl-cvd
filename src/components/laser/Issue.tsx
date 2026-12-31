@@ -310,7 +310,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
           pieces: picked.map((p) => ({ ...p, input_id: uuid() })), ...(jobBatch ? { batch_id: jobBatch.id } : {}), ...(again ? { rework: { no: again.no, why: why.trim() } } : {}) }, person.id, undefined, undefined, { draft: DK });
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
-        const { splits, labels } = issueLabels(live, pcodes, { kind: 'laser', id: jobId });
+        const { splits, labels } = issueLabels(live, pcodes);
         for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
         dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);

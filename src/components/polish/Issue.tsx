@@ -166,7 +166,7 @@ export default function PolishIssue({ waiting: due, polished = [], pieces, prese
       ids.push(base.job_id); if (!g) stockJob = base.job_id;   // the pieces of a packet are in this one
     }
     const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
-    const { splits, labels } = issueLabels(live, pcodes, { kind: 'polish', id: stockJob || ids[0] });
+    const { splits, labels } = issueLabels(live, pcodes);
     for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
     dropPacketCodes(splits.map((x) => x.box_id));
     setSigning(false);

@@ -3,10 +3,11 @@
 // list, in Sr No. order (1 → 66): Sr #, the self-decoding code (CH · / PK ·), M/C + Lot, pcs, ct, avg H, size and the YELLOW / FINAL tag.
 // The QR holds the lot's own number: the app's scanner or a barcode gun in Scan opens it.
 import { Suspense } from 'react';
-import Qr from '@/components/Qr';
+import Qr, { LABEL_QUIET_MM } from '@/components/Qr';
 import { useSearchParams } from 'next/navigation';
 import { Button, Empty, Loading } from '@/components/ui';
-import { manifestLines, manifestQr, useManifest } from '@/lib/manifest';
+import { manifestLines, type ManifestRow, manifestQr, useManifest } from '@/lib/manifest';
+import { looseStock, runOfRans, useRans } from '@/lib/runNames';
 import { printDoc } from '@/lib/print';
 
 export default function BoxLabelsPage() { return <Suspense><BoxLabels /></Suspense>; }
@@ -14,6 +15,8 @@ export default function BoxLabelsPage() { return <Suspense><BoxLabels /></Suspen
 function BoxLabels() {
   const sp = useSearchParams(); const box = { id: sp.get('box'), no: sp.get('no') ?? '' };
   const rows = useManifest(box.id);
+  const nosOf = (r: ManifestRow) => (r.kind === 'chocolate' ? [r.chocolate_no] : (r.blocks ?? []).map((b) => b.block_no)).filter((x): x is string => !!x);
+  const ran = useRans((rows ?? []).flatMap(nosOf));
   if (!box.id) return <main className="mx-auto w-full max-w-3xl px-4 pt-6"><Empty>Open this from a box on the Boxes page.</Empty></main>;
   if (rows === null) return <main className="mx-auto w-full max-w-3xl px-4 pt-6"><Loading text="Loading the stock list" /></main>;
   return (
@@ -31,12 +34,14 @@ function BoxLabels() {
       {!rows.length && <Empty>This box has no stock list yet.</Empty>}
       <div className="space-y-3">{rows.map((r) => {
         const t = manifestLines(r);
+        // run and cycle of what is in it; else the sheet's own machine and lot; bought stock that never ran says so
+        const run = runOfRans(nosOf(r).map((no) => ran({ no }))) ?? (t.lot || looseStock(r.packet_no ?? r.chocolate_no ?? r.code));
         return (
           <div key={r.id} className="label mx-auto flex h-[28.9mm] w-[62mm] items-center gap-[1.2mm] overflow-hidden rounded border border-slate-300 bg-white px-[1.2mm] text-black" data-sr={r.sr}>
-            <Qr value={manifestQr(r)} mm={25} />
+            <Qr value={manifestQr(r)} mm={25} quiet={LABEL_QUIET_MM} />
             <div className="min-w-0 flex-1 leading-none">
               <div className="text-[7.5pt] font-black leading-[1.1] [overflow-wrap:anywhere]">{t.top}</div>
-              {t.lot && <div className="mt-[0.7mm] inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[7pt] font-black text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">{t.lot}</div>}
+              <div className="mt-[0.7mm] inline-block max-w-full rounded-[0.6mm] bg-black px-[0.8mm] py-[0.4mm] text-[7pt] font-black text-white [overflow-wrap:anywhere] [print-color-adjust:exact] [-webkit-print-color-adjust:exact]" data-run>{run}</div>
               <div className="mt-[0.7mm] text-[9pt] font-black">{t.qty}</div>
               <div className="mt-[0.5mm] flex flex-wrap items-center gap-x-[1mm] gap-y-[0.3mm] text-[6.5pt] font-bold">
                 <span>{t.more}</span>

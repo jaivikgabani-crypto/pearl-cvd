@@ -61,6 +61,8 @@ export function sameRun(pe: PeParts, machine: string | null | undefined, run: st
 }
 /** blocks, harvested seeds and final blocks are named by the FIRST machine only: does the label name exactly that one? */
 const bornOn = (pe: PeParts, machine: string | null | undefined, run: string | null | undefined) => originMachine(machine, run) === (pe.first ?? pe.machine);
+/** PKT-59-A → PKT-59; null when the number has no letter */
+export const halfOf = (no: string) => /^(PKT-\d+)-[A-Z]{1,2}$/i.exec(no)?.[1].toUpperCase() ?? null;
 export const OLD_HALF = 'This is an old label of the ISSUED half of a split packet. It does not say which pieces, and the packet it names is the half that stayed. Pick the pieces by hand.';
 
 export function findScan(s: Scan, on: { pieces: ScanPiece[]; packets?: ScanPacket[]; batches?: ScanBatch[]; info?: Info }): Found {
@@ -70,7 +72,9 @@ export function findScan(s: Scan, on: { pieces: ScanPiece[]; packets?: ScanPacke
   if (s.job) return none(`${s.said} is already issued. Scan it where it is received.`);
   if (s.box) {
     if (/^BOX/.test(s.box.no)) return none(`${s.box.no} is a storage box. Scan the label of the lot itself.`);
-    const p = packets.find((x) => (s.box!.id ? x.id === s.box!.id : x.no.toUpperCase() === s.box!.no)); return p ? { hits: [{ t: 'packet', id: p.id }], sure: true } : none();
+    const p = packets.find((x) => (s.box!.id ? x.id === s.box!.id : x.no.toUpperCase() === s.box!.no)); if (p) return { hits: [{ t: 'packet', id: p.id }], sure: true };
+    // PKT-59-A with no packet of that number: the issued half of a split. The packet PKT-59 is what stayed, so it is never picked for it
+    return none(halfOf(s.box.no) ? `${s.box.no} is the part that was issued from ${halfOf(s.box.no)}. Pick the pieces by hand.` : undefined);
   }
   const has = (...xs: (string | null | undefined)[]) => xs.some((x) => !!x && s.keys.includes(x.toUpperCase()));
   if (s.keys.length) {
@@ -108,7 +112,11 @@ export function findHandovers(s: Scan, list: Handover[], info: Info = () => null
   const run = (h: Handover, all = false) => { const ps = h.pieces ?? []; const f = (p: (typeof ps)[number]) => { const i = info(p.no); return sameRun(s.pe!, i?.machine ?? p.machine, i?.run ?? p.run, i?.now_machine ?? p.machine); }; return all ? ps.length > 0 && ps.every(f) : ps.some(f); };
   if (s.oldHalf) return { ids: s.pe ? pick((h) => run(h)) : [], sure: false, note: 'Old label of an issued half: check the pieces and the count before you accept.' };
   if (s.job) return { ids: s.pe ? pick((h) => run(h)) : [], sure: false };
-  if (s.box) return one(pick((h) => (h.pieces ?? []).some((p) => info(p.no)?.pk?.no?.toUpperCase() === s.box!.no)));
+  if (s.box) {
+    const at = (no: string) => pick((h) => (h.pieces ?? []).some((p) => info(p.no)?.pk?.no?.toUpperCase() === no));
+    const ids = at(s.box.no), from = halfOf(s.box.no);
+    return ids.length || !from ? one(ids) : one(at(from), false, `${s.box.no} is a part of ${from}: check the pieces and the count before you accept.`);
+  }
   if (s.keys.length) { const ids = pick((h) => (h.pieces ?? []).some((p) => [p.no, p.code, p.batch_no].some((x) => !!x && s.keys.includes(x.toUpperCase())))); if (ids.length || !s.pe) return one(ids); }
   if (!s.pe) return one([]);
   const type = s.pe.kind === 'CH' ? 'chocolate' : s.pe.kind === 'SR' ? 'seed' : 'block';

@@ -104,7 +104,7 @@ function LaserInner() {
   const jobRow = (j: LaserJob) => {
     const left = j.inputs.filter((i) => i.status === 'pending'); const hand = handWait(j.id);
     const choc = j.inputs.find((i) => i.piece_type === 'chocolate'); const go = can('laser.receive') || can('laser.supervise') ? () => setJobId(j.id) : undefined;
-    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
+    return <LotCard key={j.id} onClick={go} lot={laserLot(j)} stats={laserStats(left, chocPcs, left.length === j.inputs.length ? j.input_weight : null)} age={{ h: hoursSince(j.issued_at, now), limit: laser.alert_hours }} outside={j.outside} waiting={!!hand}
       lead={choc ? <ResultPeek still kind="chocolate" id={choc.piece_id} label={choc.code ?? 'Chocolate'} /> : undefined}
       // name = what is in the job (owner 23-12-2026); the LJ no. is only for paperwork, small at the end
       task={jobTask(j, OP[j.operation])} who={jobFor(j, laser.accepted?.[j.id])} pills={<JobWho job={j} laser={laser} hand={hand} />} refNo={j.job_no ?? 'New job (no. on sync)'}

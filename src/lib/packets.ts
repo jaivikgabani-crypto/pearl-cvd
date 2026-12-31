@@ -8,7 +8,6 @@ import { rememberBoxes } from './boxRole';
 import { codeSearch, keptLetter, packetCode, runFrom, splitLetter } from './peCode';
 import { STATUS_WORD } from './adminFix';
 import { ctStats, type Weighed } from './facts';
-import { qrText } from './shortcode';
 import { supabase } from './supabase';
 
 export type PacketInfo = { box_no: string; split_seq: number; name: string | null; machine: string | null; /** the machine its blocks came off, when the batch had moved (0176) */ now_machine?: string | null; run: string | null; cycle: number | null; trial: boolean; chocolate: string | null; /** a part of another packet, PKT-41-A (0179): its own letter, never split into new letters by packet.split */ letter?: string | null; holds?: string | null };
@@ -100,31 +99,30 @@ export function useLotOf(): (id: string | null | undefined) => Weighed['lot'] {
 }
 
 /** one label to print after an issue (Brother 62 × 28.9 mm) */
-export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number | null; about?: boolean; avgH: number | null; tag: string; /** the laser / polish job it was split off */ job?: string | null; /** blocks unless said */ kind?: 'blocks' | 'seeds'; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string };
+export type PktLabel = { code: string; qr: string; machine: string | null; run: string | null; pcs: number; ct: number | null; about?: boolean; avgH: number | null; tag: string; /** the laser / polish job it was split off */ job?: string | null; /** blocks unless said */ kind?: 'blocks' | 'seeds'; /** the packet's own number, "from PKT-2" on the part that left it */ no?: string; /** the pieces on it: the label says their run and cycle */ nos?: string[] };
 const labelCt = (xs: PItem[]) => { const w = ctStats(xs); return { ct: w.ct == null ? null : Number(w.ct), about: w.about }; };
 const avgH = (xs: PItem[]) => { const h = xs.map((i) => Number(i.height) || 0).filter((x) => x > 0); return h.length ? h.reduce((a, b) => a + b, 0) / h.length : null; };
 
 /** after an issue: the packet splits to make (partial issue) and the labels to offer: -A (issued) + -B (stays), or the whole packet */
-/** `job`: the job just issued. The -A label carries it (owner 23-12-2026): PEARLJOB|laser|<job>|<code> names the lot that LEFT. Before, it carried the id of
- *  the packet that stayed (PEARLPKT), which no scan may pick by itself any more */
-export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>, job: { kind: 'laser' | 'polish'; id: string }) {
-  const jobQr = (no: string) => qrText(`PEARLJOB|${job.kind}|${job.id}|${no}`);   // the shortest that still names the lot that LEFT
+/** The QR is the packet's short number alone (owner 31-12-2026): PKT-59-A names the part that left, PKT-59 what stayed. Labels printed before with
+ *  PEARLJOB|laser|<job>|<code> still scan (scanResolve). */
+export function issueLabels(src: Record<string, { box: PBox; ids: string[] }>, codes: Record<string, PacketInfo>) {
   const splits: { box_id: string; expect_seq: number }[] = []; const labels: (PktLabel & { group: string; part: 'issued' | 'kept' | 'whole' })[] = [];
   for (const { box, ids } of Object.values(src)) {
     if (!ids.length) continue;
     const info = codes[box.id]; const seq = info?.split_seq ?? 0; const out = box.items.filter((i) => ids.includes(i.id)); const left = box.items.filter((i) => !ids.includes(i.id));
     const one = out.find((i) => i.machine || i.run) ?? null; const base = { no: box.box_no, machine: info?.machine ?? one?.machine ?? null, run: info?.run ?? one?.run ?? null };
-    if (!left.length) { labels.push({ ...base, group: box.id, part: 'whole', code: packetTitle(info, box.box_no), qr: box.box_no, pcs: out.length, ...labelCt(out), avgH: avgH(out), tag: 'Issued · whole packet' }); continue; }
+    if (!left.length) { labels.push({ ...base, group: box.id, part: 'whole', code: packetTitle(info, box.box_no), qr: box.box_no, pcs: out.length, nos: out.map((i) => i.no), ...labelCt(out), avgH: avgH(out), tag: 'Issued · whole packet' }); continue; }
     // a part of a packet keeps its letter; what comes back in parts gets the next letters by itself (0179)
     if (info?.letter) { const code = packetTitle(info, box.box_no);
-      labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code, qr: jobQr(box.box_no), pcs: out.length, ...labelCt(out), avgH: avgH(out), tag: `Issued · ${out.length} of ${box.items.length} pcs` });
-      labels.push({ ...base, group: box.id, part: 'kept', code, qr: box.box_no, pcs: left.length, ...labelCt(left), avgH: avgH(left), tag: 'Stays in packet' }); continue; }
+      labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code, qr: box.box_no, pcs: out.length, nos: out.map((i) => i.no), ...labelCt(out), avgH: avgH(out), tag: `Issued · ${out.length} of ${box.items.length} pcs` });
+      labels.push({ ...base, group: box.id, part: 'kept', code, qr: box.box_no, pcs: left.length, nos: left.map((i) => i.no), ...labelCt(left), avgH: avgH(left), tag: 'Stays in packet' }); continue; }
     splits.push({ box_id: box.id, expect_seq: seq });
     const L = nextSplit(seq); const has = !!info && (!!info.machine || !!info.run);
     const issuedCode = has ? packetTitle(info, box.box_no, L.issued) : `${box.box_no}-${L.issued}`;
     const keptCode = has ? packetTitle(info, box.box_no, L.kept) : `${box.box_no}-${L.kept}`;
-    labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code: issuedCode, qr: jobQr(`${box.box_no}-${L.issued}`), pcs: out.length, ...labelCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
-    labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: box.box_no, pcs: left.length, ...labelCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
+    labels.push({ ...base, no: `from ${box.box_no}`, group: box.id, part: 'issued', code: issuedCode, qr: `${box.box_no}-${L.issued}`, pcs: out.length, nos: out.map((i) => i.no), ...labelCt(out), avgH: avgH(out), tag: `Issued · -${L.issued}` });
+    labels.push({ ...base, group: box.id, part: 'kept', code: keptCode, qr: box.box_no, pcs: left.length, nos: left.map((i) => i.no), ...labelCt(left), avgH: avgH(left), tag: `Stays in packet · -${L.kept}` });
   }
   return { splits, labels };
 }

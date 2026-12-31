@@ -7,6 +7,7 @@ import { PeCode } from '@/components/PeCode';
 import { notFound, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { LABEL_MM, LABEL_PRINT_CSS, PacketLabel } from '@/components/finalblocks/PacketLabel';
+import { looseStock, runOfRans, useRans } from '@/lib/runNames';
 import { Button, Card, Empty, List, Loading, Page, Pill, Row, Section, type Tone } from '@/components/ui';
 import { isOwner } from '@/lib/desk';
 import { byBatch, DEFAULT_TITLE, FLAG_TEXT, packetError, packetStop, sumCarats, typedCarats, typedPcs, type FreeBlock, type Group, type Packet, type PacketEvent, type PacketRow, type PacketStatus } from '@/lib/finalBlocks';
@@ -151,18 +152,20 @@ function AddBlocks({ id }: { id: string }) {
 }
 
 // ── labels ──
-function LabelPaper({ title, pcs, carats, name, ready = true }: { title: string; pcs: number | string; carats: string; name: string; ready?: boolean }) {
+function LabelPaper({ title, pcs, carats, name, run, ready = true }: { title: string; pcs: number | string; carats: string; name: string; run?: string | null; ready?: boolean }) {
   return (<>
     <style>{LABEL_PRINT_CSS}</style>
-    <div className="label-paper rounded-2xl bg-slate-200 px-2 py-6"><PacketLabel title={title} pcs={pcs} carats={carats} /></div>
+    <div className="label-paper rounded-2xl bg-slate-200 px-2 py-6"><PacketLabel title={title} pcs={pcs} carats={carats} run={run} /></div>
     <div className="no-print space-y-2"><Button full big disabled={!ready} onClick={() => void printDoc({ name, w: LABEL_MM.w, h: LABEL_MM.h, pages: '.label' })}>Print label</Button>
       <p className="text-center text-xs text-slate-600">Brother QL-820NWB · {LABEL_MM.w} × {LABEL_MM.h} mm · margins None · scale 100%. No printer? Choose “Save as PDF”.</p></div>
   </>);
 }
 function PacketPrint({ id }: { id: string }) {
   const { data: p, err } = useRead<Packet>('owner_packet_get', id); const stop = p && packetStop(p);
+  const items = p?.items ?? []; const ran = useRans(items.map((b) => b.block_no));
+  const run = items.length ? runOfRans(items.map((b) => ran({ no: b.block_no, machine: b.machine, run: b.run, batch_no: b.batch_no }))) ?? looseStock(p!.packet_no) : null;
   return (<Page back={`${HOME}?id=${id}`} title="Label" sub={p?.packet_no}><Err text={err} />{!p && !err && <Loading text="Loading label…" />}
-    {stop ? <Empty>{stop}</Empty> : p && <LabelPaper title={p.title} pcs={p.pcs} carats={p.carats} name={`${p.packet_no} ${p.title}`} />}</Page>);
+    {stop ? <Empty>{stop}</Empty> : p && <LabelPaper title={p.title} pcs={p.pcs} carats={p.carats} name={`${p.packet_no} ${p.title}`} run={run} />}</Page>);
 }
 function QuickLabel() {
   const [title, setTitle] = useState(DEFAULT_TITLE); const [pcs, setPcs] = useState(''); const [carats, setCarats] = useState('');

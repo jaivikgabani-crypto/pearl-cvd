@@ -23,7 +23,7 @@ describe('weigh', () => {
 describe('labels', () => {
   const box = (items: Item[]): Box => ({ id: 'p', box_no: 'PKT-35', name: null, location: null, note: null, purpose: 'packet', items, seeds: [] });
   it('packet label', () => { const ct = (b: Box) => packetLot(b, null).stats.at(-1)!.value; expect(ct(box(all))).toBe('150.52'); expect(ct(box(all.slice(0, 15)))).toBe('≈66.41'); expect(ct(box([piece(1, { lot: null })]))).toBe('—'); });
-  it('both halves of a split packet', () => { const l = issueLabels({ p: { box: box(all) as unknown as PBox, ids: all.slice(0, 15).map((i) => i.id) } }, {}, { kind: 'polish', id: 'j' }).labels;
+  it('both halves of a split packet', () => { const l = issueLabels({ p: { box: box(all) as unknown as PBox, ids: all.slice(0, 15).map((i) => i.id) } }, {}).labels;
     expect(l.map((x) => [x.pcs, x.ct, x.about])).toEqual([[15, 66.41, true], [19, 84.11, true]]); });
 });
 

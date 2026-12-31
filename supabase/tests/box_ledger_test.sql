@@ -140,7 +140,7 @@ begin
   if r->>'status' = 'applied' and box_piece_state(sd) = 'rough' and box_rule_why('loading', 'block', sd) is null and box_rule_why('laser', 'block', sd) is null
      and box_rule_why('ok', 'block', sd) is null then passed := passed + 1; else failed := failed || ('L9 ' || r::text || coalesce(box_piece_state(sd), '-')); end if;
   update laser_job_outputs set height_before = height + 0.3 where piece_id = sd;
-  if box_piece_state(sd) = 'ready' and box_rule_why('loading', 'block', sd) is null and box_rule_why('hold_laser', 'block', sd) is not null and box_rule_why('reject', 'block', sd) is not null then passed := passed + 1; else failed := failed || ('L10 ' || box_piece_state(sd)); end if;
+  if box_piece_state(sd) = 'ready' and box_rule_why('loading', 'block', sd) is null and box_rule_why('hold_laser', 'block', sd) is null and box_rule_why('laser', 'block', sd) is not null and box_rule_why('reject', 'block', sd) is not null then passed := passed + 1; else failed := failed || ('L10 ' || box_piece_state(sd)); end if;
 
   -- L11 nothing is silent: for every lot, the last line says where it is now
   set constraints all immediate; set constraints all deferred;

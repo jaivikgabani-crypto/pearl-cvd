@@ -98,6 +98,8 @@ begin
   -- S5 the card shows photo, ct in / out, heights before and after, and who entered it
   perform set_config('request.headers', json_build_object('x-person-session', s_pol)::text, true);
   select e into r from jsonb_array_elements(my_handovers()->'pending') e where e->>'id' = pj::text;
+  -- 0207: the pieces of a lot sent back carry their id (the receipt marks them OK / REJECT by it)
+  if (select count(*) > 0 and bool_and((e->>'id') is not null) from handovers y, jsonb_array_elements(handover_list_pieces(y)) e where y.kind = 'laser_return') then passed := passed + 1; else failed := failed || 'S0207 ids'::text; end if;
   if (r->>'mine')::boolean and (r->'send'->>'weight')::numeric = 90 and (r->'send'->>'weight_in')::numeric = 100 and jsonb_array_length(r->'send'->'photos') = 1 and (r->>'total_ct')::numeric = 90 and r->'send'->>'by' = 'TEST Day'
      and (select count(*) from jsonb_array_elements(r->'send'->'items') e where (e->>'before')::numeric >= 3 and (e->>'after')::numeric = 2.5) = 3 then passed := passed + 1; else failed := failed || ('S5 ' || coalesce(r::text, 'null')); end if;
   -- S6 the same save again changes nothing
