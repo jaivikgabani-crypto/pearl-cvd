@@ -1,5 +1,5 @@
 // The audit of 25-12-2026: one test for each rule it changed on the phone (the server side: supabase/tests/audit_fixes_test.sql).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fixLabel, fixText, fixTone, groupOf } from '../src/lib/adminFix';
 import { contMatches, contSort } from '../src/lib/continuePick';
 import { type Batch, formerList, refusedText } from '../src/lib/floor';
@@ -68,7 +68,11 @@ describe('a packet at Issue', () => {
 });
 
 describe('words', () => {
-  it('a cancelled start (kept as cycle -1) is no "C-1"', () => { expect(batchCode('PE08', 'PE08/NOV01-26', { cycle: -1 })).toBe('PE08 · NOV 01 · failed start'); expect(batchCode('PE08', 'PE08/NOV01-26', { cycle: 4 })).toBe('PE08 · NOV 01 · C4'); expect(chocolateCode('PE08', 'PE08/NOV01-26', { cycle: 2 })).toBe('CH · PE08-NOV01 · C2'); });
+  it('a cancelled start (kept as cycle -1) is no "C-1"', () => {
+    vi.setSystemTime('2026-12-15'); // a run of the current year is written without it
+    expect(batchCode('PE08', 'PE08/NOV01-26', { cycle: -1 })).toBe('PE08 · NOV 01 · failed start'); expect(batchCode('PE08', 'PE08/NOV01-26', { cycle: 4 })).toBe('PE08 · NOV 01 · C4'); expect(chocolateCode('PE08', 'PE08/NOV01-26', { cycle: 2 })).toBe('CH · PE08-NOV01 · C2');
+    vi.useRealTimers();
+  });
   it('a refusal of the new checks is read out in plain words', () => {
     expect(refusedText('MOLY_NO_DIAMETER (the top moly has no Ø in mm: pick another moly, or an admin sets its Ø first)')).toMatch(/^The top moly has no Ø in mm/i);
     for (const c of ['HOLDER_IS_NOT_THE_MOLY', 'MOLY_WRONG_SIZE', 'NO_WHOLE_CHOCOLATE', 'JOB_CLOSED', 'LASER_ALREADY_ISSUED', 'PROCESS_REQUIRED', 'SR_TARGET']) expect(refusedText(`${c} (some plain words)`), c).not.toContain(c);
