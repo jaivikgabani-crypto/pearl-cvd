@@ -467,7 +467,8 @@ for (const theme of ['light', 'dark'] as const) test.describe(`hold handover ${t
     await p.waitForFunction(() => document.getAnimations().every((x) => x.playState !== 'running' || x.effect?.getComputedTiming().endTime === Infinity));
     expect(((await p.evaluate(CONTRAST)) as { k: number; t: string }[]).map((x) => `${x.k}:1 ${x.t}`), 'text under 3:1').toEqual([]); };
   test('stage 1: the operator hands over 7 as 4 OK + 3 REJECT', async ({ page: p, baseURL }) => {
-    await mockServer(p, baseURL!); await openAs(p, 'operator', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Hand over', exact: true });
+    await mockServer(p, baseURL!); const asked = p.waitForRequest(/\/piece_events\?/); await openAs(p, 'operator', theme, '/hold/custody'); const s = p.getByRole('region', { name: 'Hand over', exact: true });
+    expect(decodeURIComponent((await asked).url()), 'a hold made at polish or the laser is dated too').toMatch(/event_type=in\.\(held,polished,separated\)/);
     // nothing is ticked at first; the pieces stand under their run (31-12-2026)
     await expect(s.getByRole('checkbox')).toHaveCount(8); await expect(s.getByRole('checkbox', { checked: true })).toHaveCount(0); await expect(s.getByRole('checkbox', { name: 'All of PE27 · DEC 04 · C3' })).toBeVisible();
     await expect(s.locator('[data-meta]').first()).toHaveText('2.25 mm · thin'); await text(p, '0 pieces · proposed 0 OK · 0 REJECT'); await s.getByRole('button', { name: 'Select all' }).click();

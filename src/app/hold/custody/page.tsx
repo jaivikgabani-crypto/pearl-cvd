@@ -83,10 +83,10 @@ function HandOver({ d, who, done, boxes, direct, pick }: { /** ticked on arrival
   const newIds = () => ({ handover: uuid(), ok: uuid(), reject: uuid() }); const [ids, setIds] = useState(newIds);
   const [find, setFind] = useState('');
   const shown = findIn(find, d.free, (p) => ({ texts: [p.piece_no, peShown(p.piece_no).code, p.batch_no, p.packet_no, ranName(p.ran), p.ran && batchText(p.ran.machine, p.ran.run)], ct: p.weight, h: [p.height] }));
-  // when each was held, for "newest held first"; the backlog keeps the batch order
+  // when each was held, for "newest held first" (a hold at polish or at the laser is dated by that event, as hold_box does); the backlog keeps the batch order
   const [heldAt, setHeldAt] = useState<Record<string, string>>({}); const liveIds = d.free.filter((p) => !isBacklog(p)).map((p) => p.piece_id).join(',');
   useEffect(() => { if (!liveIds) return; let live = true;
-    void Promise.resolve(supabase().from('piece_events').select('piece_id, at').eq('event_type', 'held').in('piece_id', liveIds.split(','))).then(({ data }) => {
+    void Promise.resolve(supabase().from('piece_events').select('piece_id, at').in('event_type', ['held', 'polished', 'separated']).in('piece_id', liveIds.split(',')).order('at', { ascending: false })).then(({ data }) => {
       if (!live || !Array.isArray(data)) return; const m: Record<string, string> = {}; for (const e of data as { piece_id: string; at: string }[]) if (e.at > (m[e.piece_id] ?? '')) m[e.piece_id] = e.at; setHeldAt(m); }, () => {});
     return () => { live = false; }; }, [liveIds]);
   const picked = d.free.filter((p) => sel.includes(p.cell_id)); const tagOf = (p: Free) => tags[p.cell_id] ?? p.decision; const n = splitOf(picked.map(tagOf));
