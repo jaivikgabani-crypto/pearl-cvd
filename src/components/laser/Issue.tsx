@@ -37,7 +37,7 @@ import { boxPlace, boxPlaces, LAB, place, type Route, routeText } from '@/lib/ro
 import { askScan, scanBatch, scanPackets } from '@/lib/scanAsk';
 import PacketPicker from '@/components/PacketPicker';
 import { byShift, currentShift, onLeave, onShift, type Shift, SHIFT_LABEL } from '@/lib/shift';
-import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
+import { dropPacketCodes, issueLabels, type PBox, packetFree, type PItem, packetText, packetTitle, splitWarning, weighedLabels, useBoxOf, useLotOf, usePacketBoard, usePacketCodes } from '@/lib/packets';
 
 interface Pick { piece_type: 'chocolate' | 'block' | 'seed'; piece_id: string; piece_no: string; code: string | null; weight: number | null; length: number | null; width: number | null; height: number | null; batch_no?: string | null; machine?: string | null; run?: string | null; box?: string | null }
 type PieceRow = Pieces['blocks'][number];
@@ -82,7 +82,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     setPicked((p) => { const next = [...p.filter((x) => x.batch_no !== (forBatch.batch_no ?? null) || now.some((y) => y.piece_id === x.piece_id)), ...now.filter((x) => !dropped.includes(x.piece_id) && !p.some((y) => y.piece_id === x.piece_id))];
       return next.length === p.length && next.every((x, k) => x === p[k]) ? p : next; });
   }, [forBatch, dropped]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [issued, setIssued] = useState<{ id: string; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels'] } | null>(null);
+  const [issued, setIssued] = useState<{ id: string; what: string; route: Route; labels?: ReturnType<typeof issueLabels>['labels']; warn?: string | null } | null>(null);
   // packets (owner 20-12-2026): which picked blocks came from which packet, to split it (-A / -B) and print its labels after the issue
   const board = usePacketBoard(); const trial = useMemo(() => trialRejects(all_), [all_]); const packets = useMemo(() => board?.map((b) => ({ ...b, items: b.items.filter((i) => !trial.has(i.id)) })) ?? null, [board, trial]); const pcodes = usePacketCodes((packets ?? []).map((b) => b.id));
   const [fromPkt, setFromPkt] = useState<Record<string, { box: PBox; ids: string[] }>>({});
@@ -213,7 +213,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
     if (again && !why.trim()) return setErr('Say why it goes to the laser again.');
     setSigning(true);
   };
-  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} route={issued.route} done={done} labels={issued.labels} />;
+  if (issued) return <Issued type="laser" ids={[issued.id]} what={issued.what} route={issued.route} done={done} labels={issued.labels} warn={issued.warn} />;
   return (
     <div className="space-y-4">
       <DraftBar draft={DK} />
@@ -300,7 +300,7 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
       {err && <p className="text-sm font-medium text-red-600" role="alert">{err}</p>}
       {/* the count and the Issue button stay in reach at the bottom while scrolling (owner 21-12-2026); above the floating bottom bar on a phone (24-12-2026) */}
       <div className="ui-nest kb-unstick solid-bar sticky bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-20 space-y-1.5 rounded-2xl bg-white p-2 shadow-lg ring-1 ring-slate-900/10 lg:bottom-3">
-        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {totalText}{together != null ? ' (weighed together)' : ''}</p>
+        <p className="px-2 text-sm font-semibold" aria-live="polite">{picked.length} pcs · {totalText}{together != null ? ' (weighed together)' : ''}{ct !== null && ct !== Number(known) ? ` · ${ct} ct on the scale` : ''}</p>
         {picked.length > 0 && <div className="px-2" aria-label="Route"><RouteLine r={route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id))))} /></div>}
         <button onClick={go} disabled={!picked.length || ct === null} className="h-14 w-full rounded-2xl btn-liquid text-lg font-semibold disabled:opacity-50">Issue {picked.length} pcs · sign with PIN</button>
       </div>
@@ -313,10 +313,12 @@ export default function Issue({ laser, issuedIds, done, preselect, batchId, scan
         // a partial packet issue: the packet moves on to its next letters (-A issued, -B stays); a retry never moves them twice (expect_seq)
         const live = Object.fromEntries(Object.entries(fromPkt).map(([k, v]) => [k, { ...v, ids: v.ids.filter((id) => picked.some((p) => p.piece_id === id)) }]));
         const { splits, labels } = issueLabels(live, pcodes);
-        for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { /* the issue is saved; the packet keeps its old letter */ } }
+        const failed: string[] = [];   // the issue is saved; a packet whose split was refused keeps its letter: said, and no -A / -B label for it
+        for (const sp of splits) { try { await act('packet.split', sp, person.id); } catch { failed.push(sp.box_id); } }
         dropPacketCodes(splits.map((x) => x.box_id));
         setSigning(false);
-        setIssued({ id: jobId, what: `${picked.length} pcs · ${ct} ct`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels });
+        setIssued({ id: jobId, what: `${picked.length} pcs · ${ct} ct`, route: route(boxPlaces(picked.map((p) => p.box ?? boxOf(p.piece_id)))), labels: weighedLabels(labels.filter((l) => !failed.includes(l.group)), picked.map((p) => p.piece_no ?? null), ct),
+          warn: splitWarning(failed.map((id) => live[id]?.box.box_no)) });
       }} />}
     </div>
   );

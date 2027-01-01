@@ -17,6 +17,7 @@ import Sheet from '@/components/ui/Sheet';
 import { useReload } from '@/lib/answer';
 import { boxTitle, rememberBoxes } from '@/lib/boxRole';
 import { type Box, inPkt, isPkt, packetsOf, words } from '@/lib/boxView';
+import { inVault } from '@/lib/boxAway';
 import { boxesFor, firstStep, labelHref, lotHint, useBoxWaiting, type WaitBox, type WaitLot, waitTime } from '@/lib/boxWaiting';
 import { ctText, weigh } from '@/lib/facts';
 import { useHandovers, KIND_LABEL, waitsFor } from '@/lib/handover';
@@ -81,8 +82,10 @@ function Cockpit() {
   const holds = custody?.handovers.filter((h) => h.status === 'pending') ?? [];
   const approvals = handovers?.pending.filter((h) => h.status !== 'rejected' && (APPROVALS.includes(h.kind) || h.gate === 'polish')) ?? [];
   const loading = board?.find((b) => !isPkt(b) && b.role === 'loading') ?? null;
-  const ready = loading ? packetsOf(board!, loading.id).filter((p) => inPkt(p).length > 0) : [];
-  const loose = loading ? inPkt(loading).filter((i) => i.type) : [];
+  // only what stands on the shelf: pieces that are out (laser, polish, a batch) are not ready to go
+  const shelf = inVault(board ?? []);
+  const ready = loading ? packetsOf(shelf, loading.id).filter((p) => inPkt(p).length > 0) : [];
+  const loose = loading ? inPkt(shelf.find((b) => b.id === loading.id) ?? loading).filter((i) => i.type) : [];
   const pkt = (id: string | null) => (id ? board?.find((b) => b.id === id) ?? null : null);
 
   // ── names: run + cycle of every row, from the numbers in it ──

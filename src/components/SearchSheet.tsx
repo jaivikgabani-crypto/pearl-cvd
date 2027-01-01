@@ -9,7 +9,7 @@ import { Sheet } from '@/components/ui';
 import { useReload } from '@/lib/answer';
 import { batchText, jobName } from '@/lib/batchName';
 import { boxTitle } from '@/lib/boxRole';
-import { awayMap, outOf } from '@/lib/boxAway';
+import { awayMap, deptText, outOf } from '@/lib/boxAway';
 import { type Box, inPkt, isPkt } from '@/lib/boxView';
 import { weigh } from '@/lib/facts';
 import { batchHint, loadedWeight, useFloor } from '@/lib/floor';
@@ -45,7 +45,7 @@ export default function SearchSheet({ close }: { close: () => void }) {
     ...[...(board?.open ?? []), ...(board?.recent ?? [])].map((j) => ({ ...polishFind(j), key: `p${j.id}`, group: 'Polish', href: `/polish?job=${j.id}`, title: jobName(j.names, j.job_no), tag: j.job_no,
       where: j.status === 'issued' ? `At polish${j.to ? ` · ${j.to}` : ''}` : 'Received' })),
     ...boxes.filter(isPkt).map((b) => { const its = inPkt(b); const o = outOf(b, away); const at = o && !o.rest ? null : boxes.find((x) => x.id === b.in_box_id); return { key: `k${b.id}`, group: 'Packets', href: `/packet?id=${b.id}`, of: its.map((i) => ({ no: i.no, machine: i.machine, run: i.run })), tag: b.box_no,
-      texts: [b.box_no, b.name, code(b.box_no), ...its.flatMap((i) => [i.no, i.code, code(i.no), batchText(i.machine, i.run)])], pcs: its.length, ct: weigh(its).ct, h: [meanOf(its.map((i) => i.height))], where: o && !o.rest ? `At ${o.dept === 'laser' ? 'the laser' : 'polish'}` : at ? boxTitle(at) : 'In no box' }; }),
+      texts: [b.box_no, b.name, code(b.box_no), ...its.flatMap((i) => [i.no, i.code, code(i.no), batchText(i.machine, i.run)])], pcs: its.length, ct: weigh(its).ct, h: [meanOf(its.map((i) => i.height))], where: o && !o.rest ? deptText(o.dept).replace(/^./, (c) => c.toUpperCase()) : at ? boxTitle(at) : 'In no box' }; }),
     ...boxes.filter((b) => !isPkt(b)).flatMap((b) => b.items.filter((i) => !i.type).map((i) => ({ key: `c${i.id}`, group: 'Chocolates', href: `/piece?q=${encodeURIComponent(i.no)}`, of: [{ no: i.no, machine: i.machine, run: i.run }], tag: i.no,
       texts: [i.no, i.code, code(i.no), batchText(i.machine, i.run)], pcs: i.pcs, ct: i.weight, h: [i.height], where: boxTitle(b) }))),
     ...(['seeds', 'blocks'] as const).flatMap((k) => (pieces?.[k] ?? []).map((r) => ({ key: r[0], group: 'Free pieces', href: `/piece?q=${encodeURIComponent(r[1])}`, of: [{ no: r[1] }], tag: r[1],

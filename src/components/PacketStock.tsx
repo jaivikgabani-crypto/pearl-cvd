@@ -11,7 +11,7 @@ import { PeCode } from '@/components/PeCode';
 import { Empty } from '@/components/ui';
 import { boxTitle, knownBox } from '@/lib/boxRole';
 import { ctText, weigh } from '@/lib/facts';
-import { awayMap, outOf } from '@/lib/boxAway';
+import { awayMap, deptText, outOf } from '@/lib/boxAway';
 import { useLaser } from '@/lib/laser';
 import { holdStatus, lotStanding } from '@/lib/lotStanding';
 import { type Box, boxLots, inPkt, type Item, lotMatch, pieceMatch, tagOf, words } from '@/lib/boxView';
@@ -31,7 +31,7 @@ export default function PacketStock({ packets, q, elsewhere }: { /** null = stil
   // a piece's number was typed: its packet opens by itself, the piece is tinted
   const found = (l: (typeof lots)[number]) => (s.replace(/\W/g, '').length < 4 ? [] : l.parts.filter((i) => pieceMatch(s, i, say(i.no, i)))); const auto = !!s && lots.length === 1 && found(lots[0]).length > 0 && shut !== s;
   // one status per card: a box that may not hold this verdict is said in plain words, never as its coloured badge beside it
-  const where = (p: Box, tag: ReturnType<typeof tagOf>) => { const o = outOf(p, away); if (o && !o.rest) return <CardPill tone="wait">At {o.dept === 'laser' ? 'the laser' : 'polish'}</CardPill>; if (!p.in_box_no) return <CardPill tone="wait">Not in a box</CardPill>; const b = knownBox(p.in_box_no);
+  const where = (p: Box, tag: ReturnType<typeof tagOf>) => { const o = outOf(p, away); if (o && !o.rest) return <CardPill tone="wait">{deptText(o.dept).replace(/^./, (c) => c.toUpperCase())}</CardPill>; if (!p.in_box_no) return <CardPill tone="wait">Not in a box</CardPill>; const b = knownBox(p.in_box_no);
     return tag && lotStanding({ kind: 'packet', hold: tag, to_box: p.in_box_no }, [{ id: p.in_box_no, ...b }]).wrong ? <CardPill tone="wait">Move out of {boxTitle(b)}</CardPill> : <CardPill tone="calm"><BoxMark b={b} /></CardPill>; };
   // wholly out: the ct weighed at issue, the same figure as on /laser
   const sentStats = (p: Box) => { const o = outOf(p, away); return o && !o.rest && o.sentCt != null ? { ct: o.sentCt, about: false } : {}; };

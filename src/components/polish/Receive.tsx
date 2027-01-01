@@ -16,6 +16,7 @@ import IncomingWave from '@/components/polish/Incoming';
 import Waves from '@/components/polish/Waves';
 import { isOwner, mayAct } from '@/lib/desk';
 import { act } from '@/lib/floor';
+import { useSizes } from '@/lib/pieceSizes';
 import { useHandovers } from '@/lib/handover';
 import { type PolishJob, sideLabel, usePolish } from '@/lib/polish';
 import { type HRange, jobHeights } from '@/lib/polishSend';
@@ -55,6 +56,7 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
   // not yet confirmed by the polish person on their phone (owner 11-12-2026): nothing can be entered before that
   const { waiting, handovers } = useHandovers(); const w = waiting(job.id);
   const progress = progressText(job.source, job.waves);
+  const sizes = useSizes(pickOn ? job.pieces : []);
   if (!person) return null;
   const owner = isOwner(person, boot); const may = (k: string) => mayAct(person.role, owner, k) && can(k);
   const open = job.status === 'issued'; const ready = open && !w && !job.pending && may('polish.work');
@@ -77,7 +79,7 @@ export default function PolishReceive({ job, done, onSent }: { job: PolishJob; d
       {enter && reason && <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900"><b>Entered by the admin for polish.</b> Reason: {reason}</p>}
       {ready && ghantis.length > 0 && <section aria-label="Ghanti" className="space-y-2">
         <button type="button" aria-expanded={pickOn} onClick={() => setPickOn(!pickOn)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-2xl bg-white px-4 text-left shadow-sm"><span>Ghanti <b>{on ?? 'not chosen yet'}</b></span><span className="text-sm font-semibold text-slate-900">{pickOn ? 'Close' : on ? 'Change' : 'Choose'}</span></button>
-        {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={[]} value={ghantis.find((g) => g.code === on)?.id ?? ''}
+        {pickOn && <RosterPicker label="Ghanti" list={ghantis} procs={[...new Set(job.pieces.map((p) => (p.type === 'seed' ? 'Seed' : 'Block')))]} sizes={sizes} value={ghantis.find((g) => g.code === on)?.id ?? ''}
           onChange={(id) => { const g = ghantis.find((x) => x.id === id); void act('polish.ghanti', { job_id: job.id, ghanti_id: id || null, code: g?.code ?? null }, person.id).catch(() => {}); setPickOn(false); }} />}
       </section>}
       {enter ? <PolishSend job={job} reason={reason || undefined} onSent={onSent} /> : <>

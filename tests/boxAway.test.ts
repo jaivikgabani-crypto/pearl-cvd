@@ -43,3 +43,13 @@ describe('the typed packet name is not said twice', () => {
     for (const n of ['REJECT · PE01-JUN02', 'LJ/0043 · Paresh', 'PK · PE01-JUN01', null]) expect(repeatsTitle(n, 'PK · PE01-JUN02-26 · C1')).toBe(false);
   });
 });
+
+describe('a piece on a batch is not in its packet either', () => {
+  const held = { ...block('h', 'in_batch', 5), hold: 'OK' as const };
+  const p = pkt('PKT-1', [block('a', 'in_batch', 5), block('b', 'available', 5), held]);
+  it('takes it off the shelf and says it is in a batch; a held one stays', () => {
+    expect(inVault([p])[0].items.map((i) => i.id)).toEqual(['b', 'h']);
+    expect(outOf(p)).toMatchObject({ dept: 'batch', rest: 2 });
+    expect(outText(outOf(p)!)).toContain('1 pc in a batch');
+  });
+});
