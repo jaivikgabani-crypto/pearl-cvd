@@ -8,7 +8,7 @@ import { supabase } from '@/lib/supabase';
 
 export function useC1Seed(m: Machine): C1Seed | null {
   const b = m.batch; const first = m.cycle?.cycle_no === 1;
-  const blocks = b?.cells.filter((c) => c.piece_type === 'block') ?? []; const ids = blocks.map((c) => c.piece_id).filter(Boolean).join(',');
+  const blocks = (b?.cells ?? []).filter((c) => c.piece_type === 'block') ?? []; const ids = blocks.map((c) => c.piece_id).filter(Boolean).join(',');
   const key = b && !first ? `c1seed:${b.id}:${ids}` : '';
   const [later, setLater] = useState<C1Seed | null>(() => (key ? memGet<C1Seed>(key) ?? null : null));
   useEffect(() => {
@@ -27,7 +27,7 @@ export function useC1Seed(m: Machine): C1Seed | null {
     return () => { live = false; };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps -- the key carries the batch and its blocks
   if (!b || !m.cycle) return null;
-  return first ? c1FromRunning(b.cells, m.cycle.start_heights) : later;
+  return first ? c1FromRunning(b.cells ?? [], m.cycle.start_heights) : later;
 }
 
 export default function C1SeedHeight({ h }: { h: C1Seed | null }) {

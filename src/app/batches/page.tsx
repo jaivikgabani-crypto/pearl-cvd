@@ -74,12 +74,12 @@ function BatchesInner() {
   const photoCard = (c: Card) => {
     const mc = machineOf(c); const b = c.batch;
     const hs = Object.values(b.last_cycle?.final_heights ?? {}).filter((x): x is number => x != null).map(Number);
-    const h = hs.length ? hs : b.cells.map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
+    const h = hs.length ? hs : (b.cells ?? []).map((x) => x.start_height).filter((x): x is number => x != null).map(Number);
     const avg = h.length ? h.reduce((x, y) => x + y, 0) / h.length : null;
     const wt = loadedWeight(b);   // what it weighs now, not what was loaded once (25-12-2026)
     return <PhotoCard key={c.id} kind="batch" id={b.id} rev={coverRev(c)} href={`/batch?id=${b.id}`} label={c.title}
       title={<PeCode no={b.batch_no ?? c.title} hint={{ ...batchHint(b, c.machine), trial: trialIds.has(b.id) }} now />}
-      line={[wt ? `${wt.toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${b.cells.length} pcs`].filter(Boolean).join(' · ')}
+      line={[wt ? `${wt.toFixed(2)} ct` : null, avg != null ? `${avg.toFixed(2)} mm` : null, `${(b.cells ?? []).length} pcs`].filter(Boolean).join(' · ')}
       pill={<Pill tone={late(c) && !old(c) ? 'red' : 'blue'}>{STAGES.find((x) => x.k === c.stage)!.label}</Pill>} />;
   };
   const rows = (list: Card[]) => view === 'photos'

@@ -71,7 +71,7 @@ function ResultInner() {
     ['Growth rate', (c) => n2(c.growth_rate) + (differs(c) ? ` (Kodllin; heights give ${n2(c.rate_from_heights)})` : '')], ['Final wt.', (c) => n2(c.final_wt, ' ct')], ['Total pcs', () => String(r.total_pieces ?? '')], ['Hold pcs', (c) => (c.hold_pcs ? String(c.hold_pcs) : '—')], ['Add pcs', (c) => (c.add_pcs ? String(c.add_pcs) : '—')],
     ['Run pcs', (c) => (c.run_pcs ? String(c.run_pcs) : '')], ['Result', (c) => [c.end_reason, endedAs(c) ?? c.chocolate_no, c.is_final && 'Final'].filter(Boolean).join(' · ')],
   ];
-  const c = cyc[sel]; const cells: any[] = r.cells;
+  const c = cyc[sel]; const cells: any[] = r.cells ?? [];
   // one cell per place: a piece measured in this cycle before one that was held (both once sat on the same place)
   const spots = [...new Map([...cells].sort((a, b) => Number(!!c?.heights?.[a.id]) - Number(!!c?.heights?.[b.id])).map((x) => [`${x.row}-${x.col}`, x])).values()].sort((a, b) => a.cell_no - b.cell_no); const map = halfCols(spots);
   const fin = (id: string) => c?.heights?.[id]?.[1];
@@ -102,7 +102,7 @@ function ResultInner() {
             {(c.end_reason || c.chocolate_no) && <p className="mt-1"><b>{c.end_reason ?? ''}</b>{c.chocolate_no && !endedAs(c) ? <> · <PeCode no={c.chocolate_no} /></> : ''}</p>}
             <p className="text-slate-500">{c.run_pcs || r.total_pieces} pcs{c.hold_pcs ? ` · held ${c.hold_pcs}` : ''}{c.add_pcs ? ` · added ${c.add_pcs}` : ''}</p>
             {plots[c.cycle_id] && <div className="mt-2 flex items-center gap-2"><PhotoView src={plots[c.cycle_id]} alt={`Plotting photo ${cols[sel]}`} className="h-16 w-16" /><span className="text-xs text-slate-500">Plotting photo</span></div>}
-            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={r.cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
+            {c.status !== 'running' && <div className="mt-2"><ResultState key={c.cycle_id} c={c} cells={cells} ver={r.layout_version} onSaved={() => setAgain((n) => n + 1)} /></div>}
           </Card>
         </>}
       </div>

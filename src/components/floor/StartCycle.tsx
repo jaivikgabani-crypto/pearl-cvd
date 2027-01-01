@@ -204,7 +204,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
   const lateMin = (Date.now() - startDate.getTime()) / 60_000;
   const needsLate = lateMin > 15;
   // Main sheet: Initial Hg / SW (first cycle) or Re-growth Hg / R.SW — worked out, not typed
-  const active = m.batch.cells; const changed = !newRun ? batch.changed ?? null : null;   // held / added since the last cycle (0166)
+  const active = m.batch.cells ?? []; const changed = !newRun ? batch.changed ?? null : null;   // held / added since the last cycle (0166)
   const hs = active.map((c) => heights[String(c.cell_no)]).map(Number).filter((x) => x > 0);
   const avgH = hs.length ? hs.reduce((a, b) => a + b, 0) / hs.length : null;
   // deposition area of this run (owner 04-12-2026): batch pieces count as square (no length stored);
@@ -286,7 +286,7 @@ function StartForm({ m: machine, batch, done, locked = false }: { m: Machine; ba
         </details>
       </section>
       {regrow && (() => {
-        const g = placeCells(m.batch.cells, m.batch);
+        const g = placeCells(m.batch.cells ?? [], m.batch);
         return (
           <section className="rounded-2xl bg-white p-4 shadow-sm">
             <div className="mb-1 flex items-baseline justify-between"><h3 className="font-semibold">Pieces this run</h3><span className="text-sm text-slate-600">Run pcs <b>{active.length}</b></span></div>

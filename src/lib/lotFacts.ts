@@ -11,7 +11,7 @@ import type { PolishJob } from './polish';
 import { supabase } from './supabase';
 
 /** what a batch holds now: its heights now (else the last result's), and its weight now */
-export const batchStats = (b: Batch): Stats => ({ pcs: b.cells.length, h: avgOf(b.cells.map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
+export const batchStats = (b: Batch): Stats => ({ pcs: (b.cells ?? []).length, h: avgOf((b.cells ?? []).map((c) => (b.now_heights ?? b.last_cycle?.final_heights ?? {})[String(c.cell_no)] ?? null)),
   ct: b.weight_now ?? b.last_cycle?.output_weight ?? null });
 export const batchFacts = (b: Batch, where?: string | null) => factsText({ ...batchStats(b), where });
 

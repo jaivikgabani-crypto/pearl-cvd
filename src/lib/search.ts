@@ -35,5 +35,5 @@ export const jobFind = (j: LaserJob): Findable => { const left = j.inputs.filter
 export const chocFind = (c: ChocRow): Findable => ({ texts: [c[1], c[2], c[9], c[8], batchText(c[11], c[14])], ct: c[3], h: [c[6]] });
 export const polishFind = (j: PolishJob, at?: { machine: string | null; run: string | null }): Findable => ({ texts: [j.job_no, j.batch_no, batchText(at?.machine, at?.run), ...(j.names ?? []).map((n) => batchText(n.machine, n.run)), ...j.pieces.flatMap((p) => [p.no, p.code])],
   pcs: j.pieces.length, ct: j.status === 'issued' ? j.weight_in : j.weight_out, h: [meanOf(j.pieces.map((p) => p.after ?? p.before))] });
-export const batchFind = (b: Batch, on?: string | null): Findable => ({ texts: [b.batch_no, batchText(b.ident_machine, b.ident_run), batchText(on, b.ident_run)], pcs: b.cells.length,
-  ct: Number(b.weight_now) || Number(b.total_weight) || null, h: [meanOf(b.cells.map((c) => b.now_heights?.[String(c.cell_no)] ?? c.start_height))] });
+export const batchFind = (b: Batch, on?: string | null): Findable => ({ texts: [b.batch_no, batchText(b.ident_machine, b.ident_run), batchText(on, b.ident_run)], pcs: (b.cells ?? []).length,
+  ct: Number(b.weight_now) || Number(b.total_weight) || null, h: [meanOf((b.cells ?? []).map((c) => b.now_heights?.[String(c.cell_no)] ?? c.start_height))] });

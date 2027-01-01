@@ -68,9 +68,9 @@ function PolishInner() {
   const leave = () => { setIssue(false); setJobId(null); setScan(undefined); if (sp.toString()) router.replace('/polish'); };
 
   // "Send to polish" on a batch page also works for a batch polished before (a second polish)
-  const pre = issue ? batches.find((b) => b.id === issue && b.cells.length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
+  const pre = issue ? batches.find((b) => b.id === issue && (b.cells ?? []).length > 0 && b.route?.at !== 'polish' && b.route?.at !== 'laser'
     && b.last_cycle?.output === 'pieces') : null;
-  const again = batches.filter((b) => b.cells.length > 0 && !waiting.some((w) => w.id === b.id) && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
+  const again = batches.filter((b) => (b.cells ?? []).length > 0 && !waiting.some((w) => w.id === b.id) && (b.route?.at ?? 'lab') === 'lab' && b.last_cycle?.output === 'pieces' && !b.last_cycle?.is_final && !!b.route?.steps.some((s) => s.dept === 'polish' && s.back_at));
   const choices = pre && !waiting.some((b) => b.id === pre.id) ? [pre, ...waiting] : waiting;
   if (issue && mayIssue && !pre && !ready) return <Loading text="Loading the batch…" />;
   if (issue !== false && mayIssue) return <Page title="Issue to polish" action={<Button kind="ghost" onClick={leave}>Close</Button>}>

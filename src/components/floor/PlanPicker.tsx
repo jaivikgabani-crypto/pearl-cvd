@@ -58,7 +58,7 @@ export default function PlanPicker({ m, value, onChange, title = 'Plan' }: { m: 
       </div>}
       {watch && <div aria-label="Pieces to watch" className="space-y-2 rounded-xl bg-slate-50 p-2.5">
         <div className="flex flex-wrap gap-2">{WATCH.map((w) => <button key={w} type="button" aria-pressed={!!watch.data?.what?.includes(w)} onClick={() => what(watch, w)} className={chip(!!watch.data?.what?.includes(w))}>{w}</button>)}</div>
-        {cells.length > 0 && <button type="button" aria-expanded={grid} onClick={() => setGrid((x) => !x)} className="min-h-11 text-sm font-semibold text-slate-900 underline">{watch.data?.cells?.length ? `Pieces ${watch.data.cells.join(', ')}` : 'Which pieces? (optional)'} {grid ? '▴' : '▾'}</button>}
+        {cells.length > 0 && <button type="button" aria-expanded={grid} onClick={() => setGrid((x) => !x)} className="min-h-11 text-sm font-semibold text-slate-900 underline">{watch.data?.cells?.length ? `Pieces ${(watch.data.cells ?? []).join(', ')}` : 'Which pieces? (optional)'} {grid ? '▴' : '▾'}</button>}
         {holder && <HolderGrid D={holder.D} size={holder.size} label="Pieces to watch" className="mx-auto max-w-xs" pickDrag={{ picked: watchNos, set: setWatch }}
           cells={holder.cells.map((c) => { const on = !!watch.data?.cell_ids?.includes(c.id ?? ''); return { row: c.row, col: c.col, x: c.x, y: c.y, no: c.cell_no, piece: true, pressed: on, look: on ? 'newAmber' as const : 'empty' as const, aria: `Piece ${c.cell_no}${on ? ', to watch' : ''}` }; })} />}
         {note(watch, 'Note (optional)')}
