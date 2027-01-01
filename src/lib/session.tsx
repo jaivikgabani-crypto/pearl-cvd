@@ -187,9 +187,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
       markSeen();
     };
-    window.addEventListener('pointerdown', touch, { capture: true, passive: true }); window.addEventListener('keydown', touch, { capture: true });
+    // left open and untouched (0210): the same 5 minutes as being away
+    const idle = window.setInterval(() => {
+      if (!document.hidden && person && awayTooLong(isShared(boot), lastSeen())) {
+        if (navigator.onLine) void supabase().rpc('close_person_session', { p_session_id: person.id });
+        void applyPerson(null);
+      }
+    }, 30_000);
+    window.addEventListener('pointerdown', touch, { capture: true, passive: true }); window.addEventListener('keydown', touch, { capture: true }); window.addEventListener('input', touch, { capture: true });
     document.addEventListener('visibilitychange', vis); window.addEventListener('pagehide', markSeen);
-    return () => { window.removeEventListener('pointerdown', touch, { capture: true }); window.removeEventListener('keydown', touch, { capture: true });
+    return () => { window.clearInterval(idle); window.removeEventListener('pointerdown', touch, { capture: true }); window.removeEventListener('keydown', touch, { capture: true }); window.removeEventListener('input', touch, { capture: true });
       document.removeEventListener('visibilitychange', vis); window.removeEventListener('pagehide', markSeen); };
   }, [person, boot, applyPerson]);
 
@@ -249,7 +256,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // Offline sign-in only on a phone that has worked before (it has the floor saved). A new phone or browser would otherwise be stuck
     // on "Sign-in (offline)" with every screen saying "First time needs internet" (plan 16-12-2026).
     if (!(await kvGet('floor'))) return failed ? `Could not reach the server (${failed}). Check the internet and tap Sign in again.` : 'The first sign-in on this phone needs internet.';
-    const r = await checkPinOffline(p.id, pin, p.pin_hash);
+    // an Admin's PIN is not kept on a shared device (0210): only the server checks it
+    if (!p.pin_hash && p.has_pin) return failed ? `Could not reach the server (${failed}). Check the internet and tap Sign in again.` : 'This sign-in needs internet. Connect and try again.';
+    const r = await checkPinOffline(p.id, pin, p.pin_hash, Date.now(), p.locked_until);
     if (!r.ok) return r.error === 'WRONG_PIN' ? `Wrong PIN (${triesText(r.triesLeft)})` : errMsg[r.error];
     if (person?.personId !== p.id) setPinSignIn(p.id);
     await openOffline(sessionId, p);

@@ -15,16 +15,48 @@ export function pickHeaders(from: Headers, names: string[], into = new Headers()
   return into;
 }
 
+/** the Data API is only ever read and written with these */
+export const DB_METHODS = ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'];
+/** the biggest question we pass on: saves carry no photos (those go to storage), so this is far above any real one */
+export const DB_MAX_BODY = 5 * 1024 * 1024;
+/** how long Neon gets to start answering */
+export const DB_TIMEOUT_MS = 45_000;
+const NO_STORE = { 'Cache-Control': 'no-store' };
+const refuse = (status: number, message: string, code: string, headers: Record<string, string> = {}) => Response.json({ message, code }, { status, headers: { ...NO_STORE, ...headers } });
+
+/** the body read whole, or null when it is over the limit (whatever Content-Length says) */
+export async function readCapped(body: BodyInit | null | undefined, max = DB_MAX_BODY): Promise<ArrayBuffer | null> {
+  if (body == null) return new ArrayBuffer(0);
+  const reader = new Response(body).body!.getReader(); const parts: Uint8Array[] = []; let n = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    n += value.byteLength; if (n > max) { void reader.cancel(); return null; }
+    parts.push(value);
+  }
+  const all = new Uint8Array(n); let at = 0; for (const p of parts) { all.set(p, at); at += p.byteLength; }
+  return all.buffer;
+}
+
 /** Pass one request on to the Neon Data API and hand the answer back as it arrives (never held in memory: floor_snapshot is ~1 MB).
  *  Used by the Worker next to Neon (workers/db) and by the app's own api/db route (local, test copies, fallback). */
 export async function forwardDb(req: Request, base: string, path: string[], body: BodyInit | null | undefined = req.body): Promise<Response> {
   const url = dbUpstream(base, path, new URL(req.url).search);
   if (!url) return Response.json({ error: 'Not found' }, { status: 404 });
+  if (!DB_METHODS.includes(req.method)) return refuse(405, 'Method not allowed', 'METHOD_NOT_ALLOWED', { Allow: DB_METHODS.join(', ') });
   const bare = req.method === 'GET' || req.method === 'HEAD';
+  let sent: ArrayBuffer | undefined;
+  if (!bare) {
+    const whole = Number(req.headers.get('content-length') || 0) > DB_MAX_BODY ? null : await readCapped(body);
+    if (!whole) return refuse(413, 'Too much was sent in one go', 'BODY_TOO_LARGE');
+    sent = whole;
+  }
   let res: Response;
+  const stop = new AbortController(); const timer = setTimeout(() => stop.abort(), DB_TIMEOUT_MS);   // only until the answer starts: it then streams
   try {
-    res = await fetch(url, { method: req.method, headers: pickHeaders(req.headers, DB_REQ_HEADERS), body: bare ? undefined : body, redirect: 'manual',
-      ...(!bare && body instanceof ReadableStream ? { duplex: 'half' } : {}) } as RequestInit);
-  } catch { return Response.json({ message: 'The database could not be reached', code: 'UPSTREAM_UNREACHABLE' }, { status: 502, headers: { 'Cache-Control': 'no-store' } }); }
+    res = await fetch(url, { method: req.method, headers: pickHeaders(req.headers, DB_REQ_HEADERS), body: sent, redirect: 'manual', signal: stop.signal });
+  } catch {
+    return stop.signal.aborted ? refuse(504, 'The database took too long to answer. Check what was saved before trying again.', 'UPSTREAM_TIMEOUT')
+      : refuse(502, 'The database could not be reached', 'UPSTREAM_UNREACHABLE');
+  } finally { clearTimeout(timer); }
   return new Response(req.method === 'HEAD' ? null : res.body, { status: res.status, headers: pickHeaders(res.headers, DB_RES_HEADERS, new Headers({ 'Cache-Control': 'no-store' })) });
 }

@@ -28,7 +28,7 @@ export function s3Config() {
 export async function signPut(path: string, v: Variant, type: string, size: number, sha256: string) {
   const c = s3Config()!;
   const url = await presign({ ...c, method: 'PUT', key: photoKey(path, v), expiresIn: 900, query: { 'x-id': 'PutObject' },
-    headers: { 'content-length': String(size), 'if-none-match': '*', 'x-amz-checksum-sha256': sha256, 'x-amz-sdk-checksum-algorithm': 'SHA256' } });
+    headers: { 'content-length': String(size), 'content-type': type, 'if-none-match': '*', 'x-amz-checksum-sha256': sha256, 'x-amz-sdk-checksum-algorithm': 'SHA256' } });
   return { url, headers: { 'content-type': type, 'x-amz-checksum-sha256': sha256, 'x-amz-sdk-checksum-algorithm': 'SHA256', 'if-none-match': '*' } };
 }
 

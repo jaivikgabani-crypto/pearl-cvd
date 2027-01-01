@@ -20,9 +20,9 @@ describe('presign matches the AWS SDK', () => {
   it('PUT with checksum and no-overwrite', async () => {
     const key = 'preview/MASMA/2026/12/0e48151e-99b0-4999-88e9-ef3bfd2b6c0f.jpg', sha = 'n4bQgYhMfWWaL+qgxVrQFaO/TxsrC4Is0V1sFbDwCgg=';
     const want = await getSignedUrl(sdk, new PutObjectCommand({ Bucket: c.bucket, Key: key, ContentType: 'image/jpeg', ContentLength: 12345, ChecksumAlgorithm: 'SHA256', ChecksumSHA256: sha, IfNoneMatch: '*' }),
-      { expiresIn: 900, signingDate: date, unhoistableHeaders: new Set(['x-amz-checksum-sha256', 'x-amz-sdk-checksum-algorithm']) });
+      { expiresIn: 900, signingDate: date, signableHeaders: new Set(['content-type']), unhoistableHeaders: new Set(['x-amz-checksum-sha256', 'x-amz-sdk-checksum-algorithm']) });
     const got = await presign({ ...c, method: 'PUT', key, expiresIn: 900, date, query: { 'x-id': 'PutObject' },
-      headers: { 'content-length': '12345', 'if-none-match': '*', 'x-amz-checksum-sha256': sha, 'x-amz-sdk-checksum-algorithm': 'SHA256' } });
+      headers: { 'content-length': '12345', 'content-type': 'image/jpeg', 'if-none-match': '*', 'x-amz-checksum-sha256': sha, 'x-amz-sdk-checksum-algorithm': 'SHA256' } });
     expect(sorted(got)).toBe(sorted(want));
   });
 });

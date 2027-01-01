@@ -27,17 +27,15 @@ export async function POST(req: Request) {
   const service = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!service) return NextResponse.json({ error: 'Server is missing SUPABASE_SERVICE_ROLE_KEY' }, { status: 500 });
   const admin = createClient(URL_, service, { auth: { persistSession: false } });
-  // the devices row: on Neon as the admin's own session (its rules let admins add and change devices); sign-in accounts stay on Supabase
-  const db = DATA_API_URL ? asCaller : admin;
+  // the devices row is written by the admin's own session through the database's functions (0210); sign-in accounts stay on Supabase
   const { data: u, error: uErr } = await admin.auth.admin.createUser({ email: loginEmail(login), password: body.password, email_confirm: true });
   if (uErr || !u.user) return NextResponse.json({ error: /already/i.test(uErr?.message ?? '') ? 'This user name or mobile is already used by another device.' : uErr?.message ?? 'Could not create account' }, { status: 400 });
-  const { data: dev, error: dErr } = await db.from('devices')
-    .insert({ auth_user_id: u.user.id, site_id: body.site_id, label: body.label, kind: body.kind ?? 'phone', created_by: me.person.id, updated_by: me.person.id })
-    .select('id, label').single();
+  const { data: made, error: dErr } = await asCaller.rpc('admin_device_add', { p: { auth_user_id: u.user.id, site_id: body.site_id, label: body.label, kind: body.kind ?? 'phone' } });
+  const dev = made as { id: string; label: string };
   if (dErr) { await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: dErr.message }, { status: 400 }); }
   // what the device is for (owner 09-12-2026): set by the admin's own session, so the same rules as "Set up" apply
   const { error: cErr } = await asCaller.rpc('device_configure', { p: { device_id: dev.id, area: body.setup?.area, mode: body.setup?.mode, person_id: body.setup?.person_id ?? null, roles: body.setup?.roles ?? [] } });
-  if (cErr) { await (DATA_API_URL ? db.from('devices').update({ active: false, deleted_at: new Date().toISOString() }) : admin.from('devices').delete()).eq('id', dev.id); await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: cErr.message }, { status: 400 }); }
+  if (cErr) { await asCaller.rpc('admin_device_state', { p_device: dev.id, p_action: 'remove' }); await admin.auth.admin.deleteUser(u.user.id); return NextResponse.json({ error: cErr.message }, { status: 400 }); }
   return NextResponse.json({ ok: true, device: dev });
 }
 
@@ -64,9 +62,8 @@ export async function PATCH(req: Request) {
   const { data: caller } = await admin.auth.getUser(token);
   if (body.action !== 'on' && caller.user?.id && caller.user.id === dev.auth_user_id)
     return NextResponse.json({ error: 'This is the device you are using now. Do it from another device.' }, { status: 400 });
-  const stamp = { updated_by: me.person.id, updated_at: new Date().toISOString() };
-  const patch = body.action === 'on' ? { active: true, ...stamp } : body.action === 'off' ? { active: false, ...stamp } : { active: false, deleted_at: new Date().toISOString(), ...stamp };
-  const { error: uErr } = await db.from('devices').update(patch).eq('id', dev.id);
+  // first the row: the database refuses an Owner's device to anyone but an Owner, before the sign-in account is touched
+  const { error: uErr } = await asCaller.rpc('admin_device_state', { p_device: dev.id, p_action: body.action });
   if (uErr) return NextResponse.json({ error: uErr.message }, { status: 400 });
   if (dev.auth_user_id) {
     const acc = body.action === 'on' ? { ban_duration: 'none' }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DB_REQ_HEADERS, DB_RES_HEADERS, dbUpstream, forwardDb, pickHeaders } from '../src/lib/dbProxy';
+import { DB_MAX_BODY, DB_REQ_HEADERS, DB_RES_HEADERS, DB_TIMEOUT_MS, dbUpstream, forwardDb, pickHeaders } from '../src/lib/dbProxy';
 
 const BASE = 'https://ep-x.apirest.c-5.ap-southeast-1.aws.neon.tech/neondb';
 describe('dbUpstream', () => {
@@ -40,4 +40,27 @@ describe('forwardDb', () => {
     expect((await forwardDb(ask({ method: 'POST', body: '{"p":1}' }), BASE, ['rest', 'v1', 'rpc', 'x'])).status).toBe(403); expect(got).toBe(`${BASE}/rest/v1/rpc/x?a=1 {"p":1}`);
   });
   it('database not reachable: a plain 502', async () => { globalThis.fetch = vi.fn(async () => { throw new TypeError('x'); }); expect((await forwardDb(ask(), BASE, ['rest', 'v1', 'x'])).status).toBe(502); });
+});
+
+describe('forwardDb limits (0210 PR)', () => {
+  const real = globalThis.fetch; afterEach(() => { globalThis.fetch = real; vi.useRealTimers(); });
+  const url = 'https://pearllgd.com/api/db/rest/v1/rpc/x';
+  const path = ['rest', 'v1', 'rpc', 'x'];
+  it('refuses a method the app never uses, without asking Neon', async () => {
+    const f = vi.fn(); globalThis.fetch = f as unknown as typeof fetch;
+    const r = await forwardDb(new Request(url, { method: 'PUT', body: 'x' }), BASE, path);
+    expect(r.status).toBe(405); expect(f).not.toHaveBeenCalled();
+  });
+  it('refuses a body over the limit, whatever Content-Length says', async () => {
+    const f = vi.fn(); globalThis.fetch = f as unknown as typeof fetch;
+    const r = await forwardDb(new Request(url, { method: 'POST', body: new Uint8Array(DB_MAX_BODY + 1) }), BASE, path);
+    expect(r.status).toBe(413); expect(f).not.toHaveBeenCalled();
+  });
+  it('answers 504 when Neon does not start answering in time', async () => {
+    vi.useFakeTimers();
+    globalThis.fetch = ((_u: string, i: RequestInit) => new Promise((_r, no) => i.signal!.addEventListener('abort', () => no(new Error('aborted'))))) as typeof fetch;
+    const p = forwardDb(new Request(url), BASE, path);
+    await vi.advanceTimersByTimeAsync(DB_TIMEOUT_MS + 1);
+    expect((await p).status).toBe(504);
+  });
 });

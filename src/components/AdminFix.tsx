@@ -6,7 +6,7 @@ import MolyPicker from '@/components/floor/MolyPicker';
 import Num from '@/components/Num';
 import { PeCode } from '@/components/PeCode';
 import Sheet from '@/components/ui/Sheet';
-import { usePinGate } from '@/components/SignOff';
+import { useAdminPin } from '@/components/AdminPin';
 import { Button, Loading } from '@/components/ui';
 import { type FixRow, pieceForm, pieceSet, STATUS_WORD } from '@/lib/adminFix';
 import { act, type Batch, batchTitle, useFloor } from '@/lib/floor';
@@ -21,17 +21,17 @@ const box = 'mt-1 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 t
 
 /** the frame of every correction: what changes, the reason, the PIN */
 function FixSheet({ title, close, done, build, children, say, action = 'Save correction' }: { title: string; close: () => void; done: () => void; /** the payload, or what is still missing */ build: () => Record<string, unknown> | string; children: ReactNode; /** what will happen, in lines */ say?: string[]; action?: string }) {
-  const { person } = useSession(); const { gate, pinEl } = usePinGate(); const [reason, setReason] = useState(''); const [err, setErr] = useState(''); const [id] = useState(() => uuid());
+  const { person } = useSession(); const { askAdmin, adminEl } = useAdminPin(); const [reason, setReason] = useState(''); const [err, setErr] = useState(''); const [id] = useState(() => uuid());
   const go = () => {
     const p = build(); if (typeof p === 'string') return setErr(p); if (!reason.trim()) return setErr('Write why, in one line. The owner reads it.'); setErr('');
-    gate(title, async (who) => { await act('admin.fix', { ...p, override_id: id, reason: reason.trim(), signed_by: who.id }, person!.id); done(); });
+    askAdmin(title, async (admin) => { await act('admin.fix', { ...p, override_id: id, reason: reason.trim(), signed_by: admin }, person!.id); done(); });
   };
   return <><Sheet label={title} title={title} close={close} footer={<>{err && <p role="alert" className="text-sm font-medium text-red-700">{err}</p>}<Button big full onClick={go}>{action} · PIN</Button></>}>
     {children}
     <label className="block text-sm font-medium">Reason (needed)<input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="One line: what went wrong" className={box} /></label>
     {!!say?.length && <ul aria-label="What changes" className="space-y-1 rounded-xl bg-slate-500/10 p-3 text-sm">{say.map((x) => <li key={x}>• {x}</li>)}</ul>}
     <p className="text-xs text-slate-600">Kept for good with your name, before and after. The owner sees it.</p>
-  </Sheet>{pinEl}</>;
+  </Sheet>{adminEl}</>;
 }
 
 const TO: Record<'piece' | 'chocolate', [string, string, string][]> = { piece: [['available', 'In stock', 'lies in the OK box'], ['finished', 'Final', 'finished piece'], ['consumed', 'Used up', 'grown over or cut'], ['scrapped', 'Scrapped', 'broken or thrown']], chocolate: [['available', 'In stock', 'lies in the lab'], ['consumed', 'Used up', 'already separated']] };

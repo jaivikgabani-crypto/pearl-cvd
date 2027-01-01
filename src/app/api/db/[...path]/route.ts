@@ -6,9 +6,8 @@ import { forwardDb } from '@/lib/dbProxy';
 async function pass(req: Request, { params }: { params: Promise<{ path: string[] }> }) {
   const base = process.env.NEXT_PUBLIC_DATA_API_URL;
   if (!base) return Response.json({ error: 'Data API not configured' }, { status: 500 });
-  // the question is small and read whole here (Node server); the answer streams
-  const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer();
-  return forwardDb(req, base, (await params).path ?? [], body);
+  // forwardDb reads the question (capped) and streams the answer
+  return forwardDb(req, base, (await params).path ?? []);
 }
 
 export const dynamic = 'force-dynamic';
